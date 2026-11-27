@@ -4,7 +4,7 @@
 
 1. This run reviewed the three open pull requests, 30 and 29 (both High tier) and 20 (Low tier), with one fresh-context reviewer each, ran the offline test suite (575 passed), and made four checks of its own.
 2. It found 3 Important findings, 2 in pull request 30 and 1 in pull request 29, confirmed each against the code, and all three were fixed the same night; pull request 20 has 3 Nits and cannot merge until its row in `docs/review_log.csv` is moved.
-3. The single most important thing to look at tomorrow is question Q64 in `docs/open_questions.md` on `leg/d3-name-search`: leaving AND and THE out of the every-word test (Q63) can put a near name above the exact name when no city is given, and only Andres can decide whether to accept that.
+3. The single most important thing to look at tomorrow is question Q64 in `docs/open_questions.md` on `leg/d3-name-search`: leaving AND and THE out of the every-word test (Q63) can put a near name above the exact name when no city is given, and only Andres could decide whether to accept that; he answered on Nov 27, 2026: keep today's order.
 
 ## Scope and method
 
@@ -184,7 +184,7 @@ No live extraction call was made, and no Snowflake warehouse was used. One more 
 The review this report lacked was done for the fixes, at the High tier, in three rounds.
 
 - **Round 1.** Three reviewers ran in parallel, each hunting one thing: a wrong company first or a sentence that claims too much, a person's data or a secret, and a test that cannot fail. A fourth then checked every finding against the code. It confirmed five and dropped none, and none was Important:
-  - **A call for Andres, now question Q64.** With AND and THE left out, a near name that lacks the typed word joins the exact name's group, and with no city the similarity decides. For "Lords of the Lawn", LORDS OF LAWN (Possible) now comes before LORDS OF THE LAWN L.L.C. (Strong). No sentence becomes false, and the page says the list is in search order. The fourth reviewer found that the order cannot change without a new matching rule, and the one narrow rule it found would need the gate. The recommendation recorded with Q64 is to keep today's order until a checked case shows the problem.
+  - **A call for Andres, now question Q64.** With AND and THE left out, a near name that lacks the typed word joins the exact name's group, and with no city the similarity decides. For "Lords of the Lawn", LORDS OF LAWN (Possible) now comes before LORDS OF THE LAWN L.L.C. (Strong). No sentence becomes false, and the page says the list is in search order. The fourth reviewer found that the order cannot change without a new matching rule, and the one narrow rule it found would need the gate. The recommendation recorded with Q64 was to keep today's order until a checked case shows the problem, and Andres chose that on Nov 27.
   - **Pre-existing.** Step 1's `WHERE` still compares the whole typed name, THE included. In Postgres, "THE ACME GROUP" against ACME GROUP LLC scores 0.733, under the threshold of 0.75, so a short name can miss the 200 candidates. It is recorded in Q64.
   - **Three Nits, all fixed** (`e05c6d0`, `196776b`): the report's house number had an untested branch and nothing checking where it came from, and the wording test's name, with the message of `3f39e40`, claimed more than the test checks.
   - **A security review** of the new `src/` lines on both branches found no vulnerability.
@@ -193,6 +193,6 @@ The review this report lacked was done for the fixes, at the High tier, in three
 
 ### What is still open
 
-- **Question Q64** is Andres's decision.
+- **Question Q64** was Andres's decision. He answered on Nov 27, 2026: keep today's order, and add no rule until a checked case shows the problem (commit `9f59aa8` on `leg/d3-name-search`, merged into leg D4 by `f142cfb`).
 - The fixes of leg D4's third review round were read by one reviewer only, in this deep review.
 - The draft-case quoting and the long Human review sections, found above, are recorded here and not changed.
