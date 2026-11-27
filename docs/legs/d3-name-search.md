@@ -740,7 +740,7 @@ On the night of Nov 26 a deep review read this pull request with one fresh-conte
 
 - **Commit `cc39913`.** `typed_words()` and `FILLER_WORDS` in `src/datum/search.py` leave AND and THE out of the words the every-word test looks for. The same words go to `holds_every_word()` and to the `words` value that step 1's query reads, so the two cannot drift apart. The nearness to the typed name, the key that step 1's `WHERE` and its trigram distance read, still holds every typed word. A typed name made only of those two words keeps them, as a name that is only a legal ending keeps its word. The new test is `test_a_typed_and_or_the_is_not_a_word_the_company_name_must_hold`. On the code at `a038b4f` its two pools put the wrong company first, and the fix puts the company meant first.
 - **Commit `ae4fcdd`.** Andres answered on Nov 26, 2026, recorded as question Q63: keep it. It also covers a registered name with no "&" at all, such as A B ROOFING, and a THE that a contractor types and the registered name lacks.
-- **Commit `17e9a19`.** The High-tier review of the fix found the cost of that answer, recorded as question Q64 for Andres, with a test that pins today's order. Its detail is under "The review of the fix" below.
+- **Commit `17e9a19`.** The High-tier review of the fix found the cost of that answer, recorded as question Q64 for Andres, with a test that pins today's order. Andres answered on Nov 27, 2026: keep today's order, and add no rule until a checked case shows the problem. Its detail is under "The review of the fix" below.
 
 ### The checks, run again
 
