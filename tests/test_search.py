@@ -261,7 +261,7 @@ def test_a_typed_the_or_and_no_longer_keeps_an_exact_name_above_a_near_name_that
     # The cost of question Q63, found by the High-tier review of its fix on Nov 26, 2026, with invented companies. With AND and THE
     # left out of the every-word test, a near name that lacks the typed word joins the exact name in the first group, and with no city
     # the similarity decides, which counts the legal ending. This pins what the code does today, so that a change is a decision:
-    # whether it SHOULD be so is question Q64, and it is Andres's.
+    # Andres answered question Q64 on Nov 27, 2026: keep this order until a checked case shows the problem.
     pool = [
         company("T00000000005", "LORDS OF THE LAWN L.L.C."),                # the exact name, legal ending aside
         company("T00000000006", "LORDS OF LAWN"),                           # a near name that lacks the typed THE
