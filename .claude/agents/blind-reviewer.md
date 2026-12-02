@@ -51,8 +51,7 @@ a sixth line that starts `LEAK:`.
 
 ## Output
 
-One line per question, numbered 1 to 5, and nothing else, apart from a `LEAK:`
-line when there is one to report:
+One line per question, numbered 1 to 5:
 
 ```
 1. B. "What was built", the second idea: <the sentence that gave the answer, quoted or closely restated>
@@ -60,3 +59,14 @@ line when there is one to report:
 ```
 
 Name the part by its heading, and call the part with no heading "the opening".
+
+Three other outputs are allowed, and nothing else:
+
+- a `NOT BLIND:` report in place of all five lines, as described above;
+- a sixth line that starts `LEAK:`, as described above;
+- one first sentence that says you cannot open or run anything, when your prompt
+  asked you to.
+
+The caller's rules say what happens after each of them. They are in
+`docs/prompts/florida_master.md`, under "Human review section", in the step
+called "The blind answer".
