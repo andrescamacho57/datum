@@ -26,7 +26,7 @@ The change sets the tier, not the author. A pull request takes the highest tier 
 
 A High pull request that changes only instructions (`docs/prompts/`, `docs/review_process.md`, `docs/phase_b_rulings.md`, `docs/mvp_plan_nov8.md`, `REVIEW.md`, `CLAUDE.md`, `.claude/`, `.github/`) has no links, data or tests for the usual three hunts to find. Its three reviewers hunt these instead of the three named in section 3 of `docs/prompts/florida_master.md`: a step an unattended agent cannot carry out without asking, or two rules that contradict each other; a guardrail made weaker without saying so (a stop condition, a privacy or cost limit, a review depth or a tier); and a stale fact, a wrong path or a file that does not exist.
 
-### The review deck, the video and the five questions (changed Dec 1, 2026)
+### The review deck, the video and the five questions (changed Dec 1, 2026, and the blind reviewer on Dec 2)
 
 From Nov 18 to Dec 1, 2026 a High-tier change asked Andres to explain it back and to answer three open questions. On Dec 1 he replaced both with a review deck and a multiple-choice quiz, and the same day he added a short narrated video beside the deck. A reviewer checks the quiz the same way it checks the rest of the `## Human review` section.
 
