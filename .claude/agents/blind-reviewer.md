@@ -69,4 +69,5 @@ Three other outputs are allowed, and nothing else:
 
 The caller's rules say what happens after each of them. They are in
 `docs/prompts/florida_master.md`, under "Human review section", in the step
-called "The blind answer".
+called "The blind answer". After the third, nothing happens: your five letters
+still count.
