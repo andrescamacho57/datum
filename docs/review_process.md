@@ -12,7 +12,7 @@ The goal here is the article's goal, scaled to one person: most pull requests me
 | 2 | AI review on every pull request | The author agent runs `reviewer` subagents on Opus at the depth the tier calls for, before opening the pull request | From Nov 18. A hosted reviewer on GitHub is a later step (see "Not yet") |
 | 3 | Security review that can block | `/security-review` when `src/` changes | From Nov 18 |
 | 4 | Automated checks on every pull request | `.github/workflows/ci.yml` runs on every pull request: lint, tests, the secrets-hook test and the Stop-hook test. There is no secret scan yet (see "Not yet"). The checks do not block a merge yet. A red check is a signal, and the merge button still works, because blocking waits on branch protection for `main` (see "Not yet") | Checks: from Nov 18. The Stop-hook test: from Nov 19. Blocking: not yet |
-| 5 | Human approval, scaled by risk | Three tiers by path in `REVIEW.md`. Low merges on green checks. High gets an explain-back | From Nov 18. Before that the tier was chosen per leg by feel |
+| 5 | Human approval, scaled by risk | Three tiers by path in `REVIEW.md`. Low merges on green checks. Medium gets a review deck to read. High gets a review deck and a five-question multiple-choice quiz (changed Dec 1, 2026; until then High got an explain-back and three open questions, and there were no decks) | From Nov 18. Before that the tier was chosen per leg by feel. The deck and the quiz: from Dec 1 |
 | 6 | Safe merge and gradual release | One leg per branch. Duval and discipline flags ship switched off (`show_duval`, `show_dbpr_discipline`). Every pull request says how to revert | Flags: in place. Revert notes: from Nov 18 |
 | 7 | Fast detection and rollback | dbt tests on every build; the hand check of 20 links before anything is shown | In place. No users yet, so no incidents yet |
 
@@ -22,21 +22,36 @@ The goal here is the article's goal, scaled to one person: most pull requests me
 agent builds the leg -> done-when checks pass -> tier set from REVIEW.md
    -> fresh-context AI review at that depth (3 rounds at most, findings answered)
    -> pull request opens with a Human review section, then the template filled in -> CI runs
-   -> Low: merge on green | Medium: read report + findings, skim | High: explain it back
+   -> High and Medium: a Claude chat builds the review deck from the open pull request
+   -> Low: merge on green | Medium: read the deck + findings, skim | High: read the deck, get all five quiz questions right
    -> row added to docs/review_log.csv
 ```
 
-### The Human review section (added Nov 23, 2026, rewritten Nov 24, one rule added Nov 26)
+The last two steps of this flow were changed on Dec 1, 2026. Until then there was no deck, Medium read the leg report and the findings, and High explained the change back.
 
-Every pull request body starts with a section called `## Human review`. It exists because a leg report is long on purpose, so that a later agent can see exactly what was done, and that length is too much for a person to review well. The section is the account for Andres. He reads it in under 5 minutes, and it tells him everything he needs without opening the leg report: enough to explain the change back, answer the three questions and make his decisions.
+### The review deck (added Dec 1, 2026)
+
+On Dec 1, 2026 Andres replaced "explain it back and answer three questions" with a review deck and, at High tier, a five-question multiple-choice quiz.
+
+- A review deck is a set of slides about one pull request. It shows where the change sits in Datum's five layers, the change and its proof, what is not proven, the decisions that are his, the changed code line by line with links to the exact lines, and the quiz.
+- A Claude chat builds the deck with the `datum-review-deck` skill, in a fresh chat when possible, for every High- and Medium-tier pull request. The agent that wrote the change does not build it and does not wait for it. The deck takes its numbers, rules, decisions and quiz questions from the Human review section, and so that section has to be right and complete before the pull request opens.
+- At High tier Andres reads the deck, the code slides included, and gets all five questions right before he merges. At Medium tier he reads the deck and the review findings and skims the change, and there is no quiz. Low tier is unchanged: the pull request merges once the checks are green, with no deck.
+
+### The Human review section (added Nov 23, 2026, rewritten Nov 24, one rule added Nov 26, the questions changed Dec 1)
+
+Every pull request body starts with a section called `## Human review`. It exists because a leg report is long on purpose, so that a later agent can see exactly what was done, and that length is too much for a person to review well. The section is the account for Andres. He reads it in under 5 minutes, and it tells him everything he needs without opening the leg report: enough to answer the five questions and make his decisions (changed Dec 1, 2026; until then, enough to explain the change back and answer the three questions).
 
 - It is written the way a colleague would explain the change out loud: full sentences, and never a bold label followed by clipped fragments. It is usually 300 to 600 words.
 - It says what the leg does and why, shows what was built in a small diagram, says what is proven and by which check, lists every item that is not proven, lists his decisions as a numbered list with the facts each one needs, and names at most three places to look in the code.
 - The first version, on Nov 23, capped the section at 250 words. Three pull requests showed that the cap produced fragments such as "Your decisions. Dropping the old 588 MB index, and a host for 5.5 GB.", and so on Nov 24 the cap was raised and the style rule was added.
 - The author writes it, and so the AI reviewer checks it against the diff in the last review round. A sentence the diff does not support is an `Important` finding, because a wrong summary is the one part of the pull request a person is sure to read.
 - It does not replace reading the diff on a High-tier change. It tells Andres what the change does and where in the diff to read.
-- Each of the three questions must be answerable from the section alone (added Nov 26, 2026). On Nov 25 Andres could answer only one of pull request 24's three questions from its section, because review rounds 2 and 3 had changed the address search after the section was written. So the last review round is also given the three questions, and the reviewer that checks the section (at High tier, the fourth agent) answers each one using only the section. A question that needs any other file to answer is an `Important` finding, and the fix is to add the missing idea to the section, not to make the question easier. The reviewer's answers stay out of the pull request, the leg report and the review log, so the questions remain a check of Andres's understanding.
-- For a pull request with no leg report, the section draws its facts from the diff and the template. At High tier the author adds a `## Three questions` section at the end of the pull request body, with the questions and not their answers, because `REVIEW.md` asks Andres to answer three questions and there is no leg report to hold them.
+- At High tier the section ends with a part headed `## Five questions` (changed Dec 1, 2026). It holds five multiple-choice questions, each with four options, of which exactly one is right. Until Dec 1 the rule was three open questions, which Andres answered in his own words after he explained the change back.
+- The wrong options are real misunderstandings and never filler (changed Dec 1, 2026). Each is one of four kinds: a finding a reviewer raised, an item that is not proven read as if it were proven, the behavior before the change, or a wrong reason that sounds plausible. No option gives itself away by its length or its wording, and at least two of the five questions ask why the change was made the way it was.
+- Each of the five questions must be answerable from the section alone (added Nov 26, 2026 for the three questions; changed Dec 1, 2026 to the five). On Nov 25 Andres could answer only one of pull request 24's three questions from its section, because review rounds 2 and 3 had changed the address search after the section was written. A question that needs any other file to answer is an `Important` finding, and the fix is to add the missing idea to the parts of the section above the questions, not to make the question easier.
+- The answer key goes under the questions in a collapsed block that starts `<details><summary>Answer key</summary>`, which GitHub shows closed until it is clicked (changed Dec 1, 2026). It has one line per question: the right letter, why it is right, and the part of the section to reread. Section 6 of the leg report holds the same five questions and the same key. Until Dec 1 the answers stayed out of the pull request, so that the questions remained a check of Andres's understanding. The collapsed block keeps that, because he answers before he opens it, and nothing outside the block says which option is right.
+- The last review round checks all of the above (changed Dec 1, 2026; from Nov 26 it checked only that the three questions could be answered from the section). The reviewer that checks the section (at High tier, the fourth agent) is first given the section and the questions without the key, and it answers each one using only the parts above the questions. It is then given the key, and it checks the key and the form of the quiz. Each failure is an `Important` finding.
+- For a pull request with no leg report, the section draws its facts from the diff and the template. Its `## Five questions` part and answer key are then the only copy, because there is no section 6 to hold a second one (changed Dec 1, 2026; until then such a pull request ended with a `## Three questions` section, which held the questions and not their answers).
 - The full rules are in `docs/prompts/florida_master.md`, under "Human review section".
 
 ## What we measure
@@ -45,7 +60,7 @@ Every pull request body starts with a section called `## Human review`. It exist
 
 | Measure | Why |
 |---|---|
-| Human depth per pull request (explain-back, report-and-skim, checks-only) | Is attention going where the risk is? |
+| Human depth per pull request (`deck-and-quiz`, `deck-and-skim` or `checks-only`, changed Dec 1, 2026; the rows before that say `explain-back`, `report-and-skim` or `checks-only`) | Is attention going where the risk is? |
 | Hours a pull request waits on a person | The cost of review in calendar time |
 | Share of pull requests with an AI review, and with at least one Important finding | Is the reviewer finding real things? |
 | Rounds to pass | A reviewer that never converges is noise |
