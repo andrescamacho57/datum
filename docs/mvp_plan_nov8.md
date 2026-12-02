@@ -159,7 +159,7 @@ This puts the roadmap chat's [Agentic Engineering Playbook](https://claude.ai/ar
 
 **Review by risk, not by line.** Tag every change before Claude writes it:
 
-> **The table below is kept as history (note added Dec 1, 2026).** Since Nov 18, 2026 the review tier of a change to a file in this repo, and what Andres does at that tier, are set by `REVIEW.md` at the root of the repo, and not by this table. That holds for the rows below and for every other place where this plan gives a review tier by number, whether it writes "tier 1" or "tier-1". There is one exception. Where `REVIEW.md` sets no tier for a step, or for the part of a step, the tier this plan gives still stands, in the table or on the step's own label, until Andres decides otherwise. Three examples are setting the Railway environment variables, a check Andres makes by hand, and the pre-push hook in `.git/hooks/`, which git does not track.
+> **The table below is kept as history (note added Dec 1, 2026).** Since Nov 18, 2026 the review tier of a change to a file in this repo, and what Andres does at that tier, are set by `REVIEW.md` at the root of the repo, and not by this table. That holds for the rows below and for every other place where this plan gives a review tier by number, whether it writes "tier 1" or "tier-1". There is one exception. Where `REVIEW.md` sets no tier for a step, or for the part of a step, the tier this plan gives still stands, in the table or on the step's own label, until Andres decides otherwise. Three examples are setting the Railway environment variables, a check Andres makes by hand, and the pre-push hook that this plan asks for, `.git/hooks/pre-push`, a file git does not track.
 
 | Tier | For | You do | This sprint |
 |---|---|---|---|
