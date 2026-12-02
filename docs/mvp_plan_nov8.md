@@ -159,6 +159,8 @@ This puts the roadmap chat's [Agentic Engineering Playbook](https://claude.ai/ar
 
 **Review by risk, not by line.** Tag every change before Claude writes it:
 
+> **The table below is kept as history (note added Dec 1, 2026).** Since Nov 18, 2026 the review tiers, and what Andres does at each one, are set by `REVIEW.md` at the root of the repo, and not by this table. That holds for the rows below and for every other place where this plan says "tier 1", "tier 2" or "tier 3".
+
 | Tier | For | You do | This sprint |
 |---|---|---|---|
 | 1. Read and explain back | New concepts, anything where a bug is a wrong fact, a leak or a legal issue | Approve the plan, read every line, explain it out loud, answer 3 quiz questions | First parser of each new file type, the linking rule, `Fact` model, report wording, hooks, export to Postgres, Railway env vars |
