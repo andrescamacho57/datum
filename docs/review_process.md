@@ -12,7 +12,7 @@ The goal here is the article's goal, scaled to one person: most pull requests me
 | 2 | AI review on every pull request | The author agent runs `reviewer` subagents on Opus at the depth the tier calls for, before opening the pull request | From Nov 18. A hosted reviewer on GitHub is a later step (see "Not yet") |
 | 3 | Security review that can block | `/security-review` when `src/` changes | From Nov 18 |
 | 4 | Automated checks on every pull request | `.github/workflows/ci.yml` runs on every pull request: lint, tests, the secrets-hook test and the Stop-hook test. There is no secret scan yet (see "Not yet"). The checks do not block a merge yet. A red check is a signal, and the merge button still works, because blocking waits on branch protection for `main` (see "Not yet") | Checks: from Nov 18. The Stop-hook test: from Nov 19. Blocking: not yet |
-| 5 | Human approval, scaled by risk | Three tiers by path in `REVIEW.md`. Low merges on green checks. Medium gets a review deck to read. High gets a review deck and a five-question multiple-choice quiz (changed Dec 1, 2026; until then High got an explain-back and three open questions, and there were no decks) | From Nov 18. Before that the tier was chosen per leg by feel. The deck and the quiz: from Dec 1 |
+| 5 | Human approval, scaled by risk | Three tiers by path in `REVIEW.md`. Low merges once its checks are green, with no deck or video. Medium gets a review deck to read and a short narrated video. High gets a review deck, a short narrated video and a five-question multiple-choice quiz (changed Dec 1, 2026; until then High got an explain-back and three open questions, and there were no decks or videos) | From Nov 18. Before that the tier was chosen per leg by feel. The deck, the video and the quiz: from Dec 1 |
 | 6 | Safe merge and gradual release | One leg per branch. Duval and discipline flags ship switched off (`show_duval`, `show_dbpr_discipline`). Every pull request says how to revert | Flags: in place. Revert notes: from Nov 18 |
 | 7 | Fast detection and rollback | dbt tests on every build; the hand check of 20 links before anything is shown | In place. No users yet, so no incidents yet |
 
@@ -22,20 +22,22 @@ The goal here is the article's goal, scaled to one person: most pull requests me
 agent builds the leg -> done-when checks pass -> tier set from REVIEW.md
    -> fresh-context AI review at that depth (3 rounds at most, findings answered)
    -> pull request opens with a Human review section, then the template filled in -> CI runs
-   -> High and Medium: a Claude chat builds the review deck from the open pull request
-   -> Low: merge on green | Medium: read the deck + findings, skim | High: read the deck, get all five quiz questions right
+   -> High and Medium: Andres pastes Claude Code's output into a Datum chat, which builds the review deck and a short narrated video
+   -> Low: merge on green, no deck or video | Medium: read the deck + findings, skim | High: read the deck, get all five quiz questions right
    -> row added to docs/review_log.csv
 ```
 
-The two steps before the last were changed on Dec 1, 2026. Until then there was no deck, Medium read the leg report and the findings, and High explained the change back.
+The two steps before the last were changed on Dec 1, 2026. Until then there was no deck and no video, Medium read the leg report and the findings, and High explained the change back.
 
-### The review deck (added Dec 1, 2026)
+### The review deck and the video (added Dec 1, 2026)
 
-On Dec 1, 2026 Andres replaced "explain it back and answer three questions" with a review deck and, at High tier, a five-question multiple-choice quiz.
+On Dec 1, 2026 Andres replaced "explain it back and answer three questions" with a review deck and, at High tier, a five-question multiple-choice quiz. The same day he added a short narrated video beside the deck.
 
-- A review deck is a set of slides about one pull request. It shows where the change sits in Datum's five layers, the change and its proof, what is not proven, the decisions that are his, the changed code line by line with links to the exact lines, and, at High tier only, the quiz. The five layers here are the layers of the product, as the skill lists them, and not the seven layers of review in the table above: sources and loading, linking a record to a company, the flags and the tables the app reads, Postgres and the search, and the report and the web app.
-- A Claude chat builds the deck with the `datum-review-deck` skill, in a fresh chat when possible, for every High- and Medium-tier pull request. The agent that wrote the change does not build it and does not wait for it. The deck takes its numbers, rules and decisions from the Human review section, and at High tier its quiz questions too, and so that section has to be right and complete before the pull request opens.
-- At High tier Andres reads the deck, the code slides included, and gets all five questions right before he merges. At Medium tier he reads the deck and the review findings and skims the change, and there is no quiz. Low tier is unchanged: the pull request merges once the checks are green, with no deck.
+- Every High- or Medium-tier pull request gets a review deck and a short narrated video. A review deck is a set of slides about one pull request, and the video tells the story of the same change aloud.
+- Both answer four questions in plain words: what changed, why, what it affects, and how it helped, with numbers before and after. After those four answers the deck also shows what is not proven, the decisions that are his, the changed code with links to the exact lines, and, at High tier only, the quiz.
+- The deck answers "what it affects" on a map of Datum's five layers. These are the layers of the product, as the skill lists them, and not the seven layers of review in the table above: sources and loading, linking a record to a company, the flags and the tables the app reads, Postgres and the search, and the report and the web app.
+- Both are built in a Datum chat, which is a chat in Andres's Datum project in Claude, by the `datum-review-deck` skill, as soon as Andres pastes Claude Code's output for the new pull request. The chat does not ask him first. The agent that wrote the change builds neither of them and waits for neither. The deck and the video take their numbers, rules and decisions from the Human review section, and at High tier the deck takes its quiz questions from there too, and so that section has to be right and complete before the pull request opens.
+- At High tier Andres reads the deck, the code slides included, and gets all five questions right before he merges. At Medium tier he reads the deck and the review findings and skims the change, and there is no quiz. Low tier is unchanged: the pull request merges once its checks are green, with no deck or video.
 
 ### The Human review section (added Nov 23, 2026, rewritten Nov 24, one rule added Nov 26, the questions changed Dec 1)
 
