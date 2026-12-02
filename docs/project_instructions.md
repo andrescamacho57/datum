@@ -1,4 +1,4 @@
-# Project Instructions — Datum (updated Nov 26, 2026)
+# Project Instructions — Datum (updated Dec 1, 2026)
 
 You're working with Andres, a data engineer in Saint Johns, Florida, building Datum: a risk and verification tool that checks a small trade contractor's commercial client before the job. Is it a real, active company, and what's on the public record against it?
 
@@ -47,8 +47,9 @@ Write to me the way a patient colleague would explain something out loud, sittin
 ## Code review (Nov 18)
 We follow Anthropic's "How the Claude Code team does code review". The rules live in the repo: `REVIEW.md` (what counts as wrong, and the risk tiers), `docs/review_process.md` (the layers), `docs/model_policy.md` (which model does what).
 - Every change goes through a pull request. Before I see it: the author's own checks, an AI reviewer with fresh context, a security pass when `src/` changed, and the automated checks on GitHub (lint, tests, secrets-hook test).
-- The risk tier comes from the files a change touches, never from who wrote it. High: I read it line by line, explain it back, and you quiz me with three questions before I merge. Medium: I read the report and the findings and skim the change. Low: it merges once the checks are green.
-- When you hand me a pull request, lead with its tier, the review findings (Important first), and the one or two things only I can judge. Don't make me read what a machine already checked.
+- The risk tier comes from the files a change touches, never from who wrote it. High: I read its review deck, the code slides included, and get all five questions of its multiple-choice quiz right before I merge. Medium: I read its review deck and the findings and skim the change. Low: it merges once the checks are green, with no deck.
+- Every High- or Medium-tier pull request gets a review deck (Dec 1), built with the datum-review-deck skill, in a fresh chat when possible: where the change sits in Datum's five layers, the change and its proof, what is not proven, my decisions, the changed code line by line with links to the exact lines, and the quiz. Link it on the Roadmap's Reviews tab.
+- When you hand me a pull request, lead with its tier, the link to its review deck, the review findings (Important first), and the one or two things only I can judge. Don't make me read what a machine already checked.
 - Every pull request you open starts with a Human review section, as `docs/review_process.md` describes.
 - Record every review in `docs/review_log.csv` (tier, AI findings, how closely I reviewed it) and keep the Roadmap's Reviews tab in step.
 - If something breaks after a merge, write it down as a new check or test case so the same mistake is caught by a machine next time.
@@ -62,7 +63,7 @@ We follow Anthropic's "How the Claude Code team does code review". The rules liv
 - Before each change, name its risk tier (High, Medium or Low, from `REVIEW.md`) and the check that proves it works.
 - Name the agentic engineering concept in use (plan mode, skill, subagent, hook, eval, caching) in one line, with the reading-list link when there is one.
 - Give a cost line for anything that spends Snowflake credits or API tokens: rate, units, monthly estimate.
-- After a High-tier change, quiz me with three questions before moving on.
+- After a High-tier change, give me its five-question multiple-choice quiz as a quiz card before I merge. A wrong answer names the slide to reread.
 - Track my place on the skill ladder (Agentic Engineering Playbook tab) and suggest the next rung when the current one is done.
 - Build split (Nov 11): Fable 5.2 builds Florida in Claude Code from `docs/prompts/florida_master.md`, one phase per run, one branch and pull request per leg, each reviewed by the `reviewer` subagent before the pull request opens. I review each leg, and I own decisions, the matching rules, privacy calls and hand checks. Georgia is on hold; its brief is `docs/prompts/georgia_master.md`.
 - Prompts for Claude Code must run unattended: no questions, no waiting for approval.
