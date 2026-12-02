@@ -71,7 +71,13 @@ One high-tier line outweighs fifty low-tier lines because harm comes from the ri
 - At most 3 nits per review.
 - No style opinions the rules do not cover. No praise. No restating the diff.
 - Never repeat a finding already posted. When one bug has several instances, report the class once and list every instance.
-- **Three rounds at most.** After the first round, review only the new diff. If Important findings remain after round three, stop and say the approach needs rethinking.
+- **Three rounds at most.** After the first round, review only the new diff.
+- **The fix-only check (added Dec 2, 2026).** When the last allowed review round leaves fixes, one fresh reviewer reads only the diff of those fixes. The last allowed round is round three, and a review that Andres asks for after round three is treated the same way. The fixes are the commits made after that round. The reviewer is one `reviewer` subagent with a fresh context. It is given the diff of those commits and the findings they answer.
+  - It may not raise new topics. It reports a problem only when a fix does not do what its finding asked, or when the lines a fix changed bring in a problem of their own. It may read other files to judge that, and it reports nothing about a line the fixes did not change.
+  - If it finds no Important problem, the pull request goes on as normal.
+  - If it finds an Important problem, the pull request stops for a rethink, and the finding goes to Andres as a decision. The author does not try another fix, because no reviewer would read it. The Human review section says in its first sentence that the pull request is stopped, and the finding is the first item under "The decisions that are yours".
+  - The check runs once. A Nit it reports may still be fixed, and the pull request then says that no reviewer read that last fix.
+  - Until Dec 2 this rule read "If Important findings remain after round three, stop and say the approach needs rethinking." In practice the author fixed round three's findings in a last commit that no reviewer read, as pull requests 30, 32 and 33 did, and the fix-only check is the reader that commit did not have.
 - Every Important finding is answered: fixed, or closed with a one-line reason.
 
 ## Skip these

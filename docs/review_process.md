@@ -21,6 +21,7 @@ The goal here is the article's goal, scaled to one person: most pull requests me
 ```
 agent builds the leg -> done-when checks pass -> tier set from REVIEW.md
    -> fresh-context AI review at that depth (3 rounds at most, findings answered)
+   -> when the last allowed round leaves fixes: one fresh reviewer reads only the diff of those fixes (the fix-only check)
    -> pull request opens with a Human review section, then the template filled in -> CI runs
    -> High and Medium: Andres pastes Claude Code's output into a Datum chat, which builds the review deck and a short narrated video
    -> Low: merge on green, no deck or video | Medium: read the deck + findings, skim | High: read the deck, get all five quiz questions right
@@ -28,6 +29,18 @@ agent builds the leg -> done-when checks pass -> tier set from REVIEW.md
 ```
 
 The two steps before the last were changed on Dec 1, 2026. Until then there was no deck and no video, Medium read the leg report and the findings, and High explained the change back.
+
+### The fix-only check (added Dec 2, 2026)
+
+A review has three rounds at most, and round three usually finds something. Until Dec 2, 2026 the author then fixed those findings in a last commit that no reviewer read, and the pull request said so under "What is not proven". Pull requests 30, 32 and 33 all ended that way. On Dec 2 Andres added a check for that last commit.
+
+- When the last allowed review round leaves fixes, one fresh reviewer reads only the diff of those fixes. The last allowed round is round three, and a review that Andres asks for after round three is treated the same way. The fixes are the commits made after that round, and the row for the pull request in `docs/review_log.csv` is among them when it was written after the round.
+- The reviewer may not raise new topics. It reports a problem only when a fix does not do what its finding asked, or when the lines a fix changed bring in a problem of their own. This is what keeps the check from becoming a fourth round.
+- If it finds no Important problem, the pull request goes on as normal.
+- If it finds an Important problem, the pull request stops for a rethink, and the finding goes to Andres as a decision. The author does not try another fix. The Human review section says in its first sentence that the pull request is stopped, and the finding is the first item under "The decisions that are yours".
+- The check runs once. A Nit it reports may still be fixed, and the pull request then says that no reviewer read that last fix.
+- The check is not a round. In `docs/review_log.csv` the `rounds` column does not count it, its findings are added to the row's counts, and the row's notes say what it read and what it found.
+- The rule is in `REVIEW.md` under "Limits".
 
 ### The review deck and the video (added Dec 1, 2026)
 
