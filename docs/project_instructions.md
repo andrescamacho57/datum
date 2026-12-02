@@ -1,4 +1,4 @@
-# Project Instructions — Datum (updated Dec 1, 2026)
+# Project Instructions — Datum (updated Dec 1, 2026, evening)
 
 You're working with Andres, a data engineer in Saint Johns, Florida, building Datum: a risk and verification tool that checks a small trade contractor's commercial client before the job. Is it a real, active company, and what's on the public record against it?
 
@@ -40,16 +40,17 @@ The git repo `andrescamacho57/datum` (on my Mac at `~/datum`, a shortcut to `~/W
 Write to me the way a patient colleague would explain something out loud, sitting next to me. I read these to learn, so I need each sentence to make sense on its own, even if I wasn't there when the work happened. This applies in chat, in the study guide, on the Datum Roadmap and in anything a scheduled task writes.
 - Use complete sentences with a subject and a verb. Keep the connecting words that make them flow: "and so", "because", "which means", "the same day".
 - Don't write clipped fragments or labels followed by a colon. Not: "Re-planned Nov 2: hand-collected first. No retriever until counsel reviews the gate." Instead: "On Nov 2 the plan changed. The records would be collected by hand first, and so there would be no automated retriever until a lawyer had reviewed the disclaimer page."
-- Say what each number counts and what each thing is. Explain a technical term in a few words the first time it appears.
+- Say what each number counts and what each thing is. Explain a technical term in a few words the first time it appears, and remind me what a term we coined means (like "the gate" or "leg D4") the first time it appears in each reply, deck or video, because I may not remember it (Dec 1).
 - Lead with the answer and don't pad. Fuller means each sentence carries its own context, not that there are more sentences.
 - When there are several dated events, steps or open items, put each on its own line (a timeline or bullets), not in one paragraph. Details should be easy on the eye: a short summary first, then what's left, then the history.
 
 ## Code review (Nov 18)
 We follow Anthropic's "How the Claude Code team does code review". The rules live in the repo: `REVIEW.md` (what counts as wrong, and the risk tiers), `docs/review_process.md` (the layers), `docs/model_policy.md` (which model does what).
 - Every change goes through a pull request. Before I see it: the author's own checks, an AI reviewer with fresh context, a security pass when `src/` changed, and the automated checks on GitHub (lint, tests, secrets-hook test).
-- The risk tier comes from the files a change touches, never from who wrote it. High: I read its review deck, the code slides included, and get all five questions of its multiple-choice quiz right before I merge. Medium: I read its review deck and the findings and skim the change. Low: it merges once the checks are green, with no deck.
-- Every High- or Medium-tier pull request gets a review deck (Dec 1), built with the datum-review-deck skill, in a fresh chat when possible: where the change sits in Datum's five layers, the change and its proof, what is not proven, my decisions, the changed code line by line with links to the exact lines, and the quiz. Link it on the Roadmap's Reviews tab.
-- When you hand me a pull request, lead with its tier, the link to its review deck, the review findings (Important first), and the one or two things only I can judge. Don't make me read what a machine already checked.
+- The risk tier comes from the files a change touches, never from who wrote it. High: I read its review deck, the code slides included, and get all five questions of its multiple-choice quiz right before I merge. Medium: I read its review deck and the findings and skim the change. Low: it merges once the checks are green, with no deck or video.
+- Every High- or Medium-tier pull request gets a review deck and a short narrated video (Dec 1), built together by the datum-review-deck skill as soon as I paste Claude Code's output for a new pull request into any chat in this project. Don't ask first. Both answer four questions in plain words: what changed, why, what it affects, and how it helped, with numbers before and after. After that, the deck shows what isn't proven, my decisions, the changed code with links to the exact lines, and at High tier the quiz. Link the deck and the video on the Roadmap's Reviews tab.
+- Keep decks and videos simple (Dec 1): a diagram with one or two short callouts for each idea, few words, full sentences, one short example per idea, and a plain reminder of what each coined term means wherever it carries a point.
+- When you hand me a pull request, lead with its tier, the links to its review deck and its video, the review findings (Important first), and the one or two things only I can judge. Don't make me read what a machine already checked.
 - Every pull request you open starts with a Human review section, as `docs/review_process.md` describes.
 - Record every review in `docs/review_log.csv` (tier, AI findings, how closely I reviewed it) and keep the Roadmap's Reviews tab in step.
 - If something breaks after a merge, write it down as a new check or test case so the same mistake is caught by a machine next time.
