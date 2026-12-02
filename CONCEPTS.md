@@ -1069,3 +1069,24 @@ Source: Anthropic, "Building Effective Agents" (the evaluator-optimizer workflow
   the description once, as its own part of the report, could shorten it later. The test looks for one phrase only,
   so a new sentence that restates the rule in other words would still pass, and a reviewer still has to read new
   wording.
+
+---
+
+## A Search Finds Only What Its Index Holds: Places and Companies Are Two Records (Dec 2)
+
+- An index is the list a search looks things up in. Datum's index holds companies: each one's registered name and
+  its principal address, which is the main office the company gave the state.
+- A map search holds something else: places. A place is a shop or an office, with its name, its street address,
+  its coordinates and the neighborhoods around it. That is why Google Maps took "chic fil a durbin" to the
+  restaurant at 15455 Bartram Park Blvd, although Durbin is in neither its name nor its address.
+- Datum got the same note on Dec 2 and offered CHICK-FIL-A, INC. in Atlanta. The search did its job: only 4
+  companies in Florida's file hold that brand in their name, and none has a principal address at the restaurant.
+- So the gap is in the data and not in the ranking. This is the recall ceiling again, one level down: retrieval
+  can only return what was loaded. A cleverer model in front of the same index would have nothing better to find.
+- Linking the two records is entity resolution, which means deciding that two records describe the same real
+  thing. Here it has two steps: from the note to a place, and from the place to the company behind it.
+- **The lesson.** When a search misses, ask first whether the answer is in the index at all. If it is not, the
+  fix is a new source, and tuning the search is wasted work.
+- **The tradeoff.** A place record makes typing easy and adds a second thing that can be wrong. Datum shows a
+  record only when it can confirm whose it is, so a place can be offered as a candidate for the contractor to
+  confirm, and it is never shown as a fact about a company.
