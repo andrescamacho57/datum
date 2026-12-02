@@ -2,7 +2,7 @@
 
 Normal mode. Review tier 2: Andres skims the diff.
 
-> **"Review tier 2" is kept as history (note added Dec 1, 2026).** It names a row of the tier table in section 5 of `docs/mvp_plan_nov8.md`, and that table is kept as history too. Since Nov 18, 2026 the review tiers, and what Andres does at each one, are set by `REVIEW.md` at the root of the repo.
+> **"Review tier 2" is kept as history (note added Dec 1, 2026).** It names a row of the tier table in section 5 of `docs/mvp_plan_nov8.md`. Since Nov 18, 2026 the review tier of a change to a file in this repo, and what Andres does at that tier, are set by `REVIEW.md` at the root of the repo. The note above that table says what holds for work that changes no file.
 
 Read snowflake/04_sunbiz_cor_quarterly_stage.sql, snowflake/06_load_sunbiz_cor_quarterly.sql and docs/access/sunbiz_flr.md. Then write `snowflake/13_federal_liens_raw.sql` that does four things:
 
