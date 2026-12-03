@@ -1083,10 +1083,11 @@ Source: Anthropic, "Building Effective Agents" (the evaluator-optimizer workflow
   companies in Florida's file hold that brand in their name, and none has a principal address at the restaurant.
 - So the gap is in the data and not in the ranking. This is the recall ceiling again, one level down: retrieval
   can only return what was loaded. A cleverer model in front of the same index would have nothing better to find.
-- Linking the two records is entity resolution, which means deciding that two records describe the same real
-  thing. Here it has two steps: from the note to a place, and from the place to the company behind it.
+- Linking the two records is entity resolution, which in Datum means matching a loosely typed note to the
+  correct legal entity. Here it has two steps: from the note to a place, and from the place to the company
+  behind it.
 - **The lesson.** When a search misses, ask first whether the answer is in the index at all. If it is not, the
   fix is a new source, and tuning the search is wasted work.
-- **The tradeoff.** A place record makes typing easy and adds a second thing that can be wrong. Datum shows a
-  record only when it can confirm whose it is, so a place can be offered as a candidate for the contractor to
-  confirm, and it is never shown as a fact about a company.
+- **The tradeoff.** A place record makes typing easy and adds a second thing that can be wrong. Datum states
+  a record as a fact about a company only on a confirmed link, so a place can be offered as a candidate for the
+  contractor to confirm, and it is never shown as a fact about a company.
