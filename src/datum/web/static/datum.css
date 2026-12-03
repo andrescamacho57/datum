@@ -14,7 +14,7 @@
         record. A match level and "Inactive with the state" are outlined labels styled by ONE
         rule: they differ by their word, never by their look. tests/test_web_design.py holds
         the colors and trips on the ordinary ways of styling one label apart, and
-        scripts/preview_pages.py compares how the browser draws every label on every page.
+        scripts/preview_pages.py compares 31 computed properties of every label on every page.
      2. A phone first. The rules outside any `@media` block are the phone layout. A wider
         screen adds to them inside `@media (width >= 40rem)`. A browser too old to read that
         spelling keeps the phone layout, which works at every width.

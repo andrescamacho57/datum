@@ -239,7 +239,8 @@ MEASURE = """
           labels: labels.length, labelLooks: [...new Set(labels)]};
 }
 """.replace("MIN_TAP", str(MIN_TAP)).replace("LOOK", json.dumps([
-    # What makes a label look the way it does, as the browser has worked it out for one element, whichever rule it came from.
+    # 31 of the properties that make a label look the way it does, as the browser has worked each out for one element, whichever
+    # rule it came from. It is a list and not everything: font-variant, transform and a background picture are not on it.
     "color", "backgroundColor", "borderTopColor", "borderRightColor", "borderBottomColor", "borderLeftColor", "borderTopWidth", "borderRightWidth",
     "borderBottomWidth", "borderLeftWidth", "borderTopStyle", "borderLeftStyle", "borderTopLeftRadius", "outlineStyle", "outlineColor", "outlineWidth",
     "boxShadow", "opacity", "filter", "fontFamily", "fontSize", "fontWeight", "fontStyle", "fontStretch", "textTransform", "letterSpacing",

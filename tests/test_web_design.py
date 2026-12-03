@@ -146,8 +146,9 @@ def test_the_two_labels_are_styled_by_one_rule_and_by_no_other():
     #   3. the whole sheet, for a variable set outside the :root blocks, which would change a label's border color for one place;
     #   4. the rendered pages, for a level or a mark that carries a class of its own.
     # A rule it does not read can still reach a label: one whose selector ends in `*`, `:first-child` or `:is(strong)`, or one that
-    # sets a property LOOK does not list, such as font-size. What catches those is not this test. scripts/preview_pages.py compares
-    # the look of every label as the browser really draws it, on every page state, and that script is run by hand.
+    # sets a property LOOK does not list, such as font-size. This test does not catch those. scripts/preview_pages.py catches some
+    # of them: it compares 31 computed properties of every label as the browser draws it, on every page state. A property that is
+    # not among the 31, such as font-variant or transform, gets past both. That script is run by hand.
     css = without_comments(CSS)
     rules = [(selector.strip(), body) for selector, body in re.findall(r"([^{};]+)\{([^{}]*)\}", css) if not selector.strip().startswith("@")]
 
