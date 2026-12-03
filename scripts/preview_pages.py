@@ -19,8 +19,9 @@ the HTML and says that no screenshot was taken.
 It has two halves, and tests/test_preview_pages.py imports the first one:
     page_states()   every state as (name, what it shows, status, html). Pure Python, no browser.
     main()          the browser half: screenshots, three measurements of each page (sideways
-                    overflow, tap targets under 44 pixels, requests to another site), and each
-                    report as a PDF, to count the sheets of paper it prints on.
+                    overflow, tap targets under 44 pixels, requests to another site), the Search
+                    button while a search waits for its answer, with scripts on and off, and
+                    each report as a PDF, to count the sheets of paper it prints on.
 
 data/ is git-ignored, so no screenshot is ever committed.
 """
@@ -251,7 +252,16 @@ def shoot(states: list[State], out: Path) -> dict:
                 outside.append(url)
             route.abort()                   # nothing ever leaves the machine
 
-    measured: dict = {"pages": {}, "sheets": {}, "outside_requests": outside}
+    searches: list[str] = []                # every search form a page really sent
+
+    def answer_search(route):
+        if route.request.method == "POST":  # the search form: answered with a shortlist, as the app would
+            searches.append(route.request.url)
+            route.fulfill(status=200, content_type="text/html; charset=utf-8", body=pages["04_shortlist_mixed"].html)
+        else:
+            route.abort()
+
+    measured: dict = {"pages": {}, "sheets": {}, "search_button": {}, "outside_requests": outside}
     with sync_playwright() as playwright:
         try:
             browser = playwright.chromium.launch(channel="chrome")   # the Google Chrome that is already installed
@@ -269,6 +279,33 @@ def shoot(states: list[State], out: Path) -> dict:
                     page.screenshot(path=str(file), full_page=True)
                     measured["pages"][file.name] = page.evaluate(MEASURE)
                 context.close()
+        for scripts_on in (True, False):        # the Search button, with the app's script and with scripts switched off
+            context = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, java_script_enabled=scripts_on)
+            context.route("**/*", answer)
+            context.route(PREVIEW_HOST + "/search", answer_search)
+            page = context.new_page()
+            seen = {}
+            if scripts_on:
+                # First the waiting state. A listener added here, after the app's own, stops the form from really leaving, so the page
+                # stays as it is between the tap and the answer. It counts a tap only when the app's script let that tap through.
+                page.goto(f"{PREVIEW_HOST}/state/01_home")
+                page.evaluate("() => { window.taps = 0; window.addEventListener('submit', (e) => { if (!e.defaultPrevented) { window.taps += 1; } e.preventDefault(); }); }")
+                page.locator("#note").fill("acme roofing jacksonville")
+                page.locator("button").click()
+                seen["label_while_waiting"] = page.locator("button").inner_text()
+                seen["aria_busy_while_waiting"] = page.locator("button").get_attribute("aria-busy")
+                page.screenshot(path=str(out / "01_home_searching_390_light.png"))
+                page.locator("button").click()  # a second tap while the first search is still running
+                seen["searches_let_through_by_two_taps"] = page.evaluate("() => window.taps")
+            page.goto(f"{PREVIEW_HOST}/state/01_home")   # then a real search, sent by the browser itself
+            page.locator("#note").fill("acme roofing jacksonville")
+            sent_before = len(searches)
+            page.locator("button").click()
+            page.wait_for_selector("article")   # the shortlist arrived
+            seen["searches_sent"] = len(searches) - sent_before
+            seen["page_after_the_answer"] = page.locator("h1").inner_text()
+            measured["search_button"]["scripts on" if scripts_on else "scripts off"] = seen
+            context.close()
         context = browser.new_context()         # paper: each report as a PDF on US Letter, to count the sheets the print layout needs
         context.route("**/*", answer)
         page = context.new_page()
@@ -292,6 +329,12 @@ def problems(measured: dict) -> list[str]:
         if "_390_" in name:                 # tap targets are a phone's concern. A mouse pointer needs no 44 pixels
             for item in page["small"]:
                 found.append(f"{name}: a tap target of {item['width']} by {item['height']} pixels: <{item['tag']}> {item['text']!r}")
+    on, off = measured["search_button"].get("scripts on"), measured["search_button"].get("scripts off")
+    if on and (on["aria_busy_while_waiting"] != "true" or on["label_while_waiting"] == "Search" or on["searches_let_through_by_two_taps"] != 1):
+        found.append(f"the Search button does not show that a search is running, or a second tap sent the note again: {on}")
+    for mode, seen in (("on", on), ("off", off)):
+        if seen and (seen["searches_sent"] != 1 or seen["page_after_the_answer"] != "Which company do you mean?"):
+            found.append(f"with scripts switched {mode}, a search did not go through: {seen}")
     for name, sheets in measured["sheets"].items():
         if sheets > 2:                      # the brief: a report prints on one or two pages
             found.append(f"{name}: the report prints on {sheets} sheets of paper")
@@ -340,6 +383,8 @@ def main() -> int:
     write_index(states, out)
     found = problems(measured)
     print(f"{len(measured['pages'])} screenshots saved. Open {out / 'index.html'} to see them all.")
+    for mode, seen in measured["search_button"].items():
+        print(f"  the Search button, {mode}: {seen}")
     for name, sheets in measured["sheets"].items():
         print(f"  printed: {name} is {sheets} sheet{'s' if sheets != 1 else ''} of US Letter paper")
     print(f"{len(found)} problems measured" + (":" if found else "."))

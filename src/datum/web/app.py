@@ -7,12 +7,13 @@
     GET  /company/{document_number}  the report for one company
     GET  /healthz                    "ok", and nothing else
     GET  /robots.txt                 tells search engines to stay out
-    GET  /static/...                 the style sheet, the two font files and the small picture a browser shows on its tab
+    GET  /static/...                 the style sheet, the one script, the two font files and the small picture a browser shows on its tab
 
 The app is FastAPI (a Python web framework) with pages rendered on the server from Jinja
 templates (decision d20). Since leg E1 the pages are styled by one style sheet of Datum's own,
-static/datum.css, in place of Pico CSS, and static/README.md says why. There is no JavaScript
-at all.
+static/datum.css, in place of Pico CSS, and static/README.md says why. There is one script,
+static/datum.js, of a few lines: it changes the Search button's label while a search runs. It
+reads nothing that was typed, and every page works the same without it.
 
 Run it from ~/datum with the virtual environment active and Postgres running:
     PYTHONPATH=src uvicorn datum.web.app:app --host 127.0.0.1
@@ -72,11 +73,13 @@ SECURITY_HEADERS = {
     "Cache-Control": "no-store",                            # a shortlist or a report is not kept by the browser or by anything between
     "Referrer-Policy": "no-referrer",                       # a link to a source's site does not tell that site which page it came from
     "X-Content-Type-Options": "nosniff",                    # the browser must not guess a file's type
-    "Content-Security-Policy": "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
-    # Content-Security-Policy tells the browser what a page may load: the style sheet, the two
-    # font files and the tab's small picture, all from this app's own static/ folder, and nothing
-    # else. No script can run, from anywhere, because the app has none. Until leg E1 the policy
-    # also let a picture be written into a file (`data:`), which only Pico CSS needed.
+    "Content-Security-Policy": "default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+    # Content-Security-Policy tells the browser what a page may load: the style sheet, the one
+    # script, the two font files and the tab's small picture, all from this app's own static/
+    # folder, and nothing else. `script-src 'self'` lets static/datum.js run and nothing more: a
+    # script written into a page, which is what markup that slipped through would be, is still
+    # refused, and so is a script from any other site. Until leg E1 the policy let no script run
+    # at all, and it let a picture be written into a file (`data:`), which only Pico CSS needed.
 }
 log = logging.getLogger("datum.web")
 

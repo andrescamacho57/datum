@@ -189,9 +189,27 @@ def test_every_page_has_one_main_heading_headings_in_order_a_labelled_box_and_th
 
 def test_the_new_interface_text_is_held_in_wording_and_says_nothing_about_a_company():
     # Typed out here, so a change to any of them is a change to this test too. The home page shows the example once, under the box.
-    assert (wording.NAV_NEW_SEARCH, wording.SKIP_TO_CONTENT, wording.SEARCH_EXAMPLE) == ("New search", "Skip to content", "For example: acme roofing jacksonville")
+    new_text = (wording.NAV_NEW_SEARCH, wording.SKIP_TO_CONTENT, wording.SEARCH_EXAMPLE, wording.SEARCH_BUSY)
+    assert new_text == ("New search", "Skip to content", "For example: acme roofing jacksonville", "Searching…")
     banned = re.compile(r"\b(" + "|".join(W4_WORDS) + ")", re.IGNORECASE)
-    for text in (wording.NAV_NEW_SEARCH, wording.SKIP_TO_CONTENT, wording.SEARCH_EXAMPLE):
+    for text in new_text:
         assert not banned.findall(text), text
     home = next(state for state in preview_pages.page_states() if state.name == "01_home").html
     assert home.count(wording.SEARCH_EXAMPLE) == 1 and home.index(wording.SEARCH_HINT) < home.index(wording.SEARCH_EXAMPLE) < home.index("<button")
+
+
+def test_the_one_script_reads_nothing_that_was_typed_sends_nothing_and_holds_no_word_of_its_own():
+    # Rule W6: the note goes to the extraction step and nowhere else. The script only changes the button's label, so its code may not
+    # touch a field's contents, the network, or anything a browser keeps. This reads the code with its comments removed.
+    code = re.sub(r"/\*.*?\*/|//[^\n]*", " ", (WEB / "static" / "datum.js").read_text(), flags=re.DOTALL)
+    for forbidden in (".value", "FormData", "fetch", "XMLHttpRequest", "sendBeacon", "WebSocket", "EventSource", "localStorage", "sessionStorage",
+                      "indexedDB", "cookie", "console", "innerHTML", "outerHTML", "insertAdjacent", "document.write", "eval", "Function(", "import",
+                      "location", "history", "navigator", "postMessage", "setTimeout", "setInterval", "input", "note"):
+        assert forbidden not in code, forbidden
+    assert re.findall(r"[\"\']([^\"\']*)[\"\']", code) == ["use strict", "submit", "button[data-busy]", "data-idle", "data-busy", "aria-busy", "true",
+                                                         "pageshow", "button[aria-busy]", "data-idle", "aria-busy"]   # every piece of text in the code: names, and no sentence
+    assert len(code.split()) < 120                                                                  # "a few lines", as the brief allows
+    form = (WEB / "templates" / "_form.html").read_text()
+    assert 'data-busy="{{ w.SEARCH_BUSY }}"' in form and form.count("<script") == 1                 # the label comes from wording.py, through the page
+    assert '<form method="post" action="/search">' in form and 'type="submit"' in form              # and the form is a plain one, which a browser sends with no script
+    assert [path.name for path in sorted((WEB / "static").glob("*.js"))] == ["datum.js"]            # one script, and no second one beside it

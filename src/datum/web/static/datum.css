@@ -212,6 +212,21 @@ button {
   font-weight: 600;
 }
 button:hover { background: var(--accent-strong); }
+button[aria-busy="true"] { background: var(--accent-strong); cursor: progress; }   /* a search is running: static/datum.js sets this, and changes the label */
+button[aria-busy="true"]::before {              /* a small ring that turns, beside the label */
+  content: "";
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-right: var(--space-2);
+  border: 2px solid var(--on-accent);
+  border-right-color: transparent;
+  border-radius: 50%;
+  vertical-align: -2px;
+  animation: turn 0.8s linear infinite;
+}
+@keyframes turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { button[aria-busy="true"]::before { animation: none; } }   /* someone who asked for less motion gets the label alone */
 .again { margin-top: var(--space-7); padding-top: var(--space-5); border-top: 1px solid var(--rule); }
 
 /* --- Lines of a page ----------------------------------------------------------------------------- */
