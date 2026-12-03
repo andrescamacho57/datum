@@ -6,7 +6,6 @@
 |---|---|---|
 | Building a leg in Claude Code | Fable 5.2 | The strongest model writes the code |
 | Reviewing a leg (`reviewer` subagent) | Opus 5.5 | A reviewer that is a different model from the author reads the change independently |
-| Answering a High-tier quiz blind (`blind-reviewer` subagent, added Dec 2, 2026) | Opus 5.5 | The same reason, and its definition lists no tools, so it answers from the Human review section alone |
 | Scheduled tasks (roadmap refresh, outreach) | Opus 5.5 | Judgment-heavy and unattended |
 | Field extraction inside the app (`src/datum/extract.py`) | Haiku 5.5 | Paid per token through the API, not the plan. The smallest model that passes the eval |
 
