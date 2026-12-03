@@ -1,5 +1,5 @@
 <article>
-<h2>{% if token %}<a href="/company/{{ candidate.document_number }}?from={{ token }}">{{ candidate.name.text }}</a>{% else %}{{ candidate.name.text }}{% endif %}{% if candidate.mark %} <small class="mark">{{ candidate.mark.text }}</small>{% endif %}</h2>
+<h2>{% if token %}<a href="/company/{{ candidate.document_number }}?from={{ token }}">{{ candidate.name.text }}</a>{% else %}{{ candidate.name.text }}{% endif %}{% if candidate.mark %} <span class="dot">·</span> <small class="mark">{{ candidate.mark.text }}</small>{% endif %}</h2>
 <p class="meta"><strong>{{ candidate.level }}</strong> <span class="part">· {{ w.LABEL_DOCUMENT_NUMBER }} {{ candidate.document_number }}</span>{% if candidate.place %} <span class="part">· <span class="as-recorded">{{ candidate.place.text }}</span></span>{% endif %}</p>
 {% if candidate.level == "Possible" %}<p class="caution"><strong>{{ w.POSSIBLE_CAUTION }}</strong></p>{% endif %}
 <ul class="reasons">

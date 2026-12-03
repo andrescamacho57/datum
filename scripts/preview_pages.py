@@ -180,11 +180,21 @@ def theme_colors(css: str) -> dict[str, dict[str, str]]:
         return {name: value.lower() for name, value in re.findall(r"(--[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*;", block)}
 
     light_block = re.search(r":root\s*\{(.*?)\}", css, flags=re.DOTALL)
-    dark_block = re.search(r"@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root\s*\{(.*?)\}", css, flags=re.DOTALL)
     if not light_block:
         return {}
     light = colors(light_block.group(1))
-    return {"light": light, "dark": {**light, **(colors(dark_block.group(1)) if dark_block else {})}}
+    own_dark = dark_colors(css)
+    if not own_dark:                        # no dark block was found. Returning the light colors as "dark" would report contrast that nobody measured
+        return {"light": light}
+    return {"light": light, "dark": {**light, **own_dark}}
+
+
+def dark_colors(css: str) -> dict[str, str]:
+    """The color variables the dark theme sets ITSELF, in the six-digit form. Empty when the sheet has no dark block this function can read."""
+    dark_block = re.search(r"@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root\s*\{(.*?)\}", css, flags=re.DOTALL)
+    if not dark_block:
+        return {}
+    return {name: value.lower() for name, value in re.findall(r"(--[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*;", dark_block.group(1))}
 
 
 TEXT_PAIRS = (                              # (what it is, the text's variable, the background's variable)
@@ -287,7 +297,8 @@ def shoot(states: list[State], out: Path) -> dict:
             seen = {}
             if scripts_on:
                 # First the waiting state. A listener added here, after the app's own, stops the form from really leaving, so the page
-                # stays as it is between the tap and the answer. It counts a tap only when the app's script let that tap through.
+                # stays as it is between the tap and the answer. It counts a tap only when the app's script let that tap through,
+                # and the script must let every tap through: stopping a tap is not its job.
                 page.goto(f"{PREVIEW_HOST}/state/01_home")
                 page.evaluate("() => { window.taps = 0; window.addEventListener('submit', (e) => { if (!e.defaultPrevented) { window.taps += 1; } e.preventDefault(); }); }")
                 page.locator("#note").fill("acme roofing jacksonville")
@@ -295,8 +306,9 @@ def shoot(states: list[State], out: Path) -> dict:
                 seen["label_while_waiting"] = page.locator("button").inner_text()
                 seen["aria_busy_while_waiting"] = page.locator("button").get_attribute("aria-busy")
                 page.screenshot(path=str(out / "01_home_searching_390_light.png"))
-                page.locator("button").click()  # a second tap while the first search is still running
-                seen["searches_let_through_by_two_taps"] = page.evaluate("() => window.taps")
+                page.locator("button").click()  # a second tap, as after a search that was stopped in the browser: the script must not block it
+                seen["taps_let_through_of_two"] = page.evaluate("() => window.taps")
+                seen["label_after_the_second_tap"] = page.locator("button").inner_text()
             page.goto(f"{PREVIEW_HOST}/state/01_home")   # then a real search, sent by the browser itself
             page.locator("#note").fill("acme roofing jacksonville")
             sent_before = len(searches)
@@ -330,8 +342,9 @@ def problems(measured: dict) -> list[str]:
             for item in page["small"]:
                 found.append(f"{name}: a tap target of {item['width']} by {item['height']} pixels: <{item['tag']}> {item['text']!r}")
     on, off = measured["search_button"].get("scripts on"), measured["search_button"].get("scripts off")
-    if on and (on["aria_busy_while_waiting"] != "true" or on["label_while_waiting"] == "Search" or on["searches_let_through_by_two_taps"] != 1):
-        found.append(f"the Search button does not show that a search is running, or a second tap sent the note again: {on}")
+    if on and (on["aria_busy_while_waiting"] != "true" or on["label_while_waiting"] == "Search" or on["taps_let_through_of_two"] != 2
+               or on["label_after_the_second_tap"] != on["label_while_waiting"]):
+        found.append(f"the Search button does not show that a search is running, or the script stopped a tap from sending the form: {on}")
     for mode, seen in (("on", on), ("off", off)):
         if seen and (seen["searches_sent"] != 1 or seen["page_after_the_answer"] != "Which company do you mean?"):
             found.append(f"with scripts switched {mode}, a search did not go through: {seen}")

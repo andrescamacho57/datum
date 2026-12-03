@@ -14,7 +14,7 @@ Run from ~/datum:  pytest
 """
 
 import ast                                  # parses source code into its structure, without running it
-import hashlib                              # the checksum of the Pico CSS file
+import hashlib                              # the checksums of the two font files
 import inspect                              # reads the source of the module under test
 import logging                              # the level at which the logs are captured
 import re                                   # patterns for links, widths and banned words
@@ -276,8 +276,7 @@ def test_every_answer_carries_the_headers_that_keep_a_page_out_of_caches_and_oth
         assert answer.headers["content-security-policy"] == ("default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self'; "
                                                              "form-action 'self'; base-uri 'none'; frame-ancestors 'none'")   # the whole policy, word for word.
         # Leg E1 added the app's own fonts (font-src) and its one script file (script-src 'self'), and took away pictures written into a file
-        # (data:), which only Pico CSS needed. A script written into a page is still refused: the policy has no 'unsafe-inline'.
-        assert "unsafe" not in answer.headers["content-security-policy"] and "*" not in answer.headers["content-security-policy"]
+        # (data:), which only Pico CSS needed. A script written into a page is still refused, because the text pinned above has no 'unsafe-inline'.
 
 
 # --- The search ---------------------------------------------------------------------------------
@@ -285,7 +284,7 @@ def test_every_answer_carries_the_headers_that_keep_a_page_out_of_caches_and_oth
 def test_a_note_that_names_a_business_gives_a_shortlist_with_the_right_company_first(browser):
     answer = browser.post("/search", data={"note": NOTE})
     assert answer.status_code == 200
-    names = re.findall(r'<h2><a href="/company/(T\d{11})\?from=([A-Za-z0-9_-]{16,})">([^<]+)</a>(?: <small class="mark">Inactive with the state</small>)?</h2>', answer.text)
+    names = re.findall(r'<h2><a href="/company/(T\d{11})\?from=([A-Za-z0-9_-]{16,})">([^<]+)</a>(?: <span class="dot">·</span> <small class="mark">Inactive with the state</small>)?</h2>', answer.text)
     assert names[0][0] == fx.LIEN_COMPANY and names[0][2] == "INVENTED AIR CONDITIONING, LLC" and len(names) == 5
     assert len({token for _, token, _ in names}) == 1                     # one random token for the whole shortlist
     text = seen(answer.text)
@@ -470,7 +469,7 @@ def test_an_inactive_company_is_marked_beside_its_name_on_the_shortlist_and_the_
     cards = {re.search(r"Document number (T\d{11})", card).group(1): card for card in answer.text.split("<article>")[1:]}
     assert len(cards) == 5
     inactive = cards[fx.INACTIVE_COMPANY]
-    assert re.search(r'<h2><a href="/company/T26000000003\?from=[^"]+">INVENTED ROOFING CORP</a> <small class="mark">Inactive with the state</small></h2>', inactive)   # beside the name, as an outlined label (leg E1)
+    assert re.search(r'<h2><a href="/company/T26000000003\?from=[^"]+">INVENTED ROOFING CORP</a> <span class="dot">·</span> <small class="mark">Inactive with the state</small></h2>', inactive)   # beside the name, as an outlined label (leg E1)
     assert inactive.count("Inactive with the state") == 1 and "INACTIVE" not in inactive   # said once: the words are no longer among the reasons
     assert not re.findall(r"<li[^>]*>[^<]*nactive[^<]*</li>", inactive, flags=re.IGNORECASE)
     # The report of that company keeps every fact it had (the brief: "Keep every other fact the report shows today, in the same
@@ -491,7 +490,7 @@ def test_an_inactive_company_is_marked_beside_its_name_on_the_shortlist_and_the_
     seven = [replace(base, document_number=f"T2600000010{n}", entity_name=f"INVENTED AIR {suffix}", name_key=f"INVENTED AIR {suffix}", status_code="I" if suffix == "LTD" else "A")
              for n, suffix in enumerate(("LLC", "INC", "CORP", "CO", "LTD", "LP", "PA"), start=1)]
     under = client_for(make(companies=seven, extract=lambda note: {"business_name": "Invented Air", "city": "", "street": "", "is_specific": True})[0]).post("/search", data={"note": "invented air"})
-    assert '<h2>INVENTED AIR LTD <small class="mark">Inactive with the state</small></h2>' in under.text and under.text.count("Inactive with the state") == 1
+    assert '<h2>INVENTED AIR LTD <span class="dot">·</span> <small class="mark">Inactive with the state</small></h2>' in under.text and under.text.count("Inactive with the state") == 1
 
 
 def test_a_value_is_shown_with_the_spaces_the_record_holds():

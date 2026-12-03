@@ -60,7 +60,9 @@ def test_every_page_state_renders_with_the_status_its_page_should_have_and_holds
 
 def test_each_state_shows_the_thing_it_is_named_for():
     # A state that silently rendered some other page would still pass the test above, so each is read for the sentence that makes it that state.
-    text = {state.name: seen(state.html) for state in preview_pages.page_states()}
+    states = {state.name: state for state in preview_pages.page_states()}
+    text = {name: seen(state.html) for name, state in states.items()}
+    assert "<h1>Check a company</h1>" in states["01_home"].html and "<article" not in states["01_home"].html and "I read that as" not in text["01_home"]   # the search box alone: no result, and nothing read from a note
     assert "2 companies match at the level Strong." in text["02_shortlist_tie"]
     assert "The list is in search order." in text["03_shortlist_rank_order"]
     assert "Inactive with the state" in text["04_shortlist_mixed"] and "This is only a POSSIBLE match" in text["04_shortlist_mixed"]
@@ -71,7 +73,9 @@ def test_each_state_shows_the_thing_it_is_named_for():
     assert "That describes a business but doesn't name one." in text["09_ask_for_more"]
     assert "The search is unavailable right now, so no company is shown." in text["10_search_unavailable"]
     assert "Nothing was found at this address." in text["11_not_found"]
-    assert "2 flags found in 3 sources checked." in text["12_report_federal_lien"] and "federal lien filing" in text["12_report_federal_lien"]
+    assert "2 flags found in 3 sources checked." in text["12_report_federal_lien"]
+    assert states["12_report_federal_lien"].html.count("<article>") == 2 and states["12_report_federal_lien"].html.count("<h3>Florida Department of State federal lien filing") == 2
+    assert "Florida DBPR license" not in text["12_report_federal_lien"]    # two liens and no license: state 13 is the one with a license
     assert "Florida DBPR license" in text["13_report_inactive_license"]
     assert "Inactive with the state as of" in text["14_report_inactive_company"]
     assert "New company" in text["15_report_new_company"]
