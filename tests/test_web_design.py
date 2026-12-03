@@ -40,9 +40,14 @@ VERDICT_WORDS = {"success", "danger", "safe", "risky", "green", "red", "warning"
                  "star", "score", "gauge", "meter", "rating", "grade", "trust", "trusted", "verified", "approved", "clear", "clean"}
 
 
-# Every color CSS knows by name. The sheet may use none of them: a color is a variable, written as six hex digits, so that the
-# tests below can read it. `transparent` and `currentColor` are not on the list, because neither is a color of its own.
+# Every color CSS knows by name, and the names a browser gives its own system colors, such as ActiveText, which is red in most
+# browsers. The sheet may use none of them: a color is a variable, written as six hex digits, so that the tests below can read it.
+# `transparent` and `currentColor` are not on the list, because neither is a color of its own.
 NAMED_COLORS = set("""
+    accentcolor accentcolortext activetext buttonborder buttonface buttontext canvas canvastext field fieldtext graytext highlight
+    highlighttext linktext mark marktext selecteditem selecteditemtext visitedtext activeborder activecaption appworkspace background
+    buttonhighlight buttonshadow captiontext inactiveborder inactivecaption inactivecaptiontext infobackground infotext menu menutext
+    scrollbar threeddarkshadow threedface threedhighlight threedlightshadow threedshadow window windowframe windowtext
     aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown
     burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod
     darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen darkslateblue
@@ -86,11 +91,17 @@ def test_no_template_and_no_style_rule_names_an_address_outside_the_app():
             assert target.startswith("/static/"), (path.name, target)                               # a font, from the app's own folder
 
 
-def selectors_and_values(css: str) -> tuple[list[str], list[str]]:
-    """Every selector of the sheet (the text before each `{`) and every declared value (the text after each `name:`, up to `;` or `}`)."""
+def selectors_and_values(css: str) -> tuple[list[str], list[tuple[str, str]]]:
+    """Every selector of the sheet (the text before each `{`) and every declaration as (property, value): `name: value`, up to `;` or `}`."""
     selectors = [text.strip() for text in re.findall(r"([^{};]+)\{", css) if not text.strip().startswith("@")]
-    values = re.findall(r"[\w-]+\s*:\s*([^;{}]+?)\s*(?=[;}])", re.sub(r"[^{};]+\{", "{", css))   # the selectors are cut away first, so `a:hover` is not read as a value
-    return selectors, values
+    declared = re.findall(r"([\w-]+)\s*:\s*([^;{}]+?)\s*(?=[;}])", re.sub(r"[^{};]+\{", "{", css))   # the selectors are cut away first, so `a:hover` is not read as a value
+    return selectors, [(name.lower(), value) for name, value in declared]
+
+
+TAKES_A_COLOR = ("color", "background", "border", "outline", "box-shadow", "text-shadow", "text-decoration", "fill", "stroke", "caret-color",
+                 "accent-color", "column-rule", "scrollbar-color", "--")
+# The properties whose value can be a color, by the start of their names, and every variable. A color's name is refused in these
+# only: `transition: background 0.2s` names a property, not a color, and `color: Background` names a system color.
 
 
 def test_no_class_selector_or_color_is_named_for_a_verdict():
@@ -102,44 +113,78 @@ def test_no_class_selector_or_color_is_named_for_a_verdict():
             for name in classes.split():
                 assert not words(name) & VERDICT_WORDS, (path.name, name)
         assert not re.findall(r"[✓✔✗✘★☆⚠⛔🛡]|&#x?[0-9a-f]+;|&(check|cross|star)[a-z]*;", path.read_text(), flags=re.IGNORECASE), path.name   # no tick, cross, star or shield drawn as a character
+    for state in preview_pages.page_states():                                                      # and on the pages as a browser gets them, where a class
+        for classes in re.findall(r"class\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))", state.html):   # written by an expression, or with no quotes, shows up too
+            for name in " ".join(classes).split():
+                assert not words(name) & VERDICT_WORDS, (state.name, name)
     css = without_comments(CSS)
     selectors, values = selectors_and_values(css)
     names = [name for selector in selectors for name in re.findall(r"[.#]([A-Za-z_][\w-]*)", selector)]   # EVERY class and id of every selector, not the first one only
     assert {"mark", "meta", "caution", "summary", "label", "dot"} <= set(names) and len(values) > 150   # the patterns really read the sheet, `.record .label` included
+    assert selectors_and_values(".x { transition: background 0.2s; color: Background }")[1] == [("transition", "background 0.2s"), ("color", "Background")]
     for name in names + re.findall(r"(--[\w-]+)\s*:", css):
         assert not words(name.lstrip("-")) & VERDICT_WORDS, name                                    # no selector and no variable named for a verdict
-    for value in values:
-        found = set(re.findall(r"[a-z]+", value.lower()))
-        assert not found & VERDICT_WORDS, value
-        assert not found & NAMED_COLORS, value                                                      # no color by name at all: `red`, `darkred` and `forestgreen` alike
+    for name, value in values:
+        found = set(re.findall(r"[a-z]+", re.sub(r"var\(\s*--[\w-]+\s*\)", " ", value.lower())))    # the words of the value, in any letter case, without the names of variables
+        assert not found & VERDICT_WORDS, (name, value)
+        if name.startswith(TAKES_A_COLOR):
+            assert not found & NAMED_COLORS, (name, value)                                          # no color by name where a color can stand: `red`, `darkred`, `ForestGreen` and the system's `ActiveText` alike
     assert not re.findall(r"content\s*:\s*[\"'][^\"']*[✓✔✗✘★☆⚠⛔🛡]", css)                          # and no such character drawn by a rule
 
 
+LOOK = ("color", "background", "border", "outline", "box-shadow", "text-decoration", "font-weight", "font-style", "opacity", "filter", "fill", "stroke", "text-shadow")
+# The properties that change how a label LOOKS, by the start of their names: `border` also stands for border-left and border-top-color.
+
+
 def test_the_two_labels_are_styled_by_one_rule_and_by_no_other():
-    # "Strong", "Likely", "Possible" and "Inactive with the state" may differ by their word only. That holds while ONE rule gives
-    # both labels their look, and no other rule gives either of them a color, a border or a background. The rendered level carries
-    # no class of its own, so nothing could style one level apart from another.
+    # "Strong", "Likely", "Possible" and "Inactive with the state" may differ by their word only. A level is a bare <strong> and the
+    # mark is a <small class="mark">. This test is a tripwire for the ordinary ways of styling one of them apart, and it is NOT a
+    # proof that no rule can. It reads four things, and nothing else:
+    #   1. the rules whose selector ENDS in strong, small or .mark. Exactly one may set a property of LOOK, the rule both labels
+    #      share. Four others exist for text that is not a label, and each is named here with the one property it sets;
+    #   2. those same selectors, for a part that could pick out one card or one level (:has, a sibling, a position, an attribute);
+    #   3. the whole sheet, for a variable set outside the :root blocks, which would change a label's border color for one place;
+    #   4. the rendered pages, for a level or a mark that carries a class of its own.
+    # A rule it does not read can still reach a label: one whose selector ends in `*`, `:first-child` or `:is(strong)`, or one that
+    # sets a property LOOK does not list, such as font-size. This test does not catch those. scripts/preview_pages.py catches some
+    # of them: it compares 31 computed properties of every label as the browser draws it, on every page state. A property that is
+    # not among the 31, such as font-variant or transform, gets past both. That script is run by hand.
     css = without_comments(CSS)
-    rules = re.findall(r"([^{};]+)\{([^{}]*)\}", css)
-    label_rules = [(selector.strip(), body) for selector, body in rules if re.search(r"\.mark\b|\.meta\s+strong\b", selector)]
-    shared = [body for selector, body in label_rules if selector == ".mark, .meta strong"]
+    rules = [(selector.strip(), body) for selector, body in re.findall(r"([^{};]+)\{([^{}]*)\}", css) if not selector.strip().startswith("@")]
+
+    def ends_in_a_label(selector: str) -> bool:
+        last = [part for part in re.split(r"[\s>+~]+", selector.strip()) if part][-1]
+        return bool(re.match(r"(strong|small)(?![\w-])", last, flags=re.IGNORECASE)) or ".mark" in last
+
+    reaching = [(part.strip(), body) for selector, body in rules for part in selector.split(",") if ends_in_a_label(part)]
+    shared = [body for selector, body in rules if selector == ".mark, .meta strong"]
     assert len(shared) == 1 and "border: 1px solid var(--edge)" in shared[0] and "color: var(--ink)" in shared[0]
-    for selector, body in label_rules:
-        if selector != ".mark, .meta strong":
-            assert not re.findall(r"(?<![\w-])(color|background|background-color|border|border-color|outline|box-shadow|font-weight|text-decoration)\s*:", body), (selector, body)
+    allowed = {"strong": {"font-weight"}, ".callout strong": {"font-weight"}, "form small": {"color"}, ".identified strong": {"color"}}
+    seen = set()
+    for selector, body in reaching:
+        looks = {name for name in re.findall(r"(?<![\w-])([a-z-]+)\s*:", body.lower()) if name.startswith(LOOK)}
+        if body is shared[0]:
+            continue
+        assert looks <= allowed.get(selector, set()), (selector, sorted(looks))
+        assert not re.findall(r":has\(|:nth-|:first-|:last-|:only-|:not\(|\[|[+~]", selector), selector   # nothing that could tell one card or one level from another
+        seen.add(selector)
+    assert {".mark", ".caution strong", ".summary strong", "small"} <= seen                          # the pattern really finds the rules that end in a label
+    assert ":has(" not in css                                                                       # and no rule anywhere looks at what a card holds
+    outside_root = re.sub(r":root\s*\{.*?\}", " ", css, flags=re.DOTALL)
+    assert not re.findall(r"(?<![\w-])--[\w-]+\s*:", outside_root)                                   # a variable is given its value in a :root block and nowhere else
     for state in preview_pages.page_states():
         levels = re.findall(r"<strong[^>]*>(Strong|Likely|Possible)</strong>", state.html)
         assert levels == re.findall(r"<strong>(Strong|Likely|Possible)</strong>", state.html), state.name   # a level's tag has no class and no attribute
         assert set(re.findall(r"<small class=\"([^\"]*)\">Inactive with the state</small>", state.html)) <= {"mark"}, state.name
-    assert not re.findall(r"\[class[*^$|~]?=|:has\(|:nth-|:first-child|:last-child", " ".join(selector for selector, _ in label_rules))   # and no selector that could pick one card or one level out
 
 
 def test_no_color_in_the_style_sheet_is_green_or_red():
     # A name can be innocent and the color still say "go" or "stop". Every color the sheet holds is read as a hue: a color with any
     # strength to it (saturation of a quarter or more) may not sit in the red or the green part of the color wheel. The palette is
     # ink and blue (hue 200 to 210 degrees), brass (about 40) and grays. A color is allowed in two written forms only, so that this
-    # test reads every one: #rrggbb, and rgb() with three whole numbers and an optional alpha. Any other form fails here.
-    css = without_comments(CSS)
+    # test reads every one: #rrggbb, and rgb() with three whole numbers and an optional alpha. Another color function fails here in
+    # any letter case, and a color by name, the system's own names included, fails the test above.
+    css = without_comments(CSS).lower()
     every_hex = re.findall(r"#[0-9a-fA-F]+\b", css)
     assert every_hex and all(len(color) == 7 for color in every_hex), [color for color in every_hex if len(color) != 7]   # no #rgb, #rgba or #rrggbbaa
     colors = {color.lower() for color in every_hex}
@@ -161,7 +206,7 @@ def test_no_color_in_the_style_sheet_is_green_or_red():
 def test_every_color_a_rule_uses_is_a_named_variable_and_every_variable_it_uses_exists():
     css = without_comments(CSS)
     rules = re.sub(r":root\s*\{.*?\}", " ", css, flags=re.DOTALL)                                   # everything but the blocks that name the variables
-    assert not re.findall(r"#[0-9a-fA-F]{3,8}\b", rules) and not re.findall(r"\b(rgba?|hsla?)\(", rules)   # a rule takes its color from a variable, never from a number of its own
+    assert not re.findall(r"#[0-9a-fA-F]{3,8}\b", rules) and not re.findall(r"\b(rgba?|hsla?)\(", rules, flags=re.IGNORECASE)   # a rule takes its color from a variable, never from a number of its own
     defined = set(re.findall(r"(--[\w-]+)\s*:", css))
     used = set(re.findall(r"var\(\s*(--[\w-]+)", css))
     assert used <= defined, sorted(used - defined)
@@ -273,7 +318,10 @@ def test_the_one_script_reads_nothing_that_was_typed_sends_nothing_and_holds_no_
     assert re.findall(r"[\"\']([^\"\']*)[\"\']", code) == ["use strict", "submit", "button[data-busy]", "data-idle", "data-idle", "data-busy", "aria-busy", "true",
                                                          "pageshow", "button[aria-busy]", "data-idle", "aria-busy"]   # every piece of text in the code: names, and no sentence
     assert "`" not in code                                                                          # no text between backticks either, the third way to write a string
-    assert "preventDefault" not in code and "stopPropagation" not in code and "disabled" not in code   # it never stops the form from being sent
+    for stops_a_form in ("preventDefault", "stopPropagation", "stopImmediatePropagation", "returnValue", "onsubmit", "return false", "disabled",
+                         ".remove(", "replaceChildren", "replaceWith", ".type", ".action", ".method"):
+        assert stops_a_form not in code, stops_a_form                                               # the ways of stopping a form that this list names. It is a list, not a proof:
+    # the browser check in scripts/preview_pages.py taps Search twice and counts that the script let both taps through, and that check is run by hand.
     assert len(code.split()) < 120                                                                  # "a few lines", as the brief allows
     form = (WEB / "templates" / "_form.html").read_text()
     assert 'data-busy="{{ w.SEARCH_BUSY }}"' in form and form.count("<script") == 1                 # the label comes from wording.py, through the page
