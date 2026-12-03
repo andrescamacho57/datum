@@ -41,8 +41,9 @@ VERDICT_WORDS = {"success", "danger", "safe", "risky", "green", "red", "warning"
 
 
 # Every color CSS knows by name, and the names a browser gives its own system colors, such as ActiveText, which is red in most
-# browsers. The sheet may use none of them: a color is a variable, written as six hex digits, so that the tests below can read it.
-# `transparent` and `currentColor` are not on the list, because neither is a color of its own.
+# browsers. The sheet may use none of them as a color: a color is a variable, written as six hex digits, so that the tests below
+# can read it. One of these words may still stand in a property of NEVER_A_COLOR, where it names a property or an area and not a
+# color. `transparent` and `currentColor` are not on the list, because neither is a color of its own.
 NAMED_COLORS = set("""
     accentcolor accentcolortext activetext buttonborder buttonface buttontext canvas canvastext field fieldtext graytext highlight
     highlighttext linktext mark marktext selecteditem selecteditemtext visitedtext activeborder activecaption appworkspace background
@@ -98,10 +99,37 @@ def selectors_and_values(css: str) -> tuple[list[str], list[tuple[str, str]]]:
     return selectors, [(name.lower(), value) for name, value in declared]
 
 
-TAKES_A_COLOR = ("color", "background", "border", "outline", "box-shadow", "text-shadow", "text-decoration", "fill", "stroke", "caret-color",
-                 "accent-color", "column-rule", "scrollbar-color", "--")
-# The properties whose value can be a color, by the start of their names, and every variable. A color's name is refused in these
-# only: `transition: background 0.2s` names a property, not a color, and `color: Background` names a system color.
+NEVER_A_COLOR = {"transition", "transition-property", "will-change", "grid-area", "grid-template-areas", "animation-name", "font-family"}
+# The properties whose value names a property, an area of a grid, a set of keyframes or a typeface, and can never be a color.
+# `transition: background 0.2s` names the property that changes, and `grid-area: field` names an area, and `background` and
+# `field` are also names of system colors. A color's name is refused in EVERY other property (question Q73, answered Dec 3, 2026),
+# because a list of the properties that CAN hold a color is never complete: `-webkit-text-fill-color` and `filter` hold one too.
+# A property is on this list by its whole name, so `transition-duration` or `grid-template` is read like any other.
+
+
+def colors_by_name(css: str) -> list[tuple[str, str]]:
+    """Every declaration of `css` that writes a color by name, in any letter case, outside the properties of NEVER_A_COLOR."""
+    kept = []
+    for name, value in selectors_and_values(without_comments(css))[1]:
+        found = set(re.findall(r"[a-z]+", re.sub(r"var\(\s*--[\w-]+\s*\)", " ", value.lower())))   # the words of the value, without the names of variables
+        if name not in NEVER_A_COLOR and found & NAMED_COLORS:
+            kept.append((name, value))
+    return kept
+
+
+def test_a_color_by_name_is_refused_in_every_property_but_the_ones_that_never_hold_a_color():
+    # The cases question Q73 names. The first two failed the test before round 3 of leg E1's review and passed after it, which is
+    # what stopped pull request 36: a green that fills every match level, and a red shadow drawn by a filter.
+    assert colors_by_name(".x { -webkit-text-fill-color: forestgreen }") == [("-webkit-text-fill-color", "forestgreen")]
+    assert colors_by_name(".x { filter: drop-shadow(0 0 4px darkred) }") == [("filter", "drop-shadow(0 0 4px darkred)")]
+    assert colors_by_name(".x { color: Background; --edge: ActiveText }") == [("color", "Background"), ("--edge", "ActiveText")]   # a system color, and a variable
+    assert colors_by_name(".x { transition: background 0.2s }") == []                               # names the property that changes
+    assert colors_by_name(".x { grid-area: field }") == []                                          # names an area of a grid
+    assert colors_by_name('.x { will-change: background; grid-template-areas: "field menu"; font-family: "Linen", var(--font-body) }') == []
+    assert colors_by_name(".x { transition-duration: red; grid-template: tan; animation: gold 1s }") == [
+        ("transition-duration", "red"), ("grid-template", "tan"), ("animation", "gold 1s")]         # a neighbor of a listed property is not let through with it
+    assert colors_by_name(".x { TRANSITION: background 0.2s; COLOR: ForestGreen }") == [("color", "ForestGreen")]   # a property is read in any letter case
+    assert colors_by_name(".x { /* color: red */ color: var(--red-ink) }") == []                    # a comment and a variable's name are not values
 
 
 def test_no_class_selector_or_color_is_named_for_a_verdict():
@@ -122,13 +150,12 @@ def test_no_class_selector_or_color_is_named_for_a_verdict():
     names = [name for selector in selectors for name in re.findall(r"[.#]([A-Za-z_][\w-]*)", selector)]   # EVERY class and id of every selector, not the first one only
     assert {"mark", "meta", "caution", "summary", "label", "dot"} <= set(names) and len(values) > 150   # the patterns really read the sheet, `.record .label` included
     assert selectors_and_values(".x { transition: background 0.2s; color: Background }")[1] == [("transition", "background 0.2s"), ("color", "Background")]
+    assert colors_by_name(css) == []                                                                # no color by name in any property that could hold one: `red`, `darkred`, `ForestGreen` and the system's `ActiveText` alike
     for name in names + re.findall(r"(--[\w-]+)\s*:", css):
         assert not words(name.lstrip("-")) & VERDICT_WORDS, name                                    # no selector and no variable named for a verdict
     for name, value in values:
         found = set(re.findall(r"[a-z]+", re.sub(r"var\(\s*--[\w-]+\s*\)", " ", value.lower())))    # the words of the value, in any letter case, without the names of variables
         assert not found & VERDICT_WORDS, (name, value)
-        if name.startswith(TAKES_A_COLOR):
-            assert not found & NAMED_COLORS, (name, value)                                          # no color by name where a color can stand: `red`, `darkred`, `ForestGreen` and the system's `ActiveText` alike
     assert not re.findall(r"content\s*:\s*[\"'][^\"']*[✓✔✗✘★☆⚠⛔🛡]", css)                          # and no such character drawn by a rule
 
 
@@ -183,7 +210,8 @@ def test_no_color_in_the_style_sheet_is_green_or_red():
     # strength to it (saturation of a quarter or more) may not sit in the red or the green part of the color wheel. The palette is
     # ink and blue (hue 200 to 210 degrees), brass (about 40) and grays. A color is allowed in two written forms only, so that this
     # test reads every one: #rrggbb, and rgb() with three whole numbers and an optional alpha. Another color function fails here in
-    # any letter case, and a color by name, the system's own names included, fails the test above.
+    # any letter case. A color by name, the system's own names included, is not read here:
+    # colors_by_name() refuses it in every property except the seven of NEVER_A_COLOR, whose values cannot be a color.
     css = without_comments(CSS).lower()
     every_hex = re.findall(r"#[0-9a-fA-F]+\b", css)
     assert every_hex and all(len(color) == 7 for color in every_hex), [color for color in every_hex if len(color) != 7]   # no #rgb, #rgba or #rrggbbaa
