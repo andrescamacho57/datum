@@ -1,12 +1,12 @@
 # Leg E1: the app's look and feel
 
-Branch `leg/e1-app-design` (from `main`) · pull request [#36](https://github.com/andrescamacho57/datum/pull/36) · run on Dec 3, 2026 · risk tier **High** · status: **built and reviewed, and STOPPED by the fix-only check. The Deep review ran its three rounds. The check of round 3's fixes then found one Important problem in a test, which `REVIEW.md` says I may not fix again, so it waits for Andres's answer as question Q73. Every other finding is answered and every check passes. Nothing is merged.**
+Branch `leg/e1-app-design` (from `main`) · pull request [#36](https://github.com/andrescamacho57/datum/pull/36) · run on Dec 3, 2026 · risk tier **High** · status: **built and reviewed, and no longer stopped. The Deep review ran its three rounds, and the fix-only check of round 3's fixes found one Important problem in a test, which stopped the pull request as question Q73. Andres answered Q73, Q70 and Q71 on Dec 3, 2026, the three answers were applied, and a second fix-only check of those commits found no Important problem and one Nit, which is fixed. Every finding is answered and every check passes. Nothing is merged.**
 
 On Dec 2 Andres opened the app and saw plain Pico CSS defaults. He wants to open Datum on his computer and on his phone and be proud of how it looks and feels. This leg gives the app its own design and changes nothing the app says about a company. The brief is `docs/prompts/app_design.md`, saved word for word as this leg's first commit.
 
 **The short version**
 
-- **This pull request is stopped, and one question waits for Andres (Q73).** After the third and last review round, one fresh reviewer read only that round's fixes. It found that one fix had made a test weaker: the test that refuses a color written by name, such as `darkred`, now reads 14 kinds of property, and a green written in a property outside them passes. Nothing on a page is wrong today, because the sheet holds no color name anywhere. The rule is that I try no other fix after that check. Section 6 has the choices.
+- **This pull request was stopped by one finding, and it is no longer stopped.** After the third and last review round, one fresh reviewer read only that round's fixes. It found that one fix had made a test weaker: the test that refuses a color written by name, such as `darkred`, read 14 kinds of property, and a green written in a property outside them passed. The rule is that I try no other fix after that check, so the finding went to Andres as question Q73. He answered on Dec 3, 2026: refuse a name in every property except a short list whose values never hold a color. The test now does that, `-webkit-text-fill-color: forestgreen` is refused again, and a second fix-only check of the fix found no Important problem. Nothing on a page was ever wrong, because the sheet holds no color name anywhere.
 
 - **The app has its own look, and it is the public site's.** One style sheet, `src/datum/web/static/datum.css`, names every color, type size, space, corner and shadow as a variable, with a light and a dark theme and a layout for paper. The palette and the two typefaces were read from `https://datumriskservices.com` on Dec 3: ink, paper, one blue and brass, with Archivo for headings and Public Sans for text.
 - **No sentence in `wording.py` changed, and no fact left a page.** A reviewer rendered all 18 page states with `main`'s templates and with this branch's and compared the text a person reads. The differences were the new header, the footer, the example line and one separator dot, which is back.
@@ -18,14 +18,14 @@ On Dec 2 Andres opened the app and saw plain Pico CSS defaults. He wants to open
 - **Contrast passes WCAG 2.1 AA in both themes.** Main text is 13.49 to 1 in the light theme and 14.2 to 1 in the dark one, and a link is 6.56 and 8.28. The full table is in check 3.
 - **A report prints on two sheets of paper,** for each of the seven report states.
 - **The real app works with it.** Four live searches: `ferguson ac boynton beach` put FERGUSON AIR CONDITIONING & REFRIGERATION, INC. first in 1.87 seconds, and `the pool guy off race track rd` showed no company. The browser reported no error and no request to another site.
-- The offline tests pass with Postgres stopped: **592**, of which 13 are new in this leg.
+- The offline tests pass with Postgres stopped: **593**, of which 14 are new in this leg. The fourteenth came with the answer to Q73.
 - The leg made **4** of the 5 live extraction calls it was allowed, and used **no Snowflake**.
 
 **What is left for Andres**
 
 1. Open the screenshots: `~/datum/data/screens/e1/after/index.html` shows all 72 on one page.
 2. Start the app as leg C4's report describes and look at it on your Mac and your phone. A screenshot is not a phone.
-3. Three open decisions, in section 6. The first is the one that stopped the pull request. The others are the order of the address page, and the wording of decision d20, which still names Pico.
+3. No decision is open. Andres answered all three of this leg's on Dec 3, 2026, and section 6 says what each answer changed.
 
 ---
 
@@ -105,7 +105,8 @@ No existing sentence, label or constant in `wording.py` changed. The diff of tha
 | `scripts/preview_pages.py` | New |
 | `tests/test_preview_pages.py`, `tests/test_web_design.py` | New |
 | `tests/test_web.py` | Changed: section 3 lists each change |
-| `docs/open_questions.md` | Changed: Q70, Q71 and Q73 added. Q72 is leg E2's |
+| `docs/open_questions.md` | Changed: Q70, Q71 and Q73 added, and each marked answered on Dec 3, 2026. Q72 is leg E2's |
+| `docs/decisions.json` | Changed after Andres's answer to Q71: d20 says "one style sheet of Datum's own" where it named Pico CSS, and nothing else in the file changed |
 
 No Snowflake object, no dbt model, no Postgres table and no line of `requirements.txt` was touched.
 
@@ -115,7 +116,7 @@ No Snowflake object, no dbt model, no Postgres table and no line of `requirement
 
 ### Check 1: the tests, with Postgres stopped
 
-Run on the leg's last commit. `main` has 579 tests, and this leg adds 13: 10 in `tests/test_web_design.py` and 3 in `tests/test_preview_pages.py`. The count of `tests/test_web.py` is unchanged, because one test there was replaced by one.
+Run again on Dec 3, 2026 after the answers were applied, on commit `cdd1357`, the last one that changes a test. `main` has 579 tests, and this leg adds 14: 11 in `tests/test_web_design.py` and 3 in `tests/test_preview_pages.py`. Before the answer to Q73 the leg had 13 new tests and the total was 592. The count of `tests/test_web.py` is unchanged, because one test there was replaced by one.
 
 ```
 $ brew services stop postgresql@17
@@ -123,7 +124,7 @@ $ brew services stop postgresql@17
 $ pg_isready
 /tmp:5432 - no response
 $ pytest
-============================= 592 passed in 4.61s ==============================
+593 passed in 4.85s
 $ ruff check src tests
 All checks passed!
 ```
@@ -290,7 +291,7 @@ x-robots-tag: noindex, nofollow     cache-control: no-store     referrer-policy:
 
 ### What I couldn't verify
 
-0. 🔴 **The finding that stopped this pull request is not fixed** (question Q73, and decision 1 in section 6). The test that refuses a color written by name reads 14 kinds of property since round 3, and `-webkit-text-fill-color: forestgreen` on a match level would pass every test. Two comments in `tests/test_web_design.py`, "The sheet may use none of them" and "a color by name ... fails the test above", say more than is true until it is settled. And **two commits were read by no reviewer**: `6beb2a2`, which corrects three comments after the fix-only check, and `e1d6729`, which adds Q73. Neither changes code. The commits that add this report and the review log row came after them.
+0. 🟡 **One commit was read by no reviewer: `cdd1357`.** It changes one comment in `tests/test_web_design.py`, for the Nit of the second fix-only check, and that check runs once. The finding that stopped this pull request is fixed (question Q73, answered on Dec 3, 2026), and the second fix-only check read the fix, so the two earlier unread commits no longer stand alone: `6beb2a2` corrected three comments and `e1d6729` added Q73, neither changes code, and the comments of `6beb2a2` were not changed again. The changes to this report, to the Human review section and to the review log row that say the pull request is no longer stopped were written after the second check, and no reviewer read them. `scripts/preview_pages.py` was not run again, because the style sheet and the templates did not change after its last run.
 
 1. 🟡 **The app on a real phone.** Every measurement is of Chrome on the Mac at a phone's width. A thumb, the on-screen keyboard, Safari and the sign-in box on iOS are Andres's to try.
 2. 🟡 **Safari and Firefox.** Only Chrome rendered these pages. The sheet uses two newer spellings, `@media (width >= 40rem)` and `text-wrap: balance`. A browser that does not know the first shows the phone layout at every width, and one that does not know the second breaks a heading's lines unevenly.
@@ -307,17 +308,17 @@ x-robots-tag: noindex, nofollow     cache-control: no-store     referrer-policy:
 
 | # | The question, in short |
 |---|---|
-| Q70 | On the address page, should the answer come before the long sentence about how an address is compared? |
-| Q71 | Decision d20 names Pico CSS, and Pico is gone. Should d20's text be brought up to date? |
-| Q73 | Where should a color's name be refused in the style sheet? The finding that stopped this pull request |
+| Q70 | On the address page, should the answer come before the long sentence about how an address is compared? Answered Dec 3, 2026: the order stays as it is |
+| Q71 | Decision d20 names Pico CSS, and Pico is gone. Should d20's text be brought up to date? Answered Dec 3, 2026: yes, and d20 is reworded |
+| Q73 | Where should a color's name be refused in the style sheet? The finding that stopped this pull request. Answered Dec 3, 2026: in every property except a short list that never holds a color |
 
 ### The review
 
 - **Tier:** High. The leg saves a brief under `docs/prompts/` and adds text to `src/datum/wording.py`, and `REVIEW.md` puts both in its High tier.
 - **Depth:** Deep. In round 1, three `reviewer` subagents ran in parallel, each with one hunt, and a fourth checked every finding against the code. The hunts were those the Florida brief sets for a High leg of the app: (1) a sentence or a look that the data does not support, that draws a conclusion, reassures or reads as a verdict; (2) the note or a person's data reaching a page, a log or git, any way past the access code, and any request to a third party; (3) a test that cannot fail, with the saved brief read for a rule that contradicts another. A security review ran as well, because `src/` changed.
-- **Rounds:** three, which is the most the rules allow, and then the fix-only check, which is not a round.
-- **Findings over the rounds and the check:** 9 Important and 13 Nit, and none Pre-existing. Round 1 had 4 Important and 7 Nit, round 2 had 3 and 3, round 3 had 1 and 2, and the fix-only check had 1 and 1. Twenty are fixed, one Nit is closed with a reason, and **one Important finding is open: the fix-only check's, which stopped the pull request.**
-- **What no reviewer read:** the commit `6beb2a2`, which corrects three comments for the fix-only check's Nit, the commit that adds Q73, this report and the review log row. No code is in any of them. Reviewers are told to skip leg reports, so this report's text was checked only where the Human review section repeats it.
+- **Rounds:** three, which is the most the rules allow, and then the fix-only check, which is not a round. That check stopped the pull request. After Andres answered, a second fix-only check read the commits that applied his answers, as he asked.
+- **Findings over the rounds and the two checks:** 9 Important and 14 Nit, and none Pre-existing. Round 1 had 4 Important and 7 Nit, round 2 had 3 and 3, round 3 had 1 and 2, the first fix-only check had 1 and 1, and the second had 0 and 1. Twenty-two are fixed and one Nit is closed with a reason. **No finding is open.** The Important finding of the first check, which stopped the pull request, was fixed on Dec 3, 2026 by Andres's answer to question Q73.
+- **What no reviewer read:** the commit `cdd1357`, which corrects one comment for the second fix-only check's Nit, and the changes made after that check to this report, to the Human review section and to the review log row. No code is in any of them. The second check read the three commits that applied Andres's answers, and so it read the fix for question Q73. It did not read `6beb2a2` or `e1d6729`, the two commits of the first stop, which change comments and add a question. Reviewers are told to skip leg reports, so this report's text was checked only where the Human review section repeats it.
 
 **Round 1** (three reviewers, then a verifier, on the first four commits).
 
@@ -437,10 +438,18 @@ article:first-of-type .meta > * { background: var(--panel); }              pytes
 
 | Finding | Tag | Answer |
 |---|---|---|
-| The fix for the second Nit of round 3 made a guard weaker without saying so. A color's name is now refused in 14 kinds of property, and other properties can hold a color. `filter: drop-shadow(0 0 4px darkred)` and `-webkit-text-fill-color: forestgreen` failed before the fix and pass now. The second draws every match level in green, and the browser comparison misses it too, because the text's fill color is not among the 31 properties it reads. Two unchanged comments in the test file now say more than is true | Important | **Not fixed. The pull request is stopped.** `REVIEW.md` says that after this check the author tries no other fix, because no reviewer would read it, and question Q65 says no agent applies one until Andres answers. It is question Q73 and decision 1 in section 6 |
+| The fix for the second Nit of round 3 made a guard weaker without saying so. A color's name is now refused in 14 kinds of property, and other properties can hold a color. `filter: drop-shadow(0 0 4px darkred)` and `-webkit-text-fill-color: forestgreen` failed before the fix and pass now. The second draws every match level in green, and the browser comparison misses it too, because the text's fill color is not among the 31 properties it reads. Two unchanged comments in the test file now say more than is true | Important | Not fixed at the time, and the pull request was stopped, because `REVIEW.md` says that after this check the author tries no other fix, and question Q65 says no agent applies one until Andres answers. **Fixed on Dec 3, 2026 in commit `dac3a46`, after Andres answered question Q73.** The test now refuses a color's name in every property except the seven of `NEVER_A_COLOR`, and the two comments are corrected. The second fix-only check, below, read that commit |
 | The comments about the browser comparison said it compares how every label is drawn. It compares 31 computed properties, and `font-variant: small-caps` or a `transform` on a label gets past it | Nit | Fixed in commit `6beb2a2` by saying "31 computed properties" in the three comments. The rules allow a Nit of this check to be fixed, and no reviewer read that commit |
 
-What this means in practice: nothing a contractor sees is affected. The style sheet holds no color written by name, in any property. It passed the stricter test as it stood before round 3's fix, and no rule of the sheet changed after that. What is weaker is the test's power to catch a FUTURE change that writes a green or a red by name in one of the properties it no longer reads.
+**The second fix-only check** (Dec 3, 2026: one fresh reviewer on the three commits that applied Andres's answers, `dac3a46`, `db72717` and `f5748c0`, and on nothing else. It may raise no new topic).
+
+**0 Important and 1 Nit.** It judged that each commit does what its answer asked. It put seven broken versions of the new function `colors_by_name()` in its place, the old 14-property logic among them, and the new test failed on every one. It added `-webkit-text-fill-color: forestgreen`, a red `drop-shadow`, `transition-duration: red`, `font: 1rem Linen` and `caret-color: green` to the real sheet, one at a time, and the sheet's test failed each time, and it passed with `will-change: background` and with `grid-area: field`. It found no color name that gets past the test inside `@media`, `@keyframes`, a nested rule, a `var()` fallback, a gradient, `mask` or `border-image`. It confirmed that only d20's `decision` text changed in `docs/decisions.json`.
+
+| Finding | Tag | Answer |
+|---|---|---|
+| One corrected comment said a property of `NEVER_A_COLOR` names "a property or an area". Two of the seven, `animation-name` and `font-family`, name a set of keyframes and a typeface | Nit | Fixed in commit `cdd1357`, with the words of the comment beside the list. The check runs once, so no reviewer read that commit |
+
+What the first check's finding meant in practice, while it was open: nothing a contractor sees was affected. The style sheet holds no color written by name, in any property. It passed the stricter test as it stood before round 3's fix, and no rule of the sheet changed after that. What is weaker is the test's power to catch a FUTURE change that writes a green or a red by name in one of the properties it no longer reads.
 
 ---
 
@@ -455,6 +464,14 @@ What this means in practice: nothing a contractor sees is affected. The style sh
 ---
 
 ## 6. Open decisions for Andres
+
+No decision of this leg is open. Andres answered all three on Dec 3, 2026, and this is what each answer changed. The list below them is the three decisions as they were put to him, kept as history.
+
+- **A color's name (question Q73).** His answer: refuse a color's name in every property of the style sheet, except a short list of properties whose values name a property or an area and never a color. `tests/test_web_design.py` now holds that list as `NEVER_A_COLOR`, with seven properties by their whole names: `transition`, `transition-property`, `will-change`, `grid-area`, `grid-template-areas`, `animation-name` and `font-family`. He named five of them and allowed any other that can be shown never to hold a color. I added `transition-property`, which holds the names of properties, and `animation-name`, which holds the name of a set of keyframes.
+- **The address page's order (question Q70).** His answer: leave it as it is. Nothing changed.
+- **Decision d20 (question Q71).** His answer: reword it. d20 now reads "Web stack: FastAPI + server-rendered Jinja templates + one style sheet of Datum's own, no JavaScript framework", and nothing else in `docs/decisions.json` changed.
+
+The decisions as they were put to him:
 
 1. **Where should a color's name be refused in the style sheet: in every property, or only where a color can stand (question Q73)? This is the finding that stopped the pull request, and it waits for your answer. No fix is applied until you give one.** The sheet may hold no green and no red, and a test can read the hue only of a color written as six hex digits, so the test refuses a color written by name. Until round 3 it refused a name in any value, which also failed two legitimate values, `transition: background 0.2s` and `grid-area: field`, because `background` and `field` are names of system colors. My fix narrowed the refusal to 14 kinds of property, and the fix-only check showed that a green in a property outside them, such as `-webkit-text-fill-color: forestgreen`, now passes. The choices:
    - refuse a name in every property except a short list whose values name a property or an area and never a color, such as `transition`, `will-change`, `grid-area` and `font-family`;
