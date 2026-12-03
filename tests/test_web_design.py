@@ -42,8 +42,8 @@ VERDICT_WORDS = {"success", "danger", "safe", "risky", "green", "red", "warning"
 
 # Every color CSS knows by name, and the names a browser gives its own system colors, such as ActiveText, which is red in most
 # browsers. The sheet may use none of them as a color: a color is a variable, written as six hex digits, so that the tests below
-# can read it. One of these words may still stand in a property of NEVER_A_COLOR, where it names a property or an area and not a
-# color. `transparent` and `currentColor` are not on the list, because neither is a color of its own.
+# can read it. One of these words may still stand in a property of NEVER_A_COLOR, where it names a property, an area of a grid,
+# a set of keyframes or a typeface, and not a color. `transparent` and `currentColor` are not on the list, because neither is a color of its own.
 NAMED_COLORS = set("""
     accentcolor accentcolortext activetext buttonborder buttonface buttontext canvas canvastext field fieldtext graytext highlight
     highlighttext linktext mark marktext selecteditem selecteditemtext visitedtext activeborder activecaption appworkspace background
