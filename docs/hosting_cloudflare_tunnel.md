@@ -149,9 +149,20 @@ Sources: https://developers.cloudflare.com/cloudflare-one/applications/configure
 
 1. In the Zero Trust dashboard go to **Networking** > **Tunnels**, and select **Create a tunnel**.
 2. Type a name, such as `datum-mac`, and select **Create Tunnel**.
-3. Choose **macOS**. The page shows one command that holds a long token. Copy it and run it in the VS Code terminal.
+3. Choose **macOS**. The page shows one command that ends in a long token.
    - 🟡 Cloudflare's page does not print that command, so I cannot show it. It installs `cloudflared` as a service, which means it starts by itself when you log in.
    - **The token is a secret.** Anyone who has it can run your tunnel. Do not paste it into a file in the repo or into a chat.
+   - **Do not paste the whole command into the terminal as it is.** A shell saves every command line in its history file, `~/.zsh_history`, and the token would sit there in plain text. Give the shell the token on its own first:
+     ```
+     read -s TUNNEL_TOKEN
+     ```
+     Paste ONLY the token (the long last part of Cloudflare's command) and press Enter. `read -s` keeps it off the screen and out of the history. Then type the rest of Cloudflare's command with `"$TUNNEL_TOKEN"` where the token stood, and forget it afterwards:
+     ```
+     sudo cloudflared service install "$TUNNEL_TOKEN"
+     unset TUNNEL_TOKEN
+     ```
+     🔴 `sudo cloudflared service install <token>` is the command as I expect the page to show it. If the page shows another command, keep its words and put `"$TUNNEL_TOKEN"` in place of the token.
+   - If the token did land in the history, open the tunnel in the dashboard and refresh its token 🟡 (the pages I read do not list the clicks), and delete that line from `~/.zsh_history`.
 4. Wait until the page shows the connection, then select **Continue**.
 5. Open your tunnel, open the **Routes** tab, select **Add route**, then **Published application**.
 6. Subdomain `app`, domain `datumriskservices.com`.
@@ -209,7 +220,7 @@ From quickest to most complete:
 | Stop it for now | Press Control and C in the terminal that runs the app. The address then shows a Cloudflare error page, and nothing of Datum is reachable |
 | Stop the tunnel too | In the Zero Trust dashboard, **Networking** > **Tunnels**, open the tunnel and delete it. 🟡 Cloudflare's pages do not list the clicks |
 | From the terminal | `cloudflared tunnel list` shows your tunnels. `cloudflared tunnel delete <NAME>` deletes one ✅. A tunnel with a live connection is not deleted until `cloudflared` is stopped, or the command is given `-f` ✅ (https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/local-management/tunnel-useful-commands/) |
-| Stop `cloudflared` starting at login | 🔴 `sudo cloudflared service uninstall`. The command exists in the program, and the pages I read do not document it |
+| Stop `cloudflared` starting at login | 🔴 `sudo cloudflared service uninstall`. The command exists in the program, and the pages I read do not document it. **Check that it worked:** after the next login, `pgrep cloudflared` should print nothing. Until it does, the tunnel program still starts with its token. Deleting the tunnel, the row above, makes that token useless either way |
 | Remove the address | In https://dash.cloudflare.com, open `datumriskservices.com`, go to **DNS**, and delete the record named `app` |
 | Remove the lock | In the Zero Trust dashboard, **Access controls** > **Applications**, delete `app.datumriskservices.com`. Do this LAST: while the tunnel and the record exist, the Access application is what keeps strangers out |
 

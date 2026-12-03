@@ -4,15 +4,25 @@
 # code in it, which any host that runs containers can start. Build it from the repo's root:
 #     docker build -t datum-app .
 # and start it with its settings passed in, never written into the image:
-#     docker run --rm -p 8000:8000 -e APP_ACCESS_CODE=... -e APP_ALLOW_OTHER_MACHINES=yes \
-#         -e DATUM_PG_DSN=... -e ANTHROPIC_API_KEY=... datum-app
+#     docker run --rm -p 127.0.0.1:8000:8000 -e APP_ALLOW_OTHER_MACHINES=yes \
+#         -e APP_ACCESS_CODE -e DATUM_PG_DSN -e ANTHROPIC_API_KEY datum-app
+#
+# Two things about that line, because each is a way to open the app by accident:
+#   - `-p 127.0.0.1:8000:8000` publishes the port to this machine only. `-p 8000:8000` would
+#     publish it on every network the machine is on, and with APP_ALLOW_OTHER_MACHINES=yes any
+#     machine on the same Wi-Fi could then reach the access-code check, over plain http.
+#   - `-e APP_ACCESS_CODE` with no `=value` hands over the value the shell already holds. A
+#     secret typed as NAME=value on a command line is saved in the shell's history file. Give
+#     the shell each value first with `read -s NAME` and `export NAME`, which keep it off the
+#     screen and out of the history.
 #
 # What is NOT in the image, on purpose:
 #   - any secret. The access code, the API key and the database address arrive as environment
 #     variables when the container starts. No ENV or ARG line below names one, and
 #     tests/test_container.py fails if one ever does.
 #   - data/, tests/, docs/, the pipeline. Only two things are copied in: the list of packages and src/.
-#     .dockerignore keeps the rest out even if a later line copies more.
+#     .dockerignore lists what stays out even if a later line copies more, and it lists each secrets
+#     pattern for every folder, so a secrets file that was ever put under src/ is not copied with it.
 #   - APP_ALLOW_OTHER_MACHINES. Every request to a container comes from another machine, so a
 #     container needs that switch set to "yes" before it answers anyone but itself. Whoever starts
 #     the container sets it, knowingly. Left out, the app answers 403 to everyone, which is the
@@ -27,8 +37,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/app/src \
     APP_HOST=0.0.0.0
 # PYTHONPATH tells Python that the `datum` package is in /app/src, as `PYTHONPATH=src` does on the Mac.
-# APP_HOST=0.0.0.0 makes the app listen for the host's proxy. Inside a container, 127.0.0.1 is the
-# container itself, and nothing outside it could connect.
+# APP_HOST=0.0.0.0 makes the app listen on every network INSIDE the container, which is how the
+# host's proxy reaches it: 127.0.0.1 in a container is the container itself. Who can reach the
+# container from outside is decided by how its port is published, not by this line.
 
 WORKDIR /app
 

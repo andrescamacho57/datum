@@ -34,6 +34,11 @@ from dataclasses import dataclass           # one small record for the listen ad
 DEFAULT_HOST = "127.0.0.1"                  # this machine only: the same default as the Mac's start command
 DEFAULT_PORT = 8000
 APP = "datum.web.app:app"                   # what Uvicorn serves: the thing called `app` in src/datum/web/app.py
+TRUSTED_FORWARDERS = "127.0.0.1,::1"
+# A proxy tells the app a visitor's address in a header, X-Forwarded-For, and Uvicorn believes that header only when the request
+# itself comes from an address on this list. The list is this machine alone, which is Uvicorn's own default. It is given outright,
+# because Uvicorn otherwise reads it from the environment variable FORWARDED_ALLOW_IPS, and a host that set that to * would let
+# any visitor claim to be 127.0.0.1 and pass the gate's first check. The access code would still be asked for.
 
 
 class SettingsError(RuntimeError):
@@ -57,7 +62,7 @@ def listen_settings(environ: Mapping[str, str]) -> Listen:
         raise SettingsError("APP_ACCESS_CODE is not set, so the app will not start. Set it and start again.")
     host = environ.get("APP_HOST", "").strip() or DEFAULT_HOST
     text = environ.get("PORT", "").strip() or str(DEFAULT_PORT)
-    if not text.isdigit() or not 1 <= int(text) <= 65535:
+    if not (text.isascii() and text.isdigit()) or not 1 <= int(text) <= 65535:   # isascii first: "²" is a digit to isdigit() and an error to int()
         raise SettingsError("PORT is not a port number from 1 to 65535, so the app will not start.")   # the value is not repeated: it is not ours to print
     return Listen(host, int(text))
 
@@ -66,7 +71,7 @@ def serve(listen: Listen) -> None:
     """Hand over to Uvicorn. It builds the app from the environment at once, so a start with a bad setting still fails at once."""
     import uvicorn                          # imported here, so the checks above run without it
 
-    uvicorn.run(APP, host=listen.host, port=listen.port)
+    uvicorn.run(APP, host=listen.host, port=listen.port, forwarded_allow_ips=TRUSTED_FORWARDERS)
 
 
 def main(environ: Mapping[str, str] = os.environ, run: Callable[[Listen], None] = serve) -> int:

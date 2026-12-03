@@ -1,23 +1,40 @@
 # .dockerignore: what `docker build` never sends to Docker, so it cannot end up in an image (leg E2).
 #
-# The Dockerfile copies only requirements-app.txt and src/. This file is the second lock: a later
-# `COPY . .` would still not carry any of these into an image. tests/test_container.py checks that
-# every secrets pattern of .gitignore is here too.
+# The Dockerfile copies only requirements-app.txt and src/. This file is the second lock, and it
+# matters most for src/, the one folder that IS copied.
+#
+# A pattern here does not mean what the same pattern means in .gitignore. In .gitignore, `.env`
+# matches in every folder. Here it matches at the top of the repo ONLY, and a pattern has to begin
+# with `**/` to match in any folder. So each thing that must stay out is listed twice: once for the
+# top, once with `**/` for everywhere below it. tests/test_container.py reads the "Secrets" block
+# of .gitignore and fails when one of its patterns is missing here in either form.
 
 # The data: raw downloads, the exported marts, saved reports and screenshots. Never in an image.
 data/
+**/data/
 
-# Secrets. The same patterns as .gitignore, and for the same reason.
+# Secrets. The patterns of .gitignore's "Secrets" block, for the top of the repo ...
 .env
 .env.*
 *.p8
 *.pem
 .snowflake/
 profiles.yml
+# ... and the same in any folder, so that a secrets file that was ever put under src/ is not copied in with it.
+**/.env
+**/.env.*
+**/*.p8
+**/*.pem
+**/.snowflake/
 **/profiles.yml
 
 # Git's own folder holds every past version of every file.
 .git/
+
+# Files a Mac or Python leaves behind, in any folder.
+.DS_Store
+**/.DS_Store
+**/__pycache__/
 
 # Not needed to serve the app.
 .venv/
@@ -25,7 +42,6 @@ profiles.yml
 .codex/
 .github/
 .ruff_cache/
-**/__pycache__/
 target/
 logs/
 docs/
@@ -35,4 +51,3 @@ snowflake/
 tests/
 scripts/
 *.md
-.DS_Store
