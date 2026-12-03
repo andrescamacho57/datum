@@ -1,8 +1,9 @@
 /* datum.css: the whole look of the web app, in one file (leg E1).
 
    It is a small design system. The first block names every color, type size, space, corner
-   and shadow once, as a CSS variable, and the rules below use only those names, so the look
-   can be changed in one place. The colors and the two typefaces are the ones of the public
+   and shadow once, as a CSS variable. The rules below take every color from those names, and
+   most sizes and spaces, so the look can be changed in one place. A size that one rule alone
+   needs, such as the height of the search box, is written in that rule. The colors and the two typefaces are the ones of the public
    site, datumriskservices.com, so the app and the site read as one product.
 
    Four rules shape it:
@@ -11,8 +12,8 @@
         Brass, the brand's second color, marks the keyboard's focus and the top edge of every
         report's summary, the same on every report. A flag is a plain card, like any other
         record. A match level and "Inactive with the state" are outlined labels styled by ONE
-        rule: they differ by their word, never by their look (tests/test_web_design.py holds
-        the colors and that one rule).
+        rule: they differ by their word, never by their look. tests/test_web_design.py holds
+        the colors, and refuses any other rule that would give either label a look of its own.
      2. A phone first. The rules outside any `@media` block are the phone layout. A wider
         screen adds to them inside `@media (width >= 40rem)`. A browser too old to read that
         spelling keeps the phone layout, which works at every width.
