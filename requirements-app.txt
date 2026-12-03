@@ -1,0 +1,44 @@
+# requirements-app.txt: the packages the web app needs to run in a container (leg E2), and nothing else.
+#
+# requirements.txt lists everything the repo uses on the Mac: the Snowflake connector, the downloaders'
+# libraries, pytest, ruff. A container that only serves the web app needs 27 of those packages, and
+# leaving the rest out keeps the image small and its list of software short.
+#
+# Every line here is copied from requirements.txt, with the same exact version, and
+# tests/test_container.py fails when a line here is not in that file. So there is one place where a
+# version is chosen, requirements.txt, and this file can only be a part of it.
+#
+# The first nine are the packages the app's own code imports. The rest are the packages those nine need,
+# found by following each package's own list of requirements in the working environment on Dec 3, 2026.
+
+# The app's own imports
+
+fastapi==0.165.0
+uvicorn==0.54.0
+Jinja2==3.1.6
+python-multipart==0.0.34
+psycopg==3.3.9
+psycopg-binary==3.3.9
+anthropic==2.3.0
+pydantic==2.14.1
+python-dotenv==1.2.4
+
+# What those need
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.15.1
+click==8.5.1
+docstring_parser==0.18.0
+h11==0.16.0
+httpcore2==2.16.0
+httpx2==2.16.0
+idna==3.20
+jiter==0.18.0
+MarkupSafe==3.0.4
+opentelemetry-api==1.45.1
+pydantic_core==2.50.1
+sniffio==1.3.1
+starlette==1.10.0
+truststore==0.10.5
+typing_extensions==4.16.0
+typing-inspection==0.4.4

@@ -1,0 +1,38 @@
+# .dockerignore: what `docker build` never sends to Docker, so it cannot end up in an image (leg E2).
+#
+# The Dockerfile copies only requirements-app.txt and src/. This file is the second lock: a later
+# `COPY . .` would still not carry any of these into an image. tests/test_container.py checks that
+# every secrets pattern of .gitignore is here too.
+
+# The data: raw downloads, the exported marts, saved reports and screenshots. Never in an image.
+data/
+
+# Secrets. The same patterns as .gitignore, and for the same reason.
+.env
+.env.*
+*.p8
+*.pem
+.snowflake/
+profiles.yml
+**/profiles.yml
+
+# Git's own folder holds every past version of every file.
+.git/
+
+# Not needed to serve the app.
+.venv/
+.claude/
+.codex/
+.github/
+.ruff_cache/
+**/__pycache__/
+target/
+logs/
+docs/
+evals/
+pipeline/
+snowflake/
+tests/
+scripts/
+*.md
+.DS_Store
