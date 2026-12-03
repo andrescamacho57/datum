@@ -1,6 +1,6 @@
 # Leg E2: ready to host, without hosting
 
-Branch `leg/e2-ready-to-host` (from `leg/e1-app-design`) · pull request [#37](https://github.com/andrescamacho57/datum/pull/37) · run on Dec 3, 2026 · risk tier **Medium** · status: **built and reviewed, with every check passing. The Standard review ran two rounds: the first found 7 Important problems and 2 Nits, all fixed, and the second found 3 Nits, also fixed. Nothing is merged, and it merges after leg E1's pull request, which is stopped on a decision of Andres's.**
+Branch `leg/e2-ready-to-host` (from `leg/e1-app-design`) · pull request [#37](https://github.com/andrescamacho57/datum/pull/37) · run on Dec 3, 2026 · risk tier **Medium** · status: **built and reviewed, with every check passing. The Standard review ran two rounds: the first found 7 Important problems and 2 Nits, all fixed, and the second found 3 Nits, also fixed. Nothing is merged, and it merges after leg E1's pull request. That pull request was stopped on a decision of Andres's, he answered it on Dec 3, 2026, and it is no longer stopped. The same day he answered this leg's one question, Q72: no paid host for now.**
 
 Leg E1 gave the app its look. This leg makes the app able to run on a host, and writes down what a host would cost and the exact steps, without creating an account, a hosted database or anything with a bill. The brief is `docs/prompts/app_design.md`, and its additions replace the "three hosting options" with two documents: one for a Cloudflare Tunnel from the Mac, and one for Railway.
 
@@ -13,12 +13,12 @@ Leg E1 gave the app its look. This leg makes the app able to run on a host, and 
 - **My recommendation is not to host yet.** A Cloudflare Tunnel serves the app from the Mac at `app.datumriskservices.com` for $0 🟡, behind a Cloudflare Access rule that admits one email, with the app's own code still required. `docs/hosting_cloudflare_tunnel.md` has every command and click. Nothing in it was installed or run.
 - **A tunnel's requests get 403 until one setting is on.** I tested the real app with a request from this Mac that carries a visitor's address, as a tunnel's does: 403 without `APP_ALLOW_OTHER_MACHINES=yes`, and with it 200 for the right code and 401 for a wrong one or none.
 - **The loader does not turn on the trigram extension itself.** A fresh database needs `CREATE EXTENSION IF NOT EXISTS pg_trgm;` before `load_postgres.py`, or its index step fails. The documented command includes it.
-- The offline tests pass with Postgres stopped: **616**, of which 24 are new in this leg.
+- The offline tests pass with Postgres stopped: **617**, of which 24 are new in this leg. The total was 616 until leg E1's branch, merged in again on Dec 3, 2026, brought one more test.
 - The leg made **0** live extraction calls and used **no Snowflake**. It spent nothing.
 
 **What is left for Andres**
 
-1. Decide whether and where to host (question Q72). Until you answer, the working rule is: no host, and the tunnel when you want the app on your phone.
+1. Nothing to decide. Andres answered question Q72 on Dec 3, 2026: no paid host for now, the Cloudflare Tunnel from the Mac when he wants the app on his phone, and Railway Pro when a contractor needs the app while the Mac is asleep.
 2. If you follow `docs/hosting_cloudflare_tunnel.md`, the first try is also a test of the instructions, because I could run none of them.
 
 ---
@@ -79,7 +79,7 @@ No new Python package was added. Docker itself was not installed.
 $ brew services stop postgresql@17
 ==> Successfully stopped `postgresql@17` (label: sh.brew.postgresql@17)
 $ pytest
-============================= 616 passed in 4.79s ==============================
+617 passed in 4.77s
 $ ruff check src tests
 All checks passed!
 ```
@@ -224,7 +224,7 @@ I read these pages through a helper that fetches a page and reports what it says
 
 ### What I couldn't verify
 
-0. **Leg E1's pull request, which this one sits on, is stopped** by its fix-only check and waits for Andres's answer to question Q73. That question is about a test of the style sheet and touches nothing in this leg. And one commit of this leg was read by no reviewer: `5d2c887`, which fixes round 2's three Nits.
+0. **Leg E1's pull request, which this one sits on, was stopped** by its fix-only check, and it is no longer stopped: Andres answered question Q73 on Dec 3, 2026, and a second fix-only check of the fix found no Important problem. That question is about a test of the style sheet and touches nothing in this leg. One commit of this leg was read by no reviewer: `5d2c887`, which fixes round 2's three Nits. No reviewer read the third merge of leg E1's branch either, or the commit that marks Q72 answered, which changes one row of `docs/open_questions.md`.
 
 1. 🟡 **The image build.** Docker is not installed. Check 2 says what was checked in its place and what was not.
 2. 🟡 **Everything in `docs/hosting_cloudflare_tunnel.md`.** Nothing was installed or run. Two points matter most: whether the app's sign-in box (HTTP Basic) passes through Cloudflare unchanged, which Cloudflare's pages do not mention, and whether `cloudflared` sends the visitor's address in `X-Forwarded-For`, which Cloudflare's header page says and no tunnel showed me.
@@ -243,7 +243,7 @@ I read these pages through a helper that fetches a page and reports what it says
 
 | # | The question, in short |
 |---|---|
-| Q72 | The database does not fit Railway's Hobby plan. Host on Railway Pro, split over Supabase and Railway Hobby, or not host yet and use the tunnel? |
+| Q72 | The database does not fit Railway's Hobby plan. Host on Railway Pro, split over Supabase and Railway Hobby, or not host yet and use the tunnel? Answered Dec 3, 2026: no paid host for now, the tunnel for his phone, and Railway Pro when a contractor needs the app while the Mac is asleep |
 
 ### The review
 
@@ -297,5 +297,7 @@ The reviewer was unsure of one more point and did not count it: the loader asks 
 ---
 
 ## 6. Open decisions for Andres
+
+No decision of this leg is open. Andres answered question Q72 on Dec 3, 2026: no paid host for now, the Cloudflare Tunnel from the Mac when he wants the app on his phone, and Railway Pro when a contractor needs the app while the Mac is asleep. Nothing was bought and no account was created. The question as it was put to him follows, kept as history.
 
 1. **Where should Datum be hosted, now that the database does not fit Railway's Hobby plan (question Q72)?** Decision d18 chose Railway when the database was planned at a size that fit. Today it is 6,362 MB against Hobby's 5 GB. The choices are Railway Pro at $20 to $33 a month 🟡, Supabase Pro for the database with the app on Railway Hobby at about $30 a month 🟡, or no host for now and the Cloudflare Tunnel from the Mac at $0 🟡. **My recommendation: no host for now, and Railway Pro when a contractor needs the app while the Mac is asleep**, because nobody else uses the app yet and one provider is simpler than two.
