@@ -363,6 +363,21 @@ ADDRESS_OTHERS_MANY = "{count} other active companies were listed with it."
 # one was picked says how many others were on it. No match level is given, because rule S4
 # keeps the three levels for the name search.
 
+# --- The look of the pages (leg E1) -----------------------------------------------------------
+# Leg E1 gave the app its own design and changed no sentence above. These are the only pieces
+# of interface text it added. None of them says anything about a company.
+NAV_NEW_SEARCH = "New search"
+# The link in the header of every page, back to the search box. It is not SEARCH_AGAIN, because
+# that heading stands UNDER a page's results, and a second "Search again" above them would be
+# the first one a reader of the page's text met.
+SKIP_TO_CONTENT = "Skip to content"
+# The first thing the Tab key reaches on a page. It is off the screen until then, and it lets
+# someone who uses a keyboard or a screen reader jump over the header.
+SEARCH_EXAMPLE = "For example: acme roofing jacksonville"
+# One example under the search box, typed the way a contractor types. ACME is the stock name for
+# a made-up business, so the line names no client of anybody's, and the search does not treat it
+# differently from any other note.
+
 NOT_FOUND_HEADING = "Not found"
 NOT_FOUND = "Nothing was found at this address."
 # One sentence for every 404, whether the address is unknown, the document number has the

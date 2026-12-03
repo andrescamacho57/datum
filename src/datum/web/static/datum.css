@@ -1,9 +1,359 @@
-/* datum.css: the few rules Datum adds on top of Pico CSS. Pico does the rest.
-   Nothing here sets a fixed width, so a page fits a phone 390 pixels wide. */
-body { overflow-wrap: anywhere; }             /* a long name or citation wraps inside the screen and never pushes it sideways */
-table { table-layout: fixed; width: 100%; }   /* the two columns share the screen's width */
-th[scope="row"] { width: 38%; }               /* the label column: a share of the width, not a number of pixels */
-article { margin-bottom: 1rem; }              /* a little air between two cards */
-.as-recorded { white-space: pre-wrap; }       /* show a value with the spaces the record holds. A browser otherwise shows FORT  LAUDERDALE
-                                                 (two spaces, as some records have it) with one, and a line that says its spelling differs
-                                                 from "Fort Lauderdale" would then look false */
+/* datum.css: the whole look of the web app, in one file (leg E1).
+
+   It is a small design system. The first block names every color, type size, space, corner
+   and shadow once, as a CSS variable, and the rules below use only those names, so the look
+   can be changed in one place. The colors and the two typefaces are the ones of the public
+   site, datumriskservices.com, so the app and the site read as one product.
+
+   Four rules shape it:
+     1. No verdict. Nothing here is green, red or amber, and no rule draws a tick, a cross,
+        a shield, a star or a gauge. A flag is a plain card, like any other record. A match
+        level and "Inactive with the state" are outlined labels in one neutral style: they
+        differ by their word, never by their color (tests/test_web_design.py checks this).
+     2. A phone first. The rules outside any `@media` block are the phone layout. A wider
+        screen adds to them inside `@media (width >= 40rem)`. A browser too old to read that
+        spelling keeps the phone layout, which works at every width.
+     3. Nothing leaves the app. The fonts are files in fonts/, and no rule names another site.
+     4. A report can be printed. The last block lays a page out for paper. */
+
+@font-face {
+  font-family: "Archivo";                       /* the headings: a condensed, heavy sans-serif */
+  src: url("/static/fonts/archivo-latin.woff2") format("woff2");
+  font-weight: 600 800;                         /* one file holds every weight from 600 to 800 ... */
+  font-stretch: 75% 100%;                       /* ... and every width from condensed to normal */
+  font-display: swap;                           /* show the text at once in a system font, and swap when the file has loaded */
+}
+@font-face {
+  font-family: "Public Sans";                   /* the body text */
+  src: url("/static/fonts/public-sans-latin.woff2") format("woff2");
+  font-weight: 400 600;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;                     /* the browser's own parts, such as a scroll bar, follow the theme too */
+
+  /* Color: the light theme. Each pair of text and background is measured by
+     scripts/preview_pages.py, and tests/test_web_design.py fails below WCAG AA. */
+  --paper: #f6f7f5;                             /* the page */
+  --surface: #ffffff;                           /* a card, and the search box */
+  --ink: #1c2b36;                               /* main text */
+  --muted: #52606a;                             /* quiet text: a hint, a source line */
+  --rule: #d3d9d8;                              /* a hairline between two things */
+  --edge: #76848b;                              /* the border of a field or a label, which has to stand out from the page by 3 to 1 */
+  --link: #2f5d7c;
+  --accent: #2f5d7c;                            /* the one button */
+  --accent-strong: #244a63;                     /* the button under a pointer */
+  --on-accent: #ffffff;                         /* the button's label */
+  --brass: #a9853a;                             /* the brand's second color. Lines only, never text */
+  --panel: #1c2b36;                             /* the summary panel of a report */
+  --panel-ink: #eef1f0;
+  --panel-muted: #b4c0c6;
+  --panel-link: #a9cbe3;
+
+  /* Type */
+  --font-display: "Archivo", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Public Sans", -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+  --text-base: 1.0625rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 2rem;
+  --text-3xl: 2.75rem;
+  --leading: 1.55;
+  --leading-tight: 1.1;
+
+  /* Space: one scale, so gaps on a page repeat and do not drift */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --gutter: clamp(1rem, 4vw, 2rem);             /* the page's side margin: a little on a phone, more on a laptop */
+  --measure: 50rem;                             /* the widest a column of text gets. A ceiling, so it never makes a page wider than its screen */
+  --tap: 2.75rem;                               /* 44 pixels: the smallest thing a thumb is asked to hit */
+
+  /* Corner and shadow */
+  --radius-sm: 4px;
+  --radius: 8px;
+  --shadow-card: 0 1px 2px rgb(28 43 54 / 0.08), 0 4px 14px rgb(28 43 54 / 0.05);
+  --shadow-field: inset 0 1px 2px rgb(28 43 54 / 0.08);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #131b21;
+    --surface: #1d2a33;
+    --ink: #e4e9e9;
+    --muted: #a1aeb4;
+    --rule: #2b3841;
+    --edge: #7d8d96;
+    --link: #8fb8d6;
+    --accent: #3f7399;                          /* a mid blue with a white label. The link's pale blue as a whole button was the loudest thing on a dark page */
+    --accent-strong: #4a82ab;
+    --on-accent: #ffffff;
+    --brass: #cdaa5e;
+    --panel: #2a3d4b;                           /* lighter than a card here, so the summary still stands apart from the flags under it */
+    --panel-ink: #eef1f0;
+    --panel-muted: #b4c0c6;
+    --panel-link: #a9cbe3;
+    --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
+    --shadow-field: inset 0 1px 2px rgb(0 0 0 / 0.3);
+  }
+}
+
+/* --- The page ------------------------------------------------------------------------------ */
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }        /* a phone turned sideways keeps the text its size */
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;                            /* the footer sits at the bottom of a short page */
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--text-base);
+  line-height: var(--leading);
+  overflow-wrap: anywhere;                      /* a long name or citation wraps inside the screen and never pushes it sideways */
+  -webkit-font-smoothing: antialiased;
+}
+.wrap { width: 100%; max-width: var(--measure); margin-inline: auto; padding-inline: var(--gutter); }
+main { flex: 1; padding-block: var(--space-6) var(--space-7); }
+
+h1, h2, h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-stretch: 75%;
+  font-weight: 800;
+  line-height: var(--leading-tight);
+  text-wrap: balance;                           /* a heading of two lines breaks into two even ones */
+  word-spacing: 0.08em;                         /* the condensed face sets its words close together, and a heading needs the gaps to read */
+}
+h1 { margin-bottom: var(--space-3); font-size: clamp(2rem, 7vw, var(--text-3xl)); }
+h2 { margin-bottom: var(--space-3); font-size: var(--text-2xl); }
+h3 { margin-bottom: var(--space-2); font-size: var(--text-xl); }
+p, ul, table { margin: 0 0 var(--space-4); }
+ul { padding-left: 1.2rem; }
+li::marker { color: var(--edge); }
+strong { font-weight: 600; }
+small { font-size: var(--text-sm); }
+a { color: var(--link); text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid var(--brass); outline-offset: 3px; border-radius: 2px; }   /* the keyboard's place on the page, always visible */
+
+.as-recorded { white-space: pre-wrap; }         /* show a value with the spaces the record holds. A browser otherwise shows FORT  LAUDERDALE
+                                                   (two spaces, as some records have it) with one, and a line that says its spelling differs
+                                                   from "Fort Lauderdale" would then look false */
+
+.skip { position: absolute; left: -999px; top: 0; display: inline-flex; align-items: center; min-height: var(--tap); padding: 0 var(--space-4); background: var(--ink); color: var(--paper); }
+.skip:focus { left: var(--space-4); top: var(--space-4); z-index: 10; }   /* the first Tab on a page shows a way past the header */
+
+/* --- The header and the footer, on every page ------------------------------------------------ */
+
+.site-header { border-bottom: 1px solid var(--rule); }
+.site-header .wrap { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding-block: var(--space-2); }
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: var(--tap);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-stretch: 100%;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+}
+.brand svg { flex: none; width: 28px; height: 28px; }
+.site-nav a { display: inline-flex; align-items: center; min-height: var(--tap); padding-inline: var(--space-2); font-size: var(--text-sm); font-weight: 600; }
+.site-footer { border-top: 1px solid var(--rule); color: var(--muted); font-size: var(--text-sm); }
+.site-footer .wrap { padding-block: var(--space-4) var(--space-5); }
+.site-footer p { margin: 0; }
+
+/* --- The search box ---------------------------------------------------------------------------- */
+
+.hero { padding-block: clamp(1rem, 7vh, 4.5rem) var(--space-5); }
+.hero h1 { margin-bottom: var(--space-5); font-size: clamp(2.6rem, 10vw, 4.25rem); letter-spacing: -0.015em; }
+form { display: grid; gap: var(--space-2) var(--space-3); margin: 0; }
+label { font-weight: 600; }
+input {
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0 var(--space-4);
+  border: 2px solid var(--edge);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: var(--shadow-field);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-lg);                    /* above 16 pixels, so an iPhone does not zoom in when the box is tapped */
+  appearance: none;
+}
+input:focus-visible { border-color: var(--ink); outline-offset: 2px; }
+form small { color: var(--muted); }
+.example { display: block; }
+button {
+  min-height: 3.5rem;
+  margin-top: var(--space-2);
+  padding: 0 var(--space-6);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--on-accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+button:hover { background: var(--accent-strong); }
+.again { margin-top: var(--space-7); padding-top: var(--space-5); border-top: 1px solid var(--rule); }
+
+/* --- Lines of a page ----------------------------------------------------------------------------- */
+
+.read-as { color: var(--muted); }
+.callout { padding: var(--space-3) var(--space-4); border-left: 4px solid var(--ink); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; background: var(--surface); }
+.callout strong { font-weight: 500; }           /* the box already sets the line apart. Full weight on a message of twenty lines is hard to read */
+.note, .count { color: var(--muted); font-size: var(--text-sm); }
+.count a, .source a, td a, .checked a { padding-block: 0.85rem; text-decoration-color: var(--edge); }
+.count a:focus-visible, .source a:focus-visible, td a:focus-visible, .checked a:focus-visible { outline-offset: calc(2px - 0.85rem); }   /* the ring hugs the words, and does not cross the lines above and below */   /* a link inside a line keeps its place in the line, and this makes the part a thumb can hit 44 pixels tall */
+.action a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding-inline: var(--space-5);
+  border: 2px solid var(--accent);
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* --- A card: a company on a list, or a flag on a report ---------------------------------------------- */
+
+article {
+  margin-bottom: var(--space-4);
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+article h2 { margin-bottom: var(--space-1); font-size: var(--text-xl); }
+article h2 a { display: inline-block; padding-block: 0.55rem; }      /* the company's name is the thing to tap, and it is 44 pixels tall */
+.mark, .meta strong {                           /* the two labels: "Inactive with the state" and a match level. One neutral style for both */
+  display: inline-block;
+  padding: 0.05rem 0.5rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-stretch: 100%;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.mark { vertical-align: middle; }
+.meta { margin-bottom: var(--space-3); color: var(--muted); font-size: var(--text-sm); }
+.part { display: inline-block; }                /* a dot stays with the words after it, and is never left alone at the end of a line */
+.caution { padding-left: var(--space-3); border-left: 4px solid var(--edge); }
+.caution strong { font-size: var(--text-sm); }
+.reasons { font-size: var(--text-sm); }
+.reasons li { margin-bottom: var(--space-1); }
+.source { margin: 0; padding-top: var(--space-2); border-top: 1px solid var(--rule); color: var(--muted); }
+
+/* --- A report ------------------------------------------------------------------------------------- */
+
+.built { color: var(--muted); }
+.summary {                                      /* the answer to "is it real, and is anything on the record", first on the page (rule S9) */
+  margin-block: var(--space-5) var(--space-6);
+  padding: var(--space-5);
+  border-top: 4px solid var(--brass);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--panel-ink);
+}
+.summary strong { font-size: var(--text-lg); line-height: 1.4; }
+.summary p:last-child { margin: 0; color: var(--panel-muted); font-size: var(--text-sm); }
+.summary .caution { border-left-color: var(--panel-muted); }
+.summary .caution strong { font-size: var(--text-base); }   /* on a report the caution is said once, at the top, at full size */
+.flags { margin-bottom: var(--space-6); }
+.record { padding: 0; list-style: none; margin: 0; }
+.record li { padding-block: var(--space-2); border-top: 1px solid var(--rule); }
+.record li:first-child { border-top: 0; padding-top: 0; }
+.record .label { color: var(--muted); }
+.record .source { color: var(--muted); font-size: var(--text-sm); }
+
+table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+th, td { padding: var(--space-3) 0; border-top: 1px solid var(--rule); text-align: left; vertical-align: top; }
+th[scope="row"] { width: 34%; padding-right: var(--space-4); font-weight: 600; }
+@media (width < 40rem) {                        /* on a phone a row is the label and, under it, the value, each as wide as the screen */
+  tr, th, td { display: block; }
+  th[scope="row"] { width: 100%; padding-bottom: 0; color: var(--muted); font-size: var(--text-sm); }
+  td { padding-top: var(--space-1); border-top: 0; }
+}
+.sources { margin-top: var(--space-6); }
+.sources h3 { padding-bottom: var(--space-2); border-bottom: 2px solid var(--ink); }
+.checked, .not-checked { padding: 0; list-style: none; }
+.checked li, .not-checked li { padding-block: var(--space-3); border-bottom: 1px solid var(--rule); }
+.checked li { font-size: var(--text-sm); }
+.not-checked { margin-bottom: var(--space-6); }
+.identified { color: var(--muted); font-size: var(--text-sm); }
+.identified strong { color: var(--ink); }
+.disclaimer { color: var(--muted); }
+
+/* --- A wider screen ----------------------------------------------------------------------------- */
+
+@media (width >= 40rem) {
+  main { padding-block: var(--space-7); }
+  form { grid-template-columns: minmax(0, 1fr) auto; }
+  label, form small { grid-column: 1 / -1; }
+  button { grid-column: 2; grid-row: 2; margin-top: 0; }             /* the button sits beside the box, and the hint under both */
+  article { padding: var(--space-5) var(--space-5) var(--space-4); }
+  .sources { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-6); }
+}
+
+/* --- Paper: a report printed from the browser ------------------------------------------------------ */
+
+@media print {
+  :root {
+    color-scheme: light;
+    --paper: #ffffff;
+    --surface: #ffffff;
+    --ink: #000000;
+    --muted: #333333;
+    --rule: #999999;
+    --edge: #555555;
+    --link: #000000;
+    --brass: #000000;
+    --panel: #ffffff;
+    --panel-ink: #000000;
+    --panel-muted: #333333;
+    --shadow-card: none;
+  }
+  @page { margin: 14mm; }
+  body { display: block; min-height: 0; font-size: 9.5pt; line-height: 1.35; }
+  .wrap { max-width: none; padding-inline: 0; }
+  main { padding-block: 0; }
+  .skip, .site-nav, .site-footer, .action, .again, form { display: none; }   /* nothing on paper that only a screen can use */
+  .site-header { margin-bottom: 8pt; }
+  h1 { font-size: 20pt; }
+  h2 { font-size: 14pt; }
+  h3 { font-size: 11pt; }
+  h2, h3 { break-after: avoid; }                /* a heading is never the last line of a sheet */
+  article, tr, li, .summary { break-inside: avoid; }   /* a card or a row is never cut in two */
+  article { margin-bottom: 6pt; padding: 6pt 9pt; }
+  .summary { margin-block: 8pt; padding: 8pt 10pt; border: 1px solid var(--ink); border-top-width: 3px; }
+  .summary strong { font-size: 11pt; }
+  .flags, .sources, .not-checked { margin-block: 0 8pt; }
+  .sources { display: block; }                  /* a grid moves to the next sheet whole, and left the first one half empty */
+  th, td, .record li, .checked li, .not-checked li { padding-block: 2.5pt; }
+  small, .meta, .reasons, .checked li, .identified, .record .source, .summary p:last-child { font-size: 8.5pt; }
+  a { padding: 0; text-decoration: none; }
+  a[href^="http"]::after { content: " <" attr(href) ">"; }   /* paper cannot follow a link, so a source's address is printed beside it */
+}

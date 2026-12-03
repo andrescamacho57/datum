@@ -273,8 +273,9 @@ def test_every_answer_carries_the_headers_that_keep_a_page_out_of_caches_and_oth
     for answer in (browser.get("/"), browser.post("/search", data={"note": NOTE}), browser.get("/company/" + fx.LIEN_COMPANY), browser.get("/static/datum.css")):
         assert answer.headers["cache-control"] == "no-store" and answer.headers["referrer-policy"] == "no-referrer"
         assert answer.headers["x-content-type-options"] == "nosniff"
-        assert answer.headers["content-security-policy"] == ("default-src 'none'; style-src 'self'; img-src 'self' data:; form-action 'self'; "
-                                                             "base-uri 'none'; frame-ancestors 'none'")   # the whole policy, word for word
+        assert answer.headers["content-security-policy"] == ("default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; "
+                                                             "base-uri 'none'; frame-ancestors 'none'")   # the whole policy, word for word. Leg E1 added the
+        # app's own fonts (font-src) and took away pictures written into a file (data:), which only Pico CSS needed. No script may run, as before.
 
 
 # --- The search ---------------------------------------------------------------------------------
@@ -282,7 +283,7 @@ def test_every_answer_carries_the_headers_that_keep_a_page_out_of_caches_and_oth
 def test_a_note_that_names_a_business_gives_a_shortlist_with_the_right_company_first(browser):
     answer = browser.post("/search", data={"note": NOTE})
     assert answer.status_code == 200
-    names = re.findall(r'<h2><a href="/company/(T\d{11})\?from=([A-Za-z0-9_-]{16,})">([^<]+)</a>(?: <small>· Inactive with the state</small>)?</h2>', answer.text)
+    names = re.findall(r'<h2><a href="/company/(T\d{11})\?from=([A-Za-z0-9_-]{16,})">([^<]+)</a>(?: <small class="mark">Inactive with the state</small>)?</h2>', answer.text)
     assert names[0][0] == fx.LIEN_COMPANY and names[0][2] == "INVENTED AIR CONDITIONING, LLC" and len(names) == 5
     assert len({token for _, token, _ in names}) == 1                     # one random token for the whole shortlist
     text = seen(answer.text)
@@ -467,7 +468,7 @@ def test_an_inactive_company_is_marked_beside_its_name_on_the_shortlist_and_the_
     cards = {re.search(r"Document number (T\d{11})", card).group(1): card for card in answer.text.split("<article>")[1:]}
     assert len(cards) == 5
     inactive = cards[fx.INACTIVE_COMPANY]
-    assert re.search(r'<h2><a href="/company/T26000000003\?from=[^"]+">INVENTED ROOFING CORP</a> <small>· Inactive with the state</small></h2>', inactive)   # beside the name
+    assert re.search(r'<h2><a href="/company/T26000000003\?from=[^"]+">INVENTED ROOFING CORP</a> <small class="mark">Inactive with the state</small></h2>', inactive)   # beside the name, as an outlined label (leg E1)
     assert inactive.count("Inactive with the state") == 1 and "INACTIVE" not in inactive   # said once: the words are no longer among the reasons
     assert not re.findall(r"<li[^>]*>[^<]*nactive[^<]*</li>", inactive, flags=re.IGNORECASE)
     # The report of that company keeps every fact it had (the brief: "Keep every other fact the report shows today, in the same
@@ -478,7 +479,7 @@ def test_an_inactive_company_is_marked_beside_its_name_on_the_shortlist_and_the_
     assert "INACTIVE with the state) · chosen by the user from a shortlist." in identified
     for number, card in cards.items():
         if number != fx.INACTIVE_COMPANY:
-            assert "Inactive with the state" not in card and "<small>·" not in card and '<li class="as-recorded">ACTIVE</li>' in card, number   # an active company has no mark
+            assert "Inactive with the state" not in card and 'class="mark"' not in card and '<li class="as-recorded">ACTIVE</li>' in card, number   # an active company has no mark
     # A company with no status on record is not marked: no status is not "inactive" (CLAUDE.md rule 3).
     no_status = [replace(c, status_code=None) if c.document_number == fx.INACTIVE_COMPANY else c for c in fx.load_companies()]
     unknown = client_for(make(companies=no_status)[0]).post("/search", data={"note": NOTE}).text
@@ -488,7 +489,7 @@ def test_an_inactive_company_is_marked_beside_its_name_on_the_shortlist_and_the_
     seven = [replace(base, document_number=f"T2600000010{n}", entity_name=f"INVENTED AIR {suffix}", name_key=f"INVENTED AIR {suffix}", status_code="I" if suffix == "LTD" else "A")
              for n, suffix in enumerate(("LLC", "INC", "CORP", "CO", "LTD", "LP", "PA"), start=1)]
     under = client_for(make(companies=seven, extract=lambda note: {"business_name": "Invented Air", "city": "", "street": "", "is_specific": True})[0]).post("/search", data={"note": "invented air"})
-    assert "<h2>INVENTED AIR LTD <small>· Inactive with the state</small></h2>" in under.text and under.text.count("Inactive with the state") == 1
+    assert '<h2>INVENTED AIR LTD <small class="mark">Inactive with the state</small></h2>' in under.text and under.text.count("Inactive with the state") == 1
 
 
 def test_a_value_is_shown_with_the_spaces_the_record_holds():
@@ -996,7 +997,9 @@ def test_markup_in_any_value_a_page_shows_is_escaped_and_no_template_can_switch_
                                      "/company/%3Cscript%3Ealert(1)%3C%2Fscript%3E", "/company/..%2F..%2Fetc", "/no-such-page", "/company/"])
 def test_an_address_that_names_no_company_gets_a_plain_404_that_repeats_nothing(browser, address):
     answer = browser.get(address)
-    assert answer.status_code == 404 and seen(answer.text) == "Datum Not found Nothing was found at this address. Search again"
+    # Since leg E1 every page has the header (the link past it, the name, the link to a new search) and the footer (the disclaimer). Between them the 404 says what it did.
+    assert answer.status_code == 404 and seen(answer.text) == ("Datum Skip to content Datum New search Not found Nothing was found at this address. Search again "
+                                                                "Sourced public-record facts, not advice. Verify on the official record before relying on them.")
     assert "script" not in answer.text.lower().replace('<meta name="robots"', "") and "nonsense" not in answer.text and "T26000000099" not in answer.text
 
 
@@ -1051,14 +1054,14 @@ def test_every_page_has_a_viewport_tag_and_loads_only_the_apps_own_style_sheets(
     pages = [browser.get("/"), browser.post("/search", data={"note": NOTE}), browser.get("/company/" + fx.LIEN_COMPANY), browser.get("/company/nonsense")]
     for answer in pages:
         assert '<meta name="viewport" content="width=device-width, initial-scale=1">' in answer.text
-        assert re.findall(r'<link rel="stylesheet" href="([^"]+)">', answer.text) == ["/static/pico.min.css", "/static/datum.css"]
+        assert re.findall(r'<link rel="stylesheet" href="([^"]+)">', answer.text) == ["/static/datum.css"]   # one style sheet, Datum's own, since leg E1
         assert "<script" not in answer.text and "http://" not in answer.text.replace("http://www.w3.org", "")   # no script, and nothing loaded from elsewhere
         outside = [link for link in re.findall(r'(?:src|href)="(https?://[^"]+)"', answer.text)]
         assert all(link.startswith(("https://search.sunbiz.org/", "https://dos.fl.gov/", "https://www.myfloridalicense.com/")) for link in outside)   # only links to the sources
 
 
 def test_nothing_of_datums_own_sets_a_width_wider_than_a_phone():
-    # Acceptance test A11: usable at 390 pixels. Pico's own file is left alone: its wide rules sit inside rules for wide screens.
+    # Acceptance test A11: usable at 390 pixels. tests/test_web_design.py reads the same files for a width hidden behind a variable.
     own = [WEB / "static" / "datum.css"] + sorted((WEB / "templates").glob("*.html"))
     assert len(own) == 10                                                 # the style sheet and nine templates, two of them for the address results (leg D1)
     for path in own:
@@ -1083,11 +1086,18 @@ def test_the_templates_hold_no_sentence_of_their_own():
         assert spoken == [], (path.name, spoken)
 
 
-def test_the_style_sheets_are_served_and_pico_is_the_file_the_readme_describes(browser):
-    pico = browser.get("/static/pico.min.css")
-    assert pico.status_code == 200 and pico.headers["content-type"].startswith("text/css") and "Pico CSS" in pico.text[:200] and "v2.1.1" in pico.text[:200]
-    checksum = hashlib.sha256((WEB / "static" / "pico.min.css").read_bytes()).hexdigest()
+def test_the_style_sheet_and_the_fonts_are_served_and_each_font_is_the_file_the_readme_describes(browser):
+    # Until leg E1 this test read Pico CSS's checksum. Pico is gone, and the two font files are now the files that came from somewhere else.
+    sheet = browser.get("/static/datum.css")
+    assert sheet.status_code == 200 and sheet.headers["content-type"].startswith("text/css")
     readme = (WEB / "static" / "README.md").read_text()
-    assert checksum in readme and "2.1.1" in readme and "MIT License" in (WEB / "static" / "PICO_LICENSE.md").read_text()
-    assert re.findall(r"url\((?!\"data:)", pico.text) == []                # the file calls no other address: every url() in it is a picture written into the file
-    assert browser.get("/static/datum.css").status_code == 200
+    fonts = sorted((WEB / "static" / "fonts").glob("*.woff2"))
+    assert [font.name for font in fonts] == ["archivo-latin.woff2", "public-sans-latin.woff2"]
+    for font in fonts:
+        assert hashlib.sha256(font.read_bytes()).hexdigest() in readme, font.name       # a replaced file fails here until the README says so
+        served = browser.get(f"/static/fonts/{font.name}")
+        assert served.status_code == 200 and served.content[:4] == b"wOF2", font.name   # the first four bytes of a WOFF2 font file
+        assert f"/static/fonts/{font.name}" in sheet.text                               # and the style sheet loads it from the app itself
+    for license_file in ("ARCHIVO_OFL.txt", "PUBLIC_SANS_OFL.txt"):
+        assert "SIL Open Font License, Version 1.1" in (WEB / "static" / "fonts" / license_file).read_text()
+    assert not (WEB / "static" / "pico.min.css").exists() and browser.get("/static/pico.min.css").status_code == 404

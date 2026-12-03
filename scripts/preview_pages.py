@@ -18,8 +18,9 @@ the HTML and says that no screenshot was taken.
 
 It has two halves, and tests/test_preview_pages.py imports the first one:
     page_states()   every state as (name, what it shows, status, html). Pure Python, no browser.
-    main()          the browser half: screenshots, and three measurements of each page
-                    (sideways overflow, tap targets under 44 pixels, requests to another site).
+    main()          the browser half: screenshots, three measurements of each page (sideways
+                    overflow, tap targets under 44 pixels, requests to another site), and each
+                    report as a PDF, to count the sheets of paper it prints on.
 
 data/ is git-ignored, so no screenshot is ever committed.
 """
@@ -250,7 +251,7 @@ def shoot(states: list[State], out: Path) -> dict:
                 outside.append(url)
             route.abort()                   # nothing ever leaves the machine
 
-    measured: dict = {"pages": {}, "outside_requests": outside}
+    measured: dict = {"pages": {}, "sheets": {}, "outside_requests": outside}
     with sync_playwright() as playwright:
         try:
             browser = playwright.chromium.launch(channel="chrome")   # the Google Chrome that is already installed
@@ -268,6 +269,16 @@ def shoot(states: list[State], out: Path) -> dict:
                     page.screenshot(path=str(file), full_page=True)
                     measured["pages"][file.name] = page.evaluate(MEASURE)
                 context.close()
+        context = browser.new_context()         # paper: each report as a PDF on US Letter, to count the sheets the print layout needs
+        context.route("**/*", answer)
+        page = context.new_page()
+        for state in states:
+            if "_report_" in state.name:
+                page.goto(f"{PREVIEW_HOST}/state/{state.name}")
+                page.evaluate("() => document.fonts.ready")
+                pdf = page.pdf(path=str(out / f"{state.name}.pdf"), format="Letter", print_background=False)
+                measured["sheets"][f"{state.name}.pdf"] = len(re.findall(rb"/Type\s*/Page\b", pdf))   # one such mark per sheet in the file
+        context.close()
         browser.close()
     return measured
 
@@ -281,6 +292,9 @@ def problems(measured: dict) -> list[str]:
         if "_390_" in name:                 # tap targets are a phone's concern. A mouse pointer needs no 44 pixels
             for item in page["small"]:
                 found.append(f"{name}: a tap target of {item['width']} by {item['height']} pixels: <{item['tag']}> {item['text']!r}")
+    for name, sheets in measured["sheets"].items():
+        if sheets > 2:                      # the brief: a report prints on one or two pages
+            found.append(f"{name}: the report prints on {sheets} sheets of paper")
     return found
 
 
@@ -326,6 +340,8 @@ def main() -> int:
     write_index(states, out)
     found = problems(measured)
     print(f"{len(measured['pages'])} screenshots saved. Open {out / 'index.html'} to see them all.")
+    for name, sheets in measured["sheets"].items():
+        print(f"  printed: {name} is {sheets} sheet{'s' if sheets != 1 else ''} of US Letter paper")
     print(f"{len(found)} problems measured" + (":" if found else "."))
     for line in found:
         print("  " + line)
