@@ -1,0 +1,93 @@
+"""test_preview_pages.py: offline tests for scripts/preview_pages.py, which renders every page state of the web app from fixtures.
+
+The script has two halves. The first builds each page state in plain Python, and this file
+tests it. The second drives a browser to photograph the pages, and no test runs it, because
+the suite starts no browser and makes no network call (CLAUDE.md rule 4).
+
+Run from ~/datum:  pytest
+"""
+
+import re                                   # the banned words, as the start of a word
+import sys                                  # the import path
+from html.parser import HTMLParser          # reads a page the way a browser would, to get the text a person sees
+from pathlib import Path                    # where the script is
+
+SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
+if str(SCRIPTS) not in sys.path:            # scripts/ is not a package, so its folder goes on the import path
+    sys.path.insert(0, str(SCRIPTS))
+
+import preview_pages                        # noqa: E402  scripts/preview_pages.py
+
+W4_WORDS = ("clean", "safe", "risky", "trustworthy", "reliable", "credit", "score", "recommend")   # typed out, not read from wording.py
+BANNED = re.compile(r"\b(" + "|".join(W4_WORDS) + ")", re.IGNORECASE)
+
+# The page states the leg E1 brief lists, each with the status its page answers with. A state the app
+# answers with an empty 500 would be an error nobody foresaw, and this table would not hold it.
+EXPECTED = {
+    "01_home": 200, "02_shortlist_tie": 200, "03_shortlist_rank_order": 200, "04_shortlist_mixed": 200,
+    "05_address_results": 200, "06_address_only_inactive": 200, "07_address_too_many": 200, "08_address_not_found": 200,
+    "09_ask_for_more": 200, "10_search_unavailable": 503, "11_not_found": 404,
+    "12_report_federal_lien": 200, "13_report_inactive_license": 200, "14_report_inactive_company": 200,
+    "15_report_new_company": 200, "16_report_no_flags": 200, "17_report_from_shortlist": 200, "18_report_possible_match": 200,
+}
+
+
+class Text(HTMLParser):
+    """Collects the text a person would read on a page: everything between the tags."""
+
+    def __init__(self):
+        super().__init__()
+        self.parts = []
+
+    def handle_data(self, data):
+        self.parts.append(data)
+
+
+def seen(html: str) -> str:
+    reader = Text()
+    reader.feed(html)
+    return " ".join(" ".join(reader.parts).split())
+
+
+def test_every_page_state_renders_with_the_status_its_page_should_have_and_holds_no_banned_word():
+    states = {state.name: state for state in preview_pages.page_states()}
+    assert {name: state.status for name, state in states.items()} == EXPECTED   # an unforeseen error would answer 500, and a missing state is a missing key
+    for name, state in states.items():
+        text = seen(state.html)
+        assert "</html>" in state.html and len(text) > 40, name            # a whole page, not the empty body of an error
+        assert BANNED.findall(text) == [], (name, BANNED.findall(text))   # rule W4, on every state
+
+
+def test_each_state_shows_the_thing_it_is_named_for():
+    # A state that silently rendered some other page would still pass the test above, so each is read for the sentence that makes it that state.
+    states = {state.name: state for state in preview_pages.page_states()}
+    text = {name: seen(state.html) for name, state in states.items()}
+    assert "<h1>Check a company</h1>" in states["01_home"].html and "<article" not in states["01_home"].html and "I read that as" not in text["01_home"]   # the search box alone: no result, and nothing read from a note
+    assert 'class="callout"' not in states["01_home"].html and '<div class="hero">' in states["01_home"].html   # and no message: the ask-for-more and unavailable pages have the same heading and a message box
+    assert "2 companies match at the level Strong." in text["02_shortlist_tie"]
+    assert "The list is in search order." in text["03_shortlist_rank_order"]
+    assert "Inactive with the state" in text["04_shortlist_mixed"] and "This is only a POSSIBLE match" in text["04_shortlist_mixed"]
+    assert "3 active companies match." in text["05_address_results"] and "1 inactive company also matches and is not listed." in text["05_address_results"]
+    assert "No active company matches." in text["06_address_only_inactive"] and "Type the business's name to look for it" in text["06_address_only_inactive"]
+    assert "too many companies to list them" in text["07_address_too_many"]
+    assert "No company matches." in text["08_address_not_found"]
+    assert "That describes a business but doesn't name one." in text["09_ask_for_more"]
+    assert "The search is unavailable right now, so no company is shown." in text["10_search_unavailable"]
+    assert "Nothing was found at this address." in text["11_not_found"]
+    assert "2 flags found in 3 sources checked." in text["12_report_federal_lien"]
+    assert states["12_report_federal_lien"].html.count("<article>") == 2 and states["12_report_federal_lien"].html.count("<h3>Florida Department of State federal lien filing") == 2
+    assert "Florida DBPR license" not in text["12_report_federal_lien"]    # two liens and no license: state 13 is the one with a license
+    assert "Florida DBPR license" in text["13_report_inactive_license"]
+    assert "Inactive with the state as of" in text["14_report_inactive_company"]
+    assert "New company" in text["15_report_new_company"]
+    assert "No flags found in the sources checked." in text["16_report_no_flags"]
+    assert "chosen by the user from a shortlist." in text["17_report_from_shortlist"]
+    assert "match level Possible" in text["18_report_possible_match"] and "This is only a POSSIBLE match" in text["18_report_possible_match"]
+
+
+def test_the_contrast_ratio_is_the_one_wcag_defines():
+    # Black on white is 21 to 1 and a color on itself is 1 to 1, by the definition in WCAG 2.1. #767676 on white is the well-known
+    # color that just passes AA, at 4.54 to 1.
+    assert round(preview_pages.contrast("#000000", "#ffffff"), 2) == 21.0
+    assert preview_pages.contrast("#1c2b36", "#1c2b36") == 1.0
+    assert round(preview_pages.contrast("#767676", "#ffffff"), 2) == 4.54

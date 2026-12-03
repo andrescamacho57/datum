@@ -1,6 +1,7 @@
 <form method="post" action="/search">
 <label for="note">{{ w.SEARCH_LABEL }}</label>
-<input id="note" name="note" type="text" maxlength="500" required autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="note-hint">
-<small id="note-hint">{{ w.SEARCH_HINT }}</small>
-<button type="submit">{{ w.SEARCH_BUTTON }}</button>
+<input id="note" name="note" type="text" maxlength="500" required autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-describedby="note-hint">
+<small id="note-hint">{{ w.SEARCH_HINT }} <span class="example">{{ w.SEARCH_EXAMPLE }}</span></small>
+<button type="submit" data-busy="{{ w.SEARCH_BUSY }}">{{ w.SEARCH_BUTTON }}</button>
 </form>
+<script src="/static/datum.js" defer></script>
