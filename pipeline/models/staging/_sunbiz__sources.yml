@@ -97,3 +97,18 @@ sources:
       - name: sunbiz_flr_secured
         # datum.raw.sunbiz_flr_secured.
         description: One row per 206-character line of a federal lien secured-party file (one creditor on one lien), untouched.
+
+      - name: sunbiz_fic_filings
+        # datum.raw.sunbiz_fic_filings (snowflake/24_fictitious_names_raw.sql).
+        description: >
+          One row per 2,098-character line of a fictitious-name registrations
+          file (one trade name and up to ten owners), untouched. Holds the
+          quarterly snapshot and the daily files. An owner can be a person, so
+          this table holds people's names; nothing past staging may.
+
+      - name: sunbiz_fic_events
+        # datum.raw.sunbiz_fic_events.
+        description: >
+          One row per 762-character line of a fictitious-name events file (one
+          action on one registration, such as a renewal or a cancellation),
+          untouched. Holds the quarterly snapshot and the daily files.
