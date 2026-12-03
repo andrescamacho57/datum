@@ -1,0 +1,336 @@
+"""preview_pages.py: every page state of the web app, rendered from stand-ins and saved as screenshots (leg E1).
+
+Why it exists: a page's look can only be judged by looking at it, and most page states are
+hard to reach by hand (a tie, an address with fifty companies, a search that is down). This
+script builds each state from the same invented fixture companies the tests use, so it needs
+no API key, no database and no network, and then photographs each one on a phone-wide and a
+desktop-wide screen, in the light and in the dark theme.
+
+    python scripts/preview_pages.py                 # screenshots under data/screens/e1/after/
+    python scripts/preview_pages.py --label round1  # ... under data/screens/e1/round1/
+    python scripts/preview_pages.py --no-shots      # render and check the pages, take no screenshot
+
+Run it from the repo's root with the virtual environment active. The screenshots need
+Playwright (a library that drives a real browser), which is a development tool and is NOT in
+requirements.txt: `pip install playwright`. It drives the Google Chrome already on the Mac,
+so nothing else is downloaded. Without Playwright the script still renders every page, saves
+the HTML and says that no screenshot was taken.
+
+It has two halves, and tests/test_preview_pages.py imports the first one:
+    page_states()   every state as (name, what it shows, status, html). Pure Python, no browser.
+    main()          the browser half: screenshots, and three measurements of each page
+                    (sideways overflow, tap targets under 44 pixels, requests to another site).
+
+data/ is git-ignored, so no screenshot is ever committed.
+"""
+
+import argparse                             # reads --label, --out and --no-shots from the command line
+import json                                 # the measurements are saved as one JSON file beside the screenshots
+import re                                   # finds a report's link on a shortlist, and the colors in the style sheet
+import sys                                  # the import path, and the exit status
+from contextlib import contextmanager       # turns a function with one `yield` into something to open with `with`
+from dataclasses import dataclass, replace  # one small record per page state, and a copy of a company with fields changed
+from pathlib import Path                    # file paths
+
+ROOT = Path(__file__).resolve().parent.parent
+for folder in (ROOT / "src", ROOT / "tests"):   # the app lives in src/, and the fixture reader in tests/
+    if str(folder) not in sys.path:
+        sys.path.insert(0, str(folder))
+
+from fastapi.testclient import TestClient   # noqa: E402  calls the app in this process: no server, no port
+
+import report_fixtures as fx                # noqa: E402  tests/report_fixtures.py: the invented companies, flags and sources
+from datum.report_builder import FakeReportBackend   # noqa: E402
+from datum.search import FakeBackend        # noqa: E402
+from datum.web.app import create_app        # noqa: E402
+
+STATIC = ROOT / "src" / "datum" / "web" / "static"
+CODE = "a-throwaway-code-for-previews"      # not a secret: the app is never served, it is only called inside this process
+WIDTHS = (390, 1280)                        # a phone and a laptop, in CSS pixels
+SCHEMES = ("light", "dark")
+MIN_TAP = 44                                # the smallest side of something a thumb is meant to tap, in CSS pixels
+PREVIEW_HOST = "https://datum.preview"      # a made-up address. The browser's requests for it are answered from memory, never sent
+
+
+@dataclass(frozen=True)
+class State:
+    name: str                               # also the screenshot's file name
+    shows: str                              # one line for the leg report and the index page
+    status: int
+    html: str
+
+
+def client(companies=None, fields=None, failing_extract=False):
+    """A signed-in browser stand-in for an app built from fakes. `fields` is what the extraction step returns for any note."""
+    companies = fx.load_companies() if companies is None else companies
+    fields = fields or {"business_name": "Invented Air Conditioning", "city": "Boynton Beach", "street": "", "is_specific": True}
+    search_backend = FakeBackend(companies)
+
+    def extract(note):
+        if failing_extract:
+            raise ConnectionError("the extraction step cannot be reached")
+        return dict(fields)
+
+    @contextmanager
+    def open_backends():
+        yield search_backend, FakeReportBackend(companies, fx.load_flags(), fx.load_sources())
+
+    browser = TestClient(create_app(CODE, extract, open_backends, today=lambda: fx.BUILT_ON), client=("127.0.0.1", 50000), follow_redirects=False)
+    browser.auth = ("preview", CODE)
+    return browser
+
+
+def company(document_number):
+    return next(c for c in fx.load_companies() if c.document_number == document_number)
+
+
+def at_one_address(active, inactive):
+    """Invented companies whose principal address is 8586 Palm Pkwy, an address already in pipeline/seeds/test_set.csv."""
+    base = company(fx.NO_FLAG_COMPANY)
+    spellings = ("8586 PALM PKWY", "8586 PALM PARKWAY", "8586 Palm Pkwy.")
+    rows = [replace(base, document_number=f"T260000002{n:02d}", entity_name=f"INVENTED PIZZA {n} LLC", name_key=f"INVENTED PIZZA {n} LLC",
+                    status_code="A", principal_address_1=spellings[n % 3], principal_city="ORLANDO", principal_zip="32836") for n in range(active)]
+    rows += [replace(base, document_number=f"T260000003{n:02d}", entity_name=f"INVENTED TILE {n} INC", name_key=f"INVENTED TILE {n} INC",
+                     status_code="I", principal_address_1=spellings[(n + 1) % 3], principal_city="ORLANDO", principal_zip="32836") for n in range(inactive)]
+    return fx.load_companies() + rows
+
+
+BY_ADDRESS = {"business_name": "<UNKNOWN>", "city": "", "street": "8586 palm pwwy", "is_specific": False}
+ACME = {"business_name": "Acme Roofing", "city": "Jacksonville", "street": "", "is_specific": True}
+
+
+def out_of_level_order():
+    """Five invented companies whose levels come out Possible, Likely, Likely, Possible, Possible in rank order (the fixture of rule S12's test)."""
+    rows = (("ACME ROOFING AND SIDING INC", "TAMPA"), ("ACME ROOFERS INC", "JACKSONVILLE"), ("ACME ROOFER INC", "JACKSONVILLE"),
+            ("ACME ROOFINGS", "TAMPA"), ("ACME ROOFERS OF TAMPA INC", "TAMPA"))
+    return [replace(company(fx.NO_FLAG_COMPANY), document_number=f"T2600000020{n}", entity_name=name, name_key=name, principal_city=city)
+            for n, (name, city) in enumerate(rows, start=1)]
+
+
+def tied_pair():
+    """Two invented companies with one name in one city, which the search rates Strong and calls a tie (rule W7)."""
+    twin = replace(company(fx.NO_FLAG_COMPANY), entity_name="INVENTED AIR CONDITIONING INC", name_key="INVENTED AIR CONDITIONING INC", principal_city="BOYNTON BEACH")
+    return [company(fx.LIEN_COMPANY), twin]
+
+
+def search(browser, note="a note"):
+    return browser.post("/search", data={"note": note})
+
+
+def report_from_shortlist(browser, document_number):
+    """The report as a contractor reaches it: from a shortlist's link, so its last lines say how the company was identified."""
+    link = re.search(rf'href="(/company/{document_number}\?from=[^"]+)"', search(browser).text).group(1)
+    return browser.get(link)
+
+
+def page_states() -> list[State]:
+    """Every page state the app can show, built from the fixtures. No API call and no database."""
+    made = []
+
+    def add(name, shows, answer):
+        made.append(State(name, shows, answer.status_code, answer.text))
+
+    add("01_home", "The search box", client().get("/"))
+    add("02_shortlist_tie", "A shortlist whose two companies tie at the level Strong", search(client(companies=tied_pair())))
+    add("03_shortlist_rank_order", "A shortlist in search order, with the sentence of rule S12 under it", search(client(companies=out_of_level_order(), fields=ACME)))
+    add("04_shortlist_mixed", "A shortlist of five: an inactive company, and companies rated Possible with their caution", search(client()))
+    add("05_address_results", "An address search that lists three active companies and counts one inactive one", search(client(companies=at_one_address(3, 1), fields=BY_ADDRESS)))
+    add("06_address_only_inactive", "An address where only inactive companies match", search(client(companies=at_one_address(0, 2), fields=BY_ADDRESS)))
+    add("07_address_too_many", "An address with too many companies to list", search(client(companies=at_one_address(40, 11), fields=BY_ADDRESS)))
+    add("08_address_not_found", "An address that no company matches", search(client(fields=BY_ADDRESS)))
+    add("09_ask_for_more", "A note that names no business", search(client(fields={"business_name": "", "city": "", "street": "race track rd", "is_specific": False})))
+    add("10_search_unavailable", "The extraction step is down", search(client(failing_extract=True)))
+    add("11_not_found", "An address of the app that names no page", client().get("/company/nonsense"))
+    add("12_report_federal_lien", "A report with two federal lien flags", client().get("/company/" + fx.LIEN_COMPANY))
+    add("13_report_inactive_license", "A report with an inactive license and a lien", client().get("/company/" + fx.LICENSE_COMPANY))
+    add("14_report_inactive_company", "A report on a company that is inactive with the state", client().get("/company/" + fx.INACTIVE_COMPANY))
+    add("15_report_new_company", "A report on a new company", client().get("/company/" + fx.NEW_COMPANY))
+    add("16_report_no_flags", "A report with no flags", client().get("/company/" + fx.NO_FLAG_COMPANY))
+    browser = client()
+    add("17_report_from_shortlist", "A report opened from a shortlist, which says how its company was identified", report_from_shortlist(browser, fx.LIEN_COMPANY))
+    browser = client(fields={"business_name": "Invented Air Cooling", "city": "", "street": "", "is_specific": True})
+    add("18_report_possible_match", "A report on a company picked at the level Possible, with its caution", report_from_shortlist(browser, fx.LIEN_COMPANY))
+    return made
+
+
+# --- Contrast: the numbers the leg report quotes ----------------------------------------------------
+
+def luminance(color: str) -> float:
+    """The relative luminance of a #rrggbb color, as WCAG 2.1 defines it (0 is black, 1 is white)."""
+    parts = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    linear = [part / 12.92 if part <= 0.03928 else ((part + 0.055) / 1.055) ** 2.4 for part in parts]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def contrast(one: str, other: str) -> float:
+    """The WCAG contrast ratio of two colors, from 1 (the same) to 21 (black on white). AA asks 4.5 for text."""
+    light, dark = sorted((luminance(one), luminance(other)), reverse=True)
+    return (light + 0.05) / (dark + 0.05)
+
+
+def theme_colors(css: str) -> dict[str, dict[str, str]]:
+    """The color variables of the style sheet, per theme: {"light": {"--ink": "#1c2b36", ...}, "dark": {...}}.
+
+    The light theme is the first `:root` block, and the dark theme is the `:root` block inside
+    `@media (prefers-color-scheme: dark)`. A variable the dark block does not set keeps its light value.
+    """
+    def colors(block: str) -> dict[str, str]:
+        return {name: value.lower() for name, value in re.findall(r"(--[a-z0-9-]+)\s*:\s*(#[0-9a-fA-F]{6})\s*;", block)}
+
+    light_block = re.search(r":root\s*\{(.*?)\}", css, flags=re.DOTALL)
+    dark_block = re.search(r"@media\s*\(prefers-color-scheme:\s*dark\)\s*\{\s*:root\s*\{(.*?)\}", css, flags=re.DOTALL)
+    if not light_block:
+        return {}
+    light = colors(light_block.group(1))
+    return {"light": light, "dark": {**light, **(colors(dark_block.group(1)) if dark_block else {})}}
+
+
+TEXT_PAIRS = (                              # (what it is, the text's variable, the background's variable)
+    ("main text on the page", "--ink", "--paper"),
+    ("main text on a card", "--ink", "--surface"),
+    ("quiet text on the page", "--muted", "--paper"),
+    ("quiet text on a card", "--muted", "--surface"),
+    ("a link on the page", "--link", "--paper"),
+    ("a link on a card", "--link", "--surface"),
+    ("the button's label", "--on-accent", "--accent"),
+    ("text on the summary panel", "--panel-ink", "--panel"),
+    ("quiet text on the summary panel", "--panel-muted", "--panel"),
+    ("a link on the summary panel", "--panel-link", "--panel"),
+)
+
+
+def contrast_table(css: str) -> list[tuple[str, str, str, str, float]]:
+    """Each text and background pair of the style sheet with its contrast ratio: (theme, what, text, background, ratio)."""
+    rows = []
+    for theme, colors in theme_colors(css).items():
+        for what, text, background in TEXT_PAIRS:
+            if text in colors and background in colors:
+                rows.append((theme, what, colors[text], colors[background], round(contrast(colors[text], colors[background]), 2)))
+    return rows
+
+
+# --- The browser half ---------------------------------------------------------------------------------
+
+MEASURE = """
+() => {
+  const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const small = [...document.querySelectorAll('a, button, input, summary')].filter(visible)
+    .map((el) => { const r = el.getBoundingClientRect(); return {tag: el.tagName.toLowerCase(), text: (el.innerText || el.name || '').trim().slice(0, 60), width: Math.round(r.width), height: Math.round(r.height)}; })
+    .filter((item) => item.height < MIN_TAP || item.width < MIN_TAP);
+  const wide = [...document.querySelectorAll('body *')].filter(visible)
+    .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 0.5)
+    .map((el) => el.tagName.toLowerCase() + (el.className ? '.' + el.className : '')).slice(0, 8);
+  return {scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth, height: document.documentElement.scrollHeight, small, wide};
+}
+""".replace("MIN_TAP", str(MIN_TAP))
+
+CONTENT_TYPES = {".css": "text/css", ".js": "text/javascript", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".md": "text/markdown", ".txt": "text/plain"}
+
+
+def shoot(states: list[State], out: Path) -> dict:
+    """Photograph every state at each width and in each theme, and measure each page. Returns the measurements."""
+    from playwright.sync_api import sync_playwright   # imported here, so the first half works without Playwright installed
+
+    pages = {state.name: state for state in states}
+    outside: list[str] = []                 # every request a page made to anything but the app itself. It must stay empty
+
+    def answer(route):
+        url = route.request.url
+        if url.startswith(PREVIEW_HOST + "/state/"):
+            state = pages[url.rsplit("/", 1)[1]]
+            route.fulfill(status=state.status, content_type="text/html; charset=utf-8", body=state.html)
+        elif url.startswith(PREVIEW_HOST + "/static/"):
+            path = (STATIC / url[len(PREVIEW_HOST + "/static/"):]).resolve()
+            if STATIC in path.parents and path.is_file():
+                route.fulfill(status=200, content_type=CONTENT_TYPES.get(path.suffix, "application/octet-stream"), body=path.read_bytes())
+            else:
+                route.fulfill(status=404, body="")
+        else:
+            if not url.startswith(PREVIEW_HOST):
+                outside.append(url)
+            route.abort()                   # nothing ever leaves the machine
+
+    measured: dict = {"pages": {}, "outside_requests": outside}
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch(channel="chrome")   # the Google Chrome that is already installed
+        except Exception:
+            browser = playwright.chromium.launch()                  # or Playwright's own browser, when `playwright install chromium` was run
+        for width in WIDTHS:
+            for scheme in SCHEMES:
+                context = browser.new_context(viewport={"width": width, "height": 844 if width < 600 else 800}, color_scheme=scheme, device_scale_factor=2 if width < 600 else 1)
+                context.route("**/*", answer)
+                page = context.new_page()
+                for state in states:
+                    page.goto(f"{PREVIEW_HOST}/state/{state.name}")
+                    page.evaluate("() => document.fonts.ready")   # wait for the fonts, so the picture is of the finished page
+                    file = out / f"{state.name}_{width}_{scheme}.png"
+                    page.screenshot(path=str(file), full_page=True)
+                    measured["pages"][file.name] = page.evaluate(MEASURE)
+                context.close()
+        browser.close()
+    return measured
+
+
+def problems(measured: dict) -> list[str]:
+    """What the measurements found, one line each. An empty list means nothing was found."""
+    found = [f"a page asked for an address outside the app: {url}" for url in measured["outside_requests"]]
+    for name, page in measured["pages"].items():
+        if page["scrollWidth"] > page["innerWidth"]:
+            found.append(f"{name}: the page is {page['scrollWidth']} pixels wide on a {page['innerWidth']}-pixel screen, past the edge: {', '.join(page['wide'])}")
+        if "_390_" in name:                 # tap targets are a phone's concern. A mouse pointer needs no 44 pixels
+            for item in page["small"]:
+                found.append(f"{name}: a tap target of {item['width']} by {item['height']} pixels: <{item['tag']}> {item['text']!r}")
+    return found
+
+
+def write_index(states: list[State], out: Path) -> None:
+    """One page that shows every screenshot, so the whole set can be scrolled through in a browser."""
+    rows = []
+    for state in states:
+        shots = "".join(f'<a href="{state.name}_{width}_{scheme}.png"><img loading="lazy" src="{state.name}_{width}_{scheme}.png" width="{180 if width < 600 else 420}"></a>'
+                        for width in WIDTHS for scheme in SCHEMES)
+        rows.append(f"<h2>{state.name}</h2><p>{state.shows} (status {state.status})</p><div>{shots}</div>")
+    (out / "index.html").write_text("<!doctype html><meta charset=utf-8><title>Datum page previews</title>"
+                                    "<style>body{font-family:system-ui;margin:2rem}img{border:1px solid #ccc;margin:0 .5rem .5rem 0;vertical-align:top}</style>"
+                                    + "".join(rows))
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Render every page state of the web app from fixtures and photograph each one.")
+    parser.add_argument("--label", default="after", help="the folder under data/screens/e1/ to write to (default: after)")
+    parser.add_argument("--out", default=None, help="another folder to write to, in place of data/screens/e1/<label>")
+    parser.add_argument("--no-shots", action="store_true", help="render the pages and save their HTML, and take no screenshot")
+    args = parser.parse_args()
+    out = Path(args.out) if args.out else ROOT / "data" / "screens" / "e1" / args.label
+    out.mkdir(parents=True, exist_ok=True)
+
+    states = page_states()
+    for state in states:
+        (out / f"{state.name}.html").write_text(state.html)
+    print(f"{len(states)} page states rendered to {out}")
+
+    css = (STATIC / "datum.css").read_text()
+    print(f"datum.css is {len(css.encode('utf-8'))} bytes")
+    for theme, what, text, background, ratio in contrast_table(css):
+        print(f"  contrast, {theme}: {what}: {text} on {background} = {ratio}:1 {'(AA)' if ratio >= 4.5 else '(BELOW AA)'}")
+
+    if args.no_shots:
+        return 0
+    try:
+        measured = shoot(states, out)
+    except ImportError:
+        print("🟡 Playwright is not installed, so no screenshot was taken. Install it with: pip install playwright")
+        return 0
+    (out / "checks.json").write_text(json.dumps(measured, indent=1))
+    write_index(states, out)
+    found = problems(measured)
+    print(f"{len(measured['pages'])} screenshots saved. Open {out / 'index.html'} to see them all.")
+    print(f"{len(found)} problems measured" + (":" if found else "."))
+    for line in found:
+        print("  " + line)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
