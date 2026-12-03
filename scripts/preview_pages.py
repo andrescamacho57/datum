@@ -18,8 +18,9 @@ the HTML and says that no screenshot was taken.
 
 It has two halves, and tests/test_preview_pages.py imports the first one:
     page_states()   every state as (name, what it shows, status, html). Pure Python, no browser.
-    main()          the browser half: screenshots, three measurements of each page (sideways
-                    overflow, tap targets under 44 pixels, requests to another site), the Search
+    main()          the browser half: screenshots, four measurements of each page (sideways
+                    overflow, tap targets under 44 pixels, requests to another site, and whether
+                    every match level and inactive mark is drawn the same way), the Search
                     button while a search waits for its answer, with scripts on and off, and
                     each report as a PDF, to count the sheets of paper it prints on.
 
@@ -232,9 +233,17 @@ MEASURE = """
   const wide = [...document.querySelectorAll('body *')].filter(visible)
     .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 0.5)
     .map((el) => el.tagName.toLowerCase() + (el.className ? '.' + el.className : '')).slice(0, 8);
-  return {scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth, height: document.documentElement.scrollHeight, small, wide};
+  const look = (el) => { const s = getComputedStyle(el); return LOOK.map((name) => s[name]).join(' | '); };
+  const labels = [...document.querySelectorAll('.meta strong, .mark')].filter(visible).map(look);
+  return {scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth, height: document.documentElement.scrollHeight, small, wide,
+          labels: labels.length, labelLooks: [...new Set(labels)]};
 }
-""".replace("MIN_TAP", str(MIN_TAP))
+""".replace("MIN_TAP", str(MIN_TAP)).replace("LOOK", json.dumps([
+    # What makes a label look the way it does, as the browser has worked it out for one element, whichever rule it came from.
+    "color", "backgroundColor", "borderTopColor", "borderRightColor", "borderBottomColor", "borderLeftColor", "borderTopWidth", "borderRightWidth",
+    "borderBottomWidth", "borderLeftWidth", "borderTopStyle", "borderLeftStyle", "borderTopLeftRadius", "outlineStyle", "outlineColor", "outlineWidth",
+    "boxShadow", "opacity", "filter", "fontFamily", "fontSize", "fontWeight", "fontStyle", "fontStretch", "textTransform", "letterSpacing",
+    "textDecorationLine", "textShadow", "paddingTop", "paddingLeft", "lineHeight"]))
 
 CONTENT_TYPES = {".css": "text/css", ".js": "text/javascript", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".md": "text/markdown", ".txt": "text/plain"}
 
@@ -338,6 +347,8 @@ def problems(measured: dict) -> list[str]:
     for name, page in measured["pages"].items():
         if page["scrollWidth"] > page["innerWidth"]:
             found.append(f"{name}: the page is {page['scrollWidth']} pixels wide on a {page['innerWidth']}-pixel screen, past the edge: {', '.join(page['wide'])}")
+        if len(page["labelLooks"]) > 1:     # a match level or "Inactive with the state" drawn differently from another label on the same page
+            found.append(f"{name}: the labels on this page are drawn in {len(page['labelLooks'])} different ways: {page['labelLooks']}")
         if "_390_" in name:                 # tap targets are a phone's concern. A mouse pointer needs no 44 pixels
             for item in page["small"]:
                 found.append(f"{name}: a tap target of {item['width']} by {item['height']} pixels: <{item['tag']}> {item['text']!r}")
@@ -348,6 +359,10 @@ def problems(measured: dict) -> list[str]:
     for mode, seen in (("on", on), ("off", off)):
         if seen and (seen["searches_sent"] != 1 or seen["page_after_the_answer"] != "Which company do you mean?"):
             found.append(f"with scripts switched {mode}, a search did not go through: {seen}")
+    for scheme in SCHEMES:                  # and the same look on every page of a theme, whatever the page and the width
+        looks = {look for name, page in measured["pages"].items() if name.endswith(f"_{scheme}.png") for look in page["labelLooks"]}
+        if len(looks) > 1:
+            found.append(f"the labels are drawn in {len(looks)} different ways across the {scheme} pages: {sorted(looks)}")
     for name, sheets in measured["sheets"].items():
         if sheets > 2:                      # the brief: a report prints on one or two pages
             found.append(f"{name}: the report prints on {sheets} sheets of paper")
@@ -396,6 +411,10 @@ def main() -> int:
     write_index(states, out)
     found = problems(measured)
     print(f"{len(measured['pages'])} screenshots saved. Open {out / 'index.html'} to see them all.")
+    for scheme in SCHEMES:
+        pages = [page for name, page in measured["pages"].items() if name.endswith(f"_{scheme}.png")]
+        looks = {look for page in pages for look in page["labelLooks"]}
+        print(f"  labels, {scheme}: {sum(page['labels'] for page in pages)} match levels and inactive marks compared, drawn in {len(looks)} way{'s' if len(looks) != 1 else ''}")
     for mode, seen in measured["search_button"].items():
         print(f"  the Search button, {mode}: {seen}")
     for name, sheets in measured["sheets"].items():

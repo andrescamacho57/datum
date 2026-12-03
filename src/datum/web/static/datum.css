@@ -13,7 +13,8 @@
         report's summary, the same on every report. A flag is a plain card, like any other
         record. A match level and "Inactive with the state" are outlined labels styled by ONE
         rule: they differ by their word, never by their look. tests/test_web_design.py holds
-        the colors, and refuses any other rule that would give either label a look of its own.
+        the colors and trips on the ordinary ways of styling one label apart, and
+        scripts/preview_pages.py compares how the browser draws every label on every page.
      2. A phone first. The rules outside any `@media` block are the phone layout. A wider
         screen adds to them inside `@media (width >= 40rem)`. A browser too old to read that
         spelling keeps the phone layout, which works at every width.
