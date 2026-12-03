@@ -8,7 +8,7 @@ Written on Dec 3, 2026, in leg E2. **No account was created, nothing was deploye
 - **On Railway the plan that fits is Pro, at $20 a month** ✅, plus usage that I estimate at about $13 a month 🟡. Whether Pro's $20 covers that usage, as Hobby's $5 does, was not on the pages I could read 🟡. So plan for **$20 to $33 a month**.
 - **The fallback the brief names is Supabase Pro for the database, at $25 a month** ✅, with the app alone on Railway Hobby at $5 ✅: **$30 a month**. It is the fallback and not the recommendation, because it splits Datum over two providers for no saving.
 - **My recommendation: do not host yet.** Nobody but you uses the app, and `docs/hosting_cloudflare_tunnel.md` serves it from your Mac for $0 🟡. When a contractor needs it to be up while your Mac is asleep, take Railway Pro. The decision is yours, and it is question Q72 in `docs/open_questions.md`.
-- **A host is not permission to show the app to a contractor.** That still waits on the gates outside these legs: the 90% bar on the hand-checked test set, the link hand checks and a lawyer's review. Two things about hosting are for that review, and I flag them without deciding them. `docs/access/sunbiz.md` marks the state's terms "Needs legal review: yes", on whether "for informational purposes" limits passing on what is derived from its records. And a host puts a copy of those records on another company's servers.
+- **A host is not permission to show the app to a contractor.** That still waits on the gates outside these legs, which the Florida brief names: the 90% bar on the hand-checked test set, the link hand checks and a lawyer's review. One thing about hosting is new for that review, and I flag it without deciding it: a host puts a copy of the source records on another company's servers. The terms questions already written down are in `docs/access/sunbiz.md`. That file says they concern resale in the later phases and do not block Phase 1, the contractor-facing checks, and nothing here changes that.
 
 Decision d18's own revisit clause reads "At 100 lookups a day, or if the database outgrows the Railway plan." The second half has happened for the Hobby plan.
 
@@ -224,7 +224,7 @@ If the Cloudflare Tunnel of `docs/hosting_cloudflare_tunnel.md` is using the nam
 
 | What you do | What still runs | What it still costs a month, by the estimate above |
 |---|---|---|
-| Remove the app service's deployment | Postgres and its volume | 🟡 The plan's $20, and about $11 of usage: Postgres's memory ($10) and the volume ($1). Only the app's own $2 stops |
+| Remove the app service's deployment | Postgres and its volume | 🟡 About $11 of usage keeps running: Postgres's memory ($10) and the volume ($1). Only the app's own share stops, about $1 to $2: its memory ($0.90) and its part of the CPU and egress lines. So the bill stays $20 if the plan covers its own usage, and falls from about $33 to about $31 if it does not |
 | Delete the app service and the Postgres service | Nothing. The data is gone, and the exported files on your Mac can load it again | The plan's $20. ✅ Volume storage is billed only while it is used |
 | Cancel the Pro plan in the workspace's billing settings 🟡 (not on the pages read) | Nothing | $0 |
 

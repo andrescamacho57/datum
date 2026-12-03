@@ -76,7 +76,9 @@ def test_the_listen_address_comes_from_the_environment_and_defaults_to_this_mach
     assert started_with({"APP_ACCESS_CODE": CODE, "APP_HOST": " ", "PORT": ""}) == (0, [serve.Listen("127.0.0.1", 8000)])   # an empty setting is no setting
 
 
-@pytest.mark.parametrize("port", ["abc", "80 80", "-1", "0", "65536", "8000; rm -rf /", "8e3", "²", "８０００", "8000\n9000"])   # the last three: digits to str.isdigit() that are not a port
+@pytest.mark.parametrize("port", ["abc", "80 80", "-1", "0", "65536", "8000; rm -rf /", "8e3", "²", "８０００", "8000\n9000"])
+# "²" and "８０００" (full-width digits) are digits to str.isdigit(): the first is an error to int(), and the second was read as port 8000.
+# Both are refused since the review. The last was always refused, and it stays as a case of two ports on two lines.
 def test_a_port_that_is_not_a_port_refuses_the_start_and_is_not_repeated(port, capsys):
     status, asked = started_with({"APP_ACCESS_CODE": CODE, "PORT": port})
     assert status == 1 and asked == []
@@ -136,7 +138,9 @@ def test_the_documented_way_to_run_the_image_on_the_mac_opens_it_to_this_machine
     # which hands over the shell's value) and never as NAME=value, which the shell would save in its history file.
     comment = "\n".join(line for line in (ROOT / "Dockerfile").read_text().splitlines() if line.lstrip().startswith("#"))
     run_line = " ".join(re.search(r"docker run .*?datum-app", comment.replace("#", " "), flags=re.DOTALL).group(0).replace("\\", " ").split())
-    assert "-p 127.0.0.1:8000:8000" in run_line and len(re.findall(r"-p\s", run_line)) == 1
+    published = re.findall(r"(?<!\S)(?:-p|--publish)[\s=]*(\S+)", run_line)                        # every port the line publishes, however the flag is written
+    assert published == ["127.0.0.1:8000:8000"], published                                         # one port, and to this machine only
+    assert not re.findall(r"(?<!\S)(-P|--publish-all|--network[\s=]+host|--net[\s=]+host)(?!\S)", run_line)   # and nothing that publishes every port, or shares the Mac's own network
     for name in ("APP_ACCESS_CODE", "DATUM_PG_DSN", "ANTHROPIC_API_KEY"):
         assert f"-e {name} " in run_line and f"{name}=" not in run_line, name
     assert "-e APP_ALLOW_OTHER_MACHINES=yes" in run_line                  # not a secret, and the container answers nobody without it
