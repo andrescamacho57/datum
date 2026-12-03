@@ -6,10 +6,13 @@
    site, datumriskservices.com, so the app and the site read as one product.
 
    Four rules shape it:
-     1. No verdict. Nothing here is green, red or amber, and no rule draws a tick, a cross,
-        a shield, a star or a gauge. A flag is a plain card, like any other record. A match
-        level and "Inactive with the state" are outlined labels in one neutral style: they
-        differ by their word, never by their color (tests/test_web_design.py checks this).
+     1. No verdict. Nothing here is green or red, no color changes with a company's status or
+        with a match level, and no rule draws a tick, a cross, a shield, a star or a gauge.
+        Brass, the brand's second color, marks the keyboard's focus and the top edge of every
+        report's summary, the same on every report. A flag is a plain card, like any other
+        record. A match level and "Inactive with the state" are outlined labels styled by ONE
+        rule: they differ by their word, never by their look (tests/test_web_design.py holds
+        the colors and that one rule).
      2. A phone first. The rules outside any `@media` block are the phone layout. A wider
         screen adds to them inside `@media (width >= 40rem)`. A browser too old to read that
         spelling keeps the phone layout, which works at every width.
@@ -274,6 +277,7 @@ article h2 a { display: inline-block; padding-block: 0.55rem; }      /* the comp
   white-space: nowrap;
 }
 .mark { vertical-align: middle; }
+.dot { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* the dot between a name and its mark is still read aloud and copied. On the screen the label's outline does its work */
 .meta { margin-bottom: var(--space-3); color: var(--muted); font-size: var(--text-sm); }
 .part { display: inline-block; }                /* a dot stays with the words after it, and is never left alone at the end of a line */
 .caution { padding-left: var(--space-3); border-left: 4px solid var(--edge); }
@@ -294,7 +298,7 @@ article h2 a { display: inline-block; padding-block: 0.55rem; }      /* the comp
   color: var(--panel-ink);
 }
 .summary strong { font-size: var(--text-lg); line-height: 1.4; }
-.summary p:last-child { margin: 0; color: var(--panel-muted); font-size: var(--text-sm); }
+.summary p:last-child { margin: 0; }           /* the sentence of rule W4, at the size and in the color of the text around it. It balances the line above, so it is not made quieter */
 .summary .caution { border-left-color: var(--panel-muted); }
 .summary .caution strong { font-size: var(--text-base); }   /* on a report the caution is said once, at the top, at full size */
 .flags { margin-bottom: var(--space-6); }
@@ -368,7 +372,7 @@ th[scope="row"] { width: 34%; padding-right: var(--space-4); font-weight: 600; }
   .flags, .sources, .not-checked { margin-block: 0 8pt; }
   .sources { display: block; }                  /* a grid moves to the next sheet whole, and left the first one half empty */
   th, td, .record li, .checked li, .not-checked li { padding-block: 2.5pt; }
-  small, .meta, .reasons, .checked li, .identified, .record .source, .summary p:last-child { font-size: 8.5pt; }
+  small, .meta, .reasons, .checked li, .identified, .record .source { font-size: 8.5pt; }
   a { padding: 0; text-decoration: none; }
   a[href^="http"]::after { content: " <" attr(href) ">"; }   /* paper cannot follow a link, so a source's address is printed beside it */
 }
