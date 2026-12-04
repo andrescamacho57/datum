@@ -457,3 +457,94 @@ First real file pulled by Andres over SFTP: `doc/cor/20261009c.txt` (1.1 MB, 834
 - **"Added to our record that day" ≠ filed that day:** the Oct 9 file holds filings dated Oct 1–8, so the state processes filings with a lag of days.
 - **Date at 473–480 is not reliably a filing date:** the 834 new companies include 21 dated 2027-01-01, 809 in 2026 (latest 2026-11-04, after the file was published), and 4 dated 2017–2025. Future dates fit an effective date chosen by the filer. 🟡 Older dates may be foreign companies' original formation dates; unverified.
 - **Document-number prefixes seen:** `A` (DOMLP, limited partnership), `F` (FORP/FORNP, foreign corporation), `L` (LLC), `P` (domestic profit corporation). 🟡 Inferred from samples, not from the state's documentation.
+
+## Fictitious-name files: verified by download (2026-12-03, leg F1)
+
+A fictitious name is a name a business trades under that is not its registered name. Leg F1 fetched the state's fictitious-name files for the first time, on 2026-12-03 between 20:41 and 20:45 UTC, with `src/datum/sunbiz_fic.py`. Everything in this section was measured on those files. Counts only: no owner is named here, because an owner can be a person.
+
+**Where the files are.** All of them are on the bulk file server, `sftp.floridados.gov`, under the public login described above. Nothing in this section came from `dos.sunbiz.org`, the fictitious-name search site whose robots file disallows every agent, and no code in the repo points at it.
+
+| What | Path on the server | Found on 2026-12-03 |
+|---|---|---|
+| Snapshot of registrations | `doc/quarterly/fic/ficdata.zip` | 77,824,000 bytes, written 2026-10-03. Holds one file, `FICFILE.TXT`, of 1,658,834,133 bytes |
+| Snapshot of events | `doc/quarterly/fic/ficevt.zip` | 53,167,616 bytes, written 2026-10-04. Holds one file, `FICEVT.TXT`, of 901,748,455 bytes |
+| Daily registrations | `doc/fic/yyyymmddf.txt` | One file a day, weekends included. Years before 2022 sit in sub-folders named for the year |
+| Daily events | `doc/fic/Events/yyyymmddfe.txt` | One file a day |
+| The state's readme | `doc/fic/Events/Ficreadme.txt` | 9,484 bytes. It gives both record layouts, and the two tables below are copied from it |
+
+The folder `doc/fic/Filings` holds only a 72-byte `README.TXT`. Both zips are packed with the Deflate64 method, which Python's `zipfile` module can list and cannot unpack, so the downloader unpacks them with the `unzip` program, as `sunbiz_cor.py` already does for the corporate snapshot.
+
+**What was fetched.** The 2 zips, and the 112 daily files dated 2026-10-03 to 2026-12-02 (56 of each kind). One connection, one file after another, half a second between files. Every file has a fetch-manifest row with a measured fetch time (ruling R23).
+
+### Layout of a registration (2,098 characters a line)
+
+From the state's readme. Positions count from 1.
+
+| Field | Start | Length | Notes |
+|---|---|---|---|
+| Registration number | 1 | 12 | The registration's own number, such as `G00000000000`. 47 old ones are 11 characters long |
+| Fictitious name | 13 | 192 | |
+| County | 205 | 12 | Or `MULTIPLE` |
+| Address 1, address 2, city, state, ZIP code, country | 217 | 40, 40, 28, 2, 10, 2 | The registration's mailing address |
+| Filed date | 339 | 8 | `MMDDYYYY` |
+| Pages | 347 | 5 | |
+| Status | 352 | 1 | `A` active, `C` cancelled, `E` expired |
+| Cancellation date | 353 | 8 | Blank on almost every row |
+| Expiration date | 361 | 8 | December 31 of the registration's fifth year |
+| Number of owners | 369 | 5 | |
+| Federal employer number | 374 | 14 | Not parsed past raw |
+| More than ten owners | 388 | 1 | `Y` or `N` |
+| Owner blocks 1 to 10 | 389 | 171 each | Block n starts at 389 + 171 × (n − 1) |
+
+Inside each owner block:
+
+| Field | Start in block | Length | Notes |
+|---|---|---|---|
+| Registration number, repeated | 1 | 12 | The readme calls it the owner's document number. On all 913,752 filled blocks in the files it equals the registration's own number |
+| Owner name | 13 | 55 | A long company name is cut off at 55 characters |
+| Name format | 68 | 1 | `P` a person, `C` a company |
+| Address, city, state, ZIP code, country | 69 | 40, 28, 2, 10, 2 | |
+| Federal employer number | 151 | 9 | Not parsed past raw |
+| Charter number | 160 | 12 | For a company registered in Florida, its Sunbiz document number |
+
+### Layout of an event (762 characters a line)
+
+| Field | Start | Length | Notes |
+|---|---|---|---|
+| Event document number | 1 | 12 | |
+| Registration number | 13 | 12 | The registration the event acts on |
+| Fictitious name | 25 | 192 | |
+| Action count, event sequence, pages | 217 | 5, 5, 5 | |
+| Event date | 232 | 8 | `MMDDYYYY` |
+| Action sequence | 240 | 5 | |
+| Action code | 245 | 3 | See below |
+| Action wording | 248 | 70 | Fixed wording, such as `CANCELLATION` |
+| Old and new address of the registration, and the name, address and numbers of the owner the action is about | 318 | 445 | Not parsed past raw. The owner can be a person |
+
+Action codes found, snapshot and dailies together: `REN` renewal 521,968, `CHF` change of the registration's address 352,344, `CHO` change of an owner 222,533, `CAN` cancellation 61,914, `ADD` an owner added 23,299, `DEL` an owner removed 10,106 and `AME` amendment 12. The readme lists `ADD`, `AME`, `CAN`, `CHF`, `CHO` and `DEL`, and it does not list `REN` 🟡 (its meaning is read from the wording beside it, "Add Renewal").
+
+### Counts, and what the files turned out to hold
+
+| File | Lines | Lines of the documented length | Lines of another length |
+|---|---|---|---|
+| `FICFILE.TXT` | 789,954 | 789,900 | 54 |
+| `FICEVT.TXT` | 1,180,318 | 1,180,290 | 28 |
+| 56 daily registration files | 19,178 | 19,178 | 0 |
+| 56 daily event files | 11,886 | 11,886 | 0 |
+
+- **A few records are cut in pieces.** The 54 lines are 21 registrations and the 28 lines are 9 events, each cut into two to five pieces by a line break that somebody typed inside a field. Each break sits in the file as three bytes (carriage return, carriage return, line feed) in the place of two characters. Raw holds the pieces as they came, and staging keeps only lines of the documented length, so those 30 records go no further than raw. The downloader fails a snapshot when more than 1 line in 1,000 is the wrong length, and fails a daily file on the first wrong line.
+- **Line ends differ.** The snapshot files end every line with CRLF. The daily files end lines with LF, except the two files of 2026-10-26, which use CRLF. Snowflake reads both the same way.
+- **The snapshot holds active registrations only.** All 789,900 have status `A`. A registration that was cancelled or that expired before the snapshot is not in it. Five active rows also carry a cancellation date, which nothing explains.
+- **The snapshot is the register as it stood at the end of 2026-10-02** ✅. To check the edge, the two daily files of 2026-10-02 were fetched once and not loaded: all 448 registrations in that day's file are in the snapshot, and none of the 28 registrations that day's events cancelled is. No registration in a daily file dated 2026-10-03 or later is in the snapshot (0 of 19,177).
+- **A daily registrations file holds new registrations.** All 19,178 lines have status `A`. One registration appears in two daily files (2026-10-26 and 2026-11-18), and staging keeps the newer line. So there are 809,077 registrations in all.
+- **A change to an existing registration arrives only as an event.** Of the 11,886 daily events, 834 are cancellations of 829 registrations, and 2,152 add, remove or change an owner on 1,666 registrations. A renewal moves the expiration date, and the registration's own row is not sent again, so the expiration date we hold for a registration renewed since the snapshot (5,686 renewal events) is the old one.
+- **Owners.** The 809,077 registrations have 913,747 filled owner blocks: 554,444 marked `C` and 359,303 marked `P`. 517,568 registrations have only company owners, 267,760 have only person owners, and 23,749 have both. 233 owners marked `P` in the snapshot have a name that holds a legal-entity word, and they are treated as people all the same, because the state's mark decides.
+- **The owner's document number is almost always there.** 553,717 of the 554,444 company owners give a charter number. For 548,329 of them a company in our register has that document number, and for 5,388 none does: the number is free text, a company from another state, or a company formed after our company files were published (2026-10-07, plus the one daily file of 2026-10-09).
+- **Dates.** 85 registrations have a filed date that is before 1900 or later than the file they came in, and 58 have an expiration date outside 1990 to 2100. Past staging those dates are treated as unknown.
+- **Characters.** 7,782 lines of the registrations snapshot hold a byte above 127 (an accented letter in Latin-1), and 2 lines of the events snapshot hold a NUL byte.
+
+### Terms
+
+The files come through the same channel as the corporate files, under the same single statement quoted above ("free data downloads for informational purposes"). Nothing new was found, and the open point is unchanged: whether "for informational purposes" limits resale is for a lawyer before any paid use.
+
+The state's search landing page, `https://dos.fl.gov/sunbiz/search/` (fetched 2026-12-03, HTTP 200, no robots file on that host), lists the search "Fictitious Name: Detail by Registration Number", and its link leads to `http://dos.sunbiz.org/ficidoc.html`. Datum cites the landing page and the registration number (ruling R9), and it does not cite or fetch the page on `dos.sunbiz.org` 🟡 (that page was not opened, so only its address is known).
