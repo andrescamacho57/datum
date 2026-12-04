@@ -435,8 +435,8 @@ def through_a_trade_name_alone(candidate: Candidate) -> bool:
         stands above a company elsewhere in the same group of step (1), because the city
         comes before step (3). That holds whether or not its trade name holds every word;
       - a company whose REGISTERED name holds every typed word, and that the question asked
-        of the registered names did not return (its limit was full, or the words stand
-        far apart in the name), now joins through its trade name. It is there by its own
+        of the registered names did not return (its limit was full, or the name fell
+        under that question's word-similarity cut-off), now joins through its trade name. It is there by its own
         name and takes the place that name gives it, which can be above a company that
         was found before;
       - the companies a trade name lifts into the first group of step (1) are ordered among
@@ -590,7 +590,7 @@ def rank(companies: list[Company], business_name: str, city: str = "", limit: in
             every_word=holds_every_word(search_key, company.name_key),
             city_in_name=city_in_name(city, company.name_key),
             trade_name=trade_name, trade_every_word=trade_every_word, trade_similarity=trade_similarity,
-            found_by_registered_name=company.document_number in by_registered_name or holds_every_word(search_key, company.name_key),   # a name that holds every typed word is never said to be "not found": the registered-name step can leave such a company out, when its limit is full or the words stand far apart in the name
+            found_by_registered_name=company.document_number in by_registered_name or holds_every_word(search_key, company.name_key),   # a name that holds every typed word is never said to be "not found": the registered-name step can leave such a company out, when its limit is full or the name falls under its word-similarity cut-off
         ))
     candidates.sort(key=order)
     return candidates[:limit]                                      # a slice up to None is the whole list
