@@ -12,6 +12,7 @@ import ast                                  # parses source code into its struct
 import os                                   # sets a file's modification time
 import re                                   # the pattern of a registration number
 import shutil                               # copies fixture files into a temporary folder
+import subprocess                           # runs git as a separate program, to list the repo's files
 import zipfile                              # builds the small stand-ins for the state's snapshot zips
 from datetime import date, datetime, timezone   # calendar dates, timestamps and the UTC zone
 from pathlib import Path                    # file paths
@@ -66,30 +67,72 @@ def test_no_text_in_the_module_points_at_the_site_whose_robots_file_disallows_ag
     assert sunbiz_fic.HOST == "sftp.floridados.gov"                       # the one host every address is built from: the state's bulk file server
 
 
-REAL_SHAPED_REGISTRATION = re.compile(r"\bG\d{11}\b")                    # a fictitious-name registration number: G and eleven digits
+REGISTRATION_SHAPED = re.compile(r"G\d{10,11}(?!\d)")                   # a registration number: G and eleven digits, or ten on the 47 old ones. No word edge is asked for, so a number glued to other text in a fixed-width line is found too
 KNOWN_REGISTRATIONS = {
     "G00000000000",                         # the example number in comments and docs: its running number is all zeros, which the state never issued
     "G01157900038",                         # in docs/access/sunbiz.md since the recon of Sep 15, 2026: owned by a company (owner block marked C, checked Dec 4, 2026)
-    "G97265000094",                         # in docs/access/sunbiz.md since the same recon, as a paging cursor. Not in the files we hold, so its owner is not known (leg F1's report says so)
 }
 
 
-def test_no_tracked_file_holds_a_real_shaped_registration_number():
+def unknown_registration_numbers(text: str) -> set[str]:
+    """Every registration-shaped number in the text that is not one of the two listed above."""
+    return set(REGISTRATION_SHAPED.findall(text)) - KNOWN_REGISTRATIONS
+
+
+def repo_files(repo: Path) -> list[Path]:
+    """Every file git tracks in the repo, and every new file it does not ignore. Ignored files (data/, the secrets files, local drafts) are left out."""
+    listed = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
+                            cwd=repo, check=True, capture_output=True).stdout   # -z ends each name with a zero byte, so a name with a space stays whole
+    return [repo / name for name in listed.decode().split("\0") if name]
+
+
+def files_with_unknown_registration_numbers(paths: list[Path], root: Path) -> tuple[dict[str, int], int]:
+    """Read each file as text. Returns {file: how many unknown numbers it holds} and how many files were read."""
+    found, files_read = {}, 0
+    for path in paths:
+        if not path.is_file():
+            continue                        # deleted from disk and still listed: nothing to read
+        content = path.read_bytes()
+        if b"\0" in content:
+            continue                        # a zero byte marks a binary file (a font, an icon): it holds no text
+        files_read += 1
+        numbers = unknown_registration_numbers(content.decode("utf-8", errors="replace"))
+        if numbers:
+            found[str(path.relative_to(root))] = len(numbers)             # how many, never which: this output lands in public logs
+    return found, files_read
+
+
+def test_no_file_of_the_repo_holds_a_real_shaped_registration_number():
     # A registration number leads to its owner on the state's search, and 4 owners in 10 are people. Round 1 of leg F1's
     # review found a real number, of a registration owned by one person, written as an "e.g." in four files. So no file
-    # in the repo may hold a number of that shape, apart from the three listed above with their reasons. data/ is not read:
-    # git ignores it, and it is where the real files live.
+    # of the repo may hold a number of that shape, apart from the two listed above with their reasons. The files are the
+    # ones git lists, in every folder and of every kind: round 2 found that a list of folders left out the study guides
+    # at the root, where an example is most likely to be written. data/ is not read: git ignores it, and it is where the
+    # real files live.
     repo = Path(__file__).resolve().parents[1]
-    found = {}
-    for folder in ("src", "tests", "pipeline/models", "pipeline/tests", "pipeline/macros", "pipeline/seeds", "snowflake", "docs", "evals", "scripts"):
-        for path in sorted((repo / folder).rglob("*")):
-            if path.is_file() and path.suffix in (".py", ".sql", ".yml", ".md", ".csv", ".txt", ".html", ".json") and "__pycache__" not in path.parts:
-                if path.name in ("draft_cases.csv", "draft_extracted.csv", "draft_test_cases_40.csv", "link_sample_20.csv"):
-                    continue                # the four local files git ignores: not part of the repo
-                numbers = set(REAL_SHAPED_REGISTRATION.findall(path.read_text(encoding="utf-8", errors="replace"))) - KNOWN_REGISTRATIONS
-                if numbers:
-                    found[str(path.relative_to(repo))] = len(numbers)     # how many, never which: this output lands in public logs
+    paths = repo_files(repo)
+    names = {str(path.relative_to(repo)) for path in paths}
+    expected = {"README.md", "PROGRESS.md", "CLAUDE.md", "docs/access/sunbiz.md", "pipeline/dbt_project.yml",
+                ".github/pull_request_template.md", "tests/test_sunbiz_fic.py", "snowflake/24_fictitious_names_raw.sql"}
+    assert expected <= names, expected - names                            # the list reaches the root, the hidden folders and every code folder
+    found, files_read = files_with_unknown_registration_numbers(paths, repo)
+    assert files_read >= 200, files_read                                  # the repo holds about 280 files: a search that read few of them proves nothing
     assert found == {}, f"real-shaped registration numbers in: {found}"
+
+
+def test_the_registration_number_search_finds_a_planted_number(tmp_path):
+    # The search must be able to fail. Each number is put together here from two pieces, so that this file does not hold one.
+    eleven = "G" + "26" + "123456789"                                     # G and eleven digits: the shape of today's numbers
+    ten = "G" + "97" + "12345678"                                         # G and ten digits: the shape of the 47 old ones
+    (tmp_path / "PROGRESS.md").write_text(f"For example, registration {eleven}.\n")
+    (tmp_path / "notes").mkdir()
+    (tmp_path / "notes" / "line.txt").write_text(f"SOME NAME{ten}  REST OF A FIXED-WIDTH LINE\n")   # glued to the text before it
+    (tmp_path / "clean.md").write_text("The example number G00000000000, and a longer run of digits G" + "1" * 12 + ".\n")
+    (tmp_path / "font.woff2").write_bytes(b"\0\1" + eleven.encode())      # a binary file is not read
+    paths = sorted(path for path in tmp_path.rglob("*"))
+    found, files_read = files_with_unknown_registration_numbers(paths, tmp_path)
+    assert found == {"PROGRESS.md": 1, "notes/line.txt": 1}
+    assert files_read == 3                                                # the folder and the binary file are not counted
 
 
 @pytest.mark.parametrize("name, kind, expected_rows", [("20261104f.txt", FILINGS, 6), ("20261104fe.txt", EVENTS, 4)])

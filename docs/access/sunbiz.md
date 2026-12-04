@@ -151,8 +151,8 @@ Unlike the corporate app, **the legacy detail and pagination links are plain GET
 
 ```
 GET /scripts/ficidet.exe?action=DETREG&docnum=G01157900038&rdocnum=G01157900038
-GET /scripts/ficregl.exe?action=REGNXT&docnum=G97265000094     # forward cursor
-GET /scripts/ficregl.exe?action=REGPRE&docnum=G01157900038     # backward cursor
+GET /scripts/ficregl.exe?action=REGNXT&docnum=G00000000000     # forward cursor
+GET /scripts/ficregl.exe?action=REGPRE&docnum=G00000000000     # backward cursor
 GET /scripts/ficevent.exe?docnum=G01157900038
 ```
 
