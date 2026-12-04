@@ -2,9 +2,9 @@
 -- assert_every_raw_file_has_a_fetch_manifest_row.sql: a SINGULAR test
 -- (returns the BAD rows; zero rows = PASS).
 --
--- The rule: every file with rows in a raw table of the three downloaded
--- sources (DBPR, Duval, Sunbiz federal liens) has a row in the fetch
--- manifest. Without one, the facts from that file have no fetch time, which
+-- The rule: every file with rows in a raw table of the four downloaded
+-- sources (DBPR, Duval, Sunbiz federal liens and, since leg F1, Sunbiz
+-- fictitious names) has a row in the fetch manifest. Without one, the facts from that file have no fetch time, which
 -- breaks CLAUDE.md rule 3.
 --
 -- How it fails in practice: someone loads a file that was copied into data/
@@ -38,6 +38,10 @@ with raw_files as (
     select 'sunbiz_flr', source_file from {{ source('sunbiz', 'sunbiz_flr_events') }} group by 2
     union all
     select 'sunbiz_flr', source_file from {{ source('sunbiz', 'sunbiz_flr_secured') }} group by 2
+    union all
+    select 'sunbiz_fic', source_file from {{ source('sunbiz', 'sunbiz_fic_filings') }} group by 2
+    union all
+    select 'sunbiz_fic', source_file from {{ source('sunbiz', 'sunbiz_fic_events') }} group by 2
 )
 
 select

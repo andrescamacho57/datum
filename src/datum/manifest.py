@@ -6,7 +6,7 @@ we FETCHED it from the source. The manifest records the fetch itself: which file
 which exact address, at what moment, how big it was and its checksum.
 
 How it is used:
-    1. Each downloader (dbpr.py, duval.py, sunbiz_flr.py) calls record_fetch() right after
+    1. Each downloader (dbpr.py, duval.py, sunbiz_flr.py, sunbiz_fic.py) calls record_fetch() right after
        a file lands on disk. One file = one row appended to data/raw/fetch_manifest.csv.
     2. Files that were downloaded before the manifest existed are backfilled from their
        modification time, marked is_approximate = true. That includes the state's corporate
@@ -30,7 +30,7 @@ from pathlib import Path                    # file paths that work on any operat
 REPO_ROOT = Path(__file__).resolve().parents[2]            # this file is src/datum/manifest.py → go up 2 folders to the repo root
 MANIFEST_PATH = REPO_ROOT / "data" / "raw" / "fetch_manifest.csv"   # one manifest for every source; data/ is gitignored
 COLUMNS = ("source", "file_name", "source_url", "fetched_at_utc", "size_bytes", "sha256", "is_approximate")   # the CSV header, in order
-SOURCES = ("dbpr", "duval", "sunbiz_flr", "sunbiz_cor")    # the only values allowed in the source column. sunbiz_cor (the company register) joined in leg C1
+SOURCES = ("dbpr", "duval", "sunbiz_flr", "sunbiz_cor", "sunbiz_fic")   # the only values allowed in the source column. sunbiz_cor (the company register) joined in leg C1, and sunbiz_fic (fictitious names) in leg F1
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"                         # ISO 8601 in UTC, e.g. 2026-11-18T07:15:02Z (Z = "zero offset" = UTC)
 
 

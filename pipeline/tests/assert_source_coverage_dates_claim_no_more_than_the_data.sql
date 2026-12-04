@@ -46,6 +46,12 @@ manifest_files as (
         fetched_at_utc,
         is_approximate
     from {{ ref('stg_datum__fetch_manifest') }}
+    where source <> 'sunbiz_fic'
+    -- The fictitious-name files (leg F1) are left out by name. source_coverage
+    -- lists the sources a report checks for flags, and a trade name is not a
+    -- flag: each row of company_trade_names carries its own fetch time. Only
+    -- this one source is left out, so any other new source in the manifest
+    -- still fails branch 5 below until source_coverage lists it.
 ),
 
 newest as (
