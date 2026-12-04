@@ -31,7 +31,7 @@ from typing import Protocol                 # a Protocol describes an interface:
 
 from datum import wording                   # every fixed sentence and label
 from datum.models import AddressCandidate, Candidate, Fact, Flag, Identification, Report
-from datum.search import COMPANY_COLUMNS, AddressMatches, Company, company_from_row, evidence, street_parts
+from datum.search import COMPANY_COLUMNS, AddressMatches, Company, company_from_row, evidence, street_parts, trade_name_evidence
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
 DOCUMENT_NUMBER = re.compile(r"[A-Z0-9]{5,12}")
@@ -147,11 +147,27 @@ def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool)
             fetched_at=in_utc(company.fetched_at), fetched_at_is_approximate=company.fetched_at_is_approximate,
         )
 
+    trade_name_line = trade_name_evidence(candidate)               # leg F2: None unless the search found an active trade name for this company
+
+    def reason_fact(text: str) -> Fact:
+        # A reason as a Fact. The line about a trade name is a statement of the fictitious-name
+        # register, so it carries THAT record's source and fetch time. (A comment and not a
+        # docstring: a test reads every text inside this function, and a docstring of a
+        # nested function would count as a sentence nobody reviewed.)
+        if text != trade_name_line:                                # every other reason is about the company's own record, or worked out from it
+            return fact(text)
+        trade_name = candidate.trade_name
+        return Fact(
+            text=text, source_url=trade_name.source_url,
+            citation=wording.TRADE_NAME_CITATION.format(registration_number=trade_name.registration_number),
+            fetched_at=in_utc(trade_name.fetched_at), fetched_at_is_approximate=trade_name.fetched_at_is_approximate,
+        )
+
     place = ", ".join(part for part in (company.principal_city, company.principal_state) if part)
     return Candidate(
         document_number=company.document_number, name=fact(company.entity_name),
         place=fact(place) if company.principal_city else None,   # no city on record: no place is shown, and none is made up
-        level=level, evidence=tuple(fact(reason) for reason in evidence(candidate, city_given, status_marked=True)),
+        level=level, evidence=tuple(reason_fact(reason) for reason in evidence(candidate, city_given, status_marked=True)),
         mark=fact(wording.INACTIVE_MARK) if company.status_code == "I" else None,   # rule S10: said beside the name, as a Fact with the company record's source,
                                                                                     # and so left out of the reasons above (status_marked)
     )

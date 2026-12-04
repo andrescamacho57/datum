@@ -30,7 +30,7 @@ import report_fixtures as fx                # tests/report_fixtures.py: the fixt
 import datum.web.app as web
 from datum import wording
 from datum.report_builder import FakeReportBackend
-from datum.search import FakeBackend
+from datum.search import FakeBackend, TradeName
 from datum.web.app import Picks, code_given, create_app, other_machines_allowed
 
 CODE = "a-throwaway-code-for-tests"         # not a secret: it exists only inside this file
@@ -62,7 +62,7 @@ def seen(html: str) -> str:
     return " ".join(" ".join(reader.parts).split())
 
 
-def make(extract=None, companies=None, flags=None, sources=None, failing_database=False, **settings):
+def make(extract=None, companies=None, flags=None, sources=None, failing_database=False, trade_names=None, **settings):
     """An app built from stand-ins, and a list that records every note the extraction step was handed."""
     companies = fx.load_companies() if companies is None else companies
     handed = []
@@ -75,7 +75,7 @@ def make(extract=None, companies=None, flags=None, sources=None, failing_databas
         handed.append(note)
         return extract(note)
 
-    search_backend = FakeBackend(companies)                               # one for the app's whole life, so a test can read what it was asked
+    search_backend = FakeBackend(companies, trade_names)                  # one for the app's whole life, so a test can read what it was asked
 
     @contextmanager
     def open_backends():
@@ -460,6 +460,35 @@ def test_a_possible_match_carries_a_caution_on_the_shortlist_and_on_its_report()
     assert levels[fx.LIEN_COMPANY] == "Likely" and levels[fx.INACTIVE_COMPANY] == "Likely" and list(levels.values()).count("Possible") == 3
     for number, card in cards.items():
         assert (caution in card) == (levels[number] == "Possible"), number   # on every Possible card, and on no other
+
+
+def test_a_company_found_through_a_trade_name_says_so_on_its_card_with_the_registration_and_its_own_source():
+    # Leg F2 (question Q66). The company's registered name is not what was typed, and one of its active trade names is.
+    companies = fx.load_companies()
+    owner = next(c for c in companies if c.document_number == fx.NO_FLAG_COMPANY)
+    registered = TradeName(
+        document_number=owner.document_number, trade_name="SUNNY SUBS BARTRAM PARK", registration_number="X26000900001", status="active",
+        filed_date=fx.BUILT_ON, expiration_date=fx.BUILT_ON.replace(year=fx.BUILT_ON.year + 5), source_url="https://dos.fl.gov/sunbiz/search/",
+        fetched_at=owner.fetched_at, fetched_at_is_approximate=False,
+    )
+    fields = {"business_name": "Sunny Subs Bartram Park", "city": "", "street": "", "is_specific": True}
+    app, _ = make(extract=lambda note: dict(fields), trade_names=[(owner, registered)])
+    browser = client_for(app)
+    shortlist = browser.post("/search", data={"note": "sunny subs bartram park"})
+    first_card = shortlist.text.split("<article>")[1]
+    assert fx.NO_FLAG_COMPANY in first_card                               # the company registered under the typed name comes first ...
+    assert "<strong>Possible</strong>" in first_card                      # ... and its level is what its own name earns: the trade name raises none (rule S4)
+    line = "registered with the state to trade under the name SUNNY SUBS BARTRAM PARK (fictitious name registration X26000900001, which can be looked up at https://dos.fl.gov/sunbiz/search/)"
+    assert line in seen(first_card)
+    assert '<a href="https://dos.fl.gov/sunbiz/search/" rel="noopener noreferrer">Florida Division of Corporations fictitious name registration X26000900001</a>' in first_card
+    assert seen(first_card).count("fetched") == 2                         # the registration's fetch date beside its line, and the company record's at the foot of the card
+    other_cards = shortlist.text.split("<article>")[2:]
+    assert other_cards and all("to trade under the name" not in card for card in other_cards)   # no other company gets the line
+    assert app.state.search_backend.trade_name_calls == [("SUNNY SUBS BARTRAM PARK", 200)]
+    report = seen(browser.get(re.search(r'href="(/company/' + fx.NO_FLAG_COMPANY + r'[^"]+)"', shortlist.text).group(1)).text)
+    assert "match level Possible" in report and line in report            # the report says how its company was found, in the same words
+    banned = re.compile(r"\b(" + "|".join(wording.BANNED_WORDS) + r")\b", re.IGNORECASE)
+    assert not banned.search(seen(shortlist.text)) and not banned.search(wording.EVIDENCE_TRADE_NAME)   # rule W4 holds for the new line
 
 
 def test_an_inactive_company_is_marked_beside_its_name_on_the_shortlist_and_the_words_are_said_once():
