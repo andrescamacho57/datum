@@ -14,13 +14,19 @@
 --     AMBIGUOUS or NO_MATCH link produces no row.
 --   - A registration whose only owners are people has no company owner, so
 --     it has no link and no row. No owner's name is in this table at all.
---   - A registration owned by a company AND a person is kept for its
---     company, with one exception: when the trade name holds two or more
---     pieces of that person's name (or the one word, when the name has only
---     one), the trade name is taken to be a person's name, and the
---     registration is left out (STEP 3). An initial and the endings JR, SR,
---     II, III and IV count as a piece only beside a real word of the name:
---     a family name with JR is a person's name, and an initial alone is not.
+--   - A registration owned by a company AND a person has no row either
+--     (STEP 3): every owner of a registration in this table is a company.
+--     The first versions kept such a registration for its company unless
+--     the trade name held the person's name, and each of the three rounds
+--     of leg F1's review found another way of writing a name that the rule
+--     let through. Whether a trade name holds a co-owner's name can't be
+--     told reliably from its words. So this model reads no person's name
+--     at all, and whether to bring those registrations back is question
+--     Q77 in docs/open_questions.md.
+--   - A registration with more owners than its line shows has no row: the
+--     state's own owner count is above the owner blocks that are filled
+--     in, or its more-than-ten mark is Y, or the count can't be read. An
+--     owner we can't see may be a person.
 --   - A registration the state marks active while also giving it a
 --     cancellation date is left out: we can't say what that means (the same
 --     caution as ruling R7).
@@ -80,64 +86,38 @@ registrations as (
     -- Leave out "active, with a cancellation date".
 ),
 
-person_words as (
-    -- STEP 3a: for each PERSON who co-owns a registration, the pieces of the
-    -- person's name, and among them the words that can tell a name apart.
-    -- The name is read here to make the comparison and is not output.
+owner_blocks as (
+    -- STEP 3a: for each registration, how many owner blocks are filled in,
+    -- and how many of them the state does not mark as a company. No name is
+    -- read: the mark alone is counted.
     select
-        o.registration_number,
-        o.owner_seq,
-        {{ name_key('o.owner_name') }}               as all_pieces,
-        -- Every piece of the name, initials and endings included.
-        -- "ROE, RICHARD Q JR" becomes ROE RICHARD Q JR.
-        trim(regexp_replace(
-            regexp_replace({{ name_key('o.owner_name') }}, '\\b(JR|SR|II|III|IV|[A-Z0-9])\\b', ''),
-            ' +', ' '))                              as name_words
-        -- name_key writes the name in capitals with single spaces. The inner
-        -- regexp_replace removes every one-letter word (an initial) and the
-        -- endings JR, SR, II, III and IV: \\b is the edge of a word, and the
-        -- backslash is typed twice because SQL text uses one to escape the
-        -- next character. The outer one closes the gaps that leaves.
-        -- "ROE, RICHARD Q JR" becomes ROE RICHARD.
-    from {{ ref('stg_sunbiz__fic_owners') }} as o
-    where not o.is_company
-      and o.owner_name is not null
+        registration_number,
+        count(*)                                     as filled_blocks,
+        count_if(not is_company)                     as blocks_not_a_company
+        -- is_company is TRUE only for the mark C. A person, and a block
+        -- with no mark at all, both count here.
+    from {{ ref('stg_sunbiz__fic_owners') }}
+    group by registration_number
 ),
 
-named_after_a_person as (
-    -- STEP 3b: registrations whose trade name holds a person co-owner's
-    -- name: two or more pieces of it, at least one of them a word that can
-    -- tell a name apart, or the only such word when the name has one. One
-    -- row per such registration.
-    -- Two pieces, and not every piece: a person is often written with a
-    -- middle name that the trade name leaves out. One shared word is not
-    -- enough when the name has two: a family name alone is part of many
-    -- business names, and of many company names too (question Q77). A
-    -- family name with JR, or with the person's initial, is two pieces, and
-    -- the registration is left out (review of leg F1, round 2).
-    select distinct
-        w.registration_number
-    from person_words as w
-    inner join {{ ref('stg_sunbiz__fic_filings') }} as f
-        on f.registration_number = w.registration_number
-    where w.name_words <> ''
-      -- A name made only of initials has no word left to compare.
-      and array_size(array_intersection(
-              array_distinct(split(w.all_pieces, ' ')),
-              array_distinct(split({{ name_key('f.fictitious_name') }}, ' '))
-          )) >= least(2, array_size(array_distinct(split(w.name_words, ' '))))
-      -- The trade name holds two pieces of the person's name, or one when
-      -- the name has only one word.
-      and array_size(array_intersection(
-              array_distinct(split(w.name_words, ' ')),
-              array_distinct(split({{ name_key('f.fictitious_name') }}, ' '))
-          )) >= 1
-      -- ... and at least one of them is a word that can tell a name apart,
-      -- so an initial and JR together are not taken for a name.
-    -- split cuts a text into an array of words, and array_distinct counts a
-    -- repeated word once. array_intersection keeps the words that are in
-    -- both arrays, and array_size counts them. least(2, n) is 2 for a name
-    -- of two or more words and 1 for a name of one word.
+not_only_companies as (
+    -- STEP 3b: the registrations that we can't say are owned by companies
+    -- alone. One row per such registration (staging holds one row per
+    -- registration, and the join finds at most one row of STEP 3a).
+    select
+        f.registration_number
+    from {{ ref('stg_sunbiz__fic_filings') }} as f
+    left join owner_blocks as o
+        on o.registration_number = f.registration_number
+    where coalesce(o.blocks_not_a_company, 0) > 0
+       -- An owner that is a person, or that the state did not mark.
+       or f.more_than_ten_owners = 'Y'
+       -- The state says the registration has more owners than the ten its
+       -- line has room for.
+       or f.owner_count is null
+       or f.owner_count > coalesce(o.filled_blocks, 0)
+       -- The state's own count of owners is above the blocks filled in, or
+       -- can't be read. Either way there may be an owner we don't see.
 ),
 
 fictitious_name_files as (
@@ -172,7 +152,7 @@ select
 from confirmed as c
 inner join registrations as r
     on r.registration_number = c.registration_number
-left join named_after_a_person as p
+left join not_only_companies as p
     on p.registration_number = c.registration_number
 left join fictitious_name_files as m
     on m.source_file = r.source_file
@@ -180,4 +160,5 @@ left join fictitious_name_files as m
 -- a NULL fetch time, and the not_null test on fetched_at would then stop
 -- the build, where an inner join would quietly drop the row.
 where p.registration_number is null
--- Keep a registration only when STEP 3 did NOT find it.
+-- Keep a registration only when STEP 3 did NOT find it: every owner we know
+-- of is a company, and the state counts no owner beyond them.
