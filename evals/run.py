@@ -413,6 +413,12 @@ class WideTableBackend(PostgresBackend):
         "limit %(limit)s"
     )
 
+    by_trade_name = None
+    # Leg F2 gave PostgresBackend a second step, which looks the typed name up among companies'
+    # active trade names. This class is leg C2's baseline and stays as that leg wrote it, so the
+    # step is switched off here: search_pool() reads no trade names from a backend whose
+    # by_trade_name is None.
+
 
 class PlainSimilarityBackend(PostgresBackend):
     """The FIRST retrieve step leg C2 tried, kept only so that its timing can be measured again.
@@ -429,6 +435,8 @@ class PlainSimilarityBackend(PostgresBackend):
         "order by name_key <-> %(key)s, document_number "
         "limit %(limit)s"
     )
+
+    by_trade_name = None                    # leg C2's first approach, kept for its timing alone: no trade-name step (see WideTableBackend)
 
     def nearest(self, search_key: str, limit: int) -> list[Company]:
         rows = self.conn.execute(self.NEAREST_SQL, {"key": search_key, "limit": limit}).fetchall()   # the whole key, suffix included, as first written
