@@ -15,8 +15,9 @@ vars:                                   # project-wide settings a model reads wi
   dbpr_license_search_url: "https://www.myfloridalicense.com/portalsearches/VerifyLicensee"   # ruling R27: DBPR's own "verify a license" search, by license number. The address DBPR gives in its ReadMe (docs/access/dbpr.md)
   duval_official_records_url: "https://or.duvalclerk.com/"                   # ruling R21: the Clerk's Official Records search, by instrument number or book and page
   sunbiz_company_search_url: "https://search.sunbiz.org/Inquiry/CorporationSearch/ByDocumentNumber"   # ruling R9, applied to the company record: Sunbiz's search by document number (docs/access/sunbiz.md). Read by company_search
-  # The four addresses above are also rows of seeds/search_page_sources.csv, the list that tests check shown flags and
-  # company records against. Changing one means changing it in both places.
+  sunbiz_fictitious_name_search_url: "https://dos.fl.gov/sunbiz/search/"     # ruling R9, applied to a fictitious name: the state's search page, which lists "Fictitious Name: Detail by Registration Number". Read by company_trade_names
+  # The five addresses above are also rows of seeds/search_page_sources.csv, the list that tests check shown flags,
+  # company records and trade names against. Changing one means changing it in both places.
   sunbiz_fic_snapshot_date: "2026-10-03"                                     # the day the state wrote the fictitious-name snapshot (FICFILE.TXT and FICEVT.TXT inside their zips). The three stg_sunbiz__fic models read it, so the next snapshot changes one line here
 
 models:
@@ -56,7 +57,7 @@ seeds:
     search_page_sources:                # settings for seeds/search_page_sources.csv (rulings R9, R21, R27)
       +schema: reference                # DEV_REFERENCE
       +column_types:
-        source: varchar                 # the source as the marts name it: sunbiz_flr, dbpr, duval or sunbiz_cor
+        source: varchar                 # the source as the marts name it: sunbiz_flr, dbpr, duval, sunbiz_cor or sunbiz_fic
         ruling: varchar                 # the ruling that allows this source to cite a search page
         search_page_url: varchar        # the one approved address for that source
         looked_up_by: varchar           # the number a reader types into that page

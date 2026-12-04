@@ -17,8 +17,9 @@
 -- company_flags is one step from a report, so a name column there matters
 -- most of all.
 --
--- The three exceptions, each named below, each a table of REGISTERED BUSINESS
--- names from the state's corporate register, never a person's name:
+-- The four exceptions, each named below. The first three are tables of
+-- REGISTERED BUSINESS names from the state's corporate register, never a
+-- person's name. The fourth is a company's registered TRADE name:
 --   INT_COMPANY_MATCH_KEYS   (intermediate)  name_key
 --   ENTITY_LOOKUP            (marts)         entity_name, name_key: the
 --                            company's own name, which a report has to show
@@ -26,6 +27,16 @@
 --                            ONLY those two columns. It is the copy of the
 --                            company register that the app searches (leg C1).
 --                            Any other name-like column there still fails.
+--   COMPANY_TRADE_NAMES      (marts)         trade_name, and ONLY that column
+--                            (leg F1). It is a fictitious name from the
+--                            state's fictitious-name register, on a row that
+--                            exists only for an owner the state marks as a
+--                            company. An owner's name is never there, and a
+--                            trade name that holds every word of a person
+--                            co-owner's name is left out of the mart
+--                            (assert_trade_names_never_hold_a_person.sql).
+--                            The table's other columns are still checked, so
+--                            an owner_name column there fails this test.
 -- A new exception needs a reason written here, not just a line in the query.
 --
 -- Which column names count: any that contain NAME, LICENSEE, RESPONDENT or
@@ -53,6 +64,9 @@
 -- depends_on: {{ ref('company_search') }}
 -- depends_on: {{ ref('company_possible_matches') }}
 -- depends_on: {{ ref('source_coverage') }}
+-- depends_on: {{ ref('int_fictitious_name_status') }}
+-- depends_on: {{ ref('int_fictitious_name_links') }}
+-- depends_on: {{ ref('company_trade_names') }}
 
 {% set an_intermediate_model = ref('int_company_match_keys') %}
 {% set a_mart_model = ref('company_flags') %}
@@ -72,7 +86,8 @@ where (
          and table_name <> 'INT_COMPANY_MATCH_KEYS' )   -- the one allowed exception in intermediate
      or (    upper(table_schema) = upper('{{ a_mart_model.schema }}')
          and table_name <> 'ENTITY_LOOKUP'              -- an allowed exception in marts: the whole table
-         and not (table_name = 'COMPANY_SEARCH' and column_name in ('ENTITY_NAME', 'NAME_KEY')) )
+         and not (table_name = 'COMPANY_SEARCH' and column_name in ('ENTITY_NAME', 'NAME_KEY'))
+         and not (table_name = 'COMPANY_TRADE_NAMES' and column_name = 'TRADE_NAME') )   -- leg F1: one column, the registered trade name of a company
          -- The other allowed exception in marts, and a narrower one: only
          -- the company's own two name columns. `not (a and b)` is true for
          -- every other column of COMPANY_SEARCH, so those are still scanned.

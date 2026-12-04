@@ -66,6 +66,11 @@ seeds:
       The row sunbiz_cor (added in leg C1) is the company's own record: ruling
       R9 applied to a company, which is the working rule of open question Q9.
       The test assert_company_search_cites_the_approved_search_page checks it.
+      The row sunbiz_fic (added in leg F1) is a fictitious-name registration:
+      the leg's brief, docs/prompts/fictitious_names.md, applies ruling R9 to
+      it. The address is the state's search page, which lists the search
+      "Fictitious Name: Detail by Registration Number". The test
+      assert_trade_names_cite_the_approved_search_page checks it.
     columns:
       - name: source
         data_tests:
@@ -74,7 +79,7 @@ seeds:
           # One approved address per source.
           - accepted_values:
               arguments:
-                values: ['sunbiz_flr', 'dbpr', 'duval', 'sunbiz_cor']
+                values: ['sunbiz_flr', 'dbpr', 'duval', 'sunbiz_cor', 'sunbiz_fic']
       - name: ruling
         data_tests:
           - not_null

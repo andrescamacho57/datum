@@ -1,0 +1,65 @@
+# ---------------------------------------------------------------------------
+# _trade_names.yml: TESTS for the mart company_trade_names (leg F1): the
+# names a company is registered with the state to trade under.
+#
+# Four more checks are single-file tests in pipeline/tests/:
+#   assert_trade_names_never_hold_a_person.sql                  (the privacy rule)
+#   assert_every_trade_name_traces_to_a_confirmed_link.sql
+#   assert_trade_names_cite_the_approved_search_page.sql
+#   assert_trade_names_one_row_per_company_and_registration.sql
+# and assert_no_name_columns_past_staging.sql allows this mart exactly one
+# name column, trade_name.
+# ---------------------------------------------------------------------------
+
+version: 2
+
+models:
+
+  - name: company_trade_names
+    description: One row per company per fictitious-name registration it owns on a CONFIRMED link, with the registration's status and dates, the state's search page to check it on, and the UTC time its file was fetched. No owner's name, and no registration owned only by people.
+
+    columns:
+
+      - name: document_number
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('company_search')
+                field: document_number
+          # Every trade name hangs on a company the app can find. A trade
+          # name on a company the search does not hold could never be shown.
+
+      - name: trade_name
+        data_tests:
+          - not_null
+          # A row with no name has nothing to search for.
+
+      - name: registration_number
+        data_tests:
+          - not_null
+          # The number a reader types into the state's search to find the registration.
+
+      - name: status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['active', 'cancelled', 'expired']
+          # The search of leg F2 reads only the active ones, so a status
+          # nobody defined must stop the build.
+
+      - name: source_url
+        data_tests:
+          - not_null
+          # CLAUDE.md rule 3, enforced in the data: no fact without a source URL ...
+
+      - name: fetched_at
+        data_tests:
+          - not_null
+          # ... and none without a fetch time.
+
+      - name: fetched_at_is_approximate
+        data_tests:
+          - not_null
+          # TRUE or FALSE, never unknown: a page must be able to say "about".
