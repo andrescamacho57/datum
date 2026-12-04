@@ -425,14 +425,23 @@ def through_a_trade_name_alone(candidate: Candidate) -> bool:
 
     What this does and does not keep from before leg F2. A company with no trade name is
     ordered against every other such company exactly as it was. A company can still stand
-    lower than it did, in two ways, and these are all the ways:
-      - a company whose registered name lacks a typed word now stands below every company
-        with a trade name that holds them all, with a city given or without one, because
-        step (1) comes first. The typed name ACME ROOFING puts a company trading as ACME
-        ROOFING above ACME ROOF REPAIR INC;
+    lower than it did. Four ways are known, and the tests show each one. The review found
+    this list short twice, so read it as what is known and the sort key as the rule:
+      - a company NONE of whose names, registered or trade, holds every typed word now
+        stands below every company with a trade name that holds them all, with a city
+        given or without one, because step (1) comes first. The typed name ACME ROOFING
+        puts a company trading as ACME ROOFING above ACME ROOF REPAIR INC;
       - with a city given, a company in that city that is there through a trade name
         stands above a company elsewhere in the same group of step (1), because the city
-        comes before step (3). That holds whether or not its trade name holds every word.
+        comes before step (3). That holds whether or not its trade name holds every word;
+      - a company whose REGISTERED name holds every typed word, and that the question asked
+        of the registered names did not return (its limit was full, or the words stand
+        far apart in the name), now joins through its trade name. It is there by its own
+        name and takes the place that name gives it, which can be above a company that
+        was found before;
+      - the companies a trade name lifts into the first group of step (1) are ordered among
+        themselves by the trade name's similarity (step 4), so one of them can stand below
+        another that it stood above when both were ordered by their registered names.
     And a company the search already found, whose own name lacks a typed word, moves UP
     into the first group of step (1) when its trade name holds them all.
     """
@@ -494,7 +503,7 @@ def by_words_then_city(candidate: Candidate) -> tuple:
 
     For a company with no trade name, steps 3 and 5 change nothing, so two such companies
     stand in the order rule S2 gave them before leg F2. A company's place can still change:
-    the docstring of through_a_trade_name_alone above lists every case.
+    the docstring of through_a_trade_name_alone above lists the cases that are known.
 
     Status is not in the key, on purpose. An inactive company is neither moved up nor down:
     ranking active companies first would hide a dissolved client behind an active namesake.
@@ -642,7 +651,8 @@ def evidence(candidate: Candidate, city_given: bool, status_marked: bool = False
     identified and the terminal's question about a Possible match, leave it False, so that
     nothing is stated under a source it did not come from (CLAUDE.md rule 3). Leg F2 also
     changed the first reason for one kind of company: one that only the trade-name step
-    brought back is not said to have a similar name. Two gaps in the data are
+    brought back, and whose registered name lacks a typed word, is not said to have a
+    similar name. Two gaps in the data are
     said plainly and never filled in (CLAUDE.md rule 3): a company with no principal city on
     record is not "registered in None", and a company with no status on record is not called inactive.
     The words themselves live in wording.py, with every other sentence a contractor can be shown.

@@ -190,9 +190,9 @@ EVIDENCE_NO_STATUS = "status not on record"
 # The eleven lines above (TRADE_NAME_CITATION aside, which is a source and not a reason) are what
 # search.evidence() says beside a company. Eight were written in
 # search.py in leg C2 and moved here unchanged, so that this file holds them all,
-# EVIDENCE_CITY_IN_NAME is leg D3's, and EVIDENCE_TRADE_NAME and EVIDENCE_NAME_NOT_FOUND are leg F2's. They are not all reasons for the match LEVEL. Five are:
-# the two about the name and the three about the principal city, which is all match_level()
-# reads. The three about the status are facts about the company. EVIDENCE_CITY_IN_NAME is a
+# EVIDENCE_CITY_IN_NAME is leg D3's, and EVIDENCE_TRADE_NAME and EVIDENCE_NAME_NOT_FOUND are leg F2's. They are not all reasons for the match LEVEL. Six are:
+# the three about the name and the three about the principal city, which is all match_level()
+# reads (EVIDENCE_NAME_NOT_FOUND says the same of the level as EVIDENCE_SIMILAR_NAME: the name is not exact). The three about the status are facts about the company. EVIDENCE_CITY_IN_NAME is a
 # reason for the company's place on the list, and the level does not read it (rule S4).
 # EVIDENCE_TRADE_NAME is the same kind of reason.
 INACTIVE_MARK = "Inactive with the state"
@@ -217,8 +217,8 @@ SHORTLIST_SEARCH_ORDER = "The list is in search order. The level beside each com
 # because only then could the order be read as a mistake. It gives no reason to prefer one
 # company: it says what the order is and what a level is.
 POSSIBLE_CAUTION = "This is only a POSSIBLE match: the name is similar, and nothing else confirms it is the company you mean."
-# On the shortlist under every company rated Possible, and at the top of a report whose company
-# was picked at that level. The terminal has asked "Make the report anyway?" since October.
+# On the shortlist under a company rated Possible, and at the top of a report whose company
+# was picked at that level, unless the company gets POSSIBLE_CAUTION_NOT_BY_NAME below (leg F2). The terminal has asked "Make the report anyway?" since October.
 # A web page cannot ask before it opens, so it says this where the contractor will read it.
 POSSIBLE_CAUTION_NOT_BY_NAME = "This is only a POSSIBLE match: the search did not find this company by its registered name, and nothing confirms it is the company you mean."
 # Leg F2. The caution for a company that only the trade-name step brought back and whose
@@ -233,7 +233,7 @@ POSSIBLE_CAUTION_NOT_BY_NAME = "This is only a POSSIBLE match: the search did no
 
 
 def possible_caution(found_by_registered_name: bool) -> str:
-    """The caution for a company rated Possible: the usual one, or the one for a company that only a trade name brought back."""
+    """The caution for a company rated Possible: the usual one, or the one for a company that only a trade name brought back and whose registered name lacks a typed word."""
     return POSSIBLE_CAUTION if found_by_registered_name else POSSIBLE_CAUTION_NOT_BY_NAME
 
 

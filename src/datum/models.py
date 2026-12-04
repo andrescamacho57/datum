@@ -201,7 +201,7 @@ class Report(Frozen):
     sources_not_checked: tuple[str, ...]    # what Datum did not look at, so that nobody reads silence as "nothing found"
     identification: Fact                    # the line that says how this company was picked (rules W6 and W7). It restates
                                             # the company's status and city as evidence, so it is a Fact with the company record's source
-    caution: str                            # wording.POSSIBLE_CAUTION when the company was picked at the level Possible. Otherwise empty
+    caution: str                            # wording.possible_caution(...) when the company was picked at the level Possible: one of two sentences. Otherwise empty
 
     @field_validator("sources_checked")
     @classmethod
