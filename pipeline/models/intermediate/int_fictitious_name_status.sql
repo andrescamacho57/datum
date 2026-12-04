@@ -1,7 +1,7 @@
 -- ---------------------------------------------------------------------------
--- int_fictitious_name_status.sql: one row per fictitious-name registration,
--- with its status today and whether its owners may have changed since the
--- row we hold was published.
+-- int_fictitious_name_status.sql: one row per fictitious-name registration
+-- that has at least one COMPANY among its owners, with its status today and
+-- whether its owners may have changed since the row we hold was published.
 --
 -- A fictitious name is a name a business trades under that is not its
 -- registered name. This model answers two questions the registration's own
@@ -32,23 +32,40 @@
 -- No names: this model carries the registration's number, dates and status,
 -- and neither the fictitious name nor any owner (ruling R4).
 --
+-- People: a registration whose only owners are people has NO row here. The
+-- brief of leg F1 says such a record never leaves raw and staging, and a
+-- registration's number alone leads to its owner on the state's search.
+-- STEP 1 keeps only registrations with an owner the state marks as a company.
+--
 -- Grain: one row per registration (registration_number is unique).
 -- Becomes the table DATUM.DEV_INTERMEDIATE.INT_FICTITIOUS_NAME_STATUS.
 -- ---------------------------------------------------------------------------
 
 
-with registrations as (
-    -- STEP 1: every registration, one row each (staging guarantees that).
+with owned_by_a_company as (
+    -- STEP 1a: the registrations that have at least one owner the state
+    -- marks as a company. One row each.
+    select distinct registration_number
+    from {{ ref('stg_sunbiz__fic_owners') }}
+    where is_company
+),
+
+registrations as (
+    -- STEP 1b: those registrations, one row each (staging guarantees one
+    -- row per registration). The inner join is what keeps a registration
+    -- owned only by people out of this table.
     select
-        registration_number,
-        status_code,                                 -- the state's letter: A active, C cancelled, E expired
-        filed_date,
-        cancellation_date,
-        expiration_date,
-        published_on,                                -- the date the state published the file the row came from
-        source_kind,                                 -- 'quarterly' or 'daily'
-        source_file                                  -- that file's name in raw: the mart finds the fetch time with it
-    from {{ ref('stg_sunbiz__fic_filings') }}
+        f.registration_number,
+        f.status_code,                               -- the state's letter: A active, C cancelled, E expired
+        f.filed_date,
+        f.cancellation_date,
+        f.expiration_date,
+        f.published_on,                              -- the date the state published the file the row came from
+        f.source_kind,                               -- 'quarterly' or 'daily'
+        f.source_file                                -- that file's name in raw: the mart finds the fetch time with it
+    from {{ ref('stg_sunbiz__fic_filings') }} as f
+    inner join owned_by_a_company as c
+        on c.registration_number = f.registration_number
 ),
 
 later_events as (
@@ -56,9 +73,14 @@ later_events as (
     -- One row per registration that has at least one.
     select
         r.registration_number,
+        count_if(e.action_code = 'CAN')                                 as cancellations_since,
+        -- How many later events cancelled the registration. The STATUS is
+        -- decided by this count and never by a date: a cancellation whose
+        -- date could not be read is still a cancellation.
         min(case when e.action_code = 'CAN' then e.event_date end)      as cancelled_on,
-        -- The date of the earliest later cancellation, NULL when there is
-        -- none. min skips NULLs, and a case with no else returns NULL.
+        -- The date of the earliest later cancellation, for a reader. NULL
+        -- when there is none or when its date could not be read. min skips
+        -- NULLs, and a case with no else returns NULL.
         count_if(e.action_code in ('ADD', 'DEL', 'CHO'))                as roster_events_since
         -- How many later events added, removed or changed an owner.
     from registrations as r
@@ -78,7 +100,7 @@ select
     r.registration_number,
 
     case
-        when r.status_code = 'C' or l.cancelled_on is not null then 'cancelled'
+        when r.status_code = 'C' or coalesce(l.cancellations_since, 0) > 0 then 'cancelled'
         when r.status_code = 'E'                               then 'expired'
         when r.status_code = 'A'                               then 'active'
     end                                              as status,
@@ -89,7 +111,7 @@ select
     -- letter that is none of the three leaves the status NULL, and a
     -- not_null test then stops the build.
 
-    r.status_code = 'A' and r.cancellation_date is not null and l.cancelled_on is null as is_unexplained,
+    r.status_code = 'A' and r.cancellation_date is not null and coalesce(l.cancellations_since, 0) = 0 as is_unexplained,
     -- TRUE when the state says active and also gives a cancellation date,
     -- with no later cancellation event. We can't say what that means, and
     -- so the mart leaves such a registration out, as ruling R7 does for the
@@ -109,7 +131,8 @@ select
 
     l.cancelled_on,
     -- The date of a cancellation filed after the row we hold. NULL when
-    -- there is none, also for a row the state already marks C.
+    -- there is none, when its date could not be read, and for a row the
+    -- state already marks C.
 
     coalesce(l.roster_events_since, 0) > 0           as roster_changed_since,
     -- TRUE when an owner was added, removed or changed after the row we

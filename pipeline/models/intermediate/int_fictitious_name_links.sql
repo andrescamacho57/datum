@@ -19,7 +19,9 @@
 --                   the looser key of ruling R30: capitals, punctuation,
 --                   a leading THE, AND versus &, and trailing legal
 --                   suffixes do not count. Two fields of the state's own
---                   record then say the same thing
+--                   record then say the same thing. Two EMPTY keys do not
+--                   agree: a name made only of legal-form words has nothing
+--                   left to compare
 --        AMBIGUOUS  when a company has that number and the names differ
 --                   (owner_name_differs). The number may be mistyped, or the
 --                   company may have changed its name since. We can't tell
@@ -30,7 +32,11 @@
 --                   namesake found by name would be some other company
 --   2. BY NAME AND ZIP CODE, only when the owner gave no number at all.
 --      This is the rule of rulings R1, R2, R29 and R30, the same macro the
---      other four link models call (macros/company_matching.sql).
+--      other four link models call (macros/company_matching.sql). One more
+--      caution here: the owner's name field is 55 characters wide, and a
+--      longer name is cut off. A name that fills the field may be only the
+--      start of a name, so a link made on it is never CONFIRMED
+--      (owner_name_cut_short).
 --
 -- On top of both, two rules that can only lower a link to AMBIGUOUS:
 --   - ruling R2: a registration filed before the company's own filing date
@@ -90,6 +96,9 @@ company_owners as (
         r.filed_date                                 as source_date,
         o.owner_charter_number,
         -- The company's document number as the registration gives it, NULL when it gives none.
+        length(o.owner_name) >= 55                   as fills_the_field,
+        -- TRUE when the owner's name is as long as its field, 55 characters,
+        -- and so may have been cut off. Not output.
         r.roster_changed_since
     from {{ ref('stg_sunbiz__fic_owners') }} as o
     inner join registrations as r
@@ -108,9 +117,13 @@ numbered as (
         o.source_date,
         c.document_number,
         c.file_date                                  as company_file_date,
-        {{ namesake_key(match_key('o.source_name_key')) }} = {{ namesake_key('c.match_key') }} as name_agrees
+        {{ namesake_key(match_key('o.source_name_key')) }} = {{ namesake_key('c.match_key') }}
+            and {{ namesake_key(match_key('o.source_name_key')) }} <> ''                      as name_agrees
         -- TRUE when the owner's name and the company's registered name have
-        -- the same namesake key. NULL when no company was found.
+        -- the same namesake key, and that key is not empty. A name made only
+        -- of legal-form words, such as INC, has an empty key, and two empty
+        -- keys are equal without either being a name. NULL when no company
+        -- was found.
     from company_owners as o
     left join {{ ref('int_company_match_keys') }} as c
         on c.document_number = o.owner_charter_number
@@ -176,39 +189,49 @@ linked as (
             else 'AMBIGUOUS'
         end                                          as link_status,
         link_reason,
-        source_date
+        source_date,
+        false                                        as cut_short
+        -- A cut-off name cannot confirm a number link by mistake: it fails
+        -- the name check of STEP 4 and is AMBIGUOUS there already.
     from by_number
 
     union all
 
     select
-        source_record_id,
-        party_seq,
-        document_number,
-        link_status,
-        link_reason,
-        source_date
-    from by_name
+        n.source_record_id,
+        n.party_seq,
+        n.document_number,
+        n.link_status,
+        n.link_reason,
+        n.source_date,
+        coalesce(o.fills_the_field, false)           as cut_short
+        -- TRUE when this name link was made on a name that fills its field.
+    from by_name as n
+    left join company_owners as o
+        on  o.source_record_id = n.source_record_id
+        and o.party_seq = n.party_seq
 )
 
--- STEP 8: the registration's owners changed after the row we hold: nothing
--- on it stays CONFIRMED.
+-- STEP 8: two last cautions. The registration's owners changed after the row
+-- we hold: nothing on it stays CONFIRMED. And a name link made on a name
+-- that fills its 55-character field is not CONFIRMED either.
 select
     l.source_record_id,
     l.party_seq,
     case when l.link_status = 'NO_MATCH' then null else l.document_number end as document_number,
     -- The company's Sunbiz document number. NULL on a NO_MATCH row.
     case
-        when l.link_status = 'CONFIRMED' and r.roster_changed_since then 'AMBIGUOUS'
+        when l.link_status = 'CONFIRMED' and (r.roster_changed_since or l.cut_short) then 'AMBIGUOUS'
         else l.link_status
     end                                              as link_status,
     -- CONFIRMED, AMBIGUOUS or NO_MATCH. Never a yes/no (CLAUDE.md rule 3).
     case
-        when l.link_status = 'CONFIRMED' and not r.roster_changed_since then l.link_reason
+        when l.link_status = 'CONFIRMED' and not r.roster_changed_since and not l.cut_short then l.link_reason
     end                                              as matched_on,
     -- document_number, name_zip or unique_name on a CONFIRMED row; NULL otherwise.
     case
         when l.link_status = 'CONFIRMED' and r.roster_changed_since then 'owners_changed_since'
+        when l.link_status = 'CONFIRMED' and l.cut_short            then 'owner_name_cut_short'
         else l.link_reason
     end                                              as link_reason,
     l.source_date
