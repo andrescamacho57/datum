@@ -73,13 +73,15 @@ unit_tests:
 
   - name: trade_names_reach_the_mart_only_for_a_company_and_never_as_a_persons_name
     description: >
-      Ten registrations. A company's trade name reaches the mart on a
+      Thirteen registrations. A company's trade name reaches the mart on a
       CONFIRMED link and not on an AMBIGUOUS one. A registration marked
       active with a cancellation date is left out. A registration that a
       company and a person own together is kept, unless the trade name holds
-      two or more words of the person's name (a middle initial, a middle
-      name and JR do not hide it), or its only word. A family name alone, or
-      a name made only of initials, leaves the trade name in.
+      two or more pieces of the person's name (a middle initial, a middle
+      name and JR do not hide it, and a family name with JR or with the
+      person's initial is two pieces), or its only word. A family name
+      alone, an initial alone, or a name made only of initials, leaves the
+      trade name in.
     model: company_trade_names
     given:
       - input: ref('int_fictitious_name_links')
@@ -94,6 +96,9 @@ unit_tests:
           - {source_record_id: X08, party_seq: 1, document_number: T03, link_status: CONFIRMED}
           - {source_record_id: X09, party_seq: 1, document_number: T03, link_status: CONFIRMED}
           - {source_record_id: X10, party_seq: 1, document_number: T04, link_status: CONFIRMED}
+          - {source_record_id: X11, party_seq: 1, document_number: T05, link_status: CONFIRMED}
+          - {source_record_id: X12, party_seq: 1, document_number: T05, link_status: CONFIRMED}
+          - {source_record_id: X13, party_seq: 1, document_number: T05, link_status: CONFIRMED}
           - {source_record_id: X10, party_seq: 2, document_number: T04, link_status: CONFIRMED}   # the same company in two owner blocks: still one row
       - input: ref('int_fictitious_name_status')
         rows:
@@ -107,6 +112,9 @@ unit_tests:
           - {registration_number: X08, status: active,    is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
           - {registration_number: X09, status: active,    is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
           - {registration_number: X10, status: cancelled, is_unexplained: false, filed_date: 2026-11-03, expiration_date: 2031-12-31, source_file: 20261104f.txt.gz}
+          - {registration_number: X11, status: active,    is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+          - {registration_number: X12, status: active,    is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+          - {registration_number: X13, status: active,    is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
       - input: ref('stg_sunbiz__fic_filings')
         rows:
           - {registration_number: X01, fictitious_name: 'INVENTED COFFEE HOUSE'}
@@ -119,6 +127,9 @@ unit_tests:
           - {registration_number: X08, fictitious_name: 'ZEBULON BOUTIQUE'}
           - {registration_number: X09, fictitious_name: 'J R AUTO GLASS'}
           - {registration_number: X10, fictitious_name: 'INVENTED CAR WASH'}
+          - {registration_number: X11, fictitious_name: 'ROE JR PLUMBING'}
+          - {registration_number: X12, fictitious_name: 'Q DOE BARBECUE'}
+          - {registration_number: X13, fictitious_name: 'Q STREET DINER'}
       - input: ref('stg_sunbiz__fic_owners')
         rows:
           - {registration_number: X04, owner_seq: 2, owner_name: 'DOE, JANE',            is_company: false}   # a person whose name is not in the trade name
@@ -127,6 +138,9 @@ unit_tests:
           - {registration_number: X07, owner_seq: 2, owner_name: 'ROE, RICHARD',         is_company: false}   # only the family name is in the trade name
           - {registration_number: X08, owner_seq: 2, owner_name: 'ZEBULON',              is_company: false}   # a name of one word, and the trade name holds it
           - {registration_number: X09, owner_seq: 2, owner_name: 'R, J',                 is_company: false}   # only initials: no word to compare
+          - {registration_number: X11, owner_seq: 2, owner_name: 'ROE, RICHARD JR',      is_company: false}   # the family name and JR are in the trade name; the first name is not
+          - {registration_number: X12, owner_seq: 2, owner_name: 'DOE, JANE Q',          is_company: false}   # the family name and the initial are in the trade name
+          - {registration_number: X13, owner_seq: 2, owner_name: 'DOE, JANE Q',          is_company: false}   # only the initial is in the trade name
       - input: ref('stg_datum__fetch_manifest')
         rows:
           - {source: sunbiz_fic, source_file: FICFILE.TXT.gz,   fetched_at_utc: '2026-12-03 20:41:49', is_approximate: false}
@@ -144,3 +158,6 @@ unit_tests:
           # X08 has no row: the person's name is one word, and the trade name holds it.
           - {document_number: T03, trade_name: 'J R AUTO GLASS',        registration_number: X09, status: active,    filed_date: 2024-03-01, expiration_date: 2029-12-31, source_url: 'https://dos.fl.gov/sunbiz/search/', fetched_at: '2026-12-03 20:41:49', fetched_at_is_approximate: false}
           - {document_number: T04, trade_name: 'INVENTED CAR WASH',     registration_number: X10, status: cancelled, filed_date: 2026-11-03, expiration_date: 2031-12-31, source_url: 'https://dos.fl.gov/sunbiz/search/', fetched_at: '2026-12-03 20:43:10', fetched_at_is_approximate: false}
+          # X11 has no row: the trade name holds the person's family name and JR, which is a person's name.
+          # X12 has no row: the trade name holds the person's family name and initial.
+          - {document_number: T05, trade_name: 'Q STREET DINER',        registration_number: X13, status: active,    filed_date: 2024-03-01, expiration_date: 2029-12-31, source_url: 'https://dos.fl.gov/sunbiz/search/', fetched_at: '2026-12-03 20:41:49', fetched_at_is_approximate: false}

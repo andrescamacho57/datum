@@ -16,10 +16,11 @@
 --     it has no link and no row. No owner's name is in this table at all.
 --   - A registration owned by a company AND a person is kept for its
 --     company, with one exception: when the trade name holds two or more
---     words of that person's name (or the one word, when the name has only
+--     pieces of that person's name (or the one word, when the name has only
 --     one), the trade name is taken to be a person's name, and the
---     registration is left out (STEP 3). Initials and the endings JR, SR,
---     II, III and IV are not counted as words of a name.
+--     registration is left out (STEP 3). An initial and the endings JR, SR,
+--     II, III and IV count as a piece only beside a real word of the name:
+--     a family name with JR is a person's name, and an initial alone is not.
 --   - A registration the state marks active while also giving it a
 --     cancellation date is left out: we can't say what that means (the same
 --     caution as ruling R7).
@@ -80,12 +81,15 @@ registrations as (
 ),
 
 person_words as (
-    -- STEP 3a: for each PERSON who co-owns a registration, the words of the
-    -- person's name that can tell a name apart. The name is read here to
-    -- make the comparison and is not output.
+    -- STEP 3a: for each PERSON who co-owns a registration, the pieces of the
+    -- person's name, and among them the words that can tell a name apart.
+    -- The name is read here to make the comparison and is not output.
     select
         o.registration_number,
         o.owner_seq,
+        {{ name_key('o.owner_name') }}               as all_pieces,
+        -- Every piece of the name, initials and endings included.
+        -- "ROE, RICHARD Q JR" becomes ROE RICHARD Q JR.
         trim(regexp_replace(
             regexp_replace({{ name_key('o.owner_name') }}, '\\b(JR|SR|II|III|IV|[A-Z0-9])\\b', ''),
             ' +', ' '))                              as name_words
@@ -102,12 +106,15 @@ person_words as (
 
 named_after_a_person as (
     -- STEP 3b: registrations whose trade name holds a person co-owner's
-    -- name: two or more of the words from STEP 3a, or the only word when the
-    -- name has one. One row per such registration.
-    -- Two words, and not every word: a person is often written with a
+    -- name: two or more pieces of it, at least one of them a word that can
+    -- tell a name apart, or the only such word when the name has one. One
+    -- row per such registration.
+    -- Two pieces, and not every piece: a person is often written with a
     -- middle name that the trade name leaves out. One shared word is not
     -- enough when the name has two: a family name alone is part of many
-    -- business names, and of many company names too (question Q77).
+    -- business names, and of many company names too (question Q77). A
+    -- family name with JR, or with the person's initial, is two pieces, and
+    -- the registration is left out (review of leg F1, round 2).
     select distinct
         w.registration_number
     from person_words as w
@@ -116,9 +123,17 @@ named_after_a_person as (
     where w.name_words <> ''
       -- A name made only of initials has no word left to compare.
       and array_size(array_intersection(
-              array_distinct(split(w.name_words, ' ')),
+              array_distinct(split(w.all_pieces, ' ')),
               array_distinct(split({{ name_key('f.fictitious_name') }}, ' '))
           )) >= least(2, array_size(array_distinct(split(w.name_words, ' '))))
+      -- The trade name holds two pieces of the person's name, or one when
+      -- the name has only one word.
+      and array_size(array_intersection(
+              array_distinct(split(w.name_words, ' ')),
+              array_distinct(split({{ name_key('f.fictitious_name') }}, ' '))
+          )) >= 1
+      -- ... and at least one of them is a word that can tell a name apart,
+      -- so an initial and JR together are not taken for a name.
     -- split cuts a text into an array of words, and array_distinct counts a
     -- repeated word once. array_intersection keeps the words that are in
     -- both arrays, and array_size counts them. least(2, n) is 2 for a name

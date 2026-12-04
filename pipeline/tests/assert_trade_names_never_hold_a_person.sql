@@ -17,9 +17,11 @@
 --      person. Branch 1 already implies it, and it is written out so that a
 --      failure names the rule that broke.
 --   3. No row's trade name holds the name of a person who co-owns the
---      registration: two or more words of that name, or its only word.
---      Initials and the endings JR, SR, II, III and IV are not counted as
---      words. This branch applies the mart's own rule, written another way
+--      registration: two or more pieces of that name, or its only word.
+--      An initial and the endings JR, SR, II, III and IV count as a piece
+--      only beside a word that can tell a name apart: a family name with
+--      JR is a person's name, and an initial with JR is not.
+--      This branch applies the mart's own rule, written another way
 --      (one row per word, where the mart compares arrays), so it catches a
 --      slip in the mart's SQL. It cannot catch a gap in the RULE: what the
 --      rule leaves in is question Q77 in docs/open_questions.md, and the
@@ -66,21 +68,23 @@ registrations_with_a_company as (
 ),
 
 person_words as (
-    -- One row per word of each person owner's name that can tell a name
-    -- apart: a word of two letters or more that is not JR, SR, II, III or
-    -- IV. split_to_table turns one text into one row per piece; lateral
-    -- lets it read the row beside it.
+    -- One row per piece of each person owner's name, and whether the piece
+    -- can tell a name apart: a word of two letters or more that is not JR,
+    -- SR, II, III or IV. split_to_table turns one text into one row per
+    -- piece; lateral lets it read the row beside it.
     select distinct
         o.registration_number,
         o.owner_seq,
-        w.value::varchar as word
+        w.value::varchar as word,
+        length(w.value::varchar) >= 2
+            and w.value::varchar not in ('JR', 'SR', 'II', 'III', 'IV') as tells_a_name_apart
     from owners as o,
         lateral split_to_table({{ name_key('o.owner_name') }}, ' ') as w
     where o.owner_name_format is distinct from 'C'
       -- Anything the state did not mark C is treated as a person.
       and o.owner_name is not null
-      and length(w.value::varchar) >= 2
-      and w.value::varchar not in ('JR', 'SR', 'II', 'III', 'IV')
+      and w.value::varchar <> ''
+      -- An empty name has one empty piece, which is no piece at all.
 ),
 
 person_words_checked as (
@@ -91,6 +95,7 @@ person_words_checked as (
         m.trade_name,
         p.owner_seq,
         p.word,
+        p.tells_a_name_apart,
         array_contains(p.word::variant, m.trade_name_words) as word_is_in_the_trade_name
         -- array_contains needs its first argument as a variant, Snowflake's
         -- type for "any value", hence ::variant.
@@ -108,9 +113,10 @@ person_words_checked as (
 ),
 
 persons_named_in_the_trade_name as (
-    -- A person owner with two or more words in the trade name, or with every
-    -- word in it when the name has only one. One row per such person per
-    -- trade name. The trade name is part of the group, so that if a
+    -- A person owner with two or more pieces in the trade name, at least
+    -- one of them a word that can tell a name apart, or with that word in it
+    -- when the name has only one. One row per such person per trade name.
+    -- The trade name is part of the group, so that if a
     -- registration ever had two rows with two names, each name would be
     -- judged on its own.
     select
@@ -119,9 +125,13 @@ persons_named_in_the_trade_name as (
         owner_seq
     from person_words_checked
     group by registration_number, trade_name, owner_seq
-    having count_if(word_is_in_the_trade_name) >= least(2, count(*))
-    -- count(*) is how many words the person's name has here, and the
-    -- count_if how many of them the trade name holds.
+    having count_if(tells_a_name_apart) >= 1
+       -- A name made only of initials and endings has nothing to compare.
+       and count_if(word_is_in_the_trade_name) >= least(2, count_if(tells_a_name_apart))
+       -- The trade name holds two pieces of the name, or one when the name
+       -- has only one word that can tell it apart.
+       and count_if(word_is_in_the_trade_name and tells_a_name_apart) >= 1
+       -- ... and one of the pieces it holds is such a word.
 )
 
 select m.document_number, m.registration_number, '1 no company owner block is CONFIRMED to this company' as broken_rule
@@ -139,7 +149,7 @@ left join registrations_with_a_company as r
 where r.registration_number is null
 
 union all
-select m.document_number, m.registration_number, '3 the trade name holds two or more words of a person owner''s name, or its only word'
+select m.document_number, m.registration_number, '3 the trade name holds two or more pieces of a person owner''s name, or its only word'
 from mart as m
 inner join (select distinct registration_number, trade_name from persons_named_in_the_trade_name) as p
     on  p.registration_number = m.registration_number
