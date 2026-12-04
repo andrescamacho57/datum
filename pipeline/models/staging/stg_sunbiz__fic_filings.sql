@@ -53,14 +53,18 @@ with source as (
 parsed as (
     -- STEP 2: cut each line into columns with substr(line, start, length).
     select
-        trim(substr(line, 1, 12))                        as registration_number,
+        nullif(trim(substr(line, 1, 12)), '')            as registration_number,
         -- Characters 1–12: the registration's own number, e.g. G00000000000.
 
-        trim(substr(line, 13, 192))                      as fictitious_name,
+        nullif(trim(substr(line, 13, 192)), '')          as fictitious_name,
         -- Characters 13–204: the name the business trades under.
+        -- nullif(x, '') makes a blank a true NULL. It matters most on these
+        -- two columns: a line is never NULL, so without it a blank number or
+        -- name would be an empty text, and the not_null tests on them could
+        -- never fail (review of leg F1, round 1).
 
         nullif(trim(substr(line, 205, 12)), '')          as county,
-        -- Characters 205–216: the county, or MULTIPLE. nullif(x, '') makes a blank a true NULL.
+        -- Characters 205–216: the county, or MULTIPLE.
 
         nullif(trim(substr(line, 217, 40)), '')          as address_1,
         -- Characters 217–256: the mailing address the registration gave, first line.
@@ -118,7 +122,7 @@ parsed as (
     -- piece of a cut record both fail this, and neither can be cut by position.
 
     qualify row_number() over (
-        partition by trim(substr(line, 1, 12))
+        partition by nullif(trim(substr(line, 1, 12)), '')
         order by published_on desc, loaded_at desc, line desc
     ) = 1
     -- One row per registration: number that registration's rows from the
@@ -126,7 +130,9 @@ parsed as (
     -- window function, the way where filters on a column. The last sort key,
     -- the line itself, only makes the choice repeatable if one file ever
     -- holds the same registration twice. stg_sunbiz__fic_owners sorts the
-    -- same way, so both models read the same line.
+    -- same way, so both models read the same line. Lines with a blank
+    -- number, if one ever arrives, fall into one group and keep one row with
+    -- a NULL number, and the not_null test then stops the build.
 )
 
 select * from parsed

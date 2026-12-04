@@ -50,12 +50,14 @@ with source as (
 
 -- STEP 2: cut each line into columns with substr(line, start, length).
 select
-    trim(substr(line, 1, 12))                        as event_doc_number,
+    nullif(trim(substr(line, 1, 12)), '')            as event_doc_number,
     -- Characters 1–12: the event document's own number.
 
-    trim(substr(line, 13, 12))                       as registration_number,
+    nullif(trim(substr(line, 13, 12)), '')           as registration_number,
     -- Characters 13–24: the registration the event acts on. Joins to
-    -- stg_sunbiz__fic_filings.registration_number.
+    -- stg_sunbiz__fic_filings.registration_number. nullif(x, '') makes a
+    -- blank a true NULL on both numbers, so that the not_null tests on them
+    -- can fail: an event with no registration number would cancel nothing.
 
     try_to_number(substr(line, 222, 5))              as event_seq,
     -- Characters 222–226: the event's sequence number on its registration.
@@ -68,7 +70,7 @@ select
     try_to_number(substr(line, 240, 5))              as action_seq,
     -- Characters 240–244: this action's number within the event.
 
-    upper(trim(substr(line, 245, 3)))                as action_code,
+    nullif(upper(trim(substr(line, 245, 3))), '')    as action_code,
     -- Characters 245–247: REN renewal, CAN cancellation, CHF change of the
     -- registration's address, CHO change of an owner, ADD an owner added,
     -- DEL an owner removed, AME amendment.
