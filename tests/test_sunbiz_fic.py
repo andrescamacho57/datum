@@ -123,10 +123,10 @@ def test_no_file_of_the_repo_holds_a_real_shaped_registration_number():
 
 def test_the_registration_number_search_finds_a_planted_number(tmp_path):
     # The search must be able to fail. Each number is put together here from pieces, so that this file does not hold one.
-    # The state never issued either: the three digits after the year are a day of the year in the old numbers and 000
-    # in today's, and 999 is neither.
-    eleven = "G" + "99" + "999" + "000001"                                # G and eleven digits: the shape of today's numbers
-    ten = "G" + "99" + "999" + "00001"                                    # G and ten digits: the shape of the 47 old ones
+    # Both end in a running number of zeros, as the example number G00000000000 does, and neither is in any of the
+    # state's files this project holds (counted on Dec 4, 2026: 0).
+    eleven = "G" + "26" + "000" + "000000"                                # G and eleven digits: the shape of today's numbers
+    ten = "G" + "97" + "000" + "00000"                                    # G and ten digits: the shape of the 47 old ones
     (tmp_path / "PROGRESS.md").write_text(f"For example, registration {eleven}.\n")
     (tmp_path / "notes").mkdir()
     (tmp_path / "notes" / "line.txt").write_text(f"SOME NAME{ten}  REST OF A FIXED-WIDTH LINE\n")   # glued to the text before it
