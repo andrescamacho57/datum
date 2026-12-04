@@ -993,8 +993,8 @@ def test_a_company_that_only_a_trade_name_brought_back_is_not_said_to_have_a_sim
 
 def test_a_company_whose_registered_name_holds_every_typed_word_is_never_said_to_be_not_found():
     # The registered-name step stops at its limit and at a similarity cut-off, so it can leave out a company whose
-    # registered name holds every typed word, and the trade-name step can bring that company back. "Not found by its registered
-    # name" beside a name that holds every typed word would be true and misleading, so such a company counts as found
+    # registered name holds every typed word, and the trade-name step can bring that company back. "Not found by its
+    # registered name" beside a name that holds every typed word would be true and misleading, so such a company counts as found
     # by its own name: the usual reason, the usual caution, and its own name's place in the order.
     left_out = company("T00000000009", "SUNNY SUBS OF OCALA LLC", city="OCALA")
     backend = FakeBackend([HEAD_OFFICE], [trade_name(left_out, "SUNNY SUBS")])   # the registered-name step returns the head office only
@@ -1003,9 +1003,13 @@ def test_a_company_whose_registered_name_holds_every_typed_word_is_never_said_to
     assert found.every_word and found.found_by_registered_name and not through_a_trade_name_alone(found)
     assert evidence(found, city_given=False)[0] == f"name is similar ({found.similarity}/100)"
     assert wording.possible_caution(found.found_by_registered_name) == wording.POSSIBLE_CAUTION
+    apart = company("T00000000011", "SUNNY DAY SUBS OF OCALA LLC", city="OCALA")   # the typed words stand apart, so neither "begins with" nor "contains the typed name" would pass it
+    far = [c for c in search_pool(FakeBackend([HEAD_OFFICE], [trade_name(apart, "SUNNY SUBS")]), "Sunny Subs") if c.company is apart][0]
+    assert far.every_word and far.found_by_registered_name and far.similarity <= 87   # no nearer than the company below, which is NOT found: the words decide, and not the number
+    assert evidence(far, city_given=False)[0] == f"name is similar ({far.similarity}/100)"
     lacks_a_word = company("T00000000010", "SUNNY SUB SHOP OF OCALA LLC", city="OCALA")   # the same case with a registered name that lacks the typed word SUBS
     other = [c for c in search_pool(FakeBackend([HEAD_OFFICE], [trade_name(lacks_a_word, "SUNNY SUBS")]), "Sunny Subs") if c.company is lacks_a_word][0]
-    assert not other.every_word and not other.found_by_registered_name
+    assert not other.every_word and not other.found_by_registered_name and other.similarity >= far.similarity
     assert evidence(other, city_given=False)[0] == f"not found by its registered name (similarity {other.similarity}/100)"
     assert wording.possible_caution(other.found_by_registered_name) == wording.POSSIBLE_CAUTION_NOT_BY_NAME
 
@@ -1175,6 +1179,43 @@ def test_a_company_lifted_by_its_trade_name_stands_after_one_whose_own_name_hold
     assert first.every_word and not second.every_word and second.trade_every_word
     assert second.similarity > first.similarity and second.found_by_registered_name   # nearer by its own name and found by it: only the trade_every_word case keeps it second
     assert through_a_trade_name_alone(second) and not through_a_trade_name_alone(first)
+
+
+def test_a_company_that_only_the_trade_step_returned_takes_the_place_its_own_name_gives_it():
+    # One of the ways a company can stand lower than before leg F2. A company whose registered name holds every typed
+    # word, and that the registered-name step did not return, joins through its trade name. It is there by its own
+    # name, so it is ordered by that name's similarity and not by the trade name's 100, and it can stand above a
+    # company that was found before.
+    found_before = company("T00000000006", "SUNNY SUBS OF NORTH CENTRAL FLORIDA LLC", city="OCALA")   # 85 of 100
+    joins = company("T00000000012", "SUNNY BEACH SUBS LLC", city="OCALA")        # 88 of 100, and the typed words stand apart in it
+    assert [c.company.document_number for c in search_pool(FakeBackend([found_before]), "Sunny Subs")] == ["T00000000006"]
+    pool = search_pool(FakeBackend([found_before], [trade_name(joins, "SUNNY SUBS")]), "Sunny Subs")
+    assert [c.company.document_number for c in pool] == ["T00000000012", "T00000000006"]
+    first, second = pool
+    assert first.every_word and first.found_by_registered_name and not through_a_trade_name_alone(first)
+    assert first.trade_similarity == 100 and similarity_for_order(first) == first.similarity == 88   # its own name's number, which is higher than the other's
+    assert second.similarity == 85
+    nearer = company("T00000000013", "SUNNY SUBS OCALA LLC", city="OCALA")       # 90 of 100: found before, and nearer than the company that joins
+    kept = search_pool(FakeBackend([nearer], [trade_name(joins, "SUNNY SUBS")]), "Sunny Subs")
+    assert [c.company.document_number for c in kept] == ["T00000000013", "T00000000012"]   # so the trade name's 100 did not carry it past a nearer registered name
+
+
+def test_companies_lifted_by_their_trade_names_are_ordered_among_themselves_by_the_trade_name():
+    # Another way a company can stand lower than before leg F2. Both companies were found by their own names, and both
+    # lack the typed word SUBS. Each trades under a name that holds every typed word, so both pass step 1 through the
+    # trade name, and step 4 orders them by the trade name's similarity: the one that stood first by its own name
+    # now stands second. With the two trade names swapped it stands first again.
+    shop = company("T00000000002", "SUNNY SUB SHOP INC", city="OCALA")           # 91 of 100
+    cafe = company("T00000000014", "SUNNY SUBMARINE CAFE LLC", city="OCALA")     # 85 of 100
+    plain = search_pool(FakeBackend([shop, cafe]), "Sunny Subs")
+    assert [c.company.document_number for c in plain] == ["T00000000002", "T00000000014"]
+    exact, longer = "SUNNY SUBS", "SUNNY SUBS OF OCALA"                           # 100 and 90 of 100
+    lifted = search_pool(FakeBackend([shop, cafe], [trade_name(shop, longer), trade_name(cafe, exact, registration="X26000900002")]), "Sunny Subs")
+    assert [c.company.document_number for c in lifted] == ["T00000000014", "T00000000002"]
+    assert all(through_a_trade_name_alone(c) and c.found_by_registered_name for c in lifted)
+    assert [similarity_for_order(c) for c in lifted] == [100, 90] and lifted[0].similarity < lifted[1].similarity
+    swapped = search_pool(FakeBackend([shop, cafe], [trade_name(shop, exact), trade_name(cafe, longer, registration="X26000900002")]), "Sunny Subs")
+    assert [c.company.document_number for c in swapped] == ["T00000000002", "T00000000014"]
 
 
 def test_the_search_asks_for_trade_names_with_the_same_key_and_pool_and_works_without_them():
