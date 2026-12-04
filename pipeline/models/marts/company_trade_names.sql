@@ -15,9 +15,11 @@
 --   - A registration whose only owners are people has no company owner, so
 --     it has no link and no row. No owner's name is in this table at all.
 --   - A registration owned by a company AND a person is kept for its
---     company, with one exception: when the trade name holds every word of
---     that person's name, the trade name is itself a person's name, and the
---     registration is left out (STEP 3).
+--     company, with one exception: when the trade name holds two or more
+--     words of that person's name (or the one word, when the name has only
+--     one), the trade name is taken to be a person's name, and the
+--     registration is left out (STEP 3). Initials and the endings JR, SR,
+--     II, III and IV are not counted as words of a name.
 --   - A registration the state marks active while also giving it a
 --     cancellation date is left out: we can't say what that means (the same
 --     caution as ruling R7).
@@ -77,27 +79,50 @@ registrations as (
     -- Leave out "active, with a cancellation date".
 ),
 
-named_after_a_person as (
-    -- STEP 3: registrations whose trade name holds every word of the name
-    -- of a PERSON who co-owns them, such as a person's full name followed
-    -- by a trade. One row per such registration. The person's name is read
-    -- here to make the comparison and is not output.
-    select distinct
-        o.registration_number
+person_words as (
+    -- STEP 3a: for each PERSON who co-owns a registration, the words of the
+    -- person's name that can tell a name apart. The name is read here to
+    -- make the comparison and is not output.
+    select
+        o.registration_number,
+        o.owner_seq,
+        trim(regexp_replace(
+            regexp_replace({{ name_key('o.owner_name') }}, '\\b(JR|SR|II|III|IV|[A-Z0-9])\\b', ''),
+            ' +', ' '))                              as name_words
+        -- name_key writes the name in capitals with single spaces. The inner
+        -- regexp_replace removes every one-letter word (an initial) and the
+        -- endings JR, SR, II, III and IV: \\b is the edge of a word, and the
+        -- backslash is typed twice because SQL text uses one to escape the
+        -- next character. The outer one closes the gaps that leaves.
+        -- "ROE, RICHARD Q JR" becomes ROE RICHARD.
     from {{ ref('stg_sunbiz__fic_owners') }} as o
-    inner join {{ ref('stg_sunbiz__fic_filings') }} as f
-        on f.registration_number = o.registration_number
     where not o.is_company
       and o.owner_name is not null
+),
+
+named_after_a_person as (
+    -- STEP 3b: registrations whose trade name holds a person co-owner's
+    -- name: two or more of the words from STEP 3a, or the only word when the
+    -- name has one. One row per such registration.
+    -- Two words, and not every word: a person is often written with a
+    -- middle name that the trade name leaves out. One shared word is not
+    -- enough when the name has two: a family name alone is part of many
+    -- business names, and of many company names too (question Q77).
+    select distinct
+        w.registration_number
+    from person_words as w
+    inner join {{ ref('stg_sunbiz__fic_filings') }} as f
+        on f.registration_number = w.registration_number
+    where w.name_words <> ''
+      -- A name made only of initials has no word left to compare.
       and array_size(array_intersection(
-              array_distinct(split({{ name_key('o.owner_name') }}, ' ')),
+              array_distinct(split(w.name_words, ' ')),
               array_distinct(split({{ name_key('f.fictitious_name') }}, ' '))
-          )) = array_size(array_distinct(split({{ name_key('o.owner_name') }}, ' ')))
-    -- name_key writes a name in capitals with single spaces, and split
-    -- cuts it into an array of words. array_intersection keeps the words
-    -- that are in both arrays. When that is as many words as the person's
-    -- name has, every word of the person's name is in the trade name.
-    -- array_distinct counts a repeated word once on both sides.
+          )) >= least(2, array_size(array_distinct(split(w.name_words, ' '))))
+    -- split cuts a text into an array of words, and array_distinct counts a
+    -- repeated word once. array_intersection keeps the words that are in
+    -- both arrays, and array_size counts them. least(2, n) is 2 for a name
+    -- of two or more words and 1 for a name of one word.
 ),
 
 fictitious_name_files as (

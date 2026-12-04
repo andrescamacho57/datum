@@ -2,8 +2,12 @@
 # _trade_names.yml: TESTS for the mart company_trade_names (leg F1): the
 # names a company is registered with the state to trade under.
 #
-# Four more checks are single-file tests in pipeline/tests/:
+# The unit test at the bottom runs the mart's SQL on a few made-up rows and
+# lists, by hand, the rows that must come out. Every name in it is invented.
+#
+# Five more checks are single-file tests in pipeline/tests/:
 #   assert_trade_names_never_hold_a_person.sql                  (the privacy rule)
+#   assert_no_person_only_registration_past_staging.sql         (the same rule, for the registration number)
 #   assert_every_trade_name_traces_to_a_confirmed_link.sql
 #   assert_trade_names_cite_the_approved_search_page.sql
 #   assert_trade_names_one_row_per_company_and_registration.sql
@@ -63,3 +67,80 @@ models:
         data_tests:
           - not_null
           # TRUE or FALSE, never unknown: a page must be able to say "about".
+
+
+unit_tests:
+
+  - name: trade_names_reach_the_mart_only_for_a_company_and_never_as_a_persons_name
+    description: >
+      Ten registrations. A company's trade name reaches the mart on a
+      CONFIRMED link and not on an AMBIGUOUS one. A registration marked
+      active with a cancellation date is left out. A registration that a
+      company and a person own together is kept, unless the trade name holds
+      two or more words of the person's name (a middle initial, a middle
+      name and JR do not hide it), or its only word. A family name alone, or
+      a name made only of initials, leaves the trade name in.
+    model: company_trade_names
+    given:
+      - input: ref('int_fictitious_name_links')
+        rows:
+          - {source_record_id: X01, party_seq: 1, document_number: T01, link_status: CONFIRMED}
+          - {source_record_id: X02, party_seq: 1, document_number: T01, link_status: AMBIGUOUS}
+          - {source_record_id: X03, party_seq: 1, document_number: T01, link_status: CONFIRMED}
+          - {source_record_id: X04, party_seq: 1, document_number: T02, link_status: CONFIRMED}
+          - {source_record_id: X05, party_seq: 1, document_number: T02, link_status: CONFIRMED}
+          - {source_record_id: X06, party_seq: 1, document_number: T02, link_status: CONFIRMED}
+          - {source_record_id: X07, party_seq: 1, document_number: T03, link_status: CONFIRMED}
+          - {source_record_id: X08, party_seq: 1, document_number: T03, link_status: CONFIRMED}
+          - {source_record_id: X09, party_seq: 1, document_number: T03, link_status: CONFIRMED}
+          - {source_record_id: X10, party_seq: 1, document_number: T04, link_status: CONFIRMED}
+          - {source_record_id: X10, party_seq: 2, document_number: T04, link_status: CONFIRMED}   # the same company in two owner blocks: still one row
+      - input: ref('int_fictitious_name_status')
+        rows:
+          - {registration_number: X01, status: active,    is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+          - {registration_number: X02, status: active,    is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+          - {registration_number: X03, status: active,    is_unexplained: true,  filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+          - {registration_number: X04, status: active,    is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+          - {registration_number: X05, status: active,    is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+          - {registration_number: X06, status: active,    is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+          - {registration_number: X07, status: active,    is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+          - {registration_number: X08, status: active,    is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+          - {registration_number: X09, status: active,    is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+          - {registration_number: X10, status: cancelled, is_unexplained: false, filed_date: 2026-11-03, expiration_date: 2031-12-31, source_file: 20261104f.txt.gz}
+      - input: ref('stg_sunbiz__fic_filings')
+        rows:
+          - {registration_number: X01, fictitious_name: 'INVENTED COFFEE HOUSE'}
+          - {registration_number: X02, fictitious_name: 'INVENTED TIRE SHOP'}
+          - {registration_number: X03, fictitious_name: 'INVENTED BOOK STORE'}
+          - {registration_number: X04, fictitious_name: 'INVENTED BAKERY'}
+          - {registration_number: X05, fictitious_name: 'PERSON INVENTED LAWN CARE'}
+          - {registration_number: X06, fictitious_name: 'RICHARD ROE HOMES'}
+          - {registration_number: X07, fictitious_name: 'ROE HARDWARE'}
+          - {registration_number: X08, fictitious_name: 'ZEBULON BOUTIQUE'}
+          - {registration_number: X09, fictitious_name: 'J R AUTO GLASS'}
+          - {registration_number: X10, fictitious_name: 'INVENTED CAR WASH'}
+      - input: ref('stg_sunbiz__fic_owners')
+        rows:
+          - {registration_number: X04, owner_seq: 2, owner_name: 'DOE, JANE',            is_company: false}   # a person whose name is not in the trade name
+          - {registration_number: X05, owner_seq: 2, owner_name: 'INVENTED, PERSON Q',   is_company: false}   # first and last name are in the trade name; the initial is not
+          - {registration_number: X06, owner_seq: 2, owner_name: 'ROE, RICHARD LEE JR',  is_company: false}   # the middle name and JR are not in the trade name
+          - {registration_number: X07, owner_seq: 2, owner_name: 'ROE, RICHARD',         is_company: false}   # only the family name is in the trade name
+          - {registration_number: X08, owner_seq: 2, owner_name: 'ZEBULON',              is_company: false}   # a name of one word, and the trade name holds it
+          - {registration_number: X09, owner_seq: 2, owner_name: 'R, J',                 is_company: false}   # only initials: no word to compare
+      - input: ref('stg_datum__fetch_manifest')
+        rows:
+          - {source: sunbiz_fic, source_file: FICFILE.TXT.gz,   fetched_at_utc: '2026-12-03 20:41:49', is_approximate: false}
+          - {source: sunbiz_fic, source_file: 20261104f.txt.gz, fetched_at_utc: '2026-12-03 20:43:10', is_approximate: false}
+          - {source: sunbiz_flr, source_file: FICFILE.TXT.gz,   fetched_at_utc: '2026-11-05 18:25:00', is_approximate: true}    # another source's file of the same name must not be read
+    expect:
+      rows:
+          - {document_number: T01, trade_name: 'INVENTED COFFEE HOUSE', registration_number: X01, status: active,    filed_date: 2024-03-01, expiration_date: 2029-12-31, source_url: 'https://dos.fl.gov/sunbiz/search/', fetched_at: '2026-12-03 20:41:49', fetched_at_is_approximate: false}
+          # X02 has no row: its link is AMBIGUOUS.
+          # X03 has no row: it is marked active and has a cancellation date.
+          - {document_number: T02, trade_name: 'INVENTED BAKERY',       registration_number: X04, status: active,    filed_date: 2024-03-01, expiration_date: 2029-12-31, source_url: 'https://dos.fl.gov/sunbiz/search/', fetched_at: '2026-12-03 20:41:49', fetched_at_is_approximate: false}
+          # X05 has no row: the trade name holds the person co-owner's first and last name.
+          # X06 has no row: the same, with a middle name and JR that the trade name leaves out.
+          - {document_number: T03, trade_name: 'ROE HARDWARE',          registration_number: X07, status: active,    filed_date: 2024-03-01, expiration_date: 2029-12-31, source_url: 'https://dos.fl.gov/sunbiz/search/', fetched_at: '2026-12-03 20:41:49', fetched_at_is_approximate: false}
+          # X08 has no row: the person's name is one word, and the trade name holds it.
+          - {document_number: T03, trade_name: 'J R AUTO GLASS',        registration_number: X09, status: active,    filed_date: 2024-03-01, expiration_date: 2029-12-31, source_url: 'https://dos.fl.gov/sunbiz/search/', fetched_at: '2026-12-03 20:41:49', fetched_at_is_approximate: false}
+          - {document_number: T04, trade_name: 'INVENTED CAR WASH',     registration_number: X10, status: cancelled, filed_date: 2026-11-03, expiration_date: 2031-12-31, source_url: 'https://dos.fl.gov/sunbiz/search/', fetched_at: '2026-12-03 20:43:10', fetched_at_is_approximate: false}

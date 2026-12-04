@@ -16,8 +16,14 @@
 --      is the rule's own wording: a registration whose only owner is a
 --      person. Branch 1 already implies it, and it is written out so that a
 --      failure names the rule that broke.
---   3. No row's trade name holds every word of the name of a person who
---      co-owns the registration: such a trade name is a person's name.
+--   3. No row's trade name holds the name of a person who co-owns the
+--      registration: two or more words of that name, or its only word.
+--      Initials and the endings JR, SR, II, III and IV are not counted as
+--      words. This branch applies the mart's own rule, written another way
+--      (one row per word, where the mart compares arrays), so it catches a
+--      slip in the mart's SQL. It cannot catch a gap in the RULE: what the
+--      rule leaves in is question Q77 in docs/open_questions.md, and the
+--      unit test of the mart spells out by hand which rows must be absent.
 --
 -- The state's letter is compared with the literal 'C' here, and not with
 -- the staging column is_company: a test that read the same switch as the
@@ -60,8 +66,10 @@ registrations_with_a_company as (
 ),
 
 person_words as (
-    -- One row per word of each person owner's name. split_to_table turns
-    -- one text into one row per piece; lateral lets it read the row beside it.
+    -- One row per word of each person owner's name that can tell a name
+    -- apart: a word of two letters or more that is not JR, SR, II, III or
+    -- IV. split_to_table turns one text into one row per piece; lateral
+    -- lets it read the row beside it.
     select distinct
         o.registration_number,
         o.owner_seq,
@@ -71,15 +79,18 @@ person_words as (
     where o.owner_name_format is distinct from 'C'
       -- Anything the state did not mark C is treated as a person.
       and o.owner_name is not null
+      and length(w.value::varchar) >= 2
+      and w.value::varchar not in ('JR', 'SR', 'II', 'III', 'IV')
 ),
 
 person_words_checked as (
-    -- Each word of each person owner, next to whether the trade name of
-    -- that registration holds it. Only registrations in the mart.
+    -- Each of those words, next to whether the trade name of that
+    -- registration holds it. Only registrations in the mart.
     select
         m.registration_number,
         m.trade_name,
         p.owner_seq,
+        p.word,
         array_contains(p.word::variant, m.trade_name_words) as word_is_in_the_trade_name
         -- array_contains needs its first argument as a variant, Snowflake's
         -- type for "any value", hence ::variant.
@@ -97,19 +108,20 @@ person_words_checked as (
 ),
 
 persons_named_in_the_trade_name as (
-    -- A person owner whose every word is among the words of a trade name.
-    -- One row per such person per trade name. The trade name is part of the
-    -- group, so that if a registration ever had two rows with two names,
-    -- each name would be judged on its own.
+    -- A person owner with two or more words in the trade name, or with every
+    -- word in it when the name has only one. One row per such person per
+    -- trade name. The trade name is part of the group, so that if a
+    -- registration ever had two rows with two names, each name would be
+    -- judged on its own.
     select
         registration_number,
         trade_name,
         owner_seq
     from person_words_checked
     group by registration_number, trade_name, owner_seq
-    having count_if(not word_is_in_the_trade_name) = 0
-    -- Count the person's words that are NOT in the trade name. Zero means
-    -- every one of them is.
+    having count_if(word_is_in_the_trade_name) >= least(2, count(*))
+    -- count(*) is how many words the person's name has here, and the
+    -- count_if how many of them the trade name holds.
 )
 
 select m.document_number, m.registration_number, '1 no company owner block is CONFIRMED to this company' as broken_rule
@@ -127,7 +139,7 @@ left join registrations_with_a_company as r
 where r.registration_number is null
 
 union all
-select m.document_number, m.registration_number, '3 the trade name holds every word of a person owner''s name'
+select m.document_number, m.registration_number, '3 the trade name holds two or more words of a person owner''s name, or its only word'
 from mart as m
 inner join (select distinct registration_number, trade_name from persons_named_in_the_trade_name) as p
     on  p.registration_number = m.registration_number
