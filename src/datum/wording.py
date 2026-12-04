@@ -138,6 +138,12 @@ NAME_IGNORING = "ignoring capitals and legal endings such as LLC, INC or CORP, a
 # which is not ABC.
 EVIDENCE_EXACT_NAME = f"name matches ({NAME_IGNORING})"
 EVIDENCE_SIMILAR_NAME = "name is similar ({similarity}/100)"
+EVIDENCE_NAME_NOT_FOUND = "not found by its registered name, which is {similarity}/100 similar to what you typed"
+# Leg F2. Said in the place of EVIDENCE_SIMILAR_NAME for a company that only the trade-name
+# step brought back. Every other company on a list passed the search's test on its
+# registered name, and "similar" says so. This one passed no such test: it is on the list
+# because of a trade name, and its registered name can be nothing like what was typed. The
+# sentence says exactly that, and gives the measured number without calling the name similar.
 EVIDENCE_CITY_MATCHES = "principal city on record begins with the city you gave"
 # "Begins with", because that is the comparison (search.city_matches): PONTE VEDRA finds a
 # company in PONTE VEDRA BEACH. It also means JACKSONVILLE finds one in JACKSONVILLE BEACH,
@@ -176,10 +182,10 @@ TRADE_NAME_CITATION = "Florida Division of Corporations fictitious name registra
 EVIDENCE_ACTIVE = "ACTIVE"
 EVIDENCE_INACTIVE = "INACTIVE with the state"
 EVIDENCE_NO_STATUS = "status not on record"
-# The ten lines above (TRADE_NAME_CITATION aside, which is a source and not a reason) are what
+# The eleven lines above (TRADE_NAME_CITATION aside, which is a source and not a reason) are what
 # search.evidence() says beside a company. Eight were written in
 # search.py in leg C2 and moved here unchanged, so that this file holds them all,
-# EVIDENCE_CITY_IN_NAME is leg D3's and EVIDENCE_TRADE_NAME is leg F2's. They are not all reasons for the match LEVEL. Five are:
+# EVIDENCE_CITY_IN_NAME is leg D3's, and EVIDENCE_TRADE_NAME and EVIDENCE_NAME_NOT_FOUND are leg F2's. They are not all reasons for the match LEVEL. Five are:
 # the two about the name and the three about the principal city, which is all match_level()
 # reads. The three about the status are facts about the company. EVIDENCE_CITY_IN_NAME is a
 # reason for the company's place on the list, and the level does not read it (rule S4).
@@ -209,6 +215,20 @@ POSSIBLE_CAUTION = "This is only a POSSIBLE match: the name is similar, and noth
 # On the shortlist under every company rated Possible, and at the top of a report whose company
 # was picked at that level. The terminal has asked "Make the report anyway?" since October.
 # A web page cannot ask before it opens, so it says this where the contractor will read it.
+POSSIBLE_CAUTION_NOT_BY_NAME = "This is only a POSSIBLE match: the search did not find this company by its registered name, and nothing else confirms it is the company you mean."
+# Leg F2. The caution for a company that only the trade-name step brought back. Its registered
+# name passed no test, so the sentence above, "the name is similar", would be false for it.
+# This one says what happened and claims nothing about the trade name: on a shortlist the
+# trade-name line stands right under it with its own source, and on a report that line is
+# not given at all, so the caution may not lean on it either. Question Q83 asks Andres
+# whether this is the sentence he wants.
+
+
+def possible_caution(found_by_registered_name: bool) -> str:
+    """The caution for a company rated Possible: the usual one, or the one for a company that only a trade name brought back."""
+    return POSSIBLE_CAUTION if found_by_registered_name else POSSIBLE_CAUTION_NOT_BY_NAME
+
+
 SHORTLIST_NOT_SHOWN_ONE = "1 more company matches at the level Strong and is not on this list."
 SHORTLIST_NOT_SHOWN_MANY = "{count} more companies match at the level Strong and are not on this list."
 # The sentence names the LEVEL, because that is exactly what is counted: the candidates rated

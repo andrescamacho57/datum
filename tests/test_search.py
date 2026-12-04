@@ -953,12 +953,42 @@ def test_the_reasons_gain_one_line_about_a_trade_name_with_its_registration_numb
     found = search_pool(backend, "Sunny Subs Bartram Park")[0]
     line = ("registered with the state to trade under the name SUNNY SUBS BARTRAM PARK "
             "(fictitious name registration X26000900001, which can be looked up at https://dos.fl.gov/sunbiz/search/)")
+    not_found = f"not found by its registered name, which is {found.similarity}/100 similar to what you typed"
     assert trade_name_evidence(found) == line
-    assert evidence(found, city_given=False) == [f"name is similar ({found.similarity}/100)", line, "ACTIVE"]   # right after the line about the registered name
+    assert evidence(found, city_given=False, trade_name=True) == [not_found, line, "ACTIVE"]   # right after the line about the registered name
     without = replace(found, trade_name=None, trade_every_word=False, trade_similarity=0)
     assert trade_name_evidence(without) is None
-    assert evidence(without, city_given=False) == [f"name is similar ({found.similarity}/100)", "ACTIVE"]   # and one line fewer when there is none
+    assert evidence(without, city_given=False, trade_name=True) == [not_found, "ACTIVE"]   # and one line fewer when there is none
     assert wording.EVIDENCE_TRADE_NAME.count("{") == 3                    # the name, the number and the link, and nothing else is filled in
+
+
+def test_the_trade_name_line_is_given_only_to_a_caller_that_asks_for_it():
+    # The line is a statement of another record, with its own source and fetch time. Two callers join the reasons into
+    # one sentence under the COMPANY's source: the line of a report that says how its company was identified, and the
+    # terminal's question about a Possible match. They do not ask for it, so it is never stated under the wrong source.
+    backend = FakeBackend([HEAD_OFFICE], [trade_name(OPERATOR, "SUNNY SUBS BARTRAM PARK")])
+    found = search_pool(backend, "Sunny Subs Bartram Park")[0]
+    assert found.trade_name is not None
+    for marked in (False, True):
+        reasons = evidence(found, city_given=False, status_marked=marked)
+        assert not [reason for reason in reasons if "trade under" in reason], reasons
+    assert [reason for reason in evidence(found, city_given=False, trade_name=True) if "trade under" in reason]
+
+
+def test_a_company_that_only_a_trade_name_brought_back_is_not_said_to_have_a_similar_name():
+    # Every company the registered-name step brings back has passed the search's test on its name, and "name is
+    # similar" says so. A company that only the trade-name step brought back has passed no such test: here its
+    # registered name shares no word with what was typed. The reason gives the measured number and does not call it similar.
+    backend = FakeBackend([HEAD_OFFICE], [trade_name(OPERATOR, "SUNNY SUBS BARTRAM PARK")])
+    by_trade_name, by_its_own_name = search_pool(backend, "Sunny Subs Bartram Park")
+    assert (by_trade_name.found_by_registered_name, by_its_own_name.found_by_registered_name) == (False, True)
+    first = evidence(by_trade_name, city_given=False)[0]
+    assert first == wording.EVIDENCE_NAME_NOT_FOUND.format(similarity=by_trade_name.similarity) and "name is similar" not in first
+    assert evidence(by_its_own_name, city_given=False)[0] == f"name is similar ({by_its_own_name.similarity}/100)"   # found by its own name: said as before
+    both_ways = search_pool(FakeBackend([HEAD_OFFICE], [trade_name(HEAD_OFFICE, "SUNNY SUBS CATERING")]), "Sunny Subs Catering")[0]
+    assert both_ways.found_by_registered_name and evidence(both_ways, city_given=False)[0].startswith("name is similar")   # found both ways: its own name did pass the test
+    exact = replace(by_trade_name, exact_name=True)
+    assert evidence(exact, city_given=False)[0] == wording.EVIDENCE_EXACT_NAME   # a registered name that IS the typed name is said to match, however the company was found
 
 
 def test_a_company_found_by_its_own_name_and_by_a_trade_name_is_on_the_list_once():

@@ -44,7 +44,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]            # this file is src/da
 sys.path.insert(0, str(REPO_ROOT / "src"))                 # so `import datum.search` works when this file is run as a script
 
 from datum import wording                                   # noqa: E402  (the path line above has to come first)
-from datum.models import Candidate, Identification, read_extracted   # noqa: E402
+from datum.models import Candidate, Fact, Identification, read_extracted   # noqa: E402
 from datum.report_builder import ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, render_markdown   # noqa: E402
 from datum.search import AddressMatches, SearchBackend, Shortlist, address_search, evidence, search_kind, search_pool, shortlist   # noqa: E402
 
@@ -80,10 +80,18 @@ def show_shortlist(short: Shortlist, say: Callable[[str], None]) -> None:
     Facts, and each line is followed by its source and fetch date (rule W1). The terminal
     states nothing about a company that it cannot cite.
     """
+    def reason_text(candidate: Candidate, reason: Fact) -> str:
+        # A reason with the company's own source is covered by the source line under it. A
+        # reason from another record, the line about a trade name (leg F2), has its own source
+        # and fetch date, and they are said right beside it (rule W1).
+        if reason.citation == candidate.source.citation:
+            return reason.text
+        return f"{reason.text} ({wording.LABEL_SOURCE}: {reason.citation} ({reason.source_url}) · {reason.fetched_text})"
+
     def show(candidate: Candidate, lead: str) -> None:   # one company: its level and name, its place and reasons, its source
         say(f"{lead}[{candidate.level}] {candidate.name.text}  ({candidate.document_number})" + (f"  ·  {candidate.mark.text}" if candidate.mark else ""))   # rule S10: an inactive company says so beside its name
         say("   " + "  ·  ".join(part for part in (candidate.place.text if candidate.place else "",
-                                                   "; ".join(reason.text for reason in candidate.evidence)) if part))
+                                                   "; ".join(reason_text(candidate, reason) for reason in candidate.evidence)) if part))
         say("   " + source_line(candidate))
 
     say("")
@@ -159,6 +167,7 @@ def run(note: str, extract: Callable[[str], dict], search_backend: SearchBackend
                     identification = Identification(
                         business_name=business_name, city=city, street=street, level=level, evidence=tuple(reasons),
                         tied_others=others_at_the_same_level(short, choice - 1),
+                        found_by_registered_name=chosen.found_by_registered_name,
                     )
                     return save_report(chosen.company.document_number, identification, report_backend, say, today, reports_dir)   # done: a report was written
         extra = ask_for_more(wording.ASK_FOR_MORE)

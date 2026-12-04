@@ -20,6 +20,7 @@ import logging                              # the level at which the logs are ca
 import re                                   # patterns for links, widths and banned words
 from contextlib import contextmanager       # turns a function with one `yield` into something to open with `with`
 from dataclasses import replace             # a copy of a frozen dataclass with one field changed
+from datetime import datetime, timezone     # a fetch time in UTC, for a record with a date of its own
 from html.parser import HTMLParser          # reads a page the way a browser would, to get the text a person sees
 from pathlib import Path                    # the app's templates and static files
 
@@ -62,7 +63,7 @@ def seen(html: str) -> str:
     return " ".join(" ".join(reader.parts).split())
 
 
-def make(extract=None, companies=None, flags=None, sources=None, failing_database=False, trade_names=None, **settings):
+def make(extract=None, companies=None, flags=None, sources=None, failing_database=False, trade_names=None, by_name=None, **settings):
     """An app built from stand-ins, and a list that records every note the extraction step was handed."""
     companies = fx.load_companies() if companies is None else companies
     handed = []
@@ -75,7 +76,8 @@ def make(extract=None, companies=None, flags=None, sources=None, failing_databas
         handed.append(note)
         return extract(note)
 
-    search_backend = FakeBackend(companies, trade_names)                  # one for the app's whole life, so a test can read what it was asked
+    search_backend = FakeBackend(companies if by_name is None else by_name, trade_names)   # one for the app's whole life, so a test can read what it was asked.
+                                                                          # `by_name` is what the registered-name step brings back, when a test wants that to be fewer than every company
 
     @contextmanager
     def open_backends():
@@ -469,10 +471,12 @@ def test_a_company_found_through_a_trade_name_says_so_on_its_card_with_the_regis
     registered = TradeName(
         document_number=owner.document_number, trade_name="SUNNY SUBS BARTRAM PARK", registration_number="X26000900001", status="active",
         filed_date=fx.BUILT_ON, expiration_date=fx.BUILT_ON.replace(year=fx.BUILT_ON.year + 5), source_url="https://dos.fl.gov/sunbiz/search/",
-        fetched_at=owner.fetched_at, fetched_at_is_approximate=False,
+        fetched_at=datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc), fetched_at_is_approximate=False,   # another day than the company record's, and measured
     )
+    assert owner.fetched_at.date() != registered.fetched_at.date()        # so the two fetch dates on the card can be told apart
     fields = {"business_name": "Sunny Subs Bartram Park", "city": "", "street": "", "is_specific": True}
-    app, _ = make(extract=lambda note: dict(fields), trade_names=[(owner, registered)])
+    others = [c for c in companies if c is not owner]                     # the registered-name step does not bring the owner back: its own name is nothing like what was typed
+    app, _ = make(extract=lambda note: dict(fields), trade_names=[(owner, registered)], by_name=others)
     browser = client_for(app)
     shortlist = browser.post("/search", data={"note": "sunny subs bartram park"})
     first_card = shortlist.text.split("<article>")[1]
@@ -481,12 +485,19 @@ def test_a_company_found_through_a_trade_name_says_so_on_its_card_with_the_regis
     line = "registered with the state to trade under the name SUNNY SUBS BARTRAM PARK (fictitious name registration X26000900001, which can be looked up at https://dos.fl.gov/sunbiz/search/)"
     assert line in seen(first_card)
     assert '<a href="https://dos.fl.gov/sunbiz/search/" rel="noopener noreferrer">Florida Division of Corporations fictitious name registration X26000900001</a>' in first_card
-    assert seen(first_card).count("fetched") == 2                         # the registration's fetch date beside its line, and the company record's at the foot of the card
+    assert "fictitious name registration X26000900001</a> · fetched 2026-12-03)" in first_card   # the registration's OWN fetch date stands beside its citation
+    assert seen(first_card).count("fetched") == 2 and seen(first_card).count("fetched 2026-12-03") == 1   # and the company record's, another date, at the foot of the card
+    assert "not found by its registered name, which is" in seen(first_card) and "name is similar" not in seen(first_card)   # only the trade name brought it back, so its own name is not called similar,
+    assert wording.POSSIBLE_CAUTION_NOT_BY_NAME in seen(first_card)       # neither in its reasons nor in the caution above them
+    assert all(wording.POSSIBLE_CAUTION in seen(card) for card in shortlist.text.split("<article>")[2:] if "<strong>Possible</strong>" in card)   # a company found by its own name keeps the usual caution
     other_cards = shortlist.text.split("<article>")[2:]
     assert other_cards and all("to trade under the name" not in card for card in other_cards)   # no other company gets the line
     assert app.state.search_backend.trade_name_calls == [("SUNNY SUBS BARTRAM PARK", 200)]
     report = seen(browser.get(re.search(r'href="(/company/' + fx.NO_FLAG_COMPANY + r'[^"]+)"', shortlist.text).group(1)).text)
-    assert "match level Possible" in report and line in report            # the report says how its company was found, in the same words
+    assert "match level Possible" in report and "not found by its registered name" in report
+    assert wording.POSSIBLE_CAUTION_NOT_BY_NAME in report and wording.POSSIBLE_CAUTION not in report   # the report's caution does not call the name similar either
+    assert "trade under" not in report and "X26000900001" not in report   # the report's line about how its company was identified stands under the COMPANY's source,
+                                                                          # so the registration, which has a source and a date of its own, is not stated there
     banned = re.compile(r"\b(" + "|".join(wording.BANNED_WORDS) + r")\b", re.IGNORECASE)
     assert not banned.search(seen(shortlist.text)) and not banned.search(wording.EVIDENCE_TRADE_NAME)   # rule W4 holds for the new line
 

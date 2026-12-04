@@ -167,7 +167,8 @@ def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool)
     return Candidate(
         document_number=company.document_number, name=fact(company.entity_name),
         place=fact(place) if company.principal_city else None,   # no city on record: no place is shown, and none is made up
-        level=level, evidence=tuple(reason_fact(reason) for reason in evidence(candidate, city_given, status_marked=True)),
+        level=level, evidence=tuple(reason_fact(reason) for reason in evidence(candidate, city_given, status_marked=True, trade_name=True)),
+        found_by_registered_name=candidate.found_by_registered_name,
         mark=fact(wording.INACTIVE_MARK) if company.status_code == "I" else None,   # rule S10: said beside the name, as a Fact with the company record's source,
                                                                                     # and so left out of the reasons above (status_marked)
     )
@@ -306,7 +307,7 @@ class ReportBuilder:
             document_number=company.document_number, built_on=built_on, name=company.entity_name,
             headline=headline, company=rows, company_source=company_source, flags=flags,
             sources_checked=checked, sources_not_checked=not_checked, identification=identified,
-            caution=wording.POSSIBLE_CAUTION if identification is not None and identification.level == "Possible" else "",
+            caution=wording.possible_caution(identification.found_by_registered_name) if identification is not None and identification.level == "Possible" else "",
         )
 
     @staticmethod

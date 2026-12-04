@@ -193,7 +193,8 @@ class Candidate:
                                             # When the company has several, the one that fits the typed name best (see best_trade_names)
     trade_every_word: bool = False          # True when every word of the typed name is among the words of that trade name
     trade_similarity: int = 0               # Jaro-Winkler similarity of the typed name and that trade name, 0 to 100. 0 when there is none
-    # The three trade-name fields count for the ORDER only, as city_in_name does. The match
+    found_by_registered_name: bool = True   # False when only the trade-name step brought the company back: the question asked of the registered names did not return it
+    # The four trade-name fields count for the ORDER only, as city_in_name does. The match
     # level never reads them (rule S4): a level is a claim about how much of the company's own
     # record agrees with what was typed, and a trade name is another record, which the page
     # shows on a line of its own (wording.EVIDENCE_TRADE_NAME).
@@ -526,6 +527,7 @@ def rank(companies: list[Company], business_name: str, city: str = "", limit: in
     search_key = name_key(business_name)
     found = best_trade_names(search_key, trade_names or [])
     pool = {company.document_number: company for company in companies}   # a dict keeps the order things were put in, and each document number once
+    by_registered_name = set(pool)                                 # the companies the registered-name step brought back, before the trade-name step adds any
     for company, _ in trade_names or []:
         if company.document_number in found:                       # only a company whose trade name was kept: one with nothing but inactive names does not join
             pool.setdefault(company.document_number, company)      # setdefault adds the company only when it is not in the pool yet
@@ -540,6 +542,7 @@ def rank(companies: list[Company], business_name: str, city: str = "", limit: in
             every_word=holds_every_word(search_key, company.name_key),
             city_in_name=city_in_name(city, company.name_key),
             trade_name=trade_name, trade_every_word=trade_every_word, trade_similarity=trade_similarity,
+            found_by_registered_name=company.document_number in by_registered_name,
         ))
     candidates.sort(key=order)
     return candidates[:limit]                                      # a slice up to None is the whole list
@@ -581,7 +584,7 @@ def match_level(candidate: Candidate, city_given: bool) -> str:
     return "Possible"
 
 
-def evidence(candidate: Candidate, city_given: bool, status_marked: bool = False) -> list[str]:
+def evidence(candidate: Candidate, city_given: bool, status_marked: bool = False, trade_name: bool = False) -> list[str]:
     """What a page says beside a company, in words the contractor can check: the name, the city when one was given, and the status.
 
     These are the three lines report.py has given since October. Only the first two are
@@ -590,9 +593,17 @@ def evidence(candidate: Candidate, city_given: bool, status_marked: bool = False
     fourth line, shown only when it applies: the words of the city given are in the
     company's name (Phase D rule S14). That one is a reason for the company's PLACE on the
     list and not for its level, and the line about the principal city is still given beside it.
-    Leg F2 added a fifth, also shown only when it applies and also a reason for the place and
-    not for the level: the company is registered with the state to trade under a name close
-    to the one typed (trade_name_evidence below). Two gaps in the data are
+    Leg F2 added a fifth, also a reason for the place and not for the level: the company is
+    registered with the state to trade under a name close to the one typed
+    (trade_name_evidence below). It is given only when `trade_name` is True, because it is
+    a statement of ANOTHER record, the fictitious-name registration, with a source and a
+    fetch time of its own. A caller that asks for it must show it with that source, as
+    report_builder.candidate_for_page does. The two callers that join the reasons into one
+    sentence under the company's source, the line of a report that says how its company was
+    identified and the terminal's question about a Possible match, leave it False, so that
+    nothing is stated under a source it did not come from (CLAUDE.md rule 3). Leg F2 also
+    changed the first reason for one kind of company: one that only the trade-name step
+    brought back is not said to have a similar name. Two gaps in the data are
     said plainly and never filled in (CLAUDE.md rule 3): a company with no principal city on
     record is not "registered in None", and a company with no status on record is not called inactive.
     The words themselves live in wording.py, with every other sentence a contractor can be shown.
@@ -604,9 +615,13 @@ def evidence(candidate: Candidate, city_given: bool, status_marked: bool = False
     report that says how its company was identified, and the terminal's question about a
     Possible match, keep every fact they had.
     """
-    reasons = [wording.EVIDENCE_EXACT_NAME if candidate.exact_name
-               else wording.EVIDENCE_SIMILAR_NAME.format(similarity=candidate.similarity)]
-    trade_name_line = trade_name_evidence(candidate)               # leg F2: said right after the line about the registered name, and only when there is one
+    if candidate.exact_name:
+        reasons = [wording.EVIDENCE_EXACT_NAME]
+    elif candidate.found_by_registered_name:
+        reasons = [wording.EVIDENCE_SIMILAR_NAME.format(similarity=candidate.similarity)]
+    else:                                   # leg F2: only a trade name brought this company back, so its registered name passed no test and is not called similar
+        reasons = [wording.EVIDENCE_NAME_NOT_FOUND.format(similarity=candidate.similarity)]
+    trade_name_line = trade_name_evidence(candidate) if trade_name else None   # leg F2: said right after the line about the registered name, and only when it was asked for
     if trade_name_line:
         reasons.append(trade_name_line)
     if city_given:

@@ -14,13 +14,14 @@ import inspect                              # reads the source of the module und
 import re                                   # the search for the words rule W4 bans
 from pathlib import Path                    # the path of extract.py, which one test reads as text
 from dataclasses import replace             # a copy of a frozen dataclass with one field changed
+from datetime import datetime, timezone     # a fetch time in UTC, for a record with a date of its own
 
 import pytest                               # the test runner; parametrize runs one test body over several cases
 
 import report_fixtures as fx                # tests/report_fixtures.py: the fixture rows as objects
 from datum import report, wording
 from datum.report_builder import FakeReportBackend
-from datum.search import FakeBackend
+from datum.search import FakeBackend, TradeName
 
 NOTE = "invented air conditioning boynton beach, ask for the owner Jane Q Doe, cell 904-555-0100"
 PRIVATE = ("Jane", "Doe", "904-555-0100", "ask for the owner", "cell")   # words of the note that the extraction step leaves out
@@ -45,10 +46,11 @@ class Talk:
         return "\n".join(self.asked + self.said)
 
 
-def run(talk, tmp_path, note=NOTE, fields=FIELDS, companies=None, extract=None):
+def run(talk, tmp_path, note=NOTE, fields=FIELDS, companies=None, extract=None, trade_names=None, by_name=None):
     companies = fx.load_companies() if companies is None else companies
+    found_by_name = companies if by_name is None else by_name           # what the registered-name step brings back: every company, unless a test wants fewer
     return report.run(
-        note, extract or (lambda text: dict(fields)), FakeBackend(companies), FakeReportBackend(companies, fx.load_flags(), fx.load_sources()),
+        note, extract or (lambda text: dict(fields)), FakeBackend(found_by_name, trade_names), FakeReportBackend(companies, fx.load_flags(), fx.load_sources()),
         ask=talk.ask, say=talk.say, today=lambda: fx.BUILT_ON, reports_dir=tmp_path,
     )
 
@@ -167,6 +169,31 @@ def test_a_possible_match_needs_a_yes_before_a_report_is_made(tmp_path):
     saved = run(accepted, tmp_path, fields=fields).read_text()
     assert "match level Possible" in saved
     assert "**This is only a POSSIBLE match: the name is similar, and nothing else confirms it is the company you mean.**" in saved   # and the saved report says so at the top
+
+
+def test_the_terminal_gives_a_trade_name_line_its_own_source_and_keeps_it_out_of_what_stands_under_the_companys(tmp_path):
+    # Leg F2. The line about a trade name is a statement of another record, the fictitious-name registration, fetched on
+    # another day. On the list the terminal prints that record's source and date right beside the line. The question
+    # about a Possible match and the saved report join their reasons under the COMPANY's source, so the line is not there.
+    companies = fx.load_companies()
+    owner = next(c for c in companies if c.document_number == fx.NO_FLAG_COMPANY)
+    registered = TradeName(
+        document_number=owner.document_number, trade_name="SUNNY SUBS BARTRAM PARK", registration_number="X26000900001", status="active",
+        filed_date=fx.BUILT_ON, expiration_date=fx.BUILT_ON.replace(year=fx.BUILT_ON.year + 5), source_url="https://dos.fl.gov/sunbiz/search/",
+        fetched_at=datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc), fetched_at_is_approximate=False,
+    )
+    fields = {"business_name": "Sunny Subs Bartram Park", "city": "", "street": "", "is_specific": True}
+    talk = Talk(["1", "y"])
+    saved = run(talk, tmp_path, fields=fields, trade_names=[(owner, registered)], by_name=[c for c in companies if c is not owner]).read_text()
+    printed = talk.everything
+    line = "registered with the state to trade under the name SUNNY SUBS BARTRAM PARK (fictitious name registration X26000900001, which can be looked up at https://dos.fl.gov/sunbiz/search/)"
+    own_source = " (Source: Florida Division of Corporations fictitious name registration X26000900001 (https://dos.fl.gov/sunbiz/search/) · fetched 2026-12-03)"
+    assert line + own_source in printed                                   # the registration's citation, address and fetch date, right beside its line
+    assert printed.count("trade under the name") == 1                     # said once, on the list, and nowhere under the company's source
+    question = next(prompt for prompt in talk.asked if "That's only a POSSIBLE match" in prompt)
+    assert "trade under" not in question and "not found by its registered name" in question
+    assert "trade under" not in saved and "X26000900001" not in saved     # the saved report states nothing of the registration
+    assert f"**{wording.POSSIBLE_CAUTION_NOT_BY_NAME}**" in saved and wording.POSSIBLE_CAUTION not in saved   # and its caution does not call the name similar
 
 
 def test_a_wrong_pick_is_asked_again_and_zero_asks_for_more(tmp_path):
