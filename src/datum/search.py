@@ -17,9 +17,9 @@ The search has two steps, and the split is the point of this module:
                   city's words (rule S14), then the higher Jaro-Winkler similarity, then
                   the document number as a fixed tie-break. Since leg F2 a trade name
                   that holds every typed word counts in the first step, and within a
-                  step a company the search has by its own registered name stands before
-                  one it has through a trade name alone (by_words_then_city). Keep the best
-                  five. Until leg D3 the order was search version 1's
+                  step a company that is there by its own registered name stands before
+                  one that is there through a trade name alone (by_words_then_city says
+                  what each means). Keep the best five. Until leg D3 the order was search version 1's
                   (snowflake/11_score_search_v1.sql): similarity first, then the city.
 
 How rule S2 came to be the order (RANK_ORDER below is the one line that says which order
@@ -415,17 +415,26 @@ def through_a_trade_name_alone(candidate: Candidate) -> bool:
       - or the company is in the pool only because the trade-name step found it: the
         question asked of the registered names did not bring it back, and its trade name
         is near the typed name without holding every word of it.
-    Such a company stands AFTER the companies the search has by their own registered names,
+    The first case does not ask who found the company: a company that BOTH questions
+    returned, whose registered name lacks a typed word and whose trade name holds them all,
+    is there through its trade name alone too, with found_by_registered_name True.
+    Such a company stands AFTER the companies that are there by their own registered names,
     within the same step of the order (see by_words_then_city), and it is ordered by its
     trade name. A company's own name is its own record. A trade name is another record,
     which says the company is registered to trade under the name and not that it does.
 
     What this does and does not keep from before leg F2. A company with no trade name is
     ordered against every other such company exactly as it was. A company can still stand
-    lower than it did: with a city given, companies in that city that trade under the typed
-    name now stand above a company elsewhere, because the city comes first. And a company
-    the search already found, whose own name lacks a typed word, moves up into the first
-    group of step (1) when its trade name holds them all.
+    lower than it did, in two ways, and these are all the ways:
+      - a company whose registered name lacks a typed word now stands below every company
+        with a trade name that holds them all, with a city given or without one, because
+        step (1) comes first. The typed name ACME ROOFING puts a company trading as ACME
+        ROOFING above ACME ROOF REPAIR INC;
+      - with a city given, a company in that city that is there through a trade name
+        stands above a company elsewhere in the same group of step (1), because the city
+        comes before step (3). That holds whether or not its trade name holds every word.
+    And a company the search already found, whose own name lacks a typed word, moves UP
+    into the first group of step (1) when its trade name holds them all.
     """
     if candidate.trade_name is None or candidate.every_word:
         return False
@@ -468,10 +477,13 @@ def by_words_then_city(candidate: Candidate) -> tuple:
          (holds_every_word_for_order above; "not ..." is False for both);
       2. then a company whose principal city agrees with the city given, or whose name holds
          every word of that city (Phase D rule S14, city_agrees_for_order above);
-      3. then, since leg F2, a company the search has by its own registered name comes
-         before one it has through a trade name alone (through_a_trade_name_alone above;
-         False sorts before True). The city still comes first: with a city given, a
-         shop's operator in that city stands above a namesake elsewhere;
+      3. then, since leg F2, a company that is there by its own registered name comes
+         before one that is there through a trade name alone (through_a_trade_name_alone
+         above; False sorts before True). Among the companies of step 1's first group
+         that means: the ones whose REGISTERED name holds every typed word first. Among
+         the rest it means: the ones the question asked of the registered names returned
+         first. The city still comes first: with a city given, a shop's operator in that
+         city stands above a namesake elsewhere;
       4. then the higher Jaro-Winkler similarity (the minus sign puts 95 before 88): of the
          trade name for a company that is there through a trade name alone, and of the
          registered name for every other (similarity_for_order above);
@@ -482,7 +494,7 @@ def by_words_then_city(candidate: Candidate) -> tuple:
 
     For a company with no trade name, steps 3 and 5 change nothing, so two such companies
     stand in the order rule S2 gave them before leg F2. A company's place can still change:
-    through_a_trade_name_alone above says in which cases.
+    the docstring of through_a_trade_name_alone above lists every case.
 
     Status is not in the key, on purpose. An inactive company is neither moved up nor down:
     ranking active companies first would hide a dissolved client behind an active namesake.
