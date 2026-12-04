@@ -16,6 +16,11 @@
 --
 -- The first round of leg F1's review found this fault for real: the status
 -- model held all 809,077 registrations, 267,760 of them owned only by people.
+--
+-- What it can't see: an owner removed AFTER the row we hold. It reads the
+-- owner blocks of that row. A registration whose owners changed later is
+-- kept out by the status model, and
+-- assert_no_registration_with_changed_owners_past_staging.sql checks that.
 -- ---------------------------------------------------------------------------
 
 with past_staging as (

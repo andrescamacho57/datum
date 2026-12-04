@@ -38,15 +38,15 @@
 --      start of a name, so a link made on it is never CONFIRMED
 --      (owner_name_cut_short).
 --
--- On top of both, two rules that can only lower a link to AMBIGUOUS:
+-- On top of both, one rule that can only lower a link to AMBIGUOUS:
 --   - ruling R2: a registration filed before the company's own filing date
 --     is never CONFIRMED (before_company_filed), nor is one whose date is
 --     unknown (date_unknown). The macro applies this to the name links, and
 --     STEP 4 applies the same rule to the number links.
---   - owners_changed_since: an owner was added, removed or changed in a
---     daily file published after the row we hold (the column
---     roster_changed_since of int_fictitious_name_status). The owner list
---     is then out of date, and no link on that registration is confirmed.
+--
+-- A registration whose owners changed after the row we hold has no row here
+-- at all. int_fictitious_name_status leaves it out, because its owner list
+-- is out of date, and STEP 2 reads only the registrations of that model.
 --
 -- No names (ruling R4): an owner's name is used to compute the match and is
 -- not written to this table. Neither is the fictitious name.
@@ -68,14 +68,14 @@
 
 
 with registrations as (
-    -- STEP 1: one row per registration, for its filed date and for whether
-    -- its owners changed after the row we hold.
+    -- STEP 1: one row per registration, for its filed date. The status
+    -- model holds only registrations with a company owner whose owners have
+    -- not changed since the row we hold, so STEP 2's inner join keeps the
+    -- owners of those registrations and of no other.
     select
         registration_number,
-        filed_date,
+        filed_date
         -- Already NULL when the source's date is missing or impossible.
-        roster_changed_since
-        -- TRUE when an owner was added, removed or changed after the row we hold.
     from {{ ref('int_fictitious_name_status') }}
 ),
 
@@ -96,10 +96,9 @@ company_owners as (
         r.filed_date                                 as source_date,
         o.owner_charter_number,
         -- The company's document number as the registration gives it, NULL when it gives none.
-        length(o.owner_name) >= 55                   as fills_the_field,
+        length(o.owner_name) >= 55                   as fills_the_field
         -- TRUE when the owner's name is as long as its field, 55 characters,
         -- and so may have been cut off. Not output.
-        r.roster_changed_since
     from {{ ref('stg_sunbiz__fic_owners') }} as o
     inner join registrations as r
         on r.registration_number = o.registration_number
@@ -212,30 +211,26 @@ linked as (
         and o.party_seq = n.party_seq
 )
 
--- STEP 8: two last cautions. The registration's owners changed after the row
--- we hold: nothing on it stays CONFIRMED. And a name link made on a name
--- that fills its 55-character field is not CONFIRMED either.
+-- STEP 8: one last caution. A name link made on a name that fills its
+-- 55-character field is not CONFIRMED.
 select
     l.source_record_id,
     l.party_seq,
     case when l.link_status = 'NO_MATCH' then null else l.document_number end as document_number,
     -- The company's Sunbiz document number. NULL on a NO_MATCH row.
     case
-        when l.link_status = 'CONFIRMED' and (r.roster_changed_since or l.cut_short) then 'AMBIGUOUS'
+        when l.link_status = 'CONFIRMED' and l.cut_short then 'AMBIGUOUS'
         else l.link_status
     end                                              as link_status,
     -- CONFIRMED, AMBIGUOUS or NO_MATCH. Never a yes/no (CLAUDE.md rule 3).
     case
-        when l.link_status = 'CONFIRMED' and not r.roster_changed_since and not l.cut_short then l.link_reason
+        when l.link_status = 'CONFIRMED' and not l.cut_short then l.link_reason
     end                                              as matched_on,
     -- document_number, name_zip or unique_name on a CONFIRMED row; NULL otherwise.
     case
-        when l.link_status = 'CONFIRMED' and r.roster_changed_since then 'owners_changed_since'
-        when l.link_status = 'CONFIRMED' and l.cut_short            then 'owner_name_cut_short'
+        when l.link_status = 'CONFIRMED' and l.cut_short then 'owner_name_cut_short'
         else l.link_reason
     end                                              as link_reason,
     l.source_date
     -- The date the registration was filed, carried so R2 can be re-checked by a test.
 from linked as l
-inner join registrations as r
-    on r.registration_number = l.source_record_id

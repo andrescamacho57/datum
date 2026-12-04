@@ -1,7 +1,7 @@
 -- ---------------------------------------------------------------------------
 -- int_fictitious_name_status.sql: one row per fictitious-name registration
--- that has at least one COMPANY among its owners, with its status today and
--- whether its owners may have changed since the row we hold was published.
+-- that has at least one COMPANY among its owners and whose owners have not
+-- changed since the row we hold was published, with its status today.
 --
 -- A fictitious name is a name a business trades under that is not its
 -- registered name. This model answers two questions the registration's own
@@ -13,10 +13,11 @@
 --      registration cancelled here.
 --   2. Are the owners on the row still the owners? An owner added, removed
 --      or changed after the row's file arrives as an ADD, DEL or CHO event.
---      This model does not try to replay such an event. It only marks the
---      registration (roster_changed_since), and the link model then refuses
---      to confirm any link on it: an owner list we know to be out of date
---      could name a company that no longer trades under the name.
+--      This model does not try to replay such an event, so it can't say who
+--      owns the registration now. Such a registration has NO row here
+--      (STEP 3): an owner list we know to be out of date could name a
+--      company that no longer trades under the name, and the owners left
+--      could all be people (review of leg F1, round 2; question Q78).
 --
 -- "After" means: an event in a daily file, when the registration's row is
 -- from the quarterly snapshot (every daily we load was published after the
@@ -36,6 +37,8 @@
 -- brief of leg F1 says such a record never leaves raw and staging, and a
 -- registration's number alone leads to its owner on the state's search.
 -- STEP 1 keeps only registrations with an owner the state marks as a company.
+-- STEP 3 then leaves out a registration whose owners changed later, because
+-- the company on the row we hold may be the owner that was removed.
 --
 -- Grain: one row per registration (registration_number is unique).
 -- Becomes the table DATUM.DEV_INTERMEDIATE.INT_FICTITIOUS_NAME_STATUS.
@@ -95,7 +98,7 @@ later_events as (
     group by r.registration_number
 )
 
--- STEP 3: one row per registration, with the answers.
+-- STEP 3: one row per registration whose owners have not changed since.
 select
     r.registration_number,
 
@@ -134,17 +137,13 @@ select
     -- there is none, when its date could not be read, and for a row the
     -- state already marks C.
 
-    coalesce(l.roster_events_since, 0) > 0           as roster_changed_since,
-    -- TRUE when an owner was added, removed or changed after the row we
-    -- hold. coalesce turns "no later event at all" into 0. The roster is
-    -- the registration's list of owners. The column is not called
-    -- owners_changed_since because assert_no_name_columns_past_staging
-    -- refuses any column past staging with OWNER in its name, whatever it
-    -- holds, and that test is not loosened for a yes-or-no column.
-
     r.published_on,
     r.source_file
 from registrations as r
 left join later_events as l
     on l.registration_number = r.registration_number
 -- LEFT JOIN: most registrations have no later event, and keep NULLs here.
+where coalesce(l.roster_events_since, 0) = 0
+-- Leave out a registration with an owner added, removed or changed after the
+-- row we hold. coalesce turns "no later event at all" into 0. The roster is
+-- the registration's list of owners.
