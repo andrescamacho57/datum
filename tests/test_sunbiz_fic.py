@@ -67,7 +67,7 @@ def test_no_text_in_the_module_points_at_the_site_whose_robots_file_disallows_ag
     assert sunbiz_fic.HOST == "sftp.floridados.gov"                       # the one host every address is built from: the state's bulk file server
 
 
-REGISTRATION_SHAPED = re.compile(r"G\d{10,11}(?!\d)")                   # a registration number: G and eleven digits, or ten on the 47 old ones. No word edge is asked for, so a number glued to other text in a fixed-width line is found too
+REGISTRATION_SHAPED = re.compile(r"G\d{10,11}")                        # a registration number: G and eleven digits, or ten on the 47 old ones. Nothing is asked of the text around it, so a number glued to other text in a fixed-width line is found too, also when the next field starts with a digit
 KNOWN_REGISTRATIONS = {
     "G00000000000",                         # the example number in comments and docs: its running number is all zeros, which the state never issued
     "G01157900038",                         # in docs/access/sunbiz.md since the recon of Sep 15, 2026: owned by a company (owner block marked C, checked Dec 4, 2026)
@@ -87,16 +87,17 @@ def repo_files(repo: Path) -> list[Path]:
 
 
 def files_with_unknown_registration_numbers(paths: list[Path], root: Path) -> tuple[dict[str, int], int]:
-    """Read each file as text. Returns {file: how many unknown numbers it holds} and how many files were read."""
+    """Read each file as text. Returns {file: how many unknown numbers it holds} and how many files were read.
+
+    Every file is read, a font or an icon too: the state's own events file holds lines with a
+    zero byte, so a zero byte does not prove that a file holds no text.
+    """
     found, files_read = {}, 0
     for path in paths:
         if not path.is_file():
-            continue                        # deleted from disk and still listed: nothing to read
-        content = path.read_bytes()
-        if b"\0" in content:
-            continue                        # a zero byte marks a binary file (a font, an icon): it holds no text
+            continue                        # deleted from disk and still listed, or a folder: nothing to read
         files_read += 1
-        numbers = unknown_registration_numbers(content.decode("utf-8", errors="replace"))
+        numbers = unknown_registration_numbers(path.read_bytes().decode("utf-8", errors="replace"))   # a byte that is not text becomes a marker character, and the digits around it stay
         if numbers:
             found[str(path.relative_to(root))] = len(numbers)             # how many, never which: this output lands in public logs
     return found, files_read
@@ -121,18 +122,21 @@ def test_no_file_of_the_repo_holds_a_real_shaped_registration_number():
 
 
 def test_the_registration_number_search_finds_a_planted_number(tmp_path):
-    # The search must be able to fail. Each number is put together here from two pieces, so that this file does not hold one.
-    eleven = "G" + "26" + "123456789"                                     # G and eleven digits: the shape of today's numbers
-    ten = "G" + "97" + "12345678"                                         # G and ten digits: the shape of the 47 old ones
+    # The search must be able to fail. Each number is put together here from pieces, so that this file does not hold one.
+    # The state never issued either: the three digits after the year are a day of the year in the old numbers and 000
+    # in today's, and 999 is neither.
+    eleven = "G" + "99" + "999" + "000001"                                # G and eleven digits: the shape of today's numbers
+    ten = "G" + "99" + "999" + "00001"                                    # G and ten digits: the shape of the 47 old ones
     (tmp_path / "PROGRESS.md").write_text(f"For example, registration {eleven}.\n")
     (tmp_path / "notes").mkdir()
     (tmp_path / "notes" / "line.txt").write_text(f"SOME NAME{ten}  REST OF A FIXED-WIDTH LINE\n")   # glued to the text before it
-    (tmp_path / "clean.md").write_text("The example number G00000000000, and a longer run of digits G" + "1" * 12 + ".\n")
-    (tmp_path / "font.woff2").write_bytes(b"\0\1" + eleven.encode())      # a binary file is not read
+    (tmp_path / "notes" / "filing.txt").write_text(f"{eleven}1ST INVENTED SHOP".ljust(204) + "\n")   # a registration line: the name follows the number with no gap, and this name starts with a digit
+    (tmp_path / "notes" / "event.txt").write_bytes(b"X99999900001" + eleven.encode() + b"INVENTED\0NAME\n")   # an event line with a zero byte in it, as two lines of the state's snapshot have
+    (tmp_path / "clean.md").write_text("The example number G00000000000, and a short run of digits G123456789.\n")   # the invented number, and nine digits, which is no number
     paths = sorted(path for path in tmp_path.rglob("*"))
     found, files_read = files_with_unknown_registration_numbers(paths, tmp_path)
-    assert found == {"PROGRESS.md": 1, "notes/line.txt": 1}
-    assert files_read == 3                                                # the folder and the binary file are not counted
+    assert found == {"PROGRESS.md": 1, "notes/line.txt": 1, "notes/filing.txt": 1, "notes/event.txt": 1}
+    assert files_read == 5                                                # the folder is not counted
 
 
 @pytest.mark.parametrize("name, kind, expected_rows", [("20261104f.txt", FILINGS, 6), ("20261104fe.txt", EVENTS, 4)])
