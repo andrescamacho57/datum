@@ -3,7 +3,7 @@
 -- rows; zero rows = PASS).
 --
 -- Every link model promises the same shape. This test checks the promises on
--- all four at once:
+-- all five at once:
 --   1. A CONFIRMED row names a company and says what it matched on.
 --   2. Only a CONFIRMED row has matched_on.
 --   3. A NO_MATCH row names no company.
@@ -15,7 +15,7 @@
 -- ---------------------------------------------------------------------------
 
 with links as (
-    -- All four link models stacked, labelled with their source.
+    -- All five link models stacked, labelled with their source.
     select 'federal_lien' as link_source, source_record_id, party_seq, document_number, link_status, matched_on
     from {{ ref('int_federal_lien_links') }}
     union all
@@ -27,6 +27,9 @@ with links as (
     union all
     select 'duval', source_record_id, party_seq, document_number, link_status, matched_on
     from {{ ref('int_duval_party_links') }}
+    union all
+    select 'fictitious_name', source_record_id, party_seq, document_number, link_status, matched_on
+    from {{ ref('int_fictitious_name_links') }}
 ),
 
 counted as (
