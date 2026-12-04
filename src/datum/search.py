@@ -7,12 +7,18 @@ The search has two steps, and the split is the point of this module:
                   and it brings back a pool of candidates (200 by default) out of 13 million
                   companies, each fetched in full from company_search by its document number.
                   Since leg D3 the pool is filled first with the names that hold every typed
-                  word, and then with the nearest names (Phase D rule S11).
+                  word, and then with the nearest names (Phase D rule S11). Since leg F2 a
+                  second question is asked the same way of the active TRADE names, the names
+                  a company is registered with the state to trade under, and the companies
+                  it finds join the pool (up to 200 registrations more).
     2. RERANK     put that small pool in order, in plain Python, by Phase D rule S2: first
                   the companies whose name holds every typed word, then the ones whose
                   principal city agrees with the city given or whose name holds that
                   city's words (rule S14), then the higher Jaro-Winkler similarity, then
-                  the document number as a fixed tie-break. Keep the best
+                  the document number as a fixed tie-break. Since leg F2 a trade name
+                  that holds every typed word counts in the first step, and within a
+                  step a company the search has by its own registered name stands before
+                  one it has through a trade name alone (by_words_then_city). Keep the best
                   five. Until leg D3 the order was search version 1's
                   (snowflake/11_score_search_v1.sql): similarity first, then the city.
 
