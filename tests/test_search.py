@@ -1081,6 +1081,60 @@ def test_companies_there_through_the_same_trade_name_are_ordered_by_their_own_na
     assert [c.company.document_number for c in pool] == ["T00000000009", "T00000000004"]
 
 
+def test_two_companies_there_through_trade_names_alone_are_ordered_by_how_near_their_trade_names_are():
+    # The fourth part of the order. One company trades under exactly the typed name, and its own name is far from it.
+    # The other trades under a longer name, and its own name is much nearer. The trade names decide: 100 before 90.
+    exact = company("T00000000004", "BLUE HERON FOODS INC", city="OCALA")        # own name 45 of 100
+    longer = company("T00000000002", "SUNNY SUB SHOP INC", city="OCALA")         # own name 91 of 100, and it lacks the typed word SUBS
+    backend = FakeBackend([], [trade_name(exact, "SUNNY SUBS", registration="X26000900004"), trade_name(longer, "SUNNY SUBS OF OCALA", registration="X26000900002")])
+    pool = search_pool(backend, "Sunny Subs")
+    assert [through_a_trade_name_alone(c) for c in pool] == [True, True]
+    assert [(c.trade_similarity, c.similarity) for c in pool] == [(100, 45), (90, 91)]   # the own names alone would put them the other way round
+    assert [c.company.document_number for c in pool] == ["T00000000004", "T00000000002"]
+
+
+def test_a_trade_name_that_lacks_a_typed_word_brings_its_company_in_after_the_companies_found_by_their_own_names():
+    # "Sunny Subs Bartram Parkway" is typed, and nobody's name or trade name holds PARKWAY. The head office and the
+    # supply company were found by their own names (84 and 82 of 100). The two operators are there only because the
+    # trade-name step found them, so they come after, and between themselves the nearer TRADE name goes first,
+    # though the other operator's own name is the nearer of the two.
+    second_operator = company("T00000000007", "RED CRANE FOODS INC", city="OCALA")                                          # own name 40 of 100
+    backend = FakeBackend([HEAD_OFFICE, SUPPLY], [trade_name(OPERATOR, "SUNNY SUBS BARTRAM"),                               # own name 48, trade name 93
+                                                  trade_name(second_operator, "SUNNY SUBS BARTRAM PARK", registration="X26000900007")])   # trade name 97
+    pool = search_pool(backend, "Sunny Subs Bartram Parkway")
+    assert [c.company.document_number for c in pool] == ["T00000000001", "T00000000002", "T00000000007", "T00000000003"]
+    assert [c.every_word or c.trade_every_word for c in pool] == [False] * 4     # nobody holds every typed word: all four are in the second group of step 1
+    assert [through_a_trade_name_alone(c) for c in pool] == [False, False, True, True]
+    assert [similarity_for_order(c) for c in pool] == [pool[0].similarity, pool[1].similarity, 97, 93]
+    assert pool[2].similarity < pool[3].similarity                               # by their own names the two operators would stand the other way round
+    assert trade_name_evidence(pool[2]) and trade_name_evidence(pool[3])         # each card still gets its line
+    assert [match_level(c, False) for c in pool] == ["Possible"] * 4
+
+
+def test_a_near_trade_name_does_not_move_a_company_that_its_own_name_found():
+    # The supply company was found by its own name. A trade name of its own that is near the typed name, and lacks a
+    # word of it, changes nothing about its place: the line goes on its card, and the order is its own name's.
+    plain = search_pool(FakeBackend([HEAD_OFFICE, SUPPLY]), "Sunny Subs Bartram Parkway")
+    with_one = search_pool(FakeBackend([HEAD_OFFICE, SUPPLY], [trade_name(SUPPLY, "SUNNY SUBS BARTRAM PARK")]), "Sunny Subs Bartram Parkway")
+    assert [c.company.document_number for c in plain] == [c.company.document_number for c in with_one] == ["T00000000001", "T00000000002"]
+    assert with_one[1].trade_similarity == 97 and with_one[1].found_by_registered_name and not through_a_trade_name_alone(with_one[1])
+    assert similarity_for_order(with_one[1]) == with_one[1].similarity
+
+
+def test_a_company_whose_own_name_lacks_a_typed_word_moves_up_when_its_trade_name_holds_them_all():
+    # What leg F2 does change among the companies the search already found. Both were found by their own names, and
+    # both lack the typed word SUBS. One of them is registered to trade under exactly the typed name, so it passes
+    # step 1 of the order through that trade name, and it now stands above the other, whose own name is nearer.
+    nearer = company("T00000000002", "SUNNY SUB SHOP INC", city="OCALA")         # 91 of 100
+    trades_under_it = company("T00000000008", "SUNNY SIDE SUB CO", city="OCALA")
+    plain = search_pool(FakeBackend([nearer, trades_under_it]), "Sunny Subs")
+    assert [c.every_word for c in plain] == [False, False] and plain[0].similarity > plain[1].similarity
+    assert [c.company.document_number for c in plain] == ["T00000000002", "T00000000008"]
+    lifted = search_pool(FakeBackend([nearer, trades_under_it], [trade_name(trades_under_it, "SUNNY SUBS")]), "Sunny Subs")
+    assert [c.company.document_number for c in lifted] == ["T00000000008", "T00000000002"]
+    assert through_a_trade_name_alone(lifted[0]) and lifted[0].found_by_registered_name   # its own name did not hold the words, and its trade name does
+
+
 def test_the_search_asks_for_trade_names_with_the_same_key_and_pool_and_works_without_them():
     backend = FakeBackend([HEAD_OFFICE], [trade_name(OPERATOR, "SUNNY SUBS BARTRAM PARK")])
     search_pool(backend, "Sunny Subs, LLC", pool=37)
