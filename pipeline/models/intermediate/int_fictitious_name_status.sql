@@ -13,6 +13,9 @@
 --      registration cancelled here.
 --   2. Are the owners on the row still the owners? An owner added, removed
 --      or changed after the row's file arrives as an ADD, DEL or CHO event.
+--      An AME event, an amendment, is counted with them: the state's readme
+--      does not say what an amendment may change, so it is taken to be able
+--      to change the owners (no daily file holds one so far).
 --      This model does not try to replay such an event, so it can't say who
 --      owns the registration now. Such a registration has NO row here
 --      (STEP 3): an owner list we know to be out of date could name a
@@ -84,8 +87,9 @@ later_events as (
         -- The date of the earliest later cancellation, for a reader. NULL
         -- when there is none or when its date could not be read. min skips
         -- NULLs, and a case with no else returns NULL.
-        count_if(e.action_code in ('ADD', 'DEL', 'CHO'))                as roster_events_since
-        -- How many later events added, removed or changed an owner.
+        count_if(e.action_code in ('ADD', 'DEL', 'CHO', 'AME'))         as roster_events_since
+        -- How many later events added, removed or changed an owner, or
+        -- amended the registration in a way the file does not spell out.
     from registrations as r
     inner join {{ ref('stg_sunbiz__fic_events') }} as e
         on e.registration_number = r.registration_number

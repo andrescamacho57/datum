@@ -104,9 +104,9 @@ unit_tests:
 
   - name: fictitious_name_status_reads_only_later_events
     description: >
-      Fourteen registrations: no event, a cancellation after the snapshot, an
-      owner changed, removed or added after the row we hold (no row for any
-      of the three), an event older than a daily row, an event inside the
+      Fifteen registrations: no event, a cancellation after the snapshot, an
+      owner changed, removed or added, or an amendment, after the row we
+      hold (no row for any of the four), an event older than a daily row, an event inside the
       snapshot, an active row with a cancellation date, the letters C and E,
       impossible dates, a later renewal, a cancellation whose date cannot be
       read, and a registration owned only by a person, which must have no row.
@@ -129,6 +129,7 @@ unit_tests:
           - {registration_number: R12, is_company: true}
           - {registration_number: R13, is_company: false}   # only a person: no row past staging
           - {registration_number: R14, is_company: true}
+          - {registration_number: R15, is_company: true}
       - input: ref('stg_sunbiz__fic_filings')
         rows:
           - {registration_number: R01, status_code: A, filed_date: 2020-05-01, cancellation_date: null,       expiration_date: 2030-12-31, published_on: 2026-10-03, source_kind: quarterly, source_file: FICFILE.TXT.gz}
@@ -145,6 +146,7 @@ unit_tests:
           - {registration_number: R12, status_code: A, filed_date: 2020-05-01, cancellation_date: null,       expiration_date: 2030-12-31, published_on: 2026-10-03, source_kind: quarterly, source_file: FICFILE.TXT.gz}
           - {registration_number: R13, status_code: A, filed_date: 2020-05-01, cancellation_date: null,       expiration_date: 2030-12-31, published_on: 2026-10-03, source_kind: quarterly, source_file: FICFILE.TXT.gz}
           - {registration_number: R14, status_code: A, filed_date: 2020-05-01, cancellation_date: null,       expiration_date: 2030-12-31, published_on: 2026-10-03, source_kind: quarterly, source_file: FICFILE.TXT.gz}
+          - {registration_number: R15, status_code: A, filed_date: 2020-05-01, cancellation_date: null,       expiration_date: 2030-12-31, published_on: 2026-10-03, source_kind: quarterly, source_file: FICFILE.TXT.gz}
       - input: ref('stg_sunbiz__fic_events')
         rows:
           - {registration_number: R02, action_code: CAN, event_date: 2026-10-02, published_on: 2026-10-03, source_kind: daily}       # a daily of the snapshot's own date is still after the snapshot
@@ -158,6 +160,7 @@ unit_tests:
           - {registration_number: R12, action_code: CAN, event_date: null,       published_on: 2026-11-21, source_kind: daily}       # a cancellation whose date could not be read is still a cancellation
           - {registration_number: R13, action_code: CAN, event_date: 2026-11-20, published_on: 2026-11-21, source_kind: daily}       # an event on the person-only registration changes nothing: it has no row
           - {registration_number: R14, action_code: ADD, event_date: 2026-11-20, published_on: 2026-11-21, source_kind: daily}       # an owner added later: the owner list we hold is out of date
+          - {registration_number: R15, action_code: AME, event_date: 2026-11-20, published_on: 2026-11-21, source_kind: daily}       # an amendment: nothing says what it changed, so it is taken to be able to change the owners
     expect:
       rows:
           - {registration_number: R01, status: active,    is_unexplained: false, filed_date: 2020-05-01, expiration_date: 2030-12-31, cancelled_on: null}
@@ -174,6 +177,7 @@ unit_tests:
           - {registration_number: R12, status: cancelled, is_unexplained: false, filed_date: 2020-05-01, expiration_date: 2030-12-31, cancelled_on: null}
           # R13 has no row at all: its only owner is a person.
           # R14 has no row: an owner was added (ADD) after the snapshot.
+          # R15 has no row: the registration was amended (AME) after the snapshot.
 
   - name: fictitious_name_links_use_the_document_number_and_check_the_name
     description: >
