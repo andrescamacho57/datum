@@ -953,7 +953,7 @@ def test_the_reasons_gain_one_line_about_a_trade_name_with_its_registration_numb
     found = search_pool(backend, "Sunny Subs Bartram Park")[0]
     line = ("registered with the state to trade under the name SUNNY SUBS BARTRAM PARK "
             "(fictitious name registration X26000900001, which can be looked up at https://dos.fl.gov/sunbiz/search/)")
-    not_found = f"not found by its registered name, which is {found.similarity}/100 similar to what you typed"
+    not_found = f"not found by its registered name (similarity {found.similarity}/100)"
     assert trade_name_evidence(found) == line
     assert evidence(found, city_given=False, trade_name=True) == [not_found, line, "ACTIVE"]   # right after the line about the registered name
     without = replace(found, trade_name=None, trade_every_word=False, trade_similarity=0)

@@ -487,7 +487,7 @@ def test_a_company_found_through_a_trade_name_says_so_on_its_card_with_the_regis
     assert '<a href="https://dos.fl.gov/sunbiz/search/" rel="noopener noreferrer">Florida Division of Corporations fictitious name registration X26000900001</a>' in first_card
     assert "fictitious name registration X26000900001</a> · fetched 2026-12-03)" in first_card   # the registration's OWN fetch date stands beside its citation
     assert seen(first_card).count("fetched") == 2 and seen(first_card).count("fetched 2026-12-03") == 1   # and the company record's, another date, at the foot of the card
-    assert "not found by its registered name, which is" in seen(first_card) and "name is similar" not in seen(first_card)   # only the trade name brought it back, so its own name is not called similar,
+    assert "not found by its registered name (similarity" in seen(first_card) and "name is similar" not in seen(first_card)   # only the trade name brought it back, so its own name is not called similar,
     assert wording.POSSIBLE_CAUTION_NOT_BY_NAME in seen(first_card)       # neither in its reasons nor in the caution above them
     assert all(wording.POSSIBLE_CAUTION in seen(card) for card in shortlist.text.split("<article>")[2:] if "<strong>Possible</strong>" in card)   # a company found by its own name keeps the usual caution
     other_cards = shortlist.text.split("<article>")[2:]
