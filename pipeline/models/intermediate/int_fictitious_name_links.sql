@@ -36,7 +36,9 @@
 --      caution here: the owner's name field is 55 characters wide, and a
 --      longer name is cut off. A name that fills the field may be only the
 --      start of a name, so a link made on it is never CONFIRMED
---      (owner_name_cut_short).
+--      (owner_name_cut_short). A name of 54 characters counts as filling
+--      the field: staging trims the name, so a cut that fell on the space
+--      between two words leaves 54.
 --
 -- On top of both, one rule that can only lower a link to AMBIGUOUS:
 --   - ruling R2: a registration filed before the company's own filing date
@@ -96,9 +98,11 @@ company_owners as (
         r.filed_date                                 as source_date,
         o.owner_charter_number,
         -- The company's document number as the registration gives it, NULL when it gives none.
-        length(o.owner_name) >= 55                   as fills_the_field
-        -- TRUE when the owner's name is as long as its field, 55 characters,
-        -- and so may have been cut off. Not output.
+        length(o.owner_name) >= 54                   as fills_the_field
+        -- TRUE when the owner's name may have been cut off by its field of
+        -- 55 characters. 54 and not 55: staging trims the name, so a name
+        -- cut where the 55th character is the space between two words is 54
+        -- characters long here. Not output.
     from {{ ref('stg_sunbiz__fic_owners') }} as o
     inner join registrations as r
         on r.registration_number = o.registration_number
