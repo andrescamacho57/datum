@@ -1,0 +1,167 @@
+# ---------------------------------------------------------------------------
+# _trade_names.yml: TESTS for the mart company_trade_names (leg F1): the
+# names a company is registered with the state to trade under.
+#
+# The unit test at the bottom runs the mart's SQL on a few made-up rows and
+# lists, by hand, the rows that must come out. Every name in it is invented.
+#
+# Five more checks are single-file tests in pipeline/tests/:
+#   assert_trade_names_never_hold_a_person.sql                  (the privacy rule: every owner is a company)
+#   assert_no_person_only_registration_past_staging.sql         (the same rule, for the registration number)
+#   assert_every_trade_name_traces_to_a_confirmed_link.sql
+#   assert_trade_names_cite_the_approved_search_page.sql
+#   assert_trade_names_one_row_per_company_and_registration.sql
+# and assert_no_name_columns_past_staging.sql allows this mart exactly one
+# name column, trade_name.
+# ---------------------------------------------------------------------------
+
+version: 2
+
+models:
+
+  - name: company_trade_names
+    description: One row per company per fictitious-name registration it owns on a CONFIRMED link, with the registration's status and dates, the state's search page to check it on, and the UTC time its file was fetched. No owner's name, and no registration that has a person among its owners or more owners than its line shows.
+
+    columns:
+
+      - name: document_number
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('company_search')
+                field: document_number
+          # Every trade name hangs on a company the app can find. A trade
+          # name on a company the search does not hold could never be shown.
+
+      - name: trade_name
+        data_tests:
+          - not_null
+          # A row with no name has nothing to search for.
+
+      - name: registration_number
+        data_tests:
+          - not_null
+          # The number a reader types into the state's search to find the registration.
+
+      - name: status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['active', 'cancelled', 'expired']
+          # The search of leg F2 reads only the active ones, so a status
+          # nobody defined must stop the build.
+
+      - name: source_url
+        data_tests:
+          - not_null
+          # CLAUDE.md rule 3, enforced in the data: no fact without a source URL ...
+
+      - name: fetched_at
+        data_tests:
+          - not_null
+          # ... and none without a fetch time.
+
+      - name: fetched_at_is_approximate
+        data_tests:
+          - not_null
+          # TRUE or FALSE, never unknown: a page must be able to say "about".
+
+
+unit_tests:
+
+  - name: trade_names_reach_the_mart_only_when_every_owner_is_a_company
+    description: >
+      Eleven registrations, with the rows that must come out listed by hand. A
+      company's trade name reaches the mart on a CONFIRMED link and not on
+      an AMBIGUOUS one. A registration marked active with a cancellation
+      date is left out. A registration with a person among its owners is
+      left out whole, whatever its trade name says, and so is one with an
+      owner block the state did not mark. A registration with more owners
+      than its line shows is left out: the more-than-ten mark, an owner
+      count above the filled blocks, and an owner count that can't be read.
+      Two companies that own one registration get a row each when both are
+      CONFIRMED, and only the confirmed one when the other is not. No
+      owner's name is among the inputs: the model reads none.
+    model: company_trade_names
+    given:
+      - input: ref('int_fictitious_name_links')
+        rows:
+          - {source_record_id: X01, party_seq: 1, document_number: T01, link_status: CONFIRMED}
+          - {source_record_id: X02, party_seq: 1, document_number: T01, link_status: AMBIGUOUS}
+          - {source_record_id: X03, party_seq: 1, document_number: T01, link_status: CONFIRMED}
+          - {source_record_id: X04, party_seq: 1, document_number: T02, link_status: CONFIRMED}
+          - {source_record_id: X05, party_seq: 1, document_number: T02, link_status: CONFIRMED}
+          - {source_record_id: X05, party_seq: 2, document_number: T03, link_status: CONFIRMED}
+          - {source_record_id: X06, party_seq: 1, document_number: T03, link_status: CONFIRMED}
+          - {source_record_id: X07, party_seq: 1, document_number: T03, link_status: CONFIRMED}
+          - {source_record_id: X08, party_seq: 1, document_number: T03, link_status: CONFIRMED}
+          - {source_record_id: X09, party_seq: 1, document_number: T03, link_status: CONFIRMED}
+          - {source_record_id: X09, party_seq: 2, document_number: T05, link_status: AMBIGUOUS}
+          - {source_record_id: X10, party_seq: 1, document_number: T04, link_status: CONFIRMED}
+          - {source_record_id: X10, party_seq: 2, document_number: T04, link_status: CONFIRMED}   # the same company in two owner blocks: still one row
+          - {source_record_id: X11, party_seq: 1, document_number: T02, link_status: CONFIRMED}
+      - input: ref('int_fictitious_name_status')
+        rows:
+          - {registration_number: X01, status: active,    is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+          - {registration_number: X02, status: active,    is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+          - {registration_number: X03, status: active,    is_unexplained: true,  filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+          - {registration_number: X04, status: active,    is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+          - {registration_number: X05, status: active,    is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+          - {registration_number: X06, status: active,    is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+          - {registration_number: X07, status: active,    is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+          - {registration_number: X08, status: active,    is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+          - {registration_number: X09, status: active,    is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+          - {registration_number: X10, status: cancelled, is_unexplained: false, filed_date: 2026-11-03, expiration_date: 2031-12-31, source_file: 20261104f.txt.gz}
+          - {registration_number: X11, status: active,    is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+      - input: ref('stg_sunbiz__fic_filings')
+        rows:
+          - {registration_number: X01, fictitious_name: 'INVENTED COFFEE HOUSE', owner_count: 1,    more_than_ten_owners: null}
+          - {registration_number: X02, fictitious_name: 'INVENTED TIRE SHOP',    owner_count: 1,    more_than_ten_owners: null}
+          - {registration_number: X03, fictitious_name: 'INVENTED BOOK STORE',   owner_count: 1,    more_than_ten_owners: null}
+          - {registration_number: X04, fictitious_name: 'INVENTED BAKERY',       owner_count: 2,    more_than_ten_owners: null}
+          - {registration_number: X05, fictitious_name: 'INVENTED LAWN CARE',    owner_count: 2,    more_than_ten_owners: null}
+          - {registration_number: X06, fictitious_name: 'INVENTED HARDWARE',     owner_count: 1,    more_than_ten_owners: 'Y'}    # the state's mark for more owners than the line has room for
+          - {registration_number: X07, fictitious_name: 'INVENTED BOUTIQUE',     owner_count: 2,    more_than_ten_owners: null}   # the state counts two owners, and one block is filled in
+          - {registration_number: X08, fictitious_name: 'INVENTED AUTO GLASS',   owner_count: null, more_than_ten_owners: null}   # the owner count can't be read
+          - {registration_number: X09, fictitious_name: 'INVENTED PLUMBING',     owner_count: 2,    more_than_ten_owners: null}
+          - {registration_number: X10, fictitious_name: 'INVENTED CAR WASH',     owner_count: 2,    more_than_ten_owners: null}
+          - {registration_number: X11, fictitious_name: 'INVENTED DINER',        owner_count: 2,    more_than_ten_owners: null}
+      - input: ref('stg_sunbiz__fic_owners')
+        rows:
+          - {registration_number: X01, owner_seq: 1, owner_name_format: C,    is_company: true}
+          - {registration_number: X02, owner_seq: 1, owner_name_format: C,    is_company: true}
+          - {registration_number: X03, owner_seq: 1, owner_name_format: C,    is_company: true}
+          - {registration_number: X04, owner_seq: 1, owner_name_format: C,    is_company: true}
+          - {registration_number: X04, owner_seq: 2, owner_name_format: P,    is_company: false}   # a person beside the company: the whole registration is left out
+          - {registration_number: X05, owner_seq: 1, owner_name_format: C,    is_company: true}
+          - {registration_number: X05, owner_seq: 2, owner_name_format: C,    is_company: true}
+          - {registration_number: X06, owner_seq: 1, owner_name_format: C,    is_company: true}
+          - {registration_number: X07, owner_seq: 1, owner_name_format: C,    is_company: true}
+          - {registration_number: X08, owner_seq: 1, owner_name_format: C,    is_company: true}
+          - {registration_number: X09, owner_seq: 1, owner_name_format: C,    is_company: true}
+          - {registration_number: X09, owner_seq: 2, owner_name_format: C,    is_company: true}
+          - {registration_number: X10, owner_seq: 1, owner_name_format: C,    is_company: true}
+          - {registration_number: X10, owner_seq: 2, owner_name_format: C,    is_company: true}
+          - {registration_number: X11, owner_seq: 1, owner_name_format: C,    is_company: true}
+          - {registration_number: X11, owner_seq: 2, owner_name_format: null, is_company: false}   # a block the state did not mark: not known to be a company
+      - input: ref('stg_datum__fetch_manifest')
+        rows:
+          - {source: sunbiz_fic, source_file: FICFILE.TXT.gz,   fetched_at_utc: '2026-12-03 20:41:49', is_approximate: false}
+          - {source: sunbiz_fic, source_file: 20261104f.txt.gz, fetched_at_utc: '2026-12-03 20:43:10', is_approximate: false}
+          - {source: sunbiz_flr, source_file: FICFILE.TXT.gz,   fetched_at_utc: '2026-11-05 18:25:00', is_approximate: true}    # another source's file of the same name must not be read
+    expect:
+      rows:
+          - {document_number: T01, trade_name: 'INVENTED COFFEE HOUSE', registration_number: X01, status: active,    filed_date: 2024-03-01, expiration_date: 2029-12-31, source_url: 'https://dos.fl.gov/sunbiz/search/', fetched_at: '2026-12-03 20:41:49', fetched_at_is_approximate: false}
+          # X02 has no row: its link is AMBIGUOUS.
+          # X03 has no row: it is marked active and has a cancellation date.
+          # X04 has no row: a person is among its owners.
+          - {document_number: T02, trade_name: 'INVENTED LAWN CARE',    registration_number: X05, status: active,    filed_date: 2024-03-01, expiration_date: 2029-12-31, source_url: 'https://dos.fl.gov/sunbiz/search/', fetched_at: '2026-12-03 20:41:49', fetched_at_is_approximate: false}
+          - {document_number: T03, trade_name: 'INVENTED LAWN CARE',    registration_number: X05, status: active,    filed_date: 2024-03-01, expiration_date: 2029-12-31, source_url: 'https://dos.fl.gov/sunbiz/search/', fetched_at: '2026-12-03 20:41:49', fetched_at_is_approximate: false}   # two companies own it, both CONFIRMED: a row each
+          # X06 has no row: the state marks it as having more than ten owners.
+          # X07 has no row: the state counts two owners and the line shows one.
+          # X08 has no row: the owner count can't be read.
+          - {document_number: T03, trade_name: 'INVENTED PLUMBING',     registration_number: X09, status: active,    filed_date: 2024-03-01, expiration_date: 2029-12-31, source_url: 'https://dos.fl.gov/sunbiz/search/', fetched_at: '2026-12-03 20:41:49', fetched_at_is_approximate: false}   # the other company owner is AMBIGUOUS and gets no row
+          - {document_number: T04, trade_name: 'INVENTED CAR WASH',     registration_number: X10, status: cancelled, filed_date: 2026-11-03, expiration_date: 2031-12-31, source_url: 'https://dos.fl.gov/sunbiz/search/', fetched_at: '2026-12-03 20:43:10', fetched_at_is_approximate: false}
+          # X11 has no row: one of its owner blocks has no mark, so it is not known to be a company.

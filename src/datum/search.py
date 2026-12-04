@@ -7,13 +7,19 @@ The search has two steps, and the split is the point of this module:
                   and it brings back a pool of candidates (200 by default) out of 13 million
                   companies, each fetched in full from company_search by its document number.
                   Since leg D3 the pool is filled first with the names that hold every typed
-                  word, and then with the nearest names (Phase D rule S11).
+                  word, and then with the nearest names (Phase D rule S11). Since leg F2 a
+                  second question is asked the same way of the active TRADE names, the names
+                  a company is registered with the state to trade under, and the companies
+                  it finds join the pool (up to 200 registrations more).
     2. RERANK     put that small pool in order, in plain Python, by Phase D rule S2: first
                   the companies whose name holds every typed word, then the ones whose
                   principal city agrees with the city given or whose name holds that
                   city's words (rule S14), then the higher Jaro-Winkler similarity, then
-                  the document number as a fixed tie-break. Keep the best
-                  five. Until leg D3 the order was search version 1's
+                  the document number as a fixed tie-break. Since leg F2 a trade name
+                  that holds every typed word counts in the first step, and within a
+                  step a company that is there by its own registered name stands before
+                  one that is there through a trade name alone (by_words_then_city says
+                  what each means). Keep the best five. Until leg D3 the order was search version 1's
                   (snowflake/11_score_search_v1.sql): similarity first, then the city.
 
 How rule S2 came to be the order (RANK_ORDER below is the one line that says which order
@@ -150,6 +156,35 @@ class Company:
 
 
 @dataclass(frozen=True)
+class TradeName:
+    """One row of company_trade_names: a name a company is registered with the state to trade under (leg F2).
+
+    A trade name (the state calls it a fictitious name) is a name a business trades under
+    that is not its registered name. The row says what the state's register says and
+    nothing more: this company is registered to trade under this name. It does not say the
+    company uses the name, or that a shop with the name on its sign is run by the company.
+    No owner's name is here: the mart behind this row holds companies only (leg F1).
+    """
+
+    document_number: str                    # the company that is registered to trade under the name
+    trade_name: str                         # the fictitious name, as registered
+    registration_number: str                # the registration's own number, which a reader types into the state's search
+    status: str                             # active, cancelled or expired. The search reads only the active ones
+    filed_date: date | None                 # the date the registration was filed
+    expiration_date: date | None            # the date the registration expires
+    source_url: str                         # the state's search page to check the registration on (CLAUDE.md rule 3)
+    fetched_at: datetime                    # when Datum fetched the file the registration came from, UTC (CLAUDE.md rule 3)
+    fetched_at_is_approximate: bool         # True when that time is an estimate
+
+    def __post_init__(self) -> None:        # runs right after __init__: refuse a trade name that breaks rule 3, as Company does
+        if "://" not in (self.source_url or ""):                   # must be a full address: scheme://host/path
+            raise ValueError(f"{self.registration_number}: a trade name needs a full source address, got {self.source_url!r}")
+        offset = self.fetched_at.utcoffset() if isinstance(self.fetched_at, datetime) else None   # None when there is no time, or no time zone
+        if offset is None or offset.total_seconds() != 0:          # a time with no zone is ambiguous, and one in another zone breaks the field's promise
+            raise ValueError(f"{self.registration_number}: fetched_at must be a time-zone-aware UTC datetime")
+
+
+@dataclass(frozen=True)
 class Candidate:
     """A company with the evidence that it is the one the contractor means."""
 
@@ -160,6 +195,15 @@ class Candidate:
     every_word: bool                        # True when every word of the typed name is among the words of the company's name, legal suffixes, AND and THE aside
     city_in_name: bool = False              # True when a city was given and every word of it is among the words of the company's NAME (Phase D rule S14).
                                             # It counts for the ORDER only. The match level never reads it (rule S4)
+    trade_name: TradeName | None = None     # an ACTIVE trade name of this company that is close to the typed name, when the search found one (leg F2).
+                                            # When the company has several, the one that fits the typed name best (see best_trade_names)
+    trade_every_word: bool = False          # True when every word of the typed name is among the words of that trade name
+    trade_similarity: int = 0               # Jaro-Winkler similarity of the typed name and that trade name, 0 to 100. 0 when there is none
+    found_by_registered_name: bool = True   # False when only the trade-name step brought the company back: the question asked of the registered names did not return it, and its registered name does not hold every typed word
+    # The four trade-name fields count for the ORDER only, as city_in_name does. The match
+    # level never reads them (rule S4): a level is a claim about how much of the company's own
+    # record agrees with what was typed, and a trade name is another record, which the page
+    # shows on a line of its own (wording.EVIDENCE_TRADE_NAME).
 
 
 @dataclass(frozen=True)
@@ -208,13 +252,34 @@ class SearchBackend(Protocol):
         ...
 
 
+class TradeNameBackend(Protocol):
+    """Anything that can also bring back the companies with an ACTIVE trade name near a search key (leg F2).
+
+    It is a second, optional interface. PostgresBackend and the tests' FakeBackend have this
+    method. The evaluation's Snowflake backend has none, and its two Postgres baselines of leg
+    C2 set theirs to None (evals/run.py). search_pool() reads no trade names from such a
+    backend, so those three keep scoring what they scored before.
+    """
+
+    def by_trade_name(self, search_key: str, limit: int) -> list[tuple[Company, TradeName]]:
+        """Up to `limit` (company, trade name) pairs whose trade name is near search_key. A company with two such names comes twice."""
+        ...
+
+
+NAME_KEY_PATTERN = "[^A-Z0-9]+"
+# What name_key() turns into one space: every run of characters that are not a capital letter
+# or a digit. The loader simplifies a trade name with the same pattern in SQL
+# (load_postgres.TRADE_NAMES_FILL_SQL), and a test checks that it is this very text, so the
+# two cannot drift apart without a test failing.
+
+
 def name_key(name: str) -> str:
     """A simplified name: capitals, with every run of punctuation and spaces turned into one space.
 
     "Acme, L.L.C." becomes "ACME L L C". This is the same rule entity_lookup.sql uses for its
     name_key column, so a typed name and a registered name are simplified the same way.
     """
-    return re.sub(r"[^A-Z0-9]+", " ", name.upper()).strip()
+    return re.sub(NAME_KEY_PATTERN, " ", name.upper()).strip()
 
 
 def jaro_winkler_similarity(left: str, right: str) -> int:
@@ -332,6 +397,74 @@ def city_agrees_for_order(candidate: Candidate) -> bool:
     return candidate.city_match or candidate.city_in_name
 
 
+def holds_every_word_for_order(candidate: Candidate) -> bool:
+    """Step (1) of rule S2, as leg F2 amended it: the company's registered name holds every typed word, OR one of its active trade names does.
+
+    This is for the ORDER of the candidates and for nothing else. match_level() reads
+    exact_name and city_match alone, so a trade name never raises a level (rule S4).
+    """
+    return candidate.every_word or candidate.trade_every_word
+
+
+def through_a_trade_name_alone(candidate: Candidate) -> bool:
+    """True when the company owes its place to a trade name and not to its own registered name.
+
+    Two cases, and in both the registered name does NOT hold every typed word:
+      - the company's trade name holds every typed word, so it passes step (1) of rule S2
+        through the trade name alone;
+      - or the company is in the pool only because the trade-name step found it: the
+        question asked of the registered names did not bring it back, and its trade name
+        is near the typed name without holding every word of it.
+    The first case does not ask who found the company: a company that BOTH questions
+    returned, whose registered name lacks a typed word and whose trade name holds them all,
+    is there through its trade name alone too, with found_by_registered_name True.
+    Such a company stands AFTER the companies that are there by their own registered names,
+    within the same step of the order (see by_words_then_city), and it is ordered by its
+    trade name. A company's own name is its own record. A trade name is another record,
+    which says the company is registered to trade under the name and not that it does.
+
+    What this does and does not keep from before leg F2. A company with no trade name is
+    ordered against every other such company exactly as it was. A company can still stand
+    lower than it did. Four ways are known, and the tests show each one. The review found
+    this list short twice, so read it as what is known and the sort key as the rule:
+      - a company NONE of whose names, registered or trade, holds every typed word now
+        stands below every company with a trade name that holds them all, with a city
+        given or without one, because step (1) comes first. The typed name ACME ROOFING
+        puts a company trading as ACME ROOFING above ACME ROOF REPAIR INC;
+      - with a city given, a company in that city that is there through a trade name
+        stands above a company elsewhere in the same group of step (1), because the city
+        comes before step (3). That holds whether or not its trade name holds every word;
+      - a company whose REGISTERED name holds every typed word, and that the question asked
+        of the registered names did not return (its limit was full, or the name fell
+        under that question's word-similarity cut-off), now joins through its trade name. It is there by its own
+        name and takes the place that name gives it, which can be above a company that
+        was found before;
+      - the companies a trade name lifts into the first group of step (1) are ordered among
+        themselves by the trade name's similarity (step 4), so one of them can stand below
+        another that it stood above when both were ordered by their registered names.
+    And a company the search already found, whose own name lacks a typed word, moves UP
+    into the first group of step (1) when its trade name holds them all.
+    """
+    if candidate.trade_name is None or candidate.every_word:
+        return False
+    return candidate.trade_every_word or not candidate.found_by_registered_name
+
+
+def similarity_for_order(candidate: Candidate) -> int:
+    """Step (4) of the order: the trade name's similarity for a company that is there through a trade name alone, and the registered name's for every other company.
+
+    For the ORDER only: the reason a page gives about the name still reports the registered
+    name (see evidence), and the trade name has a line of its own.
+    The first version of leg F2 took the higher of the two for every company. A trade name
+    has no legal ending, so a company that trades under exactly the typed name measured
+    100, and the company whose REGISTERED name is the typed name measured a little less
+    (ACME ROOFING against ACME ROOFING LLC). On Dec 4, 2026 the live search for a restaurant
+    brand then listed four of the brand's operators above the brand's own company, the only
+    Strong match on the page. A registered name is now compared with registered names only.
+    """
+    return candidate.trade_similarity if through_a_trade_name_alone(candidate) else candidate.similarity
+
+
 def by_similarity_then_city(candidate: Candidate) -> tuple:
     """Search version 1's order, as a sort key: the highest similarity first, then a company in the city given, then the document number.
 
@@ -348,17 +481,36 @@ def by_similarity_then_city(candidate: Candidate) -> tuple:
 def by_words_then_city(candidate: Candidate) -> tuple:
     """Working rule S2, as a sort key. THE ORDER THE APP USES since leg D3 (Phase D rule S13; see RANK_ORDER).
 
-      1. a company whose name holds every typed word comes first ("not every_word" is False for it);
+      1. a company whose name holds every typed word comes first, and since leg F2 so does a
+         company with an active TRADE name that holds every typed word
+         (holds_every_word_for_order above; "not ..." is False for both);
       2. then a company whose principal city agrees with the city given, or whose name holds
          every word of that city (Phase D rule S14, city_agrees_for_order above);
-      3. then the higher Jaro-Winkler similarity (the minus sign puts 95 before 88);
-      4. then the document number, a fixed order, so a rerun can never flip two equal candidates.
+      3. then, since leg F2, a company that is there by its own registered name comes
+         before one that is there through a trade name alone (through_a_trade_name_alone
+         above; False sorts before True). Among the companies of step 1's first group
+         that means: the ones whose REGISTERED name holds every typed word first. Among
+         the rest it means: the ones the question asked of the registered names returned
+         first. The city still comes first: with a city given, a shop's operator in that
+         city stands above a namesake elsewhere;
+      4. then the higher Jaro-Winkler similarity (the minus sign puts 95 before 88): of the
+         trade name for a company that is there through a trade name alone, and of the
+         registered name for every other (similarity_for_order above);
+      5. then the similarity of the REGISTERED name. It only matters among companies that are
+         there through a trade name alone: a brand's shops are run by many companies, each
+         registered to trade under exactly the brand's name, so step 4 ties them all;
+      6. then the document number, a fixed order, so a rerun can never flip two equal candidates.
+
+    For a company with no trade name, steps 3 and 5 change nothing, so two such companies
+    stand in the order rule S2 gave them before leg F2. A company's place can still change:
+    the docstring of through_a_trade_name_alone above lists the cases that are known.
 
     Status is not in the key, on purpose. An inactive company is neither moved up nor down:
     ranking active companies first would hide a dissolved client behind an active namesake.
     The extraction step returns no ZIP code, so none is compared.
     """
-    return (not candidate.every_word, not city_agrees_for_order(candidate), -candidate.similarity, candidate.company.document_number)
+    return (not holds_every_word_for_order(candidate), not city_agrees_for_order(candidate), through_a_trade_name_alone(candidate),
+            -similarity_for_order(candidate), -candidate.similarity, candidate.company.document_number)
 
 
 def by_city_then_words(candidate: Candidate) -> tuple:
@@ -383,26 +535,63 @@ RANK_ORDER = by_words_then_city
 # the page then showed its five companies by match level, and rule S12 removed that cause.
 
 
+def best_trade_names(search_key: str, trade_names: list[tuple[Company, TradeName]]) -> dict[str, tuple[TradeName, bool, int]]:
+    """For each company, the one ACTIVE trade name that fits the typed name best, with its two scores.
+
+    The answer maps a document number to (trade name, holds every typed word, similarity).
+    A company can be registered under many names, and a candidate carries one: first a name
+    that holds every typed word, then the higher similarity, then the registration number,
+    a fixed order, so a rerun can never pick another. A trade name that is not active is
+    skipped here, whatever the backend handed over: the database's query already leaves
+    those out, and this is the second lock on the same door.
+    """
+    best: dict[str, tuple[tuple, TradeName, bool, int]] = {}       # document number → (sort key, trade name, every word, similarity)
+    for company, trade_name in trade_names:
+        if trade_name.status != "active":                          # a cancelled or expired name is not a name the company trades under today
+            continue
+        key = name_key(trade_name.trade_name)                      # the trade name simplified the way every name is
+        every_word = holds_every_word(search_key, key)
+        similarity = jaro_winkler_similarity(search_key, key)
+        sort_key = (not every_word, -similarity, trade_name.registration_number)
+        held = best.get(company.document_number)
+        if held is None or sort_key < held[0]:                     # tuples compare left to right, so the smaller key is the better fit
+            best[company.document_number] = (sort_key, trade_name, every_word, similarity)
+    return {number: (trade_name, every_word, similarity) for number, (_, trade_name, every_word, similarity) in best.items()}
+
+
 def rank(companies: list[Company], business_name: str, city: str = "", limit: int | None = SHORTLIST_SIZE,
-         order: Callable[[Candidate], tuple] = RANK_ORDER) -> list[Candidate]:
+         order: Callable[[Candidate], tuple] = RANK_ORDER,
+         trade_names: list[tuple[Company, TradeName]] | None = None) -> list[Candidate]:
     """Step 2: score a pool of companies against the typed name and keep the best `limit` (all of them when limit is None).
 
     The order is RANK_ORDER, rule S2's. `order` exists so that the evaluation can sort the
     same pool by search version 1's order or by rule S2's variant and show the result beside
     the app's. The app never passes it.
+
+    `trade_names` is what the trade-name step found (leg F2): pairs of a company and one of
+    its active trade names. A company found ONLY through a trade name joins the pool here,
+    and a company found both ways is in the pool once, with its trade name beside it.
     """
     search_key = name_key(business_name)
-    candidates = [
-        Candidate(
+    found = best_trade_names(search_key, trade_names or [])
+    pool = {company.document_number: company for company in companies}   # a dict keeps the order things were put in, and each document number once
+    by_registered_name = set(pool)                                 # the companies the registered-name step brought back, before the trade-name step adds any
+    for company, _ in trade_names or []:
+        if company.document_number in found:                       # only a company whose trade name was kept: one with nothing but inactive names does not join
+            pool.setdefault(company.document_number, company)      # setdefault adds the company only when it is not in the pool yet
+    candidates = []
+    for company in pool.values():
+        trade_name, trade_every_word, trade_similarity = found.get(company.document_number, (None, False, 0))
+        candidates.append(Candidate(
             company=company,
             similarity=jaro_winkler_similarity(search_key, company.name_key),
             city_match=city_matches(city, company.principal_city),
             exact_name=without_suffixes(company.name_key) == without_suffixes(search_key),
             every_word=holds_every_word(search_key, company.name_key),
             city_in_name=city_in_name(city, company.name_key),
-        )
-        for company in companies
-    ]
+            trade_name=trade_name, trade_every_word=trade_every_word, trade_similarity=trade_similarity,
+            found_by_registered_name=company.document_number in by_registered_name or holds_every_word(search_key, company.name_key),   # a name that holds every typed word is never said to be "not found": the registered-name step can leave such a company out, when its limit is full or the name falls under its word-similarity cut-off
+        ))
     candidates.sort(key=order)
     return candidates[:limit]                                      # a slice up to None is the whole list
 
@@ -413,7 +602,10 @@ def search_pool(backend: SearchBackend, business_name: str, city: str = "", pool
     search_key = name_key(business_name)
     if not search_key:                                             # nothing to search for: no candidates, and no guess
         return []
-    return rank(backend.nearest(search_key, pool), business_name, city, limit=None, order=order)
+    companies = backend.nearest(search_key, pool)                  # step 1: the registered names near the typed name
+    by_trade_name = getattr(backend, "by_trade_name", None)        # the trade-name step (leg F2). None for a backend that has none, or that switched it off
+    trade_names = by_trade_name(search_key, pool) if by_trade_name else []   # the active trade names near the typed name, each with its company
+    return rank(companies, business_name, city, limit=None, order=order, trade_names=trade_names)
 
 
 def search(backend: SearchBackend, business_name: str, city: str = "", limit: int = SHORTLIST_SIZE, pool: int = CANDIDATE_POOL) -> list[Candidate]:
@@ -440,7 +632,7 @@ def match_level(candidate: Candidate, city_given: bool) -> str:
     return "Possible"
 
 
-def evidence(candidate: Candidate, city_given: bool, status_marked: bool = False) -> list[str]:
+def evidence(candidate: Candidate, city_given: bool, status_marked: bool = False, trade_name: bool = False) -> list[str]:
     """What a page says beside a company, in words the contractor can check: the name, the city when one was given, and the status.
 
     These are the three lines report.py has given since October. Only the first two are
@@ -448,7 +640,19 @@ def evidence(candidate: Candidate, city_given: bool, status_marked: bool = False
     the status, which is a fact about the company and not about the match. Leg D3 added a
     fourth line, shown only when it applies: the words of the city given are in the
     company's name (Phase D rule S14). That one is a reason for the company's PLACE on the
-    list and not for its level, and the line about the principal city is still given beside it. Two gaps in the data are
+    list and not for its level, and the line about the principal city is still given beside it.
+    Leg F2 added a fifth, also a reason for the place and not for the level: the company is
+    registered with the state to trade under a name close to the one typed
+    (trade_name_evidence below). It is given only when `trade_name` is True, because it is
+    a statement of ANOTHER record, the fictitious-name registration, with a source and a
+    fetch time of its own. A caller that asks for it must show it with that source, as
+    report_builder.candidate_for_page does. The two callers that join the reasons into one
+    sentence under the company's source, the line of a report that says how its company was
+    identified and the terminal's question about a Possible match, leave it False, so that
+    nothing is stated under a source it did not come from (CLAUDE.md rule 3). Leg F2 also
+    changed the first reason for one kind of company: one that only the trade-name step
+    brought back, and whose registered name lacks a typed word, is not said to have a
+    similar name. Two gaps in the data are
     said plainly and never filled in (CLAUDE.md rule 3): a company with no principal city on
     record is not "registered in None", and a company with no status on record is not called inactive.
     The words themselves live in wording.py, with every other sentence a contractor can be shown.
@@ -460,8 +664,15 @@ def evidence(candidate: Candidate, city_given: bool, status_marked: bool = False
     report that says how its company was identified, and the terminal's question about a
     Possible match, keep every fact they had.
     """
-    reasons = [wording.EVIDENCE_EXACT_NAME if candidate.exact_name
-               else wording.EVIDENCE_SIMILAR_NAME.format(similarity=candidate.similarity)]
+    if candidate.exact_name:
+        reasons = [wording.EVIDENCE_EXACT_NAME]
+    elif candidate.found_by_registered_name:
+        reasons = [wording.EVIDENCE_SIMILAR_NAME.format(similarity=candidate.similarity)]
+    else:                                   # leg F2: only a trade name brought this company back, and its registered name does not hold every typed word, so the name is not called similar
+        reasons = [wording.EVIDENCE_NAME_NOT_FOUND.format(similarity=candidate.similarity)]
+    trade_name_line = trade_name_evidence(candidate) if trade_name else None   # leg F2: said right after the line about the registered name, and only when it was asked for
+    if trade_name_line:
+        reasons.append(trade_name_line)
     if city_given:
         if candidate.city_match:
             reasons.append(wording.EVIDENCE_CITY_MATCHES)
@@ -475,6 +686,24 @@ def evidence(candidate: Candidate, city_given: bool, status_marked: bool = False
     if not (status_marked and status == "I"):   # on a shortlist an inactive company's status is the mark beside its name, so it is not said a second time
         reasons.append(wording.EVIDENCE_ACTIVE if status == "A" else wording.EVIDENCE_INACTIVE if status == "I" else wording.EVIDENCE_NO_STATUS)
     return reasons
+
+
+def trade_name_evidence(candidate: Candidate) -> str | None:
+    """The one line a page says about a company's trade name, or None when the search found none for it (leg F2).
+
+    The line says what the state's register says: the company is registered to trade under
+    the name. It gives the registration number and the state's search page, so a reader can
+    look the registration up. It is a reason for the company's PLACE on the list and never
+    for its level, like the line about a city in a name (rule S4). The words live in
+    wording.py. A page turns this line into a Fact with the REGISTRATION's own source and
+    fetch time, which are not the company record's (report_builder.candidate_for_page).
+    """
+    trade_name = candidate.trade_name
+    if trade_name is None:
+        return None
+    return wording.EVIDENCE_TRADE_NAME.format(
+        trade_name=trade_name.trade_name, registration_number=trade_name.registration_number, source_url=trade_name.source_url,
+    )
 
 
 def shortlist(pool: list[Candidate], city_given: bool, limit: int = SHORTLIST_SIZE) -> Shortlist:
@@ -523,6 +752,12 @@ COMPANY_COLUMNS = (                         # the columns of company_search, in 
     "document_number", "entity_name", "name_key", "status_code", "filing_type", "file_date",
     "principal_address_1", "principal_city", "principal_state", "principal_zip",
     "published_on", "source_url", "fetched_at", "fetched_at_is_approximate",
+)
+
+
+TRADE_NAME_COLUMNS = (                      # the columns of company_trade_names, in the order TradeName's fields are declared
+    "document_number", "trade_name", "registration_number", "status", "filed_date", "expiration_date",
+    "source_url", "fetched_at", "fetched_at_is_approximate",
 )
 
 
@@ -649,6 +884,57 @@ class PostgresBackend:
         }).fetchall()
         return [company_from_row(row) for row in rows]
 
+    TRADE_NAMES_SQL = (
+        f"select {', '.join('c.' + column for column in COMPANY_COLUMNS)}, "
+        f"{', '.join('t.' + column for column in TRADE_NAME_COLUMNS)} "
+        "from (select document_number, registration_number from company_search_trade_names "
+        "where %(key)s <%% name_key and expiration_date >= current_date "
+        "order by not (case when string_to_array(name_key, ' ') @> %(words)s::text[] "
+        "then string_to_array(regexp_replace(name_key, %(suffixes)s, ''), ' ') @> %(words)s::text[] "
+        "else false end), "
+        "name_key <-> %(key)s, document_number, registration_number "
+        "limit %(limit)s) as nearest "
+        "join company_trade_names as t using (document_number, registration_number) "
+        "join company_search as c using (document_number) "
+        "where t.status = 'active'"
+    )
+    # The trade-name step (leg F2). It is NEAREST_SQL pointed at another narrow table, and it
+    # is read the same way: the subquery in brackets runs first and gives back the
+    # registrations it keeps, and the two joins then fetch each registration's full row from
+    # company_trade_names and its company's full row from company_search, by their keys.
+    #
+    # company_search_trade_names is the narrow table the loader builds from the ACTIVE trade
+    # names: a company's document number, a registration number, the simplified trade name
+    # and the expiration date. No owner of a trade name is in it or in company_trade_names:
+    # the mart behind both holds a company's registered trade names and nothing about a person.
+    #
+    # WHERE has two conditions.
+    #   %(key)s <%% name_key              the same word-similarity test as NEAREST_SQL: the typed
+    #                                     name is close to some stretch of the trade name
+    #   expiration_date >= current_date   a registration whose expiration date has passed is
+    #                                     left out, on the day of the search and not on the day
+    #                                     of the load. The state's letter can still say active
+    #                                     for it, and a page must not say a company "is
+    #                                     registered" under a name whose registration ran out.
+    #                                     The connection's time zone is UTC (see __init__), so
+    #                                     current_date is the date in UTC
+    # ORDER BY is NEAREST_SQL's, term for term: the trade names that hold every typed word
+    # first (rule S11's term), then the nearest as a whole, then the two numbers of the key,
+    # which settle a tie the same way on every run.
+    # The last line, t.status = 'active', asks the full table again what the narrow table was
+    # built from. It can only remove a row.
+
+    def by_trade_name(self, search_key: str, limit: int) -> list[tuple[Company, TradeName]]:
+        """Up to `limit` active trade names near search_key, each with the company registered under it. A company with two such names comes twice."""
+        key = without_suffixes(search_key) or search_key           # the same key nearest() sends
+        rows = self.conn.execute(self.TRADE_NAMES_SQL, {
+            "key": key, "limit": limit,
+            "words": typed_words(search_key),                      # the words holds_every_word() looks for
+            "suffixes": SUFFIX_PATTERN.pattern,                    # this module's own constant, never a caller's text (see nearest)
+        }).fetchall()
+        split = len(COMPANY_COLUMNS)                               # the company's columns come first, then the trade name's
+        return [(company_from_row(row[:split]), trade_name_from_row(row[split:])) for row in rows]
+
     AT_HOUSE_NUMBER_SQL = (
         f"select {', '.join('c.' + column for column in COMPANY_COLUMNS)}, found.street_words "
         "from (select document_number, street_words from company_search_addresses "
@@ -697,22 +983,39 @@ def company_from_row(row) -> Company:
     return Company(*values)
 
 
+def trade_name_from_row(row) -> TradeName:
+    """One database row, in TRADE_NAME_COLUMNS order, as a TradeName whose fetch time is in UTC. The same conversion as company_from_row."""
+    values = list(row)
+    at = TRADE_NAME_COLUMNS.index("fetched_at")                    # found by name, so a reordered column list can't shift it
+    if isinstance(values[at], datetime) and values[at].tzinfo is not None:
+        values[at] = values[at].astimezone(timezone.utc)
+    return TradeName(*values)
+
+
 class FakeBackend:
     """Step 1 for the tests: a fixed list of companies held in memory. No database, no network.
 
     It returns every company it holds, whatever the key, up to the limit. That is a fair
     stand-in, because step 1 only promises a pool that CONTAINS the right company, and the
-    order and the scoring are step 2's job, which runs for real in the tests.
+    order and the scoring are step 2's job, which runs for real in the tests. The trade
+    names it is given are handed back the same way, whatever their status: leaving out an
+    inactive one is best_trade_names()'s job, which also runs for real in the tests.
     """
 
-    def __init__(self, companies: list[Company]):
+    def __init__(self, companies: list[Company], trade_names: list[tuple[Company, TradeName]] | None = None):
         self.companies = list(companies)
+        self.trade_names = list(trade_names or [])                 # (company, trade name) pairs the trade-name step hands back
         self.calls: list[tuple[str, int]] = []                     # every (search key, limit) asked for, so a test can check them
+        self.trade_name_calls: list[tuple[str, int]] = []          # the same, for the trade-name step
         self.address_calls: list[tuple[str, tuple[str, ...], int]] = []   # every (house number, typed words, limit) asked for
 
     def nearest(self, search_key: str, limit: int) -> list[Company]:
         self.calls.append((search_key, limit))
         return self.companies[:limit]
+
+    def by_trade_name(self, search_key: str, limit: int) -> list[tuple[Company, TradeName]]:
+        self.trade_name_calls.append((search_key, limit))
+        return self.trade_names[:limit]
 
     def at_house_number(self, house_number: str, typed_words: tuple[str, ...], limit: int) -> list[tuple[Company, str]]:
         """Every company it holds whose principal address begins with this house number, with the words after the number.

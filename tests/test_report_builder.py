@@ -26,6 +26,7 @@ from datum.report_builder import (
     address_counts, count_fact, looks_like_a_document_number, one_year_before, render_markdown,
 )
 from datum.search import Candidate as SearchCandidate
+from datum.search import TradeName
 
 W4_WORDS = ("clean", "safe", "risky", "trustworthy", "reliable", "credit", "score", "recommend")   # typed out, NOT read from wording.py: the test must not take its list from the module it checks
 BANNED = re.compile(r"\b(" + "|".join(W4_WORDS) + ")", re.IGNORECASE)   # each banned word at the START of a word, so "scores" is caught too
@@ -336,6 +337,32 @@ def test_a_search_result_becomes_a_page_candidate_whose_name_and_place_are_facts
     no_city = candidate_for_page(SearchCandidate(company=companies[fx.GAPS_COMPANY], similarity=90, city_match=False, exact_name=False, every_word=False), "Possible", city_given=True)
     assert no_city.place is None                                          # no city on record: no place is shown
     assert [reason.text for reason in no_city.evidence] == ["name is similar (90/100)", "no principal city on record for this company", "ACTIVE"]
+
+
+def test_the_line_about_a_trade_name_is_a_fact_with_the_registrations_own_source_and_fetch_time():
+    # Leg F2. The line states what the fictitious-name register says, which is another record than the company's own and was
+    # fetched at another time. Before leg F2 every reason carried the company record's source, and this test fails on that.
+    company = {c.document_number: c for c in fx.load_companies()}[fx.NO_FLAG_COMPANY]
+    registered = TradeName(
+        document_number=company.document_number, trade_name="INVENTED SUNNY SUBS", registration_number="X26000900001", status="active",
+        filed_date=date(2026, 8, 31), expiration_date=date(2031, 12, 31), source_url="https://dos.fl.gov/sunbiz/search/",
+        fetched_at=datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc), fetched_at_is_approximate=False,
+    )
+    found = SearchCandidate(company=company, similarity=61, city_match=False, exact_name=False, every_word=False,
+                            trade_name=registered, trade_every_word=True, trade_similarity=100)
+    candidate = candidate_for_page(found, "Possible", city_given=False)
+    name_line, trade_line, status_line = candidate.evidence
+    assert trade_line.text == ("registered with the state to trade under the name INVENTED SUNNY SUBS "
+                               "(fictitious name registration X26000900001, which can be looked up at https://dos.fl.gov/sunbiz/search/)")
+    assert trade_line.source_url == "https://dos.fl.gov/sunbiz/search/"
+    assert trade_line.citation == "Florida Division of Corporations fictitious name registration X26000900001"
+    assert trade_line.fetched_at == registered.fetched_at and trade_line.fetched_at_is_approximate is False   # measured, where the company record's is an estimate
+    for fact in (candidate.name, name_line, status_line):                # everything else is still cited to the company's own record
+        assert fact.source_url == company.source_url and fact.citation.endswith("document number " + fx.NO_FLAG_COMPANY)
+        assert fact.fetched_at_is_approximate is True
+    assert candidate.level == "Possible"                                  # the level handed in is the level shown: a trade name changes none
+    plain = candidate_for_page(replace(found, trade_name=None, trade_every_word=False, trade_similarity=0), "Possible", city_given=False)
+    assert [reason.text for reason in plain.evidence] == [name_line.text, status_line.text]   # and with no trade name the line is not there
 
 
 def test_a_name_with_a_table_mark_in_it_does_not_break_the_table():

@@ -16,7 +16,7 @@ from pathlib import Path                    # the repo's root folder
 import pytest                               # the test runner; pytest.raises checks that an error IS raised
 
 from datum.search import COMPANY_COLUMNS, Company, FakeBackend, by_city_then_words, by_similarity_then_city, by_words_then_city, name_key
-from datum.search import PostgresBackend
+from datum.search import PostgresBackend, search_pool
 from evals.run import (
     ASK, DRAW_ADDRESS_SQL, DRAW_SQL, LATENCY_SEED, NO_DRAFTS, ORDERS, RETRIEVERS, Case, SnowflakeBackend, WideTableBackend, compare_backends, draw_company_names,
     evaluate, fingerprint, made_worse, moved, movement, percentile, place_text, print_before_and_after, print_comparison, print_draft_results, print_results,
@@ -209,6 +209,25 @@ def test_the_comparison_prints_positions_and_counts_and_never_a_name(capsys):
     assert "input 2: different companies (2 companies against 1)" in printed
     for text in ("ACME", "Acme", "Zebra", "BEST", "Best", "T1", "T2"):    # no typed name, no company name and no document number
         assert text not in printed
+
+
+def test_the_older_backends_read_no_trade_names_and_the_apps_backend_does():
+    # Leg F2. The app's backend has a second step that looks a typed name up among companies' active trade names. Leg C2's
+    # two Postgres baselines inherit from that backend, and without the two lines this checks they would have gained the
+    # step by accident and stopped being the baselines they are kept as. The Snowflake backend never had it.
+    from evals.run import PlainSimilarityBackend
+    assert callable(PostgresBackend.by_trade_name)
+    assert WideTableBackend.by_trade_name is None and PlainSimilarityBackend.by_trade_name is None
+    assert not hasattr(SnowflakeBackend, "by_trade_name")
+
+    class Baseline(WideTableBackend):                                     # the baseline with its database call replaced, so the test opens nothing
+        def __init__(self):
+            pass
+
+        def nearest(self, search_key, limit):
+            return []
+
+    assert search_pool(Baseline(), "Sunny Subs") == []                    # no trade-name query was attempted: there is no connection to attempt it on
 
 
 def test_the_second_approach_reads_company_search_itself_and_the_default_is_the_apps_search():

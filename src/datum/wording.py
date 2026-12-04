@@ -102,7 +102,8 @@ FETCHED_ABOUT = "fetched about {day}"       # rule W1: an estimated fetch time i
 HEADING_CHECKED = "Sources checked"
 HEADING_NOT_CHECKED = "Not checked"
 DATA_THROUGH = "data through {day}"
-NOT_CHECKED_ALWAYS = (                      # what no table lists, because Datum has never loaded it
+NOT_CHECKED_ALWAYS = (                      # what no table of flags lists. Datum has loaded none of them, except that since leg F1 it holds the fictitious names
+                                            # that companies own, and reads them to FIND a company, not to flag one, so they stay here (rule W5)
     "Court cases",
     "UCC (Uniform Commercial Code) filings",
     "Recorded documents in other counties",
@@ -138,6 +139,16 @@ NAME_IGNORING = "ignoring capitals and legal endings such as LLC, INC or CORP, a
 # which is not ABC.
 EVIDENCE_EXACT_NAME = f"name matches ({NAME_IGNORING})"
 EVIDENCE_SIMILAR_NAME = "name is similar ({similarity}/100)"
+EVIDENCE_NAME_NOT_FOUND = "not found by its registered name (similarity {similarity}/100)"
+# Leg F2. Said in the place of EVIDENCE_SIMILAR_NAME for a company that only the trade-name
+# step brought back and whose registered name does not hold every typed word. Every other
+# company on a list was returned by the question asked of the registered names, or holds
+# every typed word in its registered name, and "similar" says so. This one is on the list
+# because of a trade name, and its registered name can be nothing like the business name
+# that was searched. The sentence says exactly that, and gives the measured number without
+# calling the name similar. It does not say "similar to what you typed": the number compares
+# the registered name with the business name read from the note, which a page shows nearby,
+# and a note can be a whole sentence (rule W6).
 EVIDENCE_CITY_MATCHES = "principal city on record begins with the city you gave"
 # "Begins with", because that is the comparison (search.city_matches): PONTE VEDRA finds a
 # company in PONTE VEDRA BEACH. It also means JACKSONVILLE finds one in JACKSONVILLE BEACH,
@@ -156,15 +167,34 @@ EVIDENCE_CITY_IN_NAME = "every word of the city you gave is in the company's nam
 # this line says why. It says exactly what was compared (search.city_in_name: whole words, in
 # any order, legal endings left out), and it is given BESIDE the line about the principal city,
 # never in its place. It does not say the company is in that city, and it changes no match level.
+EVIDENCE_TRADE_NAME = "registered with the state to trade under the name {trade_name} (fictitious name registration {registration_number}, which can be looked up at {source_url})"
+# Leg F2. A fictitious name is a name a business trades under that is not its registered name,
+# and the state keeps a register of them. A shop is often run by a company whose registered
+# name does not hold the name on the sign, and so the name search also looks for the typed
+# name among the ACTIVE trade names of companies (the mart company_trade_names, leg F1).
+# When it finds one for a company, this line says so beside that company. It says what the
+# register says and nothing more: the company is registered to trade under the name. It does
+# not say the company uses the name, runs a shop with that name, or is the business the
+# contractor means. It gives the registration number and the state's search page, so that a
+# reader can look the registration up, because no address leads to one registration (ruling
+# R9). Like EVIDENCE_CITY_IN_NAME it is a reason for the company's place on the list, and the
+# level does not read it (rule S4). No owner of a trade name is a person here: the mart holds
+# only names whose owner is a registered company.
+TRADE_NAME_CITATION = "Florida Division of Corporations fictitious name registration {registration_number}"
+# What a page writes as the source of the line above. The line is a statement of the
+# fictitious-name register, which is another record than the company's own, fetched at
+# another time, and so its Fact carries this citation and that register's fetch time.
 EVIDENCE_ACTIVE = "ACTIVE"
 EVIDENCE_INACTIVE = "INACTIVE with the state"
 EVIDENCE_NO_STATUS = "status not on record"
-# The nine lines above are what search.evidence() says beside a company. Eight were written in
-# search.py in leg C2 and moved here unchanged, so that this file holds them all, and
-# EVIDENCE_CITY_IN_NAME is leg D3's. They are not all reasons for the match LEVEL. Five are:
-# the two about the name and the three about the principal city, which is all match_level()
-# reads. The three about the status are facts about the company. EVIDENCE_CITY_IN_NAME is a
+# The eleven lines above (TRADE_NAME_CITATION aside, which is a source and not a reason) are what
+# search.evidence() says beside a company. Eight were written in
+# search.py in leg C2 and moved here unchanged, so that this file holds them all,
+# EVIDENCE_CITY_IN_NAME is leg D3's, and EVIDENCE_TRADE_NAME and EVIDENCE_NAME_NOT_FOUND are leg F2's. They are not all reasons for the match LEVEL. Six are:
+# the three about the name and the three about the principal city, which is all match_level()
+# reads (EVIDENCE_NAME_NOT_FOUND says the same of the level as EVIDENCE_SIMILAR_NAME: the name is not exact). The three about the status are facts about the company. EVIDENCE_CITY_IN_NAME is a
 # reason for the company's place on the list, and the level does not read it (rule S4).
+# EVIDENCE_TRADE_NAME is the same kind of reason.
 INACTIVE_MARK = "Inactive with the state"
 # Working rule S10 (leg D2): the shortlist says this BESIDE an inactive company's name. Until
 # then the only sign was the last of its reasons, EVIDENCE_INACTIVE above, which Andres did not
@@ -187,9 +217,26 @@ SHORTLIST_SEARCH_ORDER = "The list is in search order. The level beside each com
 # because only then could the order be read as a mistake. It gives no reason to prefer one
 # company: it says what the order is and what a level is.
 POSSIBLE_CAUTION = "This is only a POSSIBLE match: the name is similar, and nothing else confirms it is the company you mean."
-# On the shortlist under every company rated Possible, and at the top of a report whose company
-# was picked at that level. The terminal has asked "Make the report anyway?" since October.
+# On the shortlist under a company rated Possible, and at the top of a report whose company
+# was picked at that level, unless the company gets POSSIBLE_CAUTION_NOT_BY_NAME below (leg F2). The terminal has asked "Make the report anyway?" since October.
 # A web page cannot ask before it opens, so it says this where the contractor will read it.
+POSSIBLE_CAUTION_NOT_BY_NAME = "This is only a POSSIBLE match: the search did not find this company by its registered name, and nothing confirms it is the company you mean."
+# Leg F2. The caution for a company that only the trade-name step brought back and whose
+# registered name does not hold every typed word, so the sentence above, "the name is
+# similar", would be false for it. This one says what happened and claims nothing about the
+# trade name: on a shortlist the trade-name line stands among the reasons under it, with its
+# own source, and on a report that line is not given at all, so the caution may not lean on it either.
+# That is why it says "nothing confirms" and not "nothing else confirms": on a report "else"
+# would point at a reason the page never states. At the level Possible neither the name nor
+# the city confirms the company (rule S4), so "nothing" is what the level means. Question
+# Q83 asks Andres whether this is the sentence he wants.
+
+
+def possible_caution(found_by_registered_name: bool) -> str:
+    """The caution for a company rated Possible: the usual one, or the one for a company that only a trade name brought back and whose registered name lacks a typed word."""
+    return POSSIBLE_CAUTION if found_by_registered_name else POSSIBLE_CAUTION_NOT_BY_NAME
+
+
 SHORTLIST_NOT_SHOWN_ONE = "1 more company matches at the level Strong and is not on this list."
 SHORTLIST_NOT_SHOWN_MANY = "{count} more companies match at the level Strong and are not on this list."
 # The sentence names the LEVEL, because that is exactly what is counted: the candidates rated

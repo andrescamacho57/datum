@@ -8,13 +8,13 @@
 -- an older, dissolved company whose name a newer one took.
 --
 -- The link models already apply this rule. This test checks the RESULT
--- independently: it re-reads every CONFIRMED link in all four models and
+-- independently: it re-reads every CONFIRMED link in all five models and
 -- compares the two dates itself. A CONFIRMED link with either date missing
 -- is also bad: R2 could not have been checked for it.
 -- ---------------------------------------------------------------------------
 
 with confirmed as (
-    -- Every CONFIRMED link, from all four link models, labelled with its source.
+    -- Every CONFIRMED link, from all five link models, labelled with its source.
     select 'federal_lien' as link_source, source_record_id, party_seq, document_number, source_date
     from {{ ref('int_federal_lien_links') }} where link_status = 'CONFIRMED'
     union all
@@ -26,6 +26,9 @@ with confirmed as (
     union all
     select 'duval', source_record_id, party_seq, document_number, source_date
     from {{ ref('int_duval_party_links') }} where link_status = 'CONFIRMED'
+    union all
+    select 'fictitious_name', source_record_id, party_seq, document_number, source_date
+    from {{ ref('int_fictitious_name_links') }} where link_status = 'CONFIRMED'
 )
 
 select

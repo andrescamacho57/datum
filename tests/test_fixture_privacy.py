@@ -57,6 +57,8 @@ INVENTED_WORD = "INVENTED"                                 # every invented lega
 
 INVENTED_DOCUMENT = re.compile(r"T\d{11}")                 # report fixtures: no company in the state's file has a document number that starts with T
 INVENTED_FILING = re.compile(r"\d{2}FLR99\d{5}")           # report fixtures: a federal lien filing with a running number of 9900000 or more
+INVENTED_REGISTRATION = re.compile(r"X\d{11}")               # fictitious names: every real registration number starts with G
+INVENTED_ZIP = "99999"                                     # fictitious names: the one ZIP code the invented fixture uses
 A_NUMBER = re.compile(r"[A-Z0-9]*\d{5,}")                  # anything in a sentence that could be a filing, license or document number: it ends in 5 or more digits
 
 DUVAL_KIND = re.compile(r"([dpl])\d{10}id\.16")            # d = documents, p = parties, l = links
@@ -247,6 +249,69 @@ def report_problems(report_dir: Path) -> list[str]:
     return problems
 
 
+def sunbiz_fic_problems(fic_dir: Path) -> list[str]:
+    """The fictitious-name fixtures (tests/fixtures/sunbiz_fic/): an owner can be a person, so every value in them must be invented.
+
+    A registrations file holds lines of 2,098 characters and an events file lines of 762, cut by
+    position as the state's readme gives them (docs/access/sunbiz.md). A line of any other length
+    is reported, because its fields cannot be found, and so is a file under any other name.
+    """
+    problems = []
+    if not fic_dir.is_dir():
+        return problems
+    for path in sorted(p for p in fic_dir.rglob("*") if p.is_file() and p.suffix != ".md"):
+        where = path.relative_to(fic_dir.parent)
+        kind = re.fullmatch(r"\d{8}(fe|f)\.txt", path.name)
+        if kind is None:
+            problems.append(f"{where}: a file name this test does not know, so it cannot check the rows. Teach it the layout")
+            continue
+        for number, line in rows_of(path):
+            if not line:                                                  # the empty piece after the last line break
+                continue
+            if len(line) != (762 if kind.group(1) == "fe" else 2098):
+                problems.append(f"{where} line {number}: a line that is not the documented length, so its fields cannot be checked")
+                continue
+            if kind.group(1) == "fe":                                     # an event: its own number, the registration it acts on, the fictitious name
+                if not INVENTED_REGISTRATION.fullmatch(line[0:12].strip()) or not INVENTED_REGISTRATION.fullmatch(line[12:24].strip()):
+                    problems.append(f"{where} line {number}: an event with a number outside the invented range")
+                if INVENTED_WORD not in line[24:216]:
+                    problems.append(f"{where} line {number}: an event's fictitious name without the word {INVENTED_WORD}")
+                if line[317:].strip():                                    # the old and new addresses and the owner's name, address and numbers
+                    problems.append(f"{where} line {number}: an event that fills in an address or an owner")
+                continue
+            if not INVENTED_REGISTRATION.fullmatch(line[0:12].strip()):
+                problems.append(f"{where} line {number}: a registration number outside the invented range")
+            if INVENTED_WORD not in line[12:204]:
+                problems.append(f"{where} line {number}: a fictitious name without the word {INVENTED_WORD}")
+            if any(text.strip() and INVENTED_WORD not in text for text in (line[216:256], line[256:296])) or line[326:336].strip() != INVENTED_ZIP:
+                problems.append(f"{where} line {number}: a registration's street address or ZIP code that is not the invented one")
+            if line[373:387].strip():                                     # the registration's federal employer number
+                problems.append(f"{where} line {number}: a registration that fills in a federal employer number")
+            for slot in range(10):                                        # ten owner blocks of 171 characters, from position 389
+                owner = line[388 + slot * 171: 388 + (slot + 1) * 171]
+                if not owner.strip():                                     # an unused block
+                    continue
+                name, name_format, street = owner[12:67].strip(), owner[67:68], owner[68:108].strip()
+                if name_format == "C":                                    # a company: an invented name, and no number or an invented one
+                    if INVENTED_WORD not in name or not is_plainly_a_business(name):
+                        problems.append(f"{where} line {number}: a company owner whose name is not plainly an invented business")
+                elif name not in REDACTED_NAMES:                          # a person, or a block in a shape this test does not know: fail closed
+                    problems.append(f"{where} line {number}: a person owner whose name is not the redaction")
+                if not INVENTED_REGISTRATION.fullmatch(owner[0:12].strip()):
+                    problems.append(f"{where} line {number}: an owner block that repeats a registration number outside the invented range")
+                if INVENTED_WORD not in street and MARK not in street:
+                    problems.append(f"{where} line {number}: an owner's street address that is neither invented nor redacted")
+                if owner[138:148].strip() != INVENTED_ZIP:
+                    problems.append(f"{where} line {number}: an owner's ZIP code that is not the invented one")
+                if owner[150:159].strip():                                # the owner's federal employer number
+                    problems.append(f"{where} line {number}: an owner that fills in a federal employer number")
+                if owner[159:171].strip() and not INVENTED_DOCUMENT.fullmatch(owner[159:171].strip()):
+                    problems.append(f"{where} line {number}: an owner's document number outside the invented range")
+                if name_format != "C" and owner[159:171].strip():         # only a company has a document number
+                    problems.append(f"{where} line {number}: a person owner with a document number")
+    return problems
+
+
 def find_problems(root: Path) -> list[str]:
     """Every rule broken under root, which is laid out like tests/fixtures/. An empty list means the fixtures are clean."""
     problems = []
@@ -259,6 +324,7 @@ def find_problems(root: Path) -> list[str]:
     problems += duval_problems(root / "duval")
     problems += dbpr_problems(root / "dbpr")
     problems += report_problems(root / "report")
+    problems += sunbiz_fic_problems(root / "sunbiz_fic")
     return problems
 
 
@@ -280,7 +346,40 @@ COMPANY_HEADER = "document_number,entity_name,name_key,status_code,filing_type,f
 FLAG_HEADER = "document_number,flag_type,fact_date,status,status_note,source,source_record_id,source_url,citation,fetched_at,caveat\r\n"
 FLAG_ROW = "T26000000001,some_flag,2020-01-15,open,status note.,{source},{number},https://example.org/search,Some filing {number},2026-11-18T07:10:57+00:00,A caveat.\r\n"
 
+FIC_FIXTURE = (FIXTURES / "sunbiz_fic" / "20261104f.txt").read_bytes().decode("latin-1")    # six invented registrations
+FIC_PERSON_LINE = FIC_FIXTURE.split("\n")[1] + "\n"                                          # the registration whose one owner is a person
+FIC_COMPANY_LINE = FIC_FIXTURE.split("\n")[0] + "\n"                                         # the registration whose one owner is a company
+FIC_EVENT_LINE = (FIXTURES / "sunbiz_fic" / "20261104fe.txt").read_bytes().decode("latin-1").split("\n")[0] + "\n"
+
+
+def fic_line(line: str, start: int, text: str) -> str:
+    """The line with text written over it from position start (counted from 1, as the state's layout counts)."""
+    return line[:start - 1] + text + line[start - 1 + len(text):]
+
+
 BROKEN = [
+    ("a fictitious-name owner who is a person and whose name was left in",
+     {"sunbiz_fic/20261104f.txt": fic_line(FIC_PERSON_LINE, 401, "DOE, JANE Q    ")}, "person owner whose name is not the redaction"),
+    ("a fictitious-name registration under a real-shaped registration number",
+     {"sunbiz_fic/20261104f.txt": fic_line(FIC_PERSON_LINE, 1, "G00000000000")}, "registration number outside the invented range"),
+    ("a fictitious name that was not invented",
+     {"sunbiz_fic/20261104f.txt": fic_line(FIC_PERSON_LINE, 13, "DOE LAWN CARE     ")}, "fictitious name without the word"),
+    ("a fictitious-name owner whose street address was left in",
+     {"sunbiz_fic/20261104f.txt": fic_line(FIC_PERSON_LINE, 457, "1 SOME ST")}, "street address that is neither invented nor redacted"),
+    ("a fictitious-name company owner under a real-shaped document number",
+     {"sunbiz_fic/20261104f.txt": fic_line(FIC_COMPANY_LINE, 548, "L26000000001")}, "owner's document number outside the invented range"),
+    ("a fictitious-name owner marked as a company whose name does not end like a business",
+     {"sunbiz_fic/20261104f.txt": fic_line(FIC_COMPANY_LINE, 401, "INVENTED, JANE Q     ")}, "not plainly an invented business"),   # the word INVENTED is still there, so only the business-ending half of the check can catch it
+    ("a fictitious-name owner marked as a company whose name ends like a business and was never invented",
+     {"sunbiz_fic/20261104f.txt": fic_line(FIC_COMPANY_LINE, 401, "DOE ROOFING LLC      ")}, "not plainly an invented business"),   # and here only the INVENTED half can
+    ("a fictitious-name owner with a federal employer number",
+     {"sunbiz_fic/20261104f.txt": fic_line(FIC_COMPANY_LINE, 539, "000000000")}, "owner that fills in a federal employer number"),
+    ("a fictitious-name line of the wrong length, whose fields cannot be found",
+     {"sunbiz_fic/20261104f.txt": FIC_PERSON_LINE[:900] + "\n"}, "not the documented length"),
+    ("a fictitious-name event that carries an owner's name",
+     {"sunbiz_fic/20261104fe.txt": fic_line(FIC_EVENT_LINE, 592, "DOE, JANE Q")}, "event that fills in an address or an owner"),
+    ("a fictitious-name file under a name the test has no layout for",
+     {"sunbiz_fic/FICFILE.TXT": FIC_PERSON_LINE}, "file name this test does not know"),
     ("a redacted party next to an out-of-range instrument number",
      {"duval/p2025010301id.16": "DPA|16|2024000000|1|TO|REDACTED PERSON|\r\n"}, "instrument number"),
     ("a case number on a person's document",

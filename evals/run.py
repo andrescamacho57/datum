@@ -403,7 +403,10 @@ class WideTableBackend(PostgresBackend):
     both queries kept the nearest ones, and --compare checked that they did. SINCE LEG D3 THEY
     DIFFER BY DESIGN. The app's query now keeps the names that hold every typed word first
     (Phase D rule S11), and this one is left as leg C2 wrote it, as that leg's baseline. So
-    --compare now counts how many searches rule S11 changes, and a difference is not a fault.
+    --compare now counts how many searches differ, and a difference is not a fault. Since leg
+    F2 there is a second cause: the app's backend also reads the active trade names, and
+    this one reads none (by_trade_name below), so a search can differ because of rule S11 or
+    because a company joined through a trade name.
     """
 
     NEAREST_SQL = (
@@ -412,6 +415,12 @@ class WideTableBackend(PostgresBackend):
         "order by name_key <-> %(key)s, document_number "
         "limit %(limit)s"
     )
+
+    by_trade_name = None
+    # Leg F2 gave PostgresBackend a second step, which looks the typed name up among companies'
+    # active trade names. This class is leg C2's baseline and stays as that leg wrote it, so the
+    # step is switched off here: search_pool() reads no trade names from a backend whose
+    # by_trade_name is None.
 
 
 class PlainSimilarityBackend(PostgresBackend):
@@ -429,6 +438,8 @@ class PlainSimilarityBackend(PostgresBackend):
         "order by name_key <-> %(key)s, document_number "
         "limit %(limit)s"
     )
+
+    by_trade_name = None                    # leg C2's first approach, kept for its timing alone: no trade-name step (see WideTableBackend)
 
     def nearest(self, search_key: str, limit: int) -> list[Company]:
         rows = self.conn.execute(self.NEAREST_SQL, {"key": search_key, "limit": limit}).fetchall()   # the whole key, suffix included, as first written
@@ -517,7 +528,8 @@ def compare_backends(first: SearchBackend, second: SearchBackend, inputs: list[t
     """Search every input on both backends and say, for each, whether the two answers are the same.
 
     The five companies returned are compared first, because they are what the evaluation
-    scores. Then the whole reranked pool behind them is compared too (up to 200 companies),
+    scores. Then the whole reranked pool behind them is compared too (up to 200 companies, and
+    since leg F2 up to 200 trade-name registrations more on the app's backend),
     because shortlist() reads the pool below the fifth place to count same-name companies
     that are not shown (working rule W7). Two answers are the same only when both agree.
     """
@@ -683,7 +695,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--backend", choices=("postgres", "snowflake"), required=True, help="which database does the retrieve step")
     parser.add_argument("--latency", type=int, default=0, metavar="N", help="also time the search on the test inputs plus N random company names (postgres only)")
     parser.add_argument("--retrieve", choices=tuple(RETRIEVERS), default="narrow", help="postgres only: narrow = the narrow table, the search the app uses; word = the second approach and plain = the first, both for timing only")
-    parser.add_argument("--compare", type=int, default=0, metavar="N", help="postgres only: run leg C2's second approach and the app's search on the test inputs plus N random company names, and count the searches whose companies differ. Since leg D3 the app's search keeps the names that hold every typed word first, so the two differ by design")
+    parser.add_argument("--compare", type=int, default=0, metavar="N", help="postgres only: run leg C2's second approach and the app's search on the test inputs plus N random company names, and count the searches whose companies differ. Since leg D3 the app's search keeps the names that hold every typed word first, and since leg F2 it also reads the active trade names, so the two differ by design")
     parser.add_argument("--address-latency", type=int, default=0, metavar="N", help="postgres only: also time the search by address on N principal addresses drawn at random")
     parser.add_argument("--before", action="store_true", help="postgres only: also score the search with no search by address, as it was before Phase D, say which cases the address search moved, and fail when a checked case was made worse. The name search is today's in both runs")
     parser.add_argument("--try-order", choices=tuple(ORDERS), default=None, help="postgres only: also score another order of the name search's candidates beside the app's (v1 = search version 1's order, the app's until leg D3; s2-city-first = the variant of rule S2; s2 = rule S2, which is the app's order now, so it moves nothing), and fail when it makes a checked case worse")

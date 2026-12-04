@@ -94,6 +94,13 @@ def test_the_sentence_every_report_carries_and_the_banned_words_are_held_here_as
     assert wording.SEARCH_UNAVAILABLE == "The search is unavailable right now, so no company is shown."
     assert wording.REPORT_UNAVAILABLE == "The report is unavailable right now."
     assert wording.POSSIBLE_CAUTION == "This is only a POSSIBLE match: the name is similar, and nothing else confirms it is the company you mean."
+    assert wording.POSSIBLE_CAUTION_NOT_BY_NAME == ("This is only a POSSIBLE match: the search did not find this company by its registered name, "
+                                                    "and nothing confirms it is the company you mean.")   # leg F2: for a company only a trade name brought back
+    assert (wording.possible_caution(True), wording.possible_caution(False)) == (wording.POSSIBLE_CAUTION, wording.POSSIBLE_CAUTION_NOT_BY_NAME)
+    assert wording.EVIDENCE_NAME_NOT_FOUND == "not found by its registered name (similarity {similarity}/100)"
+    assert wording.EVIDENCE_TRADE_NAME == ("registered with the state to trade under the name {trade_name} "
+                                           "(fictitious name registration {registration_number}, which can be looked up at {source_url})")
+    assert wording.TRADE_NAME_CITATION == "Florida Division of Corporations fictitious name registration {registration_number}"
     assert wording.IDENTIFIED_BY_NUMBER == "opened by its document number, so no match level applies."
     assert wording.NOTE_NOT_ON_COMMAND_LINE == ("What you typed after the command was not used. A shell usually keeps each command line in its history file, "
                                                 "so that text may be stored there now. Type the note below instead.")

@@ -95,6 +95,7 @@ class Candidate(Frozen):
     place: Fact | None                      # "BOYNTON BEACH, FL". None when the state has no principal city for the company
     level: Level
     mark: Fact | None = None                # "Inactive with the state", shown beside the name of an inactive company (rule S10). None for any other company
+    found_by_registered_name: bool = True   # False when only the trade-name step brought the company back and its registered name lacks a typed word (leg F2). It picks the caution a Possible card shows
     evidence: tuple[Fact, ...]              # the reasons behind the level, from search.evidence()
     # The reasons are Facts too. "ACTIVE" and "principal city on record is TAMPA, ..." are
     # statements about the company, and "name is similar (93/100)" is worked out from its name,
@@ -103,7 +104,13 @@ class Candidate(Frozen):
 
     @property
     def source(self) -> Fact:
-        """The fact whose citation, address and fetch time stand for the whole line. Every fact here has the same ones."""
+        """The fact whose citation, address and fetch time stand for the line: the company's own record.
+
+        The name, the place, the mark and every reason about the company have the same ones.
+        One reason can be a statement of another record, the line about a trade name (leg
+        F2), and it carries its own citation, address and fetch time. Whatever shows the
+        reasons must show that one's source beside it, as the card and the terminal do.
+        """
         return self.name
 
 
@@ -136,6 +143,7 @@ class Identification(Frozen):
     level: Level | None = None              # the match level of the name search. None when found by address
     evidence: tuple[str, ...] = ()
     tied_others: int = 0                    # how many OTHER companies matched equally well (rule W7)
+    found_by_registered_name: bool = True   # False when only the trade-name step brought the company back and its registered name lacks a typed word (leg F2). It picks the caution a report shows at the level Possible
 
     @field_validator("tied_others")
     @classmethod
@@ -193,7 +201,7 @@ class Report(Frozen):
     sources_not_checked: tuple[str, ...]    # what Datum did not look at, so that nobody reads silence as "nothing found"
     identification: Fact                    # the line that says how this company was picked (rules W6 and W7). It restates
                                             # the company's status and city as evidence, so it is a Fact with the company record's source
-    caution: str                            # wording.POSSIBLE_CAUTION when the company was picked at the level Possible. Otherwise empty
+    caution: str                            # wording.possible_caution(...) when the company was picked at the level Possible: one of two sentences. Otherwise empty
 
     @field_validator("sources_checked")
     @classmethod

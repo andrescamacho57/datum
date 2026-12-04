@@ -298,6 +298,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             identifications[found.company.document_number] = Identification(
                 business_name=business_name, city=city, street=street, level=level,
                 evidence=tuple(evidence(found, short.city_given)), tied_others=same - 1,
+                found_by_registered_name=found.found_by_registered_name,
             )
         return page(
             request, "shortlist.html", read_as=read_as, token=picks.put(identifications),

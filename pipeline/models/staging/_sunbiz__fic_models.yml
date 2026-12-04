@@ -1,0 +1,128 @@
+# ---------------------------------------------------------------------------
+# _sunbiz__fic_models.yml: TESTS for the three fictitious-name staging models.
+#
+# A fictitious name is a name a business trades under that is not its
+# registered name. Each test is a SQL query that looks for BAD rows: zero bad
+# rows = PASS. These tests guard the parsing. If a field position were off by
+# one, the status would hold something other than A, C or E, or an owner's
+# format something other than C or P, and the test would say so.
+#
+# One more test lives in pipeline/tests/ as its own .sql file (a "singular"
+# test), because the built-in tests can't check two columns together:
+#   - assert_fic_owners_one_row_per_block.sql   (one row per owner block per registration)
+# ---------------------------------------------------------------------------
+
+version: 2
+# dbt's property-file format version. Always 2.
+
+models:
+
+  - name: stg_sunbiz__fic_filings
+    # Must match the file name stg_sunbiz__fic_filings.sql, without the .sql.
+    description: One row per fictitious-name registration, from the newest state file that holds it, cut into columns. Owners are in stg_sunbiz__fic_owners.
+
+    columns:
+
+      - name: registration_number
+        data_tests:
+          - not_null
+          # Fails if a registration has no number. The owners, the events and
+          # the citation all hang off this number.
+          - unique
+          # Fails if a registration appears twice. The model keeps the row
+          # from the newest file, so a second row would mean that rule broke.
+
+      - name: fictitious_name
+        data_tests:
+          - not_null
+          # A registration with no name has nothing to search for.
+
+      - name: status_code
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['A', 'C', 'E']
+          # Fails if the status is anything but A (active), C (cancelled) or
+          # E (expired), the three the state's readme lists. Character 352
+          # sits between two dates, so an unexpected value usually means the
+          # positions shifted.
+
+      - name: published_on
+        data_tests:
+          - not_null
+          # Fails if a daily file's name didn't start with a date.
+
+  - name: stg_sunbiz__fic_owners
+    description: One row per filled-in owner block per registration. Holds people as well as companies; is_company says which, and only company rows are read past staging.
+
+    columns:
+
+      - name: registration_number
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_sunbiz__fic_filings')
+                field: registration_number
+          # Every owner belongs to a registration this layer holds.
+
+      - name: owner_seq
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+                quote: false
+          # A line has room for ten owner blocks. quote: false compares
+          # numbers as numbers.
+
+      - name: owner_name_format
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['C', 'P']
+          # Fails if the format is anything but C (a company) or P (a person).
+          # This is the column that decides whether an owner may be linked to
+          # a company at all, so an unexpected value must stop the build.
+          # A NULL passes this test, and is_company is then false.
+
+      - name: is_company
+        data_tests:
+          - not_null
+          # TRUE or FALSE, never unknown: the link model filters on it.
+
+  - name: stg_sunbiz__fic_events
+    description: One row per action of an event (renewal, cancellation, change of address or of owner) on a fictitious-name registration, per state file. Holds no name and no address.
+
+    columns:
+
+      - name: registration_number
+        data_tests:
+          - not_null
+          # Every event must say which registration it acts on.
+
+      - name: event_doc_number
+        data_tests:
+          - not_null
+          # Every event has its own document number.
+
+      - name: action_code
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['REN', 'CAN', 'CHF', 'CHO', 'ADD', 'DEL', 'AME']
+          # The seven codes found in the files of 2026-10-03 to 2026-12-02.
+          # CAN decides a trade name's status and ADD, DEL and CHO decide
+          # whether its owners may have changed, so a code nobody has seen
+          # must stop the build until someone says what it means.
+          - not_null
+
+      - name: event_date
+        data_tests:
+          - not_null
+          # Fails if an event's date didn't parse as MMDDYYYY.
+
+      - name: published_on
+        data_tests:
+          - not_null
+          # Fails if a daily file's name didn't start with a date.
