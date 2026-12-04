@@ -1012,6 +1012,10 @@ def test_of_several_trade_names_a_candidate_carries_the_one_that_fits_the_typed_
     assert (kept.registration_number, every_word) == ("X26000900002", True)
     kept, every_word, _ = best_trade_names(name_key("Sunny Subs Bartram Parkway"), [names[0], names[1]])["T00000000003"]
     assert (kept.registration_number, every_word) == ("X26000900003", False)   # neither name holds PARKWAY, so the closer of the two is kept
+    two = [trade_name(OPERATOR, "SUNNY SUB", registration="X26000900004"),                              # nearer to what is typed (98), and it lacks the word SUBS
+           trade_name(OPERATOR, "SUNNY SUBS OF NORTH CENTRAL FLORIDA", registration="X26000900005")]    # further (85), and it holds both typed words
+    kept, every_word, similarity = best_trade_names(name_key("Sunny Subs"), two)["T00000000003"]
+    assert (kept.registration_number, every_word, similarity) == ("X26000900005", True, 85)   # holding every typed word comes before the similarity
 
 
 def test_a_trade_name_that_is_not_active_is_never_used_whatever_the_backend_hands_over():
@@ -1063,7 +1067,10 @@ def test_a_trade_name_does_not_move_a_company_that_its_own_name_already_found():
     plain = search_pool(FakeBackend([nearer, further]), "Sunny Subs")
     with_one = search_pool(FakeBackend([nearer, further], [trade_name(further, "SUNNY SUBS")]), "Sunny Subs")   # the further one trades under exactly the typed name
     assert [c.company.document_number for c in plain] == [c.company.document_number for c in with_one] == ["T00000000005", "T00000000006"]
-    assert with_one[1].trade_similarity == 100 and not through_a_trade_name_alone(with_one[1])   # the trade name is on its card, and it did not move the company
+    assert with_one[1].trade_similarity == 100 and not through_a_trade_name_alone(with_one[1])   # the trade name is on its card, and it did not move the company up
+    the_other = search_pool(FakeBackend([nearer, further], [trade_name(nearer, "SUNNY SUBS")]), "Sunny Subs")   # now the NEARER one has the trade name
+    assert [c.company.document_number for c in the_other] == ["T00000000005", "T00000000006"]   # and a trade name does not move a company down either
+    assert the_other[0].trade_similarity == 100 and not through_a_trade_name_alone(the_other[0])
 
 
 def test_companies_there_through_the_same_trade_name_are_ordered_by_their_own_names_before_their_numbers():

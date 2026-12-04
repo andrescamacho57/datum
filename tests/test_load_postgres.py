@@ -432,11 +432,23 @@ def test_the_statement_that_fills_the_narrow_trade_names_table_is_pinned_word_fo
     )
 
 
+def test_the_loader_simplifies_a_trade_name_with_the_very_pattern_the_search_uses():
+    # The narrow table is filled in SQL and ranked in Python. If the two simplified a name differently, a trade name
+    # could be stored under one text and looked for under another, and no test would notice, because none runs SQL.
+    from datum.search import NAME_KEY_PATTERN, name_key                   # the Python side of the same rule
+    assert f"trim(regexp_replace(upper(trade_name), '{NAME_KEY_PATTERN}', ' ', 'g')) as name_key" in TRADE_NAMES_FILL_SQL
+    assert name_key("Sunny's Subs & Salads, #2") == "SUNNY S SUBS SALADS 2"   # and what that pattern does in Python: capitals, and one space for each run of anything else
+
+
 def test_a_narrow_trade_names_table_that_is_wrong_stops_the_run_before_the_swap(tmp_path):
     # Each answer is (narrow rows, active trade names, only in the narrow table, only in company_trade_names, trade names with no company).
     for answer, message in (
         ((3, 4, 0, 1, 0), "0 are only in company_search_trade_names and 1 are only in company_trade_names"),   # an active trade name the search could never find
         ((4, 4, 1, 1, 0), "1 are only in company_search_trade_names and 1 are only in company_trade_names"),   # a cancelled name the search would find
+        ((4, 4, 1, 0, 0), "1 are only in company_search_trade_names and 0 are only in company_trade_names"),   # the counts agree, and one narrow row is not an active trade name:
+                                                                                                               # only the third number can stop this run
+        ((4, 4, 0, 1, 0), "0 are only in company_search_trade_names and 1 are only in company_trade_names"),   # the counts agree, and one active trade name has no narrow row:
+                                                                                                               # only the fourth number can stop this one
         ((5, 4, 0, 0, 0), "company_search_trade_names has 5 rows and company_trade_names has 4 active ones"),  # a registration twice
         ((4, 4, 0, 0, 2), "2 trade names belong to a company that company_search does not hold"),              # a search result that leads to no company
     ):

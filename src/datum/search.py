@@ -260,13 +260,20 @@ class TradeNameBackend(Protocol):
         ...
 
 
+NAME_KEY_PATTERN = "[^A-Z0-9]+"
+# What name_key() turns into one space: every run of characters that are not a capital letter
+# or a digit. The loader simplifies a trade name with the same pattern in SQL
+# (load_postgres.TRADE_NAMES_FILL_SQL), and a test checks that it is this very text, so the
+# two cannot drift apart without a test failing.
+
+
 def name_key(name: str) -> str:
     """A simplified name: capitals, with every run of punctuation and spaces turned into one space.
 
     "Acme, L.L.C." becomes "ACME L L C". This is the same rule entity_lookup.sql uses for its
     name_key column, so a typed name and a registered name are simplified the same way.
     """
-    return re.sub(r"[^A-Z0-9]+", " ", name.upper()).strip()
+    return re.sub(NAME_KEY_PATTERN, " ", name.upper()).strip()
 
 
 def jaro_winkler_similarity(left: str, right: str) -> int:
