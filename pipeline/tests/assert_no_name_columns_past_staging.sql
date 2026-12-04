@@ -32,8 +32,8 @@
 --                            state's fictitious-name register, on a row that
 --                            exists only for an owner the state marks as a
 --                            company. An owner's name is never there, and a
---                            trade name that holds every word of a person
---                            co-owner's name is left out of the mart
+--                            registration with a person among its owners
+--                            is left out of the mart whole
 --                            (assert_trade_names_never_hold_a_person.sql).
 --                            The table's other columns are still checked, so
 --                            an owner_name column there fails this test.
