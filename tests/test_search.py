@@ -976,9 +976,9 @@ def test_the_trade_name_line_is_given_only_to_a_caller_that_asks_for_it():
 
 
 def test_a_company_that_only_a_trade_name_brought_back_is_not_said_to_have_a_similar_name():
-    # Every company the registered-name step brings back has passed the search's test on its name, and "name is
-    # similar" says so. A company that only the trade-name step brought back has passed no such test: here its
-    # registered name shares no word with what was typed. The reason gives the measured number and does not call it similar.
+    # Every company the registered-name step brings back was found by its name, and "name is similar" says so. A
+    # company that only the trade-name step brought back was not: here its registered name shares no word with
+    # what was typed. The reason gives the measured number and does not call it similar.
     backend = FakeBackend([HEAD_OFFICE], [trade_name(OPERATOR, "SUNNY SUBS BARTRAM PARK")])
     by_trade_name, by_its_own_name = search_pool(backend, "Sunny Subs Bartram Park")
     assert (by_trade_name.found_by_registered_name, by_its_own_name.found_by_registered_name) == (False, True)
@@ -989,6 +989,25 @@ def test_a_company_that_only_a_trade_name_brought_back_is_not_said_to_have_a_sim
     assert both_ways.found_by_registered_name and evidence(both_ways, city_given=False)[0].startswith("name is similar")   # found both ways: its own name did pass the test
     exact = replace(by_trade_name, exact_name=True)
     assert evidence(exact, city_given=False)[0] == wording.EVIDENCE_EXACT_NAME   # a registered name that IS the typed name is said to match, however the company was found
+
+
+def test_a_company_whose_registered_name_holds_every_typed_word_is_never_said_to_be_not_found():
+    # The registered-name step stops at its limit and at a similarity cut-off, so it can leave out a company whose
+    # registered name holds every typed word, and the trade-name step can bring that company back. "Not found by its registered
+    # name" beside a name that holds every typed word would be true and misleading, so such a company counts as found
+    # by its own name: the usual reason, the usual caution, and its own name's place in the order.
+    left_out = company("T00000000009", "SUNNY SUBS OF OCALA LLC", city="OCALA")
+    backend = FakeBackend([HEAD_OFFICE], [trade_name(left_out, "SUNNY SUBS")])   # the registered-name step returns the head office only
+    assert left_out not in backend.nearest("SUNNY SUBS", 200)
+    found = [c for c in search_pool(backend, "Sunny Subs") if c.company is left_out][0]
+    assert found.every_word and found.found_by_registered_name and not through_a_trade_name_alone(found)
+    assert evidence(found, city_given=False)[0] == f"name is similar ({found.similarity}/100)"
+    assert wording.possible_caution(found.found_by_registered_name) == wording.POSSIBLE_CAUTION
+    lacks_a_word = company("T00000000010", "SUNNY SUB SHOP OF OCALA LLC", city="OCALA")   # the same case with a registered name that lacks the typed word SUBS
+    other = [c for c in search_pool(FakeBackend([HEAD_OFFICE], [trade_name(lacks_a_word, "SUNNY SUBS")]), "Sunny Subs") if c.company is lacks_a_word][0]
+    assert not other.every_word and not other.found_by_registered_name
+    assert evidence(other, city_given=False)[0] == f"not found by its registered name (similarity {other.similarity}/100)"
+    assert wording.possible_caution(other.found_by_registered_name) == wording.POSSIBLE_CAUTION_NOT_BY_NAME
 
 
 def test_a_company_found_by_its_own_name_and_by_a_trade_name_is_on_the_list_once():

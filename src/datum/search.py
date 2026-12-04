@@ -199,7 +199,7 @@ class Candidate:
                                             # When the company has several, the one that fits the typed name best (see best_trade_names)
     trade_every_word: bool = False          # True when every word of the typed name is among the words of that trade name
     trade_similarity: int = 0               # Jaro-Winkler similarity of the typed name and that trade name, 0 to 100. 0 when there is none
-    found_by_registered_name: bool = True   # False when only the trade-name step brought the company back: the question asked of the registered names did not return it
+    found_by_registered_name: bool = True   # False when only the trade-name step brought the company back: the question asked of the registered names did not return it, and its registered name does not hold every typed word
     # The four trade-name fields count for the ORDER only, as city_in_name does. The match
     # level never reads them (rule S4): a level is a claim about how much of the company's own
     # record agrees with what was typed, and a trade name is another record, which the page
@@ -569,7 +569,7 @@ def rank(companies: list[Company], business_name: str, city: str = "", limit: in
             every_word=holds_every_word(search_key, company.name_key),
             city_in_name=city_in_name(city, company.name_key),
             trade_name=trade_name, trade_every_word=trade_every_word, trade_similarity=trade_similarity,
-            found_by_registered_name=company.document_number in by_registered_name,
+            found_by_registered_name=company.document_number in by_registered_name or holds_every_word(search_key, company.name_key),   # a name that holds every typed word is never said to be "not found": the registered-name step can leave such a company out, when its limit is full or the words stand far apart in the name
         ))
     candidates.sort(key=order)
     return candidates[:limit]                                      # a slice up to None is the whole list
@@ -646,7 +646,7 @@ def evidence(candidate: Candidate, city_given: bool, status_marked: bool = False
         reasons = [wording.EVIDENCE_EXACT_NAME]
     elif candidate.found_by_registered_name:
         reasons = [wording.EVIDENCE_SIMILAR_NAME.format(similarity=candidate.similarity)]
-    else:                                   # leg F2: only a trade name brought this company back, so its registered name passed no test and is not called similar
+    else:                                   # leg F2: only a trade name brought this company back, and its registered name does not hold every typed word, so the name is not called similar
         reasons = [wording.EVIDENCE_NAME_NOT_FOUND.format(similarity=candidate.similarity)]
     trade_name_line = trade_name_evidence(candidate) if trade_name else None   # leg F2: said right after the line about the registered name, and only when it was asked for
     if trade_name_line:
