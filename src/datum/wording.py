@@ -156,15 +156,34 @@ EVIDENCE_CITY_IN_NAME = "every word of the city you gave is in the company's nam
 # this line says why. It says exactly what was compared (search.city_in_name: whole words, in
 # any order, legal endings left out), and it is given BESIDE the line about the principal city,
 # never in its place. It does not say the company is in that city, and it changes no match level.
+EVIDENCE_TRADE_NAME = "registered with the state to trade under the name {trade_name} (fictitious name registration {registration_number}, which can be looked up at {source_url})"
+# Leg F2. A fictitious name is a name a business trades under that is not its registered name,
+# and the state keeps a register of them. A shop is often run by a company whose registered
+# name does not hold the name on the sign, and so the name search also looks for the typed
+# name among the ACTIVE trade names of companies (the mart company_trade_names, leg F1).
+# When it finds one for a company, this line says so beside that company. It says what the
+# register says and nothing more: the company is registered to trade under the name. It does
+# not say the company uses the name, runs a shop with that name, or is the business the
+# contractor means. It gives the registration number and the state's search page, so that a
+# reader can look the registration up, because no address leads to one registration (ruling
+# R9). Like EVIDENCE_CITY_IN_NAME it is a reason for the company's place on the list, and the
+# level does not read it (rule S4). No owner of a trade name is a person here: the mart holds
+# only names whose owner is a registered company.
+TRADE_NAME_CITATION = "Florida Division of Corporations fictitious name registration {registration_number}"
+# What a page writes as the source of the line above. The line is a statement of the
+# fictitious-name register, which is another record than the company's own, fetched at
+# another time, and so its Fact carries this citation and that register's fetch time.
 EVIDENCE_ACTIVE = "ACTIVE"
 EVIDENCE_INACTIVE = "INACTIVE with the state"
 EVIDENCE_NO_STATUS = "status not on record"
-# The nine lines above are what search.evidence() says beside a company. Eight were written in
-# search.py in leg C2 and moved here unchanged, so that this file holds them all, and
-# EVIDENCE_CITY_IN_NAME is leg D3's. They are not all reasons for the match LEVEL. Five are:
+# The ten lines above (TRADE_NAME_CITATION aside, which is a source and not a reason) are what
+# search.evidence() says beside a company. Eight were written in
+# search.py in leg C2 and moved here unchanged, so that this file holds them all,
+# EVIDENCE_CITY_IN_NAME is leg D3's and EVIDENCE_TRADE_NAME is leg F2's. They are not all reasons for the match LEVEL. Five are:
 # the two about the name and the three about the principal city, which is all match_level()
 # reads. The three about the status are facts about the company. EVIDENCE_CITY_IN_NAME is a
 # reason for the company's place on the list, and the level does not read it (rule S4).
+# EVIDENCE_TRADE_NAME is the same kind of reason.
 INACTIVE_MARK = "Inactive with the state"
 # Working rule S10 (leg D2): the shortlist says this BESIDE an inactive company's name. Until
 # then the only sign was the last of its reasons, EVIDENCE_INACTIVE above, which Andres did not
