@@ -2,7 +2,7 @@
 
 Where this sits (decision d18: lookups read Postgres, builds run in Snowflake):
 
-    Snowflake marts ── snowflake/23_export_marts.sql ──▶ data/export/*.csv.gz ── this module ──▶ Postgres
+    Snowflake marts ── snowflake/23_export_marts.sql and 26_export_trade_names.sql ──▶ data/export/*.csv.gz ── this module ──▶ Postgres
 
 What it does, in order:
     1. inspect   read export_counts (how many rows Snowflake says it exported for each table)
@@ -22,8 +22,14 @@ What it does, in order:
                  such as STE 200 left out (leg D4, rule S15). Then check that
                  it holds exactly the document numbers company_search holds. One difference
                  stops the run here.
-    6. index     build the indexes on the new tables, including the trigram index the search uses.
-    7. swap      in ONE transaction: drop each old table and give the new one its name. A
+    6. trade names  build company_search_trade_names, the narrow table of trade names (leg F2),
+                 from the rows of company_trade_names just loaded: the document number, the
+                 registration number, the simplified trade name and the expiration date of
+                 every ACTIVE registration that has an expiration date. Then check that it
+                 holds exactly those registrations, and that every trade name belongs to a
+                 company company_search holds. One difference stops the run here.
+    7. index     build the indexes on the new tables, including the trigram indexes the search uses.
+    8. swap      in ONE transaction: drop each old table and give the new one its name. A
                  transaction is all-or-nothing, so the app sees the old tables until the
                  moment it sees all the new ones. A load that fails halfway never leaves the
                  app reading half a table.
@@ -40,6 +46,12 @@ not by the client's legal name. The search by address looks a house number up in
 and then compares the street's words. Cutting 13 million addresses into a number and words
 on every search would be far too slow, so the loader cuts them once.
 
+Why there is a table of trade names (leg F2): a shop is often run by a company whose
+registered name does not hold the name on the shop's sign. company_trade_names is the mart
+of leg F1: the names a company is registered with the state to trade under, each on a
+CONFIRMED link to that company, with no owner's name in it. The name search looks a typed
+name up among the active ones, through the narrow table of step 6.
+
 Hidden records never get here (working rule W9): the export keeps only rows whose is_shown
 is true, and the two flag tables below also carry CHECK (is_shown), so Postgres itself
 refuses a hidden row.
@@ -49,7 +61,7 @@ default is the database datum_dev on this machine. To point at another database,
 environment variable DATUM_PG_DSN (a DSN, "data source name", is the text that says which
 database to connect to, for example "dbname=datum_dev").
 
-Run from ~/datum with the project's virtual environment active, after script 23 and the download:
+Run from ~/datum with the project's virtual environment active, after scripts 23 and 26 and their downloads:
     python src/datum/load_postgres.py
 """
 
@@ -151,6 +163,22 @@ TABLES = (
             ("list_order", "integer not null"),
         ),
         primary_key="source",
+    ),
+    Table(
+        name="company_trade_names",
+        columns=(
+            ("document_number", "text not null"),       # the company that is registered to trade under the name
+            ("trade_name", "text not null"),            # the fictitious name, as registered. A business name: no owner's name is in this table
+            ("registration_number", "text not null"),   # the registration's own number, which a reader types into the state's search
+            ("status", "text not null"),                # active, cancelled or expired
+            ("filed_date", "date"),
+            ("expiration_date", "date"),
+            ("source_url", "text not null"),            # CLAUDE.md rule 3 again: the state's search page ...
+            ("fetched_at", "timestamptz not null"),     # ... and when the registration's file was fetched
+            ("fetched_at_is_approximate", "boolean not null"),
+        ),
+        primary_key="document_number, registration_number",   # one row per company per registration, the mart's grain
+        check="status in ('active', 'cancelled', 'expired')",   # a status nobody defined is refused, whatever the export sends
     ),
 )
 
@@ -273,6 +301,70 @@ ADDRESSES_CHECK_SQL = (
 # company_search, the address rows with no company of that document number, and the companies
 # with no address row. The two tables hold the same document numbers exactly when the first
 # two are equal and the last two are 0.
+
+
+TRADE_NAMES = Table(
+    name="company_search_trade_names",
+    columns=(
+        ("document_number", "text not null"),
+        ("registration_number", "text not null"),
+        ("name_key", "text not null"),          # the trade name simplified the way search.name_key simplifies a name
+        ("expiration_date", "date not null"),   # the search leaves out a registration whose expiration date has passed, on the day of the search
+    ),
+    indexes=(("name_key_trgm", "using gin (name_key gin_trgm_ops)"),),   # the trigram index the search's trade-name step reads
+)
+# The narrow table of trade names (leg F2). Like NAMES and ADDRESSES it is NOT in TABLES,
+# because no file is exported for it: step 6 builds it inside Postgres from the rows of
+# company_trade_names just loaded, so it cannot hold a trade name the export did not send.
+# It has no source_url and no fetched_at, for the same reason the other two have none: it
+# states no fact to anybody. The search reads it only to learn WHICH registrations to fetch,
+# and every trade name it then shows is read from company_trade_names, with its source
+# address and fetch time.
+# ONLY ACTIVE registrations are in it, and only those with an expiration date. A cancelled
+# trade name is not a name the company trades under today, and a registration with no
+# readable expiration date cannot be shown to be in force. Both stay in company_trade_names,
+# where nothing searches them.
+
+TRADE_NAMES_FILL_SQL = (
+    f"insert into {TRADE_NAMES.name}{NEW} (document_number, registration_number, name_key, expiration_date) "
+    "select document_number, registration_number, name_key, expiration_date from ("
+    "select document_number, registration_number, "
+    "trim(regexp_replace(upper(trade_name), '[^A-Z0-9]+', ' ', 'g')) as name_key, expiration_date "
+    f"from company_trade_names{NEW} "
+    "where status = 'active' and expiration_date is not null) as simplified "
+    'order by name_key collate "C", document_number, registration_number'
+)
+# The inner select simplifies a trade name the way search.name_key simplifies a name: capitals,
+# and every run of characters that are not A to Z or 0 to 9 becomes one space. 'g' means every
+# run, not only the first. So "Acme's Pizza & Subs" is stored as ACME S PIZZA SUBS, the same
+# text the search makes of a typed name.
+# order by: the rows are WRITTEN in the order of that simplified name, so trade names that
+# start alike share a page on disk, as the names do in the narrow name table. The name is
+# worked out in an inner select so that the sort can name it: Postgres does not sort by a
+# column's position when a collation is asked for (the first real run of this statement,
+# written "order by 3 collate", stopped on exactly that, before anything was swapped in).
+
+TRADE_NAMES_CHECK_SQL = (
+    "select"
+    f" (select count(*) from {TRADE_NAMES.name}{NEW}),"
+    f" (select count(*) from company_trade_names{NEW} where status = 'active' and expiration_date is not null),"
+    f" (select count(*) from {TRADE_NAMES.name}{NEW} n where not exists"
+    f" (select 1 from company_trade_names{NEW} t where t.document_number = n.document_number"
+    " and t.registration_number = n.registration_number and t.status = 'active' and t.expiration_date = n.expiration_date)),"
+    f" (select count(*) from company_trade_names{NEW} t where t.status = 'active' and t.expiration_date is not null and not exists"
+    f" (select 1 from {TRADE_NAMES.name}{NEW} n where n.document_number = t.document_number"
+    " and n.registration_number = t.registration_number)),"
+    f" (select count(*) from company_trade_names{NEW} t where not exists"
+    f" (select 1 from company_search{NEW} c where c.document_number = t.document_number))"
+)
+# Five numbers: the rows in the narrow table, the active registrations with an expiration date
+# in company_trade_names, the narrow rows that are not one of those (a cancelled name, or a
+# changed expiration date), the active registrations with no narrow row, and the trade names
+# of ANY status whose company company_search does not hold. The narrow table is right exactly
+# when the first two are equal and the next two are 0. The last must be 0 too: a trade name
+# that belongs to a company the app cannot show would lead a search to nothing.
+# company_trade_names has one row per company per registration (its primary key), so equal
+# counts with nothing unmatched means the narrow table has no registration twice.
 
 
 class ExportError(ValueError):
@@ -409,26 +501,43 @@ def load(conn, export_dir: Path = EXPORT_DIR) -> dict:
             f"{only_in_addresses} are only in {ADDRESSES.name} and {without_an_address_row} are only in company_search"
         )
 
+    conn.execute(f"drop table if exists {TRADE_NAMES.name}{NEW}")  # step 6: the narrow table of trade names, built from the trade names just loaded
+    conn.execute(create_statement(TRADE_NAMES))
+    conn.execute(TRADE_NAMES_FILL_SQL)
+    trade_rows, active_rows, not_active, without_a_narrow_row, without_a_company = conn.execute(TRADE_NAMES_CHECK_SQL).fetchone()
+    if trade_rows != active_rows or not_active or without_a_narrow_row or without_a_company:   # the search would find a name it may not show, miss one, or lead to no company
+        for table in TABLES + (NAMES, ADDRESSES, TRADE_NAMES):
+            conn.execute(f"drop table if exists {table.name}{NEW}")
+        raise ExportError(
+            f"{TRADE_NAMES.name} does not hold exactly the active trade names of company_trade_names, "
+            "or a trade name belongs to no company, nothing was swapped in. "
+            f"{TRADE_NAMES.name} has {trade_rows} rows and company_trade_names has {active_rows} active ones with an expiration date; "
+            f"{not_active} are only in {TRADE_NAMES.name} and {without_a_narrow_row} are only in company_trade_names; "
+            f"{without_a_company} trade names belong to a company that company_search does not hold"
+        )
+
     index_seconds = {}
-    for table in TABLES + (NAMES, ADDRESSES):                      # step 6: indexes, on the temporary tables
+    for table in TABLES + (NAMES, ADDRESSES, TRADE_NAMES):         # step 7: indexes, on the temporary tables
         for statement in index_statements(table):
             started = time.perf_counter()                          # a clock for measuring durations
             conn.execute(statement)
             index_seconds[statement.split()[2].replace(NEW, "")] = time.perf_counter() - started   # word 3 of the statement is the index name
         conn.execute(f"analyze {table.name}{NEW}")                 # refresh the statistics the query planner uses
 
-    with conn.transaction():                                       # step 7: the swap, all or nothing, the two narrow tables included
-        for table in TABLES + (NAMES, ADDRESSES):
+    with conn.transaction():                                       # step 8: the swap, all or nothing, the three narrow tables included
+        for table in TABLES + (NAMES, ADDRESSES, TRADE_NAMES):
             for statement in swap_statements(table):
                 conn.execute(statement)
     names = {"rows": names_rows, "company_rows": company_rows, "only_in_names": only_in_names, "only_in_companies": only_in_companies}
     addresses = {"rows": address_rows, "company_rows": company_rows_again, "only_in_addresses": only_in_addresses, "only_in_companies": without_an_address_row}
-    return {"expected": expected, "loaded": loaded, "index_seconds": index_seconds, "names": names, "addresses": addresses}
+    trade_names = {"rows": trade_rows, "active_rows": active_rows, "only_in_narrow": not_active,
+                   "only_in_trade_names": without_a_narrow_row, "without_a_company": without_a_company}
+    return {"expected": expected, "loaded": loaded, "index_seconds": index_seconds, "names": names, "addresses": addresses, "trade_names": trade_names}
 
 
 def sizes(conn) -> list[tuple[str, str, str]]:
     """(relation, kind, size) for every table and index this module made, biggest first."""
-    names = [table.name for table in TABLES + (NAMES, ADDRESSES)]
+    names = [table.name for table in TABLES + (NAMES, ADDRESSES, TRADE_NAMES)]
     rows = conn.execute(
         """
         select c.relname,
@@ -467,6 +576,10 @@ def main() -> int:
         cut = result["addresses"]
         print(f"{ADDRESSES.name}: {cut['rows']:,} rows built from company_search's {cut['company_rows']:,}; "
               f"{cut['only_in_addresses']} only in {ADDRESSES.name}, {cut['only_in_companies']} only in company_search")
+        trade = result["trade_names"]
+        print(f"{TRADE_NAMES.name}: {trade['rows']:,} rows built from company_trade_names' {trade['active_rows']:,} active registrations with an expiration date; "
+              f"{trade['only_in_narrow']} only in {TRADE_NAMES.name}, {trade['only_in_trade_names']} only in company_trade_names, "
+              f"{trade['without_a_company']} with no company in company_search")
         for index, seconds in result["index_seconds"].items():
             print(f"index {index}: built in {seconds:.1f} seconds")
         for name, kind, pretty in sizes(conn):
