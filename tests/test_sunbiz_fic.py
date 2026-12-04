@@ -8,7 +8,9 @@ talk to a stand-in that serves the fixtures.
 Run from ~/datum:  pytest
 """
 
+import ast                                  # parses source code into its structure, without running it
 import os                                   # sets a file's modification time
+import re                                   # the pattern of a registration number
 import shutil                               # copies fixture files into a temporary folder
 import zipfile                              # builds the small stand-ins for the state's snapshot zips
 from datetime import date, datetime, timezone   # calendar dates, timestamps and the UTC zone
@@ -17,6 +19,7 @@ from types import SimpleNamespace           # a quick object with named fields, 
 
 import pytest                               # the test runner; pytest.raises checks that an error IS raised
 
+from datum import sunbiz_fic
 from datum.manifest import read_manifest
 from datum.sunbiz_fic import (
     KINDS, SNAPSHOT_BROKEN_SHARE, SNAPSHOT_DATE, FicDailyFile, FicInspectionError, download_missing,
@@ -49,11 +52,44 @@ def test_other_names_in_the_folders_are_ignored():
         assert FicDailyFile.from_name(name) is None, name                 # month 13 is not a date; .part is a download in progress
 
 
-def test_no_address_in_the_module_points_at_the_site_whose_robots_file_disallows_agents():
+def test_no_text_in_the_module_points_at_the_site_whose_robots_file_disallows_agents():
     # dos.sunbiz.org is the state's fictitious-name search site, and its robots file disallows every agent.
-    # Every address this module can build is on the file server the state offers for bulk download.
-    addresses = [quarterly_url(kind) for kind in KINDS] + [FicDailyFile.from_name(name).source_url for name in ("20261104f.txt", "20261104fe.txt")]
-    assert all(address.startswith("sftp://sftp.floridados.gov/doc/") for address in addresses)
+    # The module may NAME the site in a docstring, to say that it never goes there. No other text in it may hold
+    # the site's name, so an address written anywhere in the code fails here. The source is parsed, not run.
+    source = (Path(sunbiz_fic.__file__)).read_text()
+    tree = ast.parse(source)
+    docstrings = {ast.get_docstring(node, clean=False) for node in ast.walk(tree)
+                  if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef))}
+    texts = [node.value for node in ast.walk(tree) if isinstance(node, ast.Constant) and isinstance(node.value, str)]
+    assert any("dos.sunbiz.org" in text for text in docstrings if text)   # the warning is there, so the next line is not passing on an empty search
+    assert [text for text in texts if "sunbiz.org" in text and text not in docstrings] == []
+    assert sunbiz_fic.HOST == "sftp.floridados.gov"                       # the one host every address is built from: the state's bulk file server
+
+
+REAL_SHAPED_REGISTRATION = re.compile(r"\bG\d{11}\b")                    # a fictitious-name registration number: G and eleven digits
+KNOWN_REGISTRATIONS = {
+    "G00000000000",                         # the example number in comments and docs: its running number is all zeros, which the state never issued
+    "G01157900038",                         # in docs/access/sunbiz.md since the recon of Sep 15, 2026: owned by a company (owner block marked C, checked Dec 4, 2026)
+    "G97265000094",                         # in docs/access/sunbiz.md since the same recon, as a paging cursor. Not in the files we hold, so its owner is not known (leg F1's report says so)
+}
+
+
+def test_no_tracked_file_holds_a_real_shaped_registration_number():
+    # A registration number leads to its owner on the state's search, and 4 owners in 10 are people. Round 1 of leg F1's
+    # review found a real number, of a registration owned by one person, written as an "e.g." in four files. So no file
+    # in the repo may hold a number of that shape, apart from the three listed above with their reasons. data/ is not read:
+    # git ignores it, and it is where the real files live.
+    repo = Path(__file__).resolve().parents[1]
+    found = {}
+    for folder in ("src", "tests", "pipeline/models", "pipeline/tests", "pipeline/macros", "pipeline/seeds", "snowflake", "docs", "evals", "scripts"):
+        for path in sorted((repo / folder).rglob("*")):
+            if path.is_file() and path.suffix in (".py", ".sql", ".yml", ".md", ".csv", ".txt", ".html", ".json") and "__pycache__" not in path.parts:
+                if path.name in ("draft_cases.csv", "draft_extracted.csv", "draft_test_cases_40.csv", "link_sample_20.csv"):
+                    continue                # the four local files git ignores: not part of the repo
+                numbers = set(REAL_SHAPED_REGISTRATION.findall(path.read_text(encoding="utf-8", errors="replace"))) - KNOWN_REGISTRATIONS
+                if numbers:
+                    found[str(path.relative_to(repo))] = len(numbers)     # how many, never which: this output lands in public logs
+    assert found == {}, f"real-shaped registration numbers in: {found}"
 
 
 @pytest.mark.parametrize("name, kind, expected_rows", [("20261104f.txt", FILINGS, 6), ("20261104fe.txt", EVENTS, 4)])

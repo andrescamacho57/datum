@@ -369,7 +369,9 @@ BROKEN = [
     ("a fictitious-name company owner under a real-shaped document number",
      {"sunbiz_fic/20261104f.txt": fic_line(FIC_COMPANY_LINE, 548, "L26000000001")}, "owner's document number outside the invented range"),
     ("a fictitious-name owner marked as a company whose name does not end like a business",
-     {"sunbiz_fic/20261104f.txt": fic_line(FIC_COMPANY_LINE, 401, "DOE, JANE Q          ")}, "not plainly an invented business"),
+     {"sunbiz_fic/20261104f.txt": fic_line(FIC_COMPANY_LINE, 401, "INVENTED, JANE Q     ")}, "not plainly an invented business"),   # the word INVENTED is still there, so only the business-ending half of the check can catch it
+    ("a fictitious-name owner marked as a company whose name ends like a business and was never invented",
+     {"sunbiz_fic/20261104f.txt": fic_line(FIC_COMPANY_LINE, 401, "DOE ROOFING LLC      ")}, "not plainly an invented business"),   # and here only the INVENTED half can
     ("a fictitious-name owner with a federal employer number",
      {"sunbiz_fic/20261104f.txt": fic_line(FIC_COMPANY_LINE, 539, "000000000")}, "owner that fills in a federal employer number"),
     ("a fictitious-name line of the wrong length, whose fields cannot be found",
