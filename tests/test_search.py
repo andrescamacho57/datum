@@ -1161,6 +1161,22 @@ def test_a_company_whose_own_name_lacks_a_typed_word_moves_up_when_its_trade_nam
     assert through_a_trade_name_alone(lifted[0]) and lifted[0].found_by_registered_name   # its own name did not hold the words, and its trade name does
 
 
+def test_a_company_lifted_by_its_trade_name_stands_after_one_whose_own_name_holds_every_typed_word():
+    # Both companies were found by their own names. One holds every typed word in its registered name. The other lacks
+    # a typed word, its registered name is NEARER, and it trades under exactly the typed name. The trade name lifts it
+    # into the first group of step 1, and there it stands after the company whose own name holds the words: the order
+    # of Dec 4, 2026, which put operators above the brand's own company, must not come back for an operator whose own
+    # name is near enough to be found.
+    holds_the_words = company("T00000000006", "SUNNY SUBS OF NORTH CENTRAL FLORIDA LLC", city="OCALA")
+    lifted = company("T00000000002", "SUNNY SUB SHOP INC", city="OCALA")         # the lower number, so a tie on everything else would put it first
+    pool = search_pool(FakeBackend([holds_the_words, lifted], [trade_name(lifted, "SUNNY SUBS")]), "Sunny Subs")
+    assert [c.company.document_number for c in pool] == ["T00000000006", "T00000000002"]
+    first, second = pool
+    assert first.every_word and not second.every_word and second.trade_every_word
+    assert second.similarity > first.similarity and second.found_by_registered_name   # nearer by its own name and found by it: only the trade_every_word case keeps it second
+    assert through_a_trade_name_alone(second) and not through_a_trade_name_alone(first)
+
+
 def test_the_search_asks_for_trade_names_with_the_same_key_and_pool_and_works_without_them():
     backend = FakeBackend([HEAD_OFFICE], [trade_name(OPERATOR, "SUNNY SUBS BARTRAM PARK")])
     search_pool(backend, "Sunny Subs, LLC", pool=37)
