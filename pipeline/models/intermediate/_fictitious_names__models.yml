@@ -181,7 +181,7 @@ unit_tests:
 
   - name: fictitious_name_links_use_the_document_number_and_check_the_name
     description: >
-      Eighteen owners, one per branch: a number and an agreeing name, a name
+      Nineteen owners, one per branch: a number and an agreeing name, a name
       that agrees only on the looser key, a name that differs, a number no
       company has, a registration older than the company, an unknown date,
       a registration the status model left out because its owners changed
@@ -189,8 +189,9 @@ unit_tests:
       (name and ZIP, ZIP differs, no company), two company owners on one
       registration, an owner block with a number and no name, two owners
       with no number whose names fill the 55-character field (55 characters,
-      and 54 when the cut fell on a space), and an owner named only INC
-      whose number names a company with an empty namesake key.
+      and 54 when the cut fell on a space), one of 53 characters, which is
+      still CONFIRMED, and an owner named only INC whose number names a
+      company with an empty namesake key.
     model: int_fictitious_name_links
     given:
       - input: ref('int_fictitious_name_status')
@@ -211,6 +212,7 @@ unit_tests:
           - {registration_number: F15, filed_date: 2024-03-01}
           - {registration_number: F16, filed_date: 2024-03-01}
           - {registration_number: F17, filed_date: 2024-03-01}
+          - {registration_number: F18, filed_date: 2024-03-01}
       - input: ref('stg_sunbiz__fic_owners')
         rows:
           - {registration_number: F01, owner_seq: 1, owner_name: 'Acme Holdings, L.L.C.',      owner_zip5: '32256', owner_zip: '32256', owner_charter_number: C01,  is_company: true}
@@ -231,6 +233,7 @@ unit_tests:
           - {registration_number: F15, owner_seq: 1, owner_name: 'INVENTED NORTHEAST FLORIDA PROPERTY MANAGEMENT GROUP OF', owner_zip5: '32256', owner_zip: '32256', owner_charter_number: null, is_company: true}   # exactly 55 characters: the field is full
           - {registration_number: F16, owner_seq: 1, owner_name: 'INC',                        owner_zip5: '32256', owner_zip: '32256', owner_charter_number: C14,  is_company: true}
           - {registration_number: F17, owner_seq: 1, owner_name: 'INVENTED SOUTHWEST FLORIDA PROPERTY MANAGERS GROUP FOR', owner_zip5: '32256', owner_zip: '32256', owner_charter_number: null, is_company: true}   # 54 characters: a name cut at 55 where the 55th character was a space, which staging trimmed
+          - {registration_number: F18, owner_seq: 1, owner_name: 'INVENTED NORTHWEST FLORIDA PROPERTY MANAGERS GROUP AT', owner_zip5: '32256', owner_zip: '32256', owner_charter_number: null, is_company: true}   # 53 characters: too short to have been cut by a field of 55
       - input: ref('int_company_match_keys')
         rows:
           - {document_number: C01, match_key: 'ACME HOLDINGS',   zip5: '33101', file_date: 2020-01-01}   # the number F01 gives; the ZIP code differs and does not matter
@@ -248,6 +251,7 @@ unit_tests:
           - {document_number: C13, match_key: 'INVENTED NORTHEAST FLORIDA PROPERTY MANAGEMENT GROUP OF', zip5: '32256', file_date: 2001-01-01}   # a company whose whole name is F15's cut-off text, at the same ZIP
           - {document_number: C14, match_key: 'THE LIMITED',     zip5: '32256', file_date: 2001-01-01}   # its namesake key is empty, like the key of an owner named INC
           - {document_number: C15, match_key: 'INVENTED SOUTHWEST FLORIDA PROPERTY MANAGERS GROUP FOR', zip5: '32256', file_date: 2001-01-01}   # a company whose whole name is F17's cut-off text, at the same ZIP
+          - {document_number: C16, match_key: 'INVENTED NORTHWEST FLORIDA PROPERTY MANAGERS GROUP AT', zip5: '32256', file_date: 2001-01-01}   # same name and ZIP as F18
     expect:
       rows:
           - {source_record_id: F01, party_seq: 1, document_number: C01,  link_status: CONFIRMED, matched_on: document_number, link_reason: document_number,                source_date: 2024-03-01}
@@ -268,3 +272,4 @@ unit_tests:
           - {source_record_id: F15, party_seq: 1, document_number: C13,  link_status: AMBIGUOUS, matched_on: null,            link_reason: owner_name_cut_short,           source_date: 2024-03-01}   # the name and ZIP agree, but the name may be only the start of a longer one
           - {source_record_id: F16, party_seq: 1, document_number: C14,  link_status: AMBIGUOUS, matched_on: null,            link_reason: owner_name_differs,             source_date: 2024-03-01}   # two empty keys are not two names that agree
           - {source_record_id: F17, party_seq: 1, document_number: C15,  link_status: AMBIGUOUS, matched_on: null,            link_reason: owner_name_cut_short,           source_date: 2024-03-01}   # 54 characters fill the field too: the cut may have fallen on a space
+          - {source_record_id: F18, party_seq: 1, document_number: C16,  link_status: CONFIRMED, matched_on: name_zip,        link_reason: name_zip,                       source_date: 2024-03-01}   # one character under the line: a name of 53 characters can't be a cut-off one
