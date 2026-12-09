@@ -18,7 +18,7 @@ Find out whether Datum's Florida pipeline can be repeated for Georgia, and at wh
     - A new or changed file under `docs/prompts/` gets a pull request of its own, and the leg report and the rows for `docs/review_log.csv` go in a closing pull request of their own, on top of the stack.
     - The AI review of the whole stack is finished before any of its pull requests opens.
     - The body of every pull request is `.github/pull_request_template.md`, filled in, at most 450 words by `wc -w`, not counting the attribution lines. Its parts, in order, are a line about the tier and the stack, "Problem", "What changed", "Impact", "Testing the automated checks do not run", "Risk and not tested" (three items at most), "How to revert" and "Decisions that are yours" (three at most, and only when there is one).
-    - The recon phase below writes documents only, so it is one pull request, which carries its own row for `docs/review_log.csv`.
+    - The recon phase below writes documents only, so it is one pull request. It carries the recon summary and its own row for `docs/review_log.csv`, because there is no stack for a closing pull request to close.
 
 ## 3. Recon phase (the only phase defined so far)
 
