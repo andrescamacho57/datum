@@ -25,10 +25,11 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: ['dbpr', 'duval', 'sunbiz_flr', 'sunbiz_cor']
+                values: ['dbpr', 'duval', 'sunbiz_flr', 'sunbiz_cor', 'sunbiz_fic']
           # A new source must be added here on purpose. sunbiz_cor is the
           # state's corporate files (the company register), added in leg C1
-          # so that a company's own record has a fetch time.
+          # so that a company's own record has a fetch time. sunbiz_fic is
+          # the state's fictitious-name files, added in leg F1.
 
       - name: source_file
         data_tests:

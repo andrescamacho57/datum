@@ -1,0 +1,275 @@
+# ---------------------------------------------------------------------------
+# _fictitious_names__models.yml: TESTS for the two intermediate models of the
+# fictitious-name register (leg F1). A fictitious name is a name a business
+# trades under that is not its registered name.
+#
+# Two kinds of test live here, as in _intermediate__models.yml:
+#   data_tests   run against the built table and return the BAD rows.
+#   unit_tests   run the model's SQL against a handful of made-up rows written
+#                in this file, and compare the result with the rows we expect.
+#                Every company and owner name in them is invented.
+#
+# The link model is also covered by three single-file tests in pipeline/tests/
+# that read every link model: assert_link_rows_are_consistent.sql,
+# assert_no_confirmed_link_before_company_filed.sql and
+# assert_no_name_columns_past_staging.sql. Two more read both models here and
+# the mart: assert_no_person_only_registration_past_staging.sql and
+# assert_no_registration_with_changed_owners_past_staging.sql.
+# ---------------------------------------------------------------------------
+
+version: 2
+
+models:
+
+  - name: int_fictitious_name_status
+    description: One row per fictitious-name registration that has a company among its owners, with its status today (the state's letter, or cancelled by a later event) and its dates with impossible ones removed. No names, no registration owned only by people, and no registration whose owners changed after the row we hold.
+
+    columns:
+
+      - name: registration_number
+        data_tests:
+          - not_null
+          - unique
+          # One row per registration.
+
+      - name: status
+        data_tests:
+          - not_null
+          # A NULL status means the state's letter was none of A, C and E.
+          - accepted_values:
+              arguments:
+                values: ['active', 'cancelled', 'expired']
+
+      - name: is_unexplained
+        data_tests:
+          - not_null
+
+      - name: source_file
+        data_tests:
+          - not_null
+          # Provenance: every registration knows the state file it came from.
+
+  - name: int_fictitious_name_links
+    description: One row per COMPANY owner of a fictitious name per candidate company, with the link outcome. An owner who is a person is never read. No names.
+
+    columns:
+
+      - name: source_record_id
+        data_tests:
+          - not_null
+
+      - name: party_seq
+        data_tests:
+          - not_null
+
+      - name: link_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['CONFIRMED', 'AMBIGUOUS', 'NO_MATCH']
+          # Three outcomes, never a yes/no (CLAUDE.md rule 3).
+
+      - name: matched_on
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['document_number', 'name_zip', 'unique_name']
+          # NULL (not CONFIRMED) is allowed; any other text is a bug.
+          # document_number is this model's own: the registration gives the
+          # owner's document number, which the other four sources never do.
+
+      - name: link_reason
+        data_tests:
+          - not_null
+          # Every row says why it got its status.
+
+      - name: document_number
+        data_tests:
+          - not_null:
+              config:
+                where: "link_status <> 'NO_MATCH'"
+          # Every CONFIRMED or AMBIGUOUS row must name a company.
+
+          - relationships:
+              arguments:
+                to: ref('entity_lookup')
+                field: document_number
+              config:
+                where: "link_status <> 'NO_MATCH'"
+          # ... and that company must exist in entity_lookup.
+
+
+unit_tests:
+
+  - name: fictitious_name_status_reads_only_later_events
+    description: >
+      Fifteen registrations: no event, a cancellation after the snapshot, an
+      owner changed, removed or added, or an amendment, after the row we
+      hold (no row for any of the four), an event older than a daily row, an event inside the
+      snapshot, an active row with a cancellation date, the letters C and E,
+      impossible dates, a later renewal, a cancellation whose date cannot be
+      read, and a registration owned only by a person, which must have no row.
+    model: int_fictitious_name_status
+    given:
+      - input: ref('stg_sunbiz__fic_owners')
+        rows:
+          - {registration_number: R01, is_company: true}
+          - {registration_number: R02, is_company: true}
+          - {registration_number: R03, is_company: true}
+          - {registration_number: R04, is_company: true}
+          - {registration_number: R05, is_company: true}
+          - {registration_number: R06, is_company: true}
+          - {registration_number: R07, is_company: true}
+          - {registration_number: R08, is_company: true}
+          - {registration_number: R09, is_company: true}
+          - {registration_number: R10, is_company: true}
+          - {registration_number: R11, is_company: true}
+          - {registration_number: R11, is_company: false}   # a person beside the company: the registration still has its row
+          - {registration_number: R12, is_company: true}
+          - {registration_number: R13, is_company: false}   # only a person: no row past staging
+          - {registration_number: R14, is_company: true}
+          - {registration_number: R15, is_company: true}
+      - input: ref('stg_sunbiz__fic_filings')
+        rows:
+          - {registration_number: R01, status_code: A, filed_date: 2020-05-01, cancellation_date: null,       expiration_date: 2030-12-31, published_on: 2026-10-03, source_kind: quarterly, source_file: FICFILE.TXT.gz}
+          - {registration_number: R02, status_code: A, filed_date: 2020-05-01, cancellation_date: null,       expiration_date: 2030-12-31, published_on: 2026-10-03, source_kind: quarterly, source_file: FICFILE.TXT.gz}
+          - {registration_number: R03, status_code: A, filed_date: 2020-05-01, cancellation_date: null,       expiration_date: 2030-12-31, published_on: 2026-10-03, source_kind: quarterly, source_file: FICFILE.TXT.gz}
+          - {registration_number: R04, status_code: A, filed_date: 2026-11-09, cancellation_date: null,       expiration_date: 2031-12-31, published_on: 2026-11-10, source_kind: daily,     source_file: 20261110f.txt.gz}
+          - {registration_number: R05, status_code: A, filed_date: 2026-11-09, cancellation_date: null,       expiration_date: 2031-12-31, published_on: 2026-11-10, source_kind: daily,     source_file: 20261110f.txt.gz}
+          - {registration_number: R06, status_code: A, filed_date: 2020-05-01, cancellation_date: null,       expiration_date: 2030-12-31, published_on: 2026-10-03, source_kind: quarterly, source_file: FICFILE.TXT.gz}
+          - {registration_number: R07, status_code: A, filed_date: 2020-05-01, cancellation_date: 2025-01-15, expiration_date: 2030-12-31, published_on: 2026-10-03, source_kind: quarterly, source_file: FICFILE.TXT.gz}
+          - {registration_number: R08, status_code: C, filed_date: 2020-05-01, cancellation_date: 2025-01-15, expiration_date: 2030-12-31, published_on: 2026-10-03, source_kind: quarterly, source_file: FICFILE.TXT.gz}
+          - {registration_number: R09, status_code: E, filed_date: 2015-05-01, cancellation_date: null,       expiration_date: 2020-12-31, published_on: 2026-10-03, source_kind: quarterly, source_file: FICFILE.TXT.gz}
+          - {registration_number: R10, status_code: A, filed_date: 9401-01-01, cancellation_date: null,       expiration_date: 5017-12-31, published_on: 2026-10-03, source_kind: quarterly, source_file: FICFILE.TXT.gz}
+          - {registration_number: R11, status_code: A, filed_date: 2020-05-01, cancellation_date: null,       expiration_date: 2026-12-31, published_on: 2026-10-03, source_kind: quarterly, source_file: FICFILE.TXT.gz}
+          - {registration_number: R12, status_code: A, filed_date: 2020-05-01, cancellation_date: null,       expiration_date: 2030-12-31, published_on: 2026-10-03, source_kind: quarterly, source_file: FICFILE.TXT.gz}
+          - {registration_number: R13, status_code: A, filed_date: 2020-05-01, cancellation_date: null,       expiration_date: 2030-12-31, published_on: 2026-10-03, source_kind: quarterly, source_file: FICFILE.TXT.gz}
+          - {registration_number: R14, status_code: A, filed_date: 2020-05-01, cancellation_date: null,       expiration_date: 2030-12-31, published_on: 2026-10-03, source_kind: quarterly, source_file: FICFILE.TXT.gz}
+          - {registration_number: R15, status_code: A, filed_date: 2020-05-01, cancellation_date: null,       expiration_date: 2030-12-31, published_on: 2026-10-03, source_kind: quarterly, source_file: FICFILE.TXT.gz}
+      - input: ref('stg_sunbiz__fic_events')
+        rows:
+          - {registration_number: R02, action_code: CAN, event_date: 2026-10-02, published_on: 2026-10-03, source_kind: daily}       # a daily of the snapshot's own date is still after the snapshot
+          - {registration_number: R03, action_code: CHO, event_date: 2026-10-30, published_on: 2026-11-01, source_kind: daily}
+          - {registration_number: R04, action_code: CAN, event_date: 2026-11-04, published_on: 2026-11-05, source_kind: daily}       # published BEFORE the daily row R04 came in
+          - {registration_number: R05, action_code: DEL, event_date: 2026-11-10, published_on: 2026-11-10, source_kind: daily}       # the same day as the daily row R05 came in
+          - {registration_number: R06, action_code: CAN, event_date: 2019-03-03, published_on: 2026-10-03, source_kind: quarterly}   # inside the snapshot: already applied when the state wrote it
+          - {registration_number: R06, action_code: CHO, event_date: 2021-03-03, published_on: 2026-10-03, source_kind: quarterly}
+          - {registration_number: R11, action_code: REN, event_date: 2026-11-20, published_on: 2026-11-21, source_kind: daily}       # a renewal changes neither the status nor the owners
+          - {registration_number: R11, action_code: CHF, event_date: 2026-11-20, published_on: 2026-11-21, source_kind: daily}       # nor does a change of the registration's address
+          - {registration_number: R12, action_code: CAN, event_date: null,       published_on: 2026-11-21, source_kind: daily}       # a cancellation whose date could not be read is still a cancellation
+          - {registration_number: R13, action_code: CAN, event_date: 2026-11-20, published_on: 2026-11-21, source_kind: daily}       # an event on the person-only registration changes nothing: it has no row
+          - {registration_number: R14, action_code: ADD, event_date: 2026-11-20, published_on: 2026-11-21, source_kind: daily}       # an owner added later: the owner list we hold is out of date
+          - {registration_number: R15, action_code: AME, event_date: 2026-11-20, published_on: 2026-11-21, source_kind: daily}       # an amendment: nothing says what it changed, so it is taken to be able to change the owners
+    expect:
+      rows:
+          - {registration_number: R01, status: active,    is_unexplained: false, filed_date: 2020-05-01, expiration_date: 2030-12-31, cancelled_on: null}
+          - {registration_number: R02, status: cancelled, is_unexplained: false, filed_date: 2020-05-01, expiration_date: 2030-12-31, cancelled_on: 2026-10-02}
+          # R03 has no row: an owner was changed (CHO) after the snapshot, so nobody can say from this row who owns it now.
+          - {registration_number: R04, status: active,    is_unexplained: false, filed_date: 2026-11-09, expiration_date: 2031-12-31, cancelled_on: null}
+          # R05 has no row: an owner was removed (DEL) in a daily file of the same day as its row, and the same day counts as later.
+          - {registration_number: R06, status: active,    is_unexplained: false, filed_date: 2020-05-01, expiration_date: 2030-12-31, cancelled_on: null}
+          - {registration_number: R07, status: active,    is_unexplained: true,  filed_date: 2020-05-01, expiration_date: 2030-12-31, cancelled_on: null}
+          - {registration_number: R08, status: cancelled, is_unexplained: false, filed_date: 2020-05-01, expiration_date: 2030-12-31, cancelled_on: null}
+          - {registration_number: R09, status: expired,   is_unexplained: false, filed_date: 2015-05-01, expiration_date: 2020-12-31, cancelled_on: null}
+          - {registration_number: R10, status: active,    is_unexplained: false, filed_date: null,       expiration_date: null,       cancelled_on: null}
+          - {registration_number: R11, status: active,    is_unexplained: false, filed_date: 2020-05-01, expiration_date: 2026-12-31, cancelled_on: null}
+          - {registration_number: R12, status: cancelled, is_unexplained: false, filed_date: 2020-05-01, expiration_date: 2030-12-31, cancelled_on: null}
+          # R13 has no row at all: its only owner is a person.
+          # R14 has no row: an owner was added (ADD) after the snapshot.
+          # R15 has no row: the registration was amended (AME) after the snapshot.
+
+  - name: fictitious_name_links_use_the_document_number_and_check_the_name
+    description: >
+      Nineteen owners, one per branch: a number and an agreeing name, a name
+      that agrees only on the looser key, a name that differs, a number no
+      company has, a registration older than the company, an unknown date,
+      a registration the status model left out because its owners changed
+      (with a number, and with none), a person, three owners with no number
+      (name and ZIP, ZIP differs, no company), two company owners on one
+      registration, an owner block with a number and no name, two owners
+      with no number whose names fill the 55-character field (55 characters,
+      and 54 when the cut fell on a space), one of 53 characters, which is
+      still CONFIRMED, and an owner named only INC whose number names a
+      company with an empty namesake key.
+    model: int_fictitious_name_links
+    given:
+      - input: ref('int_fictitious_name_status')
+        rows:
+          - {registration_number: F01, filed_date: 2024-03-01}
+          - {registration_number: F02, filed_date: 2024-03-01}
+          - {registration_number: F03, filed_date: 2024-03-01}
+          - {registration_number: F04, filed_date: 2024-03-01}
+          - {registration_number: F05, filed_date: 2015-01-01}
+          - {registration_number: F06, filed_date: null}
+          # F07 and F13 have no row in the status model: their owners changed after the row we hold.
+          - {registration_number: F08, filed_date: 2024-03-01}
+          - {registration_number: F09, filed_date: 2024-03-01}
+          - {registration_number: F10, filed_date: 2024-03-01}
+          - {registration_number: F11, filed_date: 2024-03-01}
+          - {registration_number: F12, filed_date: 2024-03-01}
+          - {registration_number: F14, filed_date: 2024-03-01}
+          - {registration_number: F15, filed_date: 2024-03-01}
+          - {registration_number: F16, filed_date: 2024-03-01}
+          - {registration_number: F17, filed_date: 2024-03-01}
+          - {registration_number: F18, filed_date: 2024-03-01}
+      - input: ref('stg_sunbiz__fic_owners')
+        rows:
+          - {registration_number: F01, owner_seq: 1, owner_name: 'Acme Holdings, L.L.C.',      owner_zip5: '32256', owner_zip: '32256', owner_charter_number: C01,  is_company: true}
+          - {registration_number: F02, owner_seq: 1, owner_name: 'THE BOLT & NUT COMPANY INC', owner_zip5: '32256', owner_zip: '32256', owner_charter_number: C02,  is_company: true}
+          - {registration_number: F03, owner_seq: 1, owner_name: 'CEDAR LLC',                  owner_zip5: '32256', owner_zip: '32256', owner_charter_number: C03,  is_company: true}
+          - {registration_number: F04, owner_seq: 1, owner_name: 'DELTA LLC',                  owner_zip5: '32256', owner_zip: '32256', owner_charter_number: C99,  is_company: true}
+          - {registration_number: F05, owner_seq: 1, owner_name: 'ECHO LLC',                   owner_zip5: '32256', owner_zip: '32256', owner_charter_number: C05,  is_company: true}
+          - {registration_number: F06, owner_seq: 1, owner_name: 'FOXTROT LLC',                owner_zip5: '32256', owner_zip: '32256', owner_charter_number: C06,  is_company: true}
+          - {registration_number: F07, owner_seq: 1, owner_name: 'GOLF LLC',                   owner_zip5: '32256', owner_zip: '32256', owner_charter_number: C07,  is_company: true}
+          - {registration_number: F08, owner_seq: 1, owner_name: 'INVENTED, PERSON',           owner_zip5: '32256', owner_zip: '32256', owner_charter_number: C01,  is_company: false}
+          - {registration_number: F09, owner_seq: 1, owner_name: 'HOTEL LLC',                  owner_zip5: '32256', owner_zip: '32256', owner_charter_number: null, is_company: true}
+          - {registration_number: F10, owner_seq: 1, owner_name: 'INDIA LLC',                  owner_zip5: '32256', owner_zip: '32256', owner_charter_number: null, is_company: true}
+          - {registration_number: F11, owner_seq: 1, owner_name: 'JULIET LLC',                 owner_zip5: '32256', owner_zip: '32256', owner_charter_number: null, is_company: true}
+          - {registration_number: F12, owner_seq: 1, owner_name: 'KILO LLC',                   owner_zip5: '32256', owner_zip: '32256', owner_charter_number: C10,  is_company: true}
+          - {registration_number: F12, owner_seq: 2, owner_name: 'LIMA INC',                   owner_zip5: '33101', owner_zip: '33101', owner_charter_number: C11,  is_company: true}
+          - {registration_number: F13, owner_seq: 1, owner_name: 'MIKE LLC',                   owner_zip5: '32256', owner_zip: '32256', owner_charter_number: null, is_company: true}
+          - {registration_number: F14, owner_seq: 1, owner_name: null,                         owner_zip5: '32256', owner_zip: '32256', owner_charter_number: C01,  is_company: true}
+          - {registration_number: F15, owner_seq: 1, owner_name: 'INVENTED NORTHEAST FLORIDA PROPERTY MANAGEMENT GROUP OF', owner_zip5: '32256', owner_zip: '32256', owner_charter_number: null, is_company: true}   # exactly 55 characters: the field is full
+          - {registration_number: F16, owner_seq: 1, owner_name: 'INC',                        owner_zip5: '32256', owner_zip: '32256', owner_charter_number: C14,  is_company: true}
+          - {registration_number: F17, owner_seq: 1, owner_name: 'INVENTED SOUTHWEST FLORIDA PROPERTY MANAGERS GROUP FOR', owner_zip5: '32256', owner_zip: '32256', owner_charter_number: null, is_company: true}   # 54 characters: a name cut at 55 where the 55th character was a space, which staging trimmed
+          - {registration_number: F18, owner_seq: 1, owner_name: 'INVENTED NORTHWEST FLORIDA PROPERTY MANAGERS GROUP AT', owner_zip5: '32256', owner_zip: '32256', owner_charter_number: null, is_company: true}   # 53 characters: too short to have been cut by a field of 55
+      - input: ref('int_company_match_keys')
+        rows:
+          - {document_number: C01, match_key: 'ACME HOLDINGS',   zip5: '33101', file_date: 2020-01-01}   # the number F01 gives; the ZIP code differs and does not matter
+          - {document_number: C02, match_key: 'BOLT AND NUT CO', zip5: '32256', file_date: 2001-01-01}   # agrees with F02 on the looser key only: THE, & and COMPANY
+          - {document_number: C03, match_key: 'MAPLE',           zip5: '32256', file_date: 2001-01-01}   # the number F03 gives, under another name
+          - {document_number: C04, match_key: 'DELTA',           zip5: '32256', file_date: 2001-01-01}   # same name and ZIP as F04, which gave another number
+          - {document_number: C05, match_key: 'ECHO',            zip5: '32256', file_date: 2019-06-01}   # filed AFTER registration F05 (2015)
+          - {document_number: C06, match_key: 'FOXTROT',         zip5: '32256', file_date: 2001-01-01}
+          - {document_number: C07, match_key: 'GOLF',            zip5: '32256', file_date: 2001-01-01}
+          - {document_number: C08, match_key: 'HOTEL',           zip5: '32256', file_date: 2001-01-01}   # same name and ZIP as F09
+          - {document_number: C09, match_key: 'INDIA',           zip5: '33101', file_date: 2001-01-01}   # right name, wrong ZIP
+          - {document_number: C10, match_key: 'KILO',            zip5: '32256', file_date: 2001-01-01}
+          - {document_number: C11, match_key: 'LIMA',            zip5: '33101', file_date: 2001-01-01}
+          - {document_number: C12, match_key: 'MIKE',            zip5: '32256', file_date: 2001-01-01}   # same name and ZIP as F13
+          - {document_number: C13, match_key: 'INVENTED NORTHEAST FLORIDA PROPERTY MANAGEMENT GROUP OF', zip5: '32256', file_date: 2001-01-01}   # a company whose whole name is F15's cut-off text, at the same ZIP
+          - {document_number: C14, match_key: 'THE LIMITED',     zip5: '32256', file_date: 2001-01-01}   # its namesake key is empty, like the key of an owner named INC
+          - {document_number: C15, match_key: 'INVENTED SOUTHWEST FLORIDA PROPERTY MANAGERS GROUP FOR', zip5: '32256', file_date: 2001-01-01}   # a company whose whole name is F17's cut-off text, at the same ZIP
+          - {document_number: C16, match_key: 'INVENTED NORTHWEST FLORIDA PROPERTY MANAGERS GROUP AT', zip5: '32256', file_date: 2001-01-01}   # same name and ZIP as F18
+    expect:
+      rows:
+          - {source_record_id: F01, party_seq: 1, document_number: C01,  link_status: CONFIRMED, matched_on: document_number, link_reason: document_number,                source_date: 2024-03-01}
+          - {source_record_id: F02, party_seq: 1, document_number: C02,  link_status: CONFIRMED, matched_on: document_number, link_reason: document_number,                source_date: 2024-03-01}
+          - {source_record_id: F03, party_seq: 1, document_number: C03,  link_status: AMBIGUOUS, matched_on: null,            link_reason: owner_name_differs,             source_date: 2024-03-01}
+          - {source_record_id: F04, party_seq: 1, document_number: null, link_status: NO_MATCH,  matched_on: null,            link_reason: owner_number_not_in_register,   source_date: 2024-03-01}   # DELTA at the same ZIP is NOT tried
+          - {source_record_id: F05, party_seq: 1, document_number: C05,  link_status: AMBIGUOUS, matched_on: null,            link_reason: before_company_filed,           source_date: 2015-01-01}
+          - {source_record_id: F06, party_seq: 1, document_number: C06,  link_status: AMBIGUOUS, matched_on: null,            link_reason: date_unknown,                   source_date: null}
+          # F07 has no row at all: its owners changed after the row we hold, so the status model has no row for it and STEP 2's join drops its owner.
+          # F08 has no row at all: its owner is a person.
+          - {source_record_id: F09, party_seq: 1, document_number: C08,  link_status: CONFIRMED, matched_on: name_zip,        link_reason: name_zip,                       source_date: 2024-03-01}
+          - {source_record_id: F10, party_seq: 1, document_number: C09,  link_status: AMBIGUOUS, matched_on: null,            link_reason: zip_differs,                    source_date: 2024-03-01}
+          - {source_record_id: F11, party_seq: 1, document_number: null, link_status: NO_MATCH,  matched_on: null,            link_reason: no_company_with_this_match_key, source_date: 2024-03-01}
+          - {source_record_id: F12, party_seq: 1, document_number: C10,  link_status: CONFIRMED, matched_on: document_number, link_reason: document_number,                source_date: 2024-03-01}
+          - {source_record_id: F12, party_seq: 2, document_number: C11,  link_status: CONFIRMED, matched_on: document_number, link_reason: document_number,                source_date: 2024-03-01}
+          # F13 has no row either, for the same reason: with no number, MIKE at the same ZIP is not tried.
+          - {source_record_id: F14, party_seq: 1, document_number: C01,  link_status: AMBIGUOUS, matched_on: null,            link_reason: owner_name_differs,             source_date: 2024-03-01}   # a number and no name: nothing to check the number against
+          - {source_record_id: F15, party_seq: 1, document_number: C13,  link_status: AMBIGUOUS, matched_on: null,            link_reason: owner_name_cut_short,           source_date: 2024-03-01}   # the name and ZIP agree, but the name may be only the start of a longer one
+          - {source_record_id: F16, party_seq: 1, document_number: C14,  link_status: AMBIGUOUS, matched_on: null,            link_reason: owner_name_differs,             source_date: 2024-03-01}   # two empty keys are not two names that agree
+          - {source_record_id: F17, party_seq: 1, document_number: C15,  link_status: AMBIGUOUS, matched_on: null,            link_reason: owner_name_cut_short,           source_date: 2024-03-01}   # 54 characters fill the field too: the cut may have fallen on a space
+          - {source_record_id: F18, party_seq: 1, document_number: C16,  link_status: CONFIRMED, matched_on: name_zip,        link_reason: name_zip,                       source_date: 2024-03-01}   # one character under the line: a name of 53 characters can't be a cut-off one
