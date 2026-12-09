@@ -1,9 +1,9 @@
 <article>
 <h2>{% if token %}<a href="/company/{{ candidate.document_number }}?from={{ token }}">{{ candidate.name.text }}</a>{% else %}{{ candidate.name.text }}{% endif %}{% if candidate.mark %} <span class="dot">·</span> <small class="mark">{{ candidate.mark.text }}</small>{% endif %}</h2>
 <p class="meta"><strong>{{ candidate.level }}</strong> <span class="part">· {{ w.LABEL_DOCUMENT_NUMBER }} {{ candidate.document_number }}</span>{% if candidate.place %} <span class="part">· <span class="as-recorded">{{ candidate.place.text }}</span></span>{% endif %}</p>
-{% if candidate.level == "Possible" %}<p class="caution"><strong>{{ w.POSSIBLE_CAUTION }}</strong></p>{% endif %}
+{% if candidate.level == "Possible" %}<p class="caution"><strong>{{ w.possible_caution(candidate.found_by_registered_name) }}</strong></p>{% endif %}
 <ul class="reasons">
-{% for reason in candidate.evidence %}<li class="as-recorded">{{ reason.text }}</li>
+{% for reason in candidate.evidence %}<li class="as-recorded">{{ reason.text }}{% if reason.citation != candidate.source.citation %} <small>({{ w.LABEL_SOURCE }}: <a href="{{ reason.source_url }}" rel="noopener noreferrer">{{ reason.citation }}</a> · {{ reason.fetched_text }})</small>{% endif %}</li>
 {% endfor %}</ul>
 <p class="source"><small>{{ w.LABEL_SOURCE }}: <a href="{{ candidate.source.source_url }}" rel="noopener noreferrer">{{ candidate.source.citation }}</a> · {{ candidate.source.fetched_text }}</small></p>
 </article>

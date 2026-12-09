@@ -11,9 +11,9 @@
 #      builds and tests everything the app depends on, and nothing else
 #
 # The app does not query Snowflake. Snowflake script NN_export_marts.sql
-# copies these four tables to Postgres on the machine that runs the app
+# copies these five tables to Postgres on the machine that runs the app
 # (decision d18), keeping only rows that may be shown, and the app reads the
-# copy. So a column renamed or dropped in one of these four models breaks
+# copy. So a column renamed or dropped in one of these five models breaks
 # the app at the next export.
 # ---------------------------------------------------------------------------
 
@@ -38,7 +38,7 @@ exposures:
     description: >
       The private web app a contractor uses: a search box, a shortlist of
       companies, and a one-page report made only of cited facts. It reads a
-      Postgres copy of the four marts below. Built in Phase C
+      Postgres copy of the five marts below. Built in Phase C
       (src/datum/web/, src/datum/search.py, src/datum/report_builder.py).
 
     depends_on:
@@ -49,6 +49,9 @@ exposures:
       - ref('company_possible_matches')
       # Possible matches. Every row is hidden today, so none is exported.
       - ref('source_coverage')
+      - ref('company_trade_names')
+      # Since leg F2 the name search also looks for the typed name among a
+      # company's active trade names, so the app reads this fifth mart too.
       # The report's "checked" and "not checked" lists.
 
     owner:
