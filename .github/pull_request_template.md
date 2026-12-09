@@ -20,7 +20,7 @@
 
 ## Risk and not tested
 
-<!-- Three items at most, chosen because they could change the decision to merge. The required items come first and are never left out: a stop or a terms-of-use or FCRA flag, an Important finding closed without a fix, a commit no reviewer read, a forced push, and the others that docs/review_process.md lists. End with a link to the "Not verified" list in the leg report, which holds every other unproven item. If nothing is unproven, say so in one sentence. -->
+<!-- Three items at most, chosen because they could change the decision to merge. The required items come first and are never left out: a stop or a terms-of-use or FCRA flag, an Important finding closed without a fix, a commit no reviewer read, a forced push, and the others that docs/review_process.md lists. End with a link to the "Not verified" list in the leg report, which holds every other unproven item. A pull request that belongs to no leg says instead that the list is in its first comment, headed "Checks and not verified". If nothing is unproven, say so in one sentence. -->
 
 ## How to revert
 
