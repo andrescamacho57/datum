@@ -1,23 +1,31 @@
-## What this changes
+<!-- This template is the whole body of the pull request. The rules are in docs/review_process.md, under "Size, stacks and the description". Write full sentences. The body is at most 450 words by `wc -w`, not counting the attribution lines at the end. It holds no "what is proven" prose and no round-by-round review history: those go in the leg report and docs/review_log.csv. Delete every comment as you fill its part in. -->
 
-<!-- One or two sentences: the problem and what the change does about it. For a leg, paste the leg report below this template. -->
+<!-- First, with no heading: the risk tier (Low, Medium or High, from the table in REVIEW.md) and the file that set it. Then this pull request's place in its stack and which pull request merges before it, or that it stands alone on main. If it is over 1,000 changed lines or 20 files, say in one sentence why it cannot be split. -->
 
-## Risk tier
+## Problem
 
-<!-- Low, Medium or High, from the table in REVIEW.md. A pull request takes the highest tier of any file it touches. Name the file that set it. -->
+<!-- What was wrong or missing, and for whom. -->
 
-## Testing
+## What changed
 
-<!-- Each check, the command, and its pasted output. -->
+<!-- What this pull request does, in plain words. Not a list of files. -->
+
+## Impact
+
+<!-- What is different once this merges, for a contractor, for the pipeline or for a later run. Where the change moved a number, give the number before and the number after. -->
+
+## Testing the automated checks do not run
+
+<!-- What you ran that the checks on GitHub do not, such as a dbt build against Snowflake, a row count or a live check, each with its result in a sentence. The pasted output goes in the leg report. If you ran nothing more, say so in one sentence. -->
+
+## Risk and not tested
+
+<!-- Three items at most, chosen because they could change the decision to merge. End with a link to the "Not verified" list in the leg report, which holds every other unproven item. If nothing is unproven, say so in one sentence. -->
 
 ## How to revert
 
-<!-- The one step that undoes this, and anything it leaves behind in Snowflake (tables, stages, loaded files). -->
+<!-- The one step that undoes this, and anything it leaves behind in Snowflake or Postgres (tables, stages, loaded files). -->
 
-## AI review
+## Decisions that are yours
 
-<!-- Depth (Quick, Standard or Deep), rounds run (3 at most), and the findings by tag: Important, Nit, Pre-existing. Say how each Important finding was answered: fixed, or closed with a reason. Write "0 findings: nothing to fix" when that is the result. -->
-
-## What a person should look at
-
-<!-- The judgment calls: matching rules, privacy, wording, anything near a source's terms of use or the FCRA (Fair Credit Reporting Act). Write "Nothing" for a Low-tier change. -->
+<!-- Three at most, each a genuine open decision with your recommendation. Delete this heading when no decision is open. -->
