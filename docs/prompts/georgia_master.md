@@ -11,7 +11,14 @@ Find out whether Datum's Florida pipeline can be repeated for Georgia, and at wh
 ## 2. Keep it separate
 
 - Work in its own folder and its own Snowflake schemas (`raw_ga`, staging and marts prefixed `ga_`). Never touch Florida tables, models, seeds or scripts.
-- Same stack and rules as `docs/prompts/florida_master.md` section 3: a branch and pull request per leg, comment every line, secrets off limits, businesses only, warehouse `datum_wh` only, stop conditions, and the leg report format.
+- Same stack and rules as `docs/prompts/florida_master.md` section 3: comment every line, secrets off limits, businesses only, warehouse `datum_wh` only, stop conditions, review before the pull request, and the leg report format.
+- Pull requests follow section 3 of that brief as well (changed Dec 9, 2026; until then the rule was a branch and a pull request per leg). These are its rules in short, and that brief has them in full.
+    - One pull request does one thing. The target is about 400 changed lines of logic, and the hard stop is 1,000 changed lines or 20 files in total, not counting fixture data and leg reports. Over the stop, split the pull request before you open it, or say in one sentence in its description why it cannot be split.
+    - A new source is built as a stack of pull requests, one layer each, which Andres merges from the bottom up: the download, the raw load, the staging models, the link models and the mart. A stack is a row of pull requests in which each branch starts from the branch below it. Tests and `.yml` files travel with the model they cover.
+    - A new or changed file under `docs/prompts/` gets a pull request of its own, and the leg report and the rows for `docs/review_log.csv` go in a closing pull request of their own, on top of the stack.
+    - The AI review of the whole stack is finished before any of its pull requests opens.
+    - The body of every pull request is `.github/pull_request_template.md`, filled in, at most 450 words by `wc -w`, not counting the attribution lines. Its parts, in order, are a line about the tier and the stack, "Problem", "What changed", "Impact", "Testing the automated checks do not run", "Risk and not tested" (three items at most), "How to revert" and "Decisions that are yours" (three at most, and only when there is one).
+    - The recon phase below writes documents only, so it is one pull request. It carries the recon summary and its own row for `docs/review_log.csv`, because there is no stack for a closing pull request to close.
 
 ## 3. Recon phase (the only phase defined so far)
 
