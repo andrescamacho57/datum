@@ -222,5 +222,13 @@
   "why": "On Nov 19 the box held 69 drafts, because the night run added 15 new drafts every weeknight while Andres sent about 10 emails a day by hand. Drafts that wait for days go stale, and the Nov 19 night run took about 23 minutes on an Opus model. With a cap, the two runs become a steady loop in which about as many emails are researched each night as are sent each morning.",
   "status": "Approved",
   "revisit": "Raise or lower draft_box_cap or daily_cap in the config tab if replies call for more or fewer emails. Raising daily_cap above 30 also needs draft_box_cap raised, and it reopens the second sending domain that d25 named for that point. The switch to auto-send still waits on the d23 targets, which are 30 or more initial emails sent, 10% or fewer edited before sending, and a bounce rate under 2%."
+ },
+ {
+  "id": "d28",
+  "date": "Dec 9, 2026",
+  "decision": "Pull requests are small, and a leg is built as a stack of them. One pull request does one thing, with a target of about 400 changed lines of logic and a hard stop of 1,000 changed lines or 20 files in total, not counting fixture data and leg reports. A new source is built one layer per pull request (the download, the raw load, the staging models, the link models, the mart) and merged from the bottom up. A brief under docs/prompts/ gets a pull request of its own, and the leg report and the review log rows go in a closing pull request. The AI reviewer reviews the whole stack before Andres reads the bottom pull request. One description template of at most 450 words replaces the Human review section and the template under it, and the review video is retired while the review deck stays. The rules start with the next leg, and pull requests 38 and 39 are not re-cut. The rules are in docs/review_process.md.",
+  "why": "Pull request 38, which was leg F1, changed 3,726 lines and had a description of 2,409 words, and that was too much to review well. A pull request that does one thing can be read in one sitting, and a description of 450 words can be read in a few minutes. Reviewing the whole stack first keeps a late finding from reaching back into a pull request that is already merged.",
+  "status": "Approved",
+  "revisit": "After the first leg built as a stack: check whether the budget, the five layers and the 450-word cap held, and how long the stack took to review and merge."
  }
 ]
