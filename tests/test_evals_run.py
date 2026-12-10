@@ -41,9 +41,11 @@ def a_case(expected, is_specific=True, name="Acme Roofing", group="g", case_id=1
 
 def test_the_committed_test_set_is_read_and_joined_to_its_extractions():
     cases = read_cases()
-    assert [c.case_id for c in cases] == list(range(1, 14))               # thirteen hand-checked cases: ten from October, and three added in leg D1
+    assert [c.case_id for c in cases] == list(range(1, 15))               # fourteen hand-checked cases: ten from October, three added in leg D1, and one added on Dec 9, 2026
     by_id = {c.case_id: c for c in cases}
-    assert [c.case_group for c in cases[10:]] == ["contractor_search"] * 3 and {c.expected_document_number for c in cases[10:]} == {"L22000086098"}
+    assert [c.case_group for c in cases[10:]] == ["contractor_search"] * 4 and {c.expected_document_number for c in cases[10:13]} == {"L22000086098"}
+    # Case 14 is the first whose expected company does not hold the typed brand in its registered name: only a trade name ties the two.
+    assert (by_id[14].expected_document_number, by_id[14].business_name, by_id[14].city, by_id[14].street, by_id[14].is_specific) == ("P15000053384", "Chick-fil-A Bartram Park", "", "", True)
     assert (by_id[11].business_name, by_id[11].city, by_id[11].is_specific) == ("V Pizza", "Orlando", True)
     assert by_id[13].is_specific is False                                 # "8586 palm pwwy" names no business: the extraction step said so
     assert by_id[13].street == "8586 palm pwwy" and by_id[10].street == "Race Track Rd" and by_id[1].street == ""   # the street is read as the extraction step returned it
