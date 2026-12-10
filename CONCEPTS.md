@@ -944,8 +944,8 @@ Source: Anthropic, "Building Effective Agents" (the evaluator-optimizer workflow
   moment the repo changes, and the project instructions already say that the repo wins.
 - Being on GitHub and being readable by Claude are separate questions. A file that git ignores stays readable
   by Claude Code on the Mac, and it is invisible to cloud sessions and to the nightly Roadmap job, which read
-  GitHub. That is the cost of keeping a file private. `INTERVIEW_ANSWERS.md` left the repo on Dec 10, 2026,
-  and the interview answers live only in the private Datum Study Guide.
+  GitHub. That is the cost of keeping a file private. `INTERVIEW_ANSWERS.md` was removed from the repo's
+  files in December 2026, and new interview answers go only in the private Datum Study Guide.
 - The rule of thumb: keep files in the repo, let Claude read them when needed, and use project docs only for
   material that has no home in the repo.
 

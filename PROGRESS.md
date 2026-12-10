@@ -411,12 +411,14 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
   source address and a fetch time in UTC (Coordinated Universal Time).
 - **Nov 25, leg C4 (pull request 22).** The web app: FastAPI, private behind an access code, and sized for
   a phone. The typed note goes to the extraction step and nowhere else.
-- **Nov 26, leg D2 (pull request 26).** A report opens with a plain summary, and the shortlist marks an
-  inactive company beside its name.
+- **Nov 26, legs D1 and D2 (pull requests 25 and 26).** Leg D1 built the search by address and two test
+  cases from the restaurant I tried on Nov 24. Leg D2 made a report open with a plain summary, and the
+  shortlist marks an inactive company beside its name.
 - **Dec 1, legs D3 and D4 (pull requests 29 and 30).** The name search finds the restaurant I tried on
-  Nov 24 (`v pizza orlando`), and a note that gives only a street address gets a search by address.
+  Nov 24 (`v pizza orlando`), and the search by address is finished: it no longer needs the suite number.
 - **Dec 3, legs E1 and E2 (pull requests 36 and 37).** The app has its own design, taken from the public
-  site, and it can run from one container image. Nothing is hosted.
+  site, and it has a Dockerfile, which is the recipe for a container image. No image was built, and
+  nothing is hosted.
 - **Dec 9, legs F1 and F2 (pull requests 38 and 39).** The state's fictitious-name register is loaded and
   linked (477,635 rows in the mart `company_trade_names`), and the name search looks among a company's
   active trade names as well as registered names.
@@ -443,8 +445,9 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
   asleep.
 - A fictitious-name registration's own county, city and zip code will reach the search (question Q88,
   answered Dec 9). Pull request 43 holds the brief for that leg, F3.
-- `INTERVIEW_ANSWERS.md` leaves the repo, as decided on Nov 24. The interview answers live only in the
-  private Datum Study Guide.
+- `INTERVIEW_ANSWERS.md` is removed from the repo's files, as decided on Nov 24, in the same pull
+  request as this entry. New interview answers go only in the private Datum Study Guide. Earlier commits
+  still hold the old file, because the history is not rewritten.
 
 ---
 

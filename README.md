@@ -3,7 +3,8 @@
 **Risk and verification for small trade contractors.** Before a plumber, electrician
 or roofer takes a job from a commercial client, Datum answers two questions from
 the public record: *Is this a real, active company?* and *What's on the record
-against it?* Every line of a report links to the official record it came from.
+against it?* Every fact on a report names the official page it can be checked on and
+the number of the record to look up there.
 
 **Status (Dec 10, 2026):** pre-launch. The whole path works on one laptop: a
 contractor types a note the way they would text it (`ferguson ac boynton beach`),
@@ -26,7 +27,7 @@ FCRA (the Fair Credit Reporting Act).
 | Trade names (the state calls them fictitious names) | Loaded and linked: 477,635 rows, one per company per registration. The name search reads them |
 | Federal tax liens (Sunbiz) | Loaded, linked to companies, shown on a report |
 | Contractor licenses (DBPR, the Department of Business and Professional Regulation) | Loaded and linked. An inactive license is shown. Discipline cases are loaded and hidden |
-| Duval County recorded documents (liens, judgments, tax warrants) | Loaded and linked. Hidden until a lawyer has reviewed them |
+| Duval County recorded documents (liens, judgments, tax warrants) | Loaded and linked. Hidden until the Clerk answers on its terms of use |
 | Search by name | Works, typos and trade names included. 95 of every 100 searches finish within 666 milliseconds |
 | Search by address | Works for a note that gives only a street address |
 | Report and web app | Works on the laptop, sized for a phone. Not hosted yet |
@@ -47,8 +48,8 @@ graph LR
     S1[Sunbiz bulk files<br/>companies, trade names,<br/>federal tax liens] --> DL
     S2[DBPR files<br/>licenses, discipline] --> DL
     S3[Duval County Clerk<br/>recorded documents] --> DL
-    DL[Python downloaders<br/>src/datum/<br/>check every file, write a<br/>manifest row with the fetch time] --> RAW
-    RAW[(Snowflake RAW<br/>each line as the<br/>source sent it)] -->|dbt| STG[Staging<br/>lines cut into columns]
+    DL[Download and check<br/>src/datum/<br/>count every file, write a<br/>manifest row with the fetch time] --> RAW
+    RAW[(Snowflake RAW<br/>the files, loaded<br/>before any cleaning)] -->|dbt| STG[Staging<br/>typed, named columns]
     STG -->|dbt| INT[Intermediate<br/>links: CONFIRMED /<br/>AMBIGUOUS / NO_MATCH]
     INT -->|dbt| MART[Marts<br/>company_search, company_flags,<br/>company_trade_names, ...]
     MART -->|export + load_postgres.py| PG[(Postgres<br/>what the app reads)]
@@ -56,12 +57,14 @@ graph LR
     NOTE[A contractor's typed note] -->|one small model call:<br/>pull out name, street, city| APP
 ```
 
-**Read it left to right.** The state and the county publish files. A Python
-downloader fetches each file, checks it (for example, that its row count equals the
-count the source wrote on its last line) and records when it was fetched. Snowflake
-keeps every line untouched in the raw layer. dbt then builds three layers on top:
-staging cuts each line into columns, intermediate decides which company a lien or a
-license belongs to, and the marts are the finished tables. The marts are copied to
+**Read it left to right.** The state and the county publish files. Python code
+fetches most of them, checks each one (for example, that its row count equals the
+count the source wrote on its last line) and records when it was fetched. The
+company register is the exception: its files were downloaded by hand in October
+2026, before that code existed. Snowflake holds the files in the raw layer before
+any cleaning. dbt then builds three layers on top: staging gives every field a name
+and a type, intermediate decides which company a lien or a license belongs to, and
+the marts are the finished tables. The marts are copied to
 Postgres, and the web app reads only Postgres.
 
 **Where a model is used, and where it is not.** One small model call reads the
@@ -106,11 +109,12 @@ almost nothing and compute is paid only while a query runs. The warehouse is the
 smallest size, turns itself off after 60 idle seconds, and a resource monitor
 suspends it at 10 credits a month.
 
-**Raw is one text column per line.** The state's files are fixed-width, which means
+**For the state's files, raw is one text column per line.** They are fixed-width, which means
 each field sits at fixed character positions with no separators. Loading the whole
 line untouched makes raw an exact record of what the state sent, and all parsing
 happens in dbt, where it is in git and has tests. A parsing mistake is fixed by
-editing a model, not by loading the file again.
+editing a model, not by loading the file again. The DBPR and Duval files have
+separators, so their raw tables have one text column per field.
 
 **dbt (the Fusion engine).** SQL in files, built in dependency order, with tests.
 Staging models are views and marts are tables.
@@ -129,8 +133,8 @@ file, and the private key lives outside the repo.
   lint check and two tests of the agent guardrails (`.github/workflows/ci.yml`).
 - **dbt tests** on the models, among them one that keeps hidden flags hidden and one
   that keeps people's names out of the marts.
-- **The search evaluation** described above, run before and after every change to
-  the search. A change is kept only when no checked case gets worse.
+- **The search evaluation** described above. Since late November a change to the
+  search is kept only when no checked case gets worse than before it.
 - **Every change goes through a pull request.** Its risk tier comes from the files
   it touches, and an AI reviewer with a fresh context reads it before a person does.
   `REVIEW.md` has the tiers and `docs/review_process.md` has the steps.
@@ -201,7 +205,7 @@ datum/
 │   ├── open_questions.md     decisions not yet made, the lawyer's among them
 │   └── review_log.csv        one row per pull request
 ├── .claude/, .github/        agent guardrails and the checks GitHub runs
-├── Dockerfile                the web app as one container image
+├── Dockerfile                the recipe for the web app's container image (not built yet)
 └── data/                     downloaded files. Ignored by git, never committed
 ```
 
@@ -215,9 +219,9 @@ report, the web app, search by address, and trade names.
 
 Next, in order:
 
-1. **A trade name's own county, city and zip code reach the search**, so that a note
-   that names a place finds the business that trades there (pull request 43 holds
-   the brief).
+1. **A trade name's own county, city and zip code reach the search**, so that a
+   county, city or zip code in a note can narrow a brand's many registrations (pull
+   request 43 holds the brief).
 2. **The test set grows to 50 checked cases**, with the right company found in 90%.
 3. **A lawyer's review** of the questions in `docs/open_questions.md`, then terms of
    use and a privacy policy.
@@ -230,7 +234,7 @@ Next, in order:
 
 ## Known limitations
 
-- **Pre-launch.** No contractor has used it, and there are no paying users.
+- **Pre-launch.** There are no users yet, paying or not.
 - **The right company is not first in 3 of the 14 checked cases.** See "How good is the search?" above.
 - **County records cover one county and are hidden.** Duval County's liens and
   judgments are linked and not shown, and so are license discipline cases.
