@@ -159,7 +159,7 @@ This puts the roadmap chat's [Agentic Engineering Playbook](https://claude.ai/ar
 
 **Review by risk, not by line.** Tag every change before Claude writes it:
 
-> **The table below is kept as history (note added Dec 1, 2026).** Since Nov 18, 2026 the review tier of a change to a file in this repo, and what Andres does at that tier, are set by `REVIEW.md` at the root of the repo, and not by this table. That holds for the rows below and for every other place where this plan gives a review tier by number, whether it writes "tier 1" or "tier-1". There is one exception. Where `REVIEW.md` sets no tier for a step, or for the part of a step, the tier this plan gives still stands, in the table or on the step's own label, until Andres decides otherwise. Three examples are setting the Railway environment variables, a check Andres makes by hand, and the pre-push hook that this plan asks for, `.git/hooks/pre-push`, a file git does not track. At no tier, and under no exception, does a step still ask Andres to explain a change back or to answer quiz questions: he removed both on Dec 2, 2026, and the words in the table's first row are history (sentence added Dec 9, 2026).
+> **The table below is kept as history (note added Dec 1, 2026).** Since Nov 18, 2026 the review tier of a change to a file in this repo, and what Andres does at that tier, are set by `REVIEW.md` at the root of the repo, and not by this table. That holds for the rows below and for every other place where this plan gives a review tier by number, whether it writes "tier 1" or "tier-1". There is one exception. Where `REVIEW.md` sets no tier for a step, or for the part of a step, the tier this plan gives still stands, in the table or on the step's own label, until Andres decides otherwise. Three examples are setting the Railway environment variables, a check Andres makes by hand, and the pre-push hook that this plan asks for, `.git/hooks/pre-push`, a file git does not track. At no tier, and under no exception, does a step still ask Andres to explain a change back or to answer quiz questions: he removed both on Dec 2, 2026, so in the table's first row only the words "explain it out loud, answer 3 quiz questions" are history, and "Approve the plan, read every line" still stands where the tier does (sentence added Dec 9, 2026).
 
 | Tier | For | You do | This sprint |
 |---|---|---|---|
@@ -249,9 +249,9 @@ This puts the roadmap chat's [Agentic Engineering Playbook](https://claude.ai/ar
 
    Check: `/context` shows both files loaded.
 3. **[Claude Code, tier 2] Three skills** in `.claude/skills/<name>/SKILL.md`:
-   - **`teach-mode`:** the teaching rules from `CLAUDE.local.md`. (Until Dec 9, 2026 this step also asked for a 3-question quiz after tier-1 changes. Andres removed that, and the skill holds no quiz.)
+   - **`teach-mode`:** the teaching rules from `CLAUDE.local.md`. (Until Dec 9, 2026 this step also asked for a 3-question quiz after tier-1 changes, which Andres removed. The skill is not built yet, and when it is built it holds no quiz.)
    - **`new-snowflake-script`:** picks the next number, writes a header saying what it does and when to run it, uses the line-comment style of 01–12, and ends with `-- Syntax / -- Concept / -- Design decision`.
-   - **`close-out`:** updates PROGRESS.md (new day entry), CONCEPTS.md, INTERVIEW_ANSWERS.md and the reference files from today's commits, then drafts the close-out in the Decisions format.
+   - **`close-out`:** updates PROGRESS.md (new day entry), CONCEPTS.md and the reference files from today's commits, then drafts the close-out in the Decisions format. (Until Dec 9, 2026 this list also named INTERVIEW_ANSWERS.md. That file is retired from the repo, and no skill writes interview answers.)
 
    Done when you can type `/close-out` and it runs.
 4. **[Claude Code, tier 1] Reviewer subagent:** `.claude/agents/reviewer.md`.
@@ -514,10 +514,7 @@ This puts the roadmap chat's [Agentic Engineering Playbook](https://claude.ai/ar
    - the `dbt docs generate` lineage graph.
 3. `/close-out`, a big one:
    - **CONCEPTS:** serving layer, trigram, unloading, FastAPI, dependency injection, Pydantic, CI, hooks.
-   - **INTERVIEW_ANSWERS:**
-     - "warehouse vs serving database";
-     - "why flags, not a score";
-     - "how I build with Claude Code inside checks".
+   - (Until Dec 9, 2026 this step also listed three interview answers to write. Andres removed that: no output holds interview talking points unless he asks for them in that session.)
    - **References:** Snowflake, dbt, Unix.
 4. **Interview kit:**
    - the 15-minute script (research_log §5, frequency question first);
