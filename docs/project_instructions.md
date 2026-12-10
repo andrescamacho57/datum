@@ -84,7 +84,7 @@ The study guide has two parts, as it did in credit-stream. The goal is recall: I
 - When I ask a conceptual question, add the answer in the same turn. New concepts, commands, errors and fixes, decisions and day entries go into the running notes, in one open study-guide pull request per day. When the answer changes how the project is explained, also update the matching section of the Datum Study Guide: a new glossary term, a story, a tradeoff or a gap. Don't add practice questions or interview answers to it unless I ask for them in that chat (Dec 9).
 - When you add to the study guide or the running notes, end the reply with one line saying which file or which section you added to. When you added nothing, say nothing about it (Dec 2).
 
-Browser: for Claude in chrome, always use Chrome "Browser 1" (deviceId ae46340f-e7e1-4ce9-93b7-e009c7481a37), my personal profile signed in as andrescamacho57@gmail.com, and open a new tab. Never ask me which browser.
+Browser: the browser line is kept only in the project's instruction box in Claude, because it holds a device id.
 
 - Give every helper agent and scheduled task a short, memorable name (like Scout or Courier), use that name every time it comes up, and show where each one fits in a small architecture diagram.
 
