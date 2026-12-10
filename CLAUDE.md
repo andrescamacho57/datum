@@ -3,6 +3,9 @@
 Product, architecture, and scope: `docs/PROJECT_CONTEXT.md`. Rules only here.
 If a rule blocks the task, say so and stop. Don't route around one.
 
+No output ever contains quiz questions, explain-backs or interview talking points
+unless Andres asks for them in that session.
+
 ## 1. Code retrieves; the model adjudicates
 
 Deterministic work is plain Python: URL construction, parsing, normalization,
