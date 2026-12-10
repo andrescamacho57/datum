@@ -2,10 +2,10 @@
 
 > **Read this first.** Single source of truth for what this project is, who I am, and where we are. Update it as decisions are made. Anyone (or any AI) joining this project reads this top-to-bottom before doing anything else.
 
-**Last updated:** 2026-10-12
+**Last updated:** 2026-10-12 for the body. On 2026-12-10 only the Status line and the line about approved decisions were brought up to date.
 **Owner:** Andres
-**Status:** Building version one (Florida, commercial clients). Outreach runs in parallel.
-**Approved decisions live on the Agenda dashboard (Decisions tab). If this file disagrees with it, the dashboard wins.**
+**Status (Dec 10, 2026):** Pre-launch. The search, the report and the web app of version one (Florida, commercial clients) work on the Mac. `README.md` says what is built, and `PROGRESS.md` is the build log. Outreach runs in parallel.
+**Approved decisions live in `docs/decisions.json` and `docs/phase_b_rulings.md`. The Agenda dashboard was retired on Nov 12, 2026. If this file disagrees with those two, they win.**
 **Companion docs:** `research_log.md` (facts, sources, decisions), `Customer_Discovery_Outreach_Playbook.md`, `data_feasibility_spikes.md`, `interview_synthesis_onepager.md`
 
 ---
