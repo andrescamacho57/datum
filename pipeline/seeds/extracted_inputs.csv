@@ -12,3 +12,4 @@ case_id,input_text,business_name,city,street,is_specific,model
 11,v pizza orlando,V Pizza,Orlando,,True,claude-haiku-5-5
 12,v pizza lake buena vista,V Pizza,Lake Buena Vista,,True,claude-haiku-5-5
 13,8586 palm pwwy,<UNKNOWN>,,8586 palm pwwy,False,claude-haiku-5-5
+14,chick-fil-a bartram park,Chick-fil-A Bartram Park,,,True,claude-haiku-5-5
