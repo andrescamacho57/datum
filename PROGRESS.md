@@ -2,11 +2,11 @@
 
 **Owner:** Andres Camacho
 **Build started:** 2026-10-12
-**Current milestone:** look up any Florida company (full Sunbiz register loaded)
-**Status:** First slice proven end to end on one daily file; loading the quarterly snapshot
+**Current milestone:** a trade name's place reaches the search (leg F3), and the test set grows toward 50 checked cases
+**Status (Dec 10, 2026):** pre-launch. Search, report and web app work on the Mac against five loaded sources. Nothing is hosted
 
-Approved decisions live on the Agenda dashboard (Decisions tab). This file is the
-build log: what got done, what I learned, what's next.
+Approved decisions live in `docs/decisions.json` and `docs/phase_b_rulings.md` (the Agenda
+dashboard was retired on Nov 12). This file is the build log: what got done, what I learned, what's next.
 
 ---
 
@@ -398,19 +398,68 @@ vertical partitioning, near-namesakes, the Human review section, where instructi
 
 ---
 
+### Day 11 — 2026-11-24 to 12-10: the search, the report and the web app, then trade names
+
+**The short version.** Phases C, D, E and F merged. A contractor's typed note now leads to a company and
+to a report on a web page, on my Mac. The name search reads trade names, and the review process got
+lighter twice. This entry was written on Dec 10 from the leg reports in `docs/legs/` and from
+`docs/review_log.csv`, to catch the log up. Each leg's own report has the detail.
+
+**What merged**
+- **Nov 24, Phase C, legs C1 to C3 (pull requests 15, 16 and 21).** The four tables the app reads, the
+  Postgres copy with its search, and the `Fact` type with the report. A `Fact` cannot be built without a
+  source address and a fetch time in UTC (Coordinated Universal Time).
+- **Nov 25, leg C4 (pull request 22).** The web app: FastAPI, private behind an access code, and sized for
+  a phone. The typed note goes to the extraction step and nowhere else.
+- **Nov 26, leg D2 (pull request 26).** A report opens with a plain summary, and the shortlist marks an
+  inactive company beside its name.
+- **Dec 1, legs D3 and D4 (pull requests 29 and 30).** The name search finds the restaurant I tried on
+  Nov 24 (`v pizza orlando`), and a note that gives only a street address gets a search by address.
+- **Dec 3, legs E1 and E2 (pull requests 36 and 37).** The app has its own design, taken from the public
+  site, and it can run from one container image. Nothing is hosted.
+- **Dec 9, legs F1 and F2 (pull requests 38 and 39).** The state's fictitious-name register is loaded and
+  linked (477,635 rows in the mart `company_trade_names`), and the name search looks among a company's
+  active trade names as well as registered names.
+- **Dec 9, pull request 42.** Checked case 14, `chick-fil-a bartram park`, joined the test set.
+
+**Where the numbers stand on Dec 10**
+- The test set has 14 checked cases. The right company is first in 11 and among the first five in 13,
+  and 2 put a wrong company first.
+- The name search's p95, the time that 95 of every 100 searches beat, is 666 milliseconds against a
+  target of 1 second.
+- 689 offline tests pass.
+
+**What changed in how the work is reviewed**
+- Dec 1: every High- or Medium-tier pull request gets a review deck, which is a set of slides about that
+  one pull request.
+- Dec 2: no quiz and no explain-back at any tier. I read the deck and merge when I am ready. A fix made
+  after the last review round is read by one fresh reviewer (the fix-only check).
+- Dec 9: one pull request does one thing, a new source is built as a stack of small pull requests, every
+  description follows one template, and the review video is retired.
+
+**Decisions**
+- No paid host for now (question Q72, answered Dec 3). A Cloudflare Tunnel serves the app from the Mac
+  when I want it on my phone, and Railway Pro comes when a contractor needs the app while the Mac is
+  asleep.
+- A fictitious-name registration's own county, city and zip code will reach the search (question Q88,
+  answered Dec 9). Pull request 43 holds the brief for that leg, F3.
+- `INTERVIEW_ANSWERS.md` leaves the repo, as decided on Nov 24. The interview answers live only in the
+  private Datum Study Guide.
+
+---
+
 ## Next
 
-**Nov 19:** dates are targets, not deadlines. When work slips, the dates move and the scope stays.
+Dates are targets, not deadlines. When work slips, the dates move and the scope stays.
 
-| Target | Ships |
-|---|---|
-| Nov 19 | Fix and merge pull request 7 (leg B3); hand-check `evals/link_sample_20.csv` (0 wrong allowed) |
-| Nov 20–21 | Verify the 40 draft test cases; the two follow-ups from the review of pull request 6 |
-| Nov 22–25 | Phase C: Postgres serving, FastAPI app, offline tests |
-| Launch-ready | Moves as needed; counsel review of Q1–Q6 in `docs/open_questions.md` comes first |
+1. Leg F3: a trade name's county, city and zip code reach the search (the brief is pull request 43).
+2. Grow the test set from 14 checked cases toward 50, with the right company found in 90%.
+3. The lawyer's review of the questions under "Needs a lawyer before launch" in `docs/open_questions.md`,
+   then terms of use and a privacy policy.
+4. Customer outreach, which runs beside the build.
 
-Later: name matching to 90% on 50 real inputs, dissolutions via the corporate events file,
-move the snapshot date into raw at COPY time before the January 2027 snapshot.
+Later: dissolutions between quarterly snapshots through the corporate events file, moving the snapshot
+date into raw at COPY time before the January 2027 snapshot, and automated loads.
 
 ---
 
@@ -421,20 +470,20 @@ move the snapshot date into raw at COPY time before the January 2027 snapshot.
 - **Harness extras deferred:** skills (teach-mode, new-snowflake-script, close-out), CLAUDE.local.md,
   pre-push hook protecting `main`
 - `FLRreadme.txt` (2013) on the Sunbiz server: not pulled yet
-
-- **Automate the daily pull in Python** (SFTP with `paramiko`, load with the Snowflake
-  connector) instead of manual `sftp` + upload
+- **Automate the loads in Python.** The downloaders exist (`src/datum/sunbiz_fic.py`, `dbpr.py`,
+  `duval.py`). Running them on a schedule and loading without a person does not
 - **REST API ingestion where a source actually offers one:** CourtListener (federal
   bankruptcy, v1.1), Trellis (courts, v1.1, paid). Interview feedback asked for API
   ingestion; don't force it where bulk files are the better path
-- Fictitious names (DBAs), federal tax liens, DBPR contractor licenses
-- Name normalization beyond `name_key` (strip LLC/INC, expand abbreviations)
-- PROD environment (when the web app reads data)
-- Installing `snow` scripted loads / scheduling
+- PROD environment (when the app is hosted)
 
 ---
 
 ## Open Questions
+
+The open questions live in `docs/open_questions.md`, numbered, each with the working rule that is
+followed until it is answered. The list below is from October and early November 2026. It is kept as
+it was written, and nobody has checked on Dec 10 which of its questions the later legs answered.
 
 - Does a federal lien `COD` (certificate of discharge) clear the lien, or release specific property only?
 - Exact per-record Sunbiz URL for a federal lien (for report citations)
