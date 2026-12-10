@@ -251,7 +251,7 @@ This puts the roadmap chat's [Agentic Engineering Playbook](https://claude.ai/ar
 3. **[Claude Code, tier 2] Three skills** in `.claude/skills/<name>/SKILL.md`:
    - **`teach-mode`:** the teaching rules from `CLAUDE.local.md`. (Until Dec 9, 2026 this step also asked for a 3-question quiz after tier-1 changes, which Andres removed. The skill is not built yet, and when it is built it holds no quiz.)
    - **`new-snowflake-script`:** picks the next number, writes a header saying what it does and when to run it, uses the line-comment style of 01–12, and ends with `-- Syntax / -- Concept / -- Design decision`.
-   - **`close-out`:** updates PROGRESS.md (new day entry), CONCEPTS.md and the reference files from today's commits, then drafts the close-out in the Decisions format. (Until Dec 9, 2026 this list also named INTERVIEW_ANSWERS.md. Andres removed that: no skill writes interview answers.)
+   - **`close-out`:** updates PROGRESS.md (new day entry), CONCEPTS.md and the reference files from today's commits, then drafts the close-out in the Decisions format. (Until Dec 9, 2026 this list also named INTERVIEW_ANSWERS.md. It was cut under Andres's rule of that day, that no output holds interview talking points unless he asks for them in that session.)
 
    Done when you can type `/close-out` and it runs.
 4. **[Claude Code, tier 1] Reviewer subagent:** `.claude/agents/reviewer.md`.
@@ -514,7 +514,7 @@ This puts the roadmap chat's [Agentic Engineering Playbook](https://claude.ai/ar
    - the `dbt docs generate` lineage graph.
 3. `/close-out`, a big one:
    - **CONCEPTS:** serving layer, trigram, unloading, FastAPI, dependency injection, Pydantic, CI, hooks.
-   - (Until Dec 9, 2026 this step also listed three interview answers to write. Andres removed that: no output holds interview talking points unless he asks for them in that session.)
+   - (Until Dec 9, 2026 this step also listed three interview answers to write. They were cut under Andres's rule of that day, that no output holds interview talking points unless he asks for them in that session.)
    - **References:** Snowflake, dbt, Unix.
 4. **Interview kit:**
    - the 15-minute script (research_log §5, frequency question first);
