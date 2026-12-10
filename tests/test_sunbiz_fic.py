@@ -71,11 +71,12 @@ REGISTRATION_SHAPED = re.compile(r"G\d{10,11}")                        # a regis
 KNOWN_REGISTRATIONS = {
     "G00000000000",                         # the example number in comments and docs: its running number is all zeros, which the state never issued
     "G01157900038",                         # in docs/access/sunbiz.md since the recon of Sep 15, 2026: owned by a company (owner block marked C, checked Dec 4, 2026)
+    "G26000121587",                         # in the notes of checked case 14 in pipeline/seeds/test_set.csv since Dec 9, 2026: its one filled owner block is marked C, a company, in the state's quarterly file (counted Dec 9, 2026)
 }
 
 
 def unknown_registration_numbers(text: str) -> set[str]:
-    """Every registration-shaped number in the text that is not one of the two listed above."""
+    """Every registration-shaped number in the text that is not one of those listed above."""
     return set(REGISTRATION_SHAPED.findall(text)) - KNOWN_REGISTRATIONS
 
 
@@ -106,7 +107,7 @@ def files_with_unknown_registration_numbers(paths: list[Path], root: Path) -> tu
 def test_no_file_of_the_repo_holds_a_real_shaped_registration_number():
     # A registration number leads to its owner on the state's search, and 4 owners in 10 are people. Round 1 of leg F1's
     # review found a real number, of a registration owned by one person, written as an "e.g." in four files. So no file
-    # of the repo may hold a number of that shape, apart from the two listed above with their reasons. The files are the
+    # of the repo may hold a number of that shape, apart from the ones listed above with their reasons. The files are the
     # ones git lists, in every folder and of every kind: round 2 found that a list of folders left out the study guides
     # at the root, where an example is most likely to be written. data/ is not read: git ignores it, and it is where the
     # real files live.
