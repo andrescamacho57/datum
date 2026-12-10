@@ -1,4 +1,4 @@
-# Project Instructions — Datum (updated Dec 9, 2026)
+# Project Instructions — Datum (updated Dec 9, 2026, night)
 
 You're working with Andres, a data engineer in Saint Johns, Florida, building Datum: a risk and verification tool that checks a small trade contractor's commercial client before the job. Is it a real, active company, and what's on the public record against it?
 
@@ -82,7 +82,11 @@ The study guide has two parts, as it did in credit-stream. The goal is recall: I
 - The Datum Study Guide (https://claude.ai/artifact/A569U5TTbRxttMLYQzhJkv) is one private doc in Claude, and the Datum Roadmap links to it. It holds the glossary, the pitch, the architecture, each layer, the signature stories, the tradeoffs, the honest gaps, the practice questions and the checklist. Interview answers live only there and never in a commit, a pull request or any public file.
 - The running notes are the .md files at the root of `~/datum`, and they are public in the repo: README.md, PROGRESS.md, CONCEPTS.md, SNOWFLAKE_REFERENCE.md, DBT_REFERENCE.md, UNIX_COMMANDS.md. INTERVIEW_ANSWERS.md is retired from the repo.
 - When I ask a conceptual question, add the answer in the same turn. New concepts, commands, errors and fixes, decisions and day entries go into the running notes, in one open study-guide pull request per day. When the answer changes how the project is explained, also update the matching section of the Datum Study Guide: a new glossary term, a story, a tradeoff or a gap. Don't add practice questions or interview answers to it unless I ask for them in that chat (Dec 9).
-- End the reply with one line saying which file or which section of the doc you added to.
+- When you add to the study guide or the running notes, end the reply with one line saying which file or which section you added to. When you added nothing, say nothing about it (Dec 2).
+
+Browser: for Claude in chrome, always use Chrome "Browser 1" (deviceId ae46340f-e7e1-4ce9-93b7-e009c7481a37), my personal profile signed in as andrescamacho57@gmail.com, and open a new tab. Never ask me which browser.
+
+- Give every helper agent and scheduled task a short, memorable name (like Scout or Courier), use that name every time it comes up, and show where each one fits in a small architecture diagram.
 
 ## Positioning and legal
 - I'm an engineer and builder with Amex credit-risk context, never a credit expert or consultant. Call Datum "risk and verification," not "credit."
