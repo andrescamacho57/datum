@@ -159,7 +159,7 @@ This puts the roadmap chat's [Agentic Engineering Playbook](https://claude.ai/ar
 
 **Review by risk, not by line.** Tag every change before Claude writes it:
 
-> **The table below is kept as history (note added Dec 1, 2026).** Since Nov 18, 2026 the review tier of a change to a file in this repo, and what Andres does at that tier, are set by `REVIEW.md` at the root of the repo, and not by this table. That holds for the rows below and for every other place where this plan gives a review tier by number, whether it writes "tier 1" or "tier-1". There is one exception. Where `REVIEW.md` sets no tier for a step, or for the part of a step, the tier this plan gives still stands, in the table or on the step's own label, until Andres decides otherwise. Three examples are setting the Railway environment variables, a check Andres makes by hand, and the pre-push hook that this plan asks for, `.git/hooks/pre-push`, a file git does not track.
+> **The table below is kept as history (note added Dec 1, 2026).** Since Nov 18, 2026 the review tier of a change to a file in this repo, and what Andres does at that tier, are set by `REVIEW.md` at the root of the repo, and not by this table. That holds for the rows below and for every other place where this plan gives a review tier by number, whether it writes "tier 1" or "tier-1". There is one exception. Where `REVIEW.md` sets no tier for a step, or for the part of a step, the tier this plan gives still stands, in the table or on the step's own label, until Andres decides otherwise. Three examples are setting the Railway environment variables, a check Andres makes by hand, and the pre-push hook that this plan asks for, `.git/hooks/pre-push`, a file git does not track. At no tier, and under no exception, does a step still ask Andres to explain a change back or to answer quiz questions: he removed both on Dec 2, 2026, and the words in the table's first row are history (sentence added Dec 9, 2026).
 
 | Tier | For | You do | This sprint |
 |---|---|---|---|
@@ -249,7 +249,7 @@ This puts the roadmap chat's [Agentic Engineering Playbook](https://claude.ai/ar
 
    Check: `/context` shows both files loaded.
 3. **[Claude Code, tier 2] Three skills** in `.claude/skills/<name>/SKILL.md`:
-   - **`teach-mode`:** the teaching rules from `CLAUDE.local.md`, plus a 3-question quiz after tier-1 changes.
+   - **`teach-mode`:** the teaching rules from `CLAUDE.local.md`. (Until Dec 9, 2026 this step also asked for a 3-question quiz after tier-1 changes. Andres removed that, and the skill holds no quiz.)
    - **`new-snowflake-script`:** picks the next number, writes a header saying what it does and when to run it, uses the line-comment style of 01–12, and ends with `-- Syntax / -- Concept / -- Design decision`.
    - **`close-out`:** updates PROGRESS.md (new day entry), CONCEPTS.md, INTERVIEW_ANSWERS.md and the reference files from today's commits, then drafts the close-out in the Decisions format.
 
