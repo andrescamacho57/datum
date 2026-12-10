@@ -23,7 +23,7 @@ That is not enough for a brand with many shops. Each shop's operator registers t
 - The search for "Chick-fil-A" alone has 94 candidates. The company behind the registration CHICK-FIL-A BARTRAM PARK, which is checked case 14 in `pipeline/seeds/test_set.csv`, stands 31st among them, and a page shows five.
 - That registration names St. Johns as its county and 32259 as its zip code. A contractor who types the brand and "saint johns" has said which registration is meant, and the search cannot use it, because the registration's county, city and zip code stop in the staging model `stg_sunbiz__fic_filings`.
 
-On Dec 9, 2026 Andres decided, as the answer to question Q88, that a registration's own county, city and five-digit zip code will reach the mart, Postgres and the search. The goal of leg F3 is that a place in a contractor's note can put the right registration's company first among a brand's many registrations, when the register holds that place.
+On Dec 9, 2026 Andres decided, as the answer to question Q88, that a registration's own county, city and zip code will reach the mart, Postgres and the search. Keeping the first five digits of the zip code is this brief's rule P2 and not part of his answer. The goal of leg F3 is that a place in a contractor's note can put the right registration's company first among a brand's many registrations, when the register holds that place.
 
 ### What the register holds, counted for this brief
 
@@ -38,6 +38,7 @@ These counts were made on Dec 10, 2026 from the copy of the quarterly snapshot o
 | Zip codes that are exactly five digits | 774,269 (98.0%). About 13,400 more begin with five digits, 493 are blank, and the rest are other shapes | Rule P2 keeps the first five digits or nothing |
 | Registrations whose mailing address is in Florida | 746,053 (94.4%) | The city and the zip code belong to a mailing address, which can be in another state. Rule P3 |
 | Registrations of the brand of case 14, by county | 124 in the snapshot, in 28 counties, with 13 that say MULTIPLE and exactly 1 in `ST. JOHNS` | The county alone would single out one registration of 124 |
+| Registrations that hold the word DURBIN, by field | 34 in the trade name, 39 in a street line of the mailing address, and 0 in the county, the city or the zip code. None of the 124 registrations of the brand of case 14 holds it in any of these fields | The three values that travel never hold the word, so this leg cannot make it match (section 7) |
 
 Two facts about these fields shape every rule below. The county is the county the registration names. The city and the zip code are those of the mailing address the registration gave, which is not always where a shop stands. No page may say more than that (`CLAUDE.md` rule 2).
 
@@ -73,8 +74,10 @@ Leg F3 adds no source, so it follows the size budget and is split where each par
 |---|---|---|---|---|
 | 1 | `leg/f3-trade-name-places-1-mart` | The mart gains the three columns, with its `.yml` tests, its unit test rows and the new singular tests | High, set by `pipeline/models/marts/company_trade_names.sql` | Deep: three reviewers in parallel, then a verifier |
 | 2 | `leg/f3-trade-name-places-2-export-load` | A new export script, `snowflake/27_export_trade_name_places.sql`, and the Postgres load carry the three columns | Medium, set by `src/datum/load_postgres.py` | Standard: one reviewer, plus `/security-review` because `src/` changed |
-| 3 | `leg/f3-trade-name-places-3-search` | The search reads the place, the card says so, and the rows for the open decisions go into `docs/open_questions.md` | High, set by `src/datum/wording.py`, which holds wording a contractor reads | Deep |
+| 3 | `leg/f3-trade-name-places-3-search` | The search reads the place, the card says so, and the rows for the open decisions go into `docs/open_questions.md` | High, set by `src/datum/wording.py`, which holds wording a contractor reads | Deep, plus `/security-review` because `src/` changed |
 | 4 | `leg/f3-trade-name-places-report` | The closing pull request: `docs/legs/f3-trade-name-places.md` and four rows for `docs/review_log.csv` | Low, set by `docs/legs/f3-trade-name-places.md` | Quick: one pass |
+
+The three reviewers of layer 1 take the three hunts of section 3 of the Florida brief. The three reviewers of layer 3 take the hunts that the Florida brief gave the Phase D legs, because this layer changes a ranking and adds sentences: a ranking or matching change that makes a checked case worse, or that is tuned to a draft case; a sentence on a page that the record does not support, that draws a conclusion, that reassures, or that reveals something about a person; and a test that cannot fail. The leg report gives the output of each security review.
 
 Set each tier again from the table in `REVIEW.md` when the diff is final, because the highest tier of any file a pull request touches wins. If a layer would pass the hard stop of 1,000 changed lines or 20 files, split it into two pull requests that each still do one thing.
 
@@ -91,7 +94,7 @@ Set each tier again from the table in `REVIEW.md` when the diff is final, becaus
 - Scripts 01 to 26 stay as they are. Write `snowflake/27_export_trade_name_places.sql` in the style of script 26. It unloads `company_trade_names` with its twelve columns into the same folder of the stage and writes the counts file again with its five rows. Its header says that it takes script 26's place for this table from this leg on, and that files unloaded by script 26 are refused by the loader, whose header check expects twelve columns.
 - In `load_postgres.py`, the table `company_trade_names` gains three columns that may be NULL: `registration_county`, `mailing_city` and `mailing_zip`. Add a check to the table that `mailing_zip` is NULL or five digits. The narrow table `company_search_trade_names` is not changed. The load still swaps every table in one transaction and still refuses to swap unless every row count equals the count Snowflake wrote down.
 - Tests, all offline: the loader's column list for this table is exactly the twelve names; an empty field in the export file is loaded as NULL and not as an empty text; and a zip code that is not five digits is refused.
-- After this layer `main`'s search code must behave as before on the reloaded Postgres, because its query names its columns. Show it with the gate's script (section 6): 0 cases moved.
+- Before the load of this layer, run the gate's script (section 6) with `main`'s code on Postgres as it then is, and keep its output as the baseline. The loader drops the old tables when it swaps the new ones in, so this cannot be done afterwards. After the load, run `main`'s code again and compare the two outputs: every checked case and every draft case must have the same companies in the same places, because `main`'s query names its columns. A difference means the reload changed the data, and that is a failed check.
 
 ### Layer 3. The search
 
@@ -119,7 +122,7 @@ Two things must be proven, each by a test that can fail.
 
 **Only the county, the city and the zip code travel.**
 
-- The singular test of layer 1 fails when `company_trade_names` holds any column outside the twelve approved names. Prove that it can fail: on a scratch copy of the model, add `f.address_1` to the last select, build it, show the test failing, and discard the copy. Paste both runs in the leg report.
+- The singular test of layer 1 fails when `company_trade_names` holds any column outside the twelve approved names. Prove that it can fail with a column that holds no record data: add `cast(null as varchar) as address_1` to the model's last select, build it, and show the test failing. A real street line is never selected for this proof, because rule P1 and the first stop of section 10 hold for the proof too. Then take the line out, build the real model again, show the test passing, and show a query of `information_schema.columns` that lists the twelve columns and no other. Do all of this before the "after" checksum of layer 1 is taken. Paste the runs in the leg report.
 - The existing test `assert_no_name_columns_past_staging` still passes, and this leg's diff does not touch it. None of the three new column names holds `NAME` or `OWNER`.
 - The loader's test of layer 2 fails when the Postgres table or the export's header holds a thirteenth column.
 - No fixture, unit test row, test, docstring or report holds a real street line or a real person's name. Places in tests are invented or are whole counties and cities.
@@ -146,9 +149,9 @@ When both agree, the card shows the county's line alone. The county and the city
 **The gate.** No checked case in `pipeline/seeds/test_set.csv` may get worse, measured the way rule S17 of the Florida brief measures it. A checked case is worse when its expected company drops by rank, drops on the page or leaves the first five, or when a case whose expected answer is `NEEDS_MORE_INFO` gets a company.
 
 - The baseline is `main` as it is when the leg starts. Write that commit's hash in the leg report. On Dec 10, 2026 `main` holds 14 checked cases. If it holds more when the leg starts, score them all and say how many there were.
-- Measure it the way leg F2 did in its check 1: one scratch script, which is not committed, runs every checked case and every draft case through two copies of the code against the same Postgres, in the same session. Report each checked case's place by rank and on the page, before and after. Report the draft cases by count only: moved up, moved down and stayed.
-- Measure twice: once after layer 2, where nothing may move at all, and once after layer 3.
-- If layer 3 makes a checked case worse, leave rules P6 and P7 switched off, keep layers 1 and 2, write no card line, and put the result first in the leg report. Do not invent another order to make it pass.
+- Measure it with one scratch script, which is not committed, as leg F2 did in its check 1. The script runs every checked case and every draft case through one copy of the code against Postgres and writes each case's candidates in order. Report each checked case's place by rank and on the page, before and after. Report the draft cases by count only: moved up, moved down and stayed.
+- Run it three times. The first run is `main`'s code before layer 2 loads anything, and its saved output is the baseline, as rule S17 asked of leg D4 for a table that a rebuild drops. The second is `main`'s code after the load, where nothing may differ from the baseline. The third is layer 3's code on the same tables, compared with the baseline. Two runs of the same code on the same tables can never differ, so the baseline has to be taken before the load.
+- If layer 3 makes a checked case worse, leave rules P6 and P7 switched off, keep layers 1 and 2, write no card line, and put the result first in the leg report. Do not invent another order to make it pass. Layer 3's pull request still opens: it then holds the three fields on `TradeName`, the place key with its tests, and the rows for the open decisions, and its description says in its first sentences that the rule is off and why. The stack keeps its four pull requests and the closing one its four rows.
 - The draft cases are never part of the gate, and the search is never changed to make one pass (rule S1). Leg F2 showed that the gate can pass while the draft counts and a live page show a fault. If draft cases move down, say so first in the leg report and say why.
 - Speed. The name search's p95, which is the time that 95 of 100 searches finish within, stays under 1 second on the 200 random names plus every checked case (`python -m evals.run --backend postgres --latency 200`). If it is at or over 1 second in two runs, that is a failed check under "When to stop".
 - Registrations expire on December 31, and 60,084 searchable trade names leave the search when 2026 ends (question Q81). If the leg runs after that day, say so in the leg report and change nothing for it.
@@ -160,15 +163,14 @@ When both agree, the card shows the county's line alone. The county and the city
 - `chick-fil-a 32259`, expecting the same company. Under rule P9 the zip code is not compared, so this case is expected to stay low, and it is there to show what open decision 1 would change.
 - Four cases of a brand and a county, where the brand has at least ten active registrations in the mart and exactly one of them names that county.
 - Four cases of a brand and a city, where exactly one of the brand's active registrations gives a mailing address in that city and its county says MULTIPLE.
-- Two cases of a brand and a county where two or more of the brand's registrations name that county, to show what the rule does when the place does not single one out.
 
-Draw the last ten from the mart's rows in Postgres. Use only trade names that could not be a person's name, and skip one when unsure. That is 13 draft cases, and their expected companies are what the register says, which Andres checks before any becomes a checked case.
+Draw the last eight from the mart's rows in Postgres. Use only trade names that could not be a person's name, and skip one when unsure. That is 11 draft cases, each with one expected company. A brand and a county that two or more of the brand's registrations name has no single expected company, so it is not a case: count how many of the eight brands have such a county and give the count in the leg report. The 11 cases have expected companies, and those are what the register says, which Andres checks before any becomes a checked case.
 
-**Live extraction calls.** At most 18 in the whole leg: one for each of the 13 draft cases, and at most 5 on the real app. Use the app's five on `chick fil a saint johns`, `chick fil a st johns county`, `chick-fil-a 32259` and `chic fil a durbin`, with one to spare. For each, report what the extraction step returned as the city and which company came first. Do not change the extraction prompt, and never extract a checked case again. If the app refuses the key in the shell, run the app once more with that variable unset for the one command, so that the app reads its key from its own settings file, and if that fails too, report the calls as not made.
+**Live extraction calls.** At most 16 in the whole leg: one for each of the 11 draft cases, and at most 5 on the real app. Use the app's five on `chick fil a saint johns`, `chick fil a st johns county`, `chick-fil-a 32259` and `chic fil a durbin`, with one to spare. For each, report what the extraction step returned as the city and which company came first. Do not change the extraction prompt, and never extract a checked case again. If the key in the shell is refused, by the app or by `extract.py`, run that one command once more with the variable unset for it, so that the program reads its key from its own settings file. A refused call wrote no row, so running it again is not a second extraction. If that fails too, report the calls as not made, leave the cases without a saved extraction out of the scratch script's draft counts, and say how many there were.
 
 ## 7. What this leg will not do
 
-- The note `chic fil a durbin` still finds nothing. No field in the register holds "Durbin", which is the name of an area and not of a city, a county or a zip code. Reaching a shop by an area name needs a record of places (question Q69). Say this in the leg report and in the description of layer 3, in these plain words, so that nobody expects otherwise.
+- It does not make the note `chic fil a durbin` reach the company of case 14. "Durbin" is the name of an area and not of a city, a county or a zip code, and none of the three values that travel holds the word (the last row of the table in section 2). The register does hold the word elsewhere, in 34 trade names and 39 street lines, none of them the brand's, and a street line does not travel (rule P1). Andres's answer to Q88 says that no field in the register holds "Durbin". The count above corrects that to the three fields this leg carries and to the brand's own registrations, and the conclusion is the same. What a page shows for this note depends on how the extraction step reads it: question Q88 counted 0 candidates when "Durbin" stays in the business name, and leg F2's last live call, where the step dropped the word, showed the brand's head office first. Reaching a shop by an area name needs a record of places (question Q69). Say in the leg report and in the description of layer 3 that this leg does not make the note work and why, and report what the live call returned without claiming more.
 - It does not compare a zip code, and it does not change the extraction prompt or any saved extraction (rule P9, open decision 1).
 - It does not change what a match level means, the comparison of a company's principal city, or the order among companies that carry no trade name.
 - It does not widen the trade-name step. That step still keeps the 200 nearest registrations, so for a brand with more than 200 active registrations that hold the typed words, the registration meant may not be among them, and its place is then never read. Count how many trade names have more than 200 such registrations and say so in the leg report. Do not change the query to fix it.
@@ -191,18 +193,18 @@ A layer is done when every line under it is shown in the leg report with its com
 **Layer 1.**
 - `cd pipeline && dbt build --select company_trade_names` passes, with every test of the model.
 - The row count and the nine-column checksum are equal before and after.
-- The singular test of rule P1 passes, and it failed on the scratch copy with a street line.
+- The singular test of rule P1 failed on the build with the extra empty column, and it passes on the real model, which was built again afterwards and holds the twelve columns and no other.
 - The report gives the counts of rows with a NULL county, city and zip code, of rows whose county is MULTIPLE, and of rows that rule P3 emptied.
 
 **Layer 2.**
 - `snow sql -c datum -f snowflake/27_export_trade_name_places.sql` ran, and the rows exported equal the rows in the mart.
 - `python src/datum/load_postgres.py` loaded every table with the count Snowflake wrote down.
 - In Postgres, the count of rows with a county, with a city and with a zip code equals the same three counts in the mart.
-- The gate's script shows 0 cases moved with `main`'s search code on the reloaded tables.
+- The gate's script, run with `main`'s search code before the load and again after it, gives the same companies in the same places for every case.
 
 **Layer 3.**
 - The gate passed, and the table of the checked cases is shown, before and after.
-- The search for the business "Chick-fil-A" with the city "Saint Johns" on the real data puts LUCKY LANE, INC. first, where the same search with no city puts it 31st of 94. Give both places as measured on the day.
+- The report gives the place of LUCKY LANE, INC. in the search for the business "Chick-fil-A" on the real data, once with the city "Saint Johns" and once with no city, where question Q88 counted it 31st of 94. This is a draft case, so it is reported and is never a check that must pass (rule S1). If the company is not first with the city, say so first in the leg report, say why with numbers, and change nothing in the search for it.
 - The draft cases are reported by count, and the name search's p95 is under 1 second.
 - The list of one-line faults and the tests that caught them is shown.
 - The live calls are reported, `chic fil a durbin` among them.
@@ -217,7 +219,7 @@ A layer is done when every line under it is shown in the leg report with its com
 
 The rules under "When to stop" in section 3 of the Florida brief apply. These are added for this leg.
 
-- A person's name, a street line or any column beyond the twelve is found past staging, in an export file, in Postgres or in a committed file. Stop the leg, remove it before anything is pushed, and write the privacy finding's sentence in the description.
+- A person's name, a street line or any column beyond the twelve is found past staging, in an export file, in Postgres or in a committed file. The one exception is the empty column of section 5's proof, which holds no record data and is gone before the layer is done. Stop the leg, remove it before anything is pushed, and write the privacy finding's sentence in the description.
 - The mart's row count or checksum differs after layer 1. Stop the leg. Do not explain the difference away.
 - The gate fails after layer 3. Follow section 6: the rule stays off, and layers 1 and 2 still open.
 - A cost limit of section 11 is reached.
@@ -239,7 +241,7 @@ Snowflake bills in credits, and the only warehouse is `datum_wh`, an X-Small war
 - Stop after the current layer if the leg passes 1 credit.
 - Stop before building if fewer than 1.5 credits are left this month under the resource monitor. Read the monitor before the first build and after the last, and give both readings in the leg report.
 - The Postgres load, the gate, the speed check and the tests run on the Mac and cost nothing.
-- Live extraction calls: at most 18, on Haiku, at about $0.0004 a call (the plan's figure, not read off a bill 🟡), which is under 1 cent.
+- Live extraction calls: at most 16, on Haiku, at about $0.0004 a call (the plan's figure, not read off a bill 🟡), which is under 1 cent.
 - No new paid service, no new account, and no new or resized warehouse.
 
 ## 12. Hand-off
