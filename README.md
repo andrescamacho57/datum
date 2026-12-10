@@ -5,12 +5,38 @@ or roofer takes a job from a commercial client, Datum answers two questions from
 the public record: *Is this a real, active company?* and *What's on the record
 against it?* Every line of a report links to the official record it came from.
 
-**Status:** pre-launch. First slice proven end to end on one daily state file;
-loading the full Florida corporate register (12.99 million records).
+**Status (Dec 10, 2026):** pre-launch. The whole path works on one laptop: a
+contractor types a note the way they would text it (`ferguson ac boynton beach`),
+the app finds the company among Florida's 12,988,435 registered companies, and it
+shows a report in which every fact carries its source and the time it was fetched.
+The app is private, behind an access code, and has been shown to no contractor yet.
+A lawyer reviews it before launch.
 
-**Scope (v1):** Florida, commercial clients only. Businesses only — no consumer
-data, never an owner's personal credit (keeps Datum outside the FCRA, the Fair
-Credit Reporting Act).
+**Scope (version one):** Florida, commercial clients only. Businesses only: no
+consumer data, and never an owner's personal credit. That keeps Datum outside the
+FCRA (the Fair Credit Reporting Act).
+
+---
+
+## What works today
+
+| Piece | Where it stands |
+|---|---|
+| Company register (Sunbiz, the Florida Division of Corporations) | Loaded: 12,988,435 companies, active and inactive |
+| Trade names (the state calls them fictitious names) | Loaded and linked: 477,635 rows, one per company per registration. The name search reads them |
+| Federal tax liens (Sunbiz) | Loaded, linked to companies, shown on a report |
+| Contractor licenses (DBPR, the Department of Business and Professional Regulation) | Loaded and linked. An inactive license is shown. Discipline cases are loaded and hidden |
+| Duval County recorded documents (liens, judgments, tax warrants) | Loaded and linked. Hidden until a lawyer has reviewed them |
+| Search by name | Works, typos and trade names included. 95 of every 100 searches finish within 666 milliseconds |
+| Search by address | Works for a note that gives only a street address |
+| Report and web app | Works on the laptop, sized for a phone. Not hosted yet |
+
+**How good is the search?** It is scored against a test set of notes whose right
+answer was checked by hand on the state's website. Today that set has 14 cases: the
+right company comes first in 11, it is among the first five in 13, and 2 put a wrong
+company first. The target is 50 cases with the right company found in 90% of them
+before anything is shown to a contractor as fact, so this number is published as it
+is, not as it should be. `python -m evals.run --backend postgres` prints it.
 
 ---
 
@@ -18,211 +44,201 @@ Credit Reporting Act).
 
 ```mermaid
 graph LR
-    A[Florida Division of Corporations<br/>SFTP server] -->|sftp get<br/>daily .txt / quarterly .zip| B[Laptop<br/>data/raw/sunbiz/]
-    B -->|inspect first:<br/>wc, head, od, md5| B
-    B -->|PUT<br/>snow CLI| C[Internal stage<br/>@sunbiz_stage]
-    C -->|COPY INTO| D[(Snowflake<br/>DATUM.RAW<br/>one line per row)]
-    D -->|dbt view| E[DEV_STAGING<br/>stg_sunbiz__cor]
-    E -->|dbt table| F[DEV_MARTS<br/>entity_lookup]
-    F --> G[Report / web app<br/>planned]
-
-    style C fill:#e8f4f8
-    style D fill:#e8f4f8
-    style E fill:#f0f0e8
-    style F fill:#f0f0e8
+    S1[Sunbiz bulk files<br/>companies, trade names,<br/>federal tax liens] --> DL
+    S2[DBPR files<br/>licenses, discipline] --> DL
+    S3[Duval County Clerk<br/>recorded documents] --> DL
+    DL[Python downloaders<br/>src/datum/<br/>check every file, write a<br/>manifest row with the fetch time] --> RAW
+    RAW[(Snowflake RAW<br/>each line as the<br/>source sent it)] -->|dbt| STG[Staging<br/>lines cut into columns]
+    STG -->|dbt| INT[Intermediate<br/>links: CONFIRMED /<br/>AMBIGUOUS / NO_MATCH]
+    INT -->|dbt| MART[Marts<br/>company_search, company_flags,<br/>company_trade_names, ...]
+    MART -->|export + load_postgres.py| PG[(Postgres<br/>what the app reads)]
+    PG --> APP[FastAPI web app<br/>search, shortlist, report]
+    NOTE[A contractor's typed note] -->|one small model call:<br/>pull out name, street, city| APP
 ```
 
-**Read it left to right:** the state publishes files → I download and inspect them
-on the laptop → `PUT` uploads them to a Snowflake stage (a holding area for files)
-→ `COPY INTO` loads each line as one row, untouched → dbt cuts each line into
-columns (staging) → dbt keeps one clean row per company (mart) → the app looks
-companies up.
+**Read it left to right.** The state and the county publish files. A Python
+downloader fetches each file, checks it (for example, that its row count equals the
+count the source wrote on its last line) and records when it was fetched. Snowflake
+keeps every line untouched in the raw layer. dbt then builds three layers on top:
+staging cuts each line into columns, intermediate decides which company a lien or a
+license belongs to, and the marts are the finished tables. The marts are copied to
+Postgres, and the web app reads only Postgres.
 
-**Planned layers (not built):** a model call for close name matches, and an agent
-for long-tail lookups behind human review. Workflow first; the agent comes last.
+**Where a model is used, and where it is not.** One small model call reads the
+typed note and pulls out the business name, the street and the city. Everything
+after that is plain code that a test can check: the search, the order of the
+results, the links between records, and every sentence on a report. No model writes
+a fact, and the note itself is never logged or stored.
 
----
-
-## Data Model
-
-```mermaid
-erDiagram
-    RAW_SUNBIZ_COR_DAILY ||--o{ STG_SUNBIZ__COR : "one line → one parsed row"
-    STG_SUNBIZ__COR }o--|| ENTITY_LOOKUP : "many versions → one company"
-
-    RAW_SUNBIZ_COR_DAILY {
-        varchar line "the full 1440-char record"
-        varchar source_file "which state file"
-        timestamp loaded_at "when COPY ran"
-    }
-    STG_SUNBIZ__COR {
-        varchar document_number "state's ID"
-        varchar entity_name
-        varchar status_code "A or I"
-        varchar filing_type "FLAL, DOMP..."
-        varchar principal_city
-        date file_date
-        varchar fei_number "federal tax ID"
-        boolean is_well_formed
-    }
-    ENTITY_LOOKUP {
-        varchar document_number PK
-        varchar entity_name
-        varchar name_key "normalized for search"
-        varchar status_code
-    }
-```
-
-**Grain** (what one row means):
-- `raw.sunbiz_cor_daily` — one line of one state file
-- `stg_sunbiz__cor` — the same, cut into columns, with a well-formed flag
-- `entity_lookup` — **one row per company** (`document_number`), newest version
+**Two databases, on purpose.** Snowflake is built for scanning millions of rows to
+build tables. Postgres is built for finding one row fast. Builds run in Snowflake,
+lookups run in Postgres (`docs/adr/0001-serving-layer.md`).
 
 ---
 
-## Tool Choices & Tradeoffs
+## The rules the code is held to
 
-**Bulk files over scraping.** The state publishes the entire register as bulk files
-for exactly this kind of use. Scraping the search website would be slower, fragile,
-and closer to terms-of-use limits on automated access.
+These are short because the full text is in `CLAUDE.md`.
 
-**Snowflake.** Separates storage from compute, so the data costs almost nothing
-to keep and I pay only while a query runs. Guarded by an X-Small warehouse, 60-second
-auto-suspend, and a resource monitor that suspends at 10 credits a month. Same tool
-as credit-stream, so skills compound.
-
-**Raw = one VARCHAR column per line.** The state file is fixed-width (each field
-lives at fixed character positions, no delimiters). Loading the whole line untouched
-means raw is an exact record of what the state sent; all parsing happens in dbt,
-where it's version-controlled and testable. A parsing mistake is fixed by editing a
-model, not by reloading 18.7 GB.
-
-**dbt (Fusion engine).** SQL in files, built in dependency order, with tests.
-Staging = views (cheap, always current); marts = tables (fast lookups).
-
-**Internal stage, not S3.** Credit-stream uses S3 + a storage integration. Datum
-doesn't need S3: the files come from SFTP to the laptop, and `PUT` uploads them
-straight to Snowflake. One fewer system to secure and pay for. Revisit if loads
-get automated on a server.
-
-**One stage per file type.** The simplest thing that keeps daily and quarterly
-files from mixing in one `COPY`.
-
-**Key-pair authentication** for dbt and the `snow` CLI. No passwords in any file;
-the private key lives in `~/.snowflake/`, outside the repo.
+- **Every fact carries a source address and a fetch time.** The `Fact` type in
+  `src/datum/models.py` raises an error when either is missing, so a report cannot
+  state something it cannot cite.
+- **A link is CONFIRMED, AMBIGUOUS or NO_MATCH, never yes or no.** Only a CONFIRMED
+  link reaches a report. When Datum cannot tell, it says so.
+- **People stay out.** A person's name does not get past the staging layer. One
+  test fails when a name column appears past staging, and another checks the
+  saved test files for people's names.
+- **The report says what the record says.** It draws no conclusion about the business.
+- **Tests run offline.** They read real responses saved under `tests/fixtures/`, with
+  no network and no credentials.
 
 ---
 
-## Data Quality
+## Tool choices and tradeoffs
 
-Inspect before loading, then encode what I learned as tests.
+**Bulk files over scraping.** The state publishes the whole register as files for
+this kind of use. Scraping its search website would be slower, fragile, and closer
+to its limits on automated access. Each source's terms are quoted in `docs/access/`
+before a downloader is written.
 
-| Check | Where | What it caught / guards |
-|---|---|---|
-| Line count vs the state's figure | laptop (`wc -l`) | Truncated downloads |
-| Byte-level look at a record | laptop (`od -c`) | Found 4 NUL padding bytes per record (1440 = 1436 + 4) |
-| Line length per file type | laptop (size ÷ lines) | Quarterly = CRLF endings (1442 bytes), daily = LF (1441) |
-| Checksum two suspicious files | laptop (`md5`) | Disproved a suspected duplicate |
-| `is_well_formed` flag | dbt staging | Lines split by stray line breaks — **flagged, not dropped** |
-| `not_null`, `unique` on document_number | dbt test | One row per company in the mart |
-| `accepted_values` A/I on status | dbt test | Field positions shifting (a shifted parse puts junk at position 205) |
-| Known-answer lookup | Snowflake | DINATALE VENTURES LLC (L26000514010) found from the state's file |
+**Snowflake.** Storage and compute are billed apart, so keeping the data costs
+almost nothing and compute is paid only while a query runs. The warehouse is the
+smallest size, turns itself off after 60 idle seconds, and a resource monitor
+suspends it at 10 credits a month.
+
+**Raw is one text column per line.** The state's files are fixed-width, which means
+each field sits at fixed character positions with no separators. Loading the whole
+line untouched makes raw an exact record of what the state sent, and all parsing
+happens in dbt, where it is in git and has tests. A parsing mistake is fixed by
+editing a model, not by loading the file again.
+
+**dbt (the Fusion engine).** SQL in files, built in dependency order, with tests.
+Staging models are views and marts are tables.
+
+**Postgres with a trigram index for search.** A trigram index finds text by its
+three-letter pieces, which is what makes a misspelt name fast to find.
+
+**Key-pair login** for dbt and the `snow` command-line tool. No password is in any
+file, and the private key lives outside the repo.
 
 ---
 
-## Testing
+## Testing and review
 
-- **dbt tests** run on every `dbt build` (3 so far, all passing)
-- **Known-answer test:** a company I looked up by hand on sunbiz.org must come back
-  from the mart with the same ID and status
-- **Planned:** a 50-name hand-checked test set. Name matching must hit **90%** before
-  anything shows to a contractor as fact
+- **689 offline tests** (`pytest`), which run on every pull request together with a
+  lint check and two tests of the agent guardrails (`.github/workflows/ci.yml`).
+- **dbt tests** on the models, among them one that keeps hidden flags hidden and one
+  that keeps people's names out of the marts.
+- **The search evaluation** described above, run before and after every change to
+  the search. A change is kept only when no checked case gets worse.
+- **Every change goes through a pull request.** Its risk tier comes from the files
+  it touches, and an AI reviewer with a fresh context reads it before a person does.
+  `REVIEW.md` has the tiers and `docs/review_process.md` has the steps.
+
+Most of the code is written by an AI coding agent (Claude Code) from the written
+briefs in `docs/prompts/`, and reviewed by a second agent and by Andres. The reports
+of each build step are in `docs/legs/`.
 
 ---
 
-## Running It
+## Running it
+
+The data is not in the repo, and a full build needs a Snowflake account, the
+downloaded source files and a local Postgres. The tests need none of these.
 
 ```bash
-# 1. Snowflake objects. Run the scripts in snowflake/ in numerical order
-#    (VS Code + Snowflake extension, or: snow sql -c datum -f snowflake/01_cost_guardrails.sql)
+# 1. The tests. No network, no credentials.
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+pytest
 
-# 2. Download a state file (see docs/access/sunbiz.md for the server and paths)
-sftp Public@sftp.floridados.gov
+# 2. Snowflake objects: run the scripts in snowflake/ in number order, for example
+snow sql -c datum -f snowflake/01_cost_guardrails.sql
 
-# 3. Upload and load
-snow sql -c datum -q "PUT file://$PWD/data/raw/sunbiz/daily/20261009c.txt @datum.raw.sunbiz_stage"
-#    then run snowflake/03_load_sunbiz_cor_daily.sql
-
-# 4. Build and test the models
+# 3. Build and test the dbt models
 cd pipeline && dbt build
 
-# 5. Check the known answer
-#    run snowflake/05_validate_entity_lookup.sql
+# 4. Copy the marts to Postgres (after the export scripts, snowflake/23 and 26)
+createdb datum_dev && psql datum_dev -c "CREATE EXTENSION IF NOT EXISTS pg_trgm;"
+python src/datum/load_postgres.py
+
+# 5. Score the search, then start the app on this machine only
+python -m evals.run --backend postgres
+PYTHONPATH=src APP_ACCESS_CODE=<a throwaway code> uvicorn datum.web.app:app --host 127.0.0.1
 ```
 
-Credentials: `~/.snowflake/connections.toml` (snow CLI) and `~/.dbt/profiles.yml`
-(dbt), both pointing at a private key in `~/.snowflake/`. None of these are in the repo.
+Credentials live in `.env`, `~/.snowflake/` and `~/.dbt/profiles.yml`. None of them
+is in the repo, and a hook keeps coding agents from reading them.
 
 ---
 
-## Repository Layout
+## Repository layout
 
 ```
 datum/
-├── README.md                 ← this file: what Datum is and how it works
-├── PROGRESS.md               ← build log, day by day
-├── CONCEPTS.md               ← glossary of everything learned
-├── INTERVIEW_ANSWERS.md      ← defensible answers, rehearsed out loud
-├── SNOWFLAKE_REFERENCE.md    ← Snowflake commands and gotchas
-├── DBT_REFERENCE.md          ← dbt commands and patterns
-├── UNIX_COMMANDS.md          ← terminal commands used
-├── snowflake/                ← Snowflake SQL, run in number order
-│   ├── 01_cost_guardrails.sql        resource monitor + warehouse
-│   ├── 02_raw_layer.sql              database, schema, file format, stage, raw table
-│   ├── 03_load_sunbiz_cor_daily.sql  COPY a daily file into raw + checks
-│   ├── 04_sunbiz_cor_quarterly_stage.sql  stage for the full-register snapshot
-│   └── 05_validate_entity_lookup.sql known-answer check on the mart
-├── pipeline/                 ← the dbt project
-│   ├── dbt_project.yml
-│   └── models/
-│       ├── staging/  _sunbiz__sources.yml, stg_sunbiz__cor.sql
-│       └── marts/    entity_lookup.sql, _marts.yml
-├── evals/                    ← the 50-name test set will live here (empty for now)
-├── src/datum/                ← Python app code (placeholder)
-├── tests/fixtures/           ← small sample files for tests (placeholder)
-├── docs/                     ← business + planning docs (synced to the Claude Project)
-│   ├── access/sunbiz.md      ← how to reach the state's files + record layout
-│   └── runbook_first_slice.md
-└── data/                     ← downloaded state files. GITIGNORED: never committed
+├── README.md                 this file
+├── CLAUDE.md, REVIEW.md      the engineering rules, and how a change is reviewed
+├── PROGRESS.md               build log
+├── CONCEPTS.md               glossary of what was learned along the way
+├── SNOWFLAKE_REFERENCE.md, DBT_REFERENCE.md, UNIX_COMMANDS.md
+├── snowflake/                Snowflake SQL, numbered in run order (01 to 26)
+├── pipeline/                 the dbt project
+│   ├── models/staging/       one view per source file
+│   ├── models/intermediate/  links between records and companies
+│   ├── models/marts/         the tables the app reads
+│   ├── seeds/                the search test set, allowlists and maps
+│   └── tests/
+├── src/datum/                Python: downloaders, the Postgres loader, the search,
+│   │                         the report, and every sentence a report can say (wording.py)
+│   └── web/                  the FastAPI app, its templates and styles
+├── evals/run.py              scores the search against the test set
+├── tests/                    offline tests and their fixtures
+├── docs/
+│   ├── PROJECT_CONTEXT.md    the mission and the user
+│   ├── access/               how each source is reached, and its terms of use
+│   ├── prompts/              the briefs an unattended coding agent builds from
+│   ├── legs/                 the report of each build step
+│   ├── open_questions.md     decisions not yet made, the lawyer's among them
+│   └── review_log.csv        one row per pull request
+├── .claude/, .github/        agent guardrails and the checks GitHub runs
+├── Dockerfile                the web app as one container image
+└── data/                     downloaded files. Ignored by git, never committed
 ```
 
 ---
 
 ## Roadmap
 
-1. **Full Florida register** — load the 12.99M-record quarterly snapshot (in progress)
-2. **50-name test set** + name matching at 90%
-3. **More Sunbiz files:** fictitious names (DBAs), federal tax liens
-4. **DBPR** (Department of Business and Professional Regulation) contractor licenses
-5. **One county's liens**
-6. **Report + mobile-friendly web app** (Postgres for the app)
-7. **v1.1:** courts (including federal bankruptcy via the CourtListener REST API)
-   and UCC (Uniform Commercial Code) filings
-8. **Automated daily loads** in Python (SFTP + Snowflake connector)
+Done: the company register, the test harness, federal tax liens, contractor
+licenses, Duval County recordings, the links and flags, the Postgres search, the
+report, the web app, search by address, and trade names.
+
+Next, in order:
+
+1. **A trade name's own county, city and zip code reach the search**, so that a note
+   that names a place finds the business that trades there (pull request 43 holds
+   the brief).
+2. **The test set grows to 50 checked cases**, with the right company found in 90%.
+3. **A lawyer's review** of the questions in `docs/open_questions.md`, then terms of
+   use and a privacy policy.
+4. **Hosting.** Until a contractor needs it, the app is served from the laptop
+   (`docs/hosting_cloudflare_tunnel.md`, `docs/hosting_options.md`).
+5. **Version 1.1:** county courts, UCC (Uniform Commercial Code) filings and federal
+   bankruptcy.
 
 ---
 
-## Known Limitations
+## Known limitations
 
-- **Pre-launch.** No paying users yet; outreach runs in parallel with the build.
-- **Loads are manual** (download, PUT, COPY). Fine for a quarterly snapshot plus
-  daily updates; automation is on the roadmap.
-- **`file_date` meaning unverified.** Some values are in the future, so it may be an
-  effective date rather than a filing date.
-- **No official-record links yet.** Sunbiz detail pages use an ID that isn't in the
-  bulk file; linking each report line is an open problem.
-- **`name_key` is basic** (uppercase, punctuation → spaces). Doesn't yet strip
-  LLC/INC or expand abbreviations.
-- **DEV only.** No PROD environment until the app reads data.
-- **Not legal advice, not credit advice.** Outputs are sourced facts. A lawyer
-  reviews before launch.
+- **Pre-launch.** No contractor has used it, and there are no paying users.
+- **The right company is not first in 3 of the 14 checked cases.** See "How good is the search?" above.
+- **County records cover one county and are hidden.** Duval County's liens and
+  judgments are linked and not shown, and so are license discipline cases.
+- **Loads are run by hand.** Each source is downloaded and loaded on request, so the
+  data is as fresh as the last load. A report says the date each source runs through.
+- **A company's fetch time is an estimate** for the corporate register, and the
+  tables say so.
+- **"Not found" is not "does not exist."** DBPR leaves some licenses out of its
+  files, and a business can trade under a name it never registered.
+- **Not legal advice and not credit advice.** A report is sourced facts, framed as
+  analysis. The contractor decides.
