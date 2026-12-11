@@ -4,8 +4,8 @@ A synthetic evaluation starts from the answer. Each case begins as a company dra
 from the state's register, so its document number IS the right answer and nobody has to check
 it. A model then writes the note a contractor might type, and evals/synth_run.py scores it.
 
-    python -m evals.synth_build draw --batches DIR      # read the raw files, draw the companies, write the key and one file per note writer
-    python -m evals.synth_build assemble --notes DIR    # join the writers' notes to the key and write the two files of cases
+    python -m evals.synth_build draw        # read the raw files, draw the companies, write the key and one file per note writer
+    python -m evals.synth_build assemble    # join the writers' notes to the key and write the two files of cases
 
 What `draw` reads: the raw Sunbiz files under data/raw/sunbiz (the corporate snapshot
 cordata.zip, the daily corporate files, and the fictitious-name snapshot and daily files),
@@ -18,8 +18,10 @@ text and fails when a position here differs from theirs.
 The draw is 1,000 active companies filed before 2026, 200 for each of five styles of note,
 and a second group of 100, the PANEL, that qualify for all five styles and get one note in
 each. Every file this module writes holds real company names and addresses that nobody has
-checked, so .gitignore covers them (rule S1's reason: the repo is public, and a principal
-address may be someone's home).
+checked (rule S1's reason: the repo is public, and a principal address may be someone's
+home). .gitignore covers the places it writes to by default: evals/synth_*.csv, and the two
+folders evals/synth_writers/ and evals/synth_notes/. A folder named with --batches or --notes
+is the caller's to keep out of git.
 """
 
 import argparse                             # reads the subcommand and its options from the command line
@@ -47,6 +49,8 @@ RAW_DIR = REPO_ROOT / "data" / "raw" / "sunbiz"
 COMPANIES = REPO_ROOT / "evals" / "synth_companies.csv"    # the answer key: one row per case, with the company's register fields. Git ignores it
 CASES = REPO_ROOT / "evals" / "synth_cases.csv"            # the 1,000 cases with their notes. Git ignores it
 PANEL_CASES = REPO_ROOT / "evals" / "synth_panel.csv"      # the panel's 500 cases with their notes. Git ignores it
+WRITERS_DIR = REPO_ROOT / "evals" / "synth_writers"        # one file per note writer: register fields, so git ignores the folder
+NOTES_DIR = REPO_ROOT / "evals" / "synth_notes"            # where the writers' notes are read from. Git ignores the folder
 SEED = 42                                   # the fixed seed: the same raw files and the same seed always draw the same companies
 PER_STYLE = 200                             # companies drawn for each style
 FLAG_QUOTA = 20                             # of those, how many must have a flag, so that 5 styles give the 100 the leg asks for
@@ -373,9 +377,9 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     drawing = commands.add_parser("draw", help="read the raw Sunbiz files, draw the companies, and write the key and the writers' files")
     drawing.add_argument("--raw-dir", type=Path, default=RAW_DIR, help="the folder of raw Sunbiz files")
-    drawing.add_argument("--batches", type=Path, required=True, metavar="DIR", help="the folder to write one file per note writer into")
+    drawing.add_argument("--batches", type=Path, default=WRITERS_DIR, metavar="DIR", help="the folder to write one file per note writer into. The default is ignored by git")
     joining = commands.add_parser("assemble", help="join the writers' notes to the key and write the cases")
-    joining.add_argument("--notes", type=Path, required=True, metavar="DIR", help="the folder of notes files, each with the columns case_id and note")
+    joining.add_argument("--notes", type=Path, default=NOTES_DIR, metavar="DIR", help="the folder of notes files, each with the columns case_id and note. The default is ignored by git")
     joining.add_argument("--cases", type=Path, default=CASES, help="where to write the 1,000 cases")
     joining.add_argument("--panel", type=Path, default=PANEL_CASES, help="where to write the panel's 500 cases")
     for command in (drawing, joining):
