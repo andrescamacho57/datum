@@ -16,11 +16,12 @@ below are copied from those staging models, and tests/test_synth_build.py reads 
 text and fails when a position here differs from theirs.
 
 The draw is 1,000 active companies filed before 2026, 200 for each of five styles of note,
-and a second group of 100, the PANEL, that have a trade name, a house number and a Florida
-city, and get one note in each of the five styles. Every file this module writes holds real company names and addresses that nobody has
+and a second group of 100, the PANEL, that have a trade name, a house number with a street
+word, and a Florida city, and get one note in each of the five styles. Every file this module writes holds real company names and addresses that nobody has
 checked (rule S1's reason: the repo is public, and a principal address may be someone's
-home). .gitignore covers the places it writes to by default: evals/synth_*.csv, and the two
-folders evals/synth_writers/ and evals/synth_notes/. A folder named with --batches or --notes
+home). .gitignore covers the places it uses by default: the files evals/synth_*.csv, the
+folder it writes the writers' files to, evals/synth_writers/, and the folder it reads their
+notes from, evals/synth_notes/. A folder named with --batches or --notes
 is the caller's to keep out of git.
 """
 
@@ -51,7 +52,7 @@ CASES = REPO_ROOT / "evals" / "synth_cases.csv"            # the 1,000 cases wit
 PANEL_CASES = REPO_ROOT / "evals" / "synth_panel.csv"      # the panel's 500 cases with their notes. Git ignores it
 WRITERS_DIR = REPO_ROOT / "evals" / "synth_writers"        # one file per note writer: register fields, so git ignores the folder
 NOTES_DIR = REPO_ROOT / "evals" / "synth_notes"            # where the writers' notes are read from. Git ignores the folder
-SEED = 42                                   # the fixed seed: the same raw files and the same seed always draw the same companies
+SEED = 42                                   # the fixed seed: the same raw files, the same list of flagged companies and the same seed always draw the same companies
 PER_STYLE = 200                             # companies drawn for each style
 FLAG_QUOTA = 20                             # of those, how many must have a flag, so that 5 styles give the 100 the leg asks for
 PANEL = 100                                 # companies in the panel
@@ -222,7 +223,8 @@ def groups_of(company: Company, trade_name: tuple[str, str] | None) -> set[str]:
     Any company can get a sloppy note. A typo needs a name of five letters or more. Brand plus
     city needs a principal city in Florida. Address only also needs a house number and a street
     word to compare, by the search's own street_parts(). The panel needs what styles b, c and d
-    need, which is how the leg defines it: a Florida city, a house number and a trade name.
+    need, which is how the leg defines it: a Florida city, a house number with a street word
+    after it, and a trade name.
     """
     in_florida = company.state == "FL" and bool(company.city)
     house_number, street_words = street_parts(company.address)
@@ -235,7 +237,7 @@ def groups_of(company: Company, trade_name: tuple[str, str] | None) -> set[str]:
         found.add("c")
     if trade_name:
         found.add("d")
-    if {"b", "c", "d"} <= found:                                   # the leg's three conditions. Name length is not one: a short name gets a typo note too
+    if {"b", "c", "d"} <= found:                                   # the leg's three conditions, as styles b, c and d test them. Name length is not one: a short name gets a typo note too
         found.add("panel")
     return found
 

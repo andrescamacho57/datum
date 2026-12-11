@@ -113,6 +113,7 @@ def test_a_company_qualifies_only_for_the_styles_its_record_can_carry():
     assert groups_of(company(state="NY"), ("X1", "INVENTED SHOP")) == {"a", "d", "e"}                     # a principal city outside Florida is no job site
     assert groups_of(company(name="ABCD LLC", city=""), None) == {"a"}                                    # too short a name to mistype
     assert groups_of(company(name="ABCD LLC"), ("X1", "INVENTED SHOP")) == {"a", "b", "c", "d", "panel"}  # the panel's three conditions do not include the name's length
+    assert groups_of(company(address="200"), ("X1", "INVENTED SHOP")) == {"a", "b", "d", "e"}             # a house number with no street after it cannot be searched, so no panel
 
 
 def test_a_daily_file_replaces_the_snapshots_line_for_the_same_company(raw_dir):
