@@ -8,13 +8,14 @@ Run from ~/datum:  pytest
 """
 
 import csv                                  # writes the three small files read_synth() joins
+from dataclasses import replace             # a copy of a frozen dataclass with one field changed
 from datetime import date, datetime, timezone   # an invented company's dates and its UTC fetch time
 
 import pytest                               # the test runner; pytest.raises checks that an error IS raised
 
 from datum.search import Company, FakeBackend, name_key
 from evals.run import Case, run_cases
-from evals.synth_run import ADDRESS_STYLES, CAUSES, OWN_STYLE, Synth, measures, panel_summary, read_synth, report, score
+from evals.synth_run import ADDRESS_STYLES, CAUSES, OWN_STYLE, Synth, measures, panel_summary, read_synth, report, result_rows, score
 
 
 def company(document_number, entity_name, address):
@@ -28,8 +29,9 @@ def company(document_number, entity_name, address):
 
 
 BACKEND = FakeBackend([company("T1", "ACME ROOFING LLC", "12 INVENTED WAY"), company("T2", "BEST POOLS INC", "40 INVENTED RD"),
-                       company("T3", "ACME ROOFING OF TAMPA LLC", "7 INVENTED CT")])
-NAMES = {"T1": "ACME ROOFING LLC", "T2": "BEST POOLS INC", "T9": "GONE AWAY LLC"}
+                       company("T3", "ACME ROOFING OF TAMPA LLC", "7 INVENTED CT"), company("T4", "ZED PLUMBING LLC", "40 INVENTED RD")])
+SIX = FakeBackend([company(f"S{n}", f"ACME ROOFING {n} LLC", "1 INVENTED WAY") for n in range(1, 6)] + [company("S6", "ACME ROOF REPAIR INC", "1 INVENTED WAY")])
+NAMES = {"T1": "ACME ROOFING LLC", "T2": "BEST POOLS INC", "T4": "ZED PLUMBING LLC", "T9": "GONE AWAY LLC", "S6": "ACME ROOF REPAIR INC"}
 
 
 def synth(case_id, style, note, expected, name="", street="", city="", same_name_count=0):
@@ -65,6 +67,31 @@ def test_each_miss_gets_the_cause_of_the_step_where_it_went_wrong():
     assert set(causes.values()) - {""} <= set(CAUSES)
     by_id = {row.case.case_id: row for row in scored()}
     assert by_id[5].typed_word_missing and not by_id[1].typed_word_missing        # ZED and SHOP are not words of BEST POOLS INC
+
+
+def test_every_cause_has_a_case_that_reaches_it():
+    def cause(backend, *arguments, **fields):
+        return score([synth(*arguments, **fields)], backend)[0].cause
+    assert cause(BACKEND, 8, "c", "12 invented way", "T9", name="Invented Way") == "address_as_name"          # an address note read as a business name
+    assert cause(BACKEND, 9, "c", "invented way", "T1") == "address_not_usable"                               # no house number came back, so no search ran
+    assert cause(BACKEND, 10, "c", "40 invented rd", "T1", street="40 invented rd") == "address_others"       # T2 and T4 are at that address, and T1 is not
+    assert cause(BACKEND, 11, "c", "40 invented rd", "T4", street="40 invented rd") == "address_not_first"    # the list is in document-number order: T2, then T4
+    assert cause(FakeBackend([]), 12, "a", "acme roofing", "T1", name="Acme Roofing") == "no_candidates"
+    assert cause(SIX, 13, "a", "acme roofing", "S6", name="Acme Roofing") == "below_fifth"                    # five names hold both typed words, and S6 holds one
+    assert score([synth(13, "a", "acme roofing", "S6", name="Acme Roofing")], SIX)[0].result.place == 6
+
+
+def test_the_p95_is_the_time_that_95_of_every_100_searches_beat():
+    rows = [replace(scored()[0], seconds=float(second)) for second in range(1, 21)]   # twenty searches that took 1 to 20 seconds
+    assert measures(rows)["p95_ms"] == 19000                       # not the slowest (20000) and not the middle one (10000)
+
+
+def test_one_line_per_case_holds_what_the_search_was_given_and_what_it_answered():
+    row = result_rows([scored()[4]], "main", {"T4": "ZED PLUMBING LLC"})[0]                    # case 5: `zed shop`, written from a trade name of T2
+    assert row == {"file": "main", "case_id": 5, "style": "d", "same_name_count": 1, "input_text": "zed shop", "business_name": "Zed Shop", "city": "",
+                   "street": "", "is_specific": True, "searched": "name", "top1": False, "in_top5": True, "wrong_match": True, "place": 3, "candidates": 4,
+                   "typed_word_missing": True, "cause": "not_first", "first_document_number": "T4", "first_entity_name": "ZED PLUMBING LLC",
+                   "expected_document_number": "T2", "expected_entity_name": "BEST POOLS INC", "milliseconds": 1000}
 
 
 def test_a_second_writers_styles_are_scored_and_its_address_style_is_known_by_its_name():
