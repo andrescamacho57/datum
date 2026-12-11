@@ -15,7 +15,10 @@ answer key evals/synth_companies.csv, which says what kind of note each one is a
 was written for. It prints four measures for each style of note:
 
     no business name   the note names a business, and the app would not search it by name: the name came
-                       back empty, or the step marked the note as naming no specific business
+                       back empty, or the step marked the note as naming no specific business. A
+                       placeholder in angle brackets, such as <UNKNOWN>, counts as an empty name. That is
+                       the one place where this differs from the app, which would search a placeholder's
+                       letters as a name if the step also called the note specific
     a word not typed   the business name holds a word that is neither in the note nor an expansion the
                        prompt documents (it writes those as `grp -> Group`). A corrected spelling counts
     a typed word       a word of the note reached none of the three fields. Code cannot tell a place from
@@ -145,7 +148,9 @@ def find_patterns(note: str, fields: dict, address_note: bool, expected_name: st
     city_words = name_key(principal_city).split()
     found = set()
 
-    kind = search_kind("" if placeholder else raw_name, fields["street"], fields["is_specific"])   # the app's own choice. A placeholder is no name to search
+    kind = search_kind("" if placeholder else raw_name, fields["street"], fields["is_specific"])
+    # The app's own choice, with one difference: a placeholder is read as no name. The app would search "<UNKNOWN>" as a name
+    # when the step also calls the note specific, and that search could find nothing the contractor meant.
     if address_note:
         if name:
             found.add("street_in_name")

@@ -12,6 +12,7 @@ import sys                                  # the table of imported modules
 
 import pytest                               # the test runner; parametrize runs one test over many cases
 
+from datum.search import search_kind
 from evals.extract_eval import (
     NAME_MISSING, PATTERNS, STREET_IN_NAME, WORD_DROPPED, WORD_NOT_TYPED, Reading, documented_expansions, edit_distance, find_patterns, main,
     measures, pattern_lines, read_readings, report, respelled, shortened, table,
@@ -90,6 +91,7 @@ def test_a_name_that_is_missing_is_told_apart_from_one_marked_not_specific():
     assert patterns("invented roofing", name="Invented Roofing", specific=False) == ("not_specific",)
     assert patterns("invented roofing", name="Invented", street="roofing") == ("street_for_a_name",)
     assert patterns("invented roofing", name="<UNKNOWN>", specific=True) == ("no_name", "word_dropped")   # a placeholder is no name, whatever the step says of the note
+    assert search_kind("<UNKNOWN>", "", True) == "name"          # the app itself would search it, so here the eval differs from the app on purpose
 
 
 def test_an_address_note_with_a_name_or_without_a_usable_street():
