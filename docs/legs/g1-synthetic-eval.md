@@ -1,6 +1,6 @@
 # Leg G1: a large synthetic evaluation of the search
 
-Branches `leg/g1-synthetic-eval` (the two scripts and their tests) and `leg/g1-synthetic-eval-report` (this report and the review log rows), from `origin/main` at `5175fe9` · run on the night of Dec 10, 2026 · risk tier **Medium** for the scripts and **Low** for this report · status: **built, run and scored. No search, extraction, report or app code changed, and nothing was added to `pipeline/seeds/test_set.csv`.**
+Branches `leg/g1-synthetic-eval-1-key` (the answer key), `leg/g1-synthetic-eval-2-score` (the scoring) and `leg/g1-synthetic-eval-report` (this report and the review log rows), a stack of three from `origin/main` at `5175fe9` · run on the night of Dec 10, 2026 · risk tier **Medium** for the two scripts and **Low** for this report · status: **built, run and scored. No search, extraction, report or app code changed, and nothing was added to `pipeline/seeds/test_set.csv`.**
 
 An evaluation is a fixed set of questions with known answers. Datum's has 14 cases that Andres checked by hand, which is too few to say how often the search finds a company. A synthetic evaluation gets its answers another way: each case starts from a company drawn at random from the state's register, so the company's document number is the answer, and a model then writes the note a contractor might type for it. This leg built one with 1,000 such cases and a second group of 500, and scored the search as it is on `main` today.
 
@@ -191,10 +191,10 @@ Every `evals/synth_*.csv` and `evals/synth_*.md` file is ignored by git and stay
 |---|---|
 | `evals/synth_build.py` | Draws the answer key from the raw files, writes one file per note writer, and joins the notes to the key |
 | `evals/synth_run.py` | Scores a file of cases and prints and saves the tables |
-| `tests/test_synth_build.py`, `tests/test_synth_run.py` | 28 offline tests, which read the invented fixtures and open no database or connection |
+| `tests/test_synth_build.py`, `tests/test_synth_run.py` | 37 offline tests, which read the invented fixtures and open no database or connection |
 | `tests/fixtures/sunbiz_cor/` | Two small files of invented companies in the corporate layout, with a README |
-| `tests/test_fixture_privacy.py` | Learns the corporate layout, with four cases that prove the new check can fail |
-| `.gitignore` | Two patterns, `evals/synth_*.csv` and `evals/synth_*.md` |
+| `tests/test_fixture_privacy.py` | Learns the corporate layout, with six cases that prove the new check can fail |
+| `.gitignore` | Three patterns: `evals/synth_*.csv`, `evals/synth_*.md`, and `evals/synth_*/` for the folders the writers' files and notes are in by default |
 | `docs/open_questions.md` | Question Q89 |
 
 ---
@@ -261,7 +261,7 @@ finished: 514 extracted in 256 attempts        (the 1,000, from the front)
 finished: 514 extracted in 259 attempts        (the 1,000, from the back: the two runs shared the 514 cases that were left)
 ```
 
-The attempts add up to about 1,554, against the limit of 1,700: 1 with the refused key, 2 to try the command, about 93 in the stalled run 🟡, 485 by the driver before I split the rest in two, 458 for the panel, and 256 and 259 for the two halves. Case 742 was extracted by both halves at the moment they met, and its two rows are the same.
+The attempts add up to about 1,554, against the limit of 1,700: 1 with the refused key, 2 to try the command, about 93 in the stalled run (43 counted and about 50 estimated 🟡), 485 by the driver before I split the rest in two, 458 for the panel, and 256 and 259 for the two halves. Case 742 was extracted by both halves at the moment they met, and its two rows are the same.
 
 ### Check 5: the scoring
 
@@ -292,12 +292,12 @@ The table for all 1,000, the causes and the panel's figures are under "Results" 
 
 ```
 $ pytest -q
-721 passed in 5.80s
+732 passed in 6.52s
 $ ruff check src tests
 All checks passed!
 ```
 
-The suite had 689 tests on `main`. This leg added 32: 28 in the two new files and 4 cases of the fixture privacy test.
+The suite had 689 tests on `main`. This leg added 43: 37 in the two new files and 6 cases of the fixture privacy test. 11 of the 43 were added to answer the review.
 
 ---
 
@@ -310,7 +310,8 @@ The suite had 689 tests on `main`. This leg added 32: 28 in the two new files an
 5. **One draw key per style, from a hash,** and not a random number generator read in file order. The draw then does not change when the state reorders a file.
 6. **A miss is "not first on the page"** in the causes table, because that is what top-1 counts, and the table gives the count by recall at 5 beside it, because for an address page "first" means little.
 7. **The public report withholds addresses and names of people.** The brief asked for the worst misses with what was typed. A company's registered name is a public business record, and the brief's rules for a public repo allow naming a company and never a person or a street address, so three names and every address note are described and not quoted.
-8. **Two pull requests.** The scripts, their tests, the ignore lines and question Q89 are one pull request at 991 changed lines, and this report and the review log rows are a closing one, which is what the leg's instructions say to do at the limit of 1,000.
+8. **Three pull requests, where the leg's instructions asked for one.** The two scripts with their tests were one pull request of 991 changed lines when the review began. The tests the review asked for would have taken it past the hard stop of 1,000, and the repo's rule for that is to split. So the answer key is one pull request (666 changed lines), the scoring is a second on top of it (410), and this report with the review log rows is the closing one. Nothing was pushed before the split.
+9. **The panel is defined by the leg's three conditions,** a trade name, a house number and a known city, and not by the typo style's own condition of a name of five letters or more. One of the 100 panel companies has a four-letter name, and its typo note was written with the city added. The review found my docstrings saying "all five styles", and I corrected the words and kept the panel, because the corrected words are what the leg asked for and the 500 notes were already scored.
 
 ---
 
@@ -321,11 +322,13 @@ The suite had 689 tests on `main`. This leg added 32: 28 in the two new files an
 - 🔴 **The scores are a ceiling.** The notes were written by a model that was looking at the register. Nobody knows how far below them real notes score.
 - 🔴 **Nobody checked a single case.** The answer of each case is the company it was drawn from, which is right by construction for the note's writer and not always for a reader: a note that is only a brand's name fits every company that trades under it. 28 of the 200 trade names are shared that way.
 - 🔴 **The last column of the table of nine panel companies, and the grouping of the 20 worst misses, are my reading** of the results file.
-- 🟡 **The cost is a count and not a bill.** About 1,554 attempts, of which about 50 are an estimate from the stalled run's network traffic, at the plan's figure of $0.0004 a call.
+- 🟡 **The cost is a count and not a bill.** About 1,554 attempts at the plan's figure of $0.0004 a call. 93 of them are the stalled run's, and about 50 of those 93 are an estimate from that run's network traffic, because its rows were never saved.
 - 🟡 **The writers ran on "sonnet" and the reviewer on "opus",** the names the tools take. I did not confirm from a log that these were Sonnet 5.5 and Opus 5.5.
 - 🟡 **The speed was measured once,** on the Mac, in one run, with nothing done to warm or empty the database's cache first. The name search's p95 of 1,261 milliseconds is above the 1-second target, and this leg did not find out why.
 - 🟡 **No company without a known principal city was drawn for style b** (decision 3), and no trade name that expires before Dec 31, 2027 was drawn (decision 2).
 - 🟡 **Three names in the 20 worst misses and one trade-name note in the panel table are withheld,** and every address note. They are in the local files.
+- 🟡 **One panel company has a four-letter name,** which the typo style would not have drawn (decision 9).
+- 🟡 **The reviewer did more than its definition allows.** The `reviewer` subagent's definition lists reading files and three git commands. In round 1 it also copied the code to a scratch folder outside the repo and ran the tests there with single lines changed, to prove which tests cannot fail. Its findings were right and the worktree was not changed (`git status` was clean afterwards), but it means the definition's tool list is not what limits it.
 - 🟡 **The tier is my reading.** `REVIEW.md` does not name `evals/`, and question Q89 asks.
 - 🟡 **`wrong_match` overstates for address notes** and for shared trade names, as the Results section says.
 - 🟡 **The extraction is not repeatable.** Haiku's answer to the same note can differ between calls. The saved files are what was scored, and a rerun of the scoring gives the same numbers, but a rerun of the extraction would not.
@@ -353,9 +356,9 @@ No Snowflake command ran in this leg, so it used 0 credits. The live Haiku calls
 ## Follow-ups
 
 - **Andres wants a second writer.** He wants ChatGPT or Codex to write its own notes for the same companies, in the styles it thinks business owners would use to search, and to score them with the same scripts, to see whether the score depends on who wrote the notes.
-- **The company list a second writer needs is `evals/synth_companies.csv`.** It is on the Mac only. It has one row per case, with the case's id, the company's legal name, its principal address, city and state, and its trade name where the case is a trade-name case. The second writer should be given those columns and not `document_number`. It writes a file with the columns `case_id` and `note`, and a `style` of its own choosing can replace the `style` column of the cases file.
+- **The company list a second writer needs is `evals/synth_companies.csv`.** It is on the Mac only. It has one row per case, with the case's id, the company's legal name, its principal address, city and state, and its trade name where the case is a trade-name case. The second writer should be given those columns and not `document_number`. It writes a file with the columns `case_id` and `note`.
 - **Three steps turn its notes into a score, and the third is the one command that scores a notes file.**
-    1. `python -m evals.synth_build assemble --notes <folder of its notes> --cases evals/synth_codex_cases.csv --panel evals/synth_codex_panel.csv` joins the notes to the key. It enforces this leg's two rules, 2 to 7 words and never the legal name copied, so a writer that types a full legal name on purpose needs that check loosened first.
+    1. `python -m evals.synth_build assemble --notes <folder of its notes> --cases evals/synth_codex_cases.csv --panel evals/synth_codex_panel.csv` joins the notes to the key. The folder is best named `evals/synth_<something>/`, which git ignores. The step enforces this leg's two rules, 2 to 7 words and never the legal name copied, so a writer that types a full legal name on purpose needs that check loosened first. It also writes this leg's style letter into each case. A writer that wants its own styles replaces that column afterwards, and names its address style `address`, because the scoring cannot tell an address from a name by looking and counts a note of any other style as naming a business.
     2. `python src/datum/extract.py --test-set evals/synth_codex_cases.csv --output evals/synth_codex_extracted.csv --cases <the ids>` reads each note with the app's extraction call. This is the paid step: about $0.60 for 1,500 notes, and it needs Andres's approval for that many live calls. The same for the panel file.
     3. `python -m evals.synth_run --cases evals/synth_codex_cases.csv --extracted evals/synth_codex_extracted.csv --panel evals/synth_codex_panel.csv --panel-extracted evals/synth_codex_panel_extracted.csv --scores evals/synth_codex_scores.md --results evals/synth_codex_results.csv` prints the same tables for the new notes. It calls no model.
 - **Files named `evals/synth_<anything>.csv` or `.md` are ignored by git,** so the names above are safe to use.
