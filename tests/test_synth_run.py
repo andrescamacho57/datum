@@ -14,7 +14,7 @@ import pytest                               # the test runner; pytest.raises che
 
 from datum.search import Company, FakeBackend, name_key
 from evals.run import Case, run_cases
-from evals.synth_run import CAUSES, Synth, measures, panel_summary, read_synth, report, score
+from evals.synth_run import ADDRESS_STYLES, CAUSES, OWN_STYLE, Synth, measures, panel_summary, read_synth, report, score
 
 
 def company(document_number, entity_name, address):
@@ -65,6 +65,16 @@ def test_each_miss_gets_the_cause_of_the_step_where_it_went_wrong():
     assert set(causes.values()) - {""} <= set(CAUSES)
     by_id = {row.case.case_id: row for row in scored()}
     assert by_id[5].typed_word_missing and not by_id[1].typed_word_missing        # ZED and SHOP are not words of BEST POOLS INC
+
+
+def test_a_second_writers_styles_are_scored_and_its_address_style_is_known_by_its_name():
+    notes = score([synth(31, "owner asks", "acme roofing", "T1", name="Acme Roofing"), synth(32, "address", "12 invented way", "T1", street="12 invented way"),
+                   synth(33, "owner asks", "best pools", "T2"), synth(34, "address", "somewhere", "T2")], BACKEND)
+    assert "address" in ADDRESS_STYLES and [row.cause for row in notes] == ["", "", "name_dropped", "address_not_usable"]
+    assert measures(notes)["name_dropped"] == 1                    # the address notes are not counted as names that were dropped
+    lines = panel_summary(notes)
+    assert "1 of 2 companies were found by at least one of their 2 notes and 1 by none" in lines[0]
+    assert f"most often was address ({OWN_STYLE}, 1 companies)" in lines[0] and lines[1] == "Companies found by each style: address 1, owner asks 1."
 
 
 def test_the_report_scores_the_unambiguous_cases_apart_and_keeps_the_checked_cases_on_their_own_line():

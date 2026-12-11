@@ -42,6 +42,10 @@ RESULTS = REPO_ROOT / "evals" / "synth_results.csv"
 RESULT_COLUMNS = ("file", "case_id", "style", "same_name_count", "input_text", "business_name", "city", "street", "is_specific", "searched",
                   "top1", "in_top5", "wrong_match", "place", "candidates", "typed_word_missing", "cause", "first_document_number",
                   "first_entity_name", "expected_document_number", "expected_entity_name", "milliseconds")
+ADDRESS_STYLES = frozenset({"c", "address", "address only"})
+# The styles whose notes are an address and name no business. A second writer names its own styles, and this script cannot tell
+# an address from a name by looking at a note ("40 acres roofing" would be a name), so that writer's address style must carry one of these
+# names. A note of any other style is taken to name a business.
 OWN_STYLE = "a style of the writer's own"   # what a style is called when another writer's file uses one this leg did not define
 CAUSES = {                                  # where a case that is not first on the page went wrong, in the order the note travels
     "name_dropped": "the note named a business, and the extraction step returned no business name to search",
@@ -82,8 +86,8 @@ class Synth:
 
     @property
     def name_dropped(self) -> bool:
-        """The note was written from a name, and the app would not search it by name. An address-only note names no business."""
-        return self.case.case_group != "c" and self.result.searched != "name"
+        """The note was written from a name, and the app would not search it by name. A note of an address style names no business."""
+        return self.case.case_group not in ADDRESS_STYLES and self.result.searched != "name"
 
     @property
     def typed_word_missing(self) -> bool:
@@ -93,7 +97,7 @@ class Synth:
     @property
     def cause(self) -> str:
         """A key of CAUSES for a case whose company is not first on the page, and "" for one that is."""
-        result, address_note = self.result, self.case.case_group == "c"
+        result, address_note = self.result, self.case.case_group in ADDRESS_STYLES
         if result.top1_correct:
             return ""
         if self.name_dropped:
