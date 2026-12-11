@@ -312,6 +312,38 @@ def sunbiz_fic_problems(fic_dir: Path) -> list[str]:
     return problems
 
 
+def sunbiz_cor_problems(cor_dir: Path) -> list[str]:
+    """The corporate fixtures (tests/fixtures/sunbiz_cor/): a real line names a registered agent and officers, who are people, so every value in them must be invented.
+
+    A line is 1,440 characters, cut by position as pipeline/models/staging/stg_sunbiz__cor.sql cuts it. Everything after the
+    principal address must be blank, apart from the file date: a mailing address, the agent and the officers are written there.
+    """
+    problems = []
+    if not cor_dir.is_dir():
+        return problems
+    for path in sorted(p for p in cor_dir.rglob("*") if p.is_file() and p.suffix != ".md"):
+        where = path.relative_to(cor_dir.parent)
+        if not re.fullmatch(r"cordata\d\.txt|\d{8}c\.txt", path.name):
+            problems.append(f"{where}: a file name this test does not know, so it cannot check the rows. Teach it the layout")
+            continue
+        for number, line in rows_of(path):
+            if not line:                                                  # the empty piece after the last line break
+                continue
+            if len(line) != 1440:
+                problems.append(f"{where} line {number}: a line that is not the documented length, so its fields cannot be checked")
+                continue
+            name = line[12:204].strip()
+            if not INVENTED_DOCUMENT.fullmatch(line[0:12].strip()):
+                problems.append(f"{where} line {number}: a company's document number outside the invented range")
+            if INVENTED_WORD not in name or not is_plainly_a_business(name):
+                problems.append(f"{where} line {number}: a company whose name is not plainly an invented business")
+            if INVENTED_WORD not in line[220:262] or line[262:304].strip() or line[334:344].strip() != INVENTED_ZIP:
+                problems.append(f"{where} line {number}: a principal address or ZIP code that is not the invented one")
+            if line[344:472].strip() or line[480:].strip(" \x00"):        # the mailing address, then, after the file date, the employer number, the agent and the officers
+                problems.append(f"{where} line {number}: a company that fills in a field after the principal address")
+    return problems
+
+
 def find_problems(root: Path) -> list[str]:
     """Every rule broken under root, which is laid out like tests/fixtures/. An empty list means the fixtures are clean."""
     problems = []
@@ -325,6 +357,7 @@ def find_problems(root: Path) -> list[str]:
     problems += dbpr_problems(root / "dbpr")
     problems += report_problems(root / "report")
     problems += sunbiz_fic_problems(root / "sunbiz_fic")
+    problems += sunbiz_cor_problems(root / "sunbiz_cor")
     return problems
 
 
@@ -350,6 +383,7 @@ FIC_FIXTURE = (FIXTURES / "sunbiz_fic" / "20261104f.txt").read_bytes().decode("l
 FIC_PERSON_LINE = FIC_FIXTURE.split("\n")[1] + "\n"                                          # the registration whose one owner is a person
 FIC_COMPANY_LINE = FIC_FIXTURE.split("\n")[0] + "\n"                                         # the registration whose one owner is a company
 FIC_EVENT_LINE = (FIXTURES / "sunbiz_fic" / "20261104fe.txt").read_bytes().decode("latin-1").split("\n")[0] + "\n"
+COR_LINE = (FIXTURES / "sunbiz_cor" / "cordata0.txt").read_bytes().decode("latin-1").split("\n")[0] + "\n"      # one invented company
 
 
 def fic_line(line: str, start: int, text: str) -> str:
@@ -380,6 +414,14 @@ BROKEN = [
      {"sunbiz_fic/20261104fe.txt": fic_line(FIC_EVENT_LINE, 592, "DOE, JANE Q")}, "event that fills in an address or an owner"),
     ("a fictitious-name file under a name the test has no layout for",
      {"sunbiz_fic/FICFILE.TXT": FIC_PERSON_LINE}, "file name this test does not know"),
+    ("a corporate line that still names an officer",
+     {"sunbiz_cor/cordata0.txt": fic_line(COR_LINE, 700, "DOE, JANE Q")}, "fills in a field after the principal address"),
+    ("a corporate line under a real-shaped document number",
+     {"sunbiz_cor/cordata0.txt": fic_line(COR_LINE, 1, "L26000000001")}, "document number outside the invented range"),
+    ("a corporate line whose principal address was left in",
+     {"sunbiz_cor/cordata0.txt": fic_line(COR_LINE, 221, "1 SOME ST      ")}, "principal address or ZIP code"),
+    ("a corporate file under a name the test has no layout for",
+     {"sunbiz_cor/cordata.txt": COR_LINE}, "file name this test does not know"),
     ("a redacted party next to an out-of-range instrument number",
      {"duval/p2025010301id.16": "DPA|16|2024000000|1|TO|REDACTED PERSON|\r\n"}, "instrument number"),
     ("a case number on a person's document",
