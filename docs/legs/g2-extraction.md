@@ -164,13 +164,13 @@ Two things to know when reading these.
 
 ### The ten most common failure patterns of prompt v3
 
-A note can show more than one pattern. The counts are for the panel's 500 notes and for the 1,000. The three examples of each pattern are from the panel, because the 1,000 were kept unseen until the prompt was chosen. An example that begins with a house number is left out, because an address can be somebody's home, and so is any company whose name may be a person's.
+A note can show more than one pattern. The counts are for the panel's 500 notes and for the 1,000. The three examples of each pattern are from the panel, because the 1,000 were kept unseen until the prompt was chosen. An example that begins with a house number is left out, because an address can be somebody's home, and so is any company whose name may be a person's. Elsewhere this report quotes the checked cases of `pipeline/seeds/test_set.csv`, one of which is an address, and those are already in the repo.
 
 | # | Pattern | Panel | The 1,000 | Three examples from the panel: what was typed, and what came back |
 |---|---|---|---|---|
 | 1 | A typed word came back respelled, as a word the company's own name holds | 61 | 123 | `elite laudnry care` as "Elite Laundry Care" · `salt gobal venturse` as "Salt Global Ventures" · `royal phoneix consulting` as "Royal Phoenix Consulting" |
 | 2 | A typed word, not a number or a single letter, reached no field | 26 | 69 | `bagel boss if miami beach` as "Bagel Boss" in Miami Beach, where the company is BAGEL BOSS IF MIAMI BEACH, LLC · `mecatos waterford orlando` as "Mecatos" in Orlando, where the company is MECATOS WATERFORD LLC · `cookie cutters kendall place` as "Cookie Cutters" |
-| 3 | A name came back, and the step marked the note as naming no specific business | 18 | 46 | `all your computer services` · `hr syk` · `nic winter park`, as "Nic" in Winter Park |
+| 3 | A name came back, and the step marked the note as naming no specific business | 18 | 46 | `all your computer services` · `hr syk` · `notary near me hillsborough county`, as "Notary" |
 | 4 | A short form the prompt does not document came back expanded, to a word the company's name holds | 16 | 35 | `reliable svcs solution` as "Reliable Services Solution" · `shoreline dev consultants` as "Shoreline Development Consultants" · `lucky laguna svcs` as "Lucky Laguna Services" |
 | 5 | A typed number or single letter reached no field | 11 | 10 | `port orange 1` as no business in the city Port Orange, where the company is PORT ORANGE 1 LLC · `maverick 75` as "Maverick" · `mecw 2` as "MECW" |
 | 6 | The business name came back empty or as a placeholder | 10 | 28 | `si florida` · `screenit awesome` · `compact my dumpster`, which is a trade name |
@@ -574,7 +574,7 @@ The suite had 732 tests on `main`, and this leg added 26. The run shown is the o
 - 🟡 **The cost is tokens times the list price, not a bill.** The token counts are the API's own, and the prices were read on Anthropic's pricing page on Dec 11, 2026.
 - 🟡 **The failure patterns are a set of rules I wrote,** and a note can be put in the wrong pattern. A respelling is a word of four letters or more with one or two slips, so a mended three-letter word, such as `adn` for "and", counts as a dropped word and an invented one. The tests pin what the rules do, not that the rules are the right ones.
 - 🟡 **"The company's city left inside the name" also counts a note whose city came back in both fields.**
-- 🟡 **The table of what happened to each note, and the count of 14 notes that lost first place through a city in the name, come from a scratch script** that nobody reviewed.
+- 🟡 **Nobody reviewed the scratch code, and every number about prompt v4, the candidates, the fallback and Sonnet passed through some of it, as did the gate's verdict, the count of calls, the cost and the times.** The numbers for prompt v3 did not: the baseline of check 2 and every "before" column come from the files leg G1 saved and from reviewed programs. The reviewed programs behind the numbers are `evals/extract_eval.py`, from this leg, and `evals/synth_run.py`, `evals/run.py`, `evals/synth_build.py`, `src/datum/extract.py` and `src/datum/search.py`, from earlier legs. The scratch code was this. (1) The driver made every live call, the 14 checked cases included. For Haiku it swapped the prompt inside the app's own `extract_fields()`, and for Sonnet it made a call of its own. It saved a row for each call and kept the ledger, which is where the count of calls, the cost and the times come from. (2) The fallback function wrote the files that every "with the fallback" score was run on. (3) The gate script of check 5 gave each checked case's place before and after, and so the verdict that no checked case got worse. (4) The probe of check 4 gave the places of the checked cases under each reading of question Q55. (5) Short snippets that were run once and kept in no file gave the table of what happened to each note, the count of 14 notes that lost first place through a city in the name, the sums over the ledger, the count of notes read the same way in two runs, and the count of every pattern. The output of the gate script and of the probe is pasted in section 2, so those two verdicts can be read from it. How any of this code called the model or the search was read by nobody.
 - 🟡 **Which example is a person's name was judged by eye.** The examples in this report name companies, and each was chosen because its name does not read as a person's.
 - 🟡 **The questions Q94 to Q96 were numbered to leave Q91 to Q93 for the docs pull request `docs/answers-dec11`,** which is open at the same time. Neither branch holds the other's rows, so the check for a doubled number passes on each and proves nothing about both together.
 - 🟡 **The reviewer ran on "opus", the name the tool takes.** I did not confirm from a log that this was Opus 5.5.
@@ -582,7 +582,8 @@ The suite had 732 tests on `main`, and this leg added 26. The run shown is the o
 - 🟡 **The Snowflake copy of the seed was not touched,** and nothing in this leg ran against Snowflake.
 - 🟡 **The eval would miscount two shapes of note, and the local files hold neither.** A typed word that appears twice in a note and comes back once counts as kept, and a documented expansion that comes back in the street field counts as a respelled street. The reviewer of round 1 found both and checked the files.
 - 🟡 **Questions Q96 and Q55 point at things that arrive in other pull requests.** Q96 names question Q91, which the docs pull request adds, and Q55 names this report, which the closing pull request adds. Until all three merge, `main` can hold a reference to a row or a file that is not there yet.
-- 🟡 **No reviewer read the last two commits of the closing pull request.** One writes the results of the eval's last review round and of the closing pull request's own pass into this report and the review log, with the fixes they asked for. The other replaces the branch names in the review log with pull request numbers.
+- 🟡 **No reviewer read the last two commits of the closing pull request.** One writes the results of the eval's later review rounds, of its fix-only check and of the closing pull request's own pass into this report and the review log, with the fixes they asked for in this report. The other replaces the branch names in the review log with pull request numbers.
+- 🟡 **No reviewer read the last edit of either description.** In the eval's description it is the sentence about question Q96, which the fix-only check asked to be made one sentence. In the closing pull request's description it is the four fixes its quick pass asked for.
 - No `Important` finding was closed with a reason, no branch was force-pushed, no working rule was changed outside the leg, and the tier table did not change.
 
 ### The review
@@ -592,8 +593,10 @@ The eval is Medium tier under the working rule of question Q90, so each round wa
 | Round | Who read what | Important | Nit |
 |---|---|---|---|
 | 1 | One reviewer, on the eval, its tests and the three new rows of the open questions | 0 | 3 |
-| 2 | One reviewer, on the fixes of round 1, the description and this report's "Not verified" list | TBD-ROUND2 | TBD-ROUND2 |
-| Closing pull request | One quick pass | TBD-CLOSING | TBD-CLOSING |
+| 2 | One reviewer, on the fixes of round 1, the description and this report's "Not verified" list | 2 | 1 |
+| 3 | One reviewer, on the fixes of round 2 | 1 | 1 |
+| Fix-only check | One fresh reviewer, on the two texts that changed after round 3 | 0 | 2 |
+| Closing pull request | One quick pass, on this report for three narrow things, the two review log rows and the description | 1 | 3 |
 
 **Round 1** found no `Important` problem and three smaller ones, and all three were fixed.
 
@@ -602,7 +605,33 @@ The eval is Medium tier under the working rule of question Q90, so each round wa
 - **Two rows of the open questions point at things that are not on the branch,** question Q91 and this report. The rows now say which pull request brings each.
 - **It also noted, as uncertain, that four example words in the tests and comments are in the ignored notes:** three ordinary words with a typing slip, and one made-up compound. None is a name or an address. I replaced all four with invented ones.
 
-TBD-REVIEW-REST
+**Round 2** read the fixes of round 1 and checked the eval's description against the diff and this report. It found two `Important` problems and one smaller one. Neither `Important` finding was in the code.
+
+- **The description flagged nothing about a person's name** (Important). Question Q96, which the eval's pull request adds, says the fallback can search a person's name that the model held back, and it waits on the lawyer's question Q91. A description says so in one sentence under its first line when a change touches the FCRA (Fair Credit Reporting Act), and this one did not. It does now.
+- **The "Not verified" list left out two scratch scripts** (Important, and the reviewer marked it uncertain). The gate script of check 5 and the search probe of check 4 produced numbers that the rows of Q95 and Q55 state as fact, and nobody reviewed either script. The list now names all four scratch scripts and says that the output of those two is pasted in section 2.
+- **A comment still called the eval's choice "the app's own choice"** (Nit). Round 1's fix made a placeholder name count as no name in every case, and the app itself would search a placeholder as a name when the step also calls the note specific. The docstring and the comment now say where the eval differs from the app, and a test pins what the app's own function answers. No file holds a placeholder marked specific, so no count moved.
+- The reviewer changed ten lines of the eval in a scratch copy, one at a time, and each change made a test fail, so the tests added after round 1 can fail.
+
+**Round 3** read the three fixes of round 2. It found one `Important` problem, which the reviewer marked uncertain, and one smaller one.
+
+- **The new item of the "Not verified" list named four scratch scripts and left out a fifth** (Important, uncertain). The driver made every live call, and so every extraction that was scored passed through it, the 14 checked cases included. The item now covers all of the leg's scratch code and says which reviewed programs stand behind the numbers.
+- **The description's new sentence used "this leg" and "the fallback" before saying what they are** (Nit). It now gives each its plain meaning there.
+- It confirmed that the new test line can fail, and that the comment about the placeholder is true of the app.
+
+**The fix-only check.** Round 3 was the last allowed round and it left fixes, so one fresh reviewer read only the two texts that changed after it: the item of the "Not verified" list and the description. It found no `Important` problem, so the pull request goes on as normal. It found two smaller ones, and both were fixed in an edit that no reviewer read. The fix-only check is not a round.
+
+- **The rewritten item now claimed too much** (Nit). It said every number in this report passed through scratch code, and the numbers for prompt v3 did not. It also left three reviewed programs out of its list. The item now says which numbers passed through scratch code and names all six programs.
+- **The description's flag about a person's name had grown to three sentences** (Nit), where the rules give each such flag one. It is one sentence again.
+
+**The closing pull request's quick pass** read this report for three narrow things (an address or a person's name, a complete "Not verified" list, and nothing that tests Andres), the two review log rows and the description. It found one `Important` problem and three smaller ones, and all four were fixed.
+
+- **The description said the report quotes no note that begins with a house number** (Important), and the report quotes one checked case that is an address, in the text of the prompt. It is no privacy problem, because that case is in `pipeline/seeds/test_set.csv` and in `src/datum/extract.py` already. The sentence claimed more than is true. The description and this report now say that the rule covers the notes a model wrote, and that the checked cases are quoted.
+- **The description named one of the two things the last commit writes** (Nit). It now names both, as this list does.
+- **Three terms had no plain meaning in the description** (Nit): the gate, prompt v4 and the code fallback. Each has one now.
+- **It was unsure whether one quoted note holds a first name** (Nit, uncertain). The note was a company's three-letter name and a city, and the report wrote the name with a capital, which reads as a given name. Another example stands in its place.
+- It found every 🔴 and 🟡 item inside the "Not verified" list, no quiz and no question with a right answer, and both review log rows with the header's 16 columns.
+
+**What the review did not cover.** The closing pull request's one pass does not review this report's text beyond those three things. No reviewer read the last two commits of the closing pull request, which this list names above. The fixes that the quick pass asked for are in those unread commits and in the description, and so nobody read them either.
 
 ---
 
