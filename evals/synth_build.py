@@ -16,8 +16,8 @@ below are copied from those staging models, and tests/test_synth_build.py reads 
 text and fails when a position here differs from theirs.
 
 The draw is 1,000 active companies filed before 2026, 200 for each of five styles of note,
-and a second group of 100, the PANEL, that qualify for all five styles and get one note in
-each. Every file this module writes holds real company names and addresses that nobody has
+and a second group of 100, the PANEL, that have a trade name, a house number and a Florida
+city, and get one note in each of the five styles. Every file this module writes holds real company names and addresses that nobody has
 checked (rule S1's reason: the repo is public, and a principal address may be someone's
 home). .gitignore covers the places it writes to by default: evals/synth_*.csv, and the two
 folders evals/synth_writers/ and evals/synth_notes/. A folder named with --batches or --notes
@@ -221,7 +221,8 @@ def groups_of(company: Company, trade_name: tuple[str, str] | None) -> set[str]:
 
     Any company can get a sloppy note. A typo needs a name of five letters or more. Brand plus
     city needs a principal city in Florida. Address only also needs a house number and a street
-    word to compare, by the search's own street_parts(). The panel needs all of it and a trade name.
+    word to compare, by the search's own street_parts(). The panel needs what styles b, c and d
+    need, which is how the leg defines it: a Florida city, a house number and a trade name.
     """
     in_florida = company.state == "FL" and bool(company.city)
     house_number, street_words = street_parts(company.address)
@@ -234,7 +235,7 @@ def groups_of(company: Company, trade_name: tuple[str, str] | None) -> set[str]:
         found.add("c")
     if trade_name:
         found.add("d")
-    if {"b", "c", "d"} <= found:
+    if {"b", "c", "d"} <= found:                                   # the leg's three conditions. Name length is not one: a short name gets a typo note too
         found.add("panel")
     return found
 
