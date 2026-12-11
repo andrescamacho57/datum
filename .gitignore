@@ -39,3 +39,13 @@ evals/draft_test_cases_40.csv
 # Checked by tests/test_evals_run.py.
 evals/draft_cases.csv
 evals/draft_extracted.csv
+
+# Leg G1, the synthetic evaluation: companies drawn from the register, the notes a model wrote for them, what the extraction
+# step read from each note, and the search's answer to each. They hold real company names and principal addresses that nobody
+# has checked, and a principal address may be someone's home. They stay on this machine. The first two patterns also cover the
+# files of a second writer's notes, when they are named evals/synth_<writer>_cases.csv and so on. The third covers the folders
+# the note writers read from and write to, evals/synth_writers/ and evals/synth_notes/: a pattern with one star does not reach
+# into a folder. Rebuild all of it with evals/synth_build.py and evals/synth_run.py. Checked by tests/test_synth_build.py.
+evals/synth_*.csv
+evals/synth_*.md
+evals/synth_*/
