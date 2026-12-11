@@ -43,15 +43,16 @@ def test_an_example_in_quotes_is_not_read_as_an_expansion():
         == {"GRP": ("GROUP",)}
 
 
-@pytest.mark.parametrize("left, right, slips", [("laundry", "laundry", 0), ("laudnry", "laundry", 1), ("servces", "services", 1),
-                                                ("venturse", "ventures", 1), ("zentriq", "centric", 2), ("pool", "roofing", 5)])
+@pytest.mark.parametrize("left, right, slips", [("roofing", "roofing", 0), ("roofnig", "roofing", 1), ("plumbng", "plumbing", 1),
+                                                ("tilse", "tiles", 1), ("zentriq", "centric", 2), ("pool", "roofing", 5)])
 def test_the_edit_distance_counts_a_swap_of_two_neighbors_as_one_slip(left, right, slips):
     assert edit_distance(left, right) == slips
     assert edit_distance(right, left) == slips
 
 
 def test_a_short_word_is_never_a_respelling_and_a_short_form_keeps_its_first_letter_and_its_order():
-    assert respelled("laudnry", "laundry") and not respelled("ar", "air") and not respelled("pool", "roofing")
+    assert respelled("roofnig", "roofing") and not respelled("ar", "air") and not respelled("pool", "roofing")
+    assert not respelled("fxi", "fix") and respelled("tlie", "tile")          # three letters are too few to call a respelling, and four are enough
     assert shortened("svcs", "services") and shortened("pete", "petersburg") and shortened("ar", "air")
     assert not shortened("svcs", "devices") and not shortened("vs", "services") and not shortened("services", "services") and not shortened("scvs", "services")
 
@@ -67,6 +68,8 @@ def test_a_documented_expansion_is_no_failure_and_an_undocumented_one_is():
     assert patterns("invented ac jax", name="Invented Air Conditioning", city="Jacksonville", principal_city="JACKSONVILLE") == ()
     assert patterns("invented roofing svcs", name="Invented Roofing Services") == ("expanded_to_other",)
     assert patterns("invented roofing svcs", name="Invented Roofing Services", expected="INVENTED ROOFING SERVICES LLC") == ("expanded_to_registered",)
+    assert patterns("invented roofing jax", name="Invented Roofing", city="Jacksonville") == ()       # documented, also when it is not the company's city
+    assert patterns("invented ac", name="Invented Air") == ("invented_word", "word_dropped")             # half an expansion is not the documented one
 
 
 def test_a_respelling_is_told_by_whether_the_company_holds_the_new_word():
@@ -86,6 +89,7 @@ def test_a_name_that_is_missing_is_told_apart_from_one_marked_not_specific():
     assert patterns("invented roofing", name="<UNKNOWN>", specific=False) == ("no_name", "word_dropped")
     assert patterns("invented roofing", name="Invented Roofing", specific=False) == ("not_specific",)
     assert patterns("invented roofing", name="Invented", street="roofing") == ("street_for_a_name",)
+    assert patterns("invented roofing", name="<UNKNOWN>", specific=True) == ("no_name", "word_dropped")   # a placeholder is no name, whatever the step says of the note
 
 
 def test_an_address_note_with_a_name_or_without_a_usable_street():
@@ -93,10 +97,14 @@ def test_an_address_note_with_a_name_or_without_a_usable_street():
     assert patterns("12 quartz pkwy", street="quartz pkwy", specific=False, address_note=True) == ("address_not_usable", "number_or_letter_dropped")
     assert patterns("12 qaurtz pkwy", street="12 quartz pkwy", specific=False, address_note=True) == ("street_respelled",)
     assert patterns("12 quartz pkwy", name="<UNKNOWN>", street="12 quartz pkwy", specific=False, address_note=True) == ()   # a placeholder is no name
+    # The two patterns about a city in the wrong field are for notes that name a business. An address note shows neither.
+    assert patterns("12 quartz pkwy ocala", name="Ocala", street="12 quartz pkwy", specific=False, address_note=True) == ("street_in_name",)
+    assert patterns("12 roofing pkwy", city="Roofing", street="12 roofing pkwy", specific=False, address_note=True) == ()
 
 
 def test_a_dropped_word_is_a_city_a_number_or_another_word():
     assert patterns("invented roofing ocala", name="Invented Roofing") == ("city_dropped",)
+    assert patterns("invented roofing palm bay", name="Invented Roofing", city="Bay", principal_city="PALM BAY") == ("city_dropped",)   # one word of two is enough
     assert patterns("invented roofing 9", name="Invented Roofing") == ("number_or_letter_dropped",)
     assert patterns("j invented roofing", name="Invented Roofing") == ("number_or_letter_dropped",)
     assert patterns("invented roofing quartz plaza", name="Invented Roofing") == ("word_dropped",)
@@ -106,6 +114,7 @@ def test_a_dropped_word_is_a_city_a_number_or_another_word():
 def test_a_city_in_the_wrong_field():
     assert patterns("invented roofing ocala", name="Invented Roofing Ocala") == ("city_left_in_name",)
     assert patterns("ocala roofing", name="Ocala Roofing", expected="OCALA ROOFING LLC") == ()               # the city is part of the company's name
+    assert patterns("ocala roofing", name="Roofing", city="Ocala", expected="OCALA ROOFING LLC") == ()      # returned as the city, and it IS the principal city
     assert patterns("quartz harbor 1", name="", city="Quartz Harbor", specific=False, expected="QUARTZ HARBOR 1 LLC") \
         == ("no_name", "name_word_as_city", "number_or_letter_dropped")
     assert patterns("invented roofing bev", name="Invented Roofing", city="Beverly Hills") == ("city_not_typed",)
@@ -129,6 +138,7 @@ READINGS = [reading("1", "a", ()), reading("2", "a", ("no_name", "word_dropped")
 def test_the_measures_use_the_notes_that_can_show_each_failure_as_their_total():
     assert measures(READINGS) == {"notes": 7, "named": 5, "addresses": 2, "name_missing": 2, "name_empty": 1, "word_not_typed": 2,
                                   "word_dropped": 2, "city_dropped": 1, "street_in_name": 1}
+    assert measures([reading("8", "c", ("invented_word",), note="16 quartz pkwy")])["word_not_typed"] == 1     # an address note counts toward this measure too
     assert measures([]) == {"notes": 0, "named": 0, "addresses": 0, "name_missing": 0, "name_empty": 0, "word_not_typed": 0,
                             "word_dropped": 0, "city_dropped": 0, "street_in_name": 0}
 

@@ -8,7 +8,7 @@ The extraction step is the one call to the Claude API in a search: src/datum/ext
 contractor's note into a business name, a city and a street. evals/synth_run.py scores the SEARCH on
 what that step returned. This script scores the step itself, one note at a time, by comparing the words
 of the note with the words of the fields that came back. Nothing here calls a model or opens a
-database (working rule W10), so the same two files always give the same numbers.
+database (working rule W10), so the same files and the same prompt text always give the same numbers.
 
 It reads a file of cases (evals/synth_build.py wrote it), the saved extraction of each case, and the
 answer key evals/synth_companies.csv, which says what kind of note each one is and which company it
@@ -19,7 +19,8 @@ was written for. It prints four measures for each style of note:
     a word not typed   the business name holds a word that is neither in the note nor an expansion the
                        prompt documents (it writes those as `grp -> Group`). A corrected spelling counts
     a typed word       a word of the note reached none of the three fields. Code cannot tell a place from
-    dropped            another word, so every dropped word counts, and the company's city is counted apart
+    dropped            another word, so every dropped word counts except AND and THE, which the search does not
+                       test, and the company's city is counted apart
     a street in the    the note is an address and nothing else, and a business name came back
     name
 
@@ -62,7 +63,7 @@ PATTERNS = {                                # every failure pattern this script 
     "expanded_to_other": "a short form the prompt does not document came back expanded, to a word the company's names do not hold",
     "split_or_joined": "one typed word came back as two, or two came back as one",
     "invented_word": "the business name holds a word that no typed word accounts for",
-    "city_dropped": "the note holds the company's principal city, and it reached no field",
+    "city_dropped": "the note holds the company's principal city, and a word of it reached no field",
     "city_left_in_name": "the note holds the company's principal city, which is no part of its names, and it came back inside the business name",
     "city_not_typed": "a city came back that was not typed and is not the company's principal city",
     "name_word_as_city": "a word of the company's own name came back as the city, and that city is not its principal city",
@@ -88,7 +89,7 @@ def edit_distance(left: str, right: str) -> int:
         for j, b in enumerate(right, start=1):
             best = min(previous_row[j] + 1, row[j - 1] + 1, previous_row[j - 1] + (a != b))
             if before_previous is not None and j > 1 and a == right[j - 2] and left[i - 2] == b:
-                best = min(best, before_previous[j - 2] + 1)       # two neighbors swapped count as one slip, as in "laudnry"
+                best = min(best, before_previous[j - 2] + 1)       # two neighbors swapped count as one slip, as in "roofnig"
             row.append(best)
     return row[-1]
 
@@ -144,7 +145,7 @@ def find_patterns(note: str, fields: dict, address_note: bool, expected_name: st
     city_words = name_key(principal_city).split()
     found = set()
 
-    kind = search_kind(fields["business_name"], fields["street"], fields["is_specific"])      # the app's own choice, on the fields as they came back
+    kind = search_kind("" if placeholder else raw_name, fields["street"], fields["is_specific"])   # the app's own choice. A placeholder is no name to search
     if address_note:
         if name:
             found.add("street_in_name")
@@ -169,7 +170,7 @@ def find_patterns(note: str, fields: dict, address_note: bool, expected_name: st
             new_name = [w for w in new_name if w not in expansion]
             new_city = [w for w in new_city if w not in expansion]
 
-    for word in list(lost):                                                # 2. one typed word that came back as two neighbors ("homesolution" as HOME SOLUTION)
+    for word in list(lost):                                                # 2. one typed word that came back as two neighbors ("quartzline" as QUARTZ LINE)
         for first, second in zip(name, name[1:]):
             if first in new_name and second in new_name and (first + second == word or respelled(word, first + second)):
                 found.add("split_or_joined")
@@ -208,7 +209,7 @@ def find_patterns(note: str, fields: dict, address_note: bool, expected_name: st
         found.add("street_respelled")
 
     city_typed = bool(city_words) and all(word in typed for word in city_words)
-    if city_typed and any(word in lost for word in city_words):
+    if city_typed and any(word in lost for word in city_words):            # one dropped word of a city of two is enough: the city no longer matches
         found.add("city_dropped")
         lost = [word for word in lost if word not in city_words]
     if city_typed and not address_note and all(word in name for word in city_words) and not all(word in company_words for word in city_words):
