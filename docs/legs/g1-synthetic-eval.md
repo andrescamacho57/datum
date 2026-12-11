@@ -68,7 +68,7 @@ Four things to know when reading it.
 
 ### The 20 worst misses
 
-The worst kind of miss is a confident wrong answer for a company the search never looked at. These are the 20 cases, among the 994 unambiguous ones, where another company was shown first and the right one was not among the candidates at all, ordered by how many candidates the search did rank. Three names are withheld because the company is named after a person or a family, and the repo is public. No address note is among the 20. The full list, with every name, is in the local file `evals/synth_results.csv`.
+The worst kind of miss is a confident wrong answer for a company the search never looked at. These are the 20 cases, among the 994 unambiguous ones, where another company was shown first and the right one was not among the candidates at all, ordered by how many candidates the search did rank. The names in three rows are withheld because a company in the row is named after a person or a family, and the repo is public. No address note is among the 20. The full list, with every name, is in the local file `evals/synth_results.csv`.
 
 | # | Style | What was typed | What the extraction step returned | What Datum ranked first | The right answer | Candidates ranked |
 |---|---|---|---|---|---|---|
@@ -115,19 +115,19 @@ The panel asks a different question: when a contractor can try again in another 
 
 The panel's 500 notes scored 286 first (57.2%) and 343 in the first five (68.6%), which is close to the 1,000. Its companies all own a trade name and have a Florida street address, so they are not a random sample of the register.
 
-**The nine companies no style put first.** The address notes are not shown, because a principal address can be someone's home. Two of them, FATE'S MANGA LLC and SI FLORIDA LLC, were not in the first five for any note either.
+**The nine companies no style put first.** The address notes are not shown, because a principal address can be someone's home, and two companies are not named, because their names may be a person's. Two of them, FATE'S MANGA LLC and SI FLORIDA LLC, were not in the first five for any note either.
 
 | Company | a, sloppy | b, brand plus city | d, trade name | e, typos | What happened |
 |---|---|---|---|---|---|
 | PORT ORANGE 1 LLC | `port orange 1` | `port orange titusville` | `del taco` | `prot orange 1` | The extraction step read the name as the city Port Orange and returned no business |
-| LEDER HILLSBORO, LLC | `leder hillsboro` | `leder hillsboro` | withheld: it reads as an address | `leder hilsboro` | The name is a word and a place |
+| withheld: what may be a surname, and a place | withheld | withheld | withheld: it reads as an address | withheld | The name is a word and a place |
 | FATE'S MANGA LLC | `fates manga` | `fates manga jacksonville` | `mimis manga` | `fates mnaga` | The search simplifies FATE'S to the two words FATE and S, and `fates` is neither. No candidate came back |
 | AR REPAIR AND MAINTENANCE CONTRUCTION, LLC | `ar repair & maint const` | `ar repair miami` | `ar construction and remodeling` | `ar repiar and maintenance construction` | The registered name itself is misspelled (CONTRUCTION), so a note that spells it right does not hold that word |
 | NIC - WINTER PARK, PLLC | `nic winter park` | `nic winter park` | `nuvia dental implant center` | `nic wintr park` | The extraction step returned the name "Nic" and the city Winter Park, and marked the note as naming no business |
 | SI FLORIDA LLC | `si florida` | `si florida jacksonville` | `joes tailor` | `si flordia` | The extraction step returned no business name for any of the three |
 | SATSHRI LLC | `sat shri` | `satshri summerfield` | `little orange groceries` | `satshir summerfield` | One word typed as two, and a city left inside the name |
 | CH5-EAGLE RIDGE, LLC | `ch5 eagle ridge` | `eagle ridge naples` | `eagle ridge golf club` | `ch5 eagel ridge` | Other companies hold the same words |
-| BOAZ ENTERPRISES CORP. | `boaz enterprises` | `boaz miami` | `sharon fashion` | `boaz enterpries` | Other companies hold the same words |
+| withheld: what may be a given name, and "Enterprises" | withheld | withheld | withheld: it may be a given name | withheld | Other companies hold the same words |
 
 The last column is my reading of each company's five lines in `evals/synth_results.csv`, and nobody has checked it.
 
@@ -261,7 +261,7 @@ finished: 514 extracted in 256 attempts        (the 1,000, from the front)
 finished: 514 extracted in 259 attempts        (the 1,000, from the back: the two runs shared the 514 cases that were left)
 ```
 
-The attempts add up to about 1,554, against the limit of 1,700: 1 with the refused key, 2 to try the command, about 93 in the stalled run (43 counted and about 50 estimated 🟡), 485 by the driver before I split the rest in two, 458 for the panel, and 256 and 259 for the two halves. Case 742 was extracted by both halves at the moment they met, and its two rows are the same.
+The attempts add up to about 1,554, against the limit of 1,700 that Andres set for this leg: 1 with the refused key, 2 to try the command, about 93 in the stalled run (43 counted and about 50 estimated 🟡), 485 by the driver before I split the rest in two, 458 for the panel, and 256 and 259 for the two halves. Case 742 was extracted by both halves at the moment they met, and its two rows are the same.
 
 ### Check 5: the scoring
 
@@ -336,14 +336,14 @@ The suite had 689 tests on `main`. This leg added 43: 37 in the two new files an
 - 🟡 **The writers ran on "sonnet" and the reviewer on "opus",** the names the tools take. I did not confirm from a log that these were Sonnet 5.5 and Opus 5.5.
 - 🟡 **The speed was measured once,** on the Mac, in one run, with nothing done to warm or empty the database's cache first. The name search's p95 of 1,261 milliseconds is above the 1-second target, and this leg did not find out why.
 - 🟡 **No company without a known principal city was drawn for style b** (decision 3), and no trade name that expires before Dec 31, 2027 was drawn (decision 2).
-- 🟡 **Three names in the 20 worst misses and one trade-name note in the panel table are withheld,** and every address note. They are in the local files.
+- 🟡 **Names are withheld in three rows of the 20 worst misses and in two rows of the panel table,** with one more trade-name note, and so is every address note. They are in the local files. Whether a name is a person's was judged by eye, by me and by one reviewer, and a company named after its owner can look like any other.
 - 🟡 **One panel company has a four-letter name,** which the typo style would not have drawn (decision 9).
 - 🟡 **The reviewer did more than its definition allows.** The `reviewer` subagent's definition lists reading files and three git commands. In round 1 it also copied the code to a scratch folder outside the repo and ran the tests there with single lines changed, to prove which tests cannot fail. Its findings were right and the worktree was not changed (`git status` was clean afterwards), but it means the definition's tool list is not what limits it.
 - 🟡 **The tier is my reading.** `REVIEW.md` does not name `evals/`, and question Q90 asks.
 - 🟡 **`wrong_match` overstates for address notes** and for shared trade names, as the Results section says.
 - 🟡 **Reverting the first pull request un-ignores the local files.** The three ignore patterns arrive with it, so a revert takes them away while the files are still on the Mac. Its description says to delete or move the files first. On this Mac I also added the same three patterns to `.git/info/exclude`, a local ignore file that git never commits, so that the files copied into the main checkout were ignored before the pull request merged. Nobody else's copy of the repo has that.
 - 🟡 **The extraction is not repeatable.** Haiku's answer to the same note can differ between calls. The saved files are what was scored, and a rerun of the scoring gives the same numbers, but a rerun of the extraction would not. The same key can be drawn again only from the same raw files and the same list of flagged companies in Postgres, which changes when liens or licenses are loaded.
-- 🟡 **No reviewer read the last commit of the closing pull request,** which replaces the branch names in the review log with pull request numbers.
+- 🟡 **No reviewer read the last two commits of the closing pull request.** One writes the results of the fix-only check and of that pull request's own review into this report and the review log, with the fixes that review asked for. The other replaces the branch names in the review log with pull request numbers.
 - No `Important` finding was closed with a reason, no branch was force-pushed, no working rule was changed outside the leg, and the tier table did not change.
 
 ### The review
@@ -355,8 +355,8 @@ The two scripts are Medium tier under the working rule of question Q90, so each 
 | 1 | One reviewer, on the two scripts as one pull request of 991 lines | 5 | 3 |
 | 2 | Two reviewers, one for each pull request after the split, on the fixes and the descriptions | 4 | 5 |
 | 3 | Two reviewers, on the fixes of round 2 and the descriptions | 0 | 2 |
-| Fix-only check | One fresh reviewer, on the sentences of the first description that changed after round 3 | FIX_ONLY_RESULT |
-| Closing pull request | One quick pass | CLOSING_RESULT |
+| Fix-only check | One fresh reviewer, on the sentences of the first description that changed after round 3 | 0 | 0 |
+| Closing pull request | One quick pass | 1 | 1 |
 
 Every `Important` finding was fixed. None was closed with a reason.
 
@@ -380,9 +380,16 @@ Every `Important` finding was fixed. None was closed with a reason.
 
 **Round 3** found nothing in the scoring pull request. In the answer-key pull request it found two smaller points, both in the "How to revert" part its own round 2 fix had written: the pattern `evals/synth_*` also matches the two scripts, and reverting it alone after the second pull request merged would break that one. Both are fixed in the description.
 
-**The fix-only check.** Round 3 was the last allowed round and it left fixes, so one fresh reviewer read only the sentences of the first description that changed after it. FIX_ONLY_TEXT
+**The fix-only check.** Round 3 was the last allowed round and it left fixes, so one fresh reviewer read only the sentences of the first description that changed after it. It found nothing to fix, so the pull request goes on as normal. The fix-only check is not a round.
 
-**What the review did not cover.** The commits that hold this report and the review log rows were read by the closing pull request's one quick pass, which does not review a leg report's text. The last commit on the closing branch, which writes the pull request numbers into the review log, is read by nobody.
+**The closing pull request's quick pass** read the three review log rows, the description, and three narrow things in this report: whether it holds an address or a person's name, whether the "Not verified" list is complete, and whether it holds a quiz. It found one `Important` problem and one smaller one.
+
+- **A commit that no reviewer reads was not named** (Important). The results of the last two reviews are written into this report and the log after those reviews, so nobody reads that commit, and the description named only the commit with the pull request numbers. The description, the "Not verified" list and the log row now name both.
+- **The count of withheld names was too low** (Nit). Three rows of the 20 worst misses withhold names, and one of them withholds two. The report now counts rows.
+- **It was unsure about two names in the panel table,** which could be read as a surname and as a given name. Neither is plainly a person, and I withheld both and their notes anyway, because the repo is public and leaving a name out costs the report nothing.
+- It found no street address, no house number with a street and no zip code in the report or the rows.
+
+**What the review did not cover.** The closing pull request's one pass does not review a leg report's text beyond those three things. No reviewer read the last two commits of the closing pull request. One writes the results of the fix-only check and of that pull request's own review into this report and the review log, with the fixes that review asked for. The other replaces the branch names in the review log with pull request numbers.
 
 ---
 
