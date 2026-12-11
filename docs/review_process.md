@@ -150,7 +150,7 @@ None of this part is a rule any more. It is kept because the pull requests up to
 
 | Measure | Why |
 |---|---|
-| Human depth per pull request: `deck-read` at High tier, `description-and-skim` at Medium and `checks-only` at Low (the Medium name changed Dec 11, 2026, when the deck was kept for High tier only; a row filled in between Dec 1 and Dec 11 says `deck-and-skim`. The High name changed Dec 2, 2026; on Dec 1 the High name was `deck-and-quiz`, which no row ever held, and the rows filled in before Dec 1 say `explain-back`, `report-and-skim` or `checks-only`) | Is attention going where the risk is? |
+| Human depth per pull request: `deck-read` at High tier, `description-and-skim` at Medium and `checks-only` at Low (the Medium name changed Dec 11, 2026, when the deck was kept for High tier only; from Dec 1 until then the Medium name was `deck-and-skim`, which no row ever held. The High name changed Dec 2, 2026; on Dec 1 the High name was `deck-and-quiz`, which no row ever held, and the rows filled in before Dec 1 say `explain-back`, `report-and-skim` or `checks-only`) | Is attention going where the risk is? |
 | Hours a pull request waits on a person | The cost of review in calendar time |
 | Share of pull requests with an AI review, and with at least one Important finding | Is the reviewer finding real things? |
 | Rounds to pass | A reviewer that never converges is noise |
