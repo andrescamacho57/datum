@@ -1,9 +1,8 @@
 """evals/synth_build.py: the answer key of the synthetic evaluation, and the files its note writers read (leg G1).
 
 A synthetic evaluation starts from the answer. Each case begins as a company drawn at random
-from the state's register, so the company's document number IS the right answer, and nobody
-has to check it by hand. A model then writes the note a contractor might type for that
-company, and evals/synth_run.py scores what the search makes of the note.
+from the state's register, so its document number IS the right answer and nobody has to check
+it. A model then writes the note a contractor might type, and evals/synth_run.py scores it.
 
     python -m evals.synth_build draw --batches DIR      # read the raw files, draw the companies, write the key and one file per note writer
     python -m evals.synth_build assemble --notes DIR    # join the writers' notes to the key and write the two files of cases
@@ -12,16 +11,15 @@ What `draw` reads: the raw Sunbiz files under data/raw/sunbiz (the corporate sna
 cordata.zip, the daily corporate files, and the fictitious-name snapshot and daily files),
 and one list from Postgres, the companies that have a federal tax lien or a DBPR (Department
 of Business and Professional Regulation) license flag. It uses no Snowflake and calls no model.
-
 The repo has no Python parser for these files: staging cuts them in SQL. The field positions
 below are copied from those staging models, and tests/test_synth_build.py reads the models'
 text and fails when a position here differs from theirs.
 
-The draw is 1,000 companies, 200 for each of five styles of note, and a second group of 100
-companies, the PANEL, that qualify for all five styles and get one note in each. Only an
-active company filed before 2026 is drawn. Every file this module writes holds real company
-names and addresses that nobody has checked, so .gitignore names each one (rule S1's reason:
-the repo is public, and a principal address may be someone's home).
+The draw is 1,000 active companies filed before 2026, 200 for each of five styles of note,
+and a second group of 100, the PANEL, that qualify for all five styles and get one note in
+each. Every file this module writes holds real company names and addresses that nobody has
+checked, so .gitignore covers them (rule S1's reason: the repo is public, and a principal
+address may be someone's home).
 """
 
 import argparse                             # reads the subcommand and its options from the command line
@@ -118,9 +116,8 @@ def corporate_lines(raw_dir: Path = RAW_DIR) -> Iterator[bytes]:
     """Every complete line of the corporate register: the snapshot, then the daily files.
 
     A company that a daily file holds is taken from the newest daily file that holds it and
-    skipped in the snapshot, because the daily file is the later record. The snapshot is
-    read through `unzip -p`, one member at a time, as datum.sunbiz_cor does: 18.7 GB never
-    sits on disk or in memory.
+    skipped in the snapshot, because the daily file is the later record. The snapshot is read
+    through `unzip -p`, as datum.sunbiz_cor does: 18.7 GB never sits on disk or in memory.
     """
     daily: dict[bytes, bytes] = {}
     for path in daily_files(raw_dir):                              # oldest first, so a newer file's line replaces an older one's
@@ -145,10 +142,9 @@ def registration(line: str, active_through: date = ACTIVE_THROUGH) -> tuple[str,
     """(the trade name, [(an owner's document number, that owner's name)]) for a registration that may be drawn, else None.
 
     It may be drawn when the state marks it active with no cancellation date, it runs to
-    `active_through` or later, and EVERY owner on it is a company. One owner that is a
-    person, or an owner the line has no room for, leaves the whole registration out, as the
-    mart company_trade_names does, so a registration owned only by a person is never read
-    past this function. Only an owner written with a document number is returned.
+    `active_through` or later, and EVERY owner on it is a company. One owner that is a person,
+    or one the line has no room for, leaves the whole registration out, as the mart
+    company_trade_names does. Only an owner written with a document number is returned.
     """
     expires = as_date(cut(line, FIC, "expiration_date"))
     if cut(line, FIC, "status_code") != "A" or as_date(cut(line, FIC, "cancellation_date")) or not expires or expires < active_through:
@@ -202,11 +198,10 @@ def trade_names(raw_dir: Path = RAW_DIR, active_through: date = ACTIVE_THROUGH) 
 def own_trade_name(company: Company, registrations: Iterable[tuple[str, str, str]], seed: int = SEED) -> tuple[str, str] | None:
     """(registration number, trade name) of ONE registration that is the company's own and differs from its legal name, else None.
 
-    A registration names its owner twice, by document number and by name. It is taken as the
-    company's own only when the owner's name agrees with the company's legal name, so that a
-    mistyped document number cannot make a wrong answer key. The owner's name field holds 55
-    characters, and a name that fills it is cut short, so for those the beginning must agree.
-    When several fit, the seed picks one.
+    A registration names its owner by document number and by name. It is the company's own
+    only when that name agrees with the company's legal name, so that a mistyped document
+    number cannot make a wrong answer key. The owner's name field holds 55 characters, so for
+    a name that fills it the beginning must agree. When several fit, the seed picks one.
     """
     legal = normalized(company.entity_name)
     fitting = []
@@ -220,10 +215,9 @@ def own_trade_name(company: Company, registrations: Iterable[tuple[str, str, str
 def groups_of(company: Company, trade_name: tuple[str, str] | None) -> set[str]:
     """The groups a company may be drawn for.
 
-    Any company can get a sloppy note. A typo needs a name of five letters or more. Brand
-    plus city needs a principal city in Florida. Address only also needs a principal address
-    with a house number and a street word to compare, by the search's own street_parts().
-    The panel needs all of it and a trade name.
+    Any company can get a sloppy note. A typo needs a name of five letters or more. Brand plus
+    city needs a principal city in Florida. Address only also needs a house number and a street
+    word to compare, by the search's own street_parts(). The panel needs all of it and a trade name.
     """
     in_florida = company.state == "FL" and bool(company.city)
     house_number, street_words = street_parts(company.address)
@@ -263,14 +257,11 @@ def draw(lines: Iterable[bytes], trade: dict[str, list[tuple[str, str, str]]], f
     """The rows of the answer key: per_style companies for each style, then five rows for each of `panel` companies.
 
     HOW A COMPANY IS DRAWN. SHA-256 turns the seed and the document number into a long
-    number, and each group reads its own ten digits of it as the company's draw key. A
-    group takes the companies with the smallest keys among those that qualify for it. The
-    key depends on nothing but the seed and the document number, so the draw is the same on
-    every run and does not depend on the order of the files.
-
-    THE FLAGGED ONES. In each style the first flag_quota places go to companies with a
-    flag, and a style that cannot fill them passes what is missing on to the next style.
-
+    number, and each group reads its own ten digits of it as the company's draw key. A group
+    takes the companies with the smallest keys among those that qualify for it. The key depends
+    on the seed and the document number alone, so the draw does not depend on the files' order.
+    THE FLAGGED ONES. In each style the first flag_quota places go to companies with a flag,
+    and a style that cannot fill them passes what is missing on to the next style.
     same_name_count is counted over EVERY active company, drawable or not.
     """
     names: Counter[str] = Counter()
