@@ -15,7 +15,7 @@ import pytest                               # the test runner; pytest.raises che
 
 from datum.search import Company, FakeBackend, name_key
 from evals.run import Case, run_cases
-from evals.synth_run import ADDRESS_STYLES, CAUSES, OWN_STYLE, Synth, measures, panel_summary, read_synth, report, result_rows, score
+from evals.synth_run import ADDRESS_STYLES, CAUSES, OWN_STYLE, RESULT_COLUMNS, Synth, measures, panel_summary, read_synth, report, result_rows, score
 
 
 def company(document_number, entity_name, address):
@@ -81,13 +81,14 @@ def test_every_cause_has_a_case_that_reaches_it():
     assert score([synth(13, "a", "acme roofing", "S6", name="Acme Roofing")], SIX)[0].result.place == 6
 
 
-def test_the_p95_is_the_time_that_95_of_every_100_searches_beat():
+def test_the_p95_is_the_time_that_95_of_every_100_searches_take_at_most():
     rows = [replace(scored()[0], seconds=float(second)) for second in range(1, 21)]   # twenty searches that took 1 to 20 seconds
-    assert measures(rows)["p95_ms"] == 19000                       # not the slowest (20000) and not the middle one (10000)
+    assert measures(rows)["p95_ms"] == 19000                       # 19 of the 20 took 19 seconds or less. Not the slowest (20000), not the middle one (10000)
 
 
 def test_one_line_per_case_holds_what_the_search_was_given_and_what_it_answered():
     row = result_rows([scored()[4]], "main", {"T4": "ZED PLUMBING LLC"})[0]                    # case 5: `zed shop`, written from a trade name of T2
+    assert tuple(row) == RESULT_COLUMNS                            # main() writes the line with these columns, and a key that is not one of them stops the run
     assert row == {"file": "main", "case_id": 5, "style": "d", "same_name_count": 1, "input_text": "zed shop", "business_name": "Zed Shop", "city": "",
                    "street": "", "is_specific": True, "searched": "name", "top1": False, "in_top5": True, "wrong_match": True, "place": 3, "candidates": 4,
                    "typed_word_missing": True, "cause": "not_first", "first_document_number": "T4", "first_entity_name": "ZED PLUMBING LLC",
