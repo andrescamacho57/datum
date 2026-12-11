@@ -19,7 +19,7 @@ import pytest                               # the test runner; pytest.raises che
 
 from evals.synth_build import (
     COR, EVENT, FIC, NOTES_DIR, OWNER, OWNER_BLOCKS, STYLES, WRITER_COLUMNS, WRITERS_DIR, Company, assemble, corporate_lines, draw, groups_of,
-    own_trade_name, trade_names, write_batches,
+    own_trade_name, read_notes, registration, trade_names, write_batches,
 )
 
 REPO_ROOT = Path(__file__).parent.parent
@@ -84,11 +84,24 @@ def test_a_registration_that_expires_too_soon_or_is_cancelled_by_a_later_file_is
     assert trade_names(raw_dir) == {}
 
 
+def test_a_registration_with_a_cancellation_date_or_an_owner_the_line_cannot_show_is_left_out():
+    # The mart leaves these four out too: behind an owner count the line has no room for, there may be a person.
+    line = (FIXTURES / "sunbiz_fic" / "20261104f.txt").read_text(encoding="latin-1").split("\n")[0]
+    assert registration(line) == ("INVENTED COFFEE HOUSE", [("T26000000001", "INVENTED HOLDINGS LLC")])
+    for field, text in (("cancellation_date", "01152026"), ("owner_count", "00002"), ("owner_count", "     "), ("more_than_ten_owners", "Y")):
+        first, _ = FIC[field]
+        assert registration(line[:first - 1] + text + line[first - 1 + len(text):]) is None, f"{field} {text!r}"
+
+
 def test_a_trade_name_is_the_companys_own_only_when_the_owners_name_agrees():
     holdings = Company(HOLDINGS, "INVENTED HOLDINGS LLC", "101 INVENTED WAY", "TESTVILLE", "FL", "99999")
     assert own_trade_name(holdings, [("X1", "INVENTED COFFEE HOUSE", "INVENTED HOLDINGS, L.L.C.")]) == ("X1", "INVENTED COFFEE HOUSE")
     assert own_trade_name(holdings, [("X1", "INVENTED COFFEE HOUSE", "INVENTED OTHER LLC")]) is None   # the document number of one company and the name of another
     assert own_trade_name(holdings, [("X1", "INVENTED HOLDINGS", "INVENTED HOLDINGS LLC")]) is None    # a trade name that is the legal name is no other name
+    long_named = Company("T26000000040", "INVENTED EXTRAORDINARILY LONG NAMED HOLDINGS COMPANY TESTVILLE LLC", "1 INVENTED WAY", "TESTVILLE", "FL", "99999")
+    cut_short = long_named.entity_name[:55]                        # the owner's name field holds 55 characters, and this name is cut inside its last word
+    assert cut_short.endswith("COMPANY TE") and own_trade_name(long_named, [("X1", "INVENTED SHOP", cut_short)]) == ("X1", "INVENTED SHOP")
+    assert own_trade_name(long_named, [("X1", "INVENTED SHOP", "INVENTED EXTRAORDINARILY LONG")]) is None   # a short name that only begins the same way is another owner
 
 
 def test_a_company_qualifies_only_for_the_styles_its_record_can_carry():
@@ -130,6 +143,22 @@ def test_the_draw_depends_on_the_seed_and_not_on_the_order_of_the_lines(raw_dir)
 def test_the_draw_stops_when_the_places_kept_for_flagged_companies_cannot_be_filled(raw_dir):
     with pytest.raises(ValueError, match="5 places kept for companies with a flag"):
         small_draw(raw_dir, flagged=frozenset())
+
+
+def test_a_style_with_no_flagged_company_passes_its_place_on_to_the_next_style(raw_dir):
+    # None of these five flagged roofers has a trade name, so style d, which draws first, cannot fill the place it keeps for one.
+    rows = small_draw(raw_dir, flagged=frozenset(f"T260000000{number}" for number in range(14, 19)))
+    flagged = Counter(row["style"] for row in rows if row["has_flag"] and row["group"] == "main")
+    assert flagged == {"c": 2, "b": 1, "a": 1, "e": 1}             # style c, which draws next, takes its own place and the one style d could not fill
+
+
+def test_notes_are_read_from_every_file_of_a_folder_and_a_second_note_for_a_case_is_an_error(tmp_path):
+    (tmp_path / "writer_01.csv").write_text('case_id,note\n1,"alder roofing"\n')
+    (tmp_path / "writer_02.csv").write_text('case_id,note\n2,"birch roof testville"\n')
+    assert read_notes(tmp_path) == {"1": "alder roofing", "2": "birch roof testville"}
+    (tmp_path / "writer_03.csv").write_text('case_id,note\n2,"another note"\n')
+    with pytest.raises(ValueError, match="case 2 has a second note in writer_03.csv"):
+        read_notes(tmp_path)
 
 
 def test_a_note_that_breaks_a_rule_is_refused_by_its_id_alone(raw_dir):
