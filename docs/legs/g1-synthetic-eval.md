@@ -20,7 +20,7 @@ An evaluation is a fixed set of questions with known answers. Datum's has 14 cas
 
 ### The scores
 
-Top-1 means the expected company is first on the page. Recall at 5 means it is among the first five. wrong_match means the search showed a company first and it was not the expected one. Rule S17 of the Florida brief lists the ways a case can get worse and does not define wrong_match, so this is the definition `evals/run.py` has used since leg C2, unchanged. "Asked" means the app would show no company and ask for more details. "City typed" counts the notes that hold every word of the company's principal city, and "city dropped" counts those among them for which the extraction step returned no city. "Name dropped" counts the notes written from a name that the app would not search by name. The p95 is the time that 95 of every 100 searches beat, over the cases that ran a search.
+Top-1 means the expected company is first on the page. Recall at 5 means it is among the first five. wrong_match means the search showed a company first and it was not the expected one. Rule S17 of the Florida brief lists the ways a case can get worse and does not define wrong_match, so this is the definition `evals/run.py` has used since leg C2, unchanged. "Asked" means the app would show no company and ask for more details. "City typed" counts the notes that hold every word of the company's principal city, and "city dropped" counts those among them for which the extraction step returned no city. "Name dropped" counts the notes written from a name that the app would not search by name. The p95 is the time that 95 of every 100 searches take at most, over the cases that ran a search.
 
 | Group | Cases | Top-1 | Recall at 5 | wrong_match | Asked | City typed | City dropped | Name dropped | p95 ms |
 |---|---|---|---|---|---|---|---|---|---|
@@ -195,7 +195,7 @@ Every `evals/synth_*.csv` and `evals/synth_*.md` file is ignored by git and stay
 | `tests/fixtures/sunbiz_cor/` | Two small files of invented companies in the corporate layout, with a README |
 | `tests/test_fixture_privacy.py` | Learns the corporate layout, with six cases that prove the new check can fail |
 | `.gitignore` | Three patterns: `evals/synth_*.csv`, `evals/synth_*.md`, and `evals/synth_*/` for the folders the writers' files and notes are in by default |
-| `docs/open_questions.md` | Question Q89 |
+| `docs/open_questions.md` | Question Q90 |
 
 ---
 
@@ -286,7 +286,17 @@ The panel: 500 notes for 100 companies
 | ALL | 500 | 286 (57.2%) | 343 (68.6%) | 122 (24.4%) | 27 (5.4%) | 186 | 8 | 28 | 402 |
 ```
 
-The table for all 1,000, the causes and the panel's figures are under "Results" above, as the command printed them. The checked cases' line matches `python -m evals.run --backend postgres`, which printed 14 cases, 11 first, 13 in the first five and 2 wrong matches.
+The table for all 1,000, the causes and the panel's figures are under "Results" above, as the command printed them.
+
+After the review's fixes the same command ran a second time, into scratch files, and a short script compared the two runs:
+
+```
+rows 1500 1500 identical apart from the timing column: True
+tables identical apart from the p95 column: True
+| ALL | 1000 | 589 (58.9%) | 729 (72.9%) | 249 (24.9%) | 62 (6.2%) | 345 | 15 | 74 | 1029 |
+```
+
+So no count moved, and the p95 of the second run was 1,029 milliseconds where the first was 966, which shows how much one run's timing can be trusted. The checked cases' line matches `python -m evals.run --backend postgres`, which printed 14 cases, 11 first, 13 in the first five and 2 wrong matches.
 
 ### Check 6: the offline tests and the lint
 
@@ -310,7 +320,7 @@ The suite had 689 tests on `main`. This leg added 43: 37 in the two new files an
 5. **One draw key per style, from a hash,** and not a random number generator read in file order. The draw then does not change when the state reorders a file.
 6. **A miss is "not first on the page"** in the causes table, because that is what top-1 counts, and the table gives the count by recall at 5 beside it, because for an address page "first" means little.
 7. **The public report withholds addresses and names of people.** The brief asked for the worst misses with what was typed. A company's registered name is a public business record, and the brief's rules for a public repo allow naming a company and never a person or a street address, so three names and every address note are described and not quoted.
-8. **Three pull requests, where the leg's instructions asked for one.** The two scripts with their tests were one pull request of 991 changed lines when the review began. The tests the review asked for would have taken it past the hard stop of 1,000, and the repo's rule for that is to split. So the answer key is one pull request (666 changed lines), the scoring is a second on top of it (410), and this report with the review log rows is the closing one. Nothing was pushed before the split.
+8. **Three pull requests, where the leg's instructions asked for one.** The two scripts with their tests were one pull request of 991 changed lines when the review began. The tests the review asked for would have taken it past the hard stop of 1,000, and the repo's rule for that is to split. So the answer key is one pull request (669 changed lines), the scoring is a second on top of it (411), and this report with the review log rows is the closing one. Nothing was pushed before the split.
 9. **The panel is defined by the leg's three conditions,** a trade name, a house number and a known city, and not by the typo style's own condition of a name of five letters or more. One of the 100 panel companies has a four-letter name, and its typo note was written with the city added. The review found my docstrings saying "all five styles", and I corrected the words and kept the panel, because the corrected words are what the leg asked for and the 500 notes were already scored.
 
 ---
@@ -329,9 +339,10 @@ The suite had 689 tests on `main`. This leg added 43: 37 in the two new files an
 - 🟡 **Three names in the 20 worst misses and one trade-name note in the panel table are withheld,** and every address note. They are in the local files.
 - 🟡 **One panel company has a four-letter name,** which the typo style would not have drawn (decision 9).
 - 🟡 **The reviewer did more than its definition allows.** The `reviewer` subagent's definition lists reading files and three git commands. In round 1 it also copied the code to a scratch folder outside the repo and ran the tests there with single lines changed, to prove which tests cannot fail. Its findings were right and the worktree was not changed (`git status` was clean afterwards), but it means the definition's tool list is not what limits it.
-- 🟡 **The tier is my reading.** `REVIEW.md` does not name `evals/`, and question Q89 asks.
+- 🟡 **The tier is my reading.** `REVIEW.md` does not name `evals/`, and question Q90 asks.
 - 🟡 **`wrong_match` overstates for address notes** and for shared trade names, as the Results section says.
-- 🟡 **The extraction is not repeatable.** Haiku's answer to the same note can differ between calls. The saved files are what was scored, and a rerun of the scoring gives the same numbers, but a rerun of the extraction would not.
+- 🟡 **Reverting the first pull request un-ignores the local files.** The three ignore patterns arrive with it, so a revert takes them away while the files are still on the Mac. Its description says to delete or move the files first. On this Mac I also added the same three patterns to `.git/info/exclude`, a local ignore file that git never commits, so that the files copied into the main checkout were ignored before the pull request merged. Nobody else's copy of the repo has that.
+- 🟡 **The extraction is not repeatable.** Haiku's answer to the same note can differ between calls. The saved files are what was scored, and a rerun of the scoring gives the same numbers, but a rerun of the extraction would not. The same key can be drawn again only from the same raw files and the same list of flagged companies in Postgres, which changes when liens or licenses are loaded.
 - 🟡 **No reviewer read the last commit of the closing pull request,** which replaces the branch names in the review log with pull request numbers.
 - No `Important` finding was closed with a reason, no branch was force-pushed, no working rule was changed outside the leg, and the tier table did not change.
 
@@ -349,7 +360,7 @@ No Snowflake command ran in this leg, so it used 0 credits. The live Haiku calls
 
 ## 6. Open decisions for Andres
 
-1. **Which risk tier is a script under `evals/`?** The tier table in `REVIEW.md` sets a tier by path and does not name the folder. Low would give such a change one quick review pass and no deck. Medium gives it one standard pass and a deck. I recommend Medium and followed it: an evaluation script writes files of unchecked company names and addresses beside a public repo, and its numbers are what later legs are judged by. This is question Q89 in `docs/open_questions.md`.
+1. **Which risk tier is a script under `evals/`?** The tier table in `REVIEW.md` sets a tier by path and does not name the folder. Low would give such a change one quick review pass and no deck. Medium gives it one standard pass and a deck. I recommend Medium and followed it: an evaluation script writes files of unchecked company names and addresses beside a public repo, and its numbers are what later legs are judged by. This is question Q90 in `docs/open_questions.md`.
 
 ---
 
