@@ -82,8 +82,8 @@ def test_the_panel_counts_companies_and_not_notes():
              synth(13, "c", "99 nowhere st", "T1", street="99 nowhere st"), synth(14, "d", "acme shop", "T1"), synth(15, "e", "acme rofing", "T1"),
              *(synth(20 + at, style, f"pools note {style}", "T2") for at, style in enumerate("abcde"))]   # five notes that name no business: T2 is never found
     lines = panel_summary(score(notes, BACKEND))
-    assert lines[0].startswith("\nPanel, by top-1: 1 of 2 companies were found by at least one of their five notes and 1 by none. "
-                               "A company was found by 1.00 of its five styles on average. The style that worked most often was a (sloppy legal name, 1 companies)")
+    assert lines[0].startswith("\nPanel, by top-1: 1 of 2 companies were found by at least one of their 5 notes and 1 by none. "
+                               "A company was found by 1.00 of its 5 styles on average. The style that worked most often was a (sloppy legal name, 1 companies)")
     assert "worked least often was e (typos, 0 companies)" in lines[0] and lines[1] == "Companies found by each style: a 1, b 1, c 0, d 0, e 0."
     assert lines[2].startswith('- no style found T2 BEST POOLS INC: a "pools note a"; b "pools note b"')
     assert report(scored(), score(notes, BACKEND), [])[-6].startswith("\nPanel, by top-1")

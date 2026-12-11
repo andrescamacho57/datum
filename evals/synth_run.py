@@ -43,6 +43,7 @@ RESULTS = REPO_ROOT / "evals" / "synth_results.csv"
 RESULT_COLUMNS = ("file", "case_id", "style", "same_name_count", "input_text", "business_name", "city", "street", "is_specific", "searched",
                   "top1", "in_top5", "wrong_match", "place", "candidates", "typed_word_missing", "cause", "first_document_number",
                   "first_entity_name", "expected_document_number", "expected_entity_name", "milliseconds")
+OWN_STYLE = "a style of the writer's own"   # what a style is called when another writer's file uses one this leg did not define
 CAUSES = {                                  # where a case that is not first on the page went wrong, in the order the note travels
     "name_dropped": "the note named a business, and the extraction step returned no business name to search",
     "address_as_name": "the note was an address, and the extraction step read a business name into it",
@@ -170,21 +171,23 @@ def checked_measures(results: list[CaseResult]) -> dict:
 
 
 def panel_summary(rows: list[Synth]) -> list[str]:
-    """The five-tries panel: each company has five notes, one per style. How many companies does at least one note find?"""
+    """The five-tries panel: each company has one note per style, five in this leg. How many companies does at least one note find?"""
     by_company: dict[str, dict[str, Synth]] = {}
     for row in rows:
         by_company.setdefault(row.case.expected_document_number, {})[row.case.case_group] = row
     lines, total = [], len(by_company)
+    styles_written = sorted({row.case.case_group for row in rows})    # the styles of this file, which need not be this leg's five
     for label, worked in (("top-1", lambda row: row.result.top1_correct), ("recall at 5", lambda row: row.result.in_top5)):
         found = {number: [style for style, row in sorted(notes.items()) if worked(row)] for number, notes in by_company.items()}
         per_style = Counter(style for styles in found.values() for style in styles)
-        ranked = sorted(STYLES, key=lambda style: (-per_style[style], style))
+        ranked = sorted(styles_written, key=lambda style: (-per_style[style], style))
+        most, least = ranked[0], ranked[-1]
         none = [number for number, styles in found.items() if not styles]
-        lines.append(f"\nPanel, by {label}: {total - len(none)} of {total} companies were found by at least one of their five notes and {len(none)} by none. "
-                     f"A company was found by {sum(len(styles) for styles in found.values()) / total:.2f} of its five styles on average. "
-                     f"The style that worked most often was {ranked[0]} ({STYLES[ranked[0]]}, {per_style[ranked[0]]} companies) and the one that "
-                     f"worked least often was {ranked[-1]} ({STYLES[ranked[-1]]}, {per_style[ranked[-1]]} companies).")
-        lines.append("Companies found by each style: " + ", ".join(f"{style} {per_style[style]}" for style in STYLES) + ".")
+        lines.append(f"\nPanel, by {label}: {total - len(none)} of {total} companies were found by at least one of their {len(styles_written)} notes and {len(none)} by none. "
+                     f"A company was found by {sum(len(styles) for styles in found.values()) / total:.2f} of its {len(styles_written)} styles on average. "
+                     f"The style that worked most often was {most} ({STYLES.get(most, OWN_STYLE)}, {per_style[most]} companies) and the one that "
+                     f"worked least often was {least} ({STYLES.get(least, OWN_STYLE)}, {per_style[least]} companies).")
+        lines.append("Companies found by each style: " + ", ".join(f"{style} {per_style[style]}" for style in styles_written) + ".")
         for number in none:                                        # local output only: evals/synth_scores.md is ignored by git
             notes = by_company[number]
             lines.append(f"- no style found {number} {next(iter(notes.values())).expected_name}: "
