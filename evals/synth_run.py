@@ -5,17 +5,16 @@
 
 It sends every case down the path the web app sends a note, with evals.run.run_cases(), on
 the Postgres backend the app uses. It calls no model and costs nothing (working rule W10):
-what the extraction step read from each note is taken from a saved file, which
-src/datum/extract.py wrote earlier. The top-1, recall at 5 and wrong_match of a case are
-evals/run.py's own, so a synthetic case is scored exactly as a checked case is.
+what the extraction step read from each note comes from a file src/datum/extract.py saved
+earlier. Top-1, recall at 5 and wrong_match are evals/run.py's own, so a synthetic case is
+scored exactly as a checked case is.
 
-What it reads: a file of cases (evals/synth_build.py wrote it), the saved extraction of
-each case, and the answer key evals/synth_companies.csv, for each company's principal city.
-What it writes: the tables it prints, to evals/synth_scores.md, and one line per case to
+It reads a file of cases (evals/synth_build.py wrote it), the saved extraction of each case,
+and the answer key evals/synth_companies.csv, for each company's principal city. It writes
+the tables it prints to evals/synth_scores.md and one line per case to
 evals/synth_results.csv. Git ignores all of these: they hold real company names and
 addresses that nobody has checked. A model wrote the notes, and a model's notes are tidier
-than a contractor's, so these scores are a ceiling and decide nothing (working rule S1:
-every pass or fail decision is taken from the checked cases alone).
+than a contractor's, so these scores are a ceiling and decide nothing (working rule S1).
 """
 
 import argparse                             # reads the file names from the command line
