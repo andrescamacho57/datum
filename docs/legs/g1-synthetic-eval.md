@@ -348,7 +348,41 @@ The suite had 689 tests on `main`. This leg added 43: 37 in the two new files an
 
 ### The review
 
-REVIEW_SECTION_PLACEHOLDER
+The two scripts are Medium tier under the working rule of question Q90, so each round was one `reviewer` subagent per pull request, on Opus, in a fresh context. `src/` did not change, so there was no security pass. This report's pull request is Low tier and got one quick pass.
+
+| Round | Who read what | Important | Nit |
+|---|---|---|---|
+| 1 | One reviewer, on the two scripts as one pull request of 991 lines | 5 | 3 |
+| 2 | Two reviewers, one for each pull request after the split, on the fixes and the descriptions | 4 | 5 |
+| 3 | Two reviewers, on the fixes of round 2 and the descriptions | 0 | 2 |
+| Fix-only check | One fresh reviewer, on the sentences of the first description that changed after round 3 | FIX_ONLY_RESULT |
+| Closing pull request | One quick pass | CLOSING_RESULT |
+
+Every `Important` finding was fixed. None was closed with a reason.
+
+**Round 1** found these.
+
+- **The writers' files were covered by no ignore rule** (Important). The patterns ended in `.csv` and `.md`, and a pattern with one star does not reach into a folder, so a folder of writers' files inside the repo would have been published by `git add .`. In this run the files were in a scratch folder outside the repo, so nothing was exposed. The two folders now have defaults that a third pattern ignores, and the test checks them.
+- **The panel's rule and its docstrings disagreed** (Important). The words said "all five styles" and the code asks for the three conditions the leg gave. I corrected the words and kept the code, for the reason in decision 9, and a test pins the rule.
+- **A second writer's address notes would have been counted as dropped names** (Important). The scoring knew an address note by the letter `c`. The address styles are now a named set, with a test on a file whose styles are not this leg's.
+- **Six of the ten causes and the per-case line had no test** (Important), and the reviewer showed it by swapping causes without a test failing. Each cause now has a case, and one line is checked field by field.
+- **Five branches of the answer-key script were reached by no test** (Important): the flagged place passed on to the next style, three guards on a registration's owners, the cancellation date, the owner's name cut short, and the error for a case with two notes. Each has a test now.
+- Three smaller ones: two checks of the new privacy function had no case that breaks them, no test pinned the p95, and this report gave the estimate inside the cost two ways. All three are fixed.
+
+**Round 2** read the fixes and the descriptions of the two pull requests the split made.
+
+- **A description said the draw repeats "from the same files"** (Important). It also depends on the list of flagged companies in Postgres. The description and the comment on the seed now say so.
+- **"How to revert" called the local files ignored** (Important), when reverting the first pull request removes the patterns that ignore them. It now says to move the files first.
+- **A description and a docstring said the script writes to two folders** (Important). It writes to one and reads from the other.
+- **The open question was numbered Q89, and `main` already has a Q89** (Important). It is Q90.
+- Five smaller ones, all fixed: the docstrings left out the street word the panel needs; "stack" and "the closing one" had no plain meaning in a description; the link to the "Not verified" list did not show the file's path; the p95 was described as a time searches "beat" where the code says "at or below"; and the per-case line was never compared with its columns.
+- **One uncertain note was right.** A comment in the scoring script gave, as an example, a name taken from the ignored data. I replaced it with an invented one inside the commit that introduced it, so the name is in no commit, and then searched every commit of both code branches for 5,074 names, addresses, numbers and notes from the ignored files. None was found.
+
+**Round 3** found nothing in the scoring pull request. In the answer-key pull request it found two smaller points, both in the "How to revert" part its own round 2 fix had written: the pattern `evals/synth_*` also matches the two scripts, and reverting it alone after the second pull request merged would break that one. Both are fixed in the description.
+
+**The fix-only check.** Round 3 was the last allowed round and it left fixes, so one fresh reviewer read only the sentences of the first description that changed after it. FIX_ONLY_TEXT
+
+**What the review did not cover.** The commits that hold this report and the review log rows were read by the closing pull request's one quick pass, which does not review a leg report's text. The last commit on the closing branch, which writes the pull request numbers into the review log, is read by nobody.
 
 ---
 
