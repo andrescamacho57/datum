@@ -42,12 +42,8 @@ evals/draft_extracted.csv
 
 # Leg G1, the synthetic evaluation: companies drawn from the register, the notes a model wrote for them, what the extraction
 # step read from each note, and the search's answer to each. They hold real company names and principal addresses that nobody
-# has checked, and a principal address may be someone's home. They stay on this machine. Rebuild them with evals/synth_build.py
-# and evals/synth_run.py. Checked by tests/test_synth_build.py.
-evals/synth_companies.csv
-evals/synth_cases.csv
-evals/synth_extracted.csv
-evals/synth_panel.csv
-evals/synth_panel_extracted.csv
-evals/synth_results.csv
-evals/synth_scores.md
+# has checked, and a principal address may be someone's home. They stay on this machine. The two patterns also cover the files
+# of a second writer's notes, when they are named evals/synth_<writer>_cases.csv and so on. Rebuild them with
+# evals/synth_build.py and evals/synth_run.py. Checked by tests/test_synth_build.py.
+evals/synth_*.csv
+evals/synth_*.md

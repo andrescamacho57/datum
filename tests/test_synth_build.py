@@ -148,8 +148,11 @@ def test_a_writers_file_holds_the_register_fields_and_never_a_document_number(ra
     assert [len(text.splitlines()) for text in texts] == [11, 2, 2, 2, 2, 2]
 
 
-@pytest.mark.parametrize("name", ["companies", "cases", "extracted", "panel", "panel_extracted", "results"])
-def test_every_file_of_the_synthetic_evaluation_is_ignored_by_git(name):
+@pytest.mark.parametrize("path", ["companies.csv", "cases.csv", "extracted.csv", "panel.csv", "panel_extracted.csv", "results.csv", "scores.md", "codex_cases.csv"])
+def test_every_file_of_the_synthetic_evaluation_is_ignored_by_git(path):
     # The files hold real company names and principal addresses that nobody has checked, and the repo is public (rule S1's reason).
-    result = subprocess.run(["git", "check-ignore", "--quiet", "--no-index", f"evals/synth_{name}.csv"], cwd=REPO_ROOT, check=False)
-    assert result.returncode == 0, f"evals/synth_{name}.csv is not ignored, so `git add .` would publish it"   # 0 = ignored, 1 = not ignored
+    # The last name is a second writer's file: the ignore rules are patterns, so that one is covered before it exists.
+    result = subprocess.run(["git", "check-ignore", "--quiet", "--no-index", f"evals/synth_{path}"], cwd=REPO_ROOT, check=False)
+    assert result.returncode == 0, f"evals/synth_{path} is not ignored, so `git add .` would publish it"   # 0 = ignored, 1 = not ignored
+    for script in ("evals/synth_build.py", "evals/synth_run.py"):  # and the patterns must not swallow the two scripts
+        assert subprocess.run(["git", "check-ignore", "--quiet", "--no-index", script], cwd=REPO_ROOT, check=False).returncode == 1
