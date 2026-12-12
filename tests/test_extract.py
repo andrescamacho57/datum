@@ -112,6 +112,16 @@ def test_prompt_v5_holds_every_rule_a_search_depends_on(extract):
     assert hashlib.sha256(extract.SYSTEM_PROMPT.encode()).hexdigest() == "ec848a03112b387adb689b94f3602f7e1adc7021e493fa1edbafe60532cac045"
 
 
+def test_the_apps_model_is_the_one_that_read_the_committed_seed(extract):
+    # The model is part of what the gate of leg G3 judged, as the prompt is: Haiku 5.5 read the 14 checked cases, and the
+    # evaluation scores those rows. A switch of MODEL alone would leave the evaluation scoring another model's reading, so the
+    # model is pinned here, and a leg that changes it runs its gate and extracts the seed again (question Q100).
+    assert extract.MODEL == "claude-haiku-5-5"
+    with extract.OUTPUT.open(newline="") as handle:
+        models = [row["model"] for row in csv.DictReader(handle)]
+    assert len(models) == 14 and set(models) == {extract.MODEL}
+
+
 def test_only_the_cases_given_are_extracted_and_their_rows_are_appended(extract, tmp_path):
     test_set, output = tmp_path / "cases.csv", tmp_path / "extracted.csv"
     write_cases(test_set, CASES)
