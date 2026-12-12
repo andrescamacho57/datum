@@ -15,6 +15,7 @@ Every case below is invented. Run from ~/datum:  pytest
 
 import csv                                  # writes the small files of cases and reads back what was appended
 import importlib                            # imports the module under test by name, inside the fixture
+import json                                 # reads a model's reply the way the step does, to compare
 import sys                                  # the table of imported modules
 
 import pytest                               # the test runner
@@ -126,3 +127,143 @@ def test_cases_from_another_file_are_never_written_to_the_committed_seed_by_defa
         extract.main(["--test-set", str(drafts), "--cases", "3"])
     assert stopped.value.code == 2 and "--output must name the file to write to" in capsys.readouterr().err
     assert extract.OUTPUT.read_bytes() == before                         # the committed seed was not touched, and no client was built
+
+
+# --- Leg G3: the call that forces no tool, the check of its reply, and the code fallback, which nothing calls ----------
+
+class Block:
+    """One content block of a reply, as the SDK hands it over: a kind, and the text when the kind is text."""
+    def __init__(self, kind, text=""):
+        self.type, self.text = kind, text
+
+
+class Reply:
+    def __init__(self, text=None, stop_reason="end_turn", blocks=None):
+        self.stop_reason = stop_reason
+        self.content = blocks if blocks is not None else ([] if text is None else [Block("text", text)])
+
+
+class Client:
+    """Stands where the Claude API client stands: it records what it was asked and answers with a fixed reply."""
+    def __init__(self, reply):
+        self.reply, self.asked, self.messages = reply, [], self
+
+    def create(self, **request):
+        self.asked.append(request)
+        return self.reply
+
+
+GOOD = '{"business_name": "Zebra Glass", "city": "Ocala", "street": "", "is_specific": true}'
+
+
+def test_the_call_forces_no_tool_and_asks_for_a_reply_held_to_the_schema(extract):
+    # Sonnet 5.5 answers a forced tool choice with an error, so a call that names one can run on Haiku only.
+    client = Client(Reply(GOOD))
+    assert extract.ask_model(client, "zebra glass ocala") == {"business_name": "Zebra Glass", "city": "Ocala", "street": "", "is_specific": True}
+    (request,) = client.asked                                             # one call for one note
+    assert "tool_choice" not in request and "tools" not in request
+    assert request["output_config"]["format"] == {"type": "json_schema", "schema": extract.REPLY_SCHEMA}
+    assert request["model"] == extract.MODEL and request["system"] == extract.SYSTEM_PROMPT
+    assert request["max_tokens"] == extract.MAX_TOKENS >= 1000            # the model thinks before it answers, and a low cap would cut the reply short
+    assert request["output_config"]["effort"] == extract.EFFORT == "medium"
+    assert request["messages"] == [{"role": "user", "content": "zebra glass ocala"}]
+    assert extract.REPLY_SCHEMA["additionalProperties"] is False and sorted(extract.REPLY_SCHEMA["required"]) == sorted(extract.FIELD_TYPES)
+
+
+def test_a_thinking_block_before_the_text_is_passed_over(extract):
+    reply = Reply(blocks=[Block("thinking"), Block("text", GOOD)])
+    assert extract.read_reply(reply)["business_name"] == "Zebra Glass"
+
+
+@pytest.mark.parametrize("reply, said", [
+    (Reply(GOOD, stop_reason="refusal"), "stopped with refusal"),                      # the model declined
+    (Reply(GOOD[:30], stop_reason="max_tokens"), "stopped with max_tokens"),           # the reply was cut short
+    (Reply(GOOD, stop_reason="pause_turn"), "stopped before it returned the fields"),  # any other stop that is not a finished answer
+    (Reply(GOOD, stop_reason="zebra glass ocala"), "stopped before it returned the fields"),   # and the stop reason itself is never quoted
+    (Reply(blocks=[Block("thinking")]), "holds no text"),
+    (Reply("zebra glass in ocala"), "is not JSON"),
+    (Reply('["Zebra Glass", "Ocala"]'), "exactly the four fields"),                    # JSON, and not an object
+    (Reply("null"), "exactly the four fields"),                                        # JSON's null is JSON, and not the four fields
+    (Reply('{"business_name": "Zebra Glass", "city": "Ocala", "street": ""}'), "exactly the four fields"),   # a field missing
+    (Reply(GOOD[:-1] + ', "owner": "x"}'), "exactly the four fields"),                 # a fifth field
+    (Reply(GOOD.replace("true", '"true"')), "wrong kind of value in is_specific"),     # a text where True or False belongs
+    (Reply(GOOD.replace("true", "1")), "wrong kind of value in is_specific"),          # a number is not a yes or a no
+    (Reply(GOOD.replace('"Ocala"', "null")), "wrong kind of value in city"),
+    (Reply(GOOD.replace('"Zebra Glass"', "7")), "wrong kind of value in business_name"),
+])
+def test_a_reply_that_breaks_the_schema_is_refused_in_code(extract, reply, said):
+    with pytest.raises(ValueError, match=said) as refused:
+        extract.read_reply(reply)
+    assert "zebra" not in str(refused.value).lower() and "ocala" not in str(refused.value).lower()   # no message holds the reply or the note (rule W6)
+    assert refused.value.__cause__ is None and refused.value.__context__ is None   # the JSON decoder's error holds the reply's text, so no error carries it along
+
+
+def fields(business_name="", city="", street="", is_specific=False):
+    return {"business_name": business_name, "city": city, "street": street, "is_specific": is_specific}
+
+
+# The next two tests are of with_note_fallback() called directly. The extraction step does not call it (Andres's answer of Dec 12, 2026,
+# question Q99), and the last test of this file pins that. These two keep the function's rules written down for the day it is decided.
+
+
+@pytest.mark.parametrize("note, read, searched_as", [
+    # 3. No name and no street: the words the model did not put in the city become the name.
+    ("zq florida ocala", fields(city="Ocala"), "zq florida"),
+    ("ZQ Florida, Ocala", fields(city="ocala"), "ZQ Florida,"),          # compared in capitals with punctuation aside, returned as typed
+    ("brightnook awesome", fields(), "brightnook awesome"),
+    ("brightnook awesome", fields(business_name="<unknown>"), "brightnook awesome"),   # a placeholder in angle brackets is no name
+    ("brightnook awesome", fields(business_name=" -- "), "brightnook awesome"),        # nor is a name with no letter and no digit
+    # 4. Every word went to the city, or what is left is not usable: the whole note becomes the name.
+    ("port ocala 1", fields(city="Port Ocala"), "port ocala 1"),
+    ("the ocala", fields(city="Ocala"), "the ocala"),
+    # Three things the fallback cannot see, and one it decides by rule 4 (the note that is only a city). Each is pinned here so that
+    # a change to it is a decision, and each is on the leg report's list.
+    ("zq roofing jax", fields(city="Jacksonville"), "zq roofing jax"),   # a city the model wrote another way than it was typed stays in the name
+    ("jordan invented ocala", fields(city="Ocala"), "jordan invented"),  # a person's name beside a city is searched (question Q99, and Q91 for the lawyer)
+    ("ocala", fields(city="Ocala"), "ocala"),                            # a note that is only a city is searched as a name, by rule 4
+    ("the tile guy", fields(), "the tile guy"),                          # a description the model returned with no name and no street is searched like a name
+    ("the tile guy ocala", fields(city="Ocala"), "the tile guy"),        # with a city or without one: code cannot tell it from "zq florida ocala"
+])
+def test_with_no_name_and_no_street_the_notes_words_are_searched(extract, note, read, searched_as):
+    from datum.search import search_kind
+    out = extract.with_note_fallback(note, read)
+    assert out == {**read, "business_name": searched_as, "is_specific": True}
+    assert search_kind(out["business_name"], out["street"], out["is_specific"]) == "name"   # the app now searches where it asked
+
+
+@pytest.mark.parametrize("note, read, kind", [
+    ("zebra glass ocala", fields("Zebra Glass", "Ocala", is_specific=True), "name"),    # 1. a name came back
+    ("the tile guy", fields("Tile"), "ask"),                                            # a name the model marked as a description: the app asks
+    ("12 invented way ocala", fields(city="Ocala", street="12 invented way"), "address"),   # 2. a street with a house number: the address search
+    ("12 parkway", fields(street="12 parkway"), "ask"),                                 # 2. a house number with nothing to compare: the question stays
+    # 2. A street with no house number. The model read a place, so the note is asked about and never searched by name (rule S7,
+    # acceptance test A2: a description never shows a company).
+    ("the tile guy off invented track rd", fields(street="invented track rd"), "ask"),
+    ("4th st south", fields(street="4th st south"), "ask"),
+    ("zq works off invented rd", fields(street="invented rd"), "ask"),
+    ("zq works ocala off invented rd", fields(city="Ocala", street="invented rd"), "ask"),
+    ("12 & the", fields(), "ask"),                                                      # 5. no usable word in the note
+    ("1 2 3", fields(city=""), "ask"),
+    ("", fields(), "ask"),
+])
+def test_the_fallback_leaves_every_other_reply_alone(extract, note, read, kind):
+    from datum.search import search_kind
+    assert extract.with_note_fallback(note, read) is read
+    assert search_kind(read["business_name"], read["street"], read["is_specific"]) == kind   # and the app does with it what it did before
+
+
+@pytest.mark.parametrize("note, reply", [
+    ("zq florida ocala", '{"business_name": "", "city": "Ocala", "street": "", "is_specific": false}'),      # the fallback would search "zq florida"
+    ("jordan invented ocala", '{"business_name": "", "city": "Ocala", "street": "", "is_specific": false}'),  # and here a person's name
+    ("brightnook awesome", '{"business_name": "<unknown>", "city": "", "street": "", "is_specific": false}'),
+])
+def test_the_extraction_step_is_the_call_alone_and_the_notes_words_never_become_the_name(extract, note, reply):
+    # Andres left the code fallback out for launch on Dec 12, 2026 (question Q99: rule W6, and the lawyer). This fails the day
+    # extract_fields() calls with_note_fallback() again, so turning the fallback on is a decision and not a side effect.
+    from datum.search import search_kind
+    client = Client(Reply(reply))
+    out = extract.extract_fields(client, note)
+    assert out == json.loads(reply)                                       # the model's reply as it came: no word of the note was added
+    assert extract.with_note_fallback(note, out) != out                   # and the fallback would have changed it, so the line above can fail
+    assert search_kind(out["business_name"], out["street"], out["is_specific"]) == "ask"   # the app asks for more details, as it does on main
+    assert len(client.asked) == 1

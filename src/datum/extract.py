@@ -1,5 +1,14 @@
 """extract.py: step 1 of Datum search.
 
+Leg G3 (2026-12-11): one change around the prompt, which is still v3. The call no longer
+forces a tool. It asks for a reply held to a JSON schema and checks that reply in code, so
+the same call runs on Haiku 5.5 and on Sonnet 5.5, which rejects a forced tool choice.
+The leg also wrote a code fallback, with_note_fallback(), which makes the note's own words
+the business name when the model returns no business name and no street. Nothing calls it:
+on Dec 12, 2026 Andres left it out for launch, because it shows and keeps the note's words
+(working rule W6) and can search a person's name (question Q99, which waits on his answer
+about rule W6 and on the lawyer's).
+
 Prompt v3 (2026-11-25, Phase D, leg D1): the street line now asks for the house number and the
 street exactly as typed, without correcting the spelling. The search by address reads the house
 number from the start of that field, and it compares the street's words itself, so a corrected
@@ -25,12 +34,13 @@ The checked cases are read from pipeline/seeds/test_set.csv and written to
 pipeline/seeds/extracted_inputs.csv. For the draft cases, which git ignores (working rule S1):
     python src/datum/extract.py --test-set evals/draft_cases.csv --output evals/draft_extracted.csv --cases 101 102
 Needs the environment variable ANTHROPIC_API_KEY (the SDK reads it automatically). Each case is
-one paid call to the Claude API, about $0.0004 (the plan's figure, not read off a bill).
+one paid call to the Claude API, about $0.0001 on Haiku 5.5 with prompt v3 (leg G3 measured about 670 tokens read and 90 written per call).
 """
 
 import argparse                 # reads --cases, --test-set and --output from the command line
 import csv                      # read and write CSV files (built into Python)
-import sys                      # the exit code
+import json                     # reads the model's reply, which is JSON text
+import sys                      # the exit code, and the import path
 from collections.abc import Callable   # the type of "a function that turns a note into fields"
 from pathlib import Path        # build file paths that work on any operating system
 
@@ -41,6 +51,10 @@ load_dotenv()                    # look for a .env file, starting in this file's
 
 # --- Settings -------------------------------------------------------------------------
 REPO_ROOT = Path(__file__).resolve().parents[2]          # this file is src/datum/extract.py → go up 2 folders to ~/datum
+sys.path.insert(0, str(REPO_ROOT / "src"))               # so `import datum.search` works when this file is run as a script
+
+from datum.search import FILLER_WORDS, name_key   # noqa: E402  (the path line above has to come first)
+
 TEST_SET = REPO_ROOT / "pipeline" / "seeds" / "test_set.csv"            # the default input: the hand-checked test cases
 OUTPUT = REPO_ROOT / "pipeline" / "seeds" / "extracted_inputs.csv"      # the default output: one row of fields per case
 COLUMNS = ("case_id", "input_text", "business_name", "city", "street", "is_specific", "model")   # the output's columns, in file order
@@ -61,86 +75,137 @@ Return ONLY what the note says or clearly implies. Never invent a legal company 
 - is_specific: true if the note names a specific business; false if it only describes one
   (e.g. "the pool guy") and more details are needed to identify it."""
 
-# The exact shape we want back. Using a "tool" with a JSON schema forces structured output:
-# the model must fill these fields instead of writing free text we'd have to parse.
-# EXTRACT_TOOL = {...} - A normal Python dictionary assigned to a variable you named EXTRACT_TOOL.
-
-# Name, description, input schema are fields Anthropic’s API recognizes as a tool definition.
-EXTRACT_TOOL = {
-    "name": "record_search_fields",                      # the tool's name (we force the model to call it)
-    "description": "Record the search fields extracted from the note.",
-    "input_schema": {                                    # JSON Schema: the fields, their types, which are required
-        "type": "object",
-        "properties": {
-            "business_name": {"type": "string"},
-            "city": {"type": "string"},
-            "street": {"type": "string"},
-            "is_specific": {"type": "boolean"},
-        },
-        "required": ["business_name", "city", "street", "is_specific"], #means “all four fields must be present.”
-    },  # type, properties, required - fields for the JSON Schema, a standard for describing how data must be structured.
+# The exact shape we want back. The API holds the reply to this JSON schema (a "structured
+# output"), so the reply is one piece of JSON text with these four fields and nothing else.
+# Until leg G3 the same schema was a tool that the call forced the model to use. Sonnet 5.5
+# rejects a forced tool choice, so that call could run on Haiku 5.5 only. This one runs on both.
+REPLY_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "business_name": {"type": "string"},
+        "city": {"type": "string"},
+        "street": {"type": "string"},
+        "is_specific": {"type": "boolean"},
+    },
+    "required": ["business_name", "city", "street", "is_specific"],   # all four fields must be present
+    "additionalProperties": False,                                    # and no fifth one
 }
+FIELD_TYPES = {"business_name": str, "city": str, "street": str, "is_specific": bool}   # what read_reply() checks, field by field
+NOT_JSON = object()   # stands for a reply that could not be read as JSON. Not None: the JSON text `null` reads as None, and that is JSON
+MAX_TOKENS = 2000   # the cap on the reply. Both models think before they answer and thinking counts toward the cap, so it sits far above the few fields a reply holds
+EFFORT = "medium"   # how much the model thinks before it answers. Haiku 5.5's own default, written out: at "low" it left the name empty for more notes (leg G3)
 
 
+def read_reply(response) -> dict:
+    """The four fields of the model's reply, checked in code. Any fault raises ValueError.
 
-def extract_fields(client: anthropic.Anthropic, note: str) -> dict:  # 1. Define the function and its inputs - creates a function named extract_fields.
-    # client is an Anthropic SDK client—the Python object used to communicate with Claude’s API.
-    # note is the text you want Claude to read.
-    # : anthropic.Anthropic and : str are type hints describing the expected inputs.
-    # -> dict is a type hint saying the function should return a Python dictionary.Type hints describe expectations; Python doesn’t automatically enforce them.
-    """Send one note to Claude and return the extracted fields as a Python dict."""
-    response = client.messages.create(  # 2. Send the request to Claude. One HTTPS POST to the Messages API
-        # This calls the SDK’s create method. The SDK sends the API request, 
-        # waits for the reply, and stores the result in response.
-        # Everything inside the parentheses configures that request:
-        model=MODEL,                # Use the model specified by the MODEL variable.
-        max_tokens=300,             # cap on the reply length (a few fields need very little). Limit the generated reply to 300 tokens. Tokens are pieces of text, not exactly words.
-        system=SYSTEM_PROMPT,       # Follow the instructions stored in SYSTEM_PROMPT.
-        tools=[EXTRACT_TOOL],       # offer the tool...Here is the tool definition describing the fields to fill in.
-        # You pass the dictionary to the SDK when making a request
-        # The SDK sends that definition to Claude through the API. 
-        tool_choice={"type": "tool", "name": "record_search_fields"},  # ...and require the model to use it
-        # No temperature setting: the installed SDK rejects it for this model. Repeatability
-        # comes from saving the output to a CSV instead: the eval always scores that saved file.
-        
-        # It follows the same pattern:
-        # - tool_choice= is a named argument to create().
-        # - Its value is a dictionary.
-        # - That dictionary contains two key–value pairs.
-        # Together, they tell the API:
-        # “Require Claude to use the specific tool named record_search_fields.”
-        
-        messages=[{"role": "user", "content": note}],    # the contractor's note is the user message. This is a list of a dictionary with two key-value pairs being passed as the argument named messages. 
+    The schema is the API's promise, and this is the check of that promise. A reply that
+    stopped for any reason but a finished answer (the model declined, or the reply hit the
+    cap) is refused, and so is a reply with no text, text that is not JSON, a field missing
+    or added, or a value of the wrong kind. No message here holds the reply or the note: an
+    error message ends up on a screen or in a log, and the note must not (working rule W6).
+    """
+    # Each message below is fixed text. None is built from the reply, which can repeat the note's own words (rule W6), and the
+    # test that no error is built from the note reads this function too, since the reply is handed to it.
+    if response.stop_reason == "refusal":                # the model declined
+        raise ValueError("the model stopped with refusal before it returned the fields")
+    if response.stop_reason == "max_tokens":             # the reply hit the cap, so the fields are cut short
+        raise ValueError("the model stopped with max_tokens before it returned the fields")
+    if response.stop_reason != "end_turn":               # any other stop that is not a finished answer
+        raise ValueError("the model stopped before it returned the fields")
+    text = next((block.text for block in response.content if block.type == "text"), None)   # a thinking block can come before the text
+    if text is None:
+        raise ValueError("the model's reply holds no text")
+    try:
+        fields = json.loads(text)
+    except json.JSONDecodeError:
+        fields = NOT_JSON                                # refused below, outside this block: an error raised in here would carry
+                                                         # the decoder's error along with it, and that error holds the reply's text
+    if fields is NOT_JSON:
+        raise ValueError("the model's reply is not JSON")
+    if not isinstance(fields, dict) or set(fields) != set(FIELD_TYPES):
+        raise ValueError("the model's reply does not hold exactly the four fields")
+    for name, kind in FIELD_TYPES.items():               # the name comes from FIELD_TYPES, never from the reply
+        if type(fields[name]) is not kind:               # type(), not isinstance(): True would pass as a number
+            raise ValueError(f"the model's reply has the wrong kind of value in {name}")
+    return fields
+
+
+def ask_model(client: anthropic.Anthropic, note: str) -> dict:
+    """Send one note to Claude and return the four fields it read, checked by read_reply()."""
+    response = client.messages.create(                   # one HTTPS POST to the Messages API
+        model=MODEL,
+        max_tokens=MAX_TOKENS,
+        system=SYSTEM_PROMPT,
+        output_config={"effort": EFFORT, "format": {"type": "json_schema", "schema": REPLY_SCHEMA}},
+        # No tool and no tool_choice: Sonnet 5.5 answers a forced tool choice with an error, and the schema above does the tool's job.
+        # No temperature setting: the API rejects it for these models. Repeatability comes
+        # from saving the output to a CSV instead: the eval always scores that saved file.
+        messages=[{"role": "user", "content": note}],    # the contractor's note is the user message
     )
-    # 3. Look through the response
-    # Claude’s response contains a list of content blocks. A block might contain text or a request to use a tool.
-    # This loop examines those blocks one at a time.
-    for block in response.content:                       # the reply is a list of content blocks
-        if block.type == "tool_use":                     # find the tool call...This asks: “Is this block a tool call?”
-            return block.input                           # ...its input IS our structured fields
-    raise ValueError("The model returned no fields for the note")  # should never happen with tool_choice forced. The note is NOT in the message: an error message ends up on a screen or in a log, and the note must not (Phase C working rule W6)
+    return read_reply(response)
 
 
-# This function takes a written note, sends it to Claude, 
-# and returns the extracted fields as a Python dictionary.
+def usable(words: list[str]) -> bool:
+    """True when at least one of the words could be searched: it holds a letter, and it is not AND or THE."""
+    return any(word not in FILLER_WORDS and any(letter.isalpha() for letter in word) for word in name_key(" ".join(words)).split())
 
-# For example:
 
-# Input note:
-# "Find Acme LLC at 123 Main Street in Boston"
+def with_note_fallback(note: str, fields: dict) -> dict:
+    """The model's fields, or the note's own words as the business name when the model returned no way to search.
 
-# Expected return value:
-# {
-#     "business_name": "Acme LLC",
-#     "city": "Boston",
-#     "street": "123 Main Street",
-#     "is_specific": True
-# }
+    NOT USED. Nothing calls this: not the app, not the terminal's report and not this
+    file's command (Andres's answer of Dec 12, 2026). After it the note's own words are a
+    business name that a page shows and the app keeps, which working rule W6 says never
+    happens to a note, and it can search a person's name. Calling it from extract_fields()
+    waits on Andres's answer about rule W6 and on the lawyer's about a person's name
+    (question Q99). It stays here with its tests so that turning it on is one line and a
+    decision, and not a rewrite.
 
-# The dictionary itself doesn’t run a function or search for a business. 
-# It describes the fields Claude should supply; your code then reads those 
-# values.
+    Plain code, no model (CLAUDE.md rule 1). The model sometimes returns no business name for
+    a note that is nothing but a name, such as a short or odd one, and the app then asks
+    for more details about a note it could have searched. The rule:
+      1. A business name came back: nothing changes. An empty name, a name with no letter
+         or digit, and a placeholder in angle brackets all count as no name.
+      2. A street came back: nothing changes. With a house number, the address search or
+         the question about a street with nothing to compare stays as search_kind()
+         decides. Without one the model read a place and not a name, and the app asks, as
+         rule S7 says of "the pool guy off race track rd" and "4th st south": a note is
+         never searched by name because its street could not be searched.
+      3. Otherwise the note's words that the model did not put in the city become the
+         business name, and the note counts as naming a business.
+      4. If none of those words is usable, the whole note becomes the business name.
+      5. If the note itself has no usable word, nothing changes, and the app asks.
+    A reply with a name that the model marked as naming no specific business is left alone:
+    the model read a description, and the app asks.
 
+    What this cannot see, and what the leg report lists as not verified: a description that
+    the model returns with no name and no street, with a city or without one, is searched
+    like a name, and so is a person's name, alone or beside a city (question Q99, and Q91
+    for the lawyer). A city the model wrote another way than it was typed, such as
+    Jacksonville for "jax", stays in the words that are searched.
+    """
+    name = fields["business_name"].strip()
+    if name_key(name) and not (name.startswith("<") and name.endswith(">")):
+        return fields
+    if name_key(fields["street"]):
+        return fields
+    in_city = set(name_key(fields["city"]).split())
+    typed = [word for word in note.split() if name_key(word)]
+    left = [word for word in typed if not set(name_key(word).split()) <= in_city]
+    for words in (left, typed):
+        if usable(words):
+            return {**fields, "business_name": " ".join(words), "is_specific": True}
+    return fields
+
+
+def extract_fields(client: anthropic.Anthropic, note: str) -> dict:
+    """The extraction step, as the app and the command run it: one call to Claude, and its reply as read_reply() checked it.
+
+    The code fallback is not applied (question Q99): a reply with no business name and no
+    street goes to the search as it came, and the app asks for more details.
+    """
+    return ask_model(client, note)
 
 
 def read_rows(path: Path) -> list[dict]:
