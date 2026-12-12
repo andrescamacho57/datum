@@ -89,6 +89,7 @@ REPLY_SCHEMA = {
     "additionalProperties": False,                                    # and no fifth one
 }
 FIELD_TYPES = {"business_name": str, "city": str, "street": str, "is_specific": bool}   # what read_reply() checks, field by field
+NOT_JSON = object()   # stands for a reply that could not be read as JSON. Not None: the JSON text `null` reads as None, and that is JSON
 MAX_TOKENS = 2000   # the cap on the reply. Both models think before they answer and thinking counts toward the cap, so it sits far above the few fields a reply holds
 EFFORT = "medium"   # how much the model thinks before it answers. Haiku 5.5's own default, written out: at "low" it left the name empty for more notes (leg G3)
 
@@ -110,9 +111,9 @@ def read_reply(response) -> dict:
     try:
         fields = json.loads(text)
     except json.JSONDecodeError:
-        fields = None                                    # refused below, outside this block: an error raised in here would carry
+        fields = NOT_JSON                                # refused below, outside this block: an error raised in here would carry
                                                          # the decoder's error along with it, and that error holds the reply's text
-    if fields is None:
+    if fields is NOT_JSON:
         raise ValueError("the model's reply is not JSON")
     if not isinstance(fields, dict) or set(fields) != set(FIELD_TYPES):
         raise ValueError("the model's reply does not hold exactly the four fields")
@@ -162,11 +163,11 @@ def with_note_fallback(note: str, fields: dict) -> dict:
     A reply with a name that the model marked as naming no specific business is left alone:
     the model read a description, and the app asks.
 
-    What this cannot see, and what the leg report lists as not verified: a description the
-    model returns with every field empty is searched like a name, and so is a person's name,
-    alone or beside a city (questions Q91 and Q96, the second for the lawyer). A city the
-    model wrote another way than it was typed, such as Jacksonville for "jax", stays in the
-    words that are searched.
+    What this cannot see, and what the leg report lists as not verified: a description that
+    the model returns with no name and no street, with a city or without one, is searched
+    like a name, and so is a person's name, alone or beside a city (question Q99, and Q91
+    for the lawyer). A city the model wrote another way than it was typed, such as
+    Jacksonville for "jax", stays in the words that are searched.
     """
     name = fields["business_name"].strip()
     if name_key(name) and not (name.startswith("<") and name.endswith(">")):

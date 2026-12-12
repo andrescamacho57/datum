@@ -180,6 +180,7 @@ def test_a_thinking_block_before_the_text_is_passed_over(extract):
     (Reply(blocks=[Block("thinking")]), "holds no text"),
     (Reply("zebra glass in ocala"), "is not JSON"),
     (Reply('["Zebra Glass", "Ocala"]'), "exactly the four fields"),                    # JSON, and not an object
+    (Reply("null"), "exactly the four fields"),                                        # JSON's null is JSON, and not the four fields
     (Reply('{"business_name": "Zebra Glass", "city": "Ocala", "street": ""}'), "exactly the four fields"),   # a field missing
     (Reply(GOOD[:-1] + ', "owner": "x"}'), "exactly the four fields"),                 # a fifth field
     (Reply(GOOD.replace("true", '"true"')), "wrong kind of value in is_specific"),     # a text where True or False belongs
@@ -211,7 +212,8 @@ def fields(business_name="", city="", street="", is_specific=False):
     # Three things the fallback cannot see. Each is pinned here so that a change to it is a decision, and each is on the leg report's list.
     ("zq roofing jax", fields(city="Jacksonville"), "zq roofing jax"),   # a city the model wrote another way than it was typed stays in the name
     ("jordan invented ocala", fields(city="Ocala"), "jordan invented"),  # a person's name beside a city is searched (questions Q91 and Q96, for the lawyer)
-    ("the tile guy", fields(), "the tile guy"),                          # a description the model returned with every field empty is searched like a name
+    ("the tile guy", fields(), "the tile guy"),                          # a description the model returned with no name and no street is searched like a name
+    ("the tile guy ocala", fields(city="Ocala"), "the tile guy"),        # with a city or without one: code cannot tell it from "zq florida ocala"
 ])
 def test_with_no_name_and_no_street_the_notes_words_are_searched(extract, note, read, searched_as):
     from datum.search import search_kind
