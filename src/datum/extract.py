@@ -11,7 +11,7 @@ exception lets a name through, and when the model holds a name back and returns 
 code fallback below searches the note's words, the name among them (question Q96).
 Numbers and single letters are kept, one typed word is never split and two are never joined,
 and a short, plain or odd name still counts as a name. On Dec 11, 2026 it passed the
-extraction gate Andres set that day on 1,000 held-out notes. The gate is decision d31, in
+extraction gate Andres set that day, on the 14 checked cases and on 1,000 held-out notes. The gate is decision d31, in
 the pull request of branch docs/answers-dec11, and the numbers are in
 docs/legs/g3-extraction.md, which arrives with this leg's closing pull request.
 

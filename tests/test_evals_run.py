@@ -75,6 +75,10 @@ def test_each_row_of_the_seed_holds_the_note_of_its_own_case():
         with path.open(newline="") as handle:
             return {row["case_id"]: row["input_text"] for row in csv.DictReader(handle)}
     assert notes(EXTRACTED) == notes(TEST_SET) and len(notes(EXTRACTED)) == 14
+    with EXTRACTED.open(newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    assert [row["case_id"] for row in rows] == [str(n) for n in range(1, 15)]   # one row for each case and no second row for any: the join keeps the LAST row of an id
+    assert {row["model"] for row in rows} == {"claude-haiku-5-5"}        # the model that read every row, which is the app's (question Q100)
 
 
 def test_the_right_company_first_is_top1_and_not_a_wrong_match():

@@ -15,6 +15,7 @@ Every case below is invented. Run from ~/datum:  pytest
 """
 
 import csv                                  # writes the small files of cases and reads back what was appended
+import hashlib                              # the fingerprint of the prompt's text
 import importlib                            # imports the module under test by name, inside the fixture
 import json                                 # reads a model's reply the way the step does, to compare
 import sys                                  # the table of imported modules
@@ -60,19 +61,25 @@ def stand_in(handed):
 
 PROMPT_V5_RULES = [
     # Each is a sentence, or the part of one, that a rule or a checked case depends on, copied from the prompt. Deleting or
-    # reversing one in the prompt fails the test below, so the prompt cannot change without this list being looked at.
+    # reversing one in the prompt fails the test below with the rule's own words. The fingerprint in that test catches every
+    # other edit, so the prompt cannot change without this list being looked at.
+    "You extract search fields from a contractor's note about a commercial client in Florida.",
     "Return ONLY what the note says or clearly implies. Never invent a legal company name.",
     "Work in this order, because each field is what the fields before it left over.",
     # the city, decided before the name (question Q55 as leg G3 reworked it)
     "city: ONLY if the note contains a city name or a common nickname for one (jax -> Jacksonville).",
     "Take a place for a city only when you recognise it as a Florida city, town or community that a mailing address would name",
     "and only when it was typed after the name",
+    '("zentriq plumbing ocala" -> city Ocala)',
     "Never take a city from a word that begins the business name or sits inside it",   # prompt v2's fix for the city invented from "surfside luxery homes"
+    '("ocala breeze roofing" -> city is empty). Otherwise empty.',                     # the city's default: no guess
     "A city you put in city is never repeated in business_name",
     "A place you did not put in city, such as a neighborhood, a shopping center or a county, stays in the business name where it was typed",
     "never drop a typed place",
     # the name
+    "business_name: the name of the business, which is every other word that could be part of the name, with common abbreviations expanded",
     "(AC -> Air Conditioning, HVAC stays HVAC, mgmt -> Management, grp -> Group, bros -> Brothers).",
+    'Keep ordinary words: business names are often plain phrases (e.g. "best little bakery" -> Best Little Bakery).',   # prompt v2's fix for "really good beer"
     "When unsure whether a word belongs to the name, keep it.",
     "Keep numbers and single letters too",
     "Fix obvious misspellings of ordinary words, but never change a word that may be the business's own invented spelling, and never split one typed word into two or join two into one.",
@@ -100,6 +107,9 @@ def test_prompt_v5_holds_every_rule_a_search_depends_on(extract):
     assert "Leave out city names" not in prompt                           # and so is prompt v3's line, which dropped a typed place (question Q55)
     # The order the fields are worked out in is part of the prompt: the city is decided before the name.
     assert prompt.index("1. street:") < prompt.index("2. city:") < prompt.index("3. business_name:") < prompt.index("4. is_specific:")
+    # The whole text, to the letter. Prompt v5 is the text that passed the gate of leg G3, and a prompt that is edited is a prompt
+    # no gate has seen. Any edit changes this fingerprint: the leg that makes one runs its gate, and then writes the new number here.
+    assert hashlib.sha256(extract.SYSTEM_PROMPT.encode()).hexdigest() == "ec848a03112b387adb689b94f3602f7e1adc7021e493fa1edbafe60532cac045"
 
 
 def test_only_the_cases_given_are_extracted_and_their_rows_are_appended(extract, tmp_path):
