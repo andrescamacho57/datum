@@ -24,10 +24,7 @@ code a visitor must give) and ANTHROPIC_API_KEY (for the extraction step).
 Four rules shape this file (docs/prompts/florida_master.md, section 6):
   W6  The typed note is used for one extraction call and then dropped. It arrives by POST,
       so it is never part of an address, a browser history or an access log. This file
-      never logs it, never stores it and never shows it back. (One exception since leg G3,
-      Andres's to decide, question Q99: when the model returns no business name and no
-      street, the extraction step makes the note's own words the business name, which a
-      page shows and the store of picks holds like any other.) When the extraction step
+      never logs it, never stores it and never shows it back. When the extraction step
       fails, only the error's class name is logged, because an error's message can quote
       what it was given.
   W7  A tie is said out loud, on the shortlist and on the report of the company picked.
@@ -102,10 +99,7 @@ class Picks:
     address, where a browser history or a log would keep it. So the shortlist page carries a
     random token, and this object keeps what the token stands for, in memory only.
 
-    It holds EXTRACTED fields, never the note as such. Since leg G3 the extracted business
-    name can be the note's own words, all of them at most, when the model returned no name
-    and extract.with_note_fallback() used the note (question Q99, which is Andres's to
-    decide against rule W6). It forgets an entry after an hour, and keeps
+    It holds EXTRACTED fields, never the note. It forgets an entry after an hour, and keeps
     at most 200 shortlists. A report opened with no token, or with one that was forgotten,
     says it was opened by its document number.
 

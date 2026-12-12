@@ -12,8 +12,7 @@ the same sentences as the web page. One note gets the same answer in both places
 Run from ~/datum with the virtual environment active, and Postgres running:
     python src/datum/report.py
 and type the note when it asks ("ferguson ac boynton beach"). The note is NOT given after the
-command: the shell keeps every command line in its history file, and the note is never kept
-(but see the exception under rule W6 below: since leg G3 its words can be saved as the business name).
+command: the shell keeps every command line in its history file, and the note is never kept.
 Needs: ANTHROPIC_API_KEY in the environment (the extraction step is one call to the Claude
 API), and the local Postgres database datum_dev that src/datum/load_postgres.py fills.
 
@@ -29,10 +28,6 @@ Three things the version before leg C3 did, and this one does not:
   - It wrote the typed note into the saved report, and asked for an owner's name. The note
     is now used for the extraction call and nothing else: it is not printed back, not saved
     and not passed to the report (working rule W6). Nothing here asks for an owner's name.
-    One exception since leg G3, which is Andres's to decide against rule W6 (question Q99):
-    when the model returns no business name and no street, the extraction step's code
-    fallback makes the note's own words the business name, and that name is printed back
-    and saved in the report like any other.
     Two more doors are shut. The note is read at a prompt and never from the command line,
     and when the extraction step fails its error is not printed, because an error message
     can quote what it was given.

@@ -1,11 +1,13 @@
 """extract.py: step 1 of Datum search.
 
-Leg G3 (2026-12-11): two changes around the prompt, which is still v3. The call no longer
+Leg G3 (2026-12-11): one change around the prompt, which is still v3. The call no longer
 forces a tool. It asks for a reply held to a JSON schema and checks that reply in code, so
-the same call runs on Haiku 5.5 and on Sonnet 5.5, which rejects a forced tool choice. And
-when the model returns no business name and no street, plain code makes the note's own
-words the business name, so a note that is only a short or odd name is searched and not
-asked about (with_note_fallback()).
+the same call runs on Haiku 5.5 and on Sonnet 5.5, which rejects a forced tool choice.
+The leg also wrote a code fallback, with_note_fallback(), which makes the note's own words
+the business name when the model returns no business name and no street. Nothing calls it:
+on Dec 12, 2026 Andres left it out for launch, because it shows and keeps the note's words
+(working rule W6) and can search a person's name (question Q99, which waits on his answer
+about rule W6 and on the lawyer's).
 
 Prompt v3 (2026-11-25, Phase D, leg D1): the street line now asks for the house number and the
 street exactly as typed, without correcting the spelling. The search by address reads the house
@@ -150,10 +152,18 @@ def usable(words: list[str]) -> bool:
 
 
 def with_note_fallback(note: str, fields: dict) -> dict:
-    """The fields the search gets: the model's, or the note's own words as the business name when the model returned no way to search.
+    """The model's fields, or the note's own words as the business name when the model returned no way to search.
+
+    NOT USED. Nothing calls this: not the app, not the terminal's report and not this
+    file's command (Andres's answer of Dec 12, 2026). After it the note's own words are a
+    business name that a page shows and the app keeps, which working rule W6 says never
+    happens to a note, and it can search a person's name. Calling it from extract_fields()
+    waits on Andres's answer about rule W6 and on the lawyer's about a person's name
+    (question Q99). It stays here with its tests so that turning it on is one line and a
+    decision, and not a rewrite.
 
     Plain code, no model (CLAUDE.md rule 1). The model sometimes returns no business name for
-    a note that is nothing but a name, such as a short or odd one, and the app then asked
+    a note that is nothing but a name, such as a short or odd one, and the app then asks
     for more details about a note it could have searched. The rule:
       1. A business name came back: nothing changes. An empty name, a name with no letter
          or digit, and a placeholder in angle brackets all count as no name.
@@ -190,8 +200,12 @@ def with_note_fallback(note: str, fields: dict) -> dict:
 
 
 def extract_fields(client: anthropic.Anthropic, note: str) -> dict:
-    """The extraction step, as the app and the command run it: one call to Claude, and then the code fallback."""
-    return with_note_fallback(note, ask_model(client, note))
+    """The extraction step, as the app and the command run it: one call to Claude, and its reply as read_reply() checked it.
+
+    The code fallback is not applied (question Q99): a reply with no business name and no
+    street goes to the search as it came, and the app asks for more details.
+    """
+    return ask_model(client, note)
 
 
 def read_rows(path: Path) -> list[dict]:

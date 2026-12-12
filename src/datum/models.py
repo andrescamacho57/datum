@@ -18,8 +18,6 @@ TYPE and not a habit of the code that uses it: there is no way to write a Fact w
 
 Rule W6 is enforced the same way. Identification has no field for the note a contractor
 typed, and it refuses any field it does not declare, so the note has nowhere to travel.
-Since leg G3 the note's words can still arrive as the business name, when the extraction
-step's code fallback made them the name (question Q99): this type cannot tell.
 """
 
 from datetime import date, datetime         # a fact's fetch time, and the dates on a report

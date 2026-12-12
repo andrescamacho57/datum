@@ -12,9 +12,7 @@ dbt wrote them, so that the text a contractor reads was reviewed with the rule t
 Three rules shape these words (docs/prompts/florida_master.md, section 6):
     W2  the summary line counts flags, and a report that shows a flag never says "No flags found"
     W4  a report never reassures. The words in BANNED_WORDS never appear on a page
-    W6  the app never asks for an owner's name, and never shows the typed note back. One exception
-        since leg G3, Andres's to decide: the extraction step's code fallback can make the note's
-        own words the business name, which is shown like any other (question Q99)
+    W6  the app never asks for an owner's name, and never shows the typed note back
 """
 
 from datetime import date, datetime         # the types of the dates these sentences print
@@ -264,7 +262,7 @@ GIVING_UP = (
 )
 # Until leg D4 it ended "its name, a street or a city". A new run is a new search, so both of the
 # things the two searches use are offered, as the web page's search box offers them.
-READ_AS = "I read that as: {fields}"       # the terminal shows the EXTRACTED fields, never the note itself (since leg G3 the business name among them can be the note's own words: question Q99)
+READ_AS = "I read that as: {fields}"       # the terminal shows the EXTRACTED fields, never the note itself
 PICK = "Pick 1-{count}, or 0 to add more details: "
 PICK_AGAIN = "Please type a number from 0 to {count}."
 PRESS_ENTER = " (press Enter if you don't know): "
@@ -542,11 +540,7 @@ def identified_by_address_text(street: str, city: str, others_listed: int, house
 
 
 def identified_text(business_name: str, city: str, street: str, level: str, evidence: tuple[str, ...], tied_others: int) -> str:
-    """The identification line, built from the EXTRACTED fields only. The typed note is not an input (rule W6).
-
-    Since leg G3 the extracted business name can itself be the note's own words, when the model returned
-    no name and extract.with_note_fallback() used them (question Q99).
-    """
+    """The identification line, built from the EXTRACTED fields only. The typed note is not an input (rule W6)."""
     fields = [FIELD_BUSINESS_NAME.format(value=business_name)]
     if city:
         fields.append(FIELD_CITY.format(value=city))

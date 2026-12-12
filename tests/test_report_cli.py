@@ -366,8 +366,10 @@ def test_no_error_raised_by_the_extraction_step_is_built_from_the_note():
     # STRUCTURE of the code, so it catches the note in an f-string, joined with +, passed to format(), renamed, or copied to another name first.
     source = (Path(report.__file__).parent / "extract.py").read_text()
     assert "raise " in source and raises_that_quote_the_note(source) == []
-    # Since leg G3 the note travels through five functions: the three that are handed it, usable(), which is handed its words,
-    # and read_reply(), which is handed the API's reply. The reply counts, because the model can repeat the note in it.
+    # Since leg G3 five functions of extract.py are handed the note or something built from it: the three that take it, usable(),
+    # which is handed its words, and read_reply(), which is handed the API's reply. The reply counts, because the model can repeat
+    # the note in it. The extraction step calls neither with_note_fallback() nor usable() (question Q99). They are still followed
+    # here, because they take a note whoever calls them.
     assert set(note_holders(source)) == {"extract_fields", "ask_model", "with_note_fallback", "usable", "read_reply"}
     for body in ('raise ValueError(f"x {note!r}")', 'raise ValueError("x " + note)', 'raise ValueError("x {}".format(note))',
                  'text = note\n    raise ValueError(f"x {text!r}")', 'text = note\n    copy = text[:80]\n    raise ValueError(copy)',

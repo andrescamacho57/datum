@@ -15,6 +15,7 @@ Every case below is invented. Run from ~/datum:  pytest
 
 import csv                                  # writes the small files of cases and reads back what was appended
 import importlib                            # imports the module under test by name, inside the fixture
+import json                                 # reads a model's reply the way the step does, to compare
 import sys                                  # the table of imported modules
 
 import pytest                               # the test runner
@@ -128,7 +129,7 @@ def test_cases_from_another_file_are_never_written_to_the_committed_seed_by_defa
     assert extract.OUTPUT.read_bytes() == before                         # the committed seed was not touched, and no client was built
 
 
-# --- Leg G3: the call that forces no tool, the check of its reply, and the code fallback ------------------------------
+# --- Leg G3: the call that forces no tool, the check of its reply, and the code fallback, which nothing calls ----------
 
 class Block:
     """One content block of a reply, as the SDK hands it over: a kind, and the text when the kind is text."""
@@ -201,6 +202,10 @@ def fields(business_name="", city="", street="", is_specific=False):
     return {"business_name": business_name, "city": city, "street": street, "is_specific": is_specific}
 
 
+# The next two tests are of with_note_fallback() called directly. The extraction step does not call it (Andres's answer of Dec 12, 2026,
+# question Q99), and the last test of this file pins that. These two keep the function's rules written down for the day it is decided.
+
+
 @pytest.mark.parametrize("note, read, searched_as", [
     # 3. No name and no street: the words the model did not put in the city become the name.
     ("zq florida ocala", fields(city="Ocala"), "zq florida"),
@@ -247,7 +252,18 @@ def test_the_fallback_leaves_every_other_reply_alone(extract, note, read, kind):
     assert search_kind(read["business_name"], read["street"], read["is_specific"]) == kind   # and the app does with it what it did before
 
 
-def test_the_extraction_step_is_the_call_and_then_the_fallback(extract):
-    client = Client(Reply('{"business_name": "", "city": "Ocala", "street": "", "is_specific": false}'))
-    assert extract.extract_fields(client, "zq florida ocala") == fields("zq florida", "Ocala", is_specific=True)
-    assert len(client.asked) == 1                                         # the fallback is plain code: it costs no second call
+@pytest.mark.parametrize("note, reply", [
+    ("zq florida ocala", '{"business_name": "", "city": "Ocala", "street": "", "is_specific": false}'),      # the fallback would search "zq florida"
+    ("jordan invented ocala", '{"business_name": "", "city": "Ocala", "street": "", "is_specific": false}'),  # and here a person's name
+    ("brightnook awesome", '{"business_name": "<unknown>", "city": "", "street": "", "is_specific": false}'),
+])
+def test_the_extraction_step_is_the_call_alone_and_the_notes_words_never_become_the_name(extract, note, reply):
+    # Andres left the code fallback out for launch on Dec 12, 2026 (question Q99: rule W6, and the lawyer). This fails the day
+    # extract_fields() calls with_note_fallback() again, so turning the fallback on is a decision and not a side effect.
+    from datum.search import search_kind
+    client = Client(Reply(reply))
+    out = extract.extract_fields(client, note)
+    assert out == json.loads(reply)                                       # the model's reply as it came: no word of the note was added
+    assert extract.with_note_fallback(note, out) != out                   # and the fallback would have changed it, so the line above can fail
+    assert search_kind(out["business_name"], out["street"], out["is_specific"]) == "ask"   # the app asks for more details, as it does on main
+    assert len(client.asked) == 1
