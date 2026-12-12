@@ -246,5 +246,13 @@
   "why": "Andres's decision of Dec 11, 2026, given in chat. Earlier the same day he had kept the deck for High-tier pull requests only, and that rule never reached main.",
   "status": "Approved",
   "revisit": "When Andres wants decks back as study material for legs and architecture. What he reads at High tier in the deck's place is open question Q97."
+ },
+ {
+  "id": "d31",
+  "date": "Dec 11, 2026",
+  "decision": "The extraction gate from now on has three parts. No checked case gets worse as rule S17 of the Florida brief measures it. The share of searched notes where a wrong company comes first does not rise. And the count of notes with the right company in the first five rises. A searched note is one the app does not ask about. The gate is run on held-out synthetic notes and on the checked cases of pipeline/seeds/test_set.csv.",
+  "why": "Leg G2's gate counted wrong matches, and a change that made the app ask less often failed it while the share of searched notes that came back wrong did not move (open question Q95). The app shows a shortlist of five, so the first five is what a contractor sees.",
+  "status": "Approved",
+  "revisit": "After leg G3, the extraction fix, which is the first leg judged by it."
  }
 ]
