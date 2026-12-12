@@ -47,11 +47,15 @@ def test_the_committed_test_set_is_read_and_joined_to_its_extractions():
     # Case 14 is the first whose expected company does not hold the typed brand in its registered name: only a trade name ties the two.
     assert (by_id[14].expected_document_number, by_id[14].business_name, by_id[14].city, by_id[14].street, by_id[14].is_specific) == ("P15000053384", "Chick-fil-A Bartram Park", "", "", True)
     assert (by_id[11].business_name, by_id[11].city, by_id[11].is_specific) == ("V Pizza", "Orlando", True)
-    assert by_id[13].is_specific is False                                 # "8586 palm pwwy" names no business: the extraction step said so
-    assert by_id[13].street == "8586 palm pwwy" and by_id[10].street == "Race Track Rd" and by_id[1].street == ""   # the street is read as the extraction step returned it
+    assert (by_id[13].business_name, by_id[13].is_specific) == ("", False)   # "8586 palm pwwy" names no business: the extraction step said so, and since prompt v5 it leaves the name empty
+    assert by_id[13].street == "8586 palm pwwy" and by_id[10].street == "" and by_id[1].street == ""   # the street is read as the extraction step returned it. Prompt v5 returned none for case 10
     assert (by_id[1].business_name, by_id[1].city, by_id[1].is_specific) == ("Ferguson Air Conditioning", "Boynton Beach", True)
-    assert by_id[10].expected_document_number == ASK and by_id[10].is_specific is False   # "the pool guy": the right answer is to ask
-    assert by_id[7].is_specific is False                                  # the extraction step judged this one not specific
+    assert by_id[10].expected_document_number == ASK and (by_id[10].business_name, by_id[10].is_specific) == ("Pool", False)   # "the pool guy": the right answer is to ask
+    # Leg G3 (Dec 11, 2026): Andres had all 14 rows extracted again with prompt v5. Three readings changed the search of a case.
+    assert (by_id[7].business_name, by_id[7].is_specific) == ("Really Good Beer", True)   # prompt v2 judged this one not specific, so the app asked
+    assert (by_id[9].business_name, by_id[9].city) == ("Cinemark Durbin Park", "")        # a place that is not a city stays in the name (question Q55)
+    assert (by_id[5].business_name, by_id[5].city) == ("Surfside Luxury Homes", "")       # a city is not taken from a word that begins the name
+    assert {c.case_id for c in cases if not c.is_specific} == {10, 13}
 
 
 def test_the_right_company_first_is_top1_and_not_a_wrong_match():
