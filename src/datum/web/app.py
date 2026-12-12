@@ -31,10 +31,11 @@ Four rules shape this file (docs/prompts/florida_master.md, section 6):
   W8  The app is private and fails closed. Every address except /healthz needs the access
       code. The app refuses to start without one. Search engines are told not to index it
       in three places: a meta tag on every page, a header on every answer, and /robots.txt.
-      A request that does not come from this machine is refused.
-      One exception since question Q43 was answered: when the app is hosted, which is when
-      it is set to answer other machines, a plain GET of /robots.txt needs no code either,
-      so that a crawler can read that it must stay out. Nothing else is opened.
+      A request that does not come from this machine is refused, unless the app is set to
+      answer other machines, which is what "hosted" means here.
+      One exception since question Q43 was answered: when the app is hosted, a plain GET of
+      /robots.txt needs no code either, so that a crawler can read that it must stay out.
+      Nothing else is opened.
   W1  Everything a page states about a company is a Fact, with its source and fetch date.
 
 Everything the app depends on is PASSED IN to create_app(): the extraction step, and a

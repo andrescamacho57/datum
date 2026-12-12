@@ -73,7 +73,7 @@ if local_only and client not in LOOPBACK:                       # not this machi
 
 🟡 I did not test it through a real tunnel, because nothing was installed. If `cloudflared` sent no such header, the app would see `127.0.0.1` and the access code would still be asked for. Either way the access code is required, and setting `APP_ALLOW_OTHER_MACHINES=yes` is what makes the tunnel work.
 
-**What the setting does NOT do.** It does not remove the access code. It only lets a request from another machine reach the access-code check. Uvicorn still listens on `127.0.0.1`, so a machine on your home network still cannot connect to the app directly: only `cloudflared`, on the Mac itself, can.
+**What the setting does NOT do.** It does not remove the access code. It lets a request from another machine reach the access-code check, and since question Q43 was built it lets one address answer without the code: a plain GET of `/robots.txt`, the file that tells a search engine's crawler to stay out. Uvicorn still listens on `127.0.0.1`, so a machine on your home network still cannot connect to the app directly: only `cloudflared`, on the Mac itself, can.
 
 ## Before you start
 
@@ -187,7 +187,7 @@ APP_ALLOW_OTHER_MACHINES=yes PYTHONPATH=src uvicorn datum.web.app:app --host 127
 |---|---|
 | `cd ~/datum` | Moves the terminal into the project folder |
 | `source .venv/bin/activate` | Switches this terminal to the project's own Python and packages |
-| `APP_ALLOW_OTHER_MACHINES=yes` | A setting for this one command. It lets a request that came from another machine reach the access-code check. Type it exactly: only the lower-case word `yes` works |
+| `APP_ALLOW_OTHER_MACHINES=yes` | A setting for this one command. It lets a request that came from another machine reach the access-code check, and it lets `/robots.txt` answer without the code. Type it exactly: only the lower-case word `yes` works |
 | `PYTHONPATH=src` | Tells Python that the `datum` package is in the folder `src` |
 | `uvicorn` | The program that serves the app |
 | `datum.web.app:app` | Which app to serve: the thing called `app` in `src/datum/web/app.py` |
@@ -229,5 +229,5 @@ After you stop the app, start it the normal way next time, without `APP_ALLOW_OT
 ## What this is not
 
 - It is not hosting. A contractor could not rely on it, because it stops when your Mac sleeps. `docs/hosting_options.md` covers a host.
-- It does not change question Q43 (a crawler cannot read `/robots.txt`, because that address needs the access code). With Access in front, a crawler does not reach the app at all.
+- Question Q43 has since been built: with the setting on, a crawler can read `/robots.txt` without the access code, and the file tells it to stay out. With Access in front, a crawler does not reach the app at all.
 - The app shows a real company's public record to whoever passes both locks. Today that is you. Before anyone else gets a code, the gates outside this leg still apply: the 90% bar on the hand-checked test set, the link hand checks and a lawyer's review.
