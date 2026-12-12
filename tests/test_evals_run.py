@@ -41,7 +41,8 @@ def a_case(expected, is_specific=True, name="Acme Roofing", group="g", case_id=1
 
 
 SEED_ROWS = {
-    # What prompt v5 read from each checked note, with the code fallback applied: (business name, city, street, names a specific business).
+    # What prompt v5 read from each checked note: (business name, city, street, names a specific business). These are the model's own
+    # replies. The code fallback, which the leg applied before Andres left it out on Dec 12, 2026, changed none of the 14.
     # Leg G3 (Dec 11, 2026): Andres had all 14 rows extracted again. Every row is here, so a changed or swapped row fails the test below.
     1: ("Ferguson Air Conditioning", "Boynton Beach", "", True),
     2: ("Dinatale Ventures", "", "", True),
