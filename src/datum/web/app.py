@@ -6,7 +6,7 @@
                                                               └▶ neither: ask for a business name or an address, and show no company
     GET  /company/{document_number}  the report for one company
     GET  /healthz                    "ok", and nothing else
-    GET  /robots.txt                 tells search engines to stay out
+    GET  /robots.txt                 tells search engines to stay out. Needs no code when the app is hosted
     GET  /static/...                 the style sheet, the one script, the two font files and the small picture a browser shows on its tab
 
 The app is FastAPI (a Python web framework) with pages rendered on the server from Jinja
@@ -31,7 +31,13 @@ Four rules shape this file (docs/prompts/florida_master.md, section 6):
   W8  The app is private and fails closed. Every address except /healthz needs the access
       code. The app refuses to start without one. Search engines are told not to index it
       in three places: a meta tag on every page, a header on every answer, and /robots.txt.
-      A request that does not come from this machine is refused.
+      A request that does not come from this machine is refused, unless the app is set to
+      answer other machines (APP_ALLOW_OTHER_MACHINES, below).
+      One exception since question Q43 was answered: when the app is set that way, a plain
+      GET of /robots.txt needs no code either, so that a crawler can read that it must stay
+      out. Nothing else is opened. The answer says "once the app is hosted", and the setting
+      is the only switch there is, so a tunnel from this Mac opens the file too, which the
+      tunnel guide does not call hosting (question Q103).
   W1  Everything a page states about a company is a Fact, with its source and fetch date.
 
 Everything the app depends on is PASSED IN to create_app(): the extraction step, and a
@@ -159,6 +165,12 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
     if not access_code or not access_code.strip():   # missing, empty, or only spaces: none of them is a code
         raise RuntimeError("APP_ACCESS_CODE is not set, so the app will not start. Set it and start again.")
     expected = access_code.encode("utf-8")
+    open_paths = frozenset({"/healthz"} if local_only else {"/healthz", "/robots.txt"})
+    # The addresses that answer without the access code. /robots.txt joins /healthz once the app answers other machines, which
+    # is the nearest thing the app has to "once the app is hosted" in Andres's answer to question Q43 (the word is used loosely: a
+    # tunnel from this Mac sets it too, question Q103): a crawler has no code, and some crawlers read a robots
+    # file they cannot open as "no rules". The file still tells every crawler to stay out. On this Mac alone no crawler can
+    # reach the app, so there the file stays behind the code like every other address.
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)   # no automatic pages that describe the app
     templates = Jinja2Templates(directory=str(HERE / "templates"))   # auto-escaping is ON for .html: a company name can never become markup
     picks = Picks()
@@ -188,7 +200,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                                             # again, and that parse drops a tab or a line break, so "/heal<line break>thz" would read as /healthz
         if local_only and client not in LOOPBACK:                  # not this machine: refused, before anything else is looked at
             answer: Response = PlainTextResponse("", status_code=403)
-        elif path == "/healthz" and request.method == "GET":       # the one address that needs no code, and only for a plain GET
+        elif path in open_paths and request.method == "GET":       # the addresses that need no code, and only for a plain GET
             answer = await answered(request, call_next)
         else:
             given = code_given(request.headers.get("authorization"))

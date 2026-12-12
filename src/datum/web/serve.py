@@ -19,7 +19,8 @@ The settings, all read from the environment:
     ANTHROPIC_API_KEY          the key for the extraction step. The Claude client reads it, not this module
     APP_ALLOW_OTHER_MACHINES   "yes" lets a request from another machine reach the access-code check. Anything else
                                refuses it with 403. datum.web.app reads it. A container needs it, because every
-                               request to a container comes from another machine, and the image does NOT set it
+                               request to a container comes from another machine, and the image does NOT set it.
+                               With "yes", a plain GET of /robots.txt also needs no access code (question Q43)
 
 It fails closed, like the app itself (working rule W8 of docs/prompts/florida_master.md): a
 missing access code, or a port that is not a number, stops the start with a message and the exit
