@@ -224,7 +224,7 @@ Each branch is built on the one below it, every pull request targets `main`, and
 
 ### Pull request 2: prompt v5 and the seed
 
-Prompt v5 is candidate C. Lines that are new, moved or reworded since leg G2's prompt v4 are marked with `+`, and every example in it is invented.
+Prompt v5 is candidate C. Lines that are new, moved or reworded since leg G2's prompt v4 are marked with `+`, and every example in it is invented but one: the street example `8586 palm pwwy` is the note of checked case 13. It was already in prompt v3, which is on `main`, and in prompt v4.
 
 ```
   You extract search fields from a contractor's note about a commercial client in Florida.
@@ -399,7 +399,7 @@ Panel, by top-1: 91 of 100 companies were found by at least one of their 5 notes
 Panel, by recall at 5: 98 of 100 companies were found by at least one of their 5 notes and 2 by none. A company was found by 3.43 of its 5 styles on average.
 ```
 
-The baseline on the fresh set is close to leg G1's on the first 1,000 (589 first, 729 in the first five, 249 wrong), a little lower on every count. The `p95 ms` column is the search's own time, and it is higher here than in leg G1 because other scoring runs used the same Postgres.
+The baseline on the fresh set is close to leg G1's on the first 1,000 (589 first, 729 in the first five, 249 wrong), a little lower on first place and on the first five, and higher on wrong matches, 278 against 249. The `p95 ms` column is the search's own time, and it is higher here than in leg G1 because other scoring runs used the same Postgres.
 
 ### Check 5: the call's shape, on the panel
 
@@ -651,7 +651,14 @@ The suite had 758 tests on `main`. The size of each pull request, by the command
 5-q43-robots:        5 files changed, 49 insertions(+), 7 deletions(-)       of which under src/: 17 and 4
 ```
 
-No test text added by any branch equals a note or a company's name in a git-ignored file: a scratch script compared every quoted text the branches add with 6,542 texts held in those files and found no match. The invented names in the tests match no company in the register.
+No test text added by any branch equals a note or a company's name in a git-ignored file: a scratch script compared every quoted text the branches add with 6,542 texts held in those files and found no match. A second scratch script took every quoted text the stack adds under `tests/` that has three letters in a row, 331 texts, wrote each in capitals and looked for a company in the local register with exactly that name:
+
+```
+quoted texts with three letters or more in a row, in capitals: 331
+companies in company_search whose entity_name equals one of them: 0
+```
+
+That is a check of equal names only. A test note such as `zq florida` would not equal a company registered as ZQ FLORIDA LLC, and no check was made for that.
 
 ---
 
@@ -663,7 +670,7 @@ No test text added by any branch equals a note or a company's name in a git-igno
 4. **The fresh draw leaves out the first draw's companies.** `draw()` with a new seed drew 4 companies of the first 1,100 again, because few companies have a flag and a trade name. A company of the first draw is given no group in the scratch driver, so it cannot be drawn, and it is still counted when the draw works out how many companies share a name.
 5. **The call's shape was settled before the prompt, on the panel.** Structured output with the effort at `low` scored below today's call on Haiku, and at `medium` above it, so `medium` is the setting. That used 1,000 Haiku calls that the brief did not list.
 6. **Three candidates on one axis: how the model is told to decide what a city is.** A is prompt v4 with the Q55 line rewritten as a rule. B adds a test for what counts as a city. C puts B's content in the order the fields are worked out. Each read the panel once, and none was changed after it read a panel note. One example, a city's nickname, was changed in B and C after they read eight invented notes and before the panel.
-7. **The pick: the most panel notes with the right company in the first five, among the candidates whose wrong-first share did not rise.** That is the new gate's own order of importance. C had 362 in the first five and 23.4% wrong first, B had 360 and 23.5%, and A had 344 and 24.8%.
+7. **The pick: the most panel notes with the right company in the first five, among the candidates whose wrong-first share did not rise.** That is the new gate's own order of importance. C had 362 in the first five and 23.4% wrong first, B had 360 and 23.6%, and A had 344 and 24.8%.
 8. **Any street in the reply leaves the reply alone.** The brief's sentence is "no business name and no street that begins with a house number". Read word for word, a note the model reads as a street with no house number would be searched by name, and rule S7 and acceptance test A2 say such a note is asked about. The review of pull request 1 found this. The narrower rule costs nothing measured: of the 1,000 fresh notes it stops the fallback for 2 on Haiku, and neither of the two had found its company.
 9. **Haiku stays, because the rule is "beats Haiku on both".** In the first extraction of the fresh set, the two models tie on the wrong-first share, so Sonnet does not beat Haiku on it. In the second extraction Sonnet is ahead on both measures, and on the panel as well. One run of two is not what "beats" asks for, and the rule's other branch is "otherwise keep Haiku". The evidence is decision 1 of pull request 2 and question Q100.
 10. **The seed is the gate's own file.** The 14 rows in the seed are the extraction the gate was run on, so what is committed is what passed. Running the repo's command again would have made a second extraction that no gate had seen.
@@ -689,12 +696,13 @@ No test text added by any branch equals a note or a company's name in a git-igno
 - 🟡 **The notes of the fresh set were written by ten subagents on "sonnet", the name the tool takes.** I did not confirm from a log that this was Sonnet 5.5. Three notes broke a rule of `assemble` (two copied the legal name, one had one word), and their writers rewrote those three.
 - 🟡 **The cost is tokens times the list price, not a bill.** The token counts are the API's own, and the prices are those leg G2 read on Anthropic's pricing page on Dec 11, 2026: $0.10 and $0.50 for a million tokens read and written on Haiku 5.5, and $2 and $10 on Sonnet 5.5.
 - 🟡 **The times are from one Mac with several runs at once.** Between 3 and 5 calls ran at a time for each file, and up to four files ran together, so the two models were not timed under the same load. The search's own time was measured while other scoring runs used the same Postgres, and it is higher than leg G1 measured.
-- 🟡 **Nobody reviewed the scratch code.** The draw's driver, the extraction driver, the script that applies the fallback to a saved file and the two gate scripts are outside the repo. The fallback script calls the repo's own `with_note_fallback()`, and the scores come from `evals/synth_run.py` and `evals/run.py`, which were reviewed in legs G1 and C2.
+- 🟡 **Nobody reviewed the scratch code.** The draw's driver, the extraction driver, the script that applies the fallback to a saved file, the two gate scripts, the script that wrote the seed, the script of check 11 that built the 79 reports for Q36, and the two scripts of check 12 that compare the stack's texts with the git-ignored files and with the register are outside the repo. The numbers of check 11 for Q36 (79 companies, 44 and 35) and both results of check 12's comparisons rest on those scripts alone. The fallback script calls the repo's own `with_note_fallback()`, and the scores come from `evals/synth_run.py` and `evals/run.py`, which were reviewed in legs G1 and C2.
+- 🟡 **The invented names in the tests were compared with the register by equal names only** (check 12). A name that differs from a real company's by its ending, such as LLC, was not looked for.
 - 🟡 **Nothing ran on Snowflake.** The Snowflake copy of the seed is stale until `dbt seed` is run.
 - 🟡 **`README.md`, `PROGRESS.md` and the study notes still give the checked cases as 11 first and 13 in the first five.** They are 12 and 14 once pull request 2 merges.
 - 🟡 **The reviewers ran on "opus", the name the tool takes.** I did not confirm from a log that this was Opus 5.5.
 - 🟡 **The link to this list was added to the five descriptions after the last review of pull requests 2, 3 and 5.** It changed no other word.
-- 🟡 **Commits and sentences no reviewer read.** In pull request 1, the last two commits, which answer its fix-only check's two Nits, and a few words cut from its description to make room for the sentence that says so. In pull request 3, the last commit, which answers its fix-only check's two Nits. In pull request 4, the last edit of its description, which answers its fix-only check's Nit and cuts a few words to make room. In pull request 5, the first sentence and decision 1 of its description, written after the check that stopped it. In this pull request, the last two commits, as section 4's review part says.
+- 🟡 **Commits and sentences no reviewer read.** In pull request 1, the last two commits, which answer its fix-only check's two Nits, and a few words cut from its description to make room for the sentence that says so. In pull request 3, the last commit, which answers one of its fix-only check's two Nits, and the word "dated" added to its description, which answers the other. In pull request 4, the last edit of its description, which answers its fix-only check's Nit and cuts a few words to make room. In pull request 5, the first sentence and decision 1 of its description, written after the check that stopped it. In this pull request, the last two commits, as section 4's review part says.
 - 🟡 **Every branch above the first was rebased after its last review,** onto the fixes below it. No rebase had a conflict, the tests and the lint were run again at the top of each branch (check 12), and no reviewer compared the rebased diffs with the reviewed ones.
 - 🟡 **This stack names things that only pull request 50 holds:** decisions d30 to d32, and questions Q91 to Q93, Q97 and Q98. Until that pull request merges, `main` can hold a reference to a row that is not there yet. The numbers Q99 to Q103 were chosen to leave Q97 and Q98 to it.
 - 🟡 **No deck is built, and the rule for that is in pull request 50.** On `main` today `REVIEW.md` still gives a High- or Medium-tier pull request a deck. The brief of this leg says "no decks", and that is what was followed.
@@ -718,6 +726,7 @@ No test text added by any branch equals a note or a company's name in a git-igno
 
 - 🔴 **An FCRA flag, for the lawyer and not decided here.** The prompt holds Andres's line that a person's name is not returned as the business unless the note gives nothing else. Its exception, a business named after a person, and the fallback each let a person's name reach a page (question Q91).
 - 🔴 **"A real city is never left inside the business name" is not reached.** On the panel, prompt v5 on Haiku left the company's own city inside the name for 9 of the 500 notes, where prompt v3 in the same call left it for 7 and leg G2 counted 16 for prompt v4. On the fresh set it left it for 17 of 1,000, where today's app leaves it for 18 (question Q55).
+- 🟡 **One example in the prompt is the note of a checked case.** `8586 palm pwwy` is the note of checked case 13, and the first part of the gate is judged on the 14 checked cases, so the gate scores one case that the prompt shows the model as a worked example. The example was already in prompt v3 and in prompt v4, and case 13 was first before and after, so the gate's result does not rest on it. The quick pass of this pull request found it. It is a follow-up: an invented street in its place, measured again.
 - 🟡 **Two pairs of lines in prompt v5 pull opposite ways,** as the review found: "never drop a typed place" against "leave out street names", and "when the words could be a business name, answer true" against the example of a description. The prompt was not changed after it was measured, so they stay.
 - 🟡 **The person's-name line was tried on invented notes only.** No file marks which synthetic notes hold a person's name, so no count exists of how often prompt v5 returns one.
 - 🟡 **The seed was written by the scratch driver and not by the repo's command,** as section 1 says.
@@ -780,7 +789,7 @@ Every reviewer was a `reviewer` subagent on Opus in a fresh context, and each se
 
 **Pull request 3, question Q36 (High, Deep, and a security pass)**
 
-- **Round 1.** Three reviewers found 1 Important and 1 Nit, and the fourth dropped the Important one: a report with an open flag and a closed lien says "1 flag found" above two cards, which is what Andres asked for and is decision 2. The fourth found 2 Important of its own: the decisions had no row in `docs/open_questions.md`, and the description said the app cannot tell closed liens apart when a note partly can. The security pass found nothing.
+- **Round 1.** Three reviewers found 1 Important and 1 Nit, and the fourth dropped the Important one: a report with an open flag and a closed lien says "1 flag found" above two cards, which is what Andres asked for and is decision 2. The fourth confirmed the Nit, a closed lien of another kind that no test tried, and found 2 Important and 1 Nit of its own: the decisions had no row in `docs/open_questions.md`, the description said the app cannot tell closed liens apart when a note partly can, and the tier line named `REVIEW.md` where it should name the changed file. So the round left 2 Important and 2 Nit. The security pass found nothing.
 - **Round 2** (one reviewer, on the fixes and the description) found 1 Important and 2 Nit: the build left out every closed federal lien, where Q36's working rule on pull request 50's branch says only a released one. The test is now a closed federal lien whose note names a release.
 - **Round 3** (one reviewer) found 2 Important and 2 Nit, none in what a report says: a comment and row Q101 said a lien closed another way has no release note, which the mart's code contradicts, and the test that reads the macro did not pin where the release's words sit in the note.
 - **The fix-only check** found 0 Important and 2 Nit, so the pull request goes on. The test of the mart's words now fails when anything at all stands ahead of the release, and one sentence of the description gained the word "dated". No reviewer read that last commit.
@@ -789,7 +798,7 @@ Every reviewer was a `reviewer` subagent on Opus in a fresh context, and each se
 
 - **Round 1** (one reviewer and a security pass, at Medium) found 4 Important and 2 Nit. The typed letters `st` stopped matching STUART while the page still said the spelling did not begin with them. Sentences about the city now stood beside records spelled another way with no test of what a page says. A letter with an accent cut a word in two. And the reviewer raised the tier: the comparison decides the match level and a sentence on a saved report. All were fixed or, for the wording, put to Andres as decision 2. The security pass found nothing.
 - **Round 2** (two reviewers covering the three hunts, at High) found 0 Important and 3 Nit: no test had a digit in a city, reading ST as Saint in a company's name also reads a street's ST that way, and row Q102 left out the saved report. The first has a test, and the other two are pinned and written into Q102.
-- **The fourth reviewer** confirmed the three Nits and their fixes, and found 3 Important and 2 Nit in the description alone: it claimed three hunting reviewers where two ran, it gave the checked cases' score on `main`'s seed as this branch's, and it called 12,723 companies "cities". The Nits were a missing link to this report's list, which all five descriptions now have, and a recommendation with no reason.
+- **The checking reviewer**, who did the fourth reviewer's job and was the third to read this round, confirmed the three Nits and their fixes, and found 3 Important and 2 Nit in the description alone: it claimed three hunting reviewers where two ran, it gave the checked cases' score on `main`'s seed as this branch's, and it called 12,723 companies "cities". The Nits were a missing link to this report's list, which all five descriptions now have, and a recommendation with no reason.
 - **Round 3** (one reviewer, on the description alone) found 1 Important, which it marked uncertain, and 2 Nit. The description said the checked cases printed the same lines with and without the change on both seeds, and on the stack only the totals had been compared. The two runs were made again on the rebased stack and their whole output is the same, as check 11 shows. The Nits: decision 1 said that without the two-space agreement the right company stays at Likely, when a search by address leaves such a company off its list, and the word "seed" was not explained. The description now says both, and row Q102 gained one sentence about the search by address.
 - **The fix-only check** found 0 Important and 1 Nit, so the pull request goes on. It read the two runs' output and confirmed that the 27 lines are the same on each seed. The Nit: the Problem line still said the right company showed as Likely, which holds only for a company with the exact name, and after the shortening the description no longer named the level Strong. The line now says both, and the description says that no reviewer read that last edit.
 
@@ -800,9 +809,15 @@ Every reviewer was a `reviewer` subagent on Opus in a fresh context, and each se
 - **Round 3** found 1 Important and 1 Nit: the description stated what a crawler did before the change as a fact, while the row called it the reviewer's reading. I read Google's three pages on Dec 12, 2026, and the row now quotes them.
 - **The fix-only check found 1 Important, so pull request 5 is stopped.** In row Q103 I shortened Google's sentence about a blocked page and left out its clause "or the crawler can't access the page", which covers a page that answers 401 as well. With the clause, Google's pages say two things about a 401, and the row says the 401 kept Datum's addresses out and calls it verified. By the rule nobody fixed the row. It is decision 1 of the description, and the code is not part of the finding.
 
-**Pull request 6, this report (Low, Quick: one pass)** ran after this report was written. Its result is in this pull request's row of `docs/review_log.csv` and is added here in a commit that no reviewer read.
+**Pull request 6, this report (Low, Quick: one pass)** found 4 Important and 3 Nit, all answered in a commit that no reviewer read.
 
-**Where a round had fewer reviewers than its tier names.** Rounds 2 and 3 of pull request 3 and round 2 of pull request 2 each had one reviewer do the three hunts, because the new diff was one or two small commits. The Deep round of pull request 4 had two reviewers cover the three hunts and a third check them.
+- The description named the stopped pull request it sits on in its third sentence, and the rule asks for the first. It is now the first.
+- The row of pull request 3 counted 8 Nits where this report's rounds added up to 7. The row was right: round 1 left 2 Nits, and this report now names both.
+- The item "Nobody reviewed the scratch code" left out the script behind Q36's numbers and the comparison scripts of check 12, and the sentence that the tests' invented names match no company in the register had no output behind it. The item now lists them, and check 12 shows a comparison that was run after the pass, with its limit.
+- Section 1 said every example in prompt v5 is invented, and its street example is the note of checked case 13. The sentence is corrected, and the caution is on the list and among the follow-ups.
+- The Nits: the list of rounds with fewer reviewers than the tier names left out two rounds, the word "dated" added to pull request 3's description was read by no reviewer and nothing said so, and this pull request's description had a heading for decisions with none under it. Two numbers were also corrected: the baseline's wrong matches are higher than leg G1's and not lower, and candidate B's wrong-first share is 23.6%.
+
+**Where a round had fewer reviewers than its tier names.** Rounds 2 and 3 of pull request 2 and rounds 2 and 3 of pull request 3 each had one reviewer do the three hunts, because the new diff was one or two small commits. The Deep round of pull request 4 had two reviewers cover the three hunts and a third check them, and its round 3 had one reviewer, because only the description had changed.
 
 ---
 
@@ -834,4 +849,5 @@ Each is in `docs/open_questions.md` with its working rule, and the first one or 
 - **The Snowflake copy of the seed** needs `dbt seed --select extracted_inputs` from `pipeline/` after pull request 2 merges. It was not run, because the brief says no Snowflake.
 - **A timeout for the extraction call.** The call's 95th percentile is about 2 seconds, and nothing stops a call that hangs for minutes. A timeout of a few seconds on the client, with the page's "the search is unavailable" answer, would bound it.
 - **Notes that describe and do not name.** The synthetic sets have none, so neither the gate nor the fallback's harm to them can be measured. A sixth style, a description, would fill that.
+- **The prompt's street example is the note of checked case 13.** An invented street should stand in its place, which is a prompt change and so needs the gate run again.
 - **The typo style** is the one style prompt v5 did not help: 130 of 200 in the first five on the fresh notes, against 134.
