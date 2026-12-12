@@ -103,7 +103,8 @@ def test_a_closed_federal_lien_is_shown_and_left_out_of_the_summarys_count():
     # Question Q36. Only a linked federal lien with the status closed leaves the count. The summary still cannot be stored.
     assert a_lien().is_closed_lien is True
     assert [a_lien(status="open").is_closed_lien, a_lien(status=None).is_closed_lien, a_lien(flag_type="dbpr_discipline").is_closed_lien,
-            a_lien(kind="company_record").is_closed_lien, a_flag().is_closed_lien] == [False] * 5
+            a_lien(flag_type="duval_lien").is_closed_lien, a_lien(kind="company_record").is_closed_lien, a_flag().is_closed_lien] == [False] * 6
+    # duval_lien: a county lien is a lien and can be closed, and it is not a FEDERAL lien. No report shows one today.
     assert a_report([a_lien()]).summary == "No open flags found in the sources checked. 1 closed lien is shown below."
     assert a_report([a_lien(), a_lien()]).summary == "No open flags found in the sources checked. 2 closed liens are shown below."
     assert a_report([a_flag(), a_lien(), a_lien(status="open")]).summary == "2 flags found in 2 sources checked."

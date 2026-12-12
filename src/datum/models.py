@@ -90,8 +90,10 @@ class Flag(Frozen):
     def is_closed_lien(self) -> bool:
         """True for a federal tax lien the mart calls closed: it is shown on its card, and the summary does not count it (question Q36).
 
-        The mart's status is all the app has. It does not say why a lien is closed, so a lien
-        closed in any of the mart's ways leaves the count, not only one with a release on file.
+        The mart's status decides it. The reason a lien was closed does not reach the app. A
+        release shows only in the status note, and the note is missing when the release's
+        date could not be read, so it cannot stand in for the reason. A lien closed in any of
+        the mart's ways therefore leaves the count, not only one with a release on file.
         """
         return self.kind == "linked_record" and self.flag_type == "federal_tax_lien" and self.status == "closed"
 
