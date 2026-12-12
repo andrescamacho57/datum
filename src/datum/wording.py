@@ -163,10 +163,13 @@ EVIDENCE_CITY_MATCHES = "principal city on record begins with the city you gave"
 # which is another city, so the sentence may not say "city matches". The shortlist shows the
 # company's city next to it. The city compared is the principal address's, the only one the table holds.
 EVIDENCE_OTHER_CITY = "principal city on record is {city}, and that spelling does not begin with the city you gave"
-# It used to end "not the city you gave". The comparison is one of spelling: ST AUGUSTINE does
-# not begin with "St. Augustine", because of the full stop, and the old sentence then told a
-# contractor the company was in another city. The sentence now says only what was compared.
-# Whether the comparison itself should treat "St." and "ST" alike is question Q41.
+# It used to end "not the city you gave". The comparison is one of spelling, so the sentence
+# says only what was compared, and never that the company is in another city. Until question
+# Q41 was built, ST AUGUSTINE did not begin with "St. Augustine", because of the full stop.
+# Since then search.city_matches() also reads punctuation as a space and ST, ST. and SAINT as
+# one word. This sentence is said only when neither reading agrees, so the spelling it quotes
+# never begins with what was typed. EVIDENCE_CITY_MATCHES above can now stand beside a record
+# spelled another way, such as ST. AUGUSTINE for a typed "Saint Augustine".
 EVIDENCE_NO_CITY = "no principal city on record for this company"   # the principal address is the only one the table holds
 EVIDENCE_CITY_IN_NAME = "every word of the city you gave is in the company's name"
 # Phase D rule S14 (leg D3). The extraction step reads a place out of a note as the city, also

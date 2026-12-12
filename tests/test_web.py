@@ -534,10 +534,11 @@ def test_an_inactive_company_is_marked_beside_its_name_on_the_shortlist_and_the_
 
 
 def test_a_value_is_shown_with_the_spaces_the_record_holds():
-    # Thousands of companies have a city such as FORT  LAUDERDALE, with two spaces. A browser shows one, and the line that says its
-    # spelling does not begin with "Fort Lauderdale" would then look false. The page keeps the record's own spacing.
+    # Thousands of companies have a city such as FORT  LAUDERDALE, with two spaces, and a browser shows one. The page keeps the record's
+    # own spacing wherever it shows a value. Since question Q41 the comparison reads a city as words, so "Fort Lauderdale" now agrees
+    # with that record, and this test types another city to get the line that quotes the record.
     base = next(c for c in fx.load_companies() if c.document_number == fx.LIEN_COMPANY)
-    app, _ = make(companies=[replace(base, principal_city="FORT  LAUDERDALE")], extract=lambda note: {**FIELDS, "city": "Fort Lauderdale"})
+    app, _ = make(companies=[replace(base, principal_city="FORT  LAUDERDALE")], extract=lambda note: {**FIELDS, "city": "Lauderdale"})
     answer = client_for(app).post("/search", data={"note": NOTE})
     assert '<span class="as-recorded">FORT  LAUDERDALE, FL</span>' in answer.text
     assert '<li class="as-recorded">principal city on record is FORT  LAUDERDALE, and that spelling does not begin with the city you gave</li>' in answer.text
@@ -549,6 +550,31 @@ def test_a_value_is_shown_with_the_spaces_the_record_holds():
     assert '<td class="as-recorded">1 INVENTED WAY, FORT  LAUDERDALE, FL 33426</td>' in report.text
     blank_city, _ = make(extract=lambda note: {**FIELDS, "city": "   "})  # a city of only spaces is no city: the exact-name company stays Strong
     assert "<strong>Strong</strong>" in client_for(blank_city).post("/search", data={"note": NOTE}).text.split("<article>")[1]
+
+
+def test_what_a_page_says_beside_a_city_that_agrees_only_since_question_q41():
+    # The cases question Q41 changed, read off the pages: the level, and the sentence beside the city. The record's own spelling is
+    # still shown next to it. The sentence is the one that was there before, and whether it should say more is Andres's (the pull
+    # request's second decision).
+    base = next(c for c in fx.load_companies() if c.document_number == fx.LIEN_COMPANY)
+    for typed, on_record in (("Fort Lauderdale", "FORT  LAUDERDALE"), ("Saint Augustine", "ST. AUGUSTINE"), ("St. Augustine", "SAINT AUGUSTINE")):
+        app, _ = make(companies=[replace(base, principal_city=on_record)], extract=lambda note, typed=typed: {**FIELDS, "city": typed})
+        answer = client_for(app).post("/search", data={"note": NOTE})
+        card = answer.text.split("<article>")[1]
+        assert "<strong>Strong</strong>" in card, (typed, on_record)      # the same name and a city that agrees: Strong, where it was Likely
+        assert f'<span class="as-recorded">{on_record}, FL</span>' in card   # the record's spelling, as the state writes it
+        assert '<li class="as-recorded">principal city on record begins with the city you gave</li>' in card
+        assert "does not begin with the city you gave" not in card
+    # The search by address filters by the same comparison and says so in one sentence, on the list and in the report.
+    by_address, _ = make(companies=[replace(base, principal_address_1="12 INVENTED WAY", principal_city="ST. AUGUSTINE")],
+                         extract=lambda note: {"business_name": "", "city": "Saint Augustine", "street": "12 invented way", "is_specific": False})
+    listed = client_for(by_address).post("/search", data={"note": NOTE})
+    text = seen(listed.text)
+    assert listed.status_code == 200 and "INVENTED AIR CONDITIONING, LLC" in text and "1 active company matches." in text
+    assert "Its principal city on record also begins with the city you gave." in text
+    other_city, _ = make(companies=[replace(base, principal_address_1="12 INVENTED WAY", principal_city="ST. AUGUSTINE")],
+                         extract=lambda note: {"business_name": "", "city": "Saint Johns", "street": "12 invented way", "is_specific": False})
+    assert "INVENTED AIR CONDITIONING, LLC" not in seen(client_for(other_city).post("/search", data={"note": NOTE}).text)   # another Saint city still finds nothing
 
 
 def test_two_companies_with_one_name_are_called_a_tie_on_the_shortlist_and_on_the_report():
