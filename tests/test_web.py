@@ -894,7 +894,7 @@ def test_a_report_reached_from_the_shortlist_says_how_the_company_was_identified
     assert answer.status_code == 200 and "Datum company check: INVENTED AIR CONDITIONING, LLC" in text
     assert ('How this company was identified: from the business name "Invented Air Conditioning", the city "Boynton Beach" · match level Strong (' in text
             and "· chosen by the user from a shortlist." in text)
-    assert "2 flags found in 3 sources checked." in text
+    assert "1 flag found in 3 sources checked." in text                   # the open lien. The closed one is shown and not counted (question Q36)
     for word in PRIVATE + (NOTE,):
         assert word not in answer.text
 
@@ -919,6 +919,20 @@ def test_no_report_page_holds_a_word_that_reassures_or_judges(browser, document_
     assert "Sources checked" in text and "Not checked" in text and "Court cases" in text
 
 
+def test_a_report_page_whose_only_flag_is_a_closed_lien_says_so_above_its_card():
+    # Question Q36, on the page a contractor reads: the summary counts open flags only, the closed lien keeps its card, and the
+    # summary is Andres's sentence, never the no-flags line above a card (rule W2).
+    closed = next(row for row in fx.load_flags() if row.document_number == fx.LIEN_COMPANY and row.status == "closed")
+    app, _ = make(flags=[replace(closed, document_number=fx.NO_FLAG_COMPANY)])
+    answer = client_for(app).get("/company/" + fx.NO_FLAG_COMPANY)
+    text = seen(answer.text)
+    assert answer.status_code == 200 and "No open flags found in the sources checked. 1 closed lien is shown below." in text
+    assert "No flags found in the sources checked." not in text and not re.search(r"\d+ flags? found", text)   # neither the all-clear nor a count
+    assert answer.text.count("<article>") == 1 and '<span class="label">Status:</span> closed. Certificate of release filed 2026-11-16.' in answer.text
+    assert answer.text.index("1 closed lien is shown below.") < answer.text.index("<article>")   # "below": the card comes after the line
+    assert BANNED.findall(text) == [] and text.count(W4_SENTENCE) == 1    # rule W4: none of the eight words, and its sentence once
+
+
 @pytest.mark.parametrize("document_number", [fx.LIEN_COMPANY, fx.LICENSE_COMPANY, fx.INACTIVE_COMPANY, fx.NEW_COMPANY, fx.NO_FLAG_COMPANY])
 def test_the_report_page_opens_with_a_summary_that_agrees_with_the_records_under_it(browser, document_number):
     # Phase D, leg D2 (working rule S9). Everything is read off the page a contractor sees: the summary at the top, and the rows below.
@@ -933,7 +947,9 @@ def test_the_report_page_opens_with_a_summary_that_agrees_with_the_records_under
 
     assert (status, entity_type, year) == (row("Status with the state"), row("Entity type"), row("Date on record")[:4])   # the same status, type and year as the table
     cards = answer.text.count("<article>")
-    assert count_line == "No flags found in the sources checked." if cards == 0 else count == str(cards)   # the count is the number of flag cards on the page
+    closed_liens = answer.text.count('<span class="label">Status:</span> closed')   # in these five reports the only closed records are federal liens
+    assert count_line == "No flags found in the sources checked." if cards == 0 else count == str(cards - closed_liens)   # the count is the flag cards on the page, closed liens aside (question Q36)
+    assert closed_liens == (1 if document_number == fx.LIEN_COMPANY else 0)
     assert next_paragraph == W4_SENTENCE                                  # rule W4's sentence comes right after the summary line
     assert seen(answer.text).count(summary.group(1)) == 1 and answer.text.count("with the state as of") == 1   # the summary is on the page once, not a second time lower down
     assert "data published 2026-10-07</a>" in answer.text                 # the date in the summary is the record's published date, as the table has it

@@ -74,6 +74,11 @@ class Fact(Frozen):
         return wording.fetched_text(self.fetched_at, self.fetched_at_is_approximate)
 
 
+RELEASE_NOTE = "Certificate of release filed "
+# How the flags mart begins the status note of a federal lien with a release on file (pipeline/macros/flag_rules.sql,
+# federal_lien_flag_rows). A test reads the macro's text and fails if it stops writing these very words, or stops writing them first.
+
+
 class Flag(Frozen):
     """A fact shown under "Flags": something on the public record that a contractor would want to see before a job."""
 
@@ -85,6 +90,21 @@ class Flag(Frozen):
     status: str | None                      # the mart's status for a linked record (open, closed, inactive)
     status_note: str | None                 # the mart's note on that status, such as a release date
     caveat: str                             # what this line cannot tell the reader
+
+    @property
+    def is_released_lien(self) -> bool:
+        """True for a federal tax lien that is closed and has a certificate of release on file: it is shown on its card, and the summary does not count it (question Q36).
+
+        The reason a lien was closed does not reach the app. What does is the mart's status
+        and its status note, and the mart begins the note with RELEASE_NOTE whenever a dated
+        release was filed after the lien, whichever of its three ways closed the lien. So
+        the test is: a closed federal lien whose note names a release. It is not "closed BY
+        a release": a lien that lapsed or left the state's file, and has a dated release as
+        well, passes it. A closed lien with no dated release has no such note and stays in
+        the count, which says more and never less.
+        """
+        return (self.kind == "linked_record" and self.flag_type == "federal_tax_lien" and self.status == "closed"
+                and (self.status_note or "").startswith(RELEASE_NOTE))
 
 
 class Candidate(Frozen):
@@ -215,8 +235,9 @@ class Report(Frozen):
 
     @property
     def summary(self) -> str:
-        """The summary line. It counts exactly the flags this report shows."""
-        return wording.summary_line(len(self.flags), len(self.sources_checked))
+        """The summary line. It counts the flags this report shows, released federal liens aside, and says so when those are all it shows (question Q36)."""
+        released = sum(flag.is_released_lien for flag in self.flags)
+        return wording.summary_line(len(self.flags) - released, len(self.sources_checked), released)
 
     @property
     def confirmed_only(self) -> str:

@@ -7,7 +7,10 @@ that is easy to get wrong: one flag or several, a tie or none, an estimated fetc
 Run from ~/datum:  pytest
 """
 
+import re                                   # looks for a banned word at the start of a word
 from datetime import date, datetime, timezone   # the dates these sentences print
+
+import pytest                               # the test runner; pytest.raises checks that an error IS raised
 
 from datum import wording
 
@@ -17,6 +20,23 @@ def test_the_summary_line_counts_flags_and_is_the_exact_no_flags_line_when_there
     assert wording.summary_line(1, 3) == "1 flag found in 3 sources checked."
     assert wording.summary_line(2, 1) == "2 flags found in 1 source checked."
     assert all(wording.summary_line(count, 3) != wording.NO_FLAGS for count in range(1, 30))   # rule W2: never beside a flag
+
+
+def test_the_summary_line_counts_open_flags_only_and_says_when_closed_liens_are_all_a_report_shows():
+    # Question Q36. The sentences are Andres's, given on Dec 11, 2026, with the count and the plural made to fit.
+    assert wording.summary_line(0, 3, 1) == "No open flags found in the sources checked. 1 closed lien is shown below."
+    assert wording.summary_line(0, 3, 2) == "No open flags found in the sources checked. 2 closed liens are shown below."
+    assert wording.summary_line(0, 1, 12) == "No open flags found in the sources checked. 12 closed liens are shown below."
+    assert wording.summary_line(1, 3, 2) == "1 flag found in 3 sources checked."      # with an open flag the count is the open flags, as before
+    assert wording.summary_line(2, 3, 1) == wording.summary_line(2, 3) == "2 flags found in 3 sources checked."
+    assert wording.summary_line(0, 3, 0) == wording.summary_line(0, 3) == wording.NO_FLAGS   # no flag of either kind: the exact line of acceptance test A8
+    for closed in range(1, 30):                                            # rule W2: the all-clear never stands above a card, a closed lien's included
+        line = wording.summary_line(0, 3, closed)
+        assert wording.NO_FLAGS not in line and line.startswith(wording.NO_OPEN_FLAGS + " ")
+        assert not [word for word in wording.BANNED_WORDS if re.search(rf"\b{word}", line, flags=re.I)]   # rule W4
+    for counts in ((-1, 3, 0), (0, 3, -1), (-1, 3, 2)):
+        with pytest.raises(ValueError, match="below 0"):
+            wording.summary_line(*counts)
 
 
 def test_an_estimated_fetch_time_says_about_and_a_measured_one_does_not():
