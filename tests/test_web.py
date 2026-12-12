@@ -168,6 +168,33 @@ def test_every_address_but_healthz_answers_401_without_the_access_code(method, p
     assert handed == []                                                   # and the note of the refused POST never reached the extraction step
 
 
+def test_a_hosted_app_lets_a_crawler_read_the_robots_file_without_the_code():
+    # Question Q43, answered by Andres: /robots.txt is readable without the access code once the app is hosted. Hosted is
+    # local_only=False, the setting a tunnel or a container needs. The file still tells every crawler to stay out.
+    hosted, _ = make(local_only=False)
+    for address in ("203.0.113.9", "127.0.0.1"):                          # a crawler's address, and this machine's
+        answer = client_for(hosted, signed_in=False, address=address).get("/robots.txt")
+        assert (answer.status_code, answer.text) == (200, "User-agent: *\nDisallow: /\n"), address
+        assert answer.headers["x-robots-tag"] == "noindex, nofollow"      # and the header still says it too
+        assert "www-authenticate" not in answer.headers                   # no sign-in box is asked for
+    local, _ = make()                                                     # on this Mac alone the file stays behind the code
+    assert client_for(local, signed_in=False).get("/robots.txt").status_code == 401
+    assert client_for(local).get("/robots.txt").status_code == 200
+
+
+@pytest.mark.parametrize("method, path", [(method, path) for method, path in EVERY_ADDRESS if (method, path) != ("GET", "/robots.txt")]
+                         + [("POST", "/robots.txt"), ("PUT", "/robots.txt"), ("HEAD", "/robots.txt"), ("OPTIONS", "/robots.txt"), ("DELETE", "/robots.txt"),
+                            ("GET", "/robots.txt/"), ("GET", "//robots.txt"), ("GET", "/ROBOTS.TXT"), ("GET", "/robots.txt/extra"),
+                            ("GET", "/robots%0A.txt"), ("GET", "/robots.txt%09"), ("GET", "/robots.txt%3F"), ("GET", "/robots.txt;x")])
+def test_a_hosted_app_opens_nothing_but_a_plain_get_of_the_robots_file(method, path):
+    # Every other address, and every other way of asking for the robots file, still answers 401 without the code, from a crawler's address.
+    hosted, handed = make(local_only=False)
+    answer = client_for(hosted, signed_in=False, address="203.0.113.9").request(method, path, data={"note": NOTE} if method == "POST" else None)
+    assert answer.status_code == 401 and answer.text == "", (method, path)
+    assert answer.headers["www-authenticate"].startswith("Basic ") and answer.headers["x-robots-tag"] == "noindex, nofollow"
+    assert handed == []
+
+
 def test_the_routes_the_app_really_has_are_all_in_the_list_above():
     # If a route is added and not listed, the test above would not cover it. This fails until the list is extended.
     app, _ = make()
