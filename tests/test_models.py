@@ -134,6 +134,11 @@ def test_the_release_note_is_the_marts_own_wording():
     first_text = note_list[note_list.index("'"):]
     assert first_text.startswith(f"'{RELEASE_NOTE}'") and note_list.count("array_construct_compact(") == 1
     assert note_list.index(f"'{RELEASE_NOTE}'") < note_list.index("'Certificate of discharge recorded on '")
+    # And nothing at all may stand ahead of it, quoted or not: the note's expression, with its line breaks and spaces squeezed,
+    # begins with the release clause.
+    squeezed = " ".join(macro[macro.rindex("nullif(", 0, macro.index("as status_note")):macro.index("as status_note")].split())
+    assert squeezed.startswith("nullif(array_to_string(array_construct_compact( case when s.released_on is not null "
+                               f"then '{RELEASE_NOTE}' || to_char(s.released_on, 'YYYY-MM-DD') || '.' end,")
     released = next(row for row in csv.DictReader((Path(__file__).parent / "fixtures" / "report" / "company_flags.csv").open(newline=""))
                     if row["flag_type"] == "federal_tax_lien" and row["status"] == "closed")
     assert released["status_note"].startswith(RELEASE_NOTE)               # and the report fixture's closed lien carries it
