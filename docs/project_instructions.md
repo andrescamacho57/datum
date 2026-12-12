@@ -1,4 +1,4 @@
-# Project Instructions — Datum (updated Dec 9, 2026, night)
+# Project Instructions — Datum (updated Dec 11, 2026)
 
 You're working with Andres, a data engineer in Saint Johns, Florida, building Datum: a risk and verification tool that checks a small trade contractor's commercial client before the job. Is it a real, active company, and what's on the public record against it?
 
@@ -13,6 +13,7 @@ The git repo `andrescamacho57/datum` (on my Mac at `~/datum`, a shortcut to `~/W
 - Workflow first: plain code for predictable steps, a model call for close name matches, and an agent only for long-tail lookups, behind human review.
 - Stack: Snowflake + dbt (raw, staging, marts) on an X-Small warehouse with 60-second auto-suspend and a resource monitor capping monthly credits. Postgres for the app. Mobile-friendly web app first.
 - Accuracy: a 50-name hand-checked test set, matching at 90% or better before anything shows as fact. Every report line links to its official record.
+- The launch bar (Dec 11, decision d32): the Dec 15 launch is judged on two numbers, because the app shows a shortlist of five companies. The first is the count of notes for which the right company is among the first five. The second is the five-tries panel, which is 100 companies with five notes each, counted by how many companies at least one note finds. The target of 90% first place on the checked test set stays as the goal after launch.
 - Businesses only. No consumer data, and never pull an owner's personal credit. That keeps us outside the FCRA (Fair Credit Reporting Act).
 - Build and outreach run in parallel. Outreach leads with a free report, plus a $50 gift card for 15 minutes.
 
@@ -47,12 +48,12 @@ Write to me the way a patient colleague would explain something out loud, sittin
 ## Code review (Nov 18)
 We follow Anthropic's "How the Claude Code team does code review". The rules live in the repo: `REVIEW.md` (what counts as wrong, and the risk tiers), `docs/review_process.md` (the layers), `docs/model_policy.md` (which model does what).
 - Every change goes through a pull request. Before I see it: the author's own checks, an AI reviewer with fresh context, a security pass when `src/` changed, and the automated checks on GitHub (lint, tests, secrets-hook test).
-- The risk tier comes from the files a change touches, never from who wrote it. High: I read its review deck, the code slides included, and merge when I'm ready. Medium: I read its review deck and the findings and skim the change. Low: it merges once the checks are green, with no deck.
-- Every High- or Medium-tier pull request gets a review deck (Dec 1), built by the datum-review-deck skill as soon as I paste Claude Code's output for a new pull request into any chat in this project. Don't ask first. The deck answers four questions in plain words: what changed, why, what it affects, and how it helped, with numbers before and after. After that, it shows what isn't proven, my decisions, and the changed code with links to the exact lines. Link the deck on the Roadmap's Reviews tab.
+- The risk tier comes from the files a change touches, never from who wrote it. High: I read its description and the review findings, read the diff, and merge when I'm ready (reading the diff where the deck's code slides stood is a working rule I have not confirmed, question Q97 in `docs/open_questions.md`). Medium: I read its description and the review findings and skim the change. Low: it merges once the checks are green. No tier gets a review deck (Dec 11).
+- No review deck is built for any pull request for now, at any tier (Dec 11; from Dec 1 until then every High- or Medium-tier pull request got one). When I paste Claude Code's output for a new pull request, give me its description and the review findings, and don't build a deck, offer one or run the datum-review-deck skill. Decks may return later as study material for legs and architecture, and I will say when.
 - The review video is retired (Dec 9). Don't make one, narrate one or link one, for any pull request.
-- Keep decks simple (Dec 1): a diagram with one or two short callouts for each idea, few words, full sentences, one short example per idea, and a plain reminder of what each coined term means wherever it carries a point.
+- If I ask for a deck as study material, keep it simple (Dec 1): a diagram with one or two short callouts for each idea, few words, full sentences, one short example per idea, and a plain reminder of what each coined term means wherever it carries a point.
 - No quizzes and no explain-backs, at any tier (Dec 2). Trust me with the merge. Ask me a question only when it is a genuine open decision, and give your recommendation with it. If I don't answer, go with your recommendation and keep the question in `docs/open_questions.md`.
-- When you hand me a pull request, lead with its tier, its place in its stack, the link to its review deck, the review findings (Important first), and the one or two things only I can judge. Don't make me read what a machine already checked.
+- When you hand me a pull request, lead with its tier, its place in its stack, the review findings (Important first), and the one or two things only I can judge. Don't make me read what a machine already checked.
 - Small pull requests (Dec 9). One pull request does one thing. The target is about 400 changed lines of logic. The hard stop is 1,000 changed lines or 20 files in total, not counting fixture data and leg reports. Over the stop, split it before opening it, or say in one sentence why it can't be split.
 - A new source is built as a stack (Dec 9), which is a row of pull requests each built on the one below it, one layer each: the download, the raw load, the staging models, the link models and the mart. Tests and `.yml` files travel with the model they cover. I merge a stack from the bottom up.
 - A brief travels alone (Dec 9): a new or changed file under `docs/prompts/` gets its own pull request. The leg report and the rows for `docs/review_log.csv` go in a closing pull request of their own, on top of the stack.
