@@ -32,10 +32,12 @@ Four rules shape this file (docs/prompts/florida_master.md, section 6):
       code. The app refuses to start without one. Search engines are told not to index it
       in three places: a meta tag on every page, a header on every answer, and /robots.txt.
       A request that does not come from this machine is refused, unless the app is set to
-      answer other machines, which is what "hosted" means here.
-      One exception since question Q43 was answered: when the app is hosted, a plain GET of
-      /robots.txt needs no code either, so that a crawler can read that it must stay out.
-      Nothing else is opened.
+      answer other machines (APP_ALLOW_OTHER_MACHINES, below).
+      One exception since question Q43 was answered: when the app is set that way, a plain
+      GET of /robots.txt needs no code either, so that a crawler can read that it must stay
+      out. Nothing else is opened. The answer says "once the app is hosted", and the setting
+      is the only switch there is, so a tunnel from this Mac opens the file too, which the
+      tunnel guide does not call hosting (question Q103).
   W1  Everything a page states about a company is a Fact, with its source and fetch date.
 
 Everything the app depends on is PASSED IN to create_app(): the extraction step, and a
@@ -165,7 +167,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
     expected = access_code.encode("utf-8")
     open_paths = frozenset({"/healthz"} if local_only else {"/healthz", "/robots.txt"})
     # The addresses that answer without the access code. /robots.txt joins /healthz once the app answers other machines, which
-    # is what "hosted" means here (question Q43, answered by Andres): a crawler has no code, and some crawlers read a robots
+    # is how this file reads "hosted" (question Q43, answered by Andres, and Q103): a crawler has no code, and some crawlers read a robots
     # file they cannot open as "no rules". The file still tells every crawler to stay out. On this Mac alone no crawler can
     # reach the app, so there the file stays behind the code like every other address.
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)   # no automatic pages that describe the app
