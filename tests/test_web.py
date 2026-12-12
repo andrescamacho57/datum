@@ -169,8 +169,9 @@ def test_every_address_but_healthz_answers_401_without_the_access_code(method, p
 
 
 def test_a_hosted_app_lets_a_crawler_read_the_robots_file_without_the_code():
-    # Question Q43, answered by Andres: /robots.txt is readable without the access code once the app is hosted. Hosted is
-    # local_only=False, the setting a tunnel or a container needs. The file still tells every crawler to stay out.
+    # Question Q43, answered by Andres: /robots.txt is readable without the access code once the app is hosted. The app's only
+    # switch for that is local_only=False, the setting a tunnel or a container needs, so the word is used loosely (question Q103).
+    # The file still tells every crawler to stay out.
     hosted, _ = make(local_only=False)
     for address in ("203.0.113.9", "127.0.0.1"):                          # a crawler's address, and this machine's
         answer = client_for(hosted, signed_in=False, address=address).get("/robots.txt")

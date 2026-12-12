@@ -167,7 +167,8 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
     expected = access_code.encode("utf-8")
     open_paths = frozenset({"/healthz"} if local_only else {"/healthz", "/robots.txt"})
     # The addresses that answer without the access code. /robots.txt joins /healthz once the app answers other machines, which
-    # is how this file reads "hosted" (question Q43, answered by Andres, and Q103): a crawler has no code, and some crawlers read a robots
+    # is the nearest thing the app has to "once the app is hosted" in Andres's answer to question Q43 (the word is used loosely: a
+    # tunnel from this Mac sets it too, question Q103): a crawler has no code, and some crawlers read a robots
     # file they cannot open as "no rules". The file still tells every crawler to stay out. On this Mac alone no crawler can
     # reach the app, so there the file stays behind the code like every other address.
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)   # no automatic pages that describe the app
