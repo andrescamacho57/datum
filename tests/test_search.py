@@ -333,6 +333,7 @@ def test_a_city_key_is_capitals_with_one_space_between_words_and_one_spelling_of
     assert [city_key(text) for text in ("St. Augustine", " saint   augustine ", "ST.AUGUSTINE")] == ["SAINT AUGUSTINE"] * 3
     assert city_key("Port St. Lucie") == "PORT SAINT LUCIE" and city_key("Stuart") == "STUART" and city_key(" . ") == ""
     assert city_key("Miamí") == "MIAMÍ" and city_key("o'brien-park") == "O BRIEN PARK"   # an accent stays, and any punctuation is a space
+    assert city_key("Route 1a") == "ROUTE 1A" and city_key("29 Palms") == "29 PALMS"      # a digit is kept, and it does not cut a word
 
 
 def test_no_city_that_agreed_before_question_q41_stops_agreeing():
@@ -363,6 +364,9 @@ def test_a_city_in_a_companys_name_reads_st_and_saint_as_one_word():
     assert city_in_name("St Augustine", name_key("ST AUGUSTINE ROOFING LLC")) is True     # as before
     assert city_in_name("Saint Augustine", name_key("AUGUSTINE ROOFING LLC")) is False   # Saint is a word that has to be there
     assert city_in_name("Saint Cloud", name_key("MAIN STREET CLOUD CAFE LLC")) is False  # STREET is not Saint
+    # The cost of reading ST as Saint in a name, pinned so that changing it is a decision (question Q102): a name's ST can be a street,
+    # and such a name then counts as holding the city. "St Marks" already did this before the change. "Saint Marks" is what is new.
+    assert city_in_name("Saint Marks", name_key("12 E MARKS ST LLC")) is True and city_in_name("St Marks", name_key("12 E MARKS ST LLC")) is True
 
 
 def test_the_address_search_reads_a_city_the_same_way():
