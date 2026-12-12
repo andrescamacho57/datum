@@ -147,20 +147,22 @@ def test_a_report_whose_only_flags_are_closed_liens_says_so_and_still_shows_thei
 def test_a_closed_lien_beside_another_flag_is_shown_and_not_counted():
     # The inactive company's own flag is counted, and the closed lien under it is not. The count never goes below the open flags.
     report = build(fx.INACTIVE_COMPANY, extra_flags=closed_liens(fx.INACTIVE_COMPANY, 2))
-    assert [flag.is_closed_lien for flag in report.flags] == [False, True, True]
+    assert [flag.is_released_lien for flag in report.flags] == [False, True, True]
     assert report.summary == "1 flag found in 3 sources checked."
 
 
-def test_only_a_federal_lien_the_mart_calls_closed_leaves_the_count():
+def test_only_a_federal_lien_closed_by_a_release_leaves_the_count():
     # A closed record of another kind, such as a discipline case, is not a lien, and Andres's sentence does not fit it: it stays counted.
+    # So does a federal lien the mart calls closed without naming a release (question Q36's working rule: only a released lien leaves the count).
     closed = next(row for row in fx.load_flags() if row.document_number == fx.LIEN_COMPANY and row.status == "closed")
     other_kind = replace(closed, document_number=fx.NO_FLAG_COMPANY, flag_type="dbpr_discipline")
     county_lien = replace(closed, document_number=fx.NO_FLAG_COMPANY, flag_type="duval_lien", source_record_id="19FLR9900052")   # a lien, closed, and not a federal one
     still_open = replace(closed, document_number=fx.NO_FLAG_COMPANY, status="open", source_record_id="19FLR9900050")
     no_status = replace(closed, document_number=fx.NO_FLAG_COMPANY, status=None, source_record_id="19FLR9900051")
-    for row in (other_kind, county_lien, still_open, no_status):
+    no_release = replace(closed, document_number=fx.NO_FLAG_COMPANY, status_note=None, source_record_id="19FLR9900053")
+    for row in (other_kind, county_lien, still_open, no_status, no_release):
         report = build(fx.NO_FLAG_COMPANY, extra_flags=[row])
-        assert [flag.is_closed_lien for flag in report.flags] == [False] and report.summary == "1 flag found in 3 sources checked."
+        assert [flag.is_released_lien for flag in report.flags] == [False] and report.summary == "1 flag found in 3 sources checked."
 
 
 def test_company_record_flags_come_first_and_linked_records_follow_newest_first():

@@ -74,6 +74,11 @@ class Fact(Frozen):
         return wording.fetched_text(self.fetched_at, self.fetched_at_is_approximate)
 
 
+RELEASE_NOTE = "Certificate of release filed "
+# How the flags mart begins the status note of a federal lien with a release on file (pipeline/macros/flag_rules.sql,
+# federal_lien_flag_rows). A test reads the macro's text and fails if it stops writing these very words.
+
+
 class Flag(Frozen):
     """A fact shown under "Flags": something on the public record that a contractor would want to see before a job."""
 
@@ -87,15 +92,17 @@ class Flag(Frozen):
     caveat: str                             # what this line cannot tell the reader
 
     @property
-    def is_closed_lien(self) -> bool:
-        """True for a federal tax lien the mart calls closed: it is shown on its card, and the summary does not count it (question Q36).
+    def is_released_lien(self) -> bool:
+        """True for a federal tax lien that is closed with a certificate of release on file: it is shown on its card, and the summary does not count it (question Q36).
 
-        The mart's status decides it. The reason a lien was closed does not reach the app. A
-        release shows only in the status note, and the note is missing when the release's
-        date could not be read, so it cannot stand in for the reason. A lien closed in any of
-        the mart's ways therefore leaves the count, not only one with a release on file.
+        The reason a lien was closed does not reach the app. What does is the mart's status
+        and its status note, and the mart begins the note with RELEASE_NOTE when it read the
+        release's date. So that is the test: a closed federal lien whose note names a
+        release. A lien closed another way, or closed by a release whose date could not be
+        read, has no such note and stays in the count, which says more and never less.
         """
-        return self.kind == "linked_record" and self.flag_type == "federal_tax_lien" and self.status == "closed"
+        return (self.kind == "linked_record" and self.flag_type == "federal_tax_lien" and self.status == "closed"
+                and (self.status_note or "").startswith(RELEASE_NOTE))
 
 
 class Candidate(Frozen):
@@ -226,9 +233,9 @@ class Report(Frozen):
 
     @property
     def summary(self) -> str:
-        """The summary line. It counts the flags this report shows, closed federal liens aside, and says so when those are all it shows (question Q36)."""
-        closed_liens = sum(flag.is_closed_lien for flag in self.flags)
-        return wording.summary_line(len(self.flags) - closed_liens, len(self.sources_checked), closed_liens)
+        """The summary line. It counts the flags this report shows, released federal liens aside, and says so when those are all it shows (question Q36)."""
+        released = sum(flag.is_released_lien for flag in self.flags)
+        return wording.summary_line(len(self.flags) - released, len(self.sources_checked), released)
 
     @property
     def confirmed_only(self) -> str:
