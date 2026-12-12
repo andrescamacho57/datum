@@ -8,6 +8,7 @@ committed ones in pipeline/seeds/.
 Run from ~/datum:  pytest
 """
 
+import csv                                  # reads the two seed files row by row
 import subprocess                           # runs git as a separate program, to ask what it ignores
 from dataclasses import replace             # a copy of a frozen dataclass with one field changed
 from datetime import date, datetime, timezone   # an invented company's dates and its UTC fetch time
@@ -18,7 +19,7 @@ import pytest                               # the test runner; pytest.raises che
 from datum.search import COMPANY_COLUMNS, Company, FakeBackend, by_city_then_words, by_similarity_then_city, by_words_then_city, name_key
 from datum.search import PostgresBackend, search_pool
 from evals.run import (
-    ASK, DRAW_ADDRESS_SQL, DRAW_SQL, LATENCY_SEED, NO_DRAFTS, ORDERS, RETRIEVERS, Case, SnowflakeBackend, WideTableBackend, compare_backends, draw_company_names,
+    ASK, DRAW_ADDRESS_SQL, DRAW_SQL, EXTRACTED, LATENCY_SEED, NO_DRAFTS, ORDERS, RETRIEVERS, TEST_SET, Case, SnowflakeBackend, WideTableBackend, compare_backends, draw_company_names,
     evaluate, fingerprint, made_worse, moved, movement, percentile, place_text, print_before_and_after, print_comparison, print_draft_results, print_results,
     page_text, read_cases, read_draft_cases, run_cases, score_case, summarize, time_address_searches,
 )
@@ -39,23 +40,41 @@ def a_case(expected, is_specific=True, name="Acme Roofing", group="g", case_id=1
     return Case(case_id=case_id, case_group=group, expected_document_number=expected, business_name=name, city="", street=street, is_specific=is_specific)
 
 
+SEED_ROWS = {
+    # What prompt v5 read from each checked note, with the code fallback applied: (business name, city, street, names a specific business).
+    # Leg G3 (Dec 11, 2026): Andres had all 14 rows extracted again. Every row is here, so a changed or swapped row fails the test below.
+    1: ("Ferguson Air Conditioning", "Boynton Beach", "", True),
+    2: ("Dinatale Ventures", "", "", True),
+    3: ("Hughes Financial", "Ponte Vedra", "", True),
+    4: ("Automotive Assurance Group", "", "", True),
+    5: ("Surfside Luxury Homes", "", "", True),             # a city is not taken from a word that begins the name
+    6: ("Sadler Holdings Inc", "Jacksonville", "", True),
+    7: ("Really Good Beer", "", "", True),                  # prompt v2 judged this one not specific, so the app asked
+    8: ("Kromah Properties", "", "", True),
+    9: ("Cinemark Durbin Park", "", "", True),              # a place that is not a city stays in the name (question Q55)
+    10: ("Pool", "", "", False),                            # "the pool guy": the right answer is to ask
+    11: ("V Pizza", "Orlando", "", True),
+    12: ("V Pizza", "Lake Buena Vista", "", True),
+    13: ("", "", "8586 palm pwwy", False),                  # an address and nothing else: no business, and the street as typed
+    14: ("Chick-fil-A Bartram Park", "", "", True),         # the first case whose company holds the typed brand only in a trade name
+}
+
+
 def test_the_committed_test_set_is_read_and_joined_to_its_extractions():
     cases = read_cases()
     assert [c.case_id for c in cases] == list(range(1, 15))               # fourteen hand-checked cases: ten from October, three added in leg D1, and one added on Dec 9, 2026
     by_id = {c.case_id: c for c in cases}
     assert [c.case_group for c in cases[10:]] == ["contractor_search"] * 4 and {c.expected_document_number for c in cases[10:13]} == {"L22000086098"}
-    # Case 14 is the first whose expected company does not hold the typed brand in its registered name: only a trade name ties the two.
-    assert (by_id[14].expected_document_number, by_id[14].business_name, by_id[14].city, by_id[14].street, by_id[14].is_specific) == ("P15000053384", "Chick-fil-A Bartram Park", "", "", True)
-    assert (by_id[11].business_name, by_id[11].city, by_id[11].is_specific) == ("V Pizza", "Orlando", True)
-    assert (by_id[13].business_name, by_id[13].is_specific) == ("", False)   # "8586 palm pwwy" names no business: the extraction step said so, and since prompt v5 it leaves the name empty
-    assert by_id[13].street == "8586 palm pwwy" and by_id[10].street == "" and by_id[1].street == ""   # the street is read as the extraction step returned it. Prompt v5 returned none for case 10
-    assert (by_id[1].business_name, by_id[1].city, by_id[1].is_specific) == ("Ferguson Air Conditioning", "Boynton Beach", True)
-    assert by_id[10].expected_document_number == ASK and (by_id[10].business_name, by_id[10].is_specific) == ("Pool", False)   # "the pool guy": the right answer is to ask
-    # Leg G3 (Dec 11, 2026): Andres had all 14 rows extracted again with prompt v5. Three readings changed the search of a case.
-    assert (by_id[7].business_name, by_id[7].is_specific) == ("Really Good Beer", True)   # prompt v2 judged this one not specific, so the app asked
-    assert (by_id[9].business_name, by_id[9].city) == ("Cinemark Durbin Park", "")        # a place that is not a city stays in the name (question Q55)
-    assert (by_id[5].business_name, by_id[5].city) == ("Surfside Luxury Homes", "")       # a city is not taken from a word that begins the name
-    assert {c.case_id for c in cases if not c.is_specific} == {10, 13}
+    assert by_id[14].expected_document_number == "P15000053384" and by_id[10].expected_document_number == ASK
+    assert {c.case_id: (c.business_name, c.city, c.street, c.is_specific) for c in cases} == SEED_ROWS
+
+
+def test_each_row_of_the_seed_holds_the_note_of_its_own_case():
+    # The seed is joined to the test set by case id alone, so a row that held another case's note would be scored as that case.
+    def notes(path):
+        with path.open(newline="") as handle:
+            return {row["case_id"]: row["input_text"] for row in csv.DictReader(handle)}
+    assert notes(EXTRACTED) == notes(TEST_SET) and len(notes(EXTRACTED)) == 14
 
 
 def test_the_right_company_first_is_top1_and_not_a_wrong_match():

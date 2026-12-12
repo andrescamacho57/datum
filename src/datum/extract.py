@@ -4,13 +4,18 @@ Prompt v5 (2026-12-11, leg G3): the fields are worked out in order, the street, 
 city, then the business name from what is left. A place the model recognises as a Florida
 city, typed after the name, goes in the city and is never repeated in the business name. A
 place it does not take for a city, such as a neighborhood or a shopping center, stays in the
-name where it was typed (question Q55). A person's name is not returned as the business
-unless the note gives nothing else (Andres's answer to question Q40, pending a lawyer, Q91).
+name where it was typed (question Q55). The prompt asks the model not to return a person's
+name as the business unless the note gives nothing else (Andres's answer to question Q40,
+pending a lawyer, Q91). That is a request to the model and not a promise of this step: the
+exception lets a name through, and when the model holds a name back and returns a city, the
+code fallback below searches the note's words, the name among them (question Q96).
 Numbers and single letters are kept, one typed word is never split and two are never joined,
 and a short, plain or odd name still counts as a name. On Dec 11, 2026 it passed the
-extraction gate of decision d31 on 1,000 held-out notes (docs/legs/g3-extraction.md).
+extraction gate Andres set that day on 1,000 held-out notes. The gate is decision d31, in
+the pull request of branch docs/answers-dec11, and the numbers are in
+docs/legs/g3-extraction.md, which arrives with this leg's closing pull request.
 
-Leg G3 (2026-12-11): one change around the prompt, which is still v3. The call no longer
+Leg G3 (2026-12-11), the change around the prompt. The call no longer
 forces a tool. It asks for a reply held to a JSON schema and checks that reply in code, so
 the same call runs on Haiku 5.5 and on Sonnet 5.5, which rejects a forced tool choice.
 The leg also wrote a code fallback, with_note_fallback(), which makes the note's own words

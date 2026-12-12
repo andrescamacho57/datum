@@ -1,9 +1,10 @@
 """test_extract.py: offline tests for the command-line side of src/datum/extract.py.
 
 What is under test: the lines of prompt v5 that a rule depends on, and the option that extracts ONLY the case ids
-it is given and appends their rows (Phase D, leg D1). The rows of cases 1 to 10 were made by
-prompt v2 and must never be extracted again, so the tests prove that a row already in the
-output file is neither rewritten nor paid for twice.
+it is given and appends their rows (Phase D, leg D1). A row that is already in the output
+file is what the evaluation scores, so the tests prove that it is neither rewritten nor paid
+for twice. (From Phase D to leg G3 the rows of cases 1 to 10 were prompt v2's. Leg G3
+extracted all 14 again with prompt v5, by Andres's brief, and the rule for the command stays.)
 
 No call is made to the Claude API: the extraction step is a stand-in function. No secrets file
 is read either. Importing extract.py normally loads the local secrets file into the environment,
@@ -57,17 +58,46 @@ def stand_in(handed):
     return extract_one
 
 
-def test_prompt_v5_keeps_the_street_as_typed_and_says_where_a_typed_place_goes(extract):
+PROMPT_V5_RULES = [
+    # Each is a sentence, or the part of one, that a rule or a checked case depends on, copied from the prompt. Deleting or
+    # reversing one in the prompt fails the test below, so the prompt cannot change without this list being looked at.
+    "Return ONLY what the note says or clearly implies. Never invent a legal company name.",
+    "Work in this order, because each field is what the fields before it left over.",
+    # the city, decided before the name (question Q55 as leg G3 reworked it)
+    "city: ONLY if the note contains a city name or a common nickname for one (jax -> Jacksonville).",
+    "Take a place for a city only when you recognise it as a Florida city, town or community that a mailing address would name",
+    "and only when it was typed after the name",
+    "Never take a city from a word that begins the business name or sits inside it",   # prompt v2's fix for the city invented from "surfside luxery homes"
+    "A city you put in city is never repeated in business_name",
+    "A place you did not put in city, such as a neighborhood, a shopping center or a county, stays in the business name where it was typed",
+    "never drop a typed place",
+    # the name
+    "(AC -> Air Conditioning, HVAC stays HVAC, mgmt -> Management, grp -> Group, bros -> Brothers).",
+    "When unsure whether a word belongs to the name, keep it.",
+    "Keep numbers and single letters too",
+    "Fix obvious misspellings of ordinary words, but never change a word that may be the business's own invented spelling, and never split one typed word into two or join two into one.",
+    'Leave out street names and filler words like "the guy" or "off".',
+    # Andres's answer to question Q40, pending a lawyer (question Q91)
+    "Never return a person's name as the business unless the note gives nothing else",
+    '"dana reyes, she does drywall" return Drywall, and is_specific is false.',
+    'A business that is named after a person ("reyes drywall") is a business name, and stays whole.',
+    "For a note that is only an address, leave business_name empty.",
+    # is_specific
+    'is_specific: true if the note names a specific business; false if it only describes one (e.g. "the pool guy") and more details are needed to identify it.',
+    "A short, plain or odd name is still a name: when the words could be a business name, answer true.",
+]
+
+
+def test_prompt_v5_holds_every_rule_a_search_depends_on(extract):
     prompt = " ".join(extract.SYSTEM_PROMPT.split())                      # the prompt as one line, so a sentence that wraps is still found
-    # The street sentence is word for word what leg D1's brief gave. The search by address reads the house number from the start of this field.
-    assert 'street: the house number and the street exactly as typed (for example "8586 palm pwwy"), without correcting the spelling, else empty.' in prompt
+    for rule in PROMPT_V5_RULES:
+        assert rule in prompt, rule
+    # The street sentence is word for word what leg D1's brief gave, and it is a line of its own: nothing may follow it on that line.
+    # The search by address reads the house number from the start of this field.
+    assert ('1. street: the house number and the street exactly as typed (for example "8586 palm pwwy"), '
+            "without correcting the spelling, else empty.") in extract.SYSTEM_PROMPT.splitlines()
     assert "a street or road if named" not in prompt                      # prompt v2's street line is gone
-    # Question Q55, as leg G3 reworked it: a city the model recognises leaves the business name, and any other place stays in it.
-    assert "A city you put in city is never repeated in business_name" in prompt
-    assert "A place you did not put in city, such as a neighborhood, a shopping center or a county, stays in the business name where it was typed" in prompt
-    assert "never drop a typed place" in prompt
-    # Andres's answer to question Q40, pending a lawyer (question Q91).
-    assert "Never return a person's name as the business unless the note gives nothing else" in prompt
+    assert "Leave out city names" not in prompt                           # and so is prompt v3's line, which dropped a typed place (question Q55)
     # The order the fields are worked out in is part of the prompt: the city is decided before the name.
     assert prompt.index("1. street:") < prompt.index("2. city:") < prompt.index("3. business_name:") < prompt.index("4. is_specific:")
 
@@ -85,7 +115,7 @@ def test_only_the_cases_given_are_extracted_and_their_rows_are_appended(extract,
 
 
 def test_a_case_that_already_has_a_row_is_refused_before_any_call_is_made(extract, tmp_path):
-    # Cases 1 to 10 were extracted by prompt v2 and stay as they are. Asking for one of them again must cost nothing and change nothing.
+    # A row in the output file stays as it is. Asking for one of them again must cost nothing and change nothing.
     test_set, output = tmp_path / "cases.csv", tmp_path / "extracted.csv"
     write_cases(test_set, CASES)
     output.write_bytes(OLD_ROWS.encode())
