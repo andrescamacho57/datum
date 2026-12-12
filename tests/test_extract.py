@@ -126,3 +126,67 @@ def test_cases_from_another_file_are_never_written_to_the_committed_seed_by_defa
         extract.main(["--test-set", str(drafts), "--cases", "3"])
     assert stopped.value.code == 2 and "--output must name the file to write to" in capsys.readouterr().err
     assert extract.OUTPUT.read_bytes() == before                         # the committed seed was not touched, and no client was built
+
+
+# --- Leg G3: the call that forces no tool, and the check of its reply ------------------------------------------------
+
+class Block:
+    """One content block of a reply, as the SDK hands it over: a kind, and the text when the kind is text."""
+    def __init__(self, kind, text=""):
+        self.type, self.text = kind, text
+
+
+class Reply:
+    def __init__(self, text=None, stop_reason="end_turn", blocks=None):
+        self.stop_reason = stop_reason
+        self.content = blocks if blocks is not None else ([] if text is None else [Block("text", text)])
+
+
+class Client:
+    """Stands where the Claude API client stands: it records what it was asked and answers with a fixed reply."""
+    def __init__(self, reply):
+        self.reply, self.asked, self.messages = reply, [], self
+
+    def create(self, **request):
+        self.asked.append(request)
+        return self.reply
+
+
+GOOD = '{"business_name": "Zebra Glass", "city": "Ocala", "street": "", "is_specific": true}'
+
+
+def test_the_call_forces_no_tool_and_asks_for_a_reply_held_to_the_schema(extract):
+    # Sonnet 5.5 answers a forced tool choice with an error, so a call that names one can run on Haiku only.
+    client = Client(Reply(GOOD))
+    assert extract.ask_model(client, "zebra glass ocala") == {"business_name": "Zebra Glass", "city": "Ocala", "street": "", "is_specific": True}
+    (request,) = client.asked                                             # one call for one note
+    assert "tool_choice" not in request and "tools" not in request
+    assert request["output_config"]["format"] == {"type": "json_schema", "schema": extract.REPLY_SCHEMA}
+    assert request["model"] == extract.MODEL and request["system"] == extract.SYSTEM_PROMPT
+    assert request["messages"] == [{"role": "user", "content": "zebra glass ocala"}]
+    assert extract.REPLY_SCHEMA["additionalProperties"] is False and sorted(extract.REPLY_SCHEMA["required"]) == sorted(extract.FIELD_TYPES)
+
+
+def test_a_thinking_block_before_the_text_is_passed_over(extract):
+    reply = Reply(blocks=[Block("thinking"), Block("text", GOOD)])
+    assert extract.read_reply(reply)["business_name"] == "Zebra Glass"
+
+
+@pytest.mark.parametrize("reply, said", [
+    (Reply(GOOD, stop_reason="refusal"), "stopped with refusal"),                      # the model declined
+    (Reply(GOOD[:30], stop_reason="max_tokens"), "stopped with max_tokens"),           # the reply was cut short
+    (Reply(blocks=[Block("thinking")]), "holds no text"),
+    (Reply("zebra glass in ocala"), "is not JSON"),
+    (Reply('["Zebra Glass", "Ocala"]'), "exactly the four fields"),                    # JSON, and not an object
+    (Reply('{"business_name": "Zebra Glass", "city": "Ocala", "street": ""}'), "exactly the four fields"),   # a field missing
+    (Reply(GOOD[:-1] + ', "owner": "x"}'), "exactly the four fields"),                 # a fifth field
+    (Reply(GOOD.replace("true", '"true"')), "wrong kind of value in is_specific"),     # a text where True or False belongs
+    (Reply(GOOD.replace("true", "1")), "wrong kind of value in is_specific"),          # a number is not a yes or a no
+    (Reply(GOOD.replace('"Ocala"', "null")), "wrong kind of value in city"),
+    (Reply(GOOD.replace('"Zebra Glass"', "7")), "wrong kind of value in business_name"),
+])
+def test_a_reply_that_breaks_the_schema_is_refused_in_code(extract, reply, said):
+    with pytest.raises(ValueError, match=said) as refused:
+        extract.read_reply(reply)
+    assert "zebra" not in str(refused.value).lower() and "ocala" not in str(refused.value).lower()   # no message holds the reply or the note (rule W6)
+    assert refused.value.__cause__ is None                                # the JSON decoder's own error quotes the reply, so it is not chained
