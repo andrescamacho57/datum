@@ -1,5 +1,15 @@
 """extract.py: step 1 of Datum search.
 
+Prompt v5 (2026-12-11, leg G3): the fields are worked out in order, the street, then the
+city, then the business name from what is left. A place the model recognises as a Florida
+city, typed after the name, goes in the city and is never repeated in the business name. A
+place it does not take for a city, such as a neighborhood or a shopping center, stays in the
+name where it was typed (question Q55). A person's name is not returned as the business
+unless the note gives nothing else (Andres's answer to question Q40, pending a lawyer, Q91).
+Numbers and single letters are kept, one typed word is never split and two are never joined,
+and a short, plain or odd name still counts as a name. On Dec 11, 2026 it passed the
+extraction gate of decision d31 on 1,000 held-out notes (docs/legs/g3-extraction.md).
+
 Leg G3 (2026-12-11): one change around the prompt, which is still v3. The call no longer
 forces a tool. It asks for a reply held to a JSON schema and checks that reply in code, so
 the same call runs on Haiku 5.5 and on Sonnet 5.5, which rejects a forced tool choice.
@@ -23,10 +33,11 @@ could be part of a name, and never take a city from inside the name.
 What the command does: it reads the test cases whose ids it is given from a file of cases, asks
 Claude to pull the business name, the city and the street out of each, and APPENDS one row per
 case to the output file. A row that is already in the output file is never written again. That
-is on purpose: the rows of cases 1 to 10 in pipeline/seeds/extracted_inputs.csv were made by
-prompt v2 and stay as they are, so the evaluation's history can be compared across legs. Until
-Phase D the command extracted the whole test set and overwrote the file, which would have
-replaced those ten rows with whatever prompt v3 returns today.
+is on purpose: a saved row is what the evaluation scores, so it changes only when Andres
+decides it does. Until Phase D the command extracted the whole test set and overwrote the
+file. From Phase D to leg G3 the rows of cases 1 to 10 in pipeline/seeds/extracted_inputs.csv
+were prompt v2's and the rest prompt v3's. In leg G3 (Dec 11, 2026) Andres had all 14 rows
+extracted again with prompt v5, after it passed its gate, so the file now holds one prompt.
 
 Run from ~/datum with the project's virtual environment active:
     python src/datum/extract.py --cases 11 12 13
@@ -34,7 +45,7 @@ The checked cases are read from pipeline/seeds/test_set.csv and written to
 pipeline/seeds/extracted_inputs.csv. For the draft cases, which git ignores (working rule S1):
     python src/datum/extract.py --test-set evals/draft_cases.csv --output evals/draft_extracted.csv --cases 101 102
 Needs the environment variable ANTHROPIC_API_KEY (the SDK reads it automatically). Each case is
-one paid call to the Claude API, about $0.0001 on Haiku 5.5 with prompt v3 (leg G3 measured about 670 tokens read and 90 written per call).
+one paid call to the Claude API, about $0.0002 on Haiku 5.5 (leg G3 measured about 1,150 tokens read and 150 written per call).
 """
 
 import argparse                 # reads --cases, --test-set and --output from the command line
@@ -63,17 +74,34 @@ MODEL = "claude-haiku-5-5"      # the smallest, cheapest Claude model: extractio
 # The instructions the model follows on every call. Kept short and specific.
 SYSTEM_PROMPT = """You extract search fields from a contractor's note about a commercial client in Florida.
 Return ONLY what the note says or clearly implies. Never invent a legal company name.
-- business_name: the name of the business, with common abbreviations expanded
-  (AC -> Air Conditioning, HVAC stays HVAC, mgmt -> Management, grp -> Group, bros -> Brothers).
-  Keep every word that could be part of the name, even ordinary words: business names are
-  often plain phrases (e.g. "best little bakery" -> Best Little Bakery). When unsure whether
-  a word belongs to the name, keep it. Fix obvious misspellings.
-  Leave out city names, street names, and filler words like "the guy" or "off".
-- city: ONLY if the note contains a city name or a common nickname for one (jax -> Jacksonville).
-  Never take a city from a word inside the business name. Otherwise empty.
-- street: the house number and the street exactly as typed (for example "8586 palm pwwy"), without correcting the spelling, else empty.
-- is_specific: true if the note names a specific business; false if it only describes one
-  (e.g. "the pool guy") and more details are needed to identify it."""
+Work in this order, because each field is what the fields before it left over.
+1. street: the house number and the street exactly as typed (for example "8586 palm pwwy"), without correcting the spelling, else empty.
+2. city: ONLY if the note contains a city name or a common nickname for one (jax -> Jacksonville).
+   Take a place for a city only when you recognise it as a Florida city, town or community
+   that a mailing address would name, such as Ocala, Plantation, Gotha, Miami Beach or Key West,
+   and only when it was typed after the name ("zentriq plumbing ocala" -> city Ocala).
+   Never take a city from a word that begins the business name or sits inside it
+   ("ocala breeze roofing" -> city is empty). Otherwise empty.
+3. business_name: the name of the business, which is every other word that could be part of
+   the name, with common abbreviations expanded
+   (AC -> Air Conditioning, HVAC stays HVAC, mgmt -> Management, grp -> Group, bros -> Brothers).
+   A city you put in city is never repeated in business_name ("zentriq plumbing ocala" ->
+   Zentriq Plumbing). A place you did not put in city, such as a neighborhood, a shopping
+   center or a county, stays in the business name where it was typed ("zentriq plumbing lake
+   nona" -> Zentriq Plumbing Lake Nona): never drop a typed place.
+   Keep ordinary words: business names are often plain phrases (e.g. "best little bakery" ->
+   Best Little Bakery). When unsure whether a word belongs to the name, keep it. Keep numbers
+   and single letters too ("harbor 9" -> Harbor 9).
+   Fix obvious misspellings of ordinary words, but never change a word that may be the business's
+   own invented spelling, and never split one typed word into two or join two into one.
+   Leave out street names and filler words like "the guy" or "off".
+   Never return a person's name as the business unless the note gives nothing else: for
+   "dana reyes, she does drywall" return Drywall, and is_specific is false. A business that is
+   named after a person ("reyes drywall") is a business name, and stays whole.
+   For a note that is only an address, leave business_name empty.
+4. is_specific: true if the note names a specific business; false if it only describes one
+   (e.g. "the pool guy") and more details are needed to identify it. A short, plain or odd name
+   is still a name: when the words could be a business name, answer true."""
 
 # The exact shape we want back. The API holds the reply to this JSON schema (a "structured
 # output"), so the reply is one piece of JSON text with these four fields and nothing else.

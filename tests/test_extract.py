@@ -1,6 +1,6 @@
 """test_extract.py: offline tests for the command-line side of src/datum/extract.py.
 
-What is under test: prompt v3's street line, and the option that extracts ONLY the case ids
+What is under test: the lines of prompt v5 that a rule depends on, and the option that extracts ONLY the case ids
 it is given and appends their rows (Phase D, leg D1). The rows of cases 1 to 10 were made by
 prompt v2 and must never be extracted again, so the tests prove that a row already in the
 output file is neither rewritten nor paid for twice.
@@ -57,12 +57,19 @@ def stand_in(handed):
     return extract_one
 
 
-def test_prompt_v3_asks_for_the_house_number_and_the_street_exactly_as_typed(extract):
-    # The brief gives the line word for word. The search by address reads the house number from the start of this field.
-    line = ('- street: the house number and the street exactly as typed (for example "8586 palm pwwy"), '
-            "without correcting the spelling, else empty.")
-    assert line in extract.SYSTEM_PROMPT.splitlines()
-    assert "a street or road if named" not in extract.SYSTEM_PROMPT       # prompt v2's street line is gone
+def test_prompt_v5_keeps_the_street_as_typed_and_says_where_a_typed_place_goes(extract):
+    prompt = " ".join(extract.SYSTEM_PROMPT.split())                      # the prompt as one line, so a sentence that wraps is still found
+    # The street sentence is word for word what leg D1's brief gave. The search by address reads the house number from the start of this field.
+    assert 'street: the house number and the street exactly as typed (for example "8586 palm pwwy"), without correcting the spelling, else empty.' in prompt
+    assert "a street or road if named" not in prompt                      # prompt v2's street line is gone
+    # Question Q55, as leg G3 reworked it: a city the model recognises leaves the business name, and any other place stays in it.
+    assert "A city you put in city is never repeated in business_name" in prompt
+    assert "A place you did not put in city, such as a neighborhood, a shopping center or a county, stays in the business name where it was typed" in prompt
+    assert "never drop a typed place" in prompt
+    # Andres's answer to question Q40, pending a lawyer (question Q91).
+    assert "Never return a person's name as the business unless the note gives nothing else" in prompt
+    # The order the fields are worked out in is part of the prompt: the city is decided before the name.
+    assert prompt.index("1. street:") < prompt.index("2. city:") < prompt.index("3. business_name:") < prompt.index("4. is_specific:")
 
 
 def test_only_the_cases_given_are_extracted_and_their_rows_are_appended(extract, tmp_path):
