@@ -296,7 +296,7 @@ def test_city_matches_on_the_start_of_the_registered_city():
 
 @pytest.mark.parametrize("given", ["St. Augustine", "ST AUGUSTINE", "Saint Augustine", "st augustine", "St.Augustine", "saint aug"])
 @pytest.mark.parametrize("on_record", ["ST AUGUSTINE", "ST. AUGUSTINE", "SAINT AUGUSTINE", "ST  AUGUSTINE"])
-def test_st_and_saint_are_one_word_in_a_city_and_punctuation_is_ignored(given, on_record):
+def test_st_and_saint_are_one_word_in_a_city_and_punctuation_is_read_as_a_space(given, on_record):
     # Question Q41, answered by Andres: St, St. and Saint count as one word in a city. Before it, the full stop alone made the
     # right company drop from Strong to Likely.
     found = rank([company("T00000000001", "INVENTED MARINE LLC", city=on_record)], "invented marine", city=given)[0]
@@ -311,8 +311,15 @@ def test_st_and_saint_are_one_word_in_a_city_and_punctuation_is_ignored(given, o
     ("ponte ved", "PONTE VEDRA BEACH", True),               # and so does the start of a word
     ("st augustine", "AUGUSTINE", False),                   # Saint is a word of the city, not one to leave out
     ("augustine", "ST AUGUSTINE", False),
-    ("st", "STUART", False),                                # ST is Saint, so it is no longer the first letters of another city
-    ("stuart", "STUART", True),                             # a city that only begins with those letters is untouched
+    ("st", "STUART", True),                                 # the spelling as it stands still counts, so nothing that agreed before stops agreeing
+    ("st", "SAINT JOHNS", True),                            # and ST is also Saint
+    ("port st", "PORT ST LUCIE", True),
+    ("stuart", "STUART", True),
+    ("winterpark", "WINTER PARK", False),                   # punctuation is read as a space, never as nothing
+    ("Miamí", "MIAMI BEACH", False),                        # a letter with an accent is a letter: the word is not cut at it
+    ("Miamí", "MIAMÍ", True),
+    ("Kissimmeé", "KISSIMMEE", False),                      # and it is not the same letter without the accent, as before
+    ("São José", "SÃO JOSÉ", True),
     ("sainte", "SAINT AUGUSTINE", False),                   # only ST and SAINT are the same word
     ("street", "ST AUGUSTINE", False),
     (" . ", "ST AUGUSTINE", False),                         # punctuation alone is no city
@@ -325,6 +332,37 @@ def test_the_city_comparison_as_question_q41_left_it(given, on_record, agrees):
 def test_a_city_key_is_capitals_with_one_space_between_words_and_one_spelling_of_saint():
     assert [city_key(text) for text in ("St. Augustine", " saint   augustine ", "ST.AUGUSTINE")] == ["SAINT AUGUSTINE"] * 3
     assert city_key("Port St. Lucie") == "PORT SAINT LUCIE" and city_key("Stuart") == "STUART" and city_key(" . ") == ""
+    assert city_key("Miamí") == "MIAMÍ" and city_key("o'brien-park") == "O BRIEN PARK"   # an accent stays, and any punctuation is a space
+
+
+def test_no_city_that_agreed_before_question_q41_stops_agreeing():
+    # The comparison used to be: the record's city, in capitals, begins with what was typed. That reading still counts on its
+    # own, so the new one can only add matches. Every pair below agreed before the change.
+    for given, on_record in [("st", "STUART"), ("st", "STARKE"), ("ste", "STE GENEVIEVE"), ("st.", "ST. AUGUSTINE"), ("ponte vedra", "PONTE VEDRA BEACH"),
+                             ("fort  l", "FORT  LAUDERDALE"), ("o'", "O'BRIEN"), ("MIAMÍ", "miamí beach"), ("st aug", "ST AUGUSTINE")]:
+        assert on_record.upper().startswith(given.strip().upper())        # the old rule, written out, so the list cannot hold a pair it did not match
+        assert city_matches(given, on_record) is True, (given, on_record)
+
+
+def test_the_reason_beside_a_city_is_true_for_the_cases_question_q41_changed():
+    # What a page says beside the comparison, for the pairs that changed. "Begins with the city you gave" now also stands beside
+    # a record spelled another way (question Q41's decision 2 in the pull request: the sentence is Andres's to reword).
+    def reasons(given, on_record):
+        return evidence(rank([company("T00000000001", "INVENTED MARINE LLC", city=on_record)], "invented marine", city=given)[0], city_given=True)
+    for given, on_record in [("Saint Augustine", "ST. AUGUSTINE"), ("St. Augustine", "SAINT AUGUSTINE"), ("Fort Lauderdale", "FORT  LAUDERDALE"), ("st", "STUART")]:
+        assert reasons(given, on_record)[1] == "principal city on record begins with the city you gave", (given, on_record)
+    # The other sentence is said only when neither reading agrees, so "that spelling does not begin with" stays true of the spelling shown.
+    assert reasons("augustine", "ST AUGUSTINE")[1] == "principal city on record is ST AUGUSTINE, and that spelling does not begin with the city you gave"
+    assert reasons("Miamí", "MIAMI BEACH")[1] == "principal city on record is MIAMI BEACH, and that spelling does not begin with the city you gave"
+
+
+def test_a_city_in_a_companys_name_reads_st_and_saint_as_one_word():
+    # Rule S14 looks for the city's words in a company's NAME. Question Q41's answer holds there too, on both sides.
+    assert city_in_name("Saint Augustine", name_key("ST AUGUSTINE ROOFING LLC")) is True
+    assert city_in_name("St. Augustine", name_key("SAINT AUGUSTINE ROOFING LLC")) is True
+    assert city_in_name("St Augustine", name_key("ST AUGUSTINE ROOFING LLC")) is True     # as before
+    assert city_in_name("Saint Augustine", name_key("AUGUSTINE ROOFING LLC")) is False   # Saint is a word that has to be there
+    assert city_in_name("Saint Cloud", name_key("MAIN STREET CLOUD CAFE LLC")) is False  # STREET is not Saint
 
 
 def test_the_address_search_reads_a_city_the_same_way():

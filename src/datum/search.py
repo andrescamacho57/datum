@@ -332,7 +332,12 @@ def jaro_winkler_similarity(left: str, right: str) -> int:
 
 SAINT_WORDS = frozenset({"ST", "SAINT"})
 # The spellings of Saint that count as one word in a city (question Q41, answered by Andres on Dec 10 or 11, 2026). "St." is
-# among them once city_key() has read its full stop as a space.
+# among them once its full stop has been read as a space.
+
+
+def one_saint(words: list[str]) -> list[str]:
+    """The same words, with ST and SAINT both written SAINT."""
+    return ["SAINT" if word in SAINT_WORDS else word for word in words]
 
 
 def city_key(city: str) -> str:
@@ -341,14 +346,25 @@ def city_key(city: str) -> str:
     "St. Augustine", "ST AUGUSTINE" and "Saint Augustine" all become "SAINT AUGUSTINE". A
     city is compared as words, so the number of spaces between two words cannot matter:
     "FORT  LAUDERDALE", as the state writes 12,723 principal cities, becomes "FORT LAUDERDALE".
+    Only a character that is neither a letter nor a digit is read as a space. A letter with
+    an accent stays a letter, where name_key() would cut the word at it: "Miamí" must not
+    become "MIAM", which is the start of another city's name.
     """
-    return " ".join("SAINT" if word in SAINT_WORDS else word for word in name_key(city).split())
+    return " ".join(one_saint("".join(letter if letter.isalnum() else " " for letter in city.upper()).split()))
 
 
 def city_matches(given_city: str, company_city: str | None) -> bool:
-    """True when a city was given and the company's city starts with it, both simplified by city_key() ("PONTE VEDRA" matches "PONTE VEDRA BEACH")."""
+    """True when a city was given and the company's city starts with it ("PONTE VEDRA" matches "PONTE VEDRA BEACH").
+
+    Two readings count, and either is enough. The first is the spelling as it stands, in
+    capitals, which is the whole comparison until question Q41 was built: nothing that agreed
+    then stops agreeing now. The second is city_key() of both, which is what lets "St.
+    Augustine" and "Saint Augustine" agree with ST AUGUSTINE, and "Fort Lauderdale" with the
+    state's "FORT  LAUDERDALE".
+    """
+    as_typed, on_record = given_city.strip().upper(), (company_city or "").upper()
     wanted = city_key(given_city)
-    return bool(wanted) and city_key(company_city or "").startswith(wanted)
+    return (bool(as_typed) and on_record.startswith(as_typed)) or (bool(wanted) and city_key(on_record).startswith(wanted))
 
 
 def without_suffixes(key: str) -> str:
@@ -396,10 +412,12 @@ def city_in_name(given_city: str, company_key: str) -> bool:
     business "V Pizza" and the city "Lake Buena Vista", and that company's principal city
     is Orlando, so by city_matches() alone the city could never agree. The city is
     simplified the way a name is, so "St. Augustine" is the two words ST and AUGUSTINE.
-    Whole words are compared, as in holds_every_word().
+    Whole words are compared, as in holds_every_word(). ST and SAINT are one word here too
+    (question Q41), in the city and in the name: "Saint Augustine" is in "ST AUGUSTINE
+    ROOFING LLC".
     """
-    wanted = name_key(given_city).split()
-    words = set((without_suffixes(company_key) or company_key).split())
+    wanted = one_saint(name_key(given_city).split())
+    words = set(one_saint((without_suffixes(company_key) or company_key).split()))
     return bool(wanted) and all(word in words for word in wanted)
 
 
