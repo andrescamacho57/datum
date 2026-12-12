@@ -18,7 +18,7 @@ import pytest                               # the test runner; parametrize runs 
 from datum.search import (
     ADDRESS_FETCH, CANDIDATE_POOL, COMPANY_COLUMNS, DIRECTIONS, HOME_UNIT_WORDS, IGNORED_STREET_WORDS, MOST_AT_AN_ADDRESS, OFFICE_UNIT_PATTERN, OFFICE_UNIT_WORDS, STREET_TYPES, SUFFIX_PATTERN,
     TRADE_NAME_COLUMNS, Company, FakeBackend, PostgresBackend, TradeName,
-    RANK_ORDER, address_search, best_trade_names, by_city_then_words, by_similarity_then_city, by_words_then_city, city_in_name, company_from_row, evidence, holds_every_word, jaro_winkler_similarity, match_level, name_key, rank, search,
+    RANK_ORDER, address_search, best_trade_names, by_city_then_words, by_similarity_then_city, by_words_then_city, city_in_name, city_key, city_matches, company_from_row, evidence, holds_every_word, jaro_winkler_similarity, match_level, name_key, rank, search,
     search_kind, search_pool, shortlist, similarity_for_order, street_matches, street_parts, through_a_trade_name_alone, trade_name_evidence, trade_name_from_row, typed_words, without_office_units,
 )
 from datum import wording
@@ -294,6 +294,46 @@ def test_city_matches_on_the_start_of_the_registered_city():
     assert rank([company("T00000000002", "X LLC", city=None)], "x", city="tampa")[0].city_match is False   # a company with no city on record
 
 
+@pytest.mark.parametrize("given", ["St. Augustine", "ST AUGUSTINE", "Saint Augustine", "st augustine", "St.Augustine", "saint aug"])
+@pytest.mark.parametrize("on_record", ["ST AUGUSTINE", "ST. AUGUSTINE", "SAINT AUGUSTINE", "ST  AUGUSTINE"])
+def test_st_and_saint_are_one_word_in_a_city_and_punctuation_is_ignored(given, on_record):
+    # Question Q41, answered by Andres: St, St. and Saint count as one word in a city. Before it, the full stop alone made the
+    # right company drop from Strong to Likely.
+    found = rank([company("T00000000001", "INVENTED MARINE LLC", city=on_record)], "invented marine", city=given)[0]
+    assert found.city_match is True and match_level(found, city_given=True) == "Strong"
+
+
+@pytest.mark.parametrize("given, on_record, agrees", [
+    ("port st. lucie", "PORT SAINT LUCIE", True),            # Saint in the middle of a city
+    ("Winter-Park", "WINTER PARK", True),                   # any punctuation is read as a space
+    ("fort lauderdale", "FORT  LAUDERDALE", True),          # compared as words, so two spaces are one
+    ("ponte vedra", "PONTE VEDRA BEACH", True),             # the start of the city still counts, as before
+    ("ponte ved", "PONTE VEDRA BEACH", True),               # and so does the start of a word
+    ("st augustine", "AUGUSTINE", False),                   # Saint is a word of the city, not one to leave out
+    ("augustine", "ST AUGUSTINE", False),
+    ("st", "STUART", False),                                # ST is Saint, so it is no longer the first letters of another city
+    ("stuart", "STUART", True),                             # a city that only begins with those letters is untouched
+    ("sainte", "SAINT AUGUSTINE", False),                   # only ST and SAINT are the same word
+    ("street", "ST AUGUSTINE", False),
+    (" . ", "ST AUGUSTINE", False),                         # punctuation alone is no city
+    ("st augustine", None, False),                          # a company with no city on record
+])
+def test_the_city_comparison_as_question_q41_left_it(given, on_record, agrees):
+    assert city_matches(given, on_record) is agrees
+
+
+def test_a_city_key_is_capitals_with_one_space_between_words_and_one_spelling_of_saint():
+    assert [city_key(text) for text in ("St. Augustine", " saint   augustine ", "ST.AUGUSTINE")] == ["SAINT AUGUSTINE"] * 3
+    assert city_key("Port St. Lucie") == "PORT SAINT LUCIE" and city_key("Stuart") == "STUART" and city_key(" . ") == ""
+
+
+def test_the_address_search_reads_a_city_the_same_way():
+    # The search by address filters by the city with the same function, so "St. Augustine" must find a company on record in ST AUGUSTINE.
+    backend = FakeBackend([company("T00000000001", "INVENTED MARINE LLC", city="ST AUGUSTINE", address="12 INVENTED WAY")])
+    assert [c.document_number for c in address_search(backend, "12 invented way", "St. Augustine").active] == ["T00000000001"]
+    assert address_search(backend, "12 invented way", "Saint Johns").active == ()
+
+
 def test_rank_keeps_the_best_five():
     pool = [company(f"T0000000000{n}", "ACME ROOFING LLC") for n in range(9)]
     assert len(rank(pool, "acme roofing")) == 5
@@ -317,11 +357,12 @@ def test_exact_name_ignores_trailing_legal_suffixes_on_both_sides():
 
 
 def test_a_city_is_compared_by_its_spelling_and_the_reason_says_so():
-    # "St. Augustine" against ST AUGUSTINE: the full stop makes the comparison fail. The reason may not then say the company is in another city.
-    found = rank([company("T00000000001", "ACME ROOFING LLC", city="ST AUGUSTINE")], "Acme Roofing", "St. Augustine")[0]
+    # "Jax" against JACKSONVILLE: a nickname the comparison does not know, so it fails. The reason may not then say the company is in
+    # another city. Until question Q41 was built this test used "St. Augustine" against ST AUGUSTINE, which now agree.
+    found = rank([company("T00000000001", "ACME ROOFING LLC", city="JACKSONVILLE")], "Acme Roofing", "Jax")[0]
     assert found.city_match is False
     reasons = evidence(found, city_given=True)
-    assert reasons[1] == "principal city on record is ST AUGUSTINE, and that spelling does not begin with the city you gave"
+    assert reasons[1] == "principal city on record is JACKSONVILLE, and that spelling does not begin with the city you gave"
     assert not [reason for reason in reasons if "not the city you gave" in reason]
 
 

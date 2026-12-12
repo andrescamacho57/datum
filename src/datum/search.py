@@ -330,10 +330,25 @@ def jaro_winkler_similarity(left: str, right: str) -> int:
     return int(score * 100)                                        # int() cuts a fraction down to the whole number below it
 
 
+SAINT_WORDS = frozenset({"ST", "SAINT"})
+# The spellings of Saint that count as one word in a city (question Q41, answered by Andres on Dec 10 or 11, 2026). "St." is
+# among them once city_key() has read its full stop as a space.
+
+
+def city_key(city: str) -> str:
+    """A city simplified for comparison: capitals, punctuation and extra spaces read as one space, and ST, ST. and SAINT written as one word.
+
+    "St. Augustine", "ST AUGUSTINE" and "Saint Augustine" all become "SAINT AUGUSTINE". A
+    city is compared as words, so the number of spaces between two words cannot matter:
+    "FORT  LAUDERDALE", as the state writes 12,723 principal cities, becomes "FORT LAUDERDALE".
+    """
+    return " ".join("SAINT" if word in SAINT_WORDS else word for word in name_key(city).split())
+
+
 def city_matches(given_city: str, company_city: str | None) -> bool:
-    """True when a city was given and the company's city starts with it ("PONTE VEDRA" matches "PONTE VEDRA BEACH")."""
-    wanted = given_city.strip().upper()
-    return bool(wanted) and (company_city or "").upper().startswith(wanted)
+    """True when a city was given and the company's city starts with it, both simplified by city_key() ("PONTE VEDRA" matches "PONTE VEDRA BEACH")."""
+    wanted = city_key(given_city)
+    return bool(wanted) and city_key(company_city or "").startswith(wanted)
 
 
 def without_suffixes(key: str) -> str:

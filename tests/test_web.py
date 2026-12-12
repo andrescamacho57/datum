@@ -534,10 +534,11 @@ def test_an_inactive_company_is_marked_beside_its_name_on_the_shortlist_and_the_
 
 
 def test_a_value_is_shown_with_the_spaces_the_record_holds():
-    # Thousands of companies have a city such as FORT  LAUDERDALE, with two spaces. A browser shows one, and the line that says its
-    # spelling does not begin with "Fort Lauderdale" would then look false. The page keeps the record's own spacing.
+    # Thousands of companies have a city such as FORT  LAUDERDALE, with two spaces, and a browser shows one. The page keeps the record's
+    # own spacing wherever it shows a value. Since question Q41 the comparison reads a city as words, so "Fort Lauderdale" now agrees
+    # with that record, and this test types another city to get the line that quotes the record.
     base = next(c for c in fx.load_companies() if c.document_number == fx.LIEN_COMPANY)
-    app, _ = make(companies=[replace(base, principal_city="FORT  LAUDERDALE")], extract=lambda note: {**FIELDS, "city": "Fort Lauderdale"})
+    app, _ = make(companies=[replace(base, principal_city="FORT  LAUDERDALE")], extract=lambda note: {**FIELDS, "city": "Lauderdale"})
     answer = client_for(app).post("/search", data={"note": NOTE})
     assert '<span class="as-recorded">FORT  LAUDERDALE, FL</span>' in answer.text
     assert '<li class="as-recorded">principal city on record is FORT  LAUDERDALE, and that spelling does not begin with the city you gave</li>' in answer.text
