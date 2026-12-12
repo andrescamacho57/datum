@@ -177,6 +177,8 @@ def test_a_thinking_block_before_the_text_is_passed_over(extract):
 @pytest.mark.parametrize("reply, said", [
     (Reply(GOOD, stop_reason="refusal"), "stopped with refusal"),                      # the model declined
     (Reply(GOOD[:30], stop_reason="max_tokens"), "stopped with max_tokens"),           # the reply was cut short
+    (Reply(GOOD, stop_reason="pause_turn"), "stopped before it returned the fields"),  # any other stop that is not a finished answer
+    (Reply(GOOD, stop_reason="zebra glass ocala"), "stopped before it returned the fields"),   # and the stop reason itself is never quoted
     (Reply(blocks=[Block("thinking")]), "holds no text"),
     (Reply("zebra glass in ocala"), "is not JSON"),
     (Reply('["Zebra Glass", "Ocala"]'), "exactly the four fields"),                    # JSON, and not an object
@@ -211,7 +213,8 @@ def fields(business_name="", city="", street="", is_specific=False):
     ("the ocala", fields(city="Ocala"), "the ocala"),
     # Three things the fallback cannot see. Each is pinned here so that a change to it is a decision, and each is on the leg report's list.
     ("zq roofing jax", fields(city="Jacksonville"), "zq roofing jax"),   # a city the model wrote another way than it was typed stays in the name
-    ("jordan invented ocala", fields(city="Ocala"), "jordan invented"),  # a person's name beside a city is searched (questions Q91 and Q96, for the lawyer)
+    ("jordan invented ocala", fields(city="Ocala"), "jordan invented"),  # a person's name beside a city is searched (question Q99, and Q91 for the lawyer)
+    ("ocala", fields(city="Ocala"), "ocala"),                            # a note that is only a city is searched as a name, by rule 4
     ("the tile guy", fields(), "the tile guy"),                          # a description the model returned with no name and no street is searched like a name
     ("the tile guy ocala", fields(city="Ocala"), "the tile guy"),        # with a city or without one: code cannot tell it from "zq florida ocala"
 ])

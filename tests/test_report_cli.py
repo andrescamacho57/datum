@@ -257,13 +257,17 @@ def bound_names(target):
     return {child.id for child in ast.walk(target) if isinstance(child, ast.Name)}
 
 
+GROWING_METHODS = frozenset({"append", "extend", "add", "update", "insert", "setdefault"})   # the methods that put a value INTO a list, a set or a dict
+
+
 def spread(function, holding):
     """Add to `holding` every name of the function that is given a value built from a name already in it. Returns True when it grew.
 
     A value reaches a new name through `=`, `+=`, an annotated `=`, `:=`, a `for` loop, a
-    comprehension's `for`, or `with ... as`. One binding is left out on purpose: a name set
-    from a call to `.create(...)`, which is the API's reply and not the note. What the reply
-    may carry is read_reply()'s own test.
+    comprehension's `for`, `with ... as`, a method that puts it into a list, a set or a
+    dict (`kept.append(word)`), and `except ... as error` when the `try` block used the note,
+    because an error's own message can quote what it was given. The API's reply counts as
+    built from the note: the model can repeat the note's words in it.
     """
     before = len(holding)
     for node in ast.walk(function):
@@ -276,11 +280,19 @@ def spread(function, holding):
             pairs = [(node.target, node.iter)]
         elif isinstance(node, (ast.With, ast.AsyncWith)):
             pairs = [(item.optional_vars, item.context_expr) for item in node.items if item.optional_vars is not None]
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in GROWING_METHODS:
+            pairs = [(node.func.value, argument) for argument in (*node.args, *(keyword.value for keyword in node.keywords))]
         for target, value in pairs:
-            is_the_reply = isinstance(value, ast.Call) and isinstance(value.func, ast.Attribute) and value.func.attr == "create"
-            if names_used(value) & holding and not is_the_reply:
+            if names_used(value) & holding:
                 holding |= bound_names(target)
+        if isinstance(node, ast.Try) and used_in(node.body) & holding:
+            holding |= {handler.name for handler in node.handlers if handler.name}
     return len(holding) > before
+
+
+def used_in(statements):
+    """Every variable name read anywhere inside a list of statements."""
+    return set().union(*(names_used(statement) for statement in statements)) if statements else set()
 
 
 def note_holders(source):
@@ -325,8 +337,28 @@ def note_holders(source):
 
 
 def raises_that_quote_the_note(source):
-    return [node for function, names in note_holders(source).values() for node in ast.walk(function)
-            if isinstance(node, ast.Raise) and names_used(node) & names]
+    """Every place in the module's source where an error could carry the note: a list of the raise and assert statements found.
+
+    Three kinds are found in a function that holds the note. A `raise` that uses a name
+    holding it. An `assert` whose message uses one. And any `raise` inside an `except`
+    block whose `try` block used the note: Python hands the caught error along with the
+    new one, and the caught error can hold what it was given.
+    WHAT THIS DOES NOT SEE, so that nobody reads more into a pass than is there: a
+    function declared with `*words` or `**fields` and called with the note; a call through
+    another module or an attribute (`helpers.check(note)`); a name at module level; and
+    anything built at run time (`getattr`, `eval`). The extraction step uses none of these.
+    """
+    found = []
+    for function, names in note_holders(source).values():
+        for node in ast.walk(function):
+            if isinstance(node, ast.Raise) and names_used(node) & names:
+                found.append(node)
+            elif isinstance(node, ast.Assert) and node.msg is not None and names_used(node.msg) & names:
+                found.append(node)
+            elif isinstance(node, ast.Try) and used_in(node.body) & names:
+                found += [child for handler in node.handlers for child in ast.walk(handler)
+                          if isinstance(child, ast.Raise) and child not in found]
+    return list(dict.fromkeys(found))
 
 
 def test_no_error_raised_by_the_extraction_step_is_built_from_the_note():
@@ -334,14 +366,21 @@ def test_no_error_raised_by_the_extraction_step_is_built_from_the_note():
     # STRUCTURE of the code, so it catches the note in an f-string, joined with +, passed to format(), renamed, or copied to another name first.
     source = (Path(report.__file__).parent / "extract.py").read_text()
     assert "raise " in source and raises_that_quote_the_note(source) == []
-    # Since leg G3 the note travels through four functions: the three that are handed it, and usable(), which is handed its words.
-    assert set(note_holders(source)) == {"extract_fields", "ask_model", "with_note_fallback", "usable"}
+    # Since leg G3 the note travels through five functions: the three that are handed it, usable(), which is handed its words,
+    # and read_reply(), which is handed the API's reply. The reply counts, because the model can repeat the note in it.
+    assert set(note_holders(source)) == {"extract_fields", "ask_model", "with_note_fallback", "usable", "read_reply"}
     for body in ('raise ValueError(f"x {note!r}")', 'raise ValueError("x " + note)', 'raise ValueError("x {}".format(note))',
                  'text = note\n    raise ValueError(f"x {text!r}")', 'text = note\n    copy = text[:80]\n    raise ValueError(copy)',
                  'for word in note.split():\n        raise ValueError(word)',                          # a name bound by a loop
                  'if (short := note[:9]):\n        raise ValueError(short)',                          # a name bound inside an expression
                  'typed = [word for word in note.split()]\n    for words in (typed, typed):\n        raise ValueError(" ".join(words))',
-                 'text = ""\n    text += note\n    raise ValueError(text)'):
+                 'text = ""\n    text += note\n    raise ValueError(text)',
+                 'kept = []\n    for word in note.split():\n        kept.append(word)\n    raise ValueError(" ".join(kept))',   # put into a list by a method
+                 'seen = set()\n    seen.update(note.split())\n    raise ValueError(str(seen))',
+                 'try:\n        number = int(note)\n    except ValueError as error:\n        raise ValueError(f"not a number: {error}")',   # an error that quotes what it was given
+                 'try:\n        city = CITIES[note]\n    except KeyError:\n        raise ValueError("no city")',     # the caught error travels with the new one
+                 'try:\n        city = CITIES[note]\n    except KeyError:\n        raise ValueError("no city") from None',
+                 'assert note.strip(), f"empty {note!r}"'):
         for signature in ("def extract_fields(client, note)", "def ask_model(client, note)", "def with_note_fallback(note, fields)",
                           "def anything(client, *, note)", "async def anything(note)"):
             assert len(raises_that_quote_the_note(f"{signature}:\n    {body}")) == 1, (signature, body)
@@ -352,10 +391,15 @@ def test_no_error_raised_by_the_extraction_step_is_built_from_the_note():
     assert len(raises_that_quote_the_note(handed_on)) == 1
     assert len(raises_that_quote_the_note(handed_on.replace("usable(words)", "usable(checked=words)").replace("def usable(words)", "def usable(*, checked)")
                                           .replace("in {words}", "in {checked}"))) == 1
-    # What is NOT the note: a function that is never handed it, and the API's reply, which read_reply() checks in its own test.
-    assert raises_that_quote_the_note('def read_reply(response):\n    raise ValueError("no note here")') == []
-    assert raises_that_quote_the_note('def ask_model(client, note):\n    response = client.messages.create(content=note)\n'
-                                      '    raise ValueError(f"stopped with {response.stop_reason}")') == []
+    # The API's reply is followed too: a raise built from it is found, in the function that made the call and in the one that reads it.
+    assert len(raises_that_quote_the_note('def ask_model(client, note):\n    response = client.messages.create(content=note)\n'
+                                          '    raise ValueError(f"bad reply {response.content}")')) == 1
+    assert len(raises_that_quote_the_note('def ask_model(client, note):\n    response = client.messages.create(content=note)\n    return read_reply(response)\n\n'
+                                          'def read_reply(response):\n    raise ValueError(f"stopped with {response.stop_reason}")')) == 1
+    # What is NOT the note: a function that is never handed it, a raise of fixed text, and a raise in an except block whose try never touched the note.
+    assert raises_that_quote_the_note('def read_rows(path):\n    raise ValueError(f"no file {path}")') == []
+    assert raises_that_quote_the_note('def ask_model(client, note):\n    if not note:\n        raise ValueError("an empty note")') == []
+    assert raises_that_quote_the_note('def ask_model(client, note):\n    try:\n        limit = int(LIMIT)\n    except ValueError:\n        raise ValueError("a bad limit")') == []
 
 
 def test_the_note_is_read_at_a_prompt_and_never_from_the_command_line():

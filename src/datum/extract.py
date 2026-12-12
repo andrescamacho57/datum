@@ -103,8 +103,14 @@ def read_reply(response) -> dict:
     or added, or a value of the wrong kind. No message here holds the reply or the note: an
     error message ends up on a screen or in a log, and the note must not (working rule W6).
     """
-    if response.stop_reason != "end_turn":               # "refusal" or "max_tokens": the fields are missing or cut short
-        raise ValueError(f"the model stopped with {response.stop_reason} before it returned the fields")
+    # Each message below is fixed text. None is built from the reply, which can repeat the note's own words (rule W6), and the
+    # test that no error is built from the note reads this function too, since the reply is handed to it.
+    if response.stop_reason == "refusal":                # the model declined
+        raise ValueError("the model stopped with refusal before it returned the fields")
+    if response.stop_reason == "max_tokens":             # the reply hit the cap, so the fields are cut short
+        raise ValueError("the model stopped with max_tokens before it returned the fields")
+    if response.stop_reason != "end_turn":               # any other stop that is not a finished answer
+        raise ValueError("the model stopped before it returned the fields")
     text = next((block.text for block in response.content if block.type == "text"), None)   # a thinking block can come before the text
     if text is None:
         raise ValueError("the model's reply holds no text")
@@ -117,9 +123,9 @@ def read_reply(response) -> dict:
         raise ValueError("the model's reply is not JSON")
     if not isinstance(fields, dict) or set(fields) != set(FIELD_TYPES):
         raise ValueError("the model's reply does not hold exactly the four fields")
-    wrong = [name for name, kind in FIELD_TYPES.items() if type(fields[name]) is not kind]   # type(), not isinstance(): True would pass as a number
-    if wrong:
-        raise ValueError(f"the model's reply has the wrong kind of value in {', '.join(wrong)}")
+    for name, kind in FIELD_TYPES.items():               # the name comes from FIELD_TYPES, never from the reply
+        if type(fields[name]) is not kind:               # type(), not isinstance(): True would pass as a number
+            raise ValueError(f"the model's reply has the wrong kind of value in {name}")
     return fields
 
 
