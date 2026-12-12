@@ -1,8 +1,11 @@
 """extract.py: step 1 of Datum search.
 
-Leg G3 (2026-12-11): the call no longer forces a tool. It asks for a reply held to a JSON
-schema and checks that reply in code, so the same call runs on Haiku 5.5 and on Sonnet 5.5,
-which rejects a forced tool choice. The prompt is still v3.
+Leg G3 (2026-12-11): two changes around the prompt, which is still v3. The call no longer
+forces a tool. It asks for a reply held to a JSON schema and checks that reply in code, so
+the same call runs on Haiku 5.5 and on Sonnet 5.5, which rejects a forced tool choice. And
+when the model returns no business name and no street that begins with a house number, plain
+code makes the note's own words the business name, so a note that is only a short or odd
+name is searched and not asked about (with_note_fallback()).
 
 Prompt v3 (2026-11-25, Phase D, leg D1): the street line now asks for the house number and the
 street exactly as typed, without correcting the spelling. The search by address reads the house
@@ -35,7 +38,7 @@ one paid call to the Claude API, about $0.0004 (the plan's figure, not read off 
 import argparse                 # reads --cases, --test-set and --output from the command line
 import csv                      # read and write CSV files (built into Python)
 import json                     # reads the model's reply, which is JSON text
-import sys                      # the exit code
+import sys                      # the exit code, and the import path
 from collections.abc import Callable   # the type of "a function that turns a note into fields"
 from pathlib import Path        # build file paths that work on any operating system
 
@@ -46,6 +49,10 @@ load_dotenv()                    # look for a .env file, starting in this file's
 
 # --- Settings -------------------------------------------------------------------------
 REPO_ROOT = Path(__file__).resolve().parents[2]          # this file is src/datum/extract.py → go up 2 folders to ~/datum
+sys.path.insert(0, str(REPO_ROOT / "src"))               # so `import datum.search` works when this file is run as a script
+
+from datum.search import FILLER_WORDS, name_key, street_parts   # noqa: E402  (the path line above has to come first)
+
 TEST_SET = REPO_ROOT / "pipeline" / "seeds" / "test_set.csv"            # the default input: the hand-checked test cases
 OUTPUT = REPO_ROOT / "pipeline" / "seeds" / "extracted_inputs.csv"      # the default output: one row of fields per case
 COLUMNS = ("case_id", "input_text", "business_name", "city", "street", "is_specific", "model")   # the output's columns, in file order
@@ -127,9 +134,45 @@ def ask_model(client: anthropic.Anthropic, note: str) -> dict:
     return read_reply(response)
 
 
+def usable(words: list[str]) -> bool:
+    """True when at least one of the words could be searched: it holds a letter, and it is not AND or THE."""
+    return any(word not in FILLER_WORDS and any(letter.isalpha() for letter in word) for word in name_key(" ".join(words)).split())
+
+
+def with_note_fallback(note: str, fields: dict) -> dict:
+    """The fields the search gets: the model's, or the note's own words as the business name when the model returned no way to search.
+
+    Plain code, no model (CLAUDE.md rule 1). The model sometimes returns no business name for
+    a note that is nothing but a name, such as a short or odd one, and the app then asked
+    for more details about a note that could have been searched. The rule:
+      1. A business name came back: nothing changes. An empty name, a name with no letter
+         or digit, and a placeholder in angle brackets all count as no name.
+      2. The street begins with a house number: nothing changes. The address search, or the
+         question about a street with nothing to compare, stays as search_kind() decides.
+      3. Otherwise the note's words that the model did not put in the city or the street
+         become the business name, and the note counts as naming a business.
+      4. If none of those words is usable, the whole note becomes the business name.
+      5. If the note itself has no usable word, nothing changes, and the app asks.
+    A reply with a name that the model marked as naming no specific business is left alone:
+    the model read a description, and the app asks.
+    """
+    name = fields["business_name"].strip()
+    if name_key(name) and not (name.startswith("<") and name.endswith(">")):
+        return fields
+    if street_parts(fields["street"])[0]:
+        return fields
+    placed = set(name_key(fields["city"]).split()) | set(name_key(fields["street"]).split())
+    typed = [word for word in note.split() if name_key(word)]
+    left = [word for word in typed if not set(name_key(word).split()) <= placed]
+    for words in (left, typed):
+        if usable(words):
+            return {**fields, "business_name": " ".join(words), "is_specific": True}
+    return fields
+
+
 def extract_fields(client: anthropic.Anthropic, note: str) -> dict:
-    """The extraction step, as the app and the command run it: one call to Claude."""
-    return ask_model(client, note)
+    """The extraction step, as the app and the command run it: one call to Claude, and then the code fallback."""
+    return with_note_fallback(note, ask_model(client, note))
 
 
 def read_rows(path: Path) -> list[dict]:

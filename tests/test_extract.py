@@ -128,7 +128,7 @@ def test_cases_from_another_file_are_never_written_to_the_committed_seed_by_defa
     assert extract.OUTPUT.read_bytes() == before                         # the committed seed was not touched, and no client was built
 
 
-# --- Leg G3: the call that forces no tool, and the check of its reply ------------------------------------------------
+# --- Leg G3: the call that forces no tool, the check of its reply, and the code fallback ------------------------------
 
 class Block:
     """One content block of a reply, as the SDK hands it over: a kind, and the text when the kind is text."""
@@ -190,3 +190,45 @@ def test_a_reply_that_breaks_the_schema_is_refused_in_code(extract, reply, said)
         extract.read_reply(reply)
     assert "zebra" not in str(refused.value).lower() and "ocala" not in str(refused.value).lower()   # no message holds the reply or the note (rule W6)
     assert refused.value.__cause__ is None                                # the JSON decoder's own error quotes the reply, so it is not chained
+
+
+def fields(business_name="", city="", street="", is_specific=False):
+    return {"business_name": business_name, "city": city, "street": street, "is_specific": is_specific}
+
+
+@pytest.mark.parametrize("note, read, searched_as", [
+    # 3. No name and no house number: the words the model did not put in the city or the street become the name.
+    ("zq florida ocala", fields(city="Ocala"), "zq florida"),
+    ("zq works off invented rd", fields(street="invented rd"), "zq works off"),
+    ("ZQ Florida, Ocala", fields(city="ocala"), "ZQ Florida,"),          # compared in capitals with punctuation aside, returned as typed
+    ("screenit awesome", fields(), "screenit awesome"),
+    ("screenit awesome", fields(business_name="<unknown>"), "screenit awesome"),   # a placeholder in angle brackets is no name
+    ("screenit awesome", fields(business_name=" -- "), "screenit awesome"),        # nor is a name with no letter and no digit
+    # 4. Every word went to the city, or what is left is not usable: the whole note becomes the name.
+    ("port ocala 1", fields(city="Port Ocala"), "port ocala 1"),
+    ("the ocala", fields(city="Ocala"), "the ocala"),
+])
+def test_with_no_name_and_no_house_number_the_notes_words_are_searched(extract, note, read, searched_as):
+    from datum.search import search_kind
+    out = extract.with_note_fallback(note, read)
+    assert out == {**read, "business_name": searched_as, "is_specific": True}
+    assert search_kind(out["business_name"], out["street"], out["is_specific"]) == "name"   # the app now searches where it asked
+
+
+@pytest.mark.parametrize("note, read", [
+    ("zebra glass ocala", fields("Zebra Glass", "Ocala", is_specific=True)),            # 1. a name came back
+    ("the pool guy", fields("Pool")),                                                   # a name the model marked as a description: the app asks
+    ("12 invented way ocala", fields(city="Ocala", street="12 invented way")),          # 2. a house number: the address search
+    ("12 parkway", fields(street="12 parkway")),                                        # 2. a house number with nothing to compare: the question stays
+    ("12 & the", fields()),                                                             # 5. no usable word in the note
+    ("1 2 3", fields(city="")),
+    ("", fields()),
+])
+def test_the_fallback_leaves_every_other_reply_alone(extract, note, read):
+    assert extract.with_note_fallback(note, read) is read
+
+
+def test_the_extraction_step_is_the_call_and_then_the_fallback(extract):
+    client = Client(Reply('{"business_name": "", "city": "Ocala", "street": "", "is_specific": false}'))
+    assert extract.extract_fields(client, "zq florida ocala") == fields("zq florida", "Ocala", is_specific=True)
+    assert len(client.asked) == 1                                         # the fallback is plain code: it costs no second call
