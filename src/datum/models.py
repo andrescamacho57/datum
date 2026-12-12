@@ -86,6 +86,15 @@ class Flag(Frozen):
     status_note: str | None                 # the mart's note on that status, such as a release date
     caveat: str                             # what this line cannot tell the reader
 
+    @property
+    def is_closed_lien(self) -> bool:
+        """True for a federal tax lien the mart calls closed: it is shown on its card, and the summary does not count it (question Q36).
+
+        The mart's status is all the app has. It does not say why a lien is closed, so a lien
+        closed in any of the mart's ways leaves the count, not only one with a release on file.
+        """
+        return self.kind == "linked_record" and self.flag_type == "federal_tax_lien" and self.status == "closed"
+
 
 class Candidate(Frozen):
     """One company on the shortlist, as a page shows it. Everything it says about the company is a Fact, so it carries its source."""
@@ -215,8 +224,9 @@ class Report(Frozen):
 
     @property
     def summary(self) -> str:
-        """The summary line. It counts exactly the flags this report shows."""
-        return wording.summary_line(len(self.flags), len(self.sources_checked))
+        """The summary line. It counts the flags this report shows, closed federal liens aside, and says so when those are all it shows (question Q36)."""
+        closed_liens = sum(flag.is_closed_lien for flag in self.flags)
+        return wording.summary_line(len(self.flags) - closed_liens, len(self.sources_checked), closed_liens)
 
     @property
     def confirmed_only(self) -> str:

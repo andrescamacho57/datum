@@ -94,6 +94,22 @@ def a_report(flags=()):
     )
 
 
+def a_lien(status="closed", flag_type="federal_tax_lien", kind="linked_record"):
+    return Flag(kind=kind, flag_type=flag_type, title="an invented filing", fact=a_fact(text="an invented filing"), fact_date=date(2019, 5, 1),
+                status=status, status_note=None, caveat="an invented caveat")
+
+
+def test_a_closed_federal_lien_is_shown_and_left_out_of_the_summarys_count():
+    # Question Q36. Only a linked federal lien with the status closed leaves the count. The summary still cannot be stored.
+    assert a_lien().is_closed_lien is True
+    assert [a_lien(status="open").is_closed_lien, a_lien(status=None).is_closed_lien, a_lien(flag_type="dbpr_discipline").is_closed_lien,
+            a_lien(kind="company_record").is_closed_lien, a_flag().is_closed_lien] == [False] * 5
+    assert a_report([a_lien()]).summary == "No open flags found in the sources checked. 1 closed lien is shown below."
+    assert a_report([a_lien(), a_lien()]).summary == "No open flags found in the sources checked. 2 closed liens are shown below."
+    assert a_report([a_flag(), a_lien(), a_lien(status="open")]).summary == "2 flags found in 2 sources checked."
+    assert len(a_report([a_flag(), a_lien()]).flags) == 2                 # the closed lien is still one of the report's flags, so its card is shown
+
+
 def test_the_summary_line_is_worked_out_from_the_flags_and_cannot_be_stored():
     # Rule W2: a report that shows a flag never says "No flags found". The summary is not a field, so nothing can set it wrong.
     assert a_report().summary == "No flags found in the sources checked."

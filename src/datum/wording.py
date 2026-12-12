@@ -10,7 +10,8 @@ is described by the mart's own columns (citation, status, status_note, caveat), 
 dbt wrote them, so that the text a contractor reads was reviewed with the rule that made it.
 
 Three rules shape these words (docs/prompts/florida_master.md, section 6):
-    W2  the summary line counts flags, and a report that shows a flag never says "No flags found"
+    W2  the summary line counts flags, and a report that shows a flag never says "No flags found".
+        Since question Q36 a closed federal lien is shown on its card and left out of the count
     W4  a report never reassures. The words in BANNED_WORDS never appear on a page
     W6  the app never asks for an owner's name, and never shows the typed note back
 """
@@ -24,6 +25,13 @@ BANNED_WORDS = ("clean", "safe", "risky", "trustworthy", "reliable", "credit", "
 
 # --- The lines every report carries ---------------------------------------------------
 NO_FLAGS = "No flags found in the sources checked."            # the exact line of acceptance test A8. Never "clean"
+NO_OPEN_FLAGS = "No open flags found in the sources checked."
+CLOSED_LIENS_ONE = "1 closed lien is shown below."
+CLOSED_LIENS_MANY = "{count} closed liens are shown below."
+# Question Q36, answered by Andres on Dec 10 or 11, 2026, with these sentences given on Dec 11: a released federal lien is not
+# counted in the summary, and its card still shows as closed. When such liens are a report's only flags, NO_FLAGS would stand
+# above a lien card (rule W2 forbids that), and a count would call a released lien a flag found. So the summary then reads
+# NO_OPEN_FLAGS and one of the two sentences after it.
 CONFIRMED_ONLY = (
     "Datum shows a record only when it can confirm that the record belongs to this company. "
     "A record filed under a similar name or at a different address is not shown."
@@ -459,12 +467,22 @@ def summary_record_text(entity_type: str | None, on_record: date | None, built_o
     return sentence.format(entity_type=entity_type, year=on_record.year)
 
 
-def summary_line(flag_count: int, sources_checked: int) -> str:
-    """The summary line (rule W2). With no flag it is exactly NO_FLAGS, and with a flag it never is."""
+def summary_line(flag_count: int, sources_checked: int, closed_liens: int = 0) -> str:
+    """The summary line (rule W2). With no flag shown it is exactly NO_FLAGS, and with a flag shown it never is.
+
+    flag_count is the flags a report shows that are not closed federal liens, and closed_liens
+    is how many of those it shows (question Q36). The count in the sentence is flag_count
+    alone. When closed liens are the only flags, the line says that no open flag was found
+    and how many closed liens are shown below, so it never reads as an all-clear above a card.
+    """
     if sources_checked < 1:                 # "No flags found in the sources checked" with nothing checked would be an all-clear about nothing
         raise ValueError("a summary line needs at least one source checked")
-    if flag_count == 0:
+    if flag_count < 0 or closed_liens < 0:
+        raise ValueError("a summary line counts flags, so neither count can be below 0")
+    if flag_count == 0 and closed_liens == 0:
         return NO_FLAGS
+    if flag_count == 0:
+        return f"{NO_OPEN_FLAGS} {CLOSED_LIENS_ONE if closed_liens == 1 else CLOSED_LIENS_MANY.format(count=closed_liens)}"
     flags = "1 flag found" if flag_count == 1 else f"{flag_count} flags found"
     sources = "1 source checked" if sources_checked == 1 else f"{sources_checked} sources checked"
     return f"{flags} in {sources}."

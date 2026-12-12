@@ -51,9 +51,9 @@ def test_a_company_with_two_liens_shows_both_newest_first_in_the_marts_own_words
         assert (flag.kind, flag.fact.text, flag.fact.citation, flag.status, flag.status_note, flag.caveat) == \
                ("linked_record", row.citation, row.citation, row.status, row.status_note, row.caveat)
         assert (flag.fact.source_url, flag.fact.fetched_at, flag.fact.fetched_at_is_approximate) == (row.source_url, row.fetched_at, row.fetched_at_is_approximate)
-    assert report.summary == "2 flags found in 3 sources checked."
+    assert report.summary == "1 flag found in 3 sources checked."         # question Q36: the open lien is counted, and the closed one is not
     text = render_markdown(report)
-    assert "Status: closed. Certificate of release filed 2026-11-16." in text and "Status: open" in text
+    assert "Status: closed. Certificate of release filed 2026-11-16." in text and "Status: open" in text   # and the closed one still has its card
     # Each flag's OWN source line, found by a filing number that appears nowhere else on the page. A measured fetch time: no "about".
     assert "- Source: [Florida Department of State federal lien filing 26FLR9900001](https://dos.fl.gov/sunbiz/search/) · fetched 2026-11-18" in text
     assert "- Source: [Florida Department of State federal lien filing 19FLR9900002](https://dos.fl.gov/sunbiz/search/) · fetched about 2026-11-18" in text   # this row's fetch time is an estimate
@@ -119,7 +119,47 @@ def test_the_count_ignores_a_hidden_flag_and_a_possible_match_even_when_the_back
     for number in ("26FLR9900091", "26FLR9900092", "26FLR9900093"):
         assert number not in text
     counted = build(fx.LIEN_COMPANY, extra_flags=[replace(hidden, document_number=fx.LIEN_COMPANY), replace(possible, document_number=fx.LIEN_COMPANY)])
-    assert counted.summary == "2 flags found in 3 sources checked."       # still the two shown liens, and nothing else
+    assert len(counted.flags) == 2 and counted.summary == "1 flag found in 3 sources checked."   # still the two shown liens and nothing else, of which the open one is counted
+
+
+def closed_liens(document_number, count):
+    """`count` copies of the fixture's closed federal lien, as rows of another company. Each gets a filing number of its own."""
+    closed = next(row for row in fx.load_flags() if row.document_number == fx.LIEN_COMPANY and row.status == "closed")
+    return [replace(closed, document_number=document_number, source_record_id=f"19FLR99000{n}", citation=f"Florida Department of State federal lien filing 19FLR99000{n}")
+            for n in range(40, 40 + count)]
+
+
+@pytest.mark.parametrize("count, line", [
+    (1, "No open flags found in the sources checked. 1 closed lien is shown below."),
+    (2, "No open flags found in the sources checked. 2 closed liens are shown below."),
+])
+def test_a_report_whose_only_flags_are_closed_liens_says_so_and_still_shows_their_cards(count, line):
+    # Question Q36 with Andres's sentence of Dec 11, 2026. A count of 0 used to mean the no-flags line, which rule W2 forbids above a card.
+    report = build(fx.NO_FLAG_COMPANY, extra_flags=closed_liens(fx.NO_FLAG_COMPANY, count))
+    assert len(report.flags) == count and report.summary == line
+    text = render_markdown(report)
+    assert f"{line}**" in text and wording.NO_FLAGS not in text            # the summary line, and never the all-clear
+    assert text.count("Status: closed. Certificate of release filed 2026-11-16.") == count   # each closed lien keeps its card
+    assert text.index(line) < text.index(f"## {wording.HEADING_FLAGS}")   # "shown below": the cards come after the line
+    assert BANNED.findall(text) == []                                     # rule W4's words are still nowhere on the page
+
+
+def test_a_closed_lien_beside_another_flag_is_shown_and_not_counted():
+    # The inactive company's own flag is counted, and the closed lien under it is not. The count never goes below the open flags.
+    report = build(fx.INACTIVE_COMPANY, extra_flags=closed_liens(fx.INACTIVE_COMPANY, 2))
+    assert [flag.is_closed_lien for flag in report.flags] == [False, True, True]
+    assert report.summary == "1 flag found in 3 sources checked."
+
+
+def test_only_a_federal_lien_the_mart_calls_closed_leaves_the_count():
+    # A closed record of another kind, such as a discipline case, is not a lien, and Andres's sentence does not fit it: it stays counted.
+    closed = next(row for row in fx.load_flags() if row.document_number == fx.LIEN_COMPANY and row.status == "closed")
+    other_kind = replace(closed, document_number=fx.NO_FLAG_COMPANY, flag_type="dbpr_discipline")
+    still_open = replace(closed, document_number=fx.NO_FLAG_COMPANY, status="open", source_record_id="19FLR9900050")
+    no_status = replace(closed, document_number=fx.NO_FLAG_COMPANY, status=None, source_record_id="19FLR9900051")
+    for row in (other_kind, still_open, no_status):
+        report = build(fx.NO_FLAG_COMPANY, extra_flags=[row])
+        assert [flag.is_closed_lien for flag in report.flags] == [False] and report.summary == "1 flag found in 3 sources checked."
 
 
 def test_company_record_flags_come_first_and_linked_records_follow_newest_first():
@@ -152,7 +192,7 @@ def test_a_company_picked_at_the_level_possible_says_so_at_the_top_of_its_report
     caution = "This is only a POSSIBLE match: the name is similar, and nothing else confirms it is the company you mean."
     possible = build(fx.LIEN_COMPANY, PICKED.model_copy(update={"level": "Possible"}))
     text = render_markdown(possible)
-    assert possible.caution == caution and text.count(f"**{caution}**") == 1 and text.index(caution) < text.index("flags found")   # before the summary line
+    assert possible.caution == caution and text.count(f"**{caution}**") == 1 and text.index(caution) < text.index("flag found")   # before the summary line
     for identification in (PICKED, PICKED.model_copy(update={"level": "Likely"}), None):
         report = build(fx.LIEN_COMPANY, identification)
         assert report.caution == "" and "POSSIBLE" not in render_markdown(report)   # only the level Possible carries it, and "opened by its number" claims no level
@@ -473,7 +513,9 @@ def test_the_summary_at_the_top_agrees_with_the_facts_below_it(document_number):
     assert year_on_record == table_row(text, "Date on record")[:4] == str(company.file_date.year)
     cards = text[:text.index("## The records behind this summary")].count("\n### ")   # one heading per flag card, all above the records
     assert cards == len(build(document_number).flags)                     # the cards on the page are the report's flags
-    assert count_line == "No flags found in the sources checked." if cards == 0 else count == str(cards)   # and the summary counts exactly those cards
+    closed_liens = text.count("- Status: closed")                         # in these five reports the only closed records are federal liens
+    assert count_line == "No flags found in the sources checked." if cards == 0 else count == str(cards - closed_liens)   # and the summary counts exactly those cards, closed liens aside (question Q36)
+    assert closed_liens == (1 if document_number == fx.LIEN_COMPANY else 0)   # so the line above is not passing on a count of nothing
     assert (int(year_published), MONTH_NAMES.index(month) + 1, int(day_of_month)) == (company.published_on.year, company.published_on.month, company.published_on.day)
     assert f"data published {company.published_on:%Y-%m-%d}" in table_row(text, "Official record")   # the same date, as the table writes it
     assert text.count(whole) == 1 and text.count("with the state as of") == 1   # the summary is in the report once, not a second time lower down
