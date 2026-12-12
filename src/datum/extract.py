@@ -3,9 +3,9 @@
 Leg G3 (2026-12-11): two changes around the prompt, which is still v3. The call no longer
 forces a tool. It asks for a reply held to a JSON schema and checks that reply in code, so
 the same call runs on Haiku 5.5 and on Sonnet 5.5, which rejects a forced tool choice. And
-when the model returns no business name and no street that begins with a house number, plain
-code makes the note's own words the business name, so a note that is only a short or odd
-name is searched and not asked about (with_note_fallback()).
+when the model returns no business name and no street, plain code makes the note's own
+words the business name, so a note that is only a short or odd name is searched and not
+asked about (with_note_fallback()).
 
 Prompt v3 (2026-11-25, Phase D, leg D1): the street line now asks for the house number and the
 street exactly as typed, without correcting the spelling. The search by address reads the house
@@ -32,7 +32,7 @@ The checked cases are read from pipeline/seeds/test_set.csv and written to
 pipeline/seeds/extracted_inputs.csv. For the draft cases, which git ignores (working rule S1):
     python src/datum/extract.py --test-set evals/draft_cases.csv --output evals/draft_extracted.csv --cases 101 102
 Needs the environment variable ANTHROPIC_API_KEY (the SDK reads it automatically). Each case is
-one paid call to the Claude API, about $0.0004 (the plan's figure, not read off a bill).
+one paid call to the Claude API, about $0.0001 on Haiku 5.5 with prompt v3 (leg G3 measured about 670 tokens read and 90 written per call).
 """
 
 import argparse                 # reads --cases, --test-set and --output from the command line
@@ -51,7 +51,7 @@ load_dotenv()                    # look for a .env file, starting in this file's
 REPO_ROOT = Path(__file__).resolve().parents[2]          # this file is src/datum/extract.py → go up 2 folders to ~/datum
 sys.path.insert(0, str(REPO_ROOT / "src"))               # so `import datum.search` works when this file is run as a script
 
-from datum.search import FILLER_WORDS, name_key, street_parts   # noqa: E402  (the path line above has to come first)
+from datum.search import FILLER_WORDS, name_key   # noqa: E402  (the path line above has to come first)
 
 TEST_SET = REPO_ROOT / "pipeline" / "seeds" / "test_set.csv"            # the default input: the hand-checked test cases
 OUTPUT = REPO_ROOT / "pipeline" / "seeds" / "extracted_inputs.csv"      # the default output: one row of fields per case
@@ -110,7 +110,10 @@ def read_reply(response) -> dict:
     try:
         fields = json.loads(text)
     except json.JSONDecodeError:
-        raise ValueError("the model's reply is not JSON") from None   # from None: the decoder's own message quotes the reply
+        fields = None                                    # refused below, outside this block: an error raised in here would carry
+                                                         # the decoder's error along with it, and that error holds the reply's text
+    if fields is None:
+        raise ValueError("the model's reply is not JSON")
     if not isinstance(fields, dict) or set(fields) != set(FIELD_TYPES):
         raise ValueError("the model's reply does not hold exactly the four fields")
     wrong = [name for name, kind in FIELD_TYPES.items() if type(fields[name]) is not kind]   # type(), not isinstance(): True would pass as a number
@@ -144,26 +147,35 @@ def with_note_fallback(note: str, fields: dict) -> dict:
 
     Plain code, no model (CLAUDE.md rule 1). The model sometimes returns no business name for
     a note that is nothing but a name, such as a short or odd one, and the app then asked
-    for more details about a note that could have been searched. The rule:
+    for more details about a note it could have searched. The rule:
       1. A business name came back: nothing changes. An empty name, a name with no letter
          or digit, and a placeholder in angle brackets all count as no name.
-      2. The street begins with a house number: nothing changes. The address search, or the
-         question about a street with nothing to compare, stays as search_kind() decides.
-      3. Otherwise the note's words that the model did not put in the city or the street
-         become the business name, and the note counts as naming a business.
+      2. A street came back: nothing changes. With a house number, the address search or
+         the question about a street with nothing to compare stays as search_kind()
+         decides. Without one the model read a place and not a name, and the app asks, as
+         rule S7 says of "the pool guy off race track rd" and "4th st south": a note is
+         never searched by name because its street could not be searched.
+      3. Otherwise the note's words that the model did not put in the city become the
+         business name, and the note counts as naming a business.
       4. If none of those words is usable, the whole note becomes the business name.
       5. If the note itself has no usable word, nothing changes, and the app asks.
     A reply with a name that the model marked as naming no specific business is left alone:
     the model read a description, and the app asks.
+
+    What this cannot see, and what the leg report lists as not verified: a description the
+    model returns with every field empty is searched like a name, and so is a person's name,
+    alone or beside a city (questions Q91 and Q96, the second for the lawyer). A city the
+    model wrote another way than it was typed, such as Jacksonville for "jax", stays in the
+    words that are searched.
     """
     name = fields["business_name"].strip()
     if name_key(name) and not (name.startswith("<") and name.endswith(">")):
         return fields
-    if street_parts(fields["street"])[0]:
+    if name_key(fields["street"]):
         return fields
-    placed = set(name_key(fields["city"]).split()) | set(name_key(fields["street"]).split())
+    in_city = set(name_key(fields["city"]).split())
     typed = [word for word in note.split() if name_key(word)]
-    left = [word for word in typed if not set(name_key(word).split()) <= placed]
+    left = [word for word in typed if not set(name_key(word).split()) <= in_city]
     for words in (left, typed):
         if usable(words):
             return {**fields, "business_name": " ".join(words), "is_specific": True}

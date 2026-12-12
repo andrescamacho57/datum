@@ -163,6 +163,8 @@ def test_the_call_forces_no_tool_and_asks_for_a_reply_held_to_the_schema(extract
     assert "tool_choice" not in request and "tools" not in request
     assert request["output_config"]["format"] == {"type": "json_schema", "schema": extract.REPLY_SCHEMA}
     assert request["model"] == extract.MODEL and request["system"] == extract.SYSTEM_PROMPT
+    assert request["max_tokens"] == extract.MAX_TOKENS >= 1000            # the model thinks before it answers, and a low cap would cut the reply short
+    assert request["output_config"]["effort"] == extract.EFFORT == "medium"
     assert request["messages"] == [{"role": "user", "content": "zebra glass ocala"}]
     assert extract.REPLY_SCHEMA["additionalProperties"] is False and sorted(extract.REPLY_SCHEMA["required"]) == sorted(extract.FIELD_TYPES)
 
@@ -189,7 +191,7 @@ def test_a_reply_that_breaks_the_schema_is_refused_in_code(extract, reply, said)
     with pytest.raises(ValueError, match=said) as refused:
         extract.read_reply(reply)
     assert "zebra" not in str(refused.value).lower() and "ocala" not in str(refused.value).lower()   # no message holds the reply or the note (rule W6)
-    assert refused.value.__cause__ is None                                # the JSON decoder's own error quotes the reply, so it is not chained
+    assert refused.value.__cause__ is None and refused.value.__context__ is None   # the JSON decoder's error holds the reply's text, so no error carries it along
 
 
 def fields(business_name="", city="", street="", is_specific=False):
@@ -197,35 +199,46 @@ def fields(business_name="", city="", street="", is_specific=False):
 
 
 @pytest.mark.parametrize("note, read, searched_as", [
-    # 3. No name and no house number: the words the model did not put in the city or the street become the name.
+    # 3. No name and no street: the words the model did not put in the city become the name.
     ("zq florida ocala", fields(city="Ocala"), "zq florida"),
-    ("zq works off invented rd", fields(street="invented rd"), "zq works off"),
     ("ZQ Florida, Ocala", fields(city="ocala"), "ZQ Florida,"),          # compared in capitals with punctuation aside, returned as typed
-    ("screenit awesome", fields(), "screenit awesome"),
-    ("screenit awesome", fields(business_name="<unknown>"), "screenit awesome"),   # a placeholder in angle brackets is no name
-    ("screenit awesome", fields(business_name=" -- "), "screenit awesome"),        # nor is a name with no letter and no digit
+    ("brightnook awesome", fields(), "brightnook awesome"),
+    ("brightnook awesome", fields(business_name="<unknown>"), "brightnook awesome"),   # a placeholder in angle brackets is no name
+    ("brightnook awesome", fields(business_name=" -- "), "brightnook awesome"),        # nor is a name with no letter and no digit
     # 4. Every word went to the city, or what is left is not usable: the whole note becomes the name.
     ("port ocala 1", fields(city="Port Ocala"), "port ocala 1"),
     ("the ocala", fields(city="Ocala"), "the ocala"),
+    # Three things the fallback cannot see. Each is pinned here so that a change to it is a decision, and each is on the leg report's list.
+    ("zq roofing jax", fields(city="Jacksonville"), "zq roofing jax"),   # a city the model wrote another way than it was typed stays in the name
+    ("jordan invented ocala", fields(city="Ocala"), "jordan invented"),  # a person's name beside a city is searched (questions Q91 and Q96, for the lawyer)
+    ("the tile guy", fields(), "the tile guy"),                          # a description the model returned with every field empty is searched like a name
 ])
-def test_with_no_name_and_no_house_number_the_notes_words_are_searched(extract, note, read, searched_as):
+def test_with_no_name_and_no_street_the_notes_words_are_searched(extract, note, read, searched_as):
     from datum.search import search_kind
     out = extract.with_note_fallback(note, read)
     assert out == {**read, "business_name": searched_as, "is_specific": True}
     assert search_kind(out["business_name"], out["street"], out["is_specific"]) == "name"   # the app now searches where it asked
 
 
-@pytest.mark.parametrize("note, read", [
-    ("zebra glass ocala", fields("Zebra Glass", "Ocala", is_specific=True)),            # 1. a name came back
-    ("the pool guy", fields("Pool")),                                                   # a name the model marked as a description: the app asks
-    ("12 invented way ocala", fields(city="Ocala", street="12 invented way")),          # 2. a house number: the address search
-    ("12 parkway", fields(street="12 parkway")),                                        # 2. a house number with nothing to compare: the question stays
-    ("12 & the", fields()),                                                             # 5. no usable word in the note
-    ("1 2 3", fields(city="")),
-    ("", fields()),
+@pytest.mark.parametrize("note, read, kind", [
+    ("zebra glass ocala", fields("Zebra Glass", "Ocala", is_specific=True), "name"),    # 1. a name came back
+    ("the tile guy", fields("Tile"), "ask"),                                            # a name the model marked as a description: the app asks
+    ("12 invented way ocala", fields(city="Ocala", street="12 invented way"), "address"),   # 2. a street with a house number: the address search
+    ("12 parkway", fields(street="12 parkway"), "ask"),                                 # 2. a house number with nothing to compare: the question stays
+    # 2. A street with no house number. The model read a place, so the note is asked about and never searched by name (rule S7,
+    # acceptance test A2: a description never shows a company).
+    ("the tile guy off invented track rd", fields(street="invented track rd"), "ask"),
+    ("4th st south", fields(street="4th st south"), "ask"),
+    ("zq works off invented rd", fields(street="invented rd"), "ask"),
+    ("zq works ocala off invented rd", fields(city="Ocala", street="invented rd"), "ask"),
+    ("12 & the", fields(), "ask"),                                                      # 5. no usable word in the note
+    ("1 2 3", fields(city=""), "ask"),
+    ("", fields(), "ask"),
 ])
-def test_the_fallback_leaves_every_other_reply_alone(extract, note, read):
+def test_the_fallback_leaves_every_other_reply_alone(extract, note, read, kind):
+    from datum.search import search_kind
     assert extract.with_note_fallback(note, read) is read
+    assert search_kind(read["business_name"], read["street"], read["is_specific"]) == kind   # and the app does with it what it did before
 
 
 def test_the_extraction_step_is_the_call_and_then_the_fallback(extract):

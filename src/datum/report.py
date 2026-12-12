@@ -28,6 +28,10 @@ Three things the version before leg C3 did, and this one does not:
   - It wrote the typed note into the saved report, and asked for an owner's name. The note
     is now used for the extraction call and nothing else: it is not printed back, not saved
     and not passed to the report (working rule W6). Nothing here asks for an owner's name.
+    One exception since leg G3, which is Andres's to decide against rule W6 (question Q96):
+    when the model returns no business name and no street, the extraction step's code
+    fallback makes the note's own words the business name, and that name is printed back
+    and saved in the report like any other.
     Two more doors are shut. The note is read at a prompt and never from the command line,
     and when the extraction step fails its error is not printed, because an error message
     can quote what it was given.

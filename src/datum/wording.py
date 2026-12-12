@@ -540,7 +540,11 @@ def identified_by_address_text(street: str, city: str, others_listed: int, house
 
 
 def identified_text(business_name: str, city: str, street: str, level: str, evidence: tuple[str, ...], tied_others: int) -> str:
-    """The identification line, built from the EXTRACTED fields only. The typed note is not an input (rule W6)."""
+    """The identification line, built from the EXTRACTED fields only. The typed note is not an input (rule W6).
+
+    Since leg G3 the extracted business name can itself be the note's own words, when the model returned
+    no name and extract.with_note_fallback() used them (question Q96).
+    """
     fields = [FIELD_BUSINESS_NAME.format(value=business_name)]
     if city:
         fields.append(FIELD_CITY.format(value=city))

@@ -252,9 +252,9 @@ def names_used(node):
     return {child.id for child in ast.walk(node) if isinstance(child, ast.Name)}
 
 
-def names_that_hold_the_note(function):
+def names_that_hold_the_note(function, parameter):
     """The function's parameter for the note, and every name assigned from it, directly or through another such name."""
-    holding = {function.args.args[1].arg}                                 # extract_fields(client, note): the second parameter, whatever it is called
+    holding = {parameter}
     grew = True
     while grew:                                                           # follow "text = note", then "copy = text", until nothing new is found
         grew = False
@@ -267,10 +267,25 @@ def names_that_hold_the_note(function):
     return holding
 
 
+def functions_handed_the_note(source):
+    """(function, the name of its parameter for the note) for every function of the source that is handed the note.
+
+    That is any function with a parameter called `note`, wherever it stands, and
+    extract_fields(client, note), whose second parameter is the note whatever it is called.
+    """
+    found = []
+    for function in (node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.FunctionDef)):
+        parameters = [argument.arg for argument in function.args.args]
+        if function.name == "extract_fields":
+            found.append((function, parameters[1]))
+        elif "note" in parameters:
+            found.append((function, "note"))
+    return found
+
+
 def raises_that_quote_the_note(source):
-    function = next(node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.FunctionDef) and node.name == "extract_fields")
-    holding = names_that_hold_the_note(function)
-    return [node for node in ast.walk(function) if isinstance(node, ast.Raise) and names_used(node) & holding]
+    return [node for function, parameter in functions_handed_the_note(source) for node in ast.walk(function)
+            if isinstance(node, ast.Raise) and names_used(node) & names_that_hold_the_note(function, parameter)]
 
 
 def test_no_error_raised_by_the_extraction_step_is_built_from_the_note():
@@ -278,10 +293,14 @@ def test_no_error_raised_by_the_extraction_step_is_built_from_the_note():
     # STRUCTURE of the code, so it catches the note in an f-string, joined with +, passed to format(), renamed, or copied to another name first.
     source = (Path(report.__file__).parent / "extract.py").read_text()
     assert "raise " in source and raises_that_quote_the_note(source) == []
+    # Since leg G3 the note travels through three functions, and every one of them is looked at.
+    assert {function.name for function, _ in functions_handed_the_note(source)} == {"extract_fields", "ask_model", "with_note_fallback"}
     for body in ('raise ValueError(f"x {note!r}")', 'raise ValueError("x " + note)', 'raise ValueError("x {}".format(note))',
                  'text = note\n    raise ValueError(f"x {text!r}")', 'text = note\n    copy = text[:80]\n    raise ValueError(copy)'):
-        assert len(raises_that_quote_the_note(f"def extract_fields(client, note):\n    {body}")) == 1, body
+        for signature in ("extract_fields(client, note)", "ask_model(client, note)", "with_note_fallback(note, fields)"):
+            assert len(raises_that_quote_the_note(f"def {signature}:\n    {body}")) == 1, (signature, body)
     assert len(raises_that_quote_the_note('def extract_fields(client, text):\n    raise ValueError(f"x {text!r}")')) == 1   # the parameter under another name
+    assert raises_that_quote_the_note('def read_reply(response):\n    raise ValueError("no note here")') == []   # a function that is not handed the note
 
 
 def test_the_note_is_read_at_a_prompt_and_never_from_the_command_line():
