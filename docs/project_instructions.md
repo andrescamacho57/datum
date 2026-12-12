@@ -13,6 +13,7 @@ The git repo `andrescamacho57/datum` (on my Mac at `~/datum`, a shortcut to `~/W
 - Workflow first: plain code for predictable steps, a model call for close name matches, and an agent only for long-tail lookups, behind human review.
 - Stack: Snowflake + dbt (raw, staging, marts) on an X-Small warehouse with 60-second auto-suspend and a resource monitor capping monthly credits. Postgres for the app. Mobile-friendly web app first.
 - Accuracy: a 50-name hand-checked test set, matching at 90% or better before anything shows as fact. Every report line links to its official record.
+- The launch bar (Dec 11, decision d32): the Dec 15 launch is judged on two numbers, because the app shows a shortlist of five companies. The first is the count of notes for which the right company is among the first five. The second is the five-tries panel, which is 100 companies with five notes each, counted by how many companies at least one note finds. The target of 90% first place on the checked test set stays as the goal after launch.
 - Businesses only. No consumer data, and never pull an owner's personal credit. That keeps us outside the FCRA (Fair Credit Reporting Act).
 - Build and outreach run in parallel. Outreach leads with a free report, plus a $50 gift card for 15 minutes.
 

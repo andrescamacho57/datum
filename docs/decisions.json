@@ -254,5 +254,13 @@
   "why": "Leg G2's gate counted wrong matches, and a change that made the app ask less often failed it while the share of searched notes that came back wrong did not move (open question Q95). The app shows a shortlist of five, so the first five is what a contractor sees.",
   "status": "Approved",
   "revisit": "After leg G3, the extraction fix, which is the first leg judged by it."
+ },
+ {
+  "id": "d32",
+  "date": "Dec 11, 2026",
+  "decision": "The Dec 15 launch is judged on the count of notes with the right company among the first five and on the five-tries panel, because the app shows a shortlist of five companies. The five-tries panel is 100 companies with five notes each, counted by how many companies at least one note finds. The target of 90% first place on the checked test set stays as the goal after launch.",
+  "why": "Andres's decision of Dec 11, 2026, given in chat: the app shows five companies, so the launch is judged on whether the right one is among them.",
+  "status": "Approved",
+  "revisit": "The decision gives no number that either measure has to reach, and several files still state the 90% bar as a gate before launch (open question Q98). It changes the accuracy bar only, and not the hand checks of links or the lawyer's review."
  }
 ]
