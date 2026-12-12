@@ -211,7 +211,8 @@ def fields(business_name="", city="", street="", is_specific=False):
     # 4. Every word went to the city, or what is left is not usable: the whole note becomes the name.
     ("port ocala 1", fields(city="Port Ocala"), "port ocala 1"),
     ("the ocala", fields(city="Ocala"), "the ocala"),
-    # Three things the fallback cannot see. Each is pinned here so that a change to it is a decision, and each is on the leg report's list.
+    # Three things the fallback cannot see, and one it decides by rule 4 (the note that is only a city). Each is pinned here so that
+    # a change to it is a decision, and each is on the leg report's list.
     ("zq roofing jax", fields(city="Jacksonville"), "zq roofing jax"),   # a city the model wrote another way than it was typed stays in the name
     ("jordan invented ocala", fields(city="Ocala"), "jordan invented"),  # a person's name beside a city is searched (question Q99, and Q91 for the lawyer)
     ("ocala", fields(city="Ocala"), "ocala"),                            # a note that is only a city is searched as a name, by rule 4
