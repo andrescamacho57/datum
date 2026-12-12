@@ -238,5 +238,13 @@
   "why": "A pull request merged into a branch that is not main looks merged and never reaches the pipeline or the app. A stack that changes after it is pushed can only be brought up to date with a forced push, and limiting it to the leg's own branches keeps main safe. If tests counted toward the target, a well-tested change would have to be split sooner than a thinly tested one.",
   "status": "Approved",
   "revisit": "After the first leg built as a stack, together with d28."
+ },
+ {
+  "id": "d30",
+  "date": "Dec 11, 2026",
+  "decision": "No review deck is built for any pull request for now, at any tier. A review deck was a set of slides about one pull request, which every High- or Medium-tier pull request got from Dec 1, 2026. Decks may return later as study material for legs and architecture. Andres reads a pull request's description and the review findings, and the diff, as its tier calls for. The rules are in REVIEW.md and docs/review_process.md. This replaces the part of decision d28 that says the review deck stays.",
+  "why": "Andres's decision of Dec 11, 2026, given in chat. Earlier the same day he had kept the deck for High-tier pull requests only, and that rule never reached main.",
+  "status": "Approved",
+  "revisit": "When Andres wants decks back as study material for legs and architecture. What he reads at High tier in the deck's place is open question Q97."
  }
 ]
