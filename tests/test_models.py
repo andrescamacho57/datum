@@ -110,7 +110,7 @@ def test_a_released_federal_lien_is_shown_and_left_out_of_the_summarys_count():
         a_lien(status="open", note="Certificate of discharge recorded on 2022-09-21."),   # a discharge is not a release, and the lien is open
         a_lien(note=None),                                                # closed, and the mart named no release: closed another way, or a release with no date
         a_lien(note="Certificate of discharge recorded on 2022-09-21."),  # closed, with a note that is not a release
-        a_lien(note="A certificate of release filed 2026-11-16."),        # the note has to BEGIN with the mart's words
+        a_lien(note="Note. Certificate of release filed 2026-11-16."),    # the note has to BEGIN with the mart's words, capitals and all
         a_lien(flag_type="dbpr_discipline"),                              # a closed record that is not a lien
         a_lien(flag_type="duval_lien"),                                   # a county lien is a lien and can be closed, and it is not a FEDERAL lien
         a_lien(kind="company_record"), a_flag(),
@@ -128,6 +128,12 @@ def test_the_release_note_is_the_marts_own_wording():
     # would be counted again without any other test failing, so the macro's text is read here.
     macro = (Path(__file__).resolve().parents[1] / "pipeline" / "macros" / "flag_rules.sql").read_text()
     assert f"'{RELEASE_NOTE}'" in macro and RELEASE_NOTE == "Certificate of release filed "
+    # The release has to be the FIRST thing the note says. The macro builds the note from a list, and a clause put ahead of the
+    # release, such as the discharge, would make a released lien's note begin with other words.
+    note_list = macro[macro.index("array_construct_compact("):macro.index("as status_note")]
+    first_text = note_list[note_list.index("'"):]
+    assert first_text.startswith(f"'{RELEASE_NOTE}'") and note_list.count("array_construct_compact(") == 1
+    assert note_list.index(f"'{RELEASE_NOTE}'") < note_list.index("'Certificate of discharge recorded on '")
     released = next(row for row in csv.DictReader((Path(__file__).parent / "fixtures" / "report" / "company_flags.csv").open(newline=""))
                     if row["flag_type"] == "federal_tax_lien" and row["status"] == "closed")
     assert released["status_note"].startswith(RELEASE_NOTE)               # and the report fixture's closed lien carries it
