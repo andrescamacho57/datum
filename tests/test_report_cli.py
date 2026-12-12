@@ -378,6 +378,7 @@ def test_no_error_raised_by_the_extraction_step_is_built_from_the_note():
                  'kept = []\n    for word in note.split():\n        kept.append(word)\n    raise ValueError(" ".join(kept))',   # put into a list by a method
                  'seen = set()\n    seen.update(note.split())\n    raise ValueError(str(seen))',
                  'try:\n        number = int(note)\n    except ValueError as error:\n        raise ValueError(f"not a number: {error}")',   # an error that quotes what it was given
+                 'try:\n        number = int(note)\n    except ValueError as error:\n        problem = str(error)\n    raise ValueError(problem)',   # and one that leaves its block
                  'try:\n        city = CITIES[note]\n    except KeyError:\n        raise ValueError("no city")',     # the caught error travels with the new one
                  'try:\n        city = CITIES[note]\n    except KeyError:\n        raise ValueError("no city") from None',
                  'assert note.strip(), f"empty {note!r}"'):
