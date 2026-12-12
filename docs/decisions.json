@@ -238,5 +238,29 @@
   "why": "A pull request merged into a branch that is not main looks merged and never reaches the pipeline or the app. A stack that changes after it is pushed can only be brought up to date with a forced push, and limiting it to the leg's own branches keeps main safe. If tests counted toward the target, a well-tested change would have to be split sooner than a thinly tested one.",
   "status": "Approved",
   "revisit": "After the first leg built as a stack, together with d28."
+ },
+ {
+  "id": "d30",
+  "date": "Dec 11, 2026",
+  "decision": "No review deck is built for any pull request for now, at any tier. A review deck was a set of slides about one pull request, which every High- or Medium-tier pull request got from Dec 1, 2026. Decks may return later as study material for legs and architecture. Andres reads a pull request's description and the review findings, and the diff, as its tier calls for. The rules are in REVIEW.md and docs/review_process.md. This replaces the part of decision d28 that says the review deck stays.",
+  "why": "Andres's decision of Dec 11, 2026, given in chat. Earlier the same day he had kept the deck for High-tier pull requests only, and that rule never reached main.",
+  "status": "Approved",
+  "revisit": "When Andres wants decks back as study material for legs and architecture. What he reads at High tier in the deck's place is open question Q97."
+ },
+ {
+  "id": "d31",
+  "date": "Dec 11, 2026",
+  "decision": "The extraction gate from now on has three parts. No checked case gets worse as rule S17 of the Florida brief measures it. The share of searched notes where a wrong company comes first does not rise. And the count of notes with the right company in the first five rises. A searched note is one the app does not ask about. The gate is run on held-out synthetic notes and on the checked cases of pipeline/seeds/test_set.csv.",
+  "why": "Leg G2's gate counted wrong matches, and a change that made the app ask less often failed it while the share of searched notes that came back wrong did not move (open question Q95). The app shows a shortlist of five, so the first five is what a contractor sees.",
+  "status": "Approved",
+  "revisit": "After leg G3, the extraction fix, which is the first leg judged by it."
+ },
+ {
+  "id": "d32",
+  "date": "Dec 11, 2026",
+  "decision": "The Dec 15 launch is judged on the count of notes with the right company among the first five and on the five-tries panel, because the app shows a shortlist of five companies. The five-tries panel is 100 companies with five notes each, counted by how many companies at least one note finds. The target of 90% first place on the checked test set stays as the goal after launch.",
+  "why": "Andres's decision of Dec 11, 2026, given in chat: the app shows five companies, so the launch is judged on whether the right one is among them.",
+  "status": "Approved",
+  "revisit": "The decision gives no number that either measure has to reach, and several files still state the 90% bar as a gate before launch (open question Q98). It changes the accuracy bar only, and not the hand checks of links or the lawyer's review."
  }
 ]
