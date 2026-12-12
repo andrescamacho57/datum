@@ -1,20 +1,213 @@
 # Leg G3: the extraction fix, and three answers built
 
-Six branches in one stack from `origin/main` at `b4b289c`: `leg/g3-extraction-1-fallback`, `leg/g3-extraction-2-prompt`, `leg/g3-extraction-3-q36-open-flags`, `leg/g3-extraction-4-q41-city`, `leg/g3-extraction-5-q43-robots` and `leg/g3-extraction-report` · run on Dec 11 and 12, 2026 · risk tiers **Medium, High, High, High, Medium and Low** · status: **prompt v5 passed the new gate and ships on Haiku 5.5, with the code fallback and a call that also runs on Sonnet 5.5. The answers to questions Q36, Q41 and Q43 are built. Pull request 5, the answer to Q43, is stopped by its fix-only check, for one sentence in its question row and not for its code.**
+Six branches in one stack from `origin/main` at `b4b289c`: `leg/g3-extraction-1-fallback`, `leg/g3-extraction-2-prompt`, `leg/g3-extraction-3-q36-open-flags`, `leg/g3-extraction-4-q41-city`, `leg/g3-extraction-5-q43-robots` and `leg/g3-extraction-report` · run on Dec 11 and 12, 2026 · risk tiers **Medium, High, High, High, Medium and Low** · status, brought up to date on Dec 12, 2026 after Andres's answers: **prompt v5 passed the new gate and ships on Haiku 5.5, through a call that also runs on Sonnet 5.5 and without the code fallback, which Andres left out for launch. The answers to questions Q36, Q41 and Q43 are built, and row Q103 is corrected as he answered. Pull request 1 is stopped by the fix-only check of that change, for one sentence in row Q99 and not for its code, so nothing above it merges before he answers.**
 
 The extraction step is the one call to the Claude API (application programming interface, the paid service a program calls) in a Datum search. It reads the note a contractor typed and returns a business name, a city and a street, and the search then looks those up in the state's register. Leg G2 measured the step, wrote a prompt v4 for it and found that it failed its gate. This leg wrote a prompt v5, built the code fallback and a call that works on both models, drew a fresh set of 1,000 notes to judge them on, and built three answers Andres gave on Dec 10 and 11.
 
 **The short version**
 
-- **The gate passed, so the app's prompt changes.** The gate is Andres's, from Dec 11: no checked case gets worse, the share of searched notes where a wrong company comes first does not rise, and the count of notes with the right company in the first five rises. On 1,000 fresh held-out notes the first five rose from 709 to 756, the wrong-first share fell from 29.4% to 25.7%, and the checked cases went from 11 first and 13 in the first five to 12 and 14.
-- **The launch measures.** The app shows a shortlist of five, and decision d32 judges the launch on the first five and on the five-tries panel. On the fresh notes the right company is in the first five for 75.6% of notes, where it was 70.9%. On the panel, 99 of the 100 companies are found by at least one of five notes, where 98 were.
-- **Haiku 5.5 stays, by the brief's rule, and the evidence leans to Sonnet 5.5.** Sonnet passed the gate, with 767 notes in the first five against Haiku's 756 and the same share of wrong matches, 254 of 989. The rule asks that it beat Haiku on both, and a tie is not that. In a second extraction and on the panel Sonnet was ahead on both. It costs about $0.0027 a search against $0.0002. This is Andres's to decide (question Q100).
-- **The fallback is built as the brief asks, and it is the leg's main open decision.** With prompt v5 it is used for 4 notes in 1,000. After it, the note's own words are the business name that a page shows, that the app holds in memory and that the terminal's report saves, which rule W6 says never happens to a note. It also searches a person's name that the model held back, which is a flag for the lawyer (question Q99).
+- **The gate passed, so the app's prompt changes.** The gate is Andres's, from Dec 11: no checked case gets worse, the share of searched notes where a wrong company comes first does not rise, and the count of notes with the right company in the first five rises. On 1,000 fresh held-out notes the first five rose from 709 to 752, the wrong-first share fell from 29.4% to 25.8%, and the checked cases went from 11 first and 13 in the first five to 12 and 14. These are the numbers without the code fallback, scored again on Dec 12.
+- **The launch measures.** The app shows a shortlist of five, and decision d32 judges the launch on the first five and on the five-tries panel. On the fresh notes the right company is in the first five for 75.2% of notes, where it was 70.9%. On the panel, 99 of the 100 companies are found by at least one of five notes, where 98 were.
+- **The fallback is left out for launch.** That is Andres's answer of Dec 12. `with_note_fallback()` stays in `src/datum/extract.py` with its tests, nothing calls it, and a test fails if the extraction step calls it again. Turning it on waits on his answer about rule W6 and on the lawyer's about a person's name (question Q99). It was worth 4 notes in 1,000 with prompt v5.
+- **Pull request 1 is stopped again, for one sentence.** The fix-only check of that change found that row Q99 says both prompts pass the gate without the fallback, and for prompt v3, which pull request 1 keeps, the 14 checked cases were never extracted. By the rule nobody fixed the row, and every pull request above it sits on a stopped one.
+- **Haiku 5.5 stays, and without the fallback the tie is gone by two notes.** Sonnet has 765 notes in the first five against Haiku's 752, and each shows a wrong company first for 254 notes, of 987 and 985 searched. With the fallback that was 254 of 989 for each. No agent switched the model: Andres did not ask for it, and the lead is far inside the difference between two runs. It is his to decide (question Q100).
 - **"A real city is never left inside the business name" is not reached.** Prompt v5 leaves it there for 9 of the 500 panel notes on Haiku, where prompt v4 left 16. A prompt gets close and code would have to finish it (question Q55).
 - **Three answers are built.** Q36: a report's summary no longer counts a released federal lien, and says "No open flags found in the sources checked. 1 closed lien is shown below." when such liens are all it shows. Q41: St, St. and Saint are one word in a city. Q43: a hosted app answers `/robots.txt` without the access code.
-- **Pull request 5, the answer to Q43, is stopped.** Its fix-only check, which is one fresh reviewer reading only the last fixes, found that row Q103 shortens a sentence of Google's and calls verified what Google's pages do not settle. The code is not in the finding. By the rule nobody fixed the row, and it waits for Andres's answer. The closing pull request sits on it and must not merge before it is settled.
-- **Cost.** $8.01 in live calls: 7,544 Haiku calls for $1.16 and 2,520 Sonnet calls for $6.85, against limits of 8,000 calls, 3,200 calls and $15. No Snowflake credits.
-- **Pull request 50 is stopped.** Its fix-only check found one Important problem in the docs, so it waits for Andres's answer. This stack does not depend on it and merges cleanly with it.
+- **Row Q103 is corrected, as Andres answered.** The shortened quote of Google's sentence is dropped, and the reading that a readable robots file can let an address be listed is marked not verified.
+- **Cost.** $8.01 in live calls on Dec 11 and 12: 7,544 Haiku calls for $1.16 and 2,520 Sonnet calls for $6.85, against limits of 8,000 calls, 3,200 calls and $15. The re-score of Dec 12 made no call. No Snowflake credits.
+- **Pull request 50 is no longer stopped.** Andres answered its stop on Dec 12, the fix is in, and its fix-only check found nothing Important. This stack does not depend on it and merges cleanly with it.
+
+---
+
+## After Andres's answers of Dec 12, 2026
+
+Andres read the two stops and the leg's first decision on Dec 12, 2026, and answered in chat. This section holds what was done with his answers. Everything after it is the report as it stood before them, and a note marks each place where a table shows the fallback applied.
+
+His message, word for word:
+
+> Run unattended. Andres's answers of Dec 12, 2026, to the stops of leg G3:
+> 1. Pull request 50: in docs/project_instructions.md, reword so the 90% first-place target is stated once, as the goal after launch, beside the launch bar.
+> 2. Pull request 57: in row Q103, quote Google's sentence in full, or drop the quote, and mark the reading as not verified.
+> 3. Pull request 53: leave the code fallback out for launch. Remove its use from the app's path, keep the new call shape, and record the fallback as an open question that waits on rule W6 and the lawyer. Re-score the 14 checked cases and the fresh 1,000 without the fallback and confirm the gate still passes. Rebase 54 and 58 on top and update their numbers.
+> Run pytest -q, ruff check src tests and a fix-only check on each, push, and report the merge order and the final score table in under 150 words.
+
+### What was done
+
+| Pull request | What changed on Dec 12 | Its fix-only check |
+|---|---|---|
+| 50, outside this stack | `docs/project_instructions.md` states the 90% first-place target once, as the goal after launch, beside the launch bar | 0 Important, 3 Nit, all in the description and fixed there. No longer stopped |
+| 1 (#53) | `extract_fields()` is the call alone. `with_note_fallback()` stays with its tests and nothing calls it. The comments in four files read as on `main` again. Row Q99 is the open question | **1 Important and 2 Nit: stopped** |
+| 2 (#54) | Replayed on pull request 1. Two comments no longer say the fallback runs, and row Q100 holds the numbers without it. Leaving the fallback out changed no seed row | 0 Important and 3 Nit. One was in a comment of `src/datum/extract.py`, which said a held-back name always leads to a question when a reply with a street goes to the address search: fixed in a commit of its own. Two were in the description: decision 1 called Sonnet's lead "two notes" when it is two more notes searched, and one sentence said no seed row changed when it meant that leaving the fallback out changed none. Both are fixed there. No reviewer read these three fixes. |
+| 3 and 4 (#55, #56) | Replayed only. `git range-diff` shows each commit's own change as it was reviewed, with other lines around it in two files | None: nothing of their own changed |
+| 5 (#57) | Replayed, and row Q103 drops the shortened quote and marks its reading not verified, in two commits | 0 Important and 2 Nit. One was in row Q103: the new sentence gave the reviewer's reading of Google's pages the author's date. The reviewer read them on Dec 11 and the author on Dec 12, and the row says so now, in a commit of its own. The other was in the description, whose new first sentence had dropped the plain meaning of "leg" and the check its third line points to: fixed there. No reviewer read these two fixes. |
+| 6 (#58) | Replayed, with this section, the top of the report and the six rows of the review log | The check ran after this section was committed, and the commit after it records the result here. |
+
+**Pull request 1 is stopped again.** The fix-only check of the change read the two new commits and the new description. Its Important finding: row Q99 says of prompt v3 and prompt v5 that "Both pass the gate of decision d31 without it". The gate has three parts, and the first is the 14 checked cases. For prompt v5 all three were scored without the fallback, as the tables below show. For prompt v3 in the new call, which is what pull request 1 holds by itself, the 14 checked cases were never extracted, so only the two parts on the 1,000 notes were scored. The row claims more than was measured. By the rule of the fix-only check nobody fixed the row: it is decision 1 of the pull request's description, with my recommendation, which is to claim the full gate for prompt v5 alone. The check's two Nits: the description no longer named two earlier commits that no reviewer read, which is fixed in the description, and row Q99's rewrite dropped the working rule for a reply with a street, which is left for the same answer because it is in the same row. The code is not in any of the three.
+
+By the stack's rule, every pull request above a stopped one stops with it. Andres's message asks by name for the work on pull requests 54, 57 and 58, so that work was done, each description above the first now says in its first sentence that it sits on a stopped pull request, and nothing merges before he answers decision 1 of pull request 1.
+
+### The gate, without the fallback
+
+"Today" is prompt v3 through the call `main` has, on Haiku 5.5. "After" is prompt v5 through the new call on Haiku 5.5 with no fallback, which is what the stack now ships.
+
+| Part of the gate | Today | After | Result |
+|---|---|---|---|
+| 1. No checked case gets worse (the 14 rows of `pipeline/seeds/test_set.csv`) | 11 first, 13 in the first five | 12 first, 14 in the first five. No case is worse, and case 7 moves from asked to first | passed |
+| 2. The share of searched notes where a wrong company comes first does not rise (1,000 fresh held-out notes) | 278 of 945, which is 29.4% | 254 of 985, which is 25.8% | passed |
+| 3. The count of notes with the right company in the first five rises (the same notes) | 709 | 752 | passed |
+
+The second extraction of the same 1,000 notes passes as well: 29.6% against 26.4%, and 709 against 748. The seed did not change: its 14 rows are the model's own replies, and the fallback had changed none of them.
+
+### The scores before and after, without the fallback
+
+**The 1,000 fresh held-out notes**
+
+| Style | Notes | Top-1 before | Top-1 after | Recall at 5 before | Recall at 5 after | wrong_match before | wrong_match after | Asked before | Asked after |
+|---|---|---|---|---|---|---|---|---|---|
+| a, sloppy legal name | 200 | 141 | 158 | 160 | 174 | 40 | 28 | 13 | 7 |
+| b, brand plus city | 200 | 130 | 146 | 153 | 168 | 48 | 47 | 12 | 0 |
+| c, address only | 200 | 86 | 89 | 126 | 129 | 64 | 61 | 0 | 0 |
+| d, trade name | 200 | 89 | 100 | 136 | 151 | 91 | 91 | 13 | 4 |
+| e, typos | 200 | 124 | 123 | 134 | 130 | 35 | 27 | 17 | 4 |
+| **All 1,000** | 1,000 | **570 (57.0%)** | **616 (61.6%)** | **709 (70.9%)** | **752 (75.2%)** | **278** | **254** | **55** | **15** |
+| The 14 checked cases | 14 | 11 | 12 | 13 | 14 | 2 | 2 | 2 | 1 |
+
+**The five-tries panel** (the prompt was chosen on these notes, so this is the tuned score)
+
+| Style | Notes | Top-1 before | Top-1 after | Recall at 5 before | Recall at 5 after | wrong_match before | wrong_match after | Asked before | Asked after |
+|---|---|---|---|---|---|---|---|---|---|
+| a, sloppy legal name | 100 | 74 | 80 | 80 | 89 | 17 | 17 | 6 | 1 |
+| b, brand plus city | 100 | 64 | 76 | 71 | 82 | 20 | 17 | 6 | 0 |
+| c, address only | 100 | 44 | 43 | 59 | 58 | 27 | 27 | 0 | 0 |
+| d, trade name | 100 | 48 | 52 | 70 | 72 | 41 | 37 | 7 | 5 |
+| e, typos | 100 | 56 | 53 | 63 | 60 | 17 | 17 | 8 | 1 |
+| **All 500** | 500 | **286 (57.2%)** | **304 (60.8%)** | **343 (68.6%)** | **361 (72.2%)** | **122** | **115** | **27** | **7** |
+
+| The panel's question: with five tries, how many of the 100 companies does at least one note find? | Before | After |
+|---|---|---|
+| By recall at 5, which is what the launch is judged on | 98 | 99 |
+| By top-1 | 91 | 93 |
+| Styles that put the company first, per company, on average | 2.86 of 5 | 3.04 of 5 |
+
+### What each part did, with what ships marked
+
+| Setup, on Haiku 5.5, on the fresh notes | Top-1 | Recall at 5 | wrong_match | Asked | Wrong-first share of searched notes |
+|---|---|---|---|---|---|
+| Today: prompt v3, the tool forced | 570 | 709 | 278 | 55 | 29.4% |
+| Prompt v3 in the new call, which is pull request 1 alone | 587 | 727 | 266 | 65 | 28.4% |
+| Prompt v3 in the new call, with the fallback (not built in) | 607 | 750 | 271 | 34 | 28.1% |
+| **Prompt v5 in the new call, which is what ships** | **616** | **752** | **254** | **15** | **25.8%** |
+| Prompt v5 in the new call, with the fallback (not built in) | 620 | 756 | 254 | 11 | 25.7% |
+
+Leaving the fallback out costs 4 notes in the first five with prompt v5, and the app asks about 4 more notes. With prompt v3 alone it costs 23, which matters only if pull request 1 merges and pull request 2 does not.
+
+### The two models, without the fallback
+
+| | Haiku 5.5 | Sonnet 5.5 |
+|---|---|---|
+| The gate, all three parts | passed | passed |
+| The 14 checked cases | 12 first, 14 in the first five | 12 first, 14 in the first five, none worse (scored again on Dec 12 from the saved replies) |
+| Fresh notes, first extraction: top-1 | 616 | 620 |
+| Fresh notes, first extraction: recall at 5 | 752 | **765** |
+| Fresh notes, first extraction: wrong first, of the notes searched | 254 of 985 (25.79%) | **254 of 987 (25.73%)** |
+| Fresh notes, second extraction: top-1 and recall at 5 | 610 and 748 | **625 and 767** |
+| Fresh notes, second extraction: wrong first, of the notes searched | 260 of 986 (26.4%) | **250 of 988 (25.3%)** |
+| The panel: top-1 and recall at 5 | 304 and 361 | **316 and 373** |
+| The panel: wrong first, of the notes searched | 115 of 493 (23.3%) | **110 of 494 (22.3%)** |
+| The panel's companies found by at least one of five notes, by recall at 5 and by top-1 | 99 and 93 | 99 and 95 |
+
+**Haiku 5.5 stays, and the reason has changed.** The leg kept Haiku because the two models tied on the wrong-first share, 254 of 989 each, and Andres's rule asks that Sonnet beat Haiku on both measures. Without the fallback each still shows a wrong company first for 254 notes, and Sonnet searched two more notes, so its share is the lower one by 0.06 of a point. Read to the letter, the rule's condition is now met in the first extraction too. The model was not switched: Andres's answers of Dec 12 do not ask for it, a count moves by about 6 between two runs, and the switch needs the 14 seed rows from Sonnet's own extraction, which is a High-tier change of its own. It is his to decide, and row Q100 holds these numbers.
+
+### The checks of Dec 12
+
+**No model was called.** Every score here comes from `python -m evals.synth_run` on the extractions the leg saved on Dec 11 and 12, which are the model's replies before the fallback was applied. The 14 checked cases and the gate were read by two scratch scripts, which stayed out of git.
+
+The gate's parts 2 and 3, as the scratch script printed them from the saved results. It compares whole numbers, so no rounding decides it:
+
+```
+pr 53 alone (prompt v3, new call, no fallback): before: notes 1000, first 570, in the first five 709, wrong first 278, asked 55, searched 945, wrong-first share of searched 0.2942 (29.4%)
+pr 53 alone (prompt v3, new call, no fallback): after:  notes 1000, first 587, in the first five 727, wrong first 266, asked 65, searched 935, wrong-first share of searched 0.2845 (28.4%)
+pr 53 alone (prompt v3, new call, no fallback): part 2, the wrong-first share of searched notes does not rise: PASSED
+pr 53 alone (prompt v3, new call, no fallback): part 3, more notes with the right company in the first five: PASSED (709 -> 727)
+haiku (prompt v5, no fallback): after:  notes 1000, first 616, in the first five 752, wrong first 254, asked 15, searched 985, wrong-first share of searched 0.2579 (25.8%)
+haiku (prompt v5, no fallback): part 2, the wrong-first share of searched notes does not rise: PASSED
+haiku (prompt v5, no fallback): part 3, more notes with the right company in the first five: PASSED (709 -> 752)
+sonnet (prompt v5, no fallback): after:  notes 1000, first 620, in the first five 765, wrong first 254, asked 13, searched 987, wrong-first share of searched 0.2573 (25.7%)
+sonnet (prompt v5, no fallback): part 2, the wrong-first share of searched notes does not rise: PASSED
+sonnet (prompt v5, no fallback): part 3, more notes with the right company in the first five: PASSED (709 -> 765)
+haiku run 2: before: notes 1000, first 569, in the first five 709, wrong first 279, asked 59, searched 941, wrong-first share of searched 0.2965 (29.6%)
+haiku run 2: after:  notes 1000, first 610, in the first five 748, wrong first 260, asked 14, searched 986, wrong-first share of searched 0.2637 (26.4%)
+haiku run 2: part 2, the wrong-first share of searched notes does not rise: PASSED
+haiku run 2: part 3, more notes with the right company in the first five: PASSED (709 -> 748)
+sonnet run 2: after:  notes 1000, first 625, in the first five 767, wrong first 250, asked 12, searched 988, wrong-first share of searched 0.2530 (25.3%)
+sonnet run 2: part 2, the wrong-first share of searched notes does not rise: PASSED
+sonnet run 2: part 3, more notes with the right company in the first five: PASSED (709 -> 767)
+panel today: notes 500, first 286, in the first five 343, wrong first 122, asked 27, searched 473; of 100 companies, found by at least one note: 98 by the first five, 91 by first place
+panel v5_haiku: notes 500, first 304, in the first five 361, wrong first 115, asked 7, searched 493; of 100 companies, found by at least one note: 99 by the first five, 93 by first place
+panel v5_sonnet: notes 500, first 316, in the first five 373, wrong first 110, asked 6, searched 494; of 100 companies, found by at least one note: 99 by the first five, 95 by first place
+```
+
+The "before" line of the first extraction is the same in each block and is shown once, and so is that of the second.
+
+The gate's part 1. The same search ran on the same Postgres for the seed on `main` and for the model's saved replies to the 14 checked notes with prompt v5 on Haiku 5.5, with no fallback:
+
+```
+case | before | after | moved
+   1 | name       1 of 1    top1 True  top5 True  | name       1 of 1    top1 True  top5 True  | stayed
+   2 | name       1 of 1    top1 True  top5 True  | name       1 of 1    top1 True  top5 True  | stayed
+   3 | name       2 of 10   top1 False top5 True  | name       2 of 10   top1 False top5 True  | stayed
+   4 | name       1 of 14   top1 True  top5 True  | name       1 of 14   top1 True  top5 True  | stayed
+   5 | name       1 of 1    top1 True  top5 True  | name       1 of 1    top1 True  top5 True  | stayed
+   6 | name       1 of 27   top1 True  top5 True  | name       1 of 27   top1 True  top5 True  | stayed
+   7 | ask        - of 0    top1 False top5 False | name       1 of 7    top1 True  top5 True  | up
+   8 | name       2 of 6    top1 False top5 True  | name       2 of 6    top1 False top5 True  | stayed
+   9 | name       1 of 29   top1 True  top5 True  | name       1 of 1    top1 True  top5 True  | stayed
+  10 | ask        - of 0    top1 True  top5 True  | ask        - of 0    top1 True  top5 True  | stayed
+  11 | name       1 of 385  top1 True  top5 True  | name       1 of 385  top1 True  top5 True  | stayed
+  12 | name       1 of 385  top1 True  top5 True  | name       1 of 385  top1 True  top5 True  | stayed
+  13 | address    1 of 1    top1 True  top5 True  | address    1 of 1    top1 True  top5 True  | stayed
+  14 | name       1 of 1    top1 True  top5 True  | name       1 of 1    top1 True  top5 True  | stayed
+before: ('ALL', 14, 11, 13, 2) after: ('ALL', 14, 12, 14, 2)
+checked cases made worse (rule S17): []
+seed rows: 14 | saved model replies: 14 | equal on every seed column, order aside: True
+```
+
+The last line compares the committed seed with those saved replies, so the seed is what the gate was run on. The repo's own command on the replayed branch of pull request 2 agrees:
+
+```
+$ python -m evals.run --backend postgres
+group                    cases  top-1  recall@5  wrong_match
+contractor_search            4      4         4            0
+legal_name_variant           8      6         8            2
+real_world_reference         2      2         2            0
+ALL                         14     12        14            2
+```
+
+The extraction eval's counts in "What the extraction eval counts" below were always taken on the model's own replies, so they stand: on the fresh notes prompt v5 on Haiku returned no business name for 23 notes and left the company's own city in the name for 17, and the command printed the same on Dec 12.
+
+The offline tests and the lint, at the top of each branch after the replay, with the main checkout's virtual environment:
+
+```
+docs/answers-dec11                   758 passed    ruff check src tests: All checks passed!
+leg/g3-extraction-1-fallback         800 passed    All checks passed!
+leg/g3-extraction-2-prompt           802 passed    All checks passed!
+leg/g3-extraction-3-q36-open-flags   810 passed    All checks passed!
+leg/g3-extraction-4-q41-city         860 passed    All checks passed!
+leg/g3-extraction-5-q43-robots       896 passed    All checks passed!
+leg/g3-extraction-report             896 passed    All checks passed!
+```
+
+Each count is 2 higher than in check 12 below, because the one test of "the call and then the fallback" became three cases of "the call alone". The size of each pull request against the branch below it, by the command of the size budget:
+
+```
+1-fallback:          4 files changed, 421 insertions(+), 93 deletions(-)     of which under src/: 142 and 77
+2-prompt:            5 files changed, 165 insertions(+), 43 deletions(-)     of which under src/: 53 and 17
+3-q36-open-flags:    8 files changed, 186 insertions(+), 15 deletions(-)     of which under src/: 45 and 6
+4-q41-city:          5 files changed, 163 insertions(+), 17 deletions(-)     of which under src/: 46 and 10
+5-q43-robots:        5 files changed, 49 insertions(+), 7 deletions(-)       of which under src/: 17 and 4
+```
+
+Pull request 1 now changes 4 files and not 8, because its comments in four files are gone.
 
 ---
 
@@ -54,6 +247,8 @@ Part 1 is pull request 50, on the branch `docs/answers-dec11`, and it is not par
 ---
 
 ## Results
+
+**Read this section with the one above it.** The tables here are as the leg measured them on Dec 11 and 12, with the code fallback applied wherever a row says "what ships" or "After". The fallback was left out on Dec 12, and the section "After Andres's answers of Dec 12, 2026" holds the same tables without it. "Today" and "before" are the same in both.
 
 ### The gate
 
@@ -109,8 +304,8 @@ Two things in these tables go the other way. The typo style is a little lower on
 | Today: prompt v3, the tool forced | 570 | 709 | 278 | 55 | 29.4% |
 | Prompt v3 in the new call | 587 | 727 | 266 | 65 | 28.4% |
 | Prompt v3 in the new call, with the fallback, which is pull request 1 alone | 607 | 750 | 271 | 34 | 28.1% |
-| Prompt v5 in the new call | 616 | 752 | 254 | 15 | 25.8% |
-| Prompt v5 in the new call, with the fallback, which is what ships | 620 | 756 | 254 | 11 | 25.7% |
+| Prompt v5 in the new call, which is what ships since Dec 12 | 616 | 752 | 254 | 15 | 25.8% |
+| Prompt v5 in the new call, with the fallback, which is what the leg first shipped | 620 | 756 | 254 | 11 | 25.7% |
 
 - **The new call helps by itself.** The model now thinks before it answers, and with the same prompt it puts 17 more companies first.
 - **The fallback matters with prompt v3 and hardly at all with prompt v5.** Prompt v3 leaves the name empty often, so the fallback puts 20 more companies first. Prompt v5 rarely does, so the fallback is used for 4 of the 1,000 notes, and all 4 find their company.
@@ -218,9 +413,9 @@ Each branch is built on the one below it, every pull request targets `main`, and
     3. Otherwise the note's words that the model did not put in the city become the business name.
     4. If none of those words is usable, the whole note becomes the business name. A usable word holds a letter and is not AND or THE.
     5. If the note itself has no usable word, nothing changes, and the app asks.
-- **`extract_fields()`** is the call and then the fallback. It is what the web app, the terminal report and the command that writes the seed all call, so the three cannot differ.
+- **`extract_fields()`** was the call and then the fallback. Since Dec 12, 2026 it is the call alone, and nothing calls the fallback (Andres's answer, question Q99). It is what the web app, the terminal report and the command that writes the seed all call, so the three cannot differ.
 - **Tests.** `tests/test_extract.py` gains tests of the request, of every fault `read_reply()` refuses, and of each rule of the fallback with what `search_kind()` then does. `tests/test_report_cli.py`'s guard, that no error is built from the note, now follows the note through every binding and into every function of the module that is handed it or its words.
-- **Comments.** Eight comments in `src/datum` said the note is never stored or shown back. Each now names the fallback as the exception that is Andres's to decide (Q99).
+- **Comments.** Eight comments in `src/datum` said the note is never stored or shown back, and each was changed to name the fallback as an exception. Since Dec 12, 2026 the ones in `models.py`, `report.py`, `web/app.py` and `wording.py` read as on `main` again, because the note's words reach no page.
 
 ### Pull request 2: prompt v5 and the seed
 
@@ -302,6 +497,8 @@ The scratch driver, the gate scripts and every file of notes and extractions sta
 ---
 
 ## 2. Checks
+
+These are the leg's checks as they ran on Dec 11 and 12, before Andres's answers. Where a check applied the fallback, its numbers are the earlier ones, and "The checks of Dec 12" near the top holds the scores without it.
 
 `$MAIN` stands for the main checkout, `~/Work Streams/datum`, where the virtual environment and the raw files live. The commands ran from the leg's worktree, a second working copy of the repo. `$SCRATCH` is a folder outside the repo, which held the scratch driver, the gate scripts and their outputs.
 
@@ -709,6 +906,20 @@ That is a check of equal names only. A test note such as `zq florida` would not 
 - **Working rules changed in this leg.** Q96's working rule, that the fallback is not built, is replaced by Andres's brief, and so is its recommendation to leave a note alone when the model returned a city and no business (Q99). Q95's working rule, a gate by count, is replaced by the gate of decision d31, which pull request 50 records. Q94's working rule, that the app stays on Haiku 5.5, stands (Q100). Rule W2's count, rule W8's "every address except `/healthz`", and the city comparison each change as Andres answered (Q101, Q103, Q102).
 - **No open pull request's tier rises.** The tier table did not change.
 
+**After Andres's answers of Dec 12, 2026**
+
+- 🔴 **Row Q99 claims the gate for prompt v3 without the fallback, and its first part was never run.** This is what stopped pull request 1 on Dec 12. Prompt v3 in the new call was extracted on the fresh notes and the panel and never on the 14 checked cases. Nobody fixed the row, by the rule.
+- 🟡 **The re-score used the extractions saved on Dec 11 and 12 and made no new call.** So "without the fallback" means the model's replies as they were saved before the leg's scratch script applied the fallback, and not a fresh run of the app's path as it now is. The two are the same code path: `extract_fields()` now returns what `ask_model()` returned then.
+- 🟡 **The two scratch scripts of Dec 12 were reviewed by nobody**: one applies the gate to the saved results, and one compares the 14 checked cases and the seed.
+- 🟡 **Sonnet's 14 checked cases were scored again by the scratch script only.** Its saved replies to the 14 notes are the same file with and without the fallback (`cmp` found no difference), and the script gave 11 first and 13 in the first five before, 12 and 14 after, and no case worse. The repo's own command was not run on them, because the seed holds Haiku's rows.
+- 🟡 **The times of a call and of a whole search were not measured again.** The fallback is plain code after the call, so the call's time does not depend on it. The search's times printed on Dec 12 were taken with three scoring runs at once and are not used.
+- 🟡 **Row Q103's new sentences about Google's page on blocking indexing are a paraphrase, and the page was not opened again on Dec 12.** They rest on what the first fix-only check of pull request 5 found on that page.
+- 🟡 **The unused function stays in the app's module.** `with_note_fallback()` and `usable()` are in `src/datum/extract.py` and are called only by tests. Andres's answer says to remove the fallback's use, and deleting the function would be a second decision.
+- 🟡 **Pull requests 3 and 4 were replayed and not reviewed again.** `git range-diff` shows no change in what their commits change. It shows other lines around them in `src/datum/wording.py` and `docs/open_questions.md`, where pull request 1's comments and rows Q99 and Q100 now read differently.
+- 🟡 **Forced pushes.** After the replay, the branches `leg/g3-extraction-2-prompt`, `leg/g3-extraction-3-q36-open-flags`, `leg/g3-extraction-4-q41-city`, `leg/g3-extraction-5-q43-robots` and `leg/g3-extraction-report` were pushed with `git push --force-with-lease`, as the stack's rule allows. `leg/g3-extraction-1-fallback` and `docs/answers-dec11` only gained commits and were pushed without force.
+- 🟡 **Commits and sentences no reviewer read, added on Dec 12.** On pull request 1, the description's two paragraphs written after its check. On pull request 2, the commit "Comment: a held-back name leads to a question only when the reply has no street either" and the description's decision 1 and one sentence of "What changed". On pull requests 3 and 4, the first sentence of each description, which says it sits on a stopped pull request. On pull request 5, the commit "Open questions: Q103 keeps the reviewer's reading of Dec 11 apart from the author's of Dec 12" and the description's first paragraph. On pull request 6, the commit that records its own check's result, and the whole of this report's new section, because a reviewer of this pull request reads the review log and the description and skips the text under `docs/legs`. On pull request 50, the description as it reads after its three Nits were fixed.
+- 🟡 **The items below this group were written before the answers.** Where one says the fallback is built and on, or names what it shows, read it as what the function would do if it were called. The item that says row Q103 stopped pull request 5 is answered: the quote is dropped and the reading is marked not verified. And where the report below says pull request 50 or pull request 5 is stopped, that was so before the answers.
+
 **Pull request 1, the call and the fallback**
 
 - 🔴 **After the fallback, the note's own words are the business name.** A page shows them, the app holds them in memory for up to an hour with the other extracted fields, and the terminal's report writes them into the file it saves. Rule W6 says the note is never stored or shown back. The brief asks for the fallback, so it is built, and this is decision 1 of the pull request and question Q99.
@@ -817,6 +1028,15 @@ Every reviewer was a `reviewer` subagent on Opus in a fresh context, and each se
 - Section 1 said every example in prompt v5 is invented, and its street example is the note of checked case 13. The sentence is corrected, and the caution is on the list and among the follow-ups.
 - The Nits: the list of rounds with fewer reviewers than the tier names left out two rounds, the word "dated" added to pull request 3's description was read by no reviewer and nothing said so, and this pull request's description had a heading for decisions with none under it. Two numbers were also corrected: the baseline's wrong matches are higher than leg G1's and not lower, and candidate B's wrong-first share is 23.6%.
 
+**After Andres's answers of Dec 12, 2026.** Each change got one fix-only check, by one `reviewer` subagent on Opus in a fresh context, as his message asks.
+
+- **Pull request 50** (outside this stack): 0 Important and 3 Nit, all in the description, and fixed there.
+- **Pull request 1:** 1 Important and 2 Nit, so it is stopped. The Important finding is the sentence of row Q99 about the gate, as the section near the top says. One Nit is fixed in the description, and the other is left with the row.
+- **Pull request 2:** 0 Important and 3 Nit. One was in a comment of `src/datum/extract.py`, which said a held-back name always leads to a question when a reply with a street goes to the address search: fixed in a commit of its own. Two were in the description: decision 1 called Sonnet's lead "two notes" when it is two more notes searched, and one sentence said no seed row changed when it meant that leaving the fallback out changed none. Both are fixed there. No reviewer read these three fixes.
+- **Pull requests 3 and 4:** no check, because the replay changed nothing of their own.
+- **Pull request 5:** 0 Important and 2 Nit. One was in row Q103: the new sentence gave the reviewer's reading of Google's pages the author's date. The reviewer read them on Dec 11 and the author on Dec 12, and the row says so now, in a commit of its own. The other was in the description, whose new first sentence had dropped the plain meaning of "leg" and the check its third line points to: fixed there. No reviewer read these two fixes.
+- **Pull request 6:** The check ran after this section was committed, and the commit after it records the result here.
+
 **Where a round had fewer reviewers than its tier names.** Rounds 2 and 3 of pull request 2 and rounds 2 and 3 of pull request 3 each had one reviewer do the three hunts, because the new diff was one or two small commits. The Deep round of pull request 4 had two reviewers cover the three hunts and a third check them, and its round 3 had one reviewer, because only the description had changed.
 
 ---
@@ -831,14 +1051,14 @@ No Snowflake command ran in this leg, so it used 0 credits. The live calls cost 
 
 Each is in `docs/open_questions.md` with its working rule, and the first one or two of each pull request are in its description.
 
-1. **The fallback and rule W6 (Q99, pull request 1).** After the fallback the note's own words are shown, held in memory and saved in the terminal's report. The brief asks for it, so it is built and on. My view, which the brief did not ask for: it adds 4 notes in 1,000 with prompt v5, and the prompt passes the gate without it, so I would leave it out for launch.
+1. **Pull request 1's stop, and the fallback (Q99, pull request 1).** Andres left the fallback out for launch on Dec 12, and nothing calls it. The stop is decision 1 of that pull request: row Q99 says both prompts pass the gate without the fallback, and for prompt v3 the 14 checked cases were never extracted. I recommend that the row claim the full gate for prompt v5 alone. It is never settled by a recommendation, so it waits for Andres. Turning the fallback on waits on his answer about rule W6 and on the lawyer's.
 2. **A person's name (Q91 and Q99, pull requests 1 and 2).** 🔴 For the lawyer, and not settled by any recommendation. The prompt's line and the fallback each let a person's name reach a page.
-3. **Sonnet 5.5 (Q100, pull request 2).** Haiku stays by the rule. I recommend switching in a pull request of its own.
+3. **Sonnet 5.5 (Q100, pull request 2).** Without the fallback Sonnet is ahead of Haiku on both measures in the first extraction too, by two notes searched. Haiku stays until Andres decides. I recommend switching in a pull request of its own.
 4. **A city left inside the name (Q55, pull request 2).** A prompt does not reach "never". I recommend a step in plain code, in a later leg.
 5. **A released lien beside an open flag (Q101, pull request 3).** The summary says "1 flag found" above two cards. I recommend adding Andres's second sentence there as well.
 6. **The two-space cities and two sentences (Q102, pull request 4).** I recommend keeping both as built.
-7. **Pull request 5's stop, and a readable robots file (Q103, pull request 5).** The stop is decision 1 of that pull request: row Q103 quotes Google's sentence about a blocked page without its clause about a page the crawler cannot access, and calls its reading verified. I recommend quoting the sentence whole and saying that Google's status-code page is the more specific one. It is never settled by a recommendation, so it waits for Andres. On the question itself I recommend keeping Andres's answer while the app is private, and deciding at launch with question Q92.
-8. **Pull request 50's stop.** Its own description holds the finding and my recommendation. It is not part of this leg.
+7. **A readable robots file (Q103, pull request 5).** Andres answered the stop on Dec 12: the shortened quote is dropped and the reading is marked not verified. On the question itself I recommend keeping his answer while the app is private, and deciding at launch with question Q92.
+8. **Pull request 50.** Andres answered its stop on Dec 12 and the fix is in. One thing is left in its description: Q98's list still leaves out the row of Q72. It is not part of this leg.
 
 ---
 
