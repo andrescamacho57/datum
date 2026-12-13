@@ -417,7 +417,7 @@ def trade_place_agreement(given_city: str, trade_name: "TradeName | None") -> st
     if county and county != NO_ONE_COUNTY and county == typed_for_county:
         return "county"
     city = place_key(trade_name.mailing_city)
-    if city and city != NO_ONE_COUNTY and city == typed:
+    if city != NO_ONE_COUNTY and city == typed:                   # typed is never empty here, so an empty city cannot be equal to it
         return "city"
     return None
 
@@ -634,17 +634,22 @@ def best_trade_names(search_key: str, trade_names: list[tuple[Company, TradeName
 
     The answer maps a document number to (trade name, holds every typed word, similarity).
     A company can be registered under many names, and a candidate carries one: first a name
-    that holds every typed word, then (leg F3, rule P7) a name whose registration's county
-    or mailing city is the place given, then the higher similarity, then the registration
-    number, a fixed order, so a rerun can never pick another. A trade name that is not
+    that holds every typed word, then (leg F3, rule P7) among those a name whose
+    registration's county or mailing city is the place given, then the higher similarity,
+    then the registration number, a fixed order, so a rerun can never pick another. A trade name that is not
     active is skipped here, whatever the backend handed over: the database's query already
     leaves those out, and this is the second lock on the same door.
 
     Why the place is in the choice: a company can hold several registrations of one brand,
     one for each shop. The registration whose place moves the company up the list must be
     the one the candidate carries and the card shows, or a card could name one registration
-    while the order was decided by another. With no city given nothing agrees, the second
-    term is the same for every name, and the choice is exactly what it was before leg F3.
+    while the order was decided by another. A place only counts on a name that holds every
+    typed word, here as in rank(): the place of a name that is merely near the typed name
+    moves no company (rule P6), so it must not decide which name is carried either. The
+    first review round found that it did, and that a company found through near names alone
+    could then carry the less similar one and stand lower for no rule's sake. With no city
+    given nothing agrees, the second term is the same for every name, and the choice is
+    exactly what it was before leg F3.
     """
     best: dict[str, tuple[tuple, TradeName, bool, int]] = {}       # document number → (sort key, trade name, every word, similarity)
     for company, trade_name in trade_names:
@@ -653,7 +658,7 @@ def best_trade_names(search_key: str, trade_names: list[tuple[Company, TradeName
         key = name_key(trade_name.trade_name)                      # the trade name simplified the way every name is
         every_word = holds_every_word(search_key, key)
         similarity = jaro_winkler_similarity(search_key, key)
-        place_agrees = trade_place_agreement(city, trade_name) is not None   # rule P7: False for every name when no city was given
+        place_agrees = every_word and trade_place_agreement(city, trade_name) is not None   # rule P7: False for every name when no city was given, and for a name that lacks a typed word
         sort_key = (not every_word, not place_agrees, -similarity, trade_name.registration_number)
         held = best.get(company.document_number)
         if held is None or sort_key < held[0]:                     # tuples compare left to right, so the smaller key is the better fit

@@ -1482,6 +1482,22 @@ def test_a_place_on_a_registration_whose_trade_name_lacks_a_typed_word_does_not_
         assert whole.trade_place_agrees                                   # the same registration and place, with every typed word held
 
 
+def test_among_names_that_lack_a_typed_word_the_place_does_not_choose_the_one_a_company_carries():
+    # Rules P6 and P7, found by the first review round. A place counts only on a name that holds every typed word, so among
+    # names that are merely NEAR the typed name it must not decide which one a company carries. When it did, the company
+    # carried its less similar name, lost its place in the order to another company, and its card named the worse fit.
+    names = [placed(FIRST_SHOP, "SUNNY SUB SHOP", "X26000900031", "OTHERLAND", "ELSEWHERE"),
+             placed(FIRST_SHOP, "SUNNY SANDWICH BAR", "X26000900032", "MULTIPLE", "INVENTVILLE"),   # less like what was typed, and its mailing city is the city given
+             placed(SECOND_SHOP, "SUNNY SUB SHOPS", "X26000900033", "OTHERLAND", "ELSEWHERE")]
+    with_city = search_pool(FakeBackend([], names), "Sunny Subs Deli", "Inventville")
+    stripped = search_pool(FakeBackend([], without_places(names)), "Sunny Subs Deli", "Inventville")   # the same search before leg F3
+    no_city = search_pool(FakeBackend([], names), "Sunny Subs Deli")
+    assert not any(c.trade_every_word or c.trade_place_agrees for c in with_city)   # no name holds DELI, so no place counts
+    for pool in (with_city, stripped, no_city):
+        assert [(c.company.document_number, c.trade_name.registration_number, c.trade_similarity) for c in pool] == [
+            ("T00000000011", "X26000900031", 88), ("T00000000012", "X26000900033", 87)]   # the nearer name is carried, and its company stays first
+
+
 def test_with_no_city_given_the_order_and_the_trade_name_each_company_carries_are_what_they_were():
     # Rules P6 and P7: with no city nothing agrees, so leg F3 changes nothing. The same pool is ranked with the places on the
     # registrations and with none, which is the search before leg F3, and the two must be the same list.
