@@ -18,6 +18,7 @@ Every file is made in pytest's temporary folder from invented rows. Run from ~/d
 import csv                                  # writes the small export files and reads back what the loader sent
 import gzip                                 # the export is gzip-compressed
 import io                                   # turns bytes into a text stream for the csv module
+import re                                   # runs the zip code's pattern, taken out of the table's CHECK
 import sqlite3                              # an in-memory database, to run the same-companies check for real
 
 import pytest                               # the test runner; pytest.raises checks that an error IS raised
@@ -397,12 +398,13 @@ def test_the_address_table_is_never_read_from_a_file_and_holds_only_a_number_a_h
 def test_the_trade_names_table_keeps_the_marts_grain_and_refuses_a_status_nobody_defined():
     statement = create_statement(BY_NAME["company_trade_names"])
     assert "constraint company_trade_names_new_pkey primary key (document_number, registration_number)" in statement   # one row per company per registration
-    assert "constraint company_trade_names_new_check check (status in ('active', 'cancelled', 'expired'))" in statement
-    assert [name for name, _ in BY_NAME["company_trade_names"].columns] == [    # the mart's nine columns, in the order script 26 writes them
+    assert "constraint company_trade_names_new_check check (status in ('active', 'cancelled', 'expired') and " in statement
+    assert [name for name, _ in BY_NAME["company_trade_names"].columns] == [    # the mart's twelve columns, in the order script 27 writes them, and no thirteenth (leg F3, rule P1)
         "document_number", "trade_name", "registration_number", "status", "filed_date", "expiration_date",
         "source_url", "fetched_at", "fetched_at_is_approximate",
+        "registration_county", "mailing_city", "mailing_zip",
     ]
-    assert not [name for name, _ in BY_NAME["company_trade_names"].columns if "owner" in name]   # no owner of a trade name is in the table
+    assert not [name for name, _ in BY_NAME["company_trade_names"].columns if "owner" in name or "address" in name or "street" in name]   # no owner of a trade name is in the table, and no street line
 
 
 def test_the_narrow_trade_names_table_is_built_from_the_loaded_trade_names_checked_and_swapped_with_the_rest(tmp_path):
@@ -494,3 +496,34 @@ def test_the_narrow_trade_names_table_is_never_read_from_a_file_and_states_nothi
     assert TRADE_NAMES not in TABLES                                      # so no export file and no exported count is expected for it
     assert [name for name, _ in TRADE_NAMES.columns] == ["document_number", "registration_number", "name_key", "expiration_date"]   # no status, no source: nothing a page states
     assert index_statements(TRADE_NAMES) == ["create index company_search_trade_names_new_name_key_trgm on company_search_trade_names_new using gin (name_key gin_trgm_ops)"]
+
+
+# --- A trade name's place (leg F3) ----------------------------------------------------------
+
+def test_the_three_place_columns_may_be_empty_and_an_empty_field_arrives_as_null(tmp_path):
+    definitions = dict(BY_NAME["company_trade_names"].columns)
+    for column in ("registration_county", "mailing_city", "mailing_zip"):
+        assert definitions[column] == "text"                               # no "not null": a registration with no county, or a mailing address outside Florida, has none
+    path = write_export(tmp_path, "company_trade_names", [a_row("company_trade_names", 1)])
+    conn = FakeConnection()
+    conn.execute(create_statement(BY_NAME["company_trade_names"]))
+    from datum.load_postgres import copy_file
+    copy_file(conn, path, BY_NAME["company_trade_names"])
+    # The whole statement is pinned. In Postgres's csv format an unquoted empty field is read as NULL and a quoted one ("")
+    # as an empty text. The export writes a NULL as nothing at all (script 23's file format, NULL_IF = ()), so a missing county,
+    # city or zip code arrives as NULL. A "null '...'" or "force_not_null" option here would change that, and this line would fail.
+    assert conn.log[-1] == ("copy company_trade_names_new (document_number, trade_name, registration_number, status, filed_date, expiration_date, "
+                            "source_url, fetched_at, fetched_at_is_approximate, registration_county, mailing_city, mailing_zip) "
+                            "from stdin with (format csv, header true)")
+
+
+def test_postgres_itself_refuses_a_zip_code_that_is_not_five_digits():
+    statement = create_statement(BY_NAME["company_trade_names"])
+    assert ("constraint company_trade_names_new_check check (status in ('active', 'cancelled', 'expired') "
+            "and (mailing_zip is null or mailing_zip ~ '^[0-9]{5}$'))") in statement
+    # No test here opens Postgres, so the pattern is taken out of the CHECK and run in Python. It uses only what both read
+    # the same way: ^, $, a class of digits and a count.
+    pattern = re.search(r"mailing_zip ~ '([^']+)'", statement).group(1)
+    assert re.search(pattern, "99990")
+    for refused in ("9999", "999901", "99990-1234", "AB999", "9999O", " 99990", ""):   # four digits, six, nine with a hyphen, letters, a letter O, a space in front, an empty text
+        assert not re.search(pattern, refused), refused

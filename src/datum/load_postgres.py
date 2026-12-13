@@ -2,7 +2,10 @@
 
 Where this sits (decision d18: lookups read Postgres, builds run in Snowflake):
 
-    Snowflake marts ── snowflake/23_export_marts.sql and 26_export_trade_names.sql ──▶ data/export/*.csv.gz ── this module ──▶ Postgres
+    Snowflake marts ── snowflake/23_export_marts.sql and 27_export_trade_name_places.sql ──▶ data/export/*.csv.gz ── this module ──▶ Postgres
+
+(Until leg F3 the second script was 26_export_trade_names.sql. Its files have nine columns for
+company_trade_names, and the header check below now expects twelve, so they are refused.)
 
 What it does, in order:
     1. inspect   read export_counts (how many rows Snowflake says it exported for each table)
@@ -51,6 +54,12 @@ registered name does not hold the name on the shop's sign. company_trade_names i
 of leg F1: the names a company is registered with the state to trade under, each on a
 CONFIRMED link to that company, with no owner's name in it. The name search looks a typed
 name up among the active ones, through the narrow table of step 6.
+
+Why a trade name carries a place (leg F3): a brand's shops are run by many companies, each
+registered to trade under the brand's name, and a search for the brand alone cannot tell them
+apart. Since leg F3 company_trade_names also holds three values of each registration: the
+county it names, and the city and the five-digit zip code of the mailing address it gave. No
+street line and no owner's name is among them (rule P1 of docs/prompts/trade_name_places.md).
 
 Hidden records never get here (working rule W9): the export keeps only rows whose is_shown
 is true, and the two flag tables below also carry CHECK (is_shown), so Postgres itself
@@ -176,9 +185,17 @@ TABLES = (
             ("source_url", "text not null"),            # CLAUDE.md rule 3 again: the state's search page ...
             ("fetched_at", "timestamptz not null"),     # ... and when the registration's file was fetched
             ("fetched_at_is_approximate", "boolean not null"),
+            ("registration_county", "text"),            # leg F3: the county the registration names, as the state's file writes it. MULTIPLE is one of its values
+            ("mailing_city", "text"),                   # leg F3: the city of the mailing address the registration gave. Empty (NULL) when that address is not in Florida
+            ("mailing_zip", "text"),                    # leg F3: the first five digits of that address's zip code, or NULL. Carried, and compared by nothing yet
+            # These three may be NULL, and a NULL is how a missing value arrives: the export writes it as nothing at all, and
+            # COPY reads an unquoted empty field as NULL. No street line and no owner's name is among them (rule P1).
         ),
         primary_key="document_number, registration_number",   # one row per company per registration, the mart's grain
-        check="status in ('active', 'cancelled', 'expired')",   # a status nobody defined is refused, whatever the export sends
+        check="status in ('active', 'cancelled', 'expired') and (mailing_zip is null or mailing_zip ~ '^[0-9]{5}$')",
+        # Two conditions in the one CHECK a table has here. A status nobody defined is refused, whatever the export sends.
+        # And a zip code is five digits or it is NULL (leg F3, rule P2): ~ is Postgres's "matches this pattern", ^ and $ are
+        # the start and the end of the value, and [0-9]{5} is exactly five digits. An empty text is not NULL, so it is refused too.
     ),
 )
 
