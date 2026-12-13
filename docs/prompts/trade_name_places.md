@@ -179,17 +179,17 @@ When both agree, the card shows the county's line alone. The county and the city
 
 Two more things are scored before and after and reported, and they are not parts of the gate: the five-tries panel of leg G1, which is 100 companies with five notes each, and the p95 search time, which is the time that 95 of 100 searches finish within.
 
-The baseline numbers are leg G3's, for `main` with prompt v5 on Haiku 5.5 and no code fallback. Score them again before the load, and if a count differs from this table, say so and use this leg's own count.
+The baseline numbers are leg G3's, for prompt v5 on Haiku 5.5 with no code fallback. Leg G3 scored them on its own branch, before pull request 56 changed how a city is compared, so `main` scores a little higher on the same saved extractions. The first run of this leg, on Dec 13, 2026, measured the second column, and leg G3's own code, run the same day, gave the first column again. The "before" of the gate is the second column. Score it again before the load, and if a count differs from it, say so and find out why before going on.
 
-| What is scored | Leg G3's number, which is the "before" |
-|---|---|
-| The 14 checked cases | 12 first and 14 in the first five |
-| The 1,000 fresh held-out notes: the right company in the first five | 752 |
-| The same notes: a wrong company first, of the notes searched | 254 of 985, which is 25.8% |
-| The panel's 500 notes: the right company in the first five | 361 |
-| The panel's 100 companies found by at least one of their five notes | 99 by the first five and 93 by first place |
+| What is scored | Leg G3's report | `main` at `a7389ee`, which is the "before" |
+|---|---|---|
+| The 14 checked cases | 12 first and 14 in the first five | the same |
+| The 1,000 fresh held-out notes: the right company in the first five | 752 | 755 |
+| The same notes: a wrong company first, of the notes searched | 254 of 985, which is 25.8% | 251 of 985, which is 25.5% |
+| The panel's 500 notes: the right company in the first five | 361 | 367 |
+| The panel's 100 companies found by at least one of their five notes | 99 by the first five and 93 by first place | the same |
 
-The saved extractions these scores read are leg G3's and are on the Mac, outside git, in the folder `evals/` of the worktree leg G3 ran in, which on Dec 13, 2026 is `.claude/worktrees/g3-extraction` under the main checkout. The 1,000 notes are `synth_g3_cases.csv`, and their extraction with prompt v5 on Haiku 5.5 and no fallback is `synth_g3_cases_v5_haiku.csv`. The panel's notes are `evals/synth_panel.csv` in the main checkout, and their extraction is `synth_g3_panel_v5_haiku.csv`. The answer key for both is `synth_g3_key_all.csv`. Give `python -m evals.synth_run` all five with `--cases`, `--extracted`, `--panel`, `--panel-extracted` and `--companies`: run with no flags it scores leg G1's notes with prompt v3, which is another measurement. The first run must print 752 and 254 of 985 for the 1,000 notes before any other number of it is used. Make no new call for them. If they cannot be found, that is a failed check, because extracting 1,500 notes again would give other numbers than the baseline.
+The saved extractions these scores read are leg G3's and are on the Mac, outside git, in the folder `evals/` of the worktree leg G3 ran in, which on Dec 13, 2026 is `.claude/worktrees/g3-extraction` under the main checkout. The 1,000 notes are `synth_g3_cases.csv`, and their extraction with prompt v5 on Haiku 5.5 and no fallback is `synth_g3_cases_v5_haiku.csv`. The panel's notes are `evals/synth_panel.csv` in the main checkout, and their extraction is `synth_g3_panel_v5_haiku.csv`. The answer key for both is `synth_g3_key_all.csv`. Give `python -m evals.synth_run` all five with `--cases`, `--extracted`, `--panel`, `--panel-extracted` and `--companies`: run with no flags it scores leg G1's notes with prompt v3, which is another measurement. The first run must print 755 and 251 of 985 for the 1,000 notes, as the table above says, before any other number of it is used. Make no new call for them. If they cannot be found, that is a failed check, because extracting 1,500 notes again would give other numbers than the baseline.
 
 - The baseline is `main` as it is when the leg starts. Write that commit's hash in the leg report. On Dec 13, 2026 `main` holds 14 checked cases. If it holds more when the leg starts, score them all and say how many there were.
 - Measure it with one scratch script, which is not committed, as leg F2 did in its check 1. The script runs every checked case and every draft case through one copy of the code against Postgres and writes each case's candidates in order. Report each checked case's place by rank and on the page, before and after. Report the draft cases by count only: moved up, moved down and stayed.
