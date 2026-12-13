@@ -361,19 +361,29 @@ TRADE_NAMES_FILL_SQL = (
 # column's position when a collation is asked for (the first real run of this statement,
 # written "order by 3 collate", stopped on exactly that, before anything was swapped in).
 
-TRADE_NAMES_CHECK_SQL = (
-    "select"
-    f" (select count(*) from {TRADE_NAMES.name}{NEW}),"
-    f" (select count(*) from company_trade_names{NEW} where status = 'active' and expiration_date is not null),"
-    f" (select count(*) from {TRADE_NAMES.name}{NEW} n where not exists"
-    f" (select 1 from company_trade_names{NEW} t where t.document_number = n.document_number"
-    " and t.registration_number = n.registration_number and t.status = 'active' and t.expiration_date = n.expiration_date)),"
-    f" (select count(*) from company_trade_names{NEW} t where t.status = 'active' and t.expiration_date is not null and not exists"
-    f" (select 1 from {TRADE_NAMES.name}{NEW} n where n.document_number = t.document_number"
-    " and n.registration_number = t.registration_number)),"
-    f" (select count(*) from company_trade_names{NEW} t where not exists"
-    f" (select 1 from company_search{NEW} c where c.document_number = t.document_number))"
-)
+def trade_names_check_sql(companies: str) -> str:
+    """The five-number check of the narrow table of trade names, with `companies` as the table of companies it reads.
+
+    `companies` is always one of this module's own two texts, never a caller's: the copy of
+    company_search being loaded, for a full load, or the live table, for a load of the trade
+    names alone.
+    """
+    return (
+        "select"
+        f" (select count(*) from {TRADE_NAMES.name}{NEW}),"
+        f" (select count(*) from company_trade_names{NEW} where status = 'active' and expiration_date is not null),"
+        f" (select count(*) from {TRADE_NAMES.name}{NEW} n where not exists"
+        f" (select 1 from company_trade_names{NEW} t where t.document_number = n.document_number"
+        " and t.registration_number = n.registration_number and t.status = 'active' and t.expiration_date = n.expiration_date)),"
+        f" (select count(*) from company_trade_names{NEW} t where t.status = 'active' and t.expiration_date is not null and not exists"
+        f" (select 1 from {TRADE_NAMES.name}{NEW} n where n.document_number = t.document_number"
+        " and n.registration_number = t.registration_number)),"
+        f" (select count(*) from company_trade_names{NEW} t where not exists"
+        f" (select 1 from {companies} c where c.document_number = t.document_number))"
+    )
+
+
+TRADE_NAMES_CHECK_SQL = trade_names_check_sql(f"company_search{NEW}")
 # Five numbers: the rows in the narrow table, the active registrations with an expiration date
 # in company_trade_names, the narrow rows that are not one of those (a cancelled name, or a
 # changed expiration date), the active registrations with no narrow row, and the trade names
