@@ -1221,10 +1221,12 @@ def test_the_style_sheet_and_the_fonts_are_served_and_each_font_is_the_file_the_
 
 def test_a_card_says_when_a_registrations_county_is_the_place_typed_and_the_report_does_not():
     # Leg F3, rules P6 and P10. Two companies trade under the typed name. The one whose registration names the county typed
-    # comes first, and its card says so under the trade-name line, with the registration's own source.
+    # comes first, and its card says so under the trade-name line, with the registration's own source. Without the place
+    # the OTHER company would come first, because its registered name is a little more like what was typed (the first
+    # review round found this test passing with rule P6 switched off, when the two were the other way round).
     companies = fx.load_companies()
-    owner = next(c for c in companies if c.document_number == fx.NO_FLAG_COMPANY)
-    other = next(c for c in companies if c.document_number == fx.LIEN_COMPANY)
+    owner = next(c for c in companies if c.document_number == fx.LIEN_COMPANY)
+    other = next(c for c in companies if c.document_number == fx.NO_FLAG_COMPANY)
 
     def registered(company, number, county, city):
         return company, TradeName(
@@ -1240,7 +1242,9 @@ def test_a_card_says_when_a_registrations_county_is_the_place_typed_and_the_repo
     browser = client_for(app)
     shortlist = browser.post("/search", data={"note": "sunny subs saint johns"})
     first_card, second_card = shortlist.text.split("<article>")[1:3]
-    assert fx.NO_FLAG_COMPANY in first_card and fx.LIEN_COMPANY in second_card
+    assert owner.document_number in first_card and other.document_number in second_card
+    no_place = client_for(make(extract=lambda note: dict(fields, city=""), trade_names=names, by_name=[])[0]).post("/search", data={"note": "sunny subs"})
+    assert other.document_number in no_place.text.split("<article>")[1]   # with no city given, and so no place to agree, the other company is first
     line = "that registration names ST. JOHNS as its county, which is the place you gave"
     text = seen(first_card)
     assert line in text and text.index("fictitious name registration X26000900002") < text.index(line)   # under the line that names the registration
@@ -1248,7 +1252,7 @@ def test_a_card_says_when_a_registrations_county_is_the_place_typed_and_the_repo
     assert "that registration" not in seen(second_card)                   # the other company's registration names no such place, so its card has no such line
     assert "99990" not in shortlist.text                                  # rule P9: the zip code is carried and no page shows it
     assert "<strong>Possible</strong>" in first_card                      # rule P8: the place moves the company and raises no level
-    report = seen(browser.get(re.search(r'href="(/company/' + fx.NO_FLAG_COMPANY + r'[^"]+)"', shortlist.text).group(1)).text)
+    report = seen(browser.get(re.search(r'href="(/company/' + owner.document_number + r'[^"]+)"', shortlist.text).group(1)).text)
     assert "that registration" not in report and "ST. JOHNS" not in report and "X26000900002" not in report   # the report's identification line stands under the COMPANY's source (question Q84)
     banned = re.compile(r"\b(" + "|".join(wording.BANNED_WORDS) + r")\b", re.IGNORECASE)
     assert not banned.search(seen(shortlist.text))
