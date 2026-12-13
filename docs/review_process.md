@@ -25,6 +25,7 @@ agent builds the leg as a stack of pull requests, each doing one thing inside th
    -> a finding that changes a lower pull request: the ones above it are rebased, and the reviewer re-checks only what changed
    -> when the last allowed round leaves fixes: one fresh reviewer reads only the diff of those fixes (the fix-only check)
    -> the stack opens from the bottom up, each pull request with the description template filled in (450 words at most),
+      under a title that says what it did (20 words at most),
       and the closing pull request on top holds the leg report and the rows for docs/review_log.csv -> CI runs
    -> Low: merge on green | Medium: read the description + findings, skim the diff | High: read the description + findings, read the diff, merge when ready
    -> no review deck is built, at any tier
@@ -72,6 +73,7 @@ Pull request 38, which was leg F1, added 3,726 lines in 41 files, and its descri
 **6. One description template.**
 
 - The file `.github/pull_request_template.md` is the whole body of every pull request. It replaces both the `## Human review` section and the template that used to be filled in under it, and the leg report is no longer pasted into the body.
+- The title says what the pull request did, as an outcome, in under 10 words where possible and never more than 20 (added Dec 12, 2026, by Andres). His example is "Extraction prompt v5 ships: top-five 709 to 752". The title is not part of the body, so the cap of 450 words does not count it. The author counts the title's words before the pull request opens, and again after any change to it. The rule holds from Dec 12, 2026, and the titles of earlier pull requests stay as they are.
 - It has these parts, in this order:
     1. A line about the tier and the stack, with no heading. It gives the risk tier, the file that set it and the depth of the AI review that ran, and then either the pull request's place in its stack and the branch of the one that merges before it, or that it stands alone on `main`. Directly under that line the description says four things, in one sentence each, when they apply: a stop from the brief's "When to stop"; a flag about a source's terms of use or the FCRA (Fair Credit Reporting Act), which includes a terms-of-use finding changed outside a leg; a privacy finding, which is a person's name or other personal detail found past staging or in a committed file; and a commit that no reviewer read. When none applies, nothing is written there. Two other sentences have their own rules and are not among the four: a pull request that the fix-only check stopped says so in the first sentence of the line itself, and a pull request over the hard stop gives its reason right after the line.
     2. "Problem": what was wrong or missing, and for whom.
