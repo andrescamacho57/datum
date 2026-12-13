@@ -570,7 +570,8 @@ def test_a_load_of_the_trade_names_alone_stops_before_the_swap_when_anything_is_
 
     for answer, message in (                                               # (narrow rows, active trade names, only in the narrow table, only in company_trade_names, with no company)
         ((3, 4, 0, 1, 0), "0 are only in company_search_trade_names and 1 are only in company_trade_names"),
-        ((4, 4, 1, 0, 0), "1 are only in company_search_trade_names and 0 are only in company_trade_names"),
+        ((4, 4, 1, 0, 0), "1 are only in company_search_trade_names and 0 are only in company_trade_names"),   # the counts agree: only the third number can stop this run
+        ((4, 4, 0, 1, 0), "0 are only in company_search_trade_names and 1 are only in company_trade_names"),   # the counts agree: only the fourth number can stop this one
         ((5, 4, 0, 0, 0), "company_search_trade_names has 5 rows and company_trade_names has 4 active ones"),
         ((4, 4, 0, 0, 2), "2 trade names belong to a company that company_search does not hold"),   # read from the LIVE company_search
     ):
@@ -610,3 +611,33 @@ def test_the_check_of_a_load_of_the_trade_names_alone_counts_against_the_live_co
     assert db.execute(TRADE_NAMES_ONLY_CHECK_SQL).fetchone() == (2, 2, 0, 0, 1)   # T9 is not a company the app holds today
     db.execute("insert into company_search values ('T9')")
     assert db.execute(TRADE_NAMES_ONLY_CHECK_SQL).fetchone() == (2, 2, 0, 0, 0)
+
+
+def test_the_flag_runs_the_load_of_the_trade_names_alone_and_no_flag_runs_the_full_load(monkeypatch):
+    # The flag exists so that a full load, which writes a second copy of every table, does NOT run. If the one line that
+    # chooses between the two were turned around, every other test here would still pass, so this one pins it.
+    import sys
+    import types
+
+    from datum import load_postgres
+
+    class Connection:                                                     # what psycopg.connect() hands back: something a `with` can open and close
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setitem(sys.modules, "psycopg", types.SimpleNamespace(connect=lambda dsn, autocommit: Connection()))   # no driver is loaded and no database is opened
+    ran = []
+
+    def stand_in(name):
+        def run(conn, *rest):
+            ran.append(name)
+            raise ExportError("stopped by the test")                      # so main() goes no further than the choice
+        return run
+
+    monkeypatch.setattr(load_postgres, "load", stand_in("every table"))
+    monkeypatch.setattr(load_postgres, "load_trade_names_only", stand_in("the trade names alone"))
+    assert load_postgres.main(["--only-trade-names"]) == 1 and ran == ["the trade names alone"]
+    assert load_postgres.main([]) == 1 and ran == ["the trade names alone", "every table"]
