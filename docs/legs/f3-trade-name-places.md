@@ -12,9 +12,9 @@ The leg was built from the brief `docs/prompts/trade_name_places.md` as it stand
 - **With the city given, the company of checked case 14 is first.** The search for the business "Chick-fil-A" with the city "Saint Johns" ranks 94 companies, and LUCKY LANE, INC. stood 31st among them. It now stands 1st, and its card says "that registration names ST. JOHNS as its county, which is the place you gave".
 - **The live note still finds nothing, and this is the leg's main finding.** The note `chick fil a saint johns` came back from the extraction step as the business "Chick Fil A Saint Johns" with no city, twice. The rule reads the extracted city, so it cannot apply, and the search for that long name has 0 candidates. Of this leg's 400 model-written notes of a brand and a place, 155 came back with no city. That is open decision 4 (question Q108).
 - **What the rule is worth where it can apply.** On the 200 held-out notes the right company was in the first five for 80 notes before and 100 after, and first for 42 before and 57 after. These notes were written by a model that was handed the registration's own county and city, so the count says what the rule can do when a contractor names that place, and not how often a contractor does.
-- **The load left the running app alone.** A new way to run the loader replaced the two trade-name tables in one transaction and touched no other table. The app kept its process id, 25022, and answered before and after. A full reload would not have fitted: the database takes 6.5 GB and the Mac had 5.8 GB free.
+- **The load left the running app alone.** A new way to run the loader replaced the two trade-name tables in one transaction and changed no other table. The app kept its process id, 25022, and answered before and after. A full reload would not have fitted: the database takes 6.5 GB, and the Mac had 5.8 GB free when the leg began and 5.9 GB just before the load.
 - **Only the county, the city and the zip code travel.** The mart holds twelve columns and a test fails the build on a thirteenth. Its row count and a checksum of its nine old columns were equal before and after, so no registration came in or went out.
-- **The review** found 2 Important problems in the search layer and none in the other two. One is fixed: a place could decide which trade name a company carries even when that name lacks a typed word. One is closed with a reason and is open decision 2: the card's words, which are the brief's, call the registration's county "the place you gave" when the code has only compared two names.
+- **The review's first round** found 2 Important problems in the search layer and none in the other two. One is fixed: a place could decide which trade name a company carries even when that name lacks a typed word. One is closed with a reason and is open decision 2: the card's words, which are the brief's, call the registration's county "the place you gave" when the code has only compared two names. The second round found 3 more Important problems, all in words and none in code: a description that stretched Andres's answer to question Q88, an item missing from the list of what was not verified, and a question row whose working rule and recommendation had come apart.
 - **Cost.** 0.18 Snowflake credits of the 2 allowed, 415 live Haiku calls of the 2,500 allowed, and about $0.08 🟡 of the $3 allowed.
 
 ---
@@ -238,6 +238,8 @@ No row writes the state as `fl` in lower case. The county `ST. JOHNS` is on 4,13
 
 The new unit test was shown to fail on five one-line faults in the model, each run once and the model restored after each: the city without the Florida test, the zip code without the five-digit test, MULTIPLE turned into NULL, the last WHERE replaced by `true` so that a registration with a person among its owners comes in, and a blank city filled from a street line. Only the unit test ran for these. The mart was not built from a faulted model: its last change in Snowflake's catalogue is the real build, and its count and checksum were read again afterwards and are the ones above.
 
+The generic test on the zip code was not made to fail as a dbt test, because that would have meant building the shared mart from a faulted model. Its query was run by hand on six typed-in values, `9999`, `99990`, an empty text, `999901234`, `AB999` and NULL, and it returned the four that break the rule.
+
 ### Check 3: the export
 
 ```
@@ -291,7 +293,7 @@ company_trade_names 477635 (17177)   company_search_trade_names 477156 (17185)
 uvicorn: process 25022, started Sat Dec 12 18:11:31 2026.   app answers 401 in 0.02 s
 ```
 
-The six other tables have the row counts and the object ids they had. The two trade-name tables are new. The app was not restarted.
+The six other tables have the row counts and the object ids they had. The two trade-name tables are new. The app was not restarted. The free disk was read twice that day with `df -h /System/Volumes/Data`: 5.8Gi at 14:00, which is the number the brief gives, and the 5.9Gi above just before the load.
 
 Postgres against the mart:
 
@@ -481,7 +483,18 @@ A scratch script planted one-line faults in a scratch copy of the code, one at a
 
 Two more faults came from the review of layer 2 and are caught since its fixes: the flag's choice between the two loads turned around, and the fourth number left out of the new load's condition.
 
-### Check 13: the offline tests and the lint
+### Check 13: the counts behind row Q106
+
+The first review round asked how often a mailing city has the name of a county. One query on the Postgres copy of the mart, which printed five numbers and no name:
+
+```
+county values other than MULTIPLE: 68
+county values that are also the mailing city of some registration: 30
+rows whose mailing city is one of those names: 10782
+of those, rows whose registration names a county of another name: 1813, which happens for 17 names
+```
+
+### Check 14: the offline tests and the lint
 
 ```
 leg/f3-trade-name-places-1-mart at dc8514a:        896 passed | All checks passed!
@@ -533,6 +546,7 @@ leg/f3-trade-name-places-3-search at 91ca975:      928 passed | All checks passe
 
 - 🟡 **Nothing tests that a blank county or city becomes NULL in staging.** The review marked it Pre-existing: staging has no unit test, and the new unit test feeds a NULL. The mart's real rows show no empty text, counted in Postgres.
 - 🟡 **Rule P3 reads the state as exactly `FL`.** No row writes it in another case today, and no test pins what would happen if one did.
+- 🟡 **The generic test on the zip code was never seen to fail as a dbt test.** Its query returned the four bad values of six typed in by hand (check 2). Rule P2 itself was seen to fail in the unit test.
 - The faults of check 2 were planted in the worktree's model and not in a scratch copy.
 
 **Pull request 2, the export and the load**
@@ -566,13 +580,15 @@ Every review ran on Opus 5.5 with the `reviewer` subagent, in a fresh context, a
 - Round 1, three reviewers in parallel. The hunt for a wrong value beside a company found nothing. The hunt for a person's data past staging and the hunt for a test that cannot fail each found the same Nit: no input row of the new unit test gave the registration's street lines a value, so a change that filled a blank city from a street line would have passed. Fixed: two rows now hold a text in those fields that is not an address, and the test failed on exactly that change.
 - One Pre-existing finding, not fixed: nothing tests that a blank county or city becomes NULL in staging. It is in the list above.
 - Totals of round 1: 0 Important, 1 Nit, 1 Pre-existing.
-- Round 2, the last round, read the fixes, the description and this report. Its result is added here after it ran.
+- Round 2, one reviewer on the fix, the description, the planned title and this report: 2 Important and 1 Nit, all in words and all fixed. The description said Andres decided that the county and the mailing address should reach the search, where his answer to question Q88 names the county, the city and the zip code, which is the line this pull request holds. This report's list left out that the generic test on the zip code was never seen to fail. And the description gave "leg F3" no plain meaning.
+- Round 3 read those fixes. Its result is added here after it ran.
 
 **Pull request 2, the export and the load.** Medium, Standard.
 
 - Round 1, one reviewer: 0 Important and 3 Nit, all fixed. The failure test of the new load lacked the case that only the fourth number of the check can stop. Nothing tested the line that chooses between the two loads, and turning it around would run the full load the flag exists to avoid. And one commit mixed a refactor with the new way to run, against `CLAUDE.md` rule 5, so the branch was rebuilt with the refactor as a commit of its own.
 - The security pass read the same diff: 0 findings. The function that puts a table's name into the check's text is called twice, both times with the module's own text. The flag is a boolean. Script 27 grants nothing, alters nothing and exports the twelve columns.
-- Round 2, the last round, read the fixes, the description and this report. Its result is added here after it ran.
+- Round 2, one reviewer on the rebuilt branch, the new tests, the description, the planned title and this report: 0 Important and 3 Nit, all in the description and all fixed. It said the new load touches no other table, where it reads `company_search` for its check. It left "brief", "draft cases" and the tables' "identities" without a plain meaning. And it gave the free disk as 5.8 GB where check 4 prints 5.9Gi. The reviewer confirmed that the rebuild changed nothing in the branch's own diff, and that the two new tests fail on the two faults.
+- Round 3 read those fixes. Its result is added here after it ran.
 
 **Pull request 3, the search.** High, Deep, with the hunts the Florida brief gave the Phase D legs.
 
@@ -582,7 +598,8 @@ Every review ran on Opus 5.5 with the `reviewer` subagent, in a fresh context, a
 - Nit, uncertain, not changed: when a company's principal city already agrees, rule P7 can make it carry a less similar name and stand lower. It follows from the brief's rule and is question Q109.
 - Nit, fixed: the card's test on the web page passed with the rule switched off, because the company that agreed was also first by its registered name. The registration now belongs to the company that is second without the place.
 - The security pass: 0 findings. Every typed value still travels as a parameter, the page escapes the county and the city, and nothing typed is logged or stored.
-- Round 2, the last round, read the fixes, the description and this report. Its result is added here after it ran.
+- Round 2, one reviewer on the fixes, the description, the planned title and this report: 1 Important and 2 Nit, all fixed. Important: row Q106's working rule, the two sentences as written, and its recommendation, a county sentence that claims less, had come apart, and the rules tell a later run to follow a recommendation Andres has not answered. The row now says the sentences change only on his answer. Nit: the description left "leg F3", "leg G3" and "held-out" without a plain meaning, and the counts in row Q106 were in no check, which check 13 now holds. The reviewer confirmed the ranking fix, that the web test's order check can now fail, and that closing the wording finding with a reason is allowed and is named in the list above.
+- Round 3 read those fixes. Its result is added here after it ran.
 
 **Pull request 4, this report.** Low, Quick.
 
@@ -609,7 +626,7 @@ The Snowflake credits went to two builds of the mart, script 27, seven runs of a
 Each is in `docs/open_questions.md` with its working rule.
 
 1. **Should the extraction step also return a zip code (Q105)?** Not in this leg. The zip code is in Postgres and waits. I recommend a leg of its own, because a new prompt has to pass the gate by itself.
-2. **Are the two card sentences the right words (Q106)?** They stand as the brief wrote them. The review found that "which is the place you gave" claims more than the code compares when a town has a county's name. I recommend "that registration names {county} as its county, which is the same name as the place you gave" for the county, and the mailing city's sentence as it is.
+2. **Are the two card sentences the right words (Q106)?** They stand as the brief wrote them, and they change only on Andres's answer: no later run rewords them on the strength of a recommendation. The review found that "which is the place you gave" claims more than the code compares when a town has a county's name. I recommend "that registration names {county} as its county, which is the same name as the place you gave" for the county, and the mailing city's sentence as it is.
 3. **Should ST and SAINT be one word for a registration's place (Q107)?** Yes is the working rule, with the fold question Q41 already uses. I recommend keeping it, and leaving FORT and FT, and MOUNT and MT, for later.
 4. **What should happen when the extraction step leaves the place inside the business name (Q108)?** Nothing more is built. This is most of what the leg's notes still miss, and it is why the note the leg exists for finds nothing. I recommend a leg that makes the search look for a registration's county or city among the last words of the typed name, in plain code, with its own gate.
 5. **Which trade name should a company carry when its principal city already agrees (Q109)?** Rule P7 as written. I recommend leaving it until a real search shows it.
