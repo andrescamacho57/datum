@@ -559,3 +559,35 @@ def test_a_possible_match_still_says_so_before_the_summary():
     picked = Identification(business_name="Invented Electric", level="Possible", evidence=("name is similar (90/100)", "ACTIVE"))
     text = render_markdown(build(fx.NO_FLAG_COMPANY, picked))
     assert text.index(wording.POSSIBLE_CAUTION) < text.index("Active with the state as of")   # the caution is the first thing read, then the summary
+
+
+def test_the_line_about_a_registrations_place_is_a_fact_with_the_registrations_own_source_and_fetch_time():
+    # Leg F3, rule P10. The line states what the fictitious-name registration's record gives, so it is cited to that record
+    # and never to the company's. With the place line cited as the company's, as every reason was before leg F2, this fails.
+    company = {c.document_number: c for c in fx.load_companies()}[fx.NO_FLAG_COMPANY]
+    registered = TradeName(
+        document_number=company.document_number, trade_name="INVENTED SUNNY SUBS", registration_number="X26000900001", status="active",
+        filed_date=date(2026, 8, 31), expiration_date=date(2031, 12, 31), source_url="https://dos.fl.gov/sunbiz/search/",
+        fetched_at=datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc), fetched_at_is_approximate=False,
+        registration_county="INVENTIA", mailing_city="INVENTVILLE", mailing_zip="99990",
+    )
+    found = SearchCandidate(company=company, similarity=61, city_match=False, exact_name=False, every_word=False,
+                            trade_name=registered, trade_every_word=True, trade_similarity=100, trade_place_agrees=True, trade_place_by_county=True)
+    candidate = candidate_for_page(found, "Possible", city_given=True)
+    name_line, trade_line, place_line, city_line, status_line = candidate.evidence
+    assert place_line.text == "that registration names INVENTIA as its county, which is the place you gave"
+    assert "X26000900001" in trade_line.text                              # directly under the line that names the registration
+    for line in (trade_line, place_line):
+        assert line.source_url == "https://dos.fl.gov/sunbiz/search/"
+        assert line.citation == "Florida Division of Corporations fictitious name registration X26000900001"
+        assert line.fetched_at == registered.fetched_at and line.fetched_at_is_approximate is False
+    for fact in (candidate.name, name_line, city_line, status_line):     # everything else is still cited to the company's own record
+        assert fact.source_url == company.source_url and fact.citation.endswith("document number " + fx.NO_FLAG_COMPANY)
+    assert city_line.text.startswith("principal city on record is ")      # the line about the company's own city is still there, beside it
+    assert candidate.level == "Possible"                                  # the level handed in is the level shown: a registration's place changes none
+    assert "99990" not in " ".join(reason.text for reason in candidate.evidence)   # rule P9: no page shows the zip code
+    by_city = candidate_for_page(replace(found, trade_place_by_county=False), "Possible", city_given=True).evidence[2]
+    assert by_city.text == "that registration gives a mailing address in INVENTVILLE, which is the place you gave"
+    assert by_city.citation == trade_line.citation
+    plain = candidate_for_page(replace(found, trade_place_agrees=False, trade_place_by_county=False), "Possible", city_given=True)
+    assert [reason.text for reason in plain.evidence] == [name_line.text, trade_line.text, city_line.text, status_line.text]   # and when the rule did not apply the line is not there

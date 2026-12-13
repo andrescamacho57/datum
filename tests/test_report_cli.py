@@ -718,3 +718,27 @@ def test_a_name_added_after_an_address_search_sends_the_note_to_the_name_search(
     assert "Type the business's name to look for it with the name search, which lists inactive companies too." in talk.said
     assert talk.asked[0] == "Add the business's full name or its city (press Enter if you don't know): "
     assert [line for line in talk.said if re.match(r"1\. \[", line)] and path == tmp_path / "T26000000001_20261124.md"
+
+
+def test_the_terminal_prints_a_registrations_place_with_the_registrations_source_and_keeps_it_out_of_the_question_and_the_report(tmp_path):
+    # Leg F3, rule P10. Like the trade-name line, the line about the registration's place is printed on the list with that
+    # record's own source, and it is left out of the question about a Possible match and of the saved report (question Q84).
+    companies = fx.load_companies()
+    owner = next(c for c in companies if c.document_number == fx.NO_FLAG_COMPANY)
+    registered = TradeName(
+        document_number=owner.document_number, trade_name="SUNNY SUBS", registration_number="X26000900001", status="active",
+        filed_date=fx.BUILT_ON, expiration_date=fx.BUILT_ON.replace(year=fx.BUILT_ON.year + 5), source_url="https://dos.fl.gov/sunbiz/search/",
+        fetched_at=datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc), fetched_at_is_approximate=False,
+        registration_county="MULTIPLE", mailing_city="INVENTVILLE", mailing_zip="99990",
+    )
+    fields = {"business_name": "Sunny Subs", "city": "Inventville", "street": "", "is_specific": True}
+    talk = Talk(["1", "y"])
+    saved = run(talk, tmp_path, fields=fields, trade_names=[(owner, registered)], by_name=[c for c in companies if c is not owner]).read_text()
+    printed = talk.everything
+    line = "that registration gives a mailing address in INVENTVILLE, which is the place you gave"
+    own_source = " (Source: Florida Division of Corporations fictitious name registration X26000900001 (https://dos.fl.gov/sunbiz/search/) · fetched 2026-12-03)"
+    assert line + own_source in printed                                   # the registration's citation, address and fetch date, right beside the line
+    assert printed.count("that registration") == 1                        # said once, on the list
+    question = next(prompt for prompt in talk.asked if "That's only a POSSIBLE match" in prompt)
+    assert "that registration" not in question and "INVENTVILLE" not in question
+    assert "that registration" not in saved and "INVENTVILLE" not in saved and "99990" not in saved + printed

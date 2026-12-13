@@ -31,7 +31,7 @@ from typing import Protocol                 # a Protocol describes an interface:
 
 from datum import wording                   # every fixed sentence and label
 from datum.models import AddressCandidate, Candidate, Fact, Flag, Identification, Report
-from datum.search import COMPANY_COLUMNS, AddressMatches, Company, company_from_row, evidence, street_parts, trade_name_evidence
+from datum.search import COMPANY_COLUMNS, AddressMatches, Company, company_from_row, evidence, street_parts, trade_name_evidence, trade_place_evidence
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
 DOCUMENT_NUMBER = re.compile(r"[A-Z0-9]{5,12}")
@@ -148,13 +148,15 @@ def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool)
         )
 
     trade_name_line = trade_name_evidence(candidate)               # leg F2: None unless the search found an active trade name for this company
+    trade_place_line = trade_place_evidence(candidate)             # leg F3: None unless that registration's county or mailing city is the place given
 
     def reason_fact(text: str) -> Fact:
-        # A reason as a Fact. The line about a trade name is a statement of the fictitious-name
-        # register, so it carries THAT record's source and fetch time. (A comment and not a
+        # A reason as a Fact. The line about a trade name, and the line about that registration's
+        # place (leg F3), are statements of the fictitious-name register, so they carry THAT
+        # record's source and fetch time. (A comment and not a
         # docstring: a test reads every text inside this function, and a docstring of a
         # nested function would count as a sentence nobody reviewed.)
-        if text != trade_name_line:                                # every other reason is about the company's own record, or worked out from it
+        if text not in (trade_name_line, trade_place_line):        # every other reason is about the company's own record, or worked out from it
             return fact(text)
         trade_name = candidate.trade_name
         return Fact(

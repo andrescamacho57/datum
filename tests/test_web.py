@@ -1217,3 +1217,38 @@ def test_the_style_sheet_and_the_fonts_are_served_and_each_font_is_the_file_the_
     for license_file in ("ARCHIVO_OFL.txt", "PUBLIC_SANS_OFL.txt"):
         assert "SIL Open Font License, Version 1.1" in (WEB / "static" / "fonts" / license_file).read_text()
     assert not (WEB / "static" / "pico.min.css").exists() and browser.get("/static/pico.min.css").status_code == 404
+
+
+def test_a_card_says_when_a_registrations_county_is_the_place_typed_and_the_report_does_not():
+    # Leg F3, rules P6 and P10. Two companies trade under the typed name. The one whose registration names the county typed
+    # comes first, and its card says so under the trade-name line, with the registration's own source.
+    companies = fx.load_companies()
+    owner = next(c for c in companies if c.document_number == fx.NO_FLAG_COMPANY)
+    other = next(c for c in companies if c.document_number == fx.LIEN_COMPANY)
+
+    def registered(company, number, county, city):
+        return company, TradeName(
+            document_number=company.document_number, trade_name="SUNNY SUBS", registration_number=number, status="active",
+            filed_date=fx.BUILT_ON, expiration_date=fx.BUILT_ON.replace(year=fx.BUILT_ON.year + 5), source_url="https://dos.fl.gov/sunbiz/search/",
+            fetched_at=datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc), fetched_at_is_approximate=False,
+            registration_county=county, mailing_city=city, mailing_zip="99990",
+        )
+
+    names = [registered(other, "X26000900001", "MULTIPLE", "ELSEWHERE"), registered(owner, "X26000900002", "ST. JOHNS", "ELSEWHERE")]
+    fields = {"business_name": "Sunny Subs", "city": "Saint Johns", "street": "", "is_specific": True}
+    app, _ = make(extract=lambda note: dict(fields), trade_names=names, by_name=[])
+    browser = client_for(app)
+    shortlist = browser.post("/search", data={"note": "sunny subs saint johns"})
+    first_card, second_card = shortlist.text.split("<article>")[1:3]
+    assert fx.NO_FLAG_COMPANY in first_card and fx.LIEN_COMPANY in second_card
+    line = "that registration names ST. JOHNS as its county, which is the place you gave"
+    text = seen(first_card)
+    assert line in text and text.index("fictitious name registration X26000900002") < text.index(line)   # under the line that names the registration
+    assert first_card.count("Florida Division of Corporations fictitious name registration X26000900002</a>") == 2   # each of the two lines carries the registration's own citation
+    assert "that registration" not in seen(second_card)                   # the other company's registration names no such place, so its card has no such line
+    assert "99990" not in shortlist.text                                  # rule P9: the zip code is carried and no page shows it
+    assert "<strong>Possible</strong>" in first_card                      # rule P8: the place moves the company and raises no level
+    report = seen(browser.get(re.search(r'href="(/company/' + fx.NO_FLAG_COMPANY + r'[^"]+)"', shortlist.text).group(1)).text)
+    assert "that registration" not in report and "ST. JOHNS" not in report and "X26000900002" not in report   # the report's identification line stands under the COMPANY's source (question Q84)
+    banned = re.compile(r"\b(" + "|".join(wording.BANNED_WORDS) + r")\b", re.IGNORECASE)
+    assert not banned.search(seen(shortlist.text))

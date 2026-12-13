@@ -191,21 +191,36 @@ EVIDENCE_TRADE_NAME = "registered with the state to trade under the name {trade_
 # R9). Like EVIDENCE_CITY_IN_NAME it is a reason for the company's place on the list, and the
 # level does not read it (rule S4). No owner of a trade name is a person here: the mart holds
 # only names whose owner is a registered company.
+EVIDENCE_TRADE_PLACE_COUNTY = "that registration names {county} as its county, which is the place you gave"
+# Leg F3, rule P10. What was compared: the city the extraction step returned, and the COUNTY the
+# fictitious-name registration above names, each simplified the same way, with ST, ST. and
+# SAINT read as one word and a last word COUNTY left off what was typed (search.
+# trade_place_agreement). The two had to be equal as a whole. The county is shown as the
+# state's file writes it. The line stands directly under EVIDENCE_TRADE_NAME and says why
+# the company stands where it does on the list. It says what the registration's record
+# gives. It does not say that a shop stands in that county or that the company runs one
+# there, and it changes no match level (rule P8).
+EVIDENCE_TRADE_PLACE_CITY = "that registration gives a mailing address in {city}, which is the place you gave"
+# Leg F3, rule P10. What was compared: the city the extraction step returned, and the CITY of
+# the MAILING address the registration gave, each simplified the same way and equal as a
+# whole. It is used when the county does not agree. When both agree, the county's sentence is
+# shown alone. A mailing address is where the state writes to the registration's owner. It is
+# not always where a shop stands, and this sentence does not say that it is.
 TRADE_NAME_CITATION = "Florida Division of Corporations fictitious name registration {registration_number}"
-# What a page writes as the source of the line above. The line is a statement of the
+# What a page writes as the source of the three lines above. Each is a statement of the
 # fictitious-name register, which is another record than the company's own, fetched at
 # another time, and so its Fact carries this citation and that register's fetch time.
 EVIDENCE_ACTIVE = "ACTIVE"
 EVIDENCE_INACTIVE = "INACTIVE with the state"
 EVIDENCE_NO_STATUS = "status not on record"
-# The eleven lines above (TRADE_NAME_CITATION aside, which is a source and not a reason) are what
+# The thirteen lines above (TRADE_NAME_CITATION aside, which is a source and not a reason) are what
 # search.evidence() says beside a company. Eight were written in
 # search.py in leg C2 and moved here unchanged, so that this file holds them all,
 # EVIDENCE_CITY_IN_NAME is leg D3's, and EVIDENCE_TRADE_NAME and EVIDENCE_NAME_NOT_FOUND are leg F2's. They are not all reasons for the match LEVEL. Six are:
 # the three about the name and the three about the principal city, which is all match_level()
 # reads (EVIDENCE_NAME_NOT_FOUND says the same of the level as EVIDENCE_SIMILAR_NAME: the name is not exact). The three about the status are facts about the company. EVIDENCE_CITY_IN_NAME is a
 # reason for the company's place on the list, and the level does not read it (rule S4).
-# EVIDENCE_TRADE_NAME is the same kind of reason.
+# EVIDENCE_TRADE_NAME is the same kind of reason, and so are leg F3's two, EVIDENCE_TRADE_PLACE_COUNTY and EVIDENCE_TRADE_PLACE_CITY.
 INACTIVE_MARK = "Inactive with the state"
 # Working rule S10 (leg D2): the shortlist says this BESIDE an inactive company's name. Until
 # then the only sign was the last of its reasons, EVIDENCE_INACTIVE above, which Andres did not
