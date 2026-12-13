@@ -15,7 +15,7 @@ The leg was built from the brief `docs/prompts/trade_name_places.md` as it stand
 - **The load left the running app alone.** A new way to run the loader replaced the two trade-name tables in one transaction and changed no other table. The app kept its process id, 25022, and answered before and after. A full reload would not have fitted: the database takes 6.5 GB, and the Mac had 5.8 GB free when the leg began and 5.9 GB just before the load.
 - **Only the county, the city and the zip code travel.** The mart holds twelve columns and a test fails the build on a thirteenth. Its row count and a checksum of its nine old columns were equal before and after, so no registration came in or went out.
 - **The review's first round** found 2 Important problems in the search layer and none in the other two. One is fixed: a place could decide which trade name a company carries even when that name lacks a typed word. One is closed with a reason and is open decision 2: the card's words, which are the brief's, call the registration's county "the place you gave" when the code has only compared two names. The second round found 3 more Important problems, all in words and none in code: a description that stretched Andres's answer to question Q88, an item missing from the list of what was not verified, and a question row whose working rule and recommendation had come apart. The third round and the fix-only check of each code pull request found nothing Important, so no pull request is stopped. The one pass over this report's branch found 2 Important problems in the rows of the review log, both sentences the report does not support, and both are corrected.
-- **Cost.** 0.18 Snowflake credits of the 2 allowed, 415 live Haiku calls of the 2,500 allowed, and about $0.08 🟡 of the $3 allowed.
+- **Cost.** 0.21 Snowflake credits of the 2 allowed, 415 live Haiku calls of the 2,500 allowed, and about $0.08 🟡 of the $3 allowed.
 
 ---
 
@@ -539,7 +539,7 @@ leg/f3-trade-name-places-3-search at 91ca975:      928 passed | All checks passe
 - 🟡 **The running app was not restarted and was not searched through its own page.** It needs an access code that this run did not read. What was shown is that its process is the same, that it answers, and that its own code's two queries run against the new tables.
 - 🟡 **The running app serves the main checkout at `5a4239b`, which is 150 commits behind `main`.** It does not have prompt v5 or anything else merged since leg F2. This leg did not change that, because it was told not to switch the main checkout's branch.
 - 🟡 **The free disk space is two readings of `df`,** 5.8Gi when the leg began and 5.9Gi just before the load.
-- 🟡 **The Snowflake credits are the resource monitor's reading,** 0.00 before the first build and 0.18 after the last command. The monitor's month began on Dec 12.
+- 🟡 **The Snowflake credits are the resource monitor's reading,** 0.00 before the first build, 0.18 after the builds and the export, and 0.21 at the end of the leg. The monitor's month began on Dec 12.
 - **Registrations expire on December 31.** 60,084 searchable trade names leave the search when 2026 ends (question Q81), and the scores here will move then for a reason that is not the search.
 
 **Pull request 1, the mart**
@@ -622,7 +622,7 @@ Every review ran on Opus 5.5 with the `reviewer` subagent, in a fresh context, a
 
 | What | Used | Limit |
 |---|---|---|
-| Snowflake credits, by the resource monitor `DATUM_MONTHLY`: 0.00 before the first build and 0.18 after the last command | 0.18 | 2 |
+| Snowflake credits, by the resource monitor `DATUM_MONTHLY`: 0.00 before the first build and 0.21 at the end of the leg | 0.21 | 2 |
 | Live Haiku calls: 400 synthetic notes, 11 draft cases and 4 through the app's path | 415 | 2,500 |
 | API spend 🟡: the 400 calls are 461,613 tokens read and 59,860 written, which is $0.076 at the list price, and the other 15 are under a cent | about $0.08 | $3 |
 
