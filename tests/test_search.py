@@ -1380,3 +1380,12 @@ def test_a_trade_name_cannot_be_built_without_a_source_address_and_a_utc_fetch_t
     row = (good.document_number, good.trade_name, good.registration_number, good.status, good.filed_date, good.expiration_date,
            good.source_url, eastern, good.fetched_at_is_approximate)
     assert trade_name_from_row(row) == good and trade_name_from_row(row).fetched_at.utcoffset() == timedelta(0)
+
+
+def test_a_trade_name_row_carries_the_three_place_columns_and_no_other():
+    # Rule P1, on the search's side: the query asks company_trade_names for twelve columns by name.
+    assert TRADE_NAME_COLUMNS[-3:] == ("registration_county", "mailing_city", "mailing_zip") and len(TRADE_NAME_COLUMNS) == 12
+    assert not [column for column in TRADE_NAME_COLUMNS if "address" in column or "owner" in column or "street" in column]
+    row = ("T00000000013", "SUNNY SUBS", "X26000900013", "active", date(2026, 8, 31), date(2031, 12, 31), TRADE_SOURCE, TRADE_FETCHED, False, "INVENTIA", None, "99990")
+    registered = trade_name_from_row(row)
+    assert (registered.registration_county, registered.mailing_city, registered.mailing_zip) == ("INVENTIA", None, "99990")

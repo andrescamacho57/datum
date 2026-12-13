@@ -175,6 +175,11 @@ class TradeName:
     source_url: str                         # the state's search page to check the registration on (CLAUDE.md rule 3)
     fetched_at: datetime                    # when Datum fetched the file the registration came from, UTC (CLAUDE.md rule 3)
     fetched_at_is_approximate: bool         # True when that time is an estimate
+    registration_county: str | None = None  # leg F3: the county the registration names, as the state's file writes it. MULTIPLE is one of its values
+    mailing_city: str | None = None         # leg F3: the city of the MAILING address the registration gave, which is not always where a shop stands. None when that address is not in Florida
+    mailing_zip: str | None = None          # leg F3: the first five digits of that address's zip code. Carried, and compared by nothing: the extraction step returns no zip code (rule P9)
+    # The three are statements of the registration's record, like the name itself. None of them is a street line or an owner's
+    # name: the mart behind this row holds neither (rule P1 of docs/prompts/trade_name_places.md).
 
     def __post_init__(self) -> None:        # runs right after __init__: refuse a trade name that breaks rule 3, as Company does
         if "://" not in (self.source_url or ""):                   # must be a full address: scheme://host/path
@@ -791,6 +796,7 @@ COMPANY_COLUMNS = (                         # the columns of company_search, in 
 TRADE_NAME_COLUMNS = (                      # the columns of company_trade_names, in the order TradeName's fields are declared
     "document_number", "trade_name", "registration_number", "status", "filed_date", "expiration_date",
     "source_url", "fetched_at", "fetched_at_is_approximate",
+    "registration_county", "mailing_city", "mailing_zip",          # leg F3: the registration's county, and the city and five-digit zip code of its mailing address
 )
 
 
