@@ -30,11 +30,20 @@
 --   - A registration the state marks active while also giving it a
 --     cancellation date is left out: we can't say what that means (the same
 --     caution as ruling R7).
+--   - Of the registration's address, three values and no others (leg F3,
+--     rule P1 of docs/prompts/trade_name_places.md): the county it names,
+--     and the city and the first five digits of the zip code of the mailing
+--     address it gave. No street line, no state and no country is selected
+--     here. A street line of a mailing address can be a person's home.
+--     assert_trade_names_hold_only_the_approved_columns.sql fails the build
+--     when this table holds any column beyond the twelve listed below.
 --
 -- What a row says: "this company is registered with the state to trade
 -- under this name". It is what the register says, and nothing more. It does
 -- not say the company uses the name, or that a shop with that name on its
--- sign is run by this company.
+-- sign is run by this company. The county is the county the registration
+-- names. The city and the zip code are those of the MAILING address the
+-- registration gave, which is not always where a shop stands.
 --
 -- Columns:
 --   document_number            the company's Sunbiz document number
@@ -47,6 +56,15 @@
 --                              registration up by its number (ruling R9)
 --   fetched_at                 when the file the row came from was fetched, UTC
 --   fetched_at_is_approximate  TRUE when that time is an estimate
+--   registration_county        the county the registration names, as the file
+--                              writes it, MULTIPLE included (leg F3, rule P2)
+--   mailing_city               the city of the mailing address the registration
+--                              gave. NULL when that address is not in Florida
+--                              (rule P3)
+--   mailing_zip                the first five digits of that address's zip
+--                              code. NULL when the address is not in Florida,
+--                              or when the zip code does not begin with five
+--                              digits (rules P2 and P3)
 --
 -- Grain: one row per company per registration. A registration owned by two
 -- companies has two rows, and a company with three trade names has three.
@@ -78,7 +96,31 @@ registrations as (
         s.status,
         s.filed_date,
         s.expiration_date,
-        s.source_file
+        s.source_file,
+
+        f.county                                     as registration_county,
+        -- Leg F3, rule P2: the county as the file writes it. MULTIPLE stays
+        -- MULTIPLE, and it is kept whatever state the mailing address is in.
+        -- Staging has already turned a blank into a NULL.
+
+        case when f.state = 'FL' then f.city end     as mailing_city,
+        -- Rule P3: the city of the mailing address, and only when that
+        -- address is in Florida. A CASE with no ELSE gives NULL, so an
+        -- address in another state, or one with no state, has no city here.
+        -- A city of the same name in another state would otherwise agree
+        -- with a Florida place by accident. The state is read for this one
+        -- test and is not a column of the mart.
+
+        case
+            when f.state = 'FL' and regexp_like(left(f.zip, 5), '[0-9]{5}')
+                then left(f.zip, 5)
+        end                                          as mailing_zip
+        -- Rules P2 and P3: the first five characters of the zip code when
+        -- all five are digits, and NULL otherwise. regexp_like must match
+        -- the WHOLE text it is given, so a zip code of four characters fails
+        -- it, and so does one that begins with a letter. A nine-digit zip
+        -- code keeps its first five. A zip code that can't be read is said
+        -- to be missing and is never filled in (CLAUDE.md rule 3).
     from {{ ref('int_fictitious_name_status') }} as s
     inner join {{ ref('stg_sunbiz__fic_filings') }} as f
         on f.registration_number = s.registration_number
@@ -147,7 +189,13 @@ select
     -- of the seed search_page_sources, which a test compares it with.
 
     m.fetched_at_utc                                 as fetched_at,
-    m.is_approximate                                 as fetched_at_is_approximate
+    m.is_approximate                                 as fetched_at_is_approximate,
+
+    r.registration_county,
+    r.mailing_city,
+    r.mailing_zip
+    -- Leg F3: the three values of rule P1, worked out in STEP 2. They are
+    -- the last three columns, so the nine before them stand where they stood.
 
 from confirmed as c
 inner join registrations as r
