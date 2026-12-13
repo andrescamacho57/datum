@@ -14,7 +14,7 @@ The leg was built from the brief `docs/prompts/trade_name_places.md` as it stand
 - **What the rule is worth where it can apply.** On the 200 held-out notes the right company was in the first five for 80 notes before and 100 after, and first for 42 before and 57 after. These notes were written by a model that was handed the registration's own county and city, so the count says what the rule can do when a contractor names that place, and not how often a contractor does.
 - **The load left the running app alone.** A new way to run the loader replaced the two trade-name tables in one transaction and changed no other table. The app kept its process id, 25022, and answered before and after. A full reload would not have fitted: the database takes 6.5 GB, and the Mac had 5.8 GB free when the leg began and 5.9 GB just before the load.
 - **Only the county, the city and the zip code travel.** The mart holds twelve columns and a test fails the build on a thirteenth. Its row count and a checksum of its nine old columns were equal before and after, so no registration came in or went out.
-- **The review's first round** found 2 Important problems in the search layer and none in the other two. One is fixed: a place could decide which trade name a company carries even when that name lacks a typed word. One is closed with a reason and is open decision 2: the card's words, which are the brief's, call the registration's county "the place you gave" when the code has only compared two names. The second round found 3 more Important problems, all in words and none in code: a description that stretched Andres's answer to question Q88, an item missing from the list of what was not verified, and a question row whose working rule and recommendation had come apart.
+- **The review's first round** found 2 Important problems in the search layer and none in the other two. One is fixed: a place could decide which trade name a company carries even when that name lacks a typed word. One is closed with a reason and is open decision 2: the card's words, which are the brief's, call the registration's county "the place you gave" when the code has only compared two names. The second round found 3 more Important problems, all in words and none in code: a description that stretched Andres's answer to question Q88, an item missing from the list of what was not verified, and a question row whose working rule and recommendation had come apart. The third round and the fix-only check of each code pull request found nothing Important, so no pull request is stopped. The one pass over this report's branch found 2 Important problems in the rows of the review log, both sentences the report does not support, and both are corrected.
 - **Cost.** 0.18 Snowflake credits of the 2 allowed, 415 live Haiku calls of the 2,500 allowed, and about $0.08 🟡 of the $3 allowed.
 
 ---
@@ -238,7 +238,7 @@ No row writes the state as `fl` in lower case. The county `ST. JOHNS` is on 4,13
 
 The new unit test was shown to fail on five one-line faults in the model, each run once and the model restored after each: the city without the Florida test, the zip code without the five-digit test, MULTIPLE turned into NULL, the last WHERE replaced by `true` so that a registration with a person among its owners comes in, and a blank city filled from a street line. Only the unit test ran for these. The mart was not built from a faulted model: its last change in Snowflake's catalogue is the real build, and its count and checksum were read again afterwards and are the ones above.
 
-The generic test on the zip code was not made to fail as a dbt test, because that would have meant building the shared mart from a faulted model. Its query was run by hand on six typed-in values, `9999`, `99990`, an empty text, `999901234`, `AB999` and NULL, and it returned the four that break the rule.
+The generic test on the zip code was not made to fail as a dbt test. Its query was run by hand on six typed-in values, `9999`, `99990`, an empty text, `999901234`, `AB999` and NULL, and it returned the four that break the rule.
 
 ### Check 3: the export
 
@@ -538,7 +538,7 @@ leg/f3-trade-name-places-3-search at 91ca975:      928 passed | All checks passe
 - 🟡 **Nobody reviewed the scratch code:** the gate's two scripts, the draw, the script that joins the notes, the extraction driver, the script of checks 8 and 9, the fault scripts and the short queries behind the counts. None is committed.
 - 🟡 **The running app was not restarted and was not searched through its own page.** It needs an access code that this run did not read. What was shown is that its process is the same, that it answers, and that its own code's two queries run against the new tables.
 - 🟡 **The running app serves the main checkout at `5a4239b`, which is 150 commits behind `main`.** It does not have prompt v5 or anything else merged since leg F2. This leg did not change that, because it was told not to switch the main checkout's branch.
-- 🟡 **The free disk space is one reading of `df`.**
+- 🟡 **The free disk space is two readings of `df`,** 5.8Gi when the leg began and 5.9Gi just before the load.
 - 🟡 **The Snowflake credits are the resource monitor's reading,** 0.00 before the first build and 0.18 after the last command. The monitor's month began on Dec 12.
 - **Registrations expire on December 31.** 60,084 searchable trade names leave the search when 2026 ends (question Q81), and the scores here will move then for a reason that is not the search.
 
@@ -548,12 +548,14 @@ leg/f3-trade-name-places-3-search at 91ca975:      928 passed | All checks passe
 - 🟡 **Rule P3 reads the state as exactly `FL`.** No row writes it in another case today, and no test pins what would happen if one did.
 - 🟡 **The generic test on the zip code was never seen to fail as a dbt test.** Its query returned the four bad values of six typed in by hand (check 2). Rule P2 itself was seen to fail in the unit test.
 - The faults of check 2 were planted in the worktree's model and not in a scratch copy.
+- No reviewer read the last fix to this pull request's description, which puts the words "from `pipeline/`" back into the revert step.
 
 **Pull request 2, the export and the load**
 
 - 🟡 **The zip code's CHECK was run in Postgres by hand and not by a test.** The offline test takes the pattern out of the CHECK and runs it in Python.
 - 🟡 **A full load was not run with the twelve columns,** because it does not fit on the disk. Its code path differs from before only through the column list and the CHECK, which the tests cover.
 - **Reverting leaves three columns in Postgres** until the next full load.
+- **The description's list of what stops the new load is not complete.** It leaves out a missing or incomplete counts file, which stops the load too. The fix-only check found it, and it was left so that no unreviewed sentence was added.
 
 **Pull request 3, the search**
 
@@ -563,6 +565,7 @@ leg/f3-trade-name-places-3-search at 91ca975:      928 passed | All checks passe
 - 🟡 **The trade-name step still keeps the 200 nearest registrations.** Two trade names have more than 200 active registrations, and for them the registration meant may not be among the 200, so its place is never read.
 - 🟡 **How often a contractor names a registration's county or mailing city is not known.** Nothing here measures it.
 - **The review's fix changed the search after the held-out notes had been scored once.** Both scores are in "Results".
+- **The description says tests caught 32 planted faults.** 32 were planted and every one was caught, as check 12 says. The fix-only check found the dropped word, and it was left so that no unreviewed sentence was added.
 
 **Pull request 4, this report**
 
@@ -581,14 +584,18 @@ Every review ran on Opus 5.5 with the `reviewer` subagent, in a fresh context, a
 - One Pre-existing finding, not fixed: nothing tests that a blank county or city becomes NULL in staging. It is in the list above.
 - Totals of round 1: 0 Important, 1 Nit, 1 Pre-existing.
 - Round 2, one reviewer on the fix, the description, the planned title and this report: 2 Important and 1 Nit, all in words and all fixed. The description said Andres decided that the county and the mailing address should reach the search, where his answer to question Q88 names the county, the city and the zip code, which is the line this pull request holds. This report's list left out that the generic test on the zip code was never seen to fail. And the description gave "leg F3" no plain meaning.
-- Round 3 read those fixes. Its result is added here after it ran.
+- Round 3, one reviewer on the changed sentences: 0 Important and 2 Nit, both fixed. This report gave a reason for not making the generic test fail that was not true, because the test could have been pointed at the staging view for one run, so the reason is gone and the item stays in the list above. And two sentences of the description had lost their reasons when words were cut.
+- The fix-only check, one fresh reviewer on the sentences changed after round 3: 0 Important and 1 Nit. The revert step had lost the words "from `pipeline/`", without which its command fails. They are back, and no reviewer read that last fix, which the description says.
+- Totals: 2 Important, 5 Nit and 1 Pre-existing in three rounds and the check.
 
 **Pull request 2, the export and the load.** Medium, Standard.
 
 - Round 1, one reviewer: 0 Important and 3 Nit, all fixed. The failure test of the new load lacked the case that only the fourth number of the check can stop. Nothing tested the line that chooses between the two loads, and turning it around would run the full load the flag exists to avoid. And one commit mixed a refactor with the new way to run, against `CLAUDE.md` rule 5, so the branch was rebuilt with the refactor as a commit of its own.
 - The security pass read the same diff: 0 findings. The function that puts a table's name into the check's text is called twice, both times with the module's own text. The flag is a boolean. Script 27 grants nothing, alters nothing and exports the twelve columns.
 - Round 2, one reviewer on the rebuilt branch, the new tests, the description, the planned title and this report: 0 Important and 3 Nit, all in the description and all fixed. It said the new load touches no other table, where it reads `company_search` for its check. It left "brief", "draft cases" and the tables' "identities" without a plain meaning. And it gave the free disk as 5.8 GB where check 4 prints 5.9Gi. The reviewer confirmed that the rebuild changed nothing in the branch's own diff, and that the two new tests fail on the two faults.
-- Round 3 read those fixes. Its result is added here after it ran.
+- Round 3, one reviewer on the changed sentences: 0 Important and 2 Nit, both fixed. The description's shortened list of what stops the new load pointed at the company check alone, and this report's list still called the free disk one reading.
+- The fix-only check, one fresh reviewer on the sentences changed after round 3: 0 Important and 1 Nit, left as it is. The description's list of what stops the new load leaves out a missing or incomplete counts file. Rewording it once more would have added a sentence no reviewer read, so it is in the list above.
+- Totals: 0 Important and 9 Nit in three rounds and the check, with 0 findings from the security pass.
 
 **Pull request 3, the search.** High, Deep, with the hunts the Florida brief gave the Phase D legs.
 
@@ -599,11 +606,13 @@ Every review ran on Opus 5.5 with the `reviewer` subagent, in a fresh context, a
 - Nit, fixed: the card's test on the web page passed with the rule switched off, because the company that agreed was also first by its registered name. The registration now belongs to the company that is second without the place.
 - The security pass: 0 findings. Every typed value still travels as a parameter, the page escapes the county and the city, and nothing typed is logged or stored.
 - Round 2, one reviewer on the fixes, the description, the planned title and this report: 1 Important and 2 Nit, all fixed. Important: row Q106's working rule, the two sentences as written, and its recommendation, a county sentence that claims less, had come apart, and the rules tell a later run to follow a recommendation Andres has not answered. The row now says the sentences change only on his answer. Nit: the description left "leg F3", "leg G3" and "held-out" without a plain meaning, and the counts in row Q106 were in no check, which check 13 now holds. The reviewer confirmed the ranking fix, that the web test's order check can now fail, and that closing the wording finding with a reason is allowed and is named in the list above.
-- Round 3 read those fixes. Its result is added here after it ran.
+- Round 3, one reviewer on the commit that changed row Q106 and on the changed sentences: 0 Important and 1 Nit, fixed. The description's first decision had lost its reason when words were cut. The reviewer confirmed that the row can no longer be read as leave to reword the card's sentences without Andres's answer.
+- The fix-only check, one fresh reviewer on the sentences changed after round 3: 0 Important and 1 Nit, left as it is. The description says tests caught 32 planted faults, where 32 were planted and every one was caught. It is in the list above.
+- Totals: 3 Important and 6 Nit in three rounds and the check, with 0 findings from the security pass. Two of the three Important findings are fixed and one is closed with a reason.
 
 **Pull request 4, this report.** Low, Quick.
 
-- One pass read this report's branch. Its result is added here after it ran.
+- One pass read this report's branch, its rows and its description: 2 Important and 1 Nit, all fixed. The row of pull request 2 said the new load touches no other table, the very sentence the review of that pull request had corrected. This pull request's row said all 14 checks have pasted output, where 10 have. And the description did not say what the title's numbers count. No reviewer read those fixes, or the results that this section and the rows now hold for the last round and the checks.
 
 **The separate pull request for the title rule (59, outside the stack).** High. Three rounds and a fix-only check: 7 Important and 12 Nit, all fixed, and the check found 0 Important. Its history is in its own row of `docs/review_log.csv`.
 
@@ -636,6 +645,7 @@ Each is in `docs/open_questions.md` with its working rule.
 
 ## Follow-ups
 
+- **Pull request 59 and this stack's closing pull request both add rows at the end of `docs/review_log.csv`.** Whichever merges second shows a conflict in that one file, and the fix is to keep both sides, row 59 first. A test merge showed it. The other pull requests merge cleanly with one another.
 - **The running app is 150 commits behind `main`.** If the Dec 15 launch is meant to show prompt v5, the main checkout has to be brought up to date and the app restarted, which this leg was told not to do.
 - **A full load needs about 6.5 GB of free disk.** The next snapshot of the company register will need one.
 - **Script 26 must not be run for a load any more.** Its file is refused, and its header does not say so, because a numbered script is not edited.
