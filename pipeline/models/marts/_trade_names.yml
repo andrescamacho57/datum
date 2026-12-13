@@ -195,7 +195,8 @@ unit_tests:
       (leg F3, rules P2 to P4). A zip code of nine digits keeps its first
       five, with a hyphen or without one. A zip code that does not begin with
       five digits is NULL, and so is one of four digits. A blank city is
-      NULL. A registration whose mailing address is in another state, or has
+      NULL, also when the registration's street lines hold a text, so a
+      street line can't stand in for a city. A registration whose mailing address is in another state, or has
       no state, has a NULL city and a NULL zip code and keeps its county. The
       county MULTIPLE is kept as it is written. A registration with a person
       among its owners still has no row when it is given a county, a city
@@ -224,9 +225,10 @@ unit_tests:
           - {registration_number: Y08, status: active, is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
       - input: ref('stg_sunbiz__fic_filings')
         rows:
-          - {registration_number: Y01, fictitious_name: 'INVENTED KITE SHOP',   owner_count: 1, more_than_ten_owners: null, county: 'INVENTIA', city: 'INVENTVILLE', state: 'FL', zip: '999901234'}    # nine digits: the first five are kept
+          - {registration_number: Y01, fictitious_name: 'INVENTED KITE SHOP',   owner_count: 1, more_than_ten_owners: null, county: 'INVENTIA', city: 'INVENTVILLE', state: 'FL', zip: '999901234', address_2: 'NOT A CITY EITHER'}    # nine digits: the first five are kept
           - {registration_number: Y02, fictitious_name: 'INVENTED KITE SHOP',   owner_count: 1, more_than_ten_owners: null, county: 'MULTIPLE', city: 'INVENTVILLE', state: 'FL', zip: '99990-1234'}   # nine digits with a hyphen, and the county MULTIPLE, kept as written
-          - {registration_number: Y03, fictitious_name: 'INVENTED KITE SHOP',   owner_count: 1, more_than_ten_owners: null, county: 'INVENTIA', city: null,          state: 'FL', zip: 'AB999'}        # a zip code that does not begin with five digits, and a blank city
+          - {registration_number: Y03, fictitious_name: 'INVENTED KITE SHOP',   owner_count: 1, more_than_ten_owners: null, county: 'INVENTIA', city: null,          state: 'FL', zip: 'AB999', address_1: 'NOT A CITY', address_2: 'NOT A CITY EITHER'}        # a zip code that does not begin with five digits, and a blank city.
+          # The two address lines hold a text and not an address, on purpose: if a change ever filled a blank city from a street line, Y03's city would stop being NULL and this test would fail (rule P1)
           - {registration_number: Y04, fictitious_name: 'INVENTED KITE SHOP',   owner_count: 1, more_than_ten_owners: null, county: 'INVENTIA', city: 'INVENTVILLE', state: 'GA', zip: '99990'}        # a mailing address in another state
           - {registration_number: Y05, fictitious_name: 'INVENTED KITE SHOP',   owner_count: 2, more_than_ten_owners: null, county: 'INVENTIA', city: 'INVENTVILLE', state: 'FL', zip: '99990'}        # a person among its owners (below): no row, whatever place it gives
           - {registration_number: Y06, fictitious_name: 'INVENTED KITE SHOP',   owner_count: 1, more_than_ten_owners: null, county: 'INVENTIA', city: 'INVENTVILLE', state: 'FL', zip: '9999'}         # four digits
