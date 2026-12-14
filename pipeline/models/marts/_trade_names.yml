@@ -13,6 +13,13 @@
 #   assert_trade_names_one_row_per_company_and_registration.sql
 # and assert_no_name_columns_past_staging.sql allows this mart exactly one
 # name column, trade_name.
+#
+# Leg F3 added three columns: the county a registration names, and the city
+# and the five-digit zip code of the mailing address it gave. Two more checks
+# came with them:
+#   assert_trade_names_hold_only_the_approved_columns.sql       (the mart holds its twelve columns and no others)
+#   tests/generic/five_digits_or_null.sql                       (the test on mailing_zip below)
+# and a second unit test at the bottom, for the three columns alone.
 # ---------------------------------------------------------------------------
 
 version: 2
@@ -20,7 +27,7 @@ version: 2
 models:
 
   - name: company_trade_names
-    description: One row per company per fictitious-name registration it owns on a CONFIRMED link, with the registration's status and dates, the state's search page to check it on, and the UTC time its file was fetched. No owner's name, and no registration that has a person among its owners or more owners than its line shows.
+    description: One row per company per fictitious-name registration it owns on a CONFIRMED link, with the registration's status and dates, the state's search page to check it on, the UTC time its file was fetched, the county the registration names, and the city and five-digit zip code of the mailing address it gave. No owner's name, no street line, and no registration that has a person among its owners or more owners than its line shows.
 
     columns:
 
@@ -67,6 +74,22 @@ models:
         data_tests:
           - not_null
           # TRUE or FALSE, never unknown: a page must be able to say "about".
+
+      - name: registration_county
+        description: The county the registration names, as the state's file writes it. MULTIPLE is a value of the file and is kept. NULL when the file's field is blank.
+        # No test: the county is shown as the record writes it (rule P2), and a
+        # blank is allowed.
+
+      - name: mailing_city
+        description: The city of the mailing address the registration gave. NULL when that address is not in Florida, or when the file's field is blank. A mailing address is not always where a shop stands.
+        # No test, for the same reason.
+
+      - name: mailing_zip
+        description: The first five digits of the zip code of that mailing address. NULL when the address is not in Florida, or when the zip code does not begin with five digits.
+        data_tests:
+          - five_digits_or_null
+          # Rule P2: five digits or nothing. A zip code that can't be read is
+          # said to be missing, and an empty text is not "missing".
 
 
 unit_tests:
@@ -165,3 +188,73 @@ unit_tests:
           - {document_number: T03, trade_name: 'INVENTED PLUMBING',     registration_number: X09, status: active,    filed_date: 2024-03-01, expiration_date: 2029-12-31, source_url: 'https://dos.fl.gov/sunbiz/search/', fetched_at: '2026-12-03 20:41:49', fetched_at_is_approximate: false}   # the other company owner is AMBIGUOUS and gets no row
           - {document_number: T04, trade_name: 'INVENTED CAR WASH',     registration_number: X10, status: cancelled, filed_date: 2026-11-03, expiration_date: 2031-12-31, source_url: 'https://dos.fl.gov/sunbiz/search/', fetched_at: '2026-12-03 20:43:10', fetched_at_is_approximate: false}
           # X11 has no row: one of its owner blocks has no mark, so it is not known to be a company.
+
+  - name: trade_name_places_keep_the_county_and_show_a_florida_city_and_five_digit_zip
+    description: >
+      Eight registrations, with the rows that must come out listed by hand
+      (leg F3, rules P2 to P4). A zip code of nine digits keeps its first
+      five, with a hyphen or without one. A zip code that does not begin with
+      five digits is NULL, and so is one of four digits. A blank city is
+      NULL, also when the registration's street lines hold a text, so a
+      street line can't stand in for a city. A registration whose mailing address is in another state, or has
+      no state, has a NULL city and a NULL zip code and keeps its county. The
+      county MULTIPLE is kept as it is written. A registration with a person
+      among its owners still has no row when it is given a county, a city
+      and a zip code. Every place and name here is invented.
+    model: company_trade_names
+    given:
+      - input: ref('int_fictitious_name_links')
+        rows:
+          - {source_record_id: Y01, party_seq: 1, document_number: U01, link_status: CONFIRMED}
+          - {source_record_id: Y02, party_seq: 1, document_number: U01, link_status: CONFIRMED}
+          - {source_record_id: Y03, party_seq: 1, document_number: U01, link_status: CONFIRMED}
+          - {source_record_id: Y04, party_seq: 1, document_number: U01, link_status: CONFIRMED}
+          - {source_record_id: Y05, party_seq: 1, document_number: U01, link_status: CONFIRMED}
+          - {source_record_id: Y06, party_seq: 1, document_number: U01, link_status: CONFIRMED}
+          - {source_record_id: Y07, party_seq: 1, document_number: U01, link_status: CONFIRMED}
+          - {source_record_id: Y08, party_seq: 1, document_number: U01, link_status: CONFIRMED}
+      - input: ref('int_fictitious_name_status')
+        rows:
+          - {registration_number: Y01, status: active, is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+          - {registration_number: Y02, status: active, is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+          - {registration_number: Y03, status: active, is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+          - {registration_number: Y04, status: active, is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+          - {registration_number: Y05, status: active, is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+          - {registration_number: Y06, status: active, is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+          - {registration_number: Y07, status: active, is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+          - {registration_number: Y08, status: active, is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+      - input: ref('stg_sunbiz__fic_filings')
+        rows:
+          - {registration_number: Y01, fictitious_name: 'INVENTED KITE SHOP',   owner_count: 1, more_than_ten_owners: null, county: 'INVENTIA', city: 'INVENTVILLE', state: 'FL', zip: '999901234', address_2: 'NOT A CITY EITHER'}    # nine digits: the first five are kept
+          - {registration_number: Y02, fictitious_name: 'INVENTED KITE SHOP',   owner_count: 1, more_than_ten_owners: null, county: 'MULTIPLE', city: 'INVENTVILLE', state: 'FL', zip: '99990-1234'}   # nine digits with a hyphen, and the county MULTIPLE, kept as written
+          - {registration_number: Y03, fictitious_name: 'INVENTED KITE SHOP',   owner_count: 1, more_than_ten_owners: null, county: 'INVENTIA', city: null,          state: 'FL', zip: 'AB999', address_1: 'NOT A CITY', address_2: 'NOT A CITY EITHER'}        # a zip code that does not begin with five digits, and a blank city.
+          # The two address lines hold a text and not an address, on purpose: if a change ever filled a blank city from a street line, Y03's city would stop being NULL and this test would fail (rule P1)
+          - {registration_number: Y04, fictitious_name: 'INVENTED KITE SHOP',   owner_count: 1, more_than_ten_owners: null, county: 'INVENTIA', city: 'INVENTVILLE', state: 'GA', zip: '99990'}        # a mailing address in another state
+          - {registration_number: Y05, fictitious_name: 'INVENTED KITE SHOP',   owner_count: 2, more_than_ten_owners: null, county: 'INVENTIA', city: 'INVENTVILLE', state: 'FL', zip: '99990'}        # a person among its owners (below): no row, whatever place it gives
+          - {registration_number: Y06, fictitious_name: 'INVENTED KITE SHOP',   owner_count: 1, more_than_ten_owners: null, county: 'INVENTIA', city: 'INVENTVILLE', state: 'FL', zip: '9999'}         # four digits
+          - {registration_number: Y07, fictitious_name: 'INVENTED KITE SHOP',   owner_count: 1, more_than_ten_owners: null, county: 'INVENTIA', city: 'INVENTVILLE', state: null, zip: '99990'}        # no state on the line: not known to be in Florida
+          - {registration_number: Y08, fictitious_name: 'INVENTED KITE SHOP',   owner_count: 1, more_than_ten_owners: null, county: null,       city: 'INVENTVILLE', state: 'FL', zip: '99990'}        # a blank county, and a plain five-digit zip code
+      - input: ref('stg_sunbiz__fic_owners')
+        rows:
+          - {registration_number: Y01, owner_seq: 1, owner_name_format: C, is_company: true}
+          - {registration_number: Y02, owner_seq: 1, owner_name_format: C, is_company: true}
+          - {registration_number: Y03, owner_seq: 1, owner_name_format: C, is_company: true}
+          - {registration_number: Y04, owner_seq: 1, owner_name_format: C, is_company: true}
+          - {registration_number: Y05, owner_seq: 1, owner_name_format: C, is_company: true}
+          - {registration_number: Y05, owner_seq: 2, owner_name_format: P, is_company: false}   # the person beside the company
+          - {registration_number: Y06, owner_seq: 1, owner_name_format: C, is_company: true}
+          - {registration_number: Y07, owner_seq: 1, owner_name_format: C, is_company: true}
+          - {registration_number: Y08, owner_seq: 1, owner_name_format: C, is_company: true}
+      - input: ref('stg_datum__fetch_manifest')
+        rows:
+          - {source: sunbiz_fic, source_file: FICFILE.TXT.gz, fetched_at_utc: '2026-12-03 20:41:49', is_approximate: false}
+    expect:
+      rows:
+          - {registration_number: Y01, registration_county: 'INVENTIA', mailing_city: 'INVENTVILLE', mailing_zip: '99990'}
+          - {registration_number: Y02, registration_county: 'MULTIPLE', mailing_city: 'INVENTVILLE', mailing_zip: '99990'}
+          - {registration_number: Y03, registration_county: 'INVENTIA', mailing_city: null,          mailing_zip: null}
+          - {registration_number: Y04, registration_county: 'INVENTIA', mailing_city: null,          mailing_zip: null}      # another state: the county is kept, and the city and the zip code are not shown
+          # Y05 has no row: a person is among its owners.
+          - {registration_number: Y06, registration_county: 'INVENTIA', mailing_city: 'INVENTVILLE', mailing_zip: null}
+          - {registration_number: Y07, registration_county: 'INVENTIA', mailing_city: null,          mailing_zip: null}
+          - {registration_number: Y08, registration_county: null,       mailing_city: 'INVENTVILLE', mailing_zip: '99990'}
