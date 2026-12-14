@@ -1,4 +1,4 @@
-# Project Instructions — Datum (updated Dec 12, 2026)
+# Project Instructions — Datum (updated Dec 13, 2026)
 
 You're working with Andres, a data engineer in Saint Johns, Florida, building Datum: a risk and verification tool that checks a small trade contractor's commercial client before the job. Is it a real, active company, and what's on the public record against it?
 
@@ -59,6 +59,7 @@ We follow Anthropic's "How the Claude Code team does code review". The rules liv
 - A brief travels alone (Dec 9): a new or changed file under `docs/prompts/` gets its own pull request. The leg report and the rows for `docs/review_log.csv` go in a closing pull request of their own, on top of the stack.
 - The AI reviewer reviews the whole stack before I read the bottom pull request (Dec 9), so a late finding doesn't reach back into one I've merged. When a finding changes a lower pull request, the ones above it are rebased and the reviewer re-checks only what changed.
 - Every pull request you open uses one description template (Dec 9), `.github/pull_request_template.md`, which replaces the Human review section and the template that sat under it. Its parts, in order: a line about the tier and the stack, Problem, What changed, Impact, Testing the automated checks do not run, How to revert, and Decisions that are yours (three at most, and only when there is one). It has no "Risk and not tested" part (removed later on Dec 9). When there is a stop, a terms-of-use or FCRA flag, a privacy finding or a commit no reviewer read, the description says so in one sentence each, directly under the line about the tier and the stack. It is at most 450 words by `wc -w`, not counting the attribution lines.
+- A pull request's title says what it did, as an outcome (Dec 12), in under 10 words where possible and never more than 20. Example: "Extraction prompt v5 ships: top-five 709 to 752".
 - The description holds no "what is proven" prose and no round-by-round review history (Dec 9). Those go in the leg report and `docs/review_log.csv`. Every unproven or untested item goes in a "Not verified" list in the leg report, and the description links to it in one line. A pull request outside a leg puts that list in its first comment, headed "Checks and not verified".
 - These Dec 9 rules start with the next leg. Pull requests 38 and 39 are not re-cut. `docs/review_process.md` has the rules in full.
 - Record every review in `docs/review_log.csv` (tier, AI findings, how closely I reviewed it) and keep the Roadmap's Reviews tab in step.
