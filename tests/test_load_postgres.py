@@ -18,13 +18,15 @@ Every file is made in pytest's temporary folder from invented rows. Run from ~/d
 import csv                                  # writes the small export files and reads back what the loader sent
 import gzip                                 # the export is gzip-compressed
 import io                                   # turns bytes into a text stream for the csv module
+import re                                   # runs the zip code's pattern, taken out of the table's CHECK
 import sqlite3                              # an in-memory database, to run the same-companies check for real
 
 import pytest                               # the test runner; pytest.raises checks that an error IS raised
 
 from datum.load_postgres import (
     ADDRESSES, ADDRESSES_CHECK_SQL, ADDRESSES_FILL_SQL, NAMES, NAMES_CHECK_SQL, NAMES_FILL_SQL, TABLES, TRADE_NAMES, TRADE_NAMES_CHECK_SQL,
-    TRADE_NAMES_FILL_SQL, ExportError, check_header, create_statement, export_files, index_statements, load, read_expected_counts, swap_statements,
+    TRADE_NAMES_FILL_SQL, TRADE_NAMES_ONLY_CHECK_SQL, ExportError, check_header, create_statement, export_files, index_statements, load,
+    load_trade_names_only, read_expected_counts, swap_statements,
 )
 
 BY_NAME = {table.name: table for table in TABLES}
@@ -90,7 +92,7 @@ class FakeConnection:
             return FakeResult(self.addresses_check or (self.rows["company_search_addresses_new"], self.rows["company_search_new"], 0, 0))
         if statement == TRADE_NAMES_FILL_SQL:
             self.rows["company_search_trade_names_new"] = self.rows["company_trade_names_new"]   # in this stand-in every loaded trade name is active
-        if statement == TRADE_NAMES_CHECK_SQL:
+        if statement in (TRADE_NAMES_CHECK_SQL, TRADE_NAMES_ONLY_CHECK_SQL):   # the full load's check, or the one a load of the trade names alone runs (leg F3)
             return FakeResult(self.trade_names_check or (self.rows["company_search_trade_names_new"], self.rows["company_trade_names_new"], 0, 0, 0))
         if statement.startswith("select count(*) from "):
             return FakeResult(self.rows[words[-1]])
@@ -397,12 +399,13 @@ def test_the_address_table_is_never_read_from_a_file_and_holds_only_a_number_a_h
 def test_the_trade_names_table_keeps_the_marts_grain_and_refuses_a_status_nobody_defined():
     statement = create_statement(BY_NAME["company_trade_names"])
     assert "constraint company_trade_names_new_pkey primary key (document_number, registration_number)" in statement   # one row per company per registration
-    assert "constraint company_trade_names_new_check check (status in ('active', 'cancelled', 'expired'))" in statement
-    assert [name for name, _ in BY_NAME["company_trade_names"].columns] == [    # the mart's nine columns, in the order script 26 writes them
+    assert "constraint company_trade_names_new_check check (status in ('active', 'cancelled', 'expired') and " in statement
+    assert [name for name, _ in BY_NAME["company_trade_names"].columns] == [    # the mart's twelve columns, in the order script 27 writes them, and no thirteenth (leg F3, rule P1)
         "document_number", "trade_name", "registration_number", "status", "filed_date", "expiration_date",
         "source_url", "fetched_at", "fetched_at_is_approximate",
+        "registration_county", "mailing_city", "mailing_zip",
     ]
-    assert not [name for name, _ in BY_NAME["company_trade_names"].columns if "owner" in name]   # no owner of a trade name is in the table
+    assert not [name for name, _ in BY_NAME["company_trade_names"].columns if "owner" in name or "address" in name or "street" in name]   # no owner of a trade name is in the table, and no street line
 
 
 def test_the_narrow_trade_names_table_is_built_from_the_loaded_trade_names_checked_and_swapped_with_the_rest(tmp_path):
@@ -494,3 +497,147 @@ def test_the_narrow_trade_names_table_is_never_read_from_a_file_and_states_nothi
     assert TRADE_NAMES not in TABLES                                      # so no export file and no exported count is expected for it
     assert [name for name, _ in TRADE_NAMES.columns] == ["document_number", "registration_number", "name_key", "expiration_date"]   # no status, no source: nothing a page states
     assert index_statements(TRADE_NAMES) == ["create index company_search_trade_names_new_name_key_trgm on company_search_trade_names_new using gin (name_key gin_trgm_ops)"]
+
+
+# --- A trade name's place, and the load of the trade names alone (leg F3) --------------------
+
+def test_the_three_place_columns_may_be_empty_and_an_empty_field_arrives_as_null(tmp_path):
+    definitions = dict(BY_NAME["company_trade_names"].columns)
+    for column in ("registration_county", "mailing_city", "mailing_zip"):
+        assert definitions[column] == "text"                               # no "not null": a registration with no county, or a mailing address outside Florida, has none
+    path = write_export(tmp_path, "company_trade_names", [a_row("company_trade_names", 1)])
+    conn = FakeConnection()
+    conn.execute(create_statement(BY_NAME["company_trade_names"]))
+    from datum.load_postgres import copy_file
+    copy_file(conn, path, BY_NAME["company_trade_names"])
+    # The whole statement is pinned. In Postgres's csv format an unquoted empty field is read as NULL and a quoted one ("")
+    # as an empty text. The export writes a NULL as nothing at all (script 23's file format, NULL_IF = ()), so a missing county,
+    # city or zip code arrives as NULL. A "null '...'" or "force_not_null" option here would change that, and this line would fail.
+    assert conn.log[-1] == ("copy company_trade_names_new (document_number, trade_name, registration_number, status, filed_date, expiration_date, "
+                            "source_url, fetched_at, fetched_at_is_approximate, registration_county, mailing_city, mailing_zip) "
+                            "from stdin with (format csv, header true)")
+
+
+def test_postgres_itself_refuses_a_zip_code_that_is_not_five_digits():
+    statement = create_statement(BY_NAME["company_trade_names"])
+    assert ("constraint company_trade_names_new_check check (status in ('active', 'cancelled', 'expired') "
+            "and (mailing_zip is null or mailing_zip ~ '^[0-9]{5}$'))") in statement
+    # No test here opens Postgres, so the pattern is taken out of the CHECK and run in Python. It uses only what both read
+    # the same way: ^, $, a class of digits and a count.
+    pattern = re.search(r"mailing_zip ~ '([^']+)'", statement).group(1)
+    assert re.search(pattern, "99990")
+    for refused in ("9999", "999901", "99990-1234", "AB999", "9999O", " 99990", ""):   # four digits, six, nine with a hyphen, letters, a letter O, a space in front, an empty text
+        assert not re.search(pattern, refused), refused
+
+
+def a_trade_names_export(export_dir, counts=None):
+    """An export that holds the trade names and the counts file and no other table's files, as script 27 downloads it."""
+    write_export(export_dir, "company_trade_names", [a_row("company_trade_names", n) for n in range(4)])
+    write_counts(export_dir, counts or FULL_COUNTS)
+
+
+OTHER_TABLES = ("company_search_names", "company_search_addresses", "company_flags", "company_possible_matches", "source_coverage")
+
+
+def test_a_load_of_the_trade_names_alone_replaces_two_tables_in_one_transaction_and_touches_no_other(tmp_path):
+    a_trade_names_export(tmp_path)                                         # the other four tables have no file on disk, and none is needed
+    conn = FakeConnection()
+    result = load_trade_names_only(conn, tmp_path)
+    assert result["loaded"] == {"company_trade_names": 4} and result["expected"] == {"company_trade_names": 4}
+    assert result["trade_names"] == {"rows": 4, "active_rows": 4, "only_in_narrow": 0, "only_in_trade_names": 0, "without_a_company": 0}
+    begin, commit = conn.log.index("BEGIN"), conn.log.index("COMMIT")
+    before, inside, after = conn.log[:begin], conn.log[begin + 1:commit], conn.log[commit + 1:]
+    assert after == []                                                     # the swap is the last thing that happens
+    assert inside == swap_statements(BY_NAME["company_trade_names"]) + swap_statements(TRADE_NAMES)   # both tables, and nothing else, inside the one transaction
+    assert not [s for s in before if " rename " in s or s.startswith("drop table if exists") and not s.endswith("_new")]   # before it, only temporary tables are touched
+    fill, check = before.index(TRADE_NAMES_FILL_SQL), before.index(TRADE_NAMES_ONLY_CHECK_SQL)
+    assert before.index("select count(*) from company_trade_names_new") < fill < check < before.index(index_statements(TRADE_NAMES)[0])
+    for statement in conn.log:                                             # no statement names a table this load does not replace ...
+        assert not [name for name in OTHER_TABLES if name in statement], statement
+        mentions_companies = re.search(r"company_search(?!_trade_names)", statement)   # company_search itself, and not the narrow table whose name begins with it
+        assert not mentions_companies or statement == TRADE_NAMES_ONLY_CHECK_SQL, statement   # ... except the check, which only READS the live company_search
+    assert "company_search_new" not in TRADE_NAMES_ONLY_CHECK_SQL          # no copy of the companies is being loaded, so the check must not look for one
+    assert " from company_search c where" in TRADE_NAMES_ONLY_CHECK_SQL and TRADE_NAMES_ONLY_CHECK_SQL.lstrip().startswith("select")
+
+
+def test_a_load_of_the_trade_names_alone_stops_before_the_swap_when_anything_is_wrong(tmp_path):
+    a_trade_names_export(tmp_path, counts=FULL_COUNTS | {"company_trade_names": 9})
+    conn = FakeConnection()
+    with pytest.raises(ExportError, match="company_trade_names: loaded 4, Snowflake exported 9"):
+        load_trade_names_only(conn, tmp_path)                              # the row count is not Snowflake's
+    assert "BEGIN" not in conn.log and not [s for s in conn.log if " rename " in s]
+    assert conn.log[-1] == "drop table if exists company_trade_names_new"  # the half-loaded copy is removed
+
+    for answer, message in (                                               # (narrow rows, active trade names, only in the narrow table, only in company_trade_names, with no company)
+        ((3, 4, 0, 1, 0), "0 are only in company_search_trade_names and 1 are only in company_trade_names"),
+        ((4, 4, 1, 0, 0), "1 are only in company_search_trade_names and 0 are only in company_trade_names"),   # the counts agree: only the third number can stop this run
+        ((4, 4, 0, 1, 0), "0 are only in company_search_trade_names and 1 are only in company_trade_names"),   # the counts agree: only the fourth number can stop this one
+        ((5, 4, 0, 0, 0), "company_search_trade_names has 5 rows and company_trade_names has 4 active ones"),
+        ((4, 4, 0, 0, 2), "2 trade names belong to a company that company_search does not hold"),   # read from the LIVE company_search
+    ):
+        a_trade_names_export(tmp_path)
+        conn = FakeConnection(trade_names_check=answer)
+        with pytest.raises(ExportError, match=message):
+            load_trade_names_only(conn, tmp_path)
+        assert "BEGIN" not in conn.log and not [s for s in conn.log if " rename " in s]
+        assert conn.log[-2:] == ["drop table if exists company_trade_names_new", "drop table if exists company_search_trade_names_new"]
+        assert not [s for s in conn.log if s.startswith("create index")]
+
+
+def test_a_load_of_the_trade_names_alone_refuses_a_nine_column_file_of_script_26_before_the_database_is_touched(tmp_path):
+    nine = [name.upper() for name, _ in BY_NAME["company_trade_names"].columns][:9]
+    a_full_export(tmp_path)                                               # every table's files, so that the full load gets as far as this table's header
+    write_export(tmp_path, "company_trade_names", [], header=nine)        # what script 26 wrote before leg F3, in place of the twelve-column file
+    for run in (load_trade_names_only, load):
+        conn = FakeConnection()
+        with pytest.raises(ExportError, match="the header is"):
+            run(conn, tmp_path)
+        assert conn.log == []
+    write_export(tmp_path, "company_trade_names", [], header=nine + ["REGISTRATION_COUNTY", "MAILING_CITY", "MAILING_ZIP", "ADDRESS_1"])   # a thirteenth column
+    conn = FakeConnection()
+    with pytest.raises(ExportError, match="the header is"):
+        load_trade_names_only(conn, tmp_path)
+    assert conn.log == []
+
+
+def test_the_check_of_a_load_of_the_trade_names_alone_counts_against_the_live_companies():
+    db = sqlite3.connect(":memory:")                                      # the loader's own text, run in SQLite against small invented tables
+    db.execute("create table company_search_trade_names_new (document_number text, registration_number text, name_key text, expiration_date text)")
+    db.execute("create table company_trade_names_new (document_number text, registration_number text, status text, expiration_date text)")
+    db.execute("create table company_search (document_number text primary key)")   # the LIVE table: there is no company_search_new here at all
+    db.executemany("insert into company_trade_names_new values (?, ?, ?, ?)", [("T1", "X1", "active", "2031-12-31"), ("T9", "X2", "active", "2031-12-31")])
+    db.executemany("insert into company_search_trade_names_new values (?, ?, ?, ?)", [("T1", "X1", "INVENTED COFFEE", "2031-12-31"), ("T9", "X2", "INVENTED TIRES", "2031-12-31")])
+    db.execute("insert into company_search values ('T1')")
+    assert db.execute(TRADE_NAMES_ONLY_CHECK_SQL).fetchone() == (2, 2, 0, 0, 1)   # T9 is not a company the app holds today
+    db.execute("insert into company_search values ('T9')")
+    assert db.execute(TRADE_NAMES_ONLY_CHECK_SQL).fetchone() == (2, 2, 0, 0, 0)
+
+
+def test_the_flag_runs_the_load_of_the_trade_names_alone_and_no_flag_runs_the_full_load(monkeypatch):
+    # The flag exists so that a full load, which writes a second copy of every table, does NOT run. If the one line that
+    # chooses between the two were turned around, every other test here would still pass, so this one pins it.
+    import sys
+    import types
+
+    from datum import load_postgres
+
+    class Connection:                                                     # what psycopg.connect() hands back: something a `with` can open and close
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setitem(sys.modules, "psycopg", types.SimpleNamespace(connect=lambda dsn, autocommit: Connection()))   # no driver is loaded and no database is opened
+    ran = []
+
+    def stand_in(name):
+        def run(conn, *rest):
+            ran.append(name)
+            raise ExportError("stopped by the test")                      # so main() goes no further than the choice
+        return run
+
+    monkeypatch.setattr(load_postgres, "load", stand_in("every table"))
+    monkeypatch.setattr(load_postgres, "load_trade_names_only", stand_in("the trade names alone"))
+    assert load_postgres.main(["--only-trade-names"]) == 1 and ran == ["the trade names alone"]
+    assert load_postgres.main([]) == 1 and ran == ["the trade names alone", "every table"]

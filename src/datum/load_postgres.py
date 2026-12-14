@@ -2,7 +2,10 @@
 
 Where this sits (decision d18: lookups read Postgres, builds run in Snowflake):
 
-    Snowflake marts ── snowflake/23_export_marts.sql and 26_export_trade_names.sql ──▶ data/export/*.csv.gz ── this module ──▶ Postgres
+    Snowflake marts ── snowflake/23_export_marts.sql and 27_export_trade_name_places.sql ──▶ data/export/*.csv.gz ── this module ──▶ Postgres
+
+(Until leg F3 the second script was 26_export_trade_names.sql. Its files have nine columns for
+company_trade_names, and the header check below now expects twelve, so they are refused.)
 
 What it does, in order:
     1. inspect   read export_counts (how many rows Snowflake says it exported for each table)
@@ -52,6 +55,18 @@ of leg F1: the names a company is registered with the state to trade under, each
 CONFIRMED link to that company, with no owner's name in it. The name search looks a typed
 name up among the active ones, through the narrow table of step 6.
 
+Why a trade name carries a place (leg F3): a brand's shops are run by many companies, each
+registered to trade under the brand's name, and a search for the brand alone cannot tell them
+apart. Since leg F3 company_trade_names also holds three values of each registration: the
+county it names, and the city and the five-digit zip code of the mailing address it gave. No
+street line and no owner's name is among them (rule P1 of docs/prompts/trade_name_places.md).
+
+Why there is a second way to run (leg F3): steps 2 to 8 write a second copy of EVERY table
+before the swap, which needs about as much free disk as the whole database takes. When only
+the trade names have changed, `--only-trade-names` loads company_trade_names and its narrow
+table and nothing else (load_trade_names_only below). The other tables are not read from a
+file, written or dropped, and the app goes on reading them throughout.
+
 Hidden records never get here (working rule W9): the export keeps only rows whose is_shown
 is true, and the two flag tables below also carry CHECK (is_shown), so Postgres itself
 refuses a hidden row.
@@ -61,10 +76,12 @@ default is the database datum_dev on this machine. To point at another database,
 environment variable DATUM_PG_DSN (a DSN, "data source name", is the text that says which
 database to connect to, for example "dbname=datum_dev").
 
-Run from ~/datum with the project's virtual environment active, after scripts 23 and 26 and their downloads:
-    python src/datum/load_postgres.py
+Run from ~/datum with the project's virtual environment active, after scripts 23 and 27 and their downloads:
+    python src/datum/load_postgres.py                       # every table
+    python src/datum/load_postgres.py --only-trade-names    # company_trade_names and its narrow table alone, after script 27
 """
 
+import argparse                             # reads --only-trade-names from the command line
 import csv                                  # reads a CSV header line and the small counts file
 import gzip                                 # the exported files are gzip-compressed
 import os                                   # reads the optional DATUM_PG_DSN environment variable
@@ -176,9 +193,17 @@ TABLES = (
             ("source_url", "text not null"),            # CLAUDE.md rule 3 again: the state's search page ...
             ("fetched_at", "timestamptz not null"),     # ... and when the registration's file was fetched
             ("fetched_at_is_approximate", "boolean not null"),
+            ("registration_county", "text"),            # leg F3: the county the registration names, as the state's file writes it. MULTIPLE is one of its values
+            ("mailing_city", "text"),                   # leg F3: the city of the mailing address the registration gave. Empty (NULL) when that address is not in Florida
+            ("mailing_zip", "text"),                    # leg F3: the first five digits of that address's zip code, or NULL. Carried, and compared by nothing yet
+            # These three may be NULL, and a NULL is how a missing value arrives: the export writes it as nothing at all, and
+            # COPY reads an unquoted empty field as NULL. No street line and no owner's name is among them (rule P1).
         ),
         primary_key="document_number, registration_number",   # one row per company per registration, the mart's grain
-        check="status in ('active', 'cancelled', 'expired')",   # a status nobody defined is refused, whatever the export sends
+        check="status in ('active', 'cancelled', 'expired') and (mailing_zip is null or mailing_zip ~ '^[0-9]{5}$')",
+        # Two conditions in the one CHECK a table has here. A status nobody defined is refused, whatever the export sends.
+        # And a zip code is five digits or it is NULL (leg F3, rule P2): ~ is Postgres's "matches this pattern", ^ and $ are
+        # the start and the end of the value, and [0-9]{5} is exactly five digits. An empty text is not NULL, so it is refused too.
     ),
 )
 
@@ -344,19 +369,29 @@ TRADE_NAMES_FILL_SQL = (
 # column's position when a collation is asked for (the first real run of this statement,
 # written "order by 3 collate", stopped on exactly that, before anything was swapped in).
 
-TRADE_NAMES_CHECK_SQL = (
-    "select"
-    f" (select count(*) from {TRADE_NAMES.name}{NEW}),"
-    f" (select count(*) from company_trade_names{NEW} where status = 'active' and expiration_date is not null),"
-    f" (select count(*) from {TRADE_NAMES.name}{NEW} n where not exists"
-    f" (select 1 from company_trade_names{NEW} t where t.document_number = n.document_number"
-    " and t.registration_number = n.registration_number and t.status = 'active' and t.expiration_date = n.expiration_date)),"
-    f" (select count(*) from company_trade_names{NEW} t where t.status = 'active' and t.expiration_date is not null and not exists"
-    f" (select 1 from {TRADE_NAMES.name}{NEW} n where n.document_number = t.document_number"
-    " and n.registration_number = t.registration_number)),"
-    f" (select count(*) from company_trade_names{NEW} t where not exists"
-    f" (select 1 from company_search{NEW} c where c.document_number = t.document_number))"
-)
+def trade_names_check_sql(companies: str) -> str:
+    """The five-number check of the narrow table of trade names, with `companies` as the table of companies it reads.
+
+    `companies` is always one of this module's own two texts, never a caller's: the copy of
+    company_search being loaded, for a full load, or the live table, for a load of the trade
+    names alone.
+    """
+    return (
+        "select"
+        f" (select count(*) from {TRADE_NAMES.name}{NEW}),"
+        f" (select count(*) from company_trade_names{NEW} where status = 'active' and expiration_date is not null),"
+        f" (select count(*) from {TRADE_NAMES.name}{NEW} n where not exists"
+        f" (select 1 from company_trade_names{NEW} t where t.document_number = n.document_number"
+        " and t.registration_number = n.registration_number and t.status = 'active' and t.expiration_date = n.expiration_date)),"
+        f" (select count(*) from company_trade_names{NEW} t where t.status = 'active' and t.expiration_date is not null and not exists"
+        f" (select 1 from {TRADE_NAMES.name}{NEW} n where n.document_number = t.document_number"
+        " and n.registration_number = t.registration_number)),"
+        f" (select count(*) from company_trade_names{NEW} t where not exists"
+        f" (select 1 from {companies} c where c.document_number = t.document_number))"
+    )
+
+
+TRADE_NAMES_CHECK_SQL = trade_names_check_sql(f"company_search{NEW}")
 # Five numbers: the rows in the narrow table, the active registrations with an expiration date
 # in company_trade_names, the narrow rows that are not one of those (a cancelled name, or a
 # changed expiration date), the active registrations with no narrow row, and the trade names
@@ -365,6 +400,11 @@ TRADE_NAMES_CHECK_SQL = (
 # that belongs to a company the app cannot show would lead a search to nothing.
 # company_trade_names has one row per company per registration (its primary key), so equal
 # counts with nothing unmatched means the narrow table has no registration twice.
+
+TRADE_NAMES_ONLY_CHECK_SQL = trade_names_check_sql("company_search")
+# The same five numbers for a load of the trade names alone (leg F3). No copy of company_search
+# is being loaded then, so the last number is counted against the LIVE table: the companies the
+# app can show today. It is the one place where that load reads a table it does not replace.
 
 
 class ExportError(ValueError):
@@ -535,6 +575,71 @@ def load(conn, export_dir: Path = EXPORT_DIR) -> dict:
     return {"expected": expected, "loaded": loaded, "index_seconds": index_seconds, "names": names, "addresses": addresses, "trade_names": trade_names}
 
 
+def load_trade_names_only(conn, export_dir: Path = EXPORT_DIR) -> dict:
+    """Load company_trade_names and its narrow table from the export and swap those two in. No other table is touched (leg F3).
+
+    It is load() cut down to one exported table, with the same order and the same refusals:
+    inspect the files, load under a temporary name, compare the row count with Snowflake's,
+    build the narrow table, check it, build its index, and swap both tables in ONE
+    transaction. The check's fifth number reads the live company_search, because no copy of
+    it is being loaded (TRADE_NAMES_ONLY_CHECK_SQL). The app is never without the two tables:
+    it reads the old pair until the transaction ends and the new pair after it.
+
+    conn is an open psycopg connection in autocommit mode, as for load().
+    """
+    table = next(table for table in TABLES if table.name == "company_trade_names")   # the one exported table this load reads
+    expected = read_expected_counts(export_dir)[table.name]        # the counts file still has to be whole: one count for every table
+    files = export_files(table.name, export_dir)
+    if expected > 0 and not files:                                 # Snowflake exported rows and no file arrived
+        raise ExportError(f"{table.name}: Snowflake exported {expected} rows and no file is on disk")
+    for path in files:
+        check_header(path, table)                                  # a file of script 26, with nine columns, stops here, before the database is touched
+
+    conn.execute("set time zone 'UTC'")                            # the same three session settings as load()
+    conn.execute(f"set maintenance_work_mem = '{INDEX_MEMORY}'")
+    conn.execute(f"set work_mem = '{SORT_MEMORY}'")
+    both = (table, TRADE_NAMES)                                    # the two tables this load replaces
+    for one in both:
+        conn.execute(f"drop table if exists {one.name}{NEW}")      # left over from a run that stopped early
+    conn.execute(create_statement(table))
+    for path in files:
+        copy_file(conn, path, table)
+    loaded = conn.execute(f"select count(*) from {table.name}{NEW}").fetchone()[0]
+    if loaded != expected:                                         # verify, and stop before the swap
+        conn.execute(f"drop table if exists {table.name}{NEW}")
+        raise ExportError(f"row counts differ, nothing was swapped in. {table.name}: loaded {loaded}, Snowflake exported {expected}")
+
+    conn.execute(create_statement(TRADE_NAMES))                    # the narrow table, built from the trade names just loaded
+    conn.execute(TRADE_NAMES_FILL_SQL)
+    trade_rows, active_rows, not_active, without_a_narrow_row, without_a_company = conn.execute(TRADE_NAMES_ONLY_CHECK_SQL).fetchone()
+    if trade_rows != active_rows or not_active or without_a_narrow_row or without_a_company:   # the same four ways to be wrong as in load()
+        for one in both:
+            conn.execute(f"drop table if exists {one.name}{NEW}")
+        raise ExportError(
+            f"{TRADE_NAMES.name} does not hold exactly the active trade names of company_trade_names, "
+            "or a trade name belongs to no company, nothing was swapped in. "
+            f"{TRADE_NAMES.name} has {trade_rows} rows and company_trade_names has {active_rows} active ones with an expiration date; "
+            f"{not_active} are only in {TRADE_NAMES.name} and {without_a_narrow_row} are only in company_trade_names; "
+            f"{without_a_company} trade names belong to a company that company_search does not hold"
+        )
+
+    index_seconds = {}
+    for one in both:                                               # the index and the statistics, on the temporary tables
+        for statement in index_statements(one):
+            started = time.perf_counter()
+            conn.execute(statement)
+            index_seconds[statement.split()[2].replace(NEW, "")] = time.perf_counter() - started
+        conn.execute(f"analyze {one.name}{NEW}")
+
+    with conn.transaction():                                       # the swap of the two tables, all or nothing
+        for one in both:
+            for statement in swap_statements(one):
+                conn.execute(statement)
+    trade_names = {"rows": trade_rows, "active_rows": active_rows, "only_in_narrow": not_active,
+                   "only_in_trade_names": without_a_narrow_row, "without_a_company": without_a_company}
+    return {"expected": {table.name: expected}, "loaded": {table.name: loaded}, "index_seconds": index_seconds, "trade_names": trade_names}
+
+
 def sizes(conn) -> list[tuple[str, str, str]]:
     """(relation, kind, size) for every table and index this module made, biggest first."""
     names = [table.name for table in TABLES + (NAMES, ADDRESSES, TRADE_NAMES)]
@@ -558,24 +663,29 @@ def sizes(conn) -> list[tuple[str, str, str]]:
     return [(name, kind, pretty) for name, kind, pretty, _ in rows]
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     """Command line: load the export and print the counts, the index build times and the sizes."""
+    parser = argparse.ArgumentParser(description="Copy the exported marts into the Postgres database the web app reads.")
+    parser.add_argument("--only-trade-names", action="store_true",
+                        help="load company_trade_names and its narrow table alone, and leave every other table as it is")
+    args = parser.parse_args(argv)
     import psycopg                                                 # imported here so the tests, which never open a database, don't need the driver loaded
     with psycopg.connect(os.environ.get("DATUM_PG_DSN", DEFAULT_DSN), autocommit=True) as conn:
         try:
-            result = load(conn)
+            result = load_trade_names_only(conn) if args.only_trade_names else load(conn)
         except ExportError as error:
             print(f"NOT LOADED: {error}")
             return 1
         print(f"{'table':<26}{'Snowflake exported':>20}{'Postgres loaded':>18}")
-        for table in TABLES:
-            print(f"{table.name:<26}{result['expected'][table.name]:>20,}{result['loaded'][table.name]:>18,}")
-        narrow = result["names"]
-        print(f"{NAMES.name}: {narrow['rows']:,} rows built from company_search's {narrow['company_rows']:,}; "
-              f"{narrow['only_in_names']} only in {NAMES.name}, {narrow['only_in_companies']} only in company_search")
-        cut = result["addresses"]
-        print(f"{ADDRESSES.name}: {cut['rows']:,} rows built from company_search's {cut['company_rows']:,}; "
-              f"{cut['only_in_addresses']} only in {ADDRESSES.name}, {cut['only_in_companies']} only in company_search")
+        for name in result["loaded"]:                              # every exported table of a full load, or company_trade_names alone
+            print(f"{name:<26}{result['expected'][name]:>20,}{result['loaded'][name]:>18,}")
+        if not args.only_trade_names:                              # the two narrow tables a load of the trade names alone does not build
+            narrow = result["names"]
+            print(f"{NAMES.name}: {narrow['rows']:,} rows built from company_search's {narrow['company_rows']:,}; "
+                  f"{narrow['only_in_names']} only in {NAMES.name}, {narrow['only_in_companies']} only in company_search")
+            cut = result["addresses"]
+            print(f"{ADDRESSES.name}: {cut['rows']:,} rows built from company_search's {cut['company_rows']:,}; "
+                  f"{cut['only_in_addresses']} only in {ADDRESSES.name}, {cut['only_in_companies']} only in company_search")
         trade = result["trade_names"]
         print(f"{TRADE_NAMES.name}: {trade['rows']:,} rows built from company_trade_names' {trade['active_rows']:,} active registrations with an expiration date; "
               f"{trade['only_in_narrow']} only in {TRADE_NAMES.name}, {trade['only_in_trade_names']} only in company_trade_names, "
