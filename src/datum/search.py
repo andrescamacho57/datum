@@ -19,7 +19,10 @@ The search has two steps, and the split is the point of this module:
                   that holds every typed word counts in the first step, and within a
                   step a company that is there by its own registered name stands before
                   one that is there through a trade name alone (by_words_then_city says
-                  what each means). Keep the best five. Until leg D3 the order was search version 1's
+                  what each means). Since leg F3 the city step also counts a company
+                  whose trade name holds every typed word, when that registration's
+                  county or mailing city is the place given (trade_place_agreement).
+                  Keep the best five. Until leg D3 the order was search version 1's
                   (snowflake/11_score_search_v1.sql): similarity first, then the city.
 
 How rule S2 came to be the order (RANK_ORDER below is the one line that says which order
@@ -175,6 +178,11 @@ class TradeName:
     source_url: str                         # the state's search page to check the registration on (CLAUDE.md rule 3)
     fetched_at: datetime                    # when Datum fetched the file the registration came from, UTC (CLAUDE.md rule 3)
     fetched_at_is_approximate: bool         # True when that time is an estimate
+    registration_county: str | None = None  # leg F3: the county the registration names, as the state's file writes it. MULTIPLE is one of its values
+    mailing_city: str | None = None         # leg F3: the city of the MAILING address the registration gave, which is not always where a shop stands. None when that address is not in Florida
+    mailing_zip: str | None = None          # leg F3: the first five digits of that address's zip code. Carried, and compared by nothing: the extraction step returns no zip code (rule P9)
+    # The three are statements of the registration's record, like the name itself. None of them is a street line or an owner's
+    # name: the mart behind this row holds neither (rule P1 of docs/prompts/trade_name_places.md).
 
     def __post_init__(self) -> None:        # runs right after __init__: refuse a trade name that breaks rule 3, as Company does
         if "://" not in (self.source_url or ""):                   # must be a full address: scheme://host/path
@@ -200,7 +208,9 @@ class Candidate:
     trade_every_word: bool = False          # True when every word of the typed name is among the words of that trade name
     trade_similarity: int = 0               # Jaro-Winkler similarity of the typed name and that trade name, 0 to 100. 0 when there is none
     found_by_registered_name: bool = True   # False when only the trade-name step brought the company back: the question asked of the registered names did not return it, and its registered name does not hold every typed word
-    # The four trade-name fields count for the ORDER only, as city_in_name does. The match
+    trade_place_agrees: bool = False        # leg F3, rule P6: True when a city was given, that trade name holds every typed word, and the place given is that registration's county or mailing city
+    trade_place_by_county: bool = False     # True when it is the COUNTY that agrees. False beside trade_place_agrees True means only the mailing city does. It decides which sentence a card shows
+    # The six trade-name fields count for the ORDER only, as city_in_name does. The match
     # level never reads them (rule S4): a level is a claim about how much of the company's own
     # record agrees with what was typed, and a trade name is another record, which the page
     # shows on a line of its own (wording.EVIDENCE_TRADE_NAME).
@@ -367,6 +377,51 @@ def city_matches(given_city: str, company_city: str | None) -> bool:
     return (bool(as_typed) and on_record.startswith(as_typed)) or (bool(wanted) and city_key(on_record).startswith(wanted))
 
 
+NO_ONE_COUNTY = "MULTIPLE"
+# What the state's file writes as the county of a registration that names no single county. It is a value of the record and
+# not a place, so it agrees with nothing, also when a contractor types the word (leg F3, rule P5).
+
+
+def place_key(place: str | None) -> str:
+    """A place simplified for the comparison of rule P5 (leg F3): city_key() of it, and an empty text for a place that is not on record.
+
+    The one function both sides of every comparison go through: the place a contractor
+    gave, and a registration's county and mailing city. So "saint johns", "St Johns" and
+    the register's ST. JOHNS all become SAINT JOHNS (question Q41's fold, in city_key).
+    """
+    return city_key(place or "")
+
+
+def trade_place_agreement(given_city: str, trade_name: "TradeName | None") -> str | None:
+    """Which place of a trade name's registration is the place a contractor gave: "county", "city", or None when neither is (leg F3, rule P5).
+
+    Two texts are the same place when their place keys are EQUAL. This is the whole key and
+    not the "begins with" test city_matches() uses for a company's principal city: whole
+    equality claims less. The rules, in order:
+      - no city given, or no trade name: nothing agrees;
+      - a county or a city that the record writes as MULTIPLE agrees with nothing, so the word
+        agrees with nothing when a contractor types it either;
+      - the county is asked first. A last word COUNTY is left off the TYPED side for this
+        one comparison, so "St Johns County" agrees with the county ST. JOHNS;
+      - then the mailing city, with the typed place as it stands.
+    When both agree the answer is "county", because a card then shows the county's
+    sentence alone. An empty key agrees with nothing, so a registration with no city on
+    record (a mailing address outside Florida) cannot agree through its city.
+    """
+    typed = place_key(given_city)
+    if not typed or trade_name is None:
+        return None
+    typed_words = typed.split()
+    typed_for_county = " ".join(typed_words[:-1]) if typed_words[-1] == "COUNTY" else typed   # "SAINT JOHNS COUNTY" is compared as SAINT JOHNS. The word alone leaves nothing
+    county = place_key(trade_name.registration_county)
+    if county and county != NO_ONE_COUNTY and county == typed_for_county:
+        return "county"
+    city = place_key(trade_name.mailing_city)
+    if city != NO_ONE_COUNTY and city == typed:                   # typed is never empty here, so an empty city cannot be equal to it
+        return "city"
+    return None
+
+
 def without_suffixes(key: str) -> str:
     """A simplified name with its trailing legal suffixes removed, for the exact-name comparison."""
     return SUFFIX_PATTERN.sub("", key)
@@ -422,12 +477,16 @@ def city_in_name(given_city: str, company_key: str) -> bool:
 
 
 def city_agrees_for_order(candidate: Candidate) -> bool:
-    """Step (2) of rule S2, as rule S14 amended it: the company's principal city agrees with the city given, OR the city's words are in its name.
+    """Step (2) of rule S2, as rule S14 and leg F3 amended it: the company's principal city agrees with the city given, OR the city's words are in its name, OR the place given is the county or the mailing city of the trade name's registration.
 
+    The third test is leg F3's rule P6 (trade_place_agrees, worked out in rank()). A brand's
+    shops are run by many companies, each registered to trade under the brand's name, and
+    the place a contractor types is often the one thing that tells them apart.
     This is for the ORDER of the candidates and for nothing else. match_level() reads
-    city_match alone, so a place in a company's name never raises its level (rule S4).
+    city_match alone, so neither a place in a company's name nor a place on a trade name's
+    registration ever raises a level (rules S4 and P8).
     """
-    return candidate.city_match or candidate.city_in_name
+    return candidate.city_match or candidate.city_in_name or candidate.trade_place_agrees
 
 
 def holds_every_word_for_order(candidate: Candidate) -> bool:
@@ -518,7 +577,9 @@ def by_words_then_city(candidate: Candidate) -> tuple:
          company with an active TRADE name that holds every typed word
          (holds_every_word_for_order above; "not ..." is False for both);
       2. then a company whose principal city agrees with the city given, or whose name holds
-         every word of that city (Phase D rule S14, city_agrees_for_order above);
+         every word of that city (Phase D rule S14), or, since leg F3, whose trade name
+         holds every typed word on a registration whose county or mailing city is the
+         place given (rule P6; city_agrees_for_order above);
       3. then, since leg F2, a company that is there by its own registered name comes
          before one that is there through a trade name alone (through_a_trade_name_alone
          above; False sorts before True). Among the companies of step 1's first group
@@ -568,15 +629,27 @@ RANK_ORDER = by_words_then_city
 # the page then showed its five companies by match level, and rule S12 removed that cause.
 
 
-def best_trade_names(search_key: str, trade_names: list[tuple[Company, TradeName]]) -> dict[str, tuple[TradeName, bool, int]]:
+def best_trade_names(search_key: str, trade_names: list[tuple[Company, TradeName]], city: str = "") -> dict[str, tuple[TradeName, bool, int]]:
     """For each company, the one ACTIVE trade name that fits the typed name best, with its two scores.
 
     The answer maps a document number to (trade name, holds every typed word, similarity).
     A company can be registered under many names, and a candidate carries one: first a name
-    that holds every typed word, then the higher similarity, then the registration number,
-    a fixed order, so a rerun can never pick another. A trade name that is not active is
-    skipped here, whatever the backend handed over: the database's query already leaves
-    those out, and this is the second lock on the same door.
+    that holds every typed word, then (leg F3, rule P7) among those a name whose
+    registration's county or mailing city is the place given, then the higher similarity,
+    then the registration number, a fixed order, so a rerun can never pick another. A trade name that is not
+    active is skipped here, whatever the backend handed over: the database's query already
+    leaves those out, and this is the second lock on the same door.
+
+    Why the place is in the choice: a company can hold several registrations of one brand,
+    one for each shop. The registration whose place moves the company up the list must be
+    the one the candidate carries and the card shows, or a card could name one registration
+    while the order was decided by another. A place only counts on a name that holds every
+    typed word, here as in rank(): the place of a name that is merely near the typed name
+    moves no company (rule P6), so it must not decide which name is carried either. The
+    first review round found that it did, and that a company found through near names alone
+    could then carry the less similar one and stand lower for no rule's sake. With no city
+    given nothing agrees, the second term is the same for every name, and the choice is
+    exactly what it was before leg F3.
     """
     best: dict[str, tuple[tuple, TradeName, bool, int]] = {}       # document number → (sort key, trade name, every word, similarity)
     for company, trade_name in trade_names:
@@ -585,7 +658,8 @@ def best_trade_names(search_key: str, trade_names: list[tuple[Company, TradeName
         key = name_key(trade_name.trade_name)                      # the trade name simplified the way every name is
         every_word = holds_every_word(search_key, key)
         similarity = jaro_winkler_similarity(search_key, key)
-        sort_key = (not every_word, -similarity, trade_name.registration_number)
+        place_agrees = every_word and trade_place_agreement(city, trade_name) is not None   # rule P7: False for every name when no city was given, and for a name that lacks a typed word
+        sort_key = (not every_word, not place_agrees, -similarity, trade_name.registration_number)
         held = best.get(company.document_number)
         if held is None or sort_key < held[0]:                     # tuples compare left to right, so the smaller key is the better fit
             best[company.document_number] = (sort_key, trade_name, every_word, similarity)
@@ -606,7 +680,7 @@ def rank(companies: list[Company], business_name: str, city: str = "", limit: in
     and a company found both ways is in the pool once, with its trade name beside it.
     """
     search_key = name_key(business_name)
-    found = best_trade_names(search_key, trade_names or [])
+    found = best_trade_names(search_key, trade_names or [], city)
     pool = {company.document_number: company for company in companies}   # a dict keeps the order things were put in, and each document number once
     by_registered_name = set(pool)                                 # the companies the registered-name step brought back, before the trade-name step adds any
     for company, _ in trade_names or []:
@@ -615,6 +689,7 @@ def rank(companies: list[Company], business_name: str, city: str = "", limit: in
     candidates = []
     for company in pool.values():
         trade_name, trade_every_word, trade_similarity = found.get(company.document_number, (None, False, 0))
+        agreement = trade_place_agreement(city, trade_name) if trade_every_word else None   # rule P6: a place on a registration whose name lacks a typed word says nothing about the name typed
         candidates.append(Candidate(
             company=company,
             similarity=jaro_winkler_similarity(search_key, company.name_key),
@@ -623,6 +698,7 @@ def rank(companies: list[Company], business_name: str, city: str = "", limit: in
             every_word=holds_every_word(search_key, company.name_key),
             city_in_name=city_in_name(city, company.name_key),
             trade_name=trade_name, trade_every_word=trade_every_word, trade_similarity=trade_similarity,
+            trade_place_agrees=agreement is not None, trade_place_by_county=agreement == "county",
             found_by_registered_name=company.document_number in by_registered_name or holds_every_word(search_key, company.name_key),   # a name that holds every typed word is never said to be "not found": the registered-name step can leave such a company out, when its limit is full or the name falls under its word-similarity cut-off
         ))
     candidates.sort(key=order)
@@ -654,7 +730,8 @@ def match_level(candidate: Candidate, city_given: bool) -> str:
     Possible  only a similar-looking name
     "The city agrees" means the company's PRINCIPAL city (city_match). A city found among
     the words of a company's name (city_in_name, rule S14) moves the company up the list
-    and never changes its level: rule S4 keeps the levels as they were.
+    and never changes its level: rule S4 keeps the levels as they were. The same holds for a
+    place on a trade name's registration (trade_place_agrees, leg F3's rule P8).
     A level is shown with its evidence and never as a percentage: a percentage would claim
     "right N% of the time", and nothing measured backs that up.
     """
@@ -706,6 +783,9 @@ def evidence(candidate: Candidate, city_given: bool, status_marked: bool = False
     trade_name_line = trade_name_evidence(candidate) if trade_name else None   # leg F2: said right after the line about the registered name, and only when it was asked for
     if trade_name_line:
         reasons.append(trade_name_line)
+        trade_place_line = trade_place_evidence(candidate)     # leg F3, rule P10: directly under the trade-name line, and left out wherever that line is left out
+        if trade_place_line:
+            reasons.append(trade_place_line)
     if city_given:
         if candidate.city_match:
             reasons.append(wording.EVIDENCE_CITY_MATCHES)
@@ -737,6 +817,26 @@ def trade_name_evidence(candidate: Candidate) -> str | None:
     return wording.EVIDENCE_TRADE_NAME.format(
         trade_name=trade_name.trade_name, registration_number=trade_name.registration_number, source_url=trade_name.source_url,
     )
+
+
+def trade_place_evidence(candidate: Candidate) -> str | None:
+    """The one line a page says about the PLACE of a company's trade-name registration, or None when rule P6 did not apply to it (leg F3, rule P10).
+
+    It says what the registration's record gives and that it is the place the contractor
+    typed: the county the registration names, or the city of the mailing address it gave.
+    It does not say that a shop stands there or that the company runs one there, because a
+    mailing address is not a shop's address. The county and the city are shown as the
+    record writes them. When both agree, the county's sentence is shown alone. Like the
+    trade-name line it is a reason for the company's PLACE on the list and never for its
+    level, and a page turns it into a Fact with the REGISTRATION's own source and fetch
+    time (report_builder.candidate_for_page).
+    """
+    trade_name = candidate.trade_name
+    if trade_name is None or not candidate.trade_place_agrees:
+        return None
+    if candidate.trade_place_by_county:
+        return wording.EVIDENCE_TRADE_PLACE_COUNTY.format(county=trade_name.registration_county)
+    return wording.EVIDENCE_TRADE_PLACE_CITY.format(city=trade_name.mailing_city)
 
 
 def shortlist(pool: list[Candidate], city_given: bool, limit: int = SHORTLIST_SIZE) -> Shortlist:
@@ -791,6 +891,7 @@ COMPANY_COLUMNS = (                         # the columns of company_search, in 
 TRADE_NAME_COLUMNS = (                      # the columns of company_trade_names, in the order TradeName's fields are declared
     "document_number", "trade_name", "registration_number", "status", "filed_date", "expiration_date",
     "source_url", "fetched_at", "fetched_at_is_approximate",
+    "registration_county", "mailing_city", "mailing_zip",          # leg F3: the registration's county, and the city and five-digit zip code of its mailing address
 )
 
 

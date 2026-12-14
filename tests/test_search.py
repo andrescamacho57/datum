@@ -20,6 +20,7 @@ from datum.search import (
     TRADE_NAME_COLUMNS, Company, FakeBackend, PostgresBackend, TradeName,
     RANK_ORDER, address_search, best_trade_names, by_city_then_words, by_similarity_then_city, by_words_then_city, city_in_name, city_key, city_matches, company_from_row, evidence, holds_every_word, jaro_winkler_similarity, match_level, name_key, rank, search,
     search_kind, search_pool, shortlist, similarity_for_order, street_matches, street_parts, through_a_trade_name_alone, trade_name_evidence, trade_name_from_row, typed_words, without_office_units,
+    city_agrees_for_order, place_key, trade_place_agreement, trade_place_evidence,
 )
 from datum import wording
 
@@ -1380,3 +1381,209 @@ def test_a_trade_name_cannot_be_built_without_a_source_address_and_a_utc_fetch_t
     row = (good.document_number, good.trade_name, good.registration_number, good.status, good.filed_date, good.expiration_date,
            good.source_url, eastern, good.fetched_at_is_approximate)
     assert trade_name_from_row(row) == good and trade_name_from_row(row).fetched_at.utcoffset() == timedelta(0)
+
+
+# --- A trade name's place (leg F3) ------------------------------------------------------------
+# Rules P5 to P8 and P10 of docs/prompts/trade_name_places.md. A brand's shops are run by many companies, each registered
+# to trade under the brand's name, and a registration names a county and gives a mailing address. Every company, trade
+# name and registration number below is invented. The places are invented too (INVENTIA, INVENTVILLE, OTHERLAND,
+# ELSEWHERE), except where a test is about how a real county or city is spelled, and those are whole counties and cities.
+
+def placed(owner, name, registration, county=None, city=None, zip_code=None):
+    """An invented trade name whose registration names a county and gives a mailing city, as (company, TradeName)."""
+    same_owner, registered = trade_name(owner, name, registration)
+    return same_owner, replace(registered, registration_county=county, mailing_city=city, mailing_zip=zip_code)
+
+
+def without_places(pairs):
+    """The same trade names as they were before leg F3: no county, no city and no zip code on any of them."""
+    return [(owner, replace(registered, registration_county=None, mailing_city=None, mailing_zip=None)) for owner, registered in pairs]
+
+
+FIRST_SHOP = company("T00000000011", "ALDER LANE FOODS INC", city="ORLANDO")
+SECOND_SHOP = company("T00000000012", "BIRCH ROW FOODS INC", city="ORLANDO")
+THIRD_SHOP = company("T00000000013", "DRIFTWOOD KEY FOODS INC", city="ORLANDO")   # its registered name is the least like SUNNY SUBS of the three, and its number is the highest, so nothing but a place puts it first
+
+
+@pytest.mark.parametrize("county,city,typed,by_county", [
+    ("INVENTIA", "ELSEWHERE", "Inventia", True),            # the county agrees
+    ("MULTIPLE", "INVENTVILLE", "Inventville", False),      # the county says MULTIPLE, and the mailing city agrees
+    ("INVENTIA", "INVENTIA", "inventia", True),             # both agree: it counts once, and as the county
+])
+def test_a_registrations_county_or_mailing_city_puts_its_company_above_the_ones_that_agree_with_no_place(county, city, typed, by_county):
+    # Rule P6. Three companies trade under exactly the typed name, and none has it in its registered name or is in the city
+    # given. Before leg F3 nothing in the city step told them apart, and the company meant stood last: this test fails on that.
+    names = [placed(FIRST_SHOP, "SUNNY SUBS", "X26000900011", "OTHERLAND", "ELSEWHERE"),
+             placed(SECOND_SHOP, "SUNNY SUBS", "X26000900012", "MULTIPLE", "ELSEWHERE"),
+             placed(THIRD_SHOP, "SUNNY SUBS", "X26000900013", county, city)]
+    old_order = [c.company.document_number for c in search_pool(FakeBackend([], without_places(names)), "Sunny Subs", typed)]
+    assert old_order == ["T00000000011", "T00000000012", "T00000000013"]   # with no place on the registrations, which is the search before leg F3: the company meant is last
+    pool = search_pool(FakeBackend([HEAD_OFFICE], names), "Sunny Subs", typed)
+    assert [c.company.document_number for c in pool][0] == "T00000000013"
+    first = pool[0]
+    assert (first.trade_place_agrees, first.trade_place_by_county) == (True, by_county)
+    assert (first.city_match, first.city_in_name) == (False, False)       # rule P8: the two older tests of the city step are worked out as before
+    assert [c.trade_place_agrees for c in pool[1:]] == [False, False, False]
+    assert pool[1].company is HEAD_OFFICE                                 # then the company whose REGISTERED name is the typed name, in another city: the place comes before it, as a principal city does
+    assert city_agrees_for_order(first) and not any(city_agrees_for_order(c) for c in pool[1:])
+
+
+@pytest.mark.parametrize("typed", ["Saint Johns", "St Johns", "St. Johns", "St Johns County", "saint johns county", "ST.JOHNS"])
+def test_every_spelling_of_saint_and_a_last_word_county_agree_with_the_county_as_the_state_writes_it(typed):
+    # Rule P5. The state's file writes the county ST. JOHNS, with a full stop, and a contractor writes it any of these ways.
+    _, registered = placed(FIRST_SHOP, "SUNNY SUBS", "X26000900011", county="ST. JOHNS", city="ELSEWHERE")
+    assert trade_place_agreement(typed, registered) == "county"
+    assert place_key(typed).removesuffix(" COUNTY") == place_key("ST. JOHNS") == "SAINT JOHNS"   # both sides go through the one function
+
+
+@pytest.mark.parametrize("on_record", ["SAINT JOHNS", "ST JOHNS", "ST. JOHNS"])
+def test_saint_johns_agrees_with_each_way_the_state_writes_the_city(on_record):
+    _, registered = placed(FIRST_SHOP, "SUNNY SUBS", "X26000900011", county="MULTIPLE", city=on_record)
+    assert trade_place_agreement("Saint Johns", registered) == "city"
+    assert trade_place_agreement("Saint Johns County", registered) is None   # COUNTY is left off for the comparison with a county only
+
+
+def test_a_place_agrees_as_a_whole_and_never_by_its_beginning():
+    # Rule P5: whole equality, which claims less than the "begins with" test of a company's principal city.
+    _, registered = placed(FIRST_SHOP, "SUNNY SUBS", "X26000900011", county="PALM BEACH", city="PONTE VEDRA BEACH")
+    assert city_matches("Ponte Vedra", "PONTE VEDRA BEACH")              # the principal-city test would agree here
+    for typed in ("Ponte Vedra", "Palm", "Beach", "Palm Beach Gardens", "Ponte Vedra Beach Florida"):
+        assert trade_place_agreement(typed, registered) is None, typed
+    assert trade_place_agreement("palm beach", registered) == "county"
+    assert trade_place_agreement("Ponte Vedra Beach", registered) == "city"
+
+
+def test_multiple_and_a_place_that_is_not_on_record_agree_with_nothing():
+    # Rule P5. MULTIPLE is what the file writes for a registration that names no single county. It is not a place.
+    _, multiple = placed(FIRST_SHOP, "SUNNY SUBS", "X26000900011", county="MULTIPLE", city=None)
+    for typed in ("Multiple", "MULTIPLE", "multiple county", "", "   ", "County", "Inventia"):
+        assert trade_place_agreement(typed, multiple) is None, typed
+    _, city_says_multiple = placed(FIRST_SHOP, "SUNNY SUBS", "X26000900011", county=None, city="MULTIPLE")
+    assert trade_place_agreement("Multiple", city_says_multiple) is None
+    _, nothing = placed(FIRST_SHOP, "SUNNY SUBS", "X26000900011", county=None, city=None)
+    _, blanks = placed(FIRST_SHOP, "SUNNY SUBS", "X26000900011", county="", city=" . ")
+    for registered in (nothing, blanks, None):
+        for typed in ("Inventia", "", "County"):
+            assert trade_place_agreement(typed, registered) is None
+    pool = search_pool(FakeBackend([], [(FIRST_SHOP, multiple)]), "Sunny Subs", "Multiple")
+    assert not pool[0].trade_place_agrees and not city_agrees_for_order(pool[0])
+
+
+def test_a_place_on_a_registration_whose_trade_name_lacks_a_typed_word_does_not_count():
+    # Rule P6: the trade-name step also returns names that are only NEAR the typed name, and a place on a registration of
+    # some other name says nothing about the name typed.
+    names = [placed(THIRD_SHOP, "SUNNY SUBS", "X26000900013", "INVENTIA", "INVENTVILLE")]
+    for typed_city in ("Inventia", "Inventville"):
+        near = search_pool(FakeBackend([], names), "Sunny Subs Deli", typed_city)[0]
+        assert near.trade_name is not None and not near.trade_every_word  # the name is carried, and it lacks DELI
+        assert not near.trade_place_agrees and not city_agrees_for_order(near)
+        assert trade_place_evidence(near) is None
+        whole = search_pool(FakeBackend([], names), "Sunny Subs", typed_city)[0]
+        assert whole.trade_place_agrees                                   # the same registration and place, with every typed word held
+
+
+def test_among_names_that_lack_a_typed_word_the_place_does_not_choose_the_one_a_company_carries():
+    # Rules P6 and P7, found by the first review round. A place counts only on a name that holds every typed word, so among
+    # names that are merely NEAR the typed name it must not decide which one a company carries. When it did, the company
+    # carried its less similar name, lost its place in the order to another company, and its card named the worse fit.
+    names = [placed(FIRST_SHOP, "SUNNY SUB SHOP", "X26000900031", "OTHERLAND", "ELSEWHERE"),
+             placed(FIRST_SHOP, "SUNNY SANDWICH BAR", "X26000900032", "MULTIPLE", "INVENTVILLE"),   # less like what was typed, and its mailing city is the city given
+             placed(SECOND_SHOP, "SUNNY SUB SHOPS", "X26000900033", "OTHERLAND", "ELSEWHERE")]
+    with_city = search_pool(FakeBackend([], names), "Sunny Subs Deli", "Inventville")
+    stripped = search_pool(FakeBackend([], without_places(names)), "Sunny Subs Deli", "Inventville")   # the same search before leg F3
+    no_city = search_pool(FakeBackend([], names), "Sunny Subs Deli")
+    assert not any(c.trade_every_word or c.trade_place_agrees for c in with_city)   # no name holds DELI, so no place counts
+    for pool in (with_city, stripped, no_city):
+        assert [(c.company.document_number, c.trade_name.registration_number, c.trade_similarity) for c in pool] == [
+            ("T00000000011", "X26000900031", 88), ("T00000000012", "X26000900033", 87)]   # the nearer name is carried, and its company stays first
+
+
+def test_with_no_city_given_the_order_and_the_trade_name_each_company_carries_are_what_they_were():
+    # Rules P6 and P7: with no city nothing agrees, so leg F3 changes nothing. The same pool is ranked with the places on the
+    # registrations and with none, which is the search before leg F3, and the two must be the same list.
+    names = [placed(FIRST_SHOP, "SUNNY SUBS", "X26000900011", "OTHERLAND", "ELSEWHERE"),
+             placed(SECOND_SHOP, "SUNNY SUBS OAKLEAF", "X26000900012", "INVENTIA", "INVENTVILLE"),
+             placed(SECOND_SHOP, "SUNNY SUBS", "X26000900014", "MULTIPLE", "ELSEWHERE"),
+             placed(THIRD_SHOP, "SUNNY SUBS", "X26000900013", "INVENTIA", "INVENTVILLE"),
+             placed(OPERATOR, "SUNNY SANDWICHES", "X26000900015", "INVENTIA", "INVENTVILLE")]
+    for typed_city in ("", "   "):
+        now = search_pool(FakeBackend([HEAD_OFFICE, SUPPLY], names), "Sunny Subs", typed_city)
+        before = search_pool(FakeBackend([HEAD_OFFICE, SUPPLY], without_places(names)), "Sunny Subs", typed_city)
+        assert [c.company.document_number for c in now] == [c.company.document_number for c in before]
+        assert [c.trade_name and c.trade_name.registration_number for c in now] == [c.trade_name and c.trade_name.registration_number for c in before]
+        assert not any(c.trade_place_agrees or c.trade_place_by_county for c in now)
+        assert [by_words_then_city(c) for c in now] == [by_words_then_city(c) for c in before]
+    carried = {c.company.document_number: c.trade_name.registration_number for c in now if c.trade_name}
+    assert carried["T00000000012"] == "X26000900014"                      # the shorter of its two names, as before leg F3
+    with_city = {c.company.document_number: c.trade_name.registration_number for c in search_pool(FakeBackend([HEAD_OFFICE, SUPPLY], names), "Sunny Subs", "Inventia") if c.trade_name}
+    assert with_city["T00000000012"] == "X26000900012"                    # and with the city given, the one whose registration names it (rule P7)
+
+
+def test_a_company_with_two_registrations_carries_the_one_whose_place_agrees_and_its_card_names_that_one():
+    # Rule P7. A company can hold a registration for each shop. The one whose place moves the company must be the one the
+    # candidate carries and the card shows. Before leg F3 the lower registration number was carried whatever the city.
+    names = [placed(FIRST_SHOP, "SUNNY SUBS", "X26000900021", "OTHERLAND", "ELSEWHERE"),
+             placed(FIRST_SHOP, "SUNNY SUBS", "X26000900022", "INVENTIA", "ELSEWHERE")]
+    backend = FakeBackend([], names)
+    assert search_pool(backend, "Sunny Subs")[0].trade_name.registration_number == "X26000900021"
+    found = search_pool(backend, "Sunny Subs", "Inventia")[0]
+    assert found.trade_name.registration_number == "X26000900022" and found.trade_place_agrees
+    reasons = evidence(found, city_given=True, trade_name=True)
+    at = reasons.index(trade_name_evidence(found))
+    assert "fictitious name registration X26000900022" in reasons[at]
+    assert reasons[at + 1] == "that registration names INVENTIA as its county, which is the place you gave"   # directly under the trade-name line, about the same registration
+    # A name that holds every typed word still comes before a name whose place agrees and that lacks a word.
+    other = [placed(SECOND_SHOP, "SUNNY SUBS", "X26000900023", "OTHERLAND", "ELSEWHERE"),
+             placed(SECOND_SHOP, "SUNNY SANDWICHES", "X26000900024", "INVENTIA", "INVENTVILLE")]
+    kept = search_pool(FakeBackend([], other), "Sunny Subs", "Inventia")[0]
+    assert kept.trade_name.registration_number == "X26000900023" and not kept.trade_place_agrees
+    # And among two names that both hold every typed word, the place comes before the higher similarity.
+    longer = [placed(THIRD_SHOP, "SUNNY SUBS", "X26000900025", "OTHERLAND", "ELSEWHERE"),
+              placed(THIRD_SHOP, "SUNNY SUBS OAKLEAF", "X26000900026", "MULTIPLE", "INVENTVILLE")]
+    shop = search_pool(FakeBackend([], longer), "Sunny Subs", "Inventville")[0]
+    assert shop.trade_name.registration_number == "X26000900026" and (shop.trade_place_agrees, shop.trade_place_by_county) == (True, False)
+    assert best_trade_names(name_key("Sunny Subs"), longer)["T00000000013"][0].registration_number == "X26000900025"   # with no city, the nearer name
+
+
+def test_a_place_on_a_trade_names_registration_never_raises_a_match_level():
+    # Rules S4 and P8. A level is a claim about how much of the company's OWN record agrees with what was typed.
+    names = [placed(THIRD_SHOP, "SUNNY SUBS", "X26000900013", "INVENTIA", "INVENTVILLE")]
+    pool = search_pool(FakeBackend([HEAD_OFFICE], names), "Sunny Subs", "Inventia")
+    moved, head_office = pool
+    assert moved.company is THIRD_SHOP and moved.trade_place_agrees and not moved.city_match
+    plain = replace(moved, trade_place_agrees=False, trade_place_by_county=False)
+    assert match_level(moved, True) == match_level(plain, True) == "Possible"
+    exact_elsewhere = replace(head_office, trade_name=moved.trade_name, trade_every_word=True, trade_place_agrees=True, trade_place_by_county=True)
+    assert head_office.exact_name and not head_office.city_match
+    assert match_level(exact_elsewhere, True) == match_level(head_office, True) == "Likely"   # the same name, and the PRINCIPAL city does not agree: never Strong on a registration's place
+    shown = shortlist(pool, city_given=True)
+    assert shown.levels == ("Possible", "Likely") and shown.top_level == "Likely" and shown.lower_level_above_higher   # the page then says once that the list is in search order (rule S12)
+
+
+def test_the_line_about_a_registrations_place_is_given_only_when_the_rule_applied_and_only_with_the_trade_name_line():
+    # Rule P10. The line is a statement of the registration's record, so it is given only to a caller that asks for the
+    # trade-name line and shows it with that record's source. The report's line about how its company was identified and
+    # the terminal's question leave both out (question Q84).
+    by_county = search_pool(FakeBackend([], [placed(THIRD_SHOP, "SUNNY SUBS", "X26000900013", "ST. JOHNS", "ELSEWHERE")]), "Sunny Subs", "Saint Johns")[0]
+    by_city = search_pool(FakeBackend([], [placed(THIRD_SHOP, "SUNNY SUBS", "X26000900013", "MULTIPLE", "ST AUGUSTINE")]), "Sunny Subs", "Saint Augustine")[0]
+    neither = search_pool(FakeBackend([], [placed(THIRD_SHOP, "SUNNY SUBS", "X26000900013", "OTHERLAND", "ELSEWHERE")]), "Sunny Subs", "Saint Johns")[0]
+    assert trade_place_evidence(by_county) == "that registration names ST. JOHNS as its county, which is the place you gave"   # the county as the record writes it, not as it was typed
+    assert trade_place_evidence(by_city) == "that registration gives a mailing address in ST AUGUSTINE, which is the place you gave"
+    assert trade_place_evidence(neither) is None and trade_place_evidence(replace(by_county, trade_name=None)) is None
+    reasons = evidence(by_county, city_given=True, trade_name=True)
+    assert reasons[1] == trade_name_evidence(by_county) and reasons[2] == trade_place_evidence(by_county)
+    assert reasons[3] == wording.EVIDENCE_OTHER_CITY.format(city="ORLANDO")   # the line about the company's principal city is still given beside it, and is not reworded
+    for found in (by_county, by_city):
+        joined = " ".join(evidence(found, city_given=True))               # what the report's identification line and the terminal's question are built from
+        assert "that registration" not in joined and "trade under" not in joined
+    assert not [reason for reason in evidence(neither, city_given=True, trade_name=True) if "that registration" in reason]
+
+
+def test_a_trade_name_row_carries_the_three_place_columns_and_no_other():
+    # Rule P1, on the search's side: the query asks company_trade_names for twelve columns by name.
+    assert TRADE_NAME_COLUMNS[-3:] == ("registration_county", "mailing_city", "mailing_zip") and len(TRADE_NAME_COLUMNS) == 12
+    assert not [column for column in TRADE_NAME_COLUMNS if "address" in column or "owner" in column or "street" in column]
+    row = ("T00000000013", "SUNNY SUBS", "X26000900013", "active", date(2026, 8, 31), date(2031, 12, 31), TRADE_SOURCE, TRADE_FETCHED, False, "INVENTIA", None, "99990")
+    registered = trade_name_from_row(row)
+    assert (registered.registration_county, registered.mailing_city, registered.mailing_zip) == ("INVENTIA", None, "99990")
+    assert trade_place_agreement("99990", registered) is None             # rule P9: the zip code is carried and compared by nothing
