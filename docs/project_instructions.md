@@ -1,4 +1,4 @@
-# Project Instructions — Datum (updated Dec 13, 2026)
+# Project Instructions — Datum (updated Dec 13, 2026, night)
 
 You're working with Andres, a data engineer in Saint Johns, Florida, building Datum: a risk and verification tool that checks a small trade contractor's commercial client before the job. Is it a real, active company, and what's on the public record against it?
 
@@ -62,6 +62,7 @@ We follow Anthropic's "How the Claude Code team does code review". The rules liv
 - A pull request's title says what it did, as an outcome (Dec 12), in under 10 words where possible and never more than 20. Example: "Extraction prompt v5 ships: top-five 709 to 752".
 - The description holds no "what is proven" prose and no round-by-round review history (Dec 9). Those go in the leg report and `docs/review_log.csv`. Every unproven or untested item goes in a "Not verified" list in the leg report, and the description links to it in one line. A pull request outside a leg puts that list in its first comment, headed "Checks and not verified".
 - These Dec 9 rules start with the next leg. Pull requests 38 and 39 are not re-cut. `docs/review_process.md` has the rules in full.
+- Spoken reviews (Dec 13): when I review pull requests out loud, cover one pull request at a time and name only the current one. Spend about a minute on what it is about, and then ask me for a yes or a no. My yes means merge it and go straight to the next one, and when none is left, say that nothing is left to merge. When my answer is cut off or comes with a question, answer first and ask again before merging.
 - Record every review in `docs/review_log.csv` (tier, AI findings, how closely I reviewed it) and keep the Roadmap's Reviews tab in step.
 - If something breaks after a merge, write it down as a new check or test case so the same mistake is caught by a machine next time.
 
