@@ -58,7 +58,8 @@ In a stack, the closing pull request makes the update, and no layer below it
 does. A step done by hand, such as a restart, comes off in the next pull
 request that sees it done. A brief's pull request never updates the list,
 because it holds only the brief: the next pull request that is not a
-brief's makes the update in its place. The 70 characters count the sentence after its
+brief's makes the update in its place. When that next pull request is a
+layer of a stack, the stack's closing pull request makes it. The 70 characters count the sentence after its
 number. The "Later:" line has no length limit.
 
 ## Commands that prove work
