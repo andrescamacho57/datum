@@ -56,7 +56,8 @@ plain sentence under 70 characters each.
 
 In a stack, the closing pull request makes the update, and no layer below it
 does. A step done by hand, such as a restart, comes off in the next pull
-request that sees it done. The 70 characters count the sentence after its
+request that sees it done, unless that is a brief's pull request, which
+holds only the brief. The 70 characters count the sentence after its
 number. The "Later:" line has no length limit.
 
 ## Commands that prove work
