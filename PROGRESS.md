@@ -2,8 +2,8 @@
 
 **Owner:** Andres Camacho
 **Build started:** 2026-10-12
-**Current milestone:** a trade name's place reaches the search (leg F3), and the test set grows toward 50 checked cases
-**Status (Dec 10, 2026):** pre-launch. Search, report and web app work on the Mac against five loaded sources. Nothing is hosted
+**Current milestone:** the Dec 15, 2026 launch; the steps are under "## Next"
+**Status (Dec 14, 2026):** pre-launch. Leg F3 is merged. Search, report and web app work on the Mac against five loaded sources. Nothing is hosted
 
 Approved decisions live in `docs/decisions.json` and `docs/phase_b_rulings.md` (the Agenda
 dashboard was retired on Nov 12). This file is the build log: what got done, what I learned, what's next.
@@ -455,11 +455,13 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
 
 Dates are targets, not deadlines. When work slips, the dates move and the scope stays.
 
-1. Update the main checkout and restart the app for the Dec 15 launch.
-2. Decide which number the launch must reach, open question Q98.
-3. Write the terms of use and the privacy policy before launch.
-4. Check the 11 new draft cases and grow the test set toward 50.
-5. Keep customer outreach running beside the build.
+1. Decide which number the launch must reach, open question Q98.
+2. Approve the wording of the two card sentences, open question Q106.
+3. Hand-check at least 30 links and find none wrong.
+4. Update the main checkout and restart the app for the Dec 15 launch.
+5. Write the terms of use and the privacy policy.
+6. Check the 11 new draft cases and grow the test set toward 50.
+7. Keep customer outreach running beside the build.
 
 Later: a lawyer's review of the questions under "Needs a lawyer before launch", which is no longer a launch
 step because on Dec 10, 2026 Andres decided the MVP needs no paid legal review; dissolutions between
