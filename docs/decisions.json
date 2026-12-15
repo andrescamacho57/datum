@@ -272,6 +272,14 @@
   "revisit": "Before Datum is offered to contractors beyond the launch, or when a question under \"Needs a lawyer before launch\" can no longer be held by its working rule."
  },
  {
+  "id": "d34",
+  "date": "Dec 15, 2026",
+  "decision": "The site/ folder, which holds the public marketing page for datumriskservices.com, is Medium tier in REVIEW.md.",
+  "why": "Andres's decision of Dec 15, 2026, given in chat. The page is public wording, so a wrong claim reaches visitors once it is uploaded, but no pipeline or report reads it and it names no company. The review of the change added, and Andres has not yet confirmed, that a site/ change showing a sample report, quoting the wording of a flag or naming a real company is High under the existing High row.",
+  "status": "Approved",
+  "revisit": "When the page gains a form, a script, a sample report or the survey Andres wants shown on it."
+ },
+ {
   "id": "d35",
   "date": "Dec 15, 2026",
   "decision": "Outreach and the marketing page offer contractors two choices: a 15-minute research call for a $50 Home Depot or Lowe's e-gift card, or a 3-minute survey (3 multiple-choice and 3 text questions, in the Google Form \"Datum contractor survey\") for a $10 Home Depot or Lowe's e-gift card. The survey card is one per business, for licensed Florida trade contractors, for the first 50 responses, and it needs a business email, a company name and a real answer to all six questions. The survey replaces the free report as the second choice.",
