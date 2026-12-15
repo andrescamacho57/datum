@@ -455,14 +455,16 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
 
 Dates are targets, not deadlines. When work slips, the dates move and the scope stays.
 
-1. Leg F3: a trade name's county, city and zip code reach the search (the brief is pull request 43).
-2. Grow the test set from 14 checked cases toward 50, with the right company found in 90%.
-3. The lawyer's review of the questions under "Needs a lawyer before launch" in `docs/open_questions.md`,
-   then terms of use and a privacy policy.
-4. Customer outreach, which runs beside the build.
+1. Update the main checkout and restart the app for the Dec 15 launch.
+2. Decide which number the launch must reach, open question Q98.
+3. Write the terms of use and the privacy policy before launch.
+4. Check the 11 new draft cases and grow the test set toward 50.
+5. Keep customer outreach running beside the build.
 
-Later: dissolutions between quarterly snapshots through the corporate events file, moving the snapshot
-date into raw at COPY time before the January 2027 snapshot, and automated loads.
+Later: a lawyer's review of the questions under "Needs a lawyer before launch", which is no longer a launch
+step because on Dec 10, 2026 Andres decided the MVP needs no paid legal review; dissolutions between
+quarterly snapshots through the corporate events file; moving the snapshot date into raw at COPY time
+before the January 2027 snapshot; and automated loads.
 
 ---
 
