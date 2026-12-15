@@ -262,5 +262,13 @@
   "why": "Andres's decision of Dec 11, 2026, given in chat: the app shows five companies, so the launch is judged on whether the right one is among them.",
   "status": "Approved",
   "revisit": "The decision gives no number that either measure has to reach, and several files still state the 90% bar as a gate before launch (open question Q98). It changes the accuracy bar only, and not the hand checks of links or the lawyer's review."
+ },
+ {
+  "id": "d33",
+  "date": "Dec 10, 2026",
+  "decision": "The MVP launches without a paid legal review. The questions under \"Needs a lawyer before launch\" in docs/open_questions.md stay open and keep their working rules, and a lawyer's review of them moves to later. This replaces the lawyer's review named in the revisit note of decision d32 and in the answer to question Q72. It does not change the hand checks of links.",
+  "why": "Andres's decision of Dec 10, 2026, given in chat and first written down on Dec 14, 2026, when the Next list in PROGRESS.md was rewritten.",
+  "status": "Approved",
+  "revisit": "Before Datum is offered to contractors beyond the launch, or when a question under \"Needs a lawyer before launch\" can no longer be held by its working rule."
  }
 ]

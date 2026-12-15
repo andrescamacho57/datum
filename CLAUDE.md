@@ -47,6 +47,22 @@ No refactor mixed with a behavior change, no fixture refresh mixed with a parser
 fix. New logic arrives with its test. Find something unrelated mid-task — note
 it, finish the current concern first.
 
+## 6. The Next list stays current
+
+Every closing pull request of a leg, and every pull request that finishes a step
+listed in PROGRESS.md's ## Next, updates that list in the same pull request:
+remove what is done, add what comes next, keep the most urgent step first, one
+plain sentence under 70 characters each.
+
+The paragraph above is limited this way. Only two kinds of pull request update
+the list: the closing pull request of a stack, and a pull request that stands
+alone and is not a brief's. No layer below a stack's closing pull request
+touches it, and no brief's pull request does, because a brief's holds only the
+brief. Any finished step, whether a pull request or a person finished it, comes
+off in the next pull request of those two kinds.
+The 70 characters count the sentence after its number. The "Later:" line has
+no length limit.
+
 ## Commands that prove work
 
 Run these and show the output before claiming something works.
