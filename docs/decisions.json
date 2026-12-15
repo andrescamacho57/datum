@@ -270,5 +270,13 @@
   "why": "Andres's decision of Dec 10, 2026, given in chat and first written down on Dec 14, 2026, when the Next list in PROGRESS.md was rewritten.",
   "status": "Approved",
   "revisit": "Before Datum is offered to contractors beyond the launch, or when a question under \"Needs a lawyer before launch\" can no longer be held by its working rule."
+ },
+ {
+  "id": "d35",
+  "date": "Dec 15, 2026",
+  "decision": "Outreach and the marketing page offer contractors two choices: a 15-minute research call for a $50 Home Depot or Lowe's e-gift card, or a 3-minute survey (3 multiple-choice and 3 text questions, in the Google Form \"Datum contractor survey\") for a $10 Home Depot or Lowe's e-gift card. The survey card is one per business, for licensed Florida trade contractors, for the first 50 responses, and it needs a business email, a company name and a real answer to all six questions. The survey replaces the free report as the second choice.",
+  "why": "Andres's decision of Dec 15, 2026, given in chat. He doubted that a free records report motivates contractors, and he wanted both offers shown very visibly on the website with the survey there too.",
+  "status": "Approved",
+  "revisit": "When the first 50 survey responses are in, or when the reply rate shows which offer contractors take."
  }
 ]

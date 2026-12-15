@@ -174,6 +174,25 @@
     margin-bottom: .6rem;
   }
   .steps h3 { font-size: 1.45rem; margin-bottom: .4rem; }
+
+  /* Offers: the two ways a contractor can help, each with its gift card */
+  .offers .wrap { display: block; padding-top: clamp(2.5rem, 6vw, 4rem); padding-bottom: clamp(2.5rem, 6vw, 4rem); }
+  .offers h2 { font-size: clamp(1.9rem, 4vw, 2.6rem); margin-bottom: .75rem; }
+  .offers .intro { color: var(--muted); margin-bottom: 1.75rem; }
+  .offer-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+  .offer {
+    border: 2px solid var(--ink); border-radius: 6px;
+    padding: 1.5rem; display: flex; flex-direction: column; gap: .75rem;
+  }
+  .offer .reward {
+    font-family: var(--display); font-stretch: 75%; font-weight: 800;
+    font-size: clamp(2.4rem, 5vw, 3.2rem); line-height: 1; color: var(--brass); margin: 0; order: -1;
+  }
+  .offer h3 { font-size: 1.5rem; }
+  .offer p { color: var(--muted); margin: 0; }
+  .offer .button { align-self: flex-start; margin-top: auto; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .fine { font-size: .9rem; color: var(--muted); margin-top: 1.25rem; }
   .steps p { color: var(--muted); margin: 0; }
 
   /* Contact panel */
@@ -207,6 +226,7 @@
     .mark { display: none; }
     .section .wrap { grid-template-columns: 1fr; }
     .steps { grid-template-columns: 1fr; }
+    .offer-grid { grid-template-columns: 1fr; }
     .records div { grid-template-columns: 1fr; }
   }
 
@@ -239,7 +259,7 @@
         <h1>Know who you're working for before you take the job.</h1>
         <p class="lede">Datum checks public records on commercial clients so small contractors can see what is on file about a client before committing labor and materials.</p>
         <div class="actions">
-          <a class="button" href="mailto:hello@datumriskservices.com?subject=Datum%20early%20access">Email us about early access</a>
+          <a class="button" href="#help">Help shape Datum, get a gift card</a>
           <p class="status">Currently in development.</p>
         </div>
       </div>
@@ -251,6 +271,28 @@
         <polygon class="draw d3" pathLength="1" points="100,100 82,133 118,133" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
         <circle class="dot" cx="100" cy="100" r="4" fill="currentColor"/>
       </svg>
+    </div>
+  </section>
+
+  <section class="section offers" id="help" aria-labelledby="help-title">
+    <div class="wrap">
+      <h2 id="help-title">Help shape Datum, and get a gift card</h2>
+      <p class="intro">We're building Datum around how contractors really check out new clients. If you run a licensed Florida trade or construction business, pick whichever works for you.</p>
+      <div class="offer-grid">
+        <div class="offer">
+          <h3>Answer a 3-minute survey</h3>
+          <p class="reward">$10</p>
+          <p>Six short questions about how you check out new commercial customers. Answer all six and get a $10 Home Depot or Lowe's e-gift card.</p>
+          <a class="button" href="https://docs.google.com/forms/d/e/1FAIpQLSd7qHP60lcCptoag9YjJGJrNO9ff2u0FhBUi7Dl5fROVkF51A/viewform" target="_blank" rel="noopener">Take the survey<span class="sr-only"> (opens in a new tab)</span></a>
+        </div>
+        <div class="offer">
+          <h3>Talk with us for 15 minutes</h3>
+          <p class="reward">$50</p>
+          <p>A phone call about the same questions. It's research, not a sales call, and there's nothing to buy. Afterward we send a $50 Home Depot or Lowe's e-gift card.</p>
+          <a class="button" href="mailto:hello@datumriskservices.com?subject=15-minute%20call">Email us to set up a call</a>
+        </div>
+      </div>
+      <p class="fine">The survey card is one per business, for licensed Florida trade contractors, for the first 50 responses. The survey form lists its full terms.</p>
     </div>
   </section>
 
@@ -318,7 +360,6 @@
       <h2 id="contact-title">Datum is in development.</h2>
       <p>We're building it now and shaping it around how contractors actually check out new clients. If you run a trade or construction business, we'd like to hear from you, whether you want early access or just want to tell us how you vet clients today.</p>
       <a class="email" href="mailto:hello@datumriskservices.com">hello@datumriskservices.com</a>
-      <p>Email goes directly to Andres Camacho, founder.</p>
     </div>
   </section>
 </main>
