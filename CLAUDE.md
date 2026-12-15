@@ -54,13 +54,14 @@ listed in PROGRESS.md's ## Next, updates that list in the same pull request:
 remove what is done, add what comes next, keep the most urgent step first, one
 plain sentence under 70 characters each.
 
-In a stack, the closing pull request makes the update, and no layer below it
-does. A step done by hand, such as a restart, comes off in the next pull
-request that sees it done. A brief's pull request never updates the list,
-because it holds only the brief: the next pull request that is not a
-brief's makes the update in its place. When that next pull request is a
-layer of a stack, the stack's closing pull request makes it. The 70 characters count the sentence after its
-number. The "Later:" line has no length limit.
+In a stack, only the closing pull request makes the update, and no layer below
+it does. A brief's pull request never makes it, because it holds only the brief.
+A step done by hand, such as a restart, comes off in the next pull request that
+sees it done. A step that a brief's pull request finishes comes off in the next
+pull request that is not a brief's. In both cases, when that pull request is a
+layer of a stack, the stack's closing pull request makes the update instead.
+The 70 characters count the sentence after its number. The "Later:" line has
+no length limit.
 
 ## Commands that prove work
 
