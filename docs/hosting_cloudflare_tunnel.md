@@ -208,7 +208,7 @@ It asks the app for `/healthz` and then runs one extraction on a made-up note, w
 
 One cause it names when it sees it: a terminal that already holds an `ANTHROPIC_API_KEY` of its own. The app uses that key and not the one in your secrets file, because the secrets file never replaces a variable that is already set. A terminal that a coding agent runs commands in can hold such a key. Start the app from there with `env -u ANTHROPIC_API_KEY` in front of the command, which removes that one variable for that one command and puts no key on the command line.
 
-The check runs in a process of its own and sees the environment of the terminal it is run from, not the app's. A second tab matches the first only while nothing was exported by hand in the first. An agent that starts the app detached, with `nohup` and `&`, runs the check in the same shell, right after the start: a check run from any other shell can pass while the app's searches still fail.
+The check runs in a process of its own and sees the environment of the terminal it is run from, not the app's. A second tab matches the first only while nothing was exported by hand in the first. An agent that starts the app detached, with `nohup` and `&`, runs the check in the same shell, right after the start, with the same `env` words in front of it that stood in front of the start: an app started with `env -u ANTHROPIC_API_KEY` is checked with `env -u ANTHROPIC_API_KEY bash scripts/smoke_search.sh`. A check whose environment differs from the app's can pass while the app's searches fail, or fail while they work.
 
 ## Step 7. Try it from your phone
 

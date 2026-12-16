@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # smoke_search.sh: after a restart, prove that the app is up AND that a search can run.
 #
-# Run it right after every start or restart, from a shell with the same environment as the one
-# that started the app:
+# Run it right after every start or restart, in the same environment as the app's own process:
 #     bash scripts/smoke_search.sh        (exit 0 = both checks passed, 1 = one failed, with one sentence saying which)
-# When the app was started detached (with nohup and &), that is the same shell, in the same command.
-# When it runs in the foreground of a terminal tab, that is a second tab of the same terminal, as
-# long as nothing was exported by hand in the first.
+# When the app was started detached (with nohup and &), that is the same shell, with the same
+# `env ...` words in front of this command that stood in front of the start. An app started with
+# `env -u ANTHROPIC_API_KEY` is checked with `env -u ANTHROPIC_API_KEY bash scripts/smoke_search.sh`.
+# When the app runs in the foreground of a terminal tab, that is a second tab of the same terminal,
+# as long as nothing was exported by hand in the first.
 #
 # Why it exists: the restarts of Dec 15 and Dec 16, 2026 checked /healthz (200) and / (401) and
 # nothing else. Both answer without the extraction step, so the app looked healthy while every
@@ -19,10 +20,10 @@
 #      This is one real call to the Claude API, on the model extract.py names.
 #
 # What it cannot see: check 2 runs in a process of its own, not inside the running app. It
-# inherits the environment of the shell it is run from, which is why that shell has to match the
-# one that started the app. A key a shell already holds wins over the one in the settings file,
-# because the settings file never replaces a variable that is already set. Run from a shell that
-# does not hold that key, the check passes while an app started from one that does still fails.
+# inherits the environment it is run in, which is why that has to match the app's. A key a shell
+# already holds wins over the one in the settings file, because the settings file never replaces
+# a variable that is already set. Run without that key, the check passes while an app that was
+# started with it still fails. Run with it, the check fails while an app started without it works.
 #
 # Secrets: the script opens no settings file itself (importing datum.extract loads it, exactly as
 # the app does) and prints no key: the API's own message is printed with anything that starts
@@ -83,7 +84,7 @@ except Exception as error:
     else:
         detail = clean(error)
     inherited = (
-        ", and this terminal holds an ANTHROPIC_API_KEY of its own, which an app started from it uses in place of the one in the settings file"
+        ", and this terminal holds an ANTHROPIC_API_KEY of its own, which an app started from it uses in place of the one in the settings file unless the start removed it with env -u"
         if own_key else ""
     )
     print(f"The smoke check failed: the extraction step raised {type(error).__name__} ({detail}), "
