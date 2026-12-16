@@ -2,8 +2,8 @@
 
 **Owner:** Andres Camacho
 **Build started:** 2026-10-12
-**Current milestone:** the Dec 15, 2026 launch; the steps are under "## Next"
-**Status (Dec 14, 2026):** pre-launch. Leg F3 is merged. Search, report and web app work on the Mac against five loaded sources. Nothing is hosted
+**Current milestone:** the launch, estimated for Dec 17, 2026; the steps are under "## Next"
+**Status (Dec 16, 2026):** live, before the launch. The app is live at app.datumriskservices.com, through a Cloudflare Tunnel from the Mac, behind Cloudflare Access and the access code. It has run current `main` since the restart of Dec 16, 2026 (commit `a8577fe`), and the link check of 30 passed
 
 Approved decisions live in `docs/decisions.json` and `docs/phase_b_rulings.md` (the Agenda
 dashboard was retired on Nov 12). This file is the build log: what got done, what I learned, what's next.
@@ -449,6 +449,25 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
   request as this entry. New interview answers go only in the private Datum Study Guide. Earlier commits
   still hold the old file, because the history is not rewritten.
 
+### Day 12 — 2026-12-15 to 12-16: the launch link check passed, and the app is live
+
+- **Dec 15, the launch link check.** The check passed with 29 links right, none wrong and 1 unsure. It
+  covered 15 federal tax liens and 15 DBPR (Department of Business and Professional Regulation) licenses,
+  on 30 different companies, none of them among the 20 checked on Nov 19.
+- **How it was done.** Claude drew the sample from the shown flags in `data/export/company_flags` with a
+  fixed seed, and compared the state's raw lien debtor file and DBPR license file with the company
+  register in `data/export/company_search`. No state website was used for the liens, because
+  dos.sunbiz.org bars automated agents in its robots file. Andres accepted it as the launch check the
+  same day.
+- **The unsure link.** It is license CCC1326789, which is linked on its name alone, because DBPR's file
+  and DBPR's own lookup page give no address for it. That page was read for this one license on Dec 15,
+  and this entry does not record who read it.
+- **Five lien links** agree on name and ZIP code while the lien gives a PO box or another street.
+- **The file** is `evals/link_sample_30.csv` on Andres's Mac, and it is not in git.
+- **Dec 16, the restart.** Pull requests 69 and 70 merged, and the app on the Mac was restarted on
+  current `main` (commit `a8577fe`). It is live at app.datumriskservices.com, through a Cloudflare Tunnel
+  from the Mac, behind Cloudflare Access and the access code.
+
 ---
 
 ## Next
@@ -456,11 +475,12 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
 Dates are targets, not deadlines. When work slips, the dates move and the scope stays. The launch
 estimate is Dec 17, 2026.
 
-1. Hand-check at least 30 links and find none wrong.
-2. Update the main checkout and restart the app for the launch.
-3. Write the terms of use and the privacy policy.
-4. Check the 11 new draft cases and grow the test set toward 50.
-5. Keep customer outreach running beside the build.
+1. Run the phone test of 25 lookups and check five reports.
+2. Add the invite emails in Cloudflare Access.
+3. Tag version 0.1.0 and refresh the README.
+4. Write the terms of use and the privacy policy.
+5. Check the 11 new draft cases and grow the test set toward 50.
+6. Keep customer outreach running beside the build.
 
 Later: a lawyer's review of the questions under "Needs a lawyer before launch", which is no longer a launch
 step because on Dec 10, 2026 Andres decided the MVP needs no paid legal review; dissolutions between
