@@ -2,7 +2,7 @@
 
 **Owner:** Andres Camacho
 **Build started:** 2026-10-12
-**Current milestone:** the launch, estimated for Dec 17, 2026; the steps are under "## Next"
+**Current milestone:** the launch, estimated for Dec 18, 2026; the steps are under "## Next"
 **Status (Dec 16, 2026):** live, before the launch. The app is live at app.datumriskservices.com, through a Cloudflare Tunnel from the Mac, behind Cloudflare Access and the access code. It has run current `main` since the restart of Dec 16, 2026 (commit `a8577fe`), and the link check of 30 passed
 
 Approved decisions live in `docs/decisions.json` and `docs/phase_b_rulings.md` (the Agenda
@@ -475,20 +475,33 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
   it in place of the key in the secrets file. The app was started again without that variable, and
   `scripts/smoke_search.sh` now checks `/healthz` and one extraction after every restart
   (`docs/hosting_cloudflare_tunnel.md`, step 6).
+- **Dec 16, the test of 25 lookups.** Claude ran a test of 25 lookups in the live app on Dec 16, 2026. Of the 25,
+  19 gave a sensible answer and six were dead ends, and the test put all six down to the reading of the note.
+  The reading is the extraction step, the one call to the Claude API (application programming interface) in a
+  search, which turns a note into a business name, a place and a street. A check outside the app the same day
+  found that five of the six are the reading and that the sixth is the order of the candidates. This entry
+  records no check of five reports, so that step stays on the Next list.
+- **Dec 16, the launch estimate moved.** The launch estimate moved from Dec 17 to Dec 18, 2026. The scope did
+  not change.
+- **Dec 16, two answers.** Andres answered questions Q111 and Q112 in `docs/open_questions.md`: a script under
+  `scripts/` that only checks or previews is Low tier, and the app's code stays as it is and the app is started
+  with `env -u ANTHROPIC_API_KEY` from any shell that holds another key. Question Q113 is new: closed companies
+  often stand above the active one on a shortlist, and nothing was changed.
 
 ---
 
 ## Next
 
 Dates are targets, not deadlines. When work slips, the dates move and the scope stays. The launch
-estimate is Dec 17, 2026.
+estimate is Dec 18, 2026.
 
-1. Run the phone test of 25 lookups and check five reports.
-2. Add the invite emails in Cloudflare Access.
-3. Tag version 0.1.0 and refresh the README.
-4. Write the terms of use and the privacy policy.
-5. Check the 11 new draft cases and grow the test set toward 50.
-6. Keep customer outreach running beside the build.
+1. Merge the fix for how the app reads a note, then restart the app.
+2. Check five reports.
+3. Add the invite emails in Cloudflare Access.
+4. Tag version 0.1.0 and refresh the README.
+5. Write the terms of use and the privacy policy.
+6. Check the 11 new draft cases and grow the test set toward 50.
+7. Keep customer outreach running beside the build.
 
 Later: a lawyer's review of the questions under "Needs a lawyer before launch", which is no longer a launch
 step because on Dec 10, 2026 Andres decided the MVP needs no paid legal review; dissolutions between
