@@ -51,12 +51,16 @@ def app_up():
     server.shutdown()
 
 
-def fake_src(folder: Path, extract_body: str) -> Path:
-    """A stand-in for src/: an `anthropic` with a client class, and a `datum.extract` whose extract_fields runs the given body."""
+def fake_src(folder: Path, extract_body: str, on_import: str = "") -> Path:
+    """A stand-in for src/: an `anthropic` with a client class, and a `datum.extract` whose extract_fields runs the given body.
+
+    `on_import` is a line that runs when datum.extract is imported, as the real one loads the settings file then.
+    """
     (folder / "datum").mkdir()
     (folder / "datum" / "__init__.py").write_text("")
     (folder / "anthropic.py").write_text("class Anthropic:\n    pass\n")
     (folder / "datum" / "extract.py").write_text(
+        f"import os\n\n{on_import}\n\n\n"
         "class AuthenticationError(Exception):\n    pass\n\n\n"
         f"def extract_fields(client, note):\n    {extract_body}\n"
     )
@@ -92,6 +96,16 @@ def test_says_so_when_the_terminal_holds_a_key_of_its_own(app_up, tmp_path):
     assert "placeholder-not-a-key" not in result.stdout + result.stderr
 
 
+def test_a_key_that_only_the_settings_file_gave_is_not_blamed_on_the_terminal(app_up, tmp_path):
+    # The real datum.extract puts the settings file's key into the environment when it is imported.
+    # The script has to look for the terminal's own key before that, or every failure would blame the terminal.
+    loads_key = 'os.environ["ANTHROPIC_API_KEY"] = "placeholder-from-the-settings-file"'
+    result = run(app_up, fake_src(tmp_path, REJECTED_KEY, on_import=loads_key))
+    assert result.returncode == 1
+    assert "AuthenticationError" in result.stdout
+    assert "this terminal holds" not in result.stdout
+
+
 def test_fails_when_the_reply_lacks_a_field(app_up, tmp_path):
     result = run(app_up, fake_src(tmp_path, SHORT_REPLY))
     assert result.returncode == 1
@@ -102,11 +116,14 @@ def test_fails_on_healthz_before_any_extraction_is_tried(tmp_path):
     server = healthz_server(503)
     try:
         # The extraction would pass, so only the /healthz check can be what fails here.
-        result = run(server.server_address[1], fake_src(tmp_path, GOOD_REPLY))
+        # Importing the stand-in leaves a marker file, which shows whether the extraction was started at all.
+        marker = tmp_path / "extraction_was_tried"
+        result = run(server.server_address[1], fake_src(tmp_path, GOOD_REPLY, on_import=f"open({str(marker)!r}, 'w').close()"))
     finally:
         server.shutdown()
     assert result.returncode == 1
     assert "/healthz" in result.stdout and "answered 503 and not 200" in result.stdout
+    assert not marker.exists()                                  # no call to the Claude API is paid for while the app is down
 
 
 def test_fails_when_nothing_listens(tmp_path):

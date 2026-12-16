@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 # smoke_search.sh: after a restart, prove that the app is up AND that a search can run.
 #
-# Run it from the same terminal that started the app, right after every restart:
+# Run it right after every start or restart, from a shell with the same environment as the one
+# that started the app:
 #     bash scripts/smoke_search.sh        (exit 0 = both checks passed, 1 = one failed, with one sentence saying which)
+# When the app was started detached (with nohup and &), that is the same shell, in the same command.
+# When it runs in the foreground of a terminal tab, that is a second tab of the same terminal, as
+# long as nothing was exported by hand in the first.
 #
 # Why it exists: the restarts of Dec 15 and Dec 16, 2026 checked /healthz (200) and / (401) and
 # nothing else. Both answer without the extraction step, so the app looked healthy while every
@@ -15,9 +19,10 @@
 #      This is one real call to the Claude API, on the model extract.py names.
 #
 # What it cannot see: check 2 runs in a process of its own, not inside the running app. It
-# inherits this terminal's environment, as an app started from this terminal did, which is why it
-# is run from the terminal that started the app. A key the terminal already holds wins over the
-# one in the settings file, because the settings file never replaces a variable that is already set.
+# inherits the environment of the shell it is run from, which is why that shell has to match the
+# one that started the app. A key a shell already holds wins over the one in the settings file,
+# because the settings file never replaces a variable that is already set. Run from a shell that
+# does not hold that key, the check passes while an app started from one that does still fails.
 #
 # Secrets: the script opens no settings file itself (importing datum.extract loads it, exactly as
 # the app does) and prints no key: the API's own message is printed with anything that starts
