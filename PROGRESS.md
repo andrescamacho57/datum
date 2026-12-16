@@ -476,10 +476,11 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
   `scripts/smoke_search.sh` now checks `/healthz` and one extraction after every restart
   (`docs/hosting_cloudflare_tunnel.md`, step 6).
 - **Dec 16, the test of 25 lookups.** Claude ran a test of 25 lookups in the live app on Dec 16, 2026. Of the 25,
-  19 gave a sensible answer and six were dead ends, which came from the reading of the note. The reading is the
-  extraction step, the one call to the Claude API (application programming interface) in a search, which turns
-  a note into a business name, a place and a street. This entry records no check of five reports, so that step
-  stays on the Next list.
+  19 gave a sensible answer and six were dead ends, and the test put all six down to the reading of the note.
+  The reading is the extraction step, the one call to the Claude API (application programming interface) in a
+  search, which turns a note into a business name, a place and a street. A check outside the app the same day
+  found that five of the six are the reading and that the sixth is the order of the candidates. This entry
+  records no check of five reports, so that step stays on the Next list.
 - **Dec 16, the launch estimate moved.** The launch estimate moved from Dec 17 to Dec 18, 2026. The scope did
   not change.
 - **Dec 16, two answers.** Andres answered questions Q111 and Q112 in `docs/open_questions.md`: a script under
