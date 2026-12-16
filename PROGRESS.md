@@ -453,10 +453,11 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
 
 ## Next
 
-Dates are targets, not deadlines. When work slips, the dates move and the scope stays.
+Dates are targets, not deadlines. When work slips, the dates move and the scope stays. The launch
+estimate is Dec 17, 2026.
 
 1. Hand-check at least 30 links and find none wrong.
-2. Update main and restart the app; the launch estimate is Dec 17, 2026.
+2. Update the main checkout and restart the app for the launch.
 3. Write the terms of use and the privacy policy.
 4. Check the 11 new draft cases and grow the test set toward 50.
 5. Keep customer outreach running beside the build.
