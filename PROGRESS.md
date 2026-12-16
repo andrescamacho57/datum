@@ -453,15 +453,14 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
 
 ## Next
 
-Dates are targets, not deadlines. When work slips, the dates move and the scope stays.
+Dates are targets, not deadlines. When work slips, the dates move and the scope stays. The launch
+estimate is Dec 17, 2026.
 
-1. Decide which number the launch must reach, open question Q98.
-2. Approve the wording of the two card sentences, open question Q106.
-3. Hand-check at least 30 links and find none wrong.
-4. Update the main checkout and restart the app for the Dec 15 launch.
-5. Write the terms of use and the privacy policy.
-6. Check the 11 new draft cases and grow the test set toward 50.
-7. Keep customer outreach running beside the build.
+1. Hand-check at least 30 links and find none wrong.
+2. Update the main checkout and restart the app for the launch.
+3. Write the terms of use and the privacy policy.
+4. Check the 11 new draft cases and grow the test set toward 50.
+5. Keep customer outreach running beside the build.
 
 Later: a lawyer's review of the questions under "Needs a lawyer before launch", which is no longer a launch
 step because on Dec 10, 2026 Andres decided the MVP needs no paid legal review; dissolutions between
