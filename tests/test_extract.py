@@ -1,6 +1,7 @@
 """test_extract.py: offline tests for the command-line side of src/datum/extract.py.
 
-What is under test: the lines of prompt v5 that a rule depends on, and the option that extracts ONLY the case ids
+What is under test: the lines of prompt v6 that a rule depends on, the place that code takes off the end of a
+business name when the reply gives it twice (Dec 16, 2026), and the option that extracts ONLY the case ids
 it is given and appends their rows (Phase D, leg D1). A row that is already in the output
 file is what the evaluation scores, so the tests prove that it is neither rewritten nor paid
 for twice. (From Phase D to leg G3 the rows of cases 1 to 10 were prompt v2's. Leg G3
@@ -59,7 +60,7 @@ def stand_in(handed):
     return extract_one
 
 
-PROMPT_V5_RULES = [
+PROMPT_V6_RULES = [
     # Each is a sentence, or the part of one, that a rule or a checked case depends on, copied from the prompt. Deleting or
     # reversing one in the prompt fails the test below with the rule's own words. The fingerprint in that test catches every
     # other edit, so the prompt cannot change without this list being looked at.
@@ -73,8 +74,14 @@ PROMPT_V5_RULES = [
     '("zentriq plumbing ocala" -> city Ocala)',
     "Never take a city from a word that begins the business name or sits inside it",   # prompt v2's fix for the city invented from "surfside luxery homes"
     '("ocala breeze roofing" -> city is empty). Otherwise empty.',                     # the city's default: no guess
-    "A city you put in city is never repeated in business_name",
-    "A place you did not put in city, such as a neighborhood, a shopping center or a county, stays in the business name where it was typed",
+    # a county is a place (prompt v6, Dec 16, 2026: until then a county stayed in the name, and the search found no company)
+    "A Florida county typed after the name is a place too, with the word county or without it, and so is St Johns or Saint Johns.",
+    "It goes in city as it was typed",
+    '("zentriq plumbing duval county" -> city Duval County, "zentriq plumbing in polk" -> city Polk, "zentriq plumbing st johns" -> city St Johns)',
+    "Never turn a county into a city.",
+    "A place you put in city is never repeated in business_name",
+    'and neither is a word that only joins the name to it ("zentriq plumbing in polk" -> Zentriq Plumbing)',
+    "A place you did not put in city, such as a neighborhood or a shopping center, stays in the business name where it was typed",
     "never drop a typed place",
     # the name
     "business_name: the name of the business, which is every other word that could be part of the name, with common abbreviations expanded",
@@ -95,9 +102,9 @@ PROMPT_V5_RULES = [
 ]
 
 
-def test_prompt_v5_holds_every_rule_a_search_depends_on(extract):
+def test_prompt_v6_holds_every_rule_a_search_depends_on(extract):
     prompt = " ".join(extract.SYSTEM_PROMPT.split())                      # the prompt as one line, so a sentence that wraps is still found
-    for rule in PROMPT_V5_RULES:
+    for rule in PROMPT_V6_RULES:
         assert rule in prompt, rule
     # The street sentence is word for word what leg D1's brief gave, and it is a line of its own: nothing may follow it on that line.
     # The search by address reads the house number from the start of this field.
@@ -107,9 +114,11 @@ def test_prompt_v5_holds_every_rule_a_search_depends_on(extract):
     assert "Leave out city names" not in prompt                           # and so is prompt v3's line, which dropped a typed place (question Q55)
     # The order the fields are worked out in is part of the prompt: the city is decided before the name.
     assert prompt.index("1. street:") < prompt.index("2. city:") < prompt.index("3. business_name:") < prompt.index("4. is_specific:")
-    # The whole text, to the letter. Prompt v5 is the text that passed the gate of leg G3, and a prompt that is edited is a prompt
-    # no gate has seen. Any edit changes this fingerprint: the leg that makes one runs its gate, and then writes the new number here.
-    assert hashlib.sha256(extract.SYSTEM_PROMPT.encode()).hexdigest() == "ec848a03112b387adb689b94f3602f7e1adc7021e493fa1edbafe60532cac045"
+    assert "shopping center or a county" not in prompt                    # prompt v5 kept a county in the business name
+    # The whole text, to the letter. Prompt v6 is the text that was measured on Dec 16, 2026 against the gate of decision d31, and a
+    # prompt that is edited is a prompt no gate has seen. Any edit changes this fingerprint: the change that makes one runs the gate,
+    # and then writes the new number here. tests/fixtures/extract/note_place_replies.json records the same number.
+    assert hashlib.sha256(extract.SYSTEM_PROMPT.encode()).hexdigest() == "7647f17dd01f489c9540e5da3fcec1fd3cd2697208bf6a2194650bea0b766b64"
 
 
 def test_the_apps_model_is_the_one_that_read_the_committed_seed(extract):
@@ -324,3 +333,89 @@ def test_the_extraction_step_is_the_call_alone_and_the_notes_words_never_become_
     assert extract.with_note_fallback(note, out) != out                   # and the fallback would have changed it, so the line above can fail
     assert search_kind(out["business_name"], out["street"], out["is_specific"]) == "ask"   # the app asks for more details, as it does on main
     assert len(client.asked) == 1
+
+
+# --- Dec 16, 2026: a place the reply gives twice, and the six lookups that were dead ends in the live app -------------
+
+@pytest.mark.parametrize("read, name", [
+    # The shape of the live reply of Dec 16, 2026: the city is in the city field AND still ends the business name.
+    (fields("Brightnook Super Markets Lakeland", "Lakeland", is_specific=True), "Brightnook Super Markets"),
+    (fields("Zentriq Roofing Duval County", "Duval County", is_specific=True), "Zentriq Roofing"),
+    (fields("Zentriq Roofing Duval County", "Duval", is_specific=True), "Zentriq Roofing"),         # COUNTY on one side only
+    (fields("Zentriq Roofing Duval", "Duval County", is_specific=True), "Zentriq Roofing"),
+    (fields("Zentriq Roofing In Duval County", "Duval County", is_specific=True), "Zentriq Roofing"),   # the joining word goes with the place
+    (fields("Harbor 9 Plumbing LLC St. Johns", "saint johns", is_specific=True), "Harbor 9 Plumbing LLC"),   # ST, ST. and SAINT are one word
+    (fields("Quillon Tile Miami-Dade", "miami dade", is_specific=True), "Quillon Tile"),             # punctuation is read as a space
+    (fields("Check In Ocala", "Ocala", is_specific=True), "Check"),                                   # a known cost: IN goes with the place it stands before
+])
+def test_a_place_the_reply_also_gives_as_the_city_leaves_the_end_of_the_name(extract, read, name):
+    assert extract.place_out_of_name(read) == {**read, "business_name": name}
+
+
+@pytest.mark.parametrize("read", [
+    fields("Zentriq Roofing", "Duval County", is_specific=True),          # nothing is repeated
+    fields("Zentriq Roofing Duval County", "", is_specific=True),         # no city came back: code does not decide what a place is
+    fields("Ocala Breeze Roofing", "Ocala", is_specific=True),            # a place that BEGINS the name stays (rule S14 reads it there)
+    fields("Zentriq Ocala Roofing", "Ocala", is_specific=True),           # and so does one inside it
+    fields("Ocala", "Ocala", is_specific=True),                           # the name is never emptied
+    fields("Lake Buena Vista", "Lake Buena Vista", is_specific=True),
+    fields("Zentriq Plug In", "Ocala", is_specific=True),                 # IN at the end of a name with no place behind it stays
+    fields("Lake County", "County", is_specific=True),                    # the word COUNTY alone is no place
+    fields("Zentriq Roofing Polk", "Duval County", is_specific=True),     # another place
+    fields("", "Ocala", street="12 invented way"),                        # no name at all
+])
+def test_every_other_reply_is_left_as_it_came(extract, read):
+    assert extract.place_out_of_name(read) is read
+
+
+def test_the_extraction_step_takes_a_repeated_place_off_the_name(extract):
+    client = Client(Reply('{"business_name": "Brightnook Super Markets Lakeland", "city": "Lakeland", "street": "", "is_specific": true}'))
+    assert extract.extract_fields(client, "brightnook super markets lakeland") == fields("Brightnook Super Markets", "Lakeland", is_specific=True)
+    assert len(client.asked) == 1
+
+
+def note_place_replies():
+    """The six real replies of tests/fixtures/extract/note_place_replies.json, each with the fields the step must hand on and the company the search must then list first."""
+    from pathlib import Path
+    saved = json.loads((Path(__file__).parent / "fixtures" / "extract" / "note_place_replies.json").read_text())
+    expected = {
+        "zentriq roofing duval county": ("Zentriq Roofing", "Duval County", "ZENTRIQ ROOFING LLC"),
+        "zentriq roofing in duval county": ("Zentriq Roofing", "Duval County", "ZENTRIQ ROOFING LLC"),
+        "zentriq roofing duval": ("Zentriq Roofing", "Duval", "ZENTRIQ ROOFING LLC"),
+        "harbor 9 plumbing llc st johns": ("Harbor 9 Plumbing LLC", "st johns", "HARBOR 9 PLUMBING LLC"),
+        "brightnook super markets lakeland": ("Brightnook Super Markets", "Lakeland", "BRIGHTNOOK SUPER MARKETS, INC."),
+        "veskel jacksonvile": ("Veskel", "Jacksonville", "VESKEL CONSTRUCTION LLC"),
+    }
+    assert [row["note"] for row in saved["replies"]] == list(expected)
+    return saved, [(row, *expected[row["note"]]) for row in saved["replies"]]
+
+
+def test_the_six_dead_ends_of_dec_16_are_read_with_the_place_out_of_the_name_and_the_search_lists_the_company(extract):
+    from datetime import date, datetime, timezone
+    from datum.search import Company, FakeBackend, name_key, search_kind, search_pool
+
+    def company(number, name, city):
+        return Company(number, name, name_key(name), "A", "FLAL", date(2020, 1, 2), "1 INVENTED WAY", city, "FL", "32099", date(2026, 10, 1),
+                       "https://example.test/company/" + number, datetime(2026, 10, 2, tzinfo=timezone.utc), False)
+
+    # Invented companies. Each expected company has a namesake elsewhere whose name does not hold every typed word, or holds
+    # them in another city, so a reading that left the place in the name, or dropped it, would not put the expected one first.
+    backend = FakeBackend([
+        company("T00000000011", "ZENTRIQ ROOF REPAIR INC", "OCALA"), company("T00000000012", "ZENTRIQ ROOFING LLC", "JACKSONVILLE"),
+        company("T00000000021", "HARBOR 9 PLUMBING LLC", "MIAMI"), company("T00000000022", "HARBOR 9 PLUMBING LLC", "SAINT JOHNS"),
+        company("T00000000031", "BRIGHTNOOK SUPER MARKETS, INC.", "LAKELAND"), company("T00000000032", "BRIGHTNOOK MARKETS OF TAMPA LLC", "TAMPA"),
+        company("T00000000041", "VESKEL CONSTRUCTION LLC", "JACKSONVILLE"), company("T00000000042", "VESKEL CONSTRUCTION OF OCALA LLC", "OCALA"),
+    ])
+    saved, replies = note_place_replies()
+    assert saved["model"] == extract.MODEL and saved["effort"] == extract.EFFORT
+    assert saved["prompt_sha256"] == hashlib.sha256(extract.SYSTEM_PROMPT.encode()).hexdigest()   # the replies are this prompt's: a prompt change captures them again
+    for row, name, place, company_name in replies:
+        out = extract.extract_fields(Client(Reply(row["reply_text"], stop_reason=row["stop_reason"])), row["note"])
+        assert out == fields(name, place, is_specific=True), row["note"]
+        place_words = set(name_key(place).split()) | {"COUNTY", "IN"}
+        assert not place_words & set(name_key(out["business_name"]).split()), row["note"]      # no word of the place, and no joining word, is left in the name
+        assert search_kind(out["business_name"], out["street"], out["is_specific"]) == "name"
+        pool = search_pool(backend, out["business_name"], out["city"])
+        assert pool[0].company.entity_name == company_name and pool[0].every_word, row["note"]
+    # The same search on the reading the live app made on Dec 16 finds no name that holds every typed word: that is the dead end.
+    assert not any(found.every_word for found in search_pool(backend, "Zentriq Roofing Duval County", ""))
