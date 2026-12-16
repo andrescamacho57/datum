@@ -460,7 +460,8 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
   dos.sunbiz.org bars automated agents in its robots file. Andres accepted it as the launch check the
   same day.
 - **The unsure link.** It is license CCC1326789, which is linked on its name alone, because DBPR's file
-  and DBPR's own lookup page give no address for it.
+  and DBPR's own lookup page give no address for it. That page was read for this one license on Dec 15,
+  and this entry does not record who read it.
 - **Five lien links** agree on name and ZIP code while the lien gives a PO box or another street.
 - **The file** is `evals/link_sample_30.csv` on Andres's Mac, and it is not in git.
 - **Dec 16, the restart.** Pull requests 69 and 70 merged, and the app on the Mac was restarted on
