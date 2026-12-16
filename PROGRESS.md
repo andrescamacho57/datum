@@ -467,6 +467,14 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
 - **Dec 16, the restart.** Pull requests 69 and 70 merged, and the app on the Mac was restarted on
   current `main` (commit `a8577fe`). It is live at app.datumriskservices.com, through a Cloudflare Tunnel
   from the Mac, behind Cloudflare Access and the access code.
+- **Dec 16, every search failed until a second restart.** The restarts of Dec 15 and Dec 16 checked
+  `/healthz` (200) and `/` (401) and never a search. Both answer without the extraction step, so nobody
+  saw that every search answered "The search is unavailable right now". The log held two lines, both
+  "the extraction step failed: AuthenticationError". The cause was the start, not the code: the terminal
+  that started the app already held an `ANTHROPIC_API_KEY`, which the Claude API rejects, and the app used
+  it in place of the key in the secrets file. The app was started again without that variable, and
+  `scripts/smoke_search.sh` now checks `/healthz` and one extraction after every restart
+  (`docs/hosting_cloudflare_tunnel.md`, step 6).
 
 ---
 
