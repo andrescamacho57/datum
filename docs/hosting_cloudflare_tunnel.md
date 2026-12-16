@@ -197,6 +197,17 @@ The app reads `APP_ACCESS_CODE` and `ANTHROPIC_API_KEY` from your secrets file, 
 
 **Done when** the terminal says `Uvicorn running on http://127.0.0.1:8000`.
 
+**After every start or restart, run the smoke check** (added Dec 16, 2026). Open a second tab of the same terminal, so that the app keeps running in the first, and type:
+
+```
+cd ~/datum
+bash scripts/smoke_search.sh
+```
+
+It asks the app for `/healthz` and then runs one extraction on a made-up note, which is one real call to the Claude API on the model the extraction step uses. It prints one sentence and ends with exit code 0 when both passed, or 1 when either failed. `/healthz` alone is not enough: it answers `200` without the extraction step, so on Dec 16, 2026 the app looked healthy while every search answered "The search is unavailable right now".
+
+One cause it names when it sees it: a terminal that already holds an `ANTHROPIC_API_KEY` of its own. The app uses that key and not the one in your secrets file, because the secrets file never replaces a variable that is already set. A terminal that a coding agent runs commands in can hold such a key. Start the app from there with `env -u ANTHROPIC_API_KEY` in front of the command, which removes that one variable for that one command and puts no key on the command line.
+
 ## Step 7. Try it from your phone
 
 1. Turn the phone's Wi-Fi off, so that it is certainly not on your home network.
