@@ -359,6 +359,8 @@ def test_a_place_the_reply_also_gives_as_the_city_leaves_the_end_of_the_name(ext
     fields("Zentriq Ocala Roofing", "Ocala", is_specific=True),           # and so does one inside it
     fields("Ocala", "Ocala", is_specific=True),                           # the name is never emptied
     fields("Lake Buena Vista", "Lake Buena Vista", is_specific=True),
+    fields("In Ocala", "Ocala", is_specific=True),                        # nor cut down to a joining word
+    fields("The Ocala", "Ocala", is_specific=True),                       # or to a word the search leaves out
     fields("Zentriq Plug In", "Ocala", is_specific=True),                 # IN at the end of a name with no place behind it stays
     fields("Lake County", "County", is_specific=True),                    # the word COUNTY alone is no place
     fields("Zentriq Roofing Polk", "Duval County", is_specific=True),     # another place
@@ -385,7 +387,7 @@ def test_the_extraction_step_takes_a_repeated_place_off_the_name(extract):
 
 
 def note_place_replies():
-    """The six real replies of tests/fixtures/extract/note_place_replies.json, each with the fields the step must hand on and the company the search must then list first."""
+    """The six real replies of tests/fixtures/extract/note_place_replies.json, each with the fields the step must hand on and the company the search then lists first."""
     from pathlib import Path
     saved = json.loads((Path(__file__).parent / "fixtures" / "extract" / "note_place_replies.json").read_text())
     expected = {
@@ -394,13 +396,15 @@ def note_place_replies():
         "zentriq roofing duval": ("Zentriq Roofing", "Duval", "ZENTRIQ ROOFING LLC"),
         "harbor 9 plumbing llc st johns": ("Harbor 9 Plumbing LLC", "st johns", "HARBOR 9 PLUMBING LLC"),
         "brightnook super markets lakeland": ("Brightnook Super Markets", "Lakeland", "BRIGHTNOOK SUPER MARKETS, INC."),
-        "veskel jacksonvile": ("Veskel", "Jacksonville", "VESKEL CONSTRUCTION LLC"),
+        # The sixth is NOT fixed, and this pins it: the reading is right, and the company meant, whose registered word is one
+        # letter longer than the typed one, stands below a namesake that holds the typed word exactly (question Q114).
+        "veskel jacksonvile": ("Veskel", "Jacksonville", "VESKEL SOLUTIONS LLC"),
     }
     assert [row["note"] for row in saved["replies"]] == list(expected)
     return saved, [(row, *expected[row["note"]]) for row in saved["replies"]]
 
 
-def test_the_six_dead_ends_of_dec_16_are_read_with_the_place_out_of_the_name_and_the_search_lists_the_company(extract):
+def test_five_dead_ends_of_dec_16_are_read_with_the_place_out_of_the_name_and_the_sixth_is_pinned_as_it_is(extract):
     from datetime import date, datetime, timezone
     from datum.search import Company, FakeBackend, name_key, search_kind, search_pool
 
@@ -408,13 +412,14 @@ def test_the_six_dead_ends_of_dec_16_are_read_with_the_place_out_of_the_name_and
         return Company(number, name, name_key(name), "A", "FLAL", date(2020, 1, 2), "1 INVENTED WAY", city, "FL", "32099", date(2026, 10, 1),
                        "https://example.test/company/" + number, datetime(2026, 10, 2, tzinfo=timezone.utc), False)
 
-    # Invented companies. Each expected company has a namesake elsewhere whose name does not hold every typed word, or holds
-    # them in another city, so a reading that left the place in the name, or dropped it, would not put the expected one first.
+    # Invented companies. A reading that left the place in the name fails the line that compares the fields, and then finds no
+    # name that holds every typed word (the last line). A reading that DROPPED the place fails the line that compares the fields
+    # too. Only the St Johns case also needs the place for the order: its namesake has the same name in another city.
     backend = FakeBackend([
         company("T00000000011", "ZENTRIQ ROOF REPAIR INC", "OCALA"), company("T00000000012", "ZENTRIQ ROOFING LLC", "JACKSONVILLE"),
         company("T00000000021", "HARBOR 9 PLUMBING LLC", "MIAMI"), company("T00000000022", "HARBOR 9 PLUMBING LLC", "SAINT JOHNS"),
         company("T00000000031", "BRIGHTNOOK SUPER MARKETS, INC.", "LAKELAND"), company("T00000000032", "BRIGHTNOOK MARKETS OF TAMPA LLC", "TAMPA"),
-        company("T00000000041", "VESKEL CONSTRUCTION LLC", "JACKSONVILLE"), company("T00000000042", "VESKEL CONSTRUCTION OF OCALA LLC", "OCALA"),
+        company("T00000000041", "THE VESKELL COMPANY", "JACKSONVILLE"), company("T00000000042", "VESKEL SOLUTIONS LLC", "OCALA"),
     ])
     saved, replies = note_place_replies()
     assert saved["model"] == extract.MODEL and saved["effort"] == extract.EFFORT
@@ -427,5 +432,7 @@ def test_the_six_dead_ends_of_dec_16_are_read_with_the_place_out_of_the_name_and
         assert search_kind(out["business_name"], out["street"], out["is_specific"]) == "name"
         pool = search_pool(backend, out["business_name"], out["city"])
         assert pool[0].company.entity_name == company_name and pool[0].every_word, row["note"]
+    meant = [found for found in pool if found.company.entity_name == "THE VESKELL COMPANY"]   # the pool of the sixth note, the last of the loop
+    assert len(meant) == 1 and not meant[0].every_word and pool.index(meant[0]) > 0         # in the pool, and not first: question Q114
     # The same search on the reading the live app made on Dec 16 finds no name that holds every typed word: that is the dead end.
     assert not any(found.every_word for found in search_pool(backend, "Zentriq Roofing Duval County", ""))

@@ -63,7 +63,7 @@ The checked cases are read from pipeline/seeds/test_set.csv and written to
 pipeline/seeds/extracted_inputs.csv. For the draft cases, which git ignores (working rule S1):
     python src/datum/extract.py --test-set evals/draft_cases.csv --output evals/draft_extracted.csv --cases 101 102
 Needs the environment variable ANTHROPIC_API_KEY (the SDK reads it automatically). Each case is
-one paid call to the Claude API, about $0.0002 on Haiku 5.5 (leg G3 measured about 1,150 tokens read and 150 written per call).
+one paid call to the Claude API, about $0.0002 on Haiku 5.5 (on Dec 16, 2026 prompt v6 read about 1,320 tokens and wrote about 160 per call, over 1,714 calls).
 """
 
 import argparse                 # reads --cases, --test-set and --output from the command line
@@ -269,7 +269,9 @@ def place_out_of_name(fields: dict) -> dict:
         with a registration's county;
       - when they are the same place, those words leave the name, and so does a joining
         word left at its end ("Zentriq Plumbing In" becomes Zentriq Plumbing);
-      - the name is never emptied: a name that is nothing but the place stays as it came.
+      - the name is never emptied, and never cut down to words the search cannot use: a
+        name that is nothing but the place, or the place after THE or a joining word,
+        stays as it came.
     A place at the START of a name or inside it is left alone: the prompt never takes a
     city from there, and the search looks for a city's words in a company's name itself
     (rule S14). Only the reply is read here, never the note (working rule W6).
@@ -284,9 +286,9 @@ def place_out_of_name(fields: dict) -> dict:
                                                          # last few words are read, so a very long name costs nothing more
         if tuple(city_key(" ".join(words[start:])).split()) in same_place:
             kept = words[:start]
-            if len(kept) > 1 and name_key(kept[-1]) in JOINING_WORDS:
+            if name_key(kept[-1]) in JOINING_WORDS:
                 kept = kept[:-1]
-            return {**fields, "business_name": " ".join(kept)}
+            return {**fields, "business_name": " ".join(kept)} if usable(kept) else fields
     return fields
 
 
