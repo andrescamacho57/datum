@@ -432,6 +432,8 @@ def test_five_dead_ends_of_dec_16_are_read_with_the_place_out_of_the_name_and_th
         assert search_kind(out["business_name"], out["street"], out["is_specific"]) == "name"
         pool = search_pool(backend, out["business_name"], out["city"])
         assert pool[0].company.entity_name == company_name and pool[0].every_word, row["note"]
+        if row["note"] == "harbor 9 plumbing llc st johns":
+            assert pool[0].company.document_number == "T00000000022"      # the one in SAINT JOHNS, above its namesake in MIAMI: the place decided the order
     meant = [found for found in pool if found.company.entity_name == "THE VESKELL COMPANY"]   # the pool of the sixth note, the last of the loop
     assert len(meant) == 1 and not meant[0].every_word and pool.index(meant[0]) > 0         # in the pool, and not first: question Q114
     # The same search on the reading the live app made on Dec 16 finds no name that holds every typed word: that is the dead end.
