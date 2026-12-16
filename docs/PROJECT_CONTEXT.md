@@ -167,7 +167,7 @@ Open-source small components to build engineering reputation: a dbt package for 
 
 **Done:** wedge and persona identified; competitive landscape mapped; mission formalized; severity of the pain verified with sources; frequency named as the #1 risk; outreach scripts drafted; source recon for Sunbiz and Duval County (`docs/access/`); version-one scope, sources and stack approved (2026-10-11).
 
-**In progress:** the version-one pipeline, starting with one Sunbiz daily file loaded end to end (raw → staging → mart → lookup). Outreach in parallel, leading with a free report and a $50 gift card for 15 minutes.
+**In progress:** the version-one pipeline, starting with one Sunbiz daily file loaded end to end (raw → staging → mart → lookup). Outreach in parallel. Since Dec 15, 2026 it offers two choices, a 15-minute research call for a $50 Home Depot or Lowe's e-gift card, or a 3-minute survey for a $10 Home Depot or Lowe's e-gift card (decision d35), and the marketing page shows both.
 
 **Interviews logged:** zero. Nothing is validated yet. Building doesn't change that; only contractor conversations do.
 
