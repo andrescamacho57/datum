@@ -1531,7 +1531,7 @@ def test_a_company_with_two_registrations_carries_the_one_whose_place_agrees_and
     reasons = evidence(found, city_given=True, trade_name=True)
     at = reasons.index(trade_name_evidence(found))
     assert "fictitious name registration X26000900022" in reasons[at]
-    assert reasons[at + 1] == "that registration names INVENTIA as its county, which is the place you gave"   # directly under the trade-name line, about the same registration
+    assert reasons[at + 1] == "that registration names INVENTIA as its county, which is the same name as the place you gave"   # directly under the trade-name line, about the same registration
     # A name that holds every typed word still comes before a name whose place agrees and that lacks a word.
     other = [placed(SECOND_SHOP, "SUNNY SUBS", "X26000900023", "OTHERLAND", "ELSEWHERE"),
              placed(SECOND_SHOP, "SUNNY SANDWICHES", "X26000900024", "INVENTIA", "INVENTVILLE")]
@@ -1567,7 +1567,7 @@ def test_the_line_about_a_registrations_place_is_given_only_when_the_rule_applie
     by_county = search_pool(FakeBackend([], [placed(THIRD_SHOP, "SUNNY SUBS", "X26000900013", "ST. JOHNS", "ELSEWHERE")]), "Sunny Subs", "Saint Johns")[0]
     by_city = search_pool(FakeBackend([], [placed(THIRD_SHOP, "SUNNY SUBS", "X26000900013", "MULTIPLE", "ST AUGUSTINE")]), "Sunny Subs", "Saint Augustine")[0]
     neither = search_pool(FakeBackend([], [placed(THIRD_SHOP, "SUNNY SUBS", "X26000900013", "OTHERLAND", "ELSEWHERE")]), "Sunny Subs", "Saint Johns")[0]
-    assert trade_place_evidence(by_county) == "that registration names ST. JOHNS as its county, which is the place you gave"   # the county as the record writes it, not as it was typed
+    assert trade_place_evidence(by_county) == "that registration names ST. JOHNS as its county, which is the same name as the place you gave"   # the county as the record writes it, not as it was typed
     assert trade_place_evidence(by_city) == "that registration gives a mailing address in ST AUGUSTINE, which is the place you gave"
     assert trade_place_evidence(neither) is None and trade_place_evidence(replace(by_county, trade_name=None)) is None
     reasons = evidence(by_county, city_given=True, trade_name=True)

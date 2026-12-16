@@ -822,8 +822,9 @@ def trade_name_evidence(candidate: Candidate) -> str | None:
 def trade_place_evidence(candidate: Candidate) -> str | None:
     """The one line a page says about the PLACE of a company's trade-name registration, or None when rule P6 did not apply to it (leg F3, rule P10).
 
-    It says what the registration's record gives and that it is the place the contractor
-    typed: the county the registration names, or the city of the mailing address it gave.
+    It says what the registration's record gives: the county the registration names, with
+    the words that it is the same name as the place the contractor gave (question Q106), or
+    the city of the mailing address it gave, with the words that it is the place given.
     It does not say that a shop stands there or that the company runs one there, because a
     mailing address is not a shop's address. The county and the city are shown as the
     record writes them. When both agree, the county's sentence is shown alone. Like the
