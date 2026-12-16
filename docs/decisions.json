@@ -277,7 +277,7 @@
   "decision": "The site/ folder, which holds the public marketing page for datumriskservices.com, is Medium tier in REVIEW.md.",
   "why": "Andres's decision of Dec 15, 2026, given in chat. The page is public wording, so a wrong claim reaches visitors once it is uploaded, but no pipeline or report reads it and it names no company. The review of the change added, and Andres has not yet confirmed, that a site/ change showing a sample report, quoting the wording of a flag or naming a real company is High under the existing High row.",
   "status": "Approved",
-  "revisit": "When the page gains a form, a script, a sample report or the survey Andres wants shown on it."
+  "revisit": "When the page gains a form or a script of its own, or a sample report. The survey it links to is a Google Form outside the page."
  },
  {
   "id": "d35",
