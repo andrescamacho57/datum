@@ -191,7 +191,7 @@ EVIDENCE_TRADE_NAME = "registered with the state to trade under the name {trade_
 # R9). Like EVIDENCE_CITY_IN_NAME it is a reason for the company's place on the list, and the
 # level does not read it (rule S4). No owner of a trade name is a person here: the mart holds
 # only names whose owner is a registered company.
-EVIDENCE_TRADE_PLACE_COUNTY = "that registration names {county} as its county, which is the place you gave"
+EVIDENCE_TRADE_PLACE_COUNTY = "that registration names {county} as its county, which is the same name as the place you gave"
 # Leg F3, rule P10. What was compared: the city the extraction step returned, and the COUNTY the
 # fictitious-name registration above names, each simplified the same way, with ST, ST. and
 # SAINT read as one word and a last word COUNTY left off what was typed (search.
@@ -200,6 +200,9 @@ EVIDENCE_TRADE_PLACE_COUNTY = "that registration names {county} as its county, w
 # the company stands where it does on the list. It says what the registration's record
 # gives. It does not say that a shop stands in that county or that the company runs one
 # there, and it changes no match level (rule P8).
+# "The same name as" is Andres's answer to question Q106 (Dec 15, 2026): the code compares two
+# names, and a town can have the name of a county it does not lie in, so the sentence claims
+# no more than that the names are equal.
 EVIDENCE_TRADE_PLACE_CITY = "that registration gives a mailing address in {city}, which is the place you gave"
 # Leg F3, rule P10. What was compared: the city the extraction step returned, and the CITY of
 # the MAILING address the registration gave, each simplified the same way and equal as a

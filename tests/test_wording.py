@@ -250,7 +250,7 @@ def test_the_summary_sentences_say_the_status_as_of_a_date_and_never_fill_a_gap(
 
 def test_the_two_sentences_about_a_registrations_place_say_what_the_record_gives_and_claim_no_location():
     # Leg F3, rule P10. Typed out word for word: a test that compares a sentence with its own constant passes when the constant is emptied.
-    assert wording.EVIDENCE_TRADE_PLACE_COUNTY == "that registration names {county} as its county, which is the place you gave"
+    assert wording.EVIDENCE_TRADE_PLACE_COUNTY == "that registration names {county} as its county, which is the same name as the place you gave"
     assert wording.EVIDENCE_TRADE_PLACE_CITY == "that registration gives a mailing address in {city}, which is the place you gave"
     assert "mailing address" in wording.EVIDENCE_TRADE_PLACE_CITY         # the city is that of a mailing address, and the sentence says so
     banned = re.compile(r"\b(" + "|".join(wording.BANNED_WORDS) + r")\b", re.IGNORECASE)

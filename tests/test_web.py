@@ -1245,7 +1245,7 @@ def test_a_card_says_when_a_registrations_county_is_the_place_typed_and_the_repo
     assert owner.document_number in first_card and other.document_number in second_card
     no_place = client_for(make(extract=lambda note: dict(fields, city=""), trade_names=names, by_name=[])[0]).post("/search", data={"note": "sunny subs"})
     assert other.document_number in no_place.text.split("<article>")[1]   # with no city given, and so no place to agree, the other company is first
-    line = "that registration names ST. JOHNS as its county, which is the place you gave"
+    line = "that registration names ST. JOHNS as its county, which is the same name as the place you gave"
     text = seen(first_card)
     assert line in text and text.index("fictitious name registration X26000900002") < text.index(line)   # under the line that names the registration
     assert first_card.count("Florida Division of Corporations fictitious name registration X26000900002</a>") == 2   # each of the two lines carries the registration's own citation

@@ -575,7 +575,7 @@ def test_the_line_about_a_registrations_place_is_a_fact_with_the_registrations_o
                             trade_name=registered, trade_every_word=True, trade_similarity=100, trade_place_agrees=True, trade_place_by_county=True)
     candidate = candidate_for_page(found, "Possible", city_given=True)
     name_line, trade_line, place_line, city_line, status_line = candidate.evidence
-    assert place_line.text == "that registration names INVENTIA as its county, which is the place you gave"
+    assert place_line.text == "that registration names INVENTIA as its county, which is the same name as the place you gave"
     assert "X26000900001" in trade_line.text                              # directly under the line that names the registration
     for line in (trade_line, place_line):
         assert line.source_url == "https://dos.fl.gov/sunbiz/search/"
