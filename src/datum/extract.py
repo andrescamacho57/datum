@@ -279,7 +279,9 @@ def place_out_of_name(fields: dict) -> dict:
     if not place or place == ["COUNTY"] or len(words) < 2:
         return fields
     same_place = {tuple(place), tuple(place[:-1]) if place[-1] == "COUNTY" else tuple(place + ["COUNTY"])}
-    for start in range(1, len(words)):                   # the longest ending first, and never the whole name
+    longest = len(place) + 1                             # the place, and one more word for COUNTY: a longer ending cannot be the place
+    for start in range(max(1, len(words) - longest), len(words)):   # the longest ending first, and never the whole name. Only the
+                                                         # last few words are read, so a very long name costs nothing more
         if tuple(city_key(" ".join(words[start:])).split()) in same_place:
             kept = words[:start]
             if len(kept) > 1 and name_key(kept[-1]) in JOINING_WORDS:

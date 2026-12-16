@@ -368,6 +368,16 @@ def test_every_other_reply_is_left_as_it_came(extract, read):
     assert extract.place_out_of_name(read) is read
 
 
+def test_only_the_last_words_of_a_long_name_are_compared(extract, monkeypatch):
+    # The security pass of Dec 16, 2026: the first version keyed every ending of the name, which is quadratic work on a long reply.
+    calls = []
+    real = extract.city_key
+    monkeypatch.setattr(extract, "city_key", lambda text: calls.append(text) or real(text))
+    read = fields(" ".join(["a"] * 5000) + " Duval County", "Duval County", is_specific=True)
+    assert extract.place_out_of_name(read)["business_name"] == " ".join(["a"] * 5000)
+    assert len(calls) <= 5                                                # the city once, and at most three endings of the name
+
+
 def test_the_extraction_step_takes_a_repeated_place_off_the_name(extract):
     client = Client(Reply('{"business_name": "Brightnook Super Markets Lakeland", "city": "Lakeland", "street": "", "is_specific": true}'))
     assert extract.extract_fields(client, "brightnook super markets lakeland") == fields("Brightnook Super Markets", "Lakeland", is_specific=True)
