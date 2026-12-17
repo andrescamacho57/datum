@@ -32,7 +32,9 @@ CONTACT_MAILTO = "mailto:" + CONTACT_EMAIL
 # The page is the calm look of docs/design/home_direction_b.html, the mockup Andres approved on
 # Dec 17, 2026. Its words come from that mockup and from the public page, site/index.html. A
 # sentence that differs from both says why in the comment beside it. The sections are in the
-# mockup's order, and the page shows no sample shortlist and no sample report.
+# order the brief for leg H1 lists them. That is the mockup's order with one move: "Help shape
+# Datum" stands third in the mockup and seventh here. The page shows no sample shortlist and no
+# sample report.
 
 # The header's links to the page's sections, which a phone does not show, and its button.
 NAV_CHECKS = "What Datum checks"
@@ -60,15 +62,21 @@ CHECKS = (
      "Datum also reads the trade names that companies register, so it can find a company by the name it trades under."),
     # The public page says "and the trade names it files under". A report does not list a company's trade names: it names
     # them under "Not checked" (wording.NOT_CHECKED_ALWAYS), because Datum reads them to FIND a company and not to flag one.
-    ("L", "Contractor licenses", "Whether the company holds a Florida contractor license, and that license's status."),
+    ("L", "Contractor licenses",
+     "A Florida contractor license that is tied to the company and inactive in the state's file, with its status. A report does not list an active license."),
+    # The mockup and the public page say "Whether the company holds a Florida contractor license, and that license's
+    # status". A report shows a license only when DBPR's file gives it as inactive (the flag dbpr_license_inactive in
+    # pipeline/models/marts/company_flags.sql), and it has no line for a license that is active or not found.
     ("T", "Federal tax liens", "Federal tax liens filed against the business with the State of Florida."),
 )
 CHECKS_NOTE = ("Public business records only. Datum looks up businesses, never a person. "
-               "County liens and judgments, court cases, and UCC (Uniform Commercial Code) filings are planned for later versions.")
+               "County liens and judgments, court cases, and UCC (Uniform Commercial Code) filings are not shown today.")
 # Rule 2 of CLAUDE.md: business and public records only, never an owner or a guarantor. The mockup and the public page say
 # this with the words "consumer credit reports". Rule W4 keeps the word "credit" off every page of the app, so that a
 # report can never read as a rating, and this page keeps that rule (question Q117 in docs/open_questions.md).
-# County records and courts are not shown today: dbt's show_duval is false, and courts and UCC are version 1.1.
+# The mockup and the public page say these "are planned for later versions". One county's liens are in version one's
+# plan, and they are built and not displayed (dbt's show_duval is false, ruling R20). Courts and UCC are version 1.1.
+# So the page says only what is true of a report today, and promises no version.
 
 # How it works: the four steps a search really takes today.
 HOW_EYEBROW = "How it works"
@@ -78,10 +86,13 @@ HOW_STEPS = (
     ("Type what you know", "The Florida business's name and its city, or a street address that begins with its house number."),
     # What the two searches use, as wording.SEARCH_HINT says.
     ("Pick the company you mean",
-     "Names are messy. Datum lists the registered companies closest to what you typed, five at most, and says how much of each record agrees."),
-    # The mockup says Datum "matches the name you have to the correct registered business". The app shows a shortlist of five
-    # and the contractor picks (decisions d32 and d36: the launch is judged on the right company being among the first five).
-    ("Datum pulls the records", "Registration status, contractor licenses and federal tax liens tied to that business."),
+     "Names are messy. For a name, Datum lists the registered companies closest to what you typed and says how much of each record agrees. "
+     "For an address, it lists the active companies registered there."),
+    # The mockup says Datum "matches the name you have to the correct registered business". The app shows a list and the
+    # contractor picks. A name search lists five companies with a match level each, and under them any other company
+    # at the level Strong (decisions d32 and d36). An address search lists up to 50 active companies and gives no level
+    # (search.MOST_AT_AN_ADDRESS, rule S4), so the page names no number.
+    ("Datum pulls the records", "Registration status, inactive contractor licenses and federal tax liens tied to that business."),
     ("You get a plain-English summary", "What was found and what wasn't, with the official source for each."),
 )
 
@@ -91,8 +102,9 @@ WHO_HEADING = "Shops that do the work before they get paid"
 WHO_INTRO = ("HVAC, plumbing and electrical shops, construction subcontractors and other trade businesses. "
              "When a client doesn't pay, a small shop carries the cost of the labor and materials already in the job.")
 WHO_CARDS = (
-    ("What Datum is", "A lookup of public business records, with a link to the official source on every line."),
-    # Rule 3 of CLAUDE.md: every fact carries a source URL and a fetch time.
+    ("What Datum is", "A lookup of public business records. Every record it shows links to its official source."),
+    # Rule 3 of CLAUDE.md: every fact carries a source URL and a fetch time. The mockup says "on every line". A report's
+    # summary and its "Not checked" list are lines with no link, so the page says "every record".
     ("What Datum is not",
      "It is not advice, and it gives no rating of a business. Datum is not a lender or a collections agency, "
      "and it looks up businesses only, never an owner's personal finances."),

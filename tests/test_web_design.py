@@ -382,6 +382,7 @@ def test_the_sites_own_words_are_the_public_pages_footer_and_hold_no_banned_word
         "© 2026 Datum", "Jacksonville, Florida", "hello@datumriskservices.com", "mailto:hello@datumriskservices.com")
     public_page = (WEB.parents[2] / "site" / "index.html").read_text()
     assert "&copy; 2026 Datum" in public_page and site_text.PLACE in public_page and site_text.CONTACT_MAILTO in public_page
+    assert public_page.count(f'href="{site_text.SURVEY_URL}"') == 1 and f'href="{site_text.CALL_MAILTO}"' in public_page   # the survey and the call are reached at the public page's own two addresses
     banned = re.compile(r"\b(" + "|".join(W4_WORDS) + ")", re.IGNORECASE)
     texts = every_text(site_text)
     assert len(texts) >= 60 and "Federal tax liens" in texts and "What does it cost?" in texts     # the texts held in a tuple are read too
@@ -400,14 +401,14 @@ def every_text(module) -> list[str]:
     return [text for name, value in vars(module).items() if name.isupper() for text in inside(value)]
 
 
-def test_the_home_page_has_the_mockups_sections_in_order_the_real_search_form_and_no_sample_result():
+def test_the_home_page_has_the_briefs_sections_in_order_the_real_search_form_and_no_sample_result():
     # Leg H1. The page is the calm look of docs/design/home_direction_b.html. Its hero holds the app's one search form, and nothing
     # on the page is a result: the mockup's example shortlist and example report cards are not built.
     home = next(state for state in preview_pages.page_states() if state.name == "01_home")
     assert home.status == 200
     order = [home.html.index(f'<section class="{kind}" id="{place}">') for kind, place in (
         ("hero", "search"), ("band tint", "checks"), ("band", "how"), ("band tint", "who"), ("band", "about"), ("band tint", "faq"), ("band", "help"), ("band", "contact"))]
-    assert order == sorted(order) and home.html.count("<section") == 8                              # the eight sections of the brief, in its order, and no ninth
+    assert order == sorted(order) and home.html.count("<section") == 8                              # the eight sections of the brief, in its order, and no ninth. The mockup has "Help shape Datum" third
     hero = home.html[order[0]:order[1]]
     assert '<form method="post" action="/search">' in hero and 'name="note"' in hero and home.html.count("<form") == 1   # the real search form, in the hero, once
     for sample in ("Example data", "Strong match", "Possible match", "I read that as", "ACME ROOFING OF", "On file", "<article", "<ol class=\"app\"", "data-fill"):
@@ -423,9 +424,13 @@ def test_what_the_home_page_claims_is_typed_out_here_so_a_change_to_a_claim_is_a
     # sentence with the constant it came from would pass when the constant changed, so these are typed out.
     assert [title for _, title, _ in site_text.CHECKS] == ["Business registration", "Contractor licenses", "Federal tax liens"]   # the three kinds of record version one shows
     assert site_text.CHECKS_NOTE == ("Public business records only. Datum looks up businesses, never a person. "
-                                     "County liens and judgments, court cases, and UCC (Uniform Commercial Code) filings are planned for later versions.")
+                                     "County liens and judgments, court cases, and UCC (Uniform Commercial Code) filings are not shown today.")
     assert site_text.HOW_HEADING == "Four steps" and len(site_text.HOW_STEPS) == 4                  # and no time is promised
-    assert "five at most" in site_text.HOW_STEPS[1][1] and "correct" not in " ".join(every_text(site_text))   # the app shows a shortlist. It does not promise the right company
+    assert site_text.HOW_STEPS[1][1] == ("Names are messy. For a name, Datum lists the registered companies closest to what you typed and says how much of each record agrees. "
+                                         "For an address, it lists the active companies registered there.")
+    assert "correct" not in " ".join(every_text(site_text)) and not re.findall(r"\b(five|5)\b", site_text.HOW_STEPS[1][1])   # the app shows a list. It promises neither the right company nor a number of companies
+    assert site_text.CHECKS[1][2] == "A Florida contractor license that is tied to the company and inactive in the state's file, with its status. A report does not list an active license."
+    assert site_text.WHO_CARDS[0] == ("What Datum is", "A lookup of public business records. Every record it shows links to its official source.")
     assert site_text.WHO_CARDS[1] == ("What Datum is not", "It is not advice, and it gives no rating of a business. Datum is not a lender or a collections agency, "
                                                            "and it looks up businesses only, never an owner's personal finances.")
     assert site_text.FAQ[1] == ("What does it cost?", "Looking up a company is free while Datum is in development.")   # a draft: question Q119
