@@ -14,6 +14,7 @@ The leg was built from a brief Andres pasted into the session on Dec 17, 2026. T
 - **Four of the mockup's sentences were not true enough to ship, and one of its questions had no answer.** "About a minute" is gone, the second step no longer promises "the correct registered business", the registration card no longer implies that a report lists trade names, and "Do you keep what I type?" is left out because no privacy page exists.
 - **Rule W4 holds on the home page.** That rule keeps eight words that judge a business off every page of the app, and "credit" is one of them. The mockup says "not a credit report". The page says "Datum looks up businesses, never a person" (open decision Q117).
 - **The page moves as the mockup does, and stands still when asked.** One small script with no library does it. It does nothing for a device that asks for less motion, and the page is whole with scripts off.
+- **One example name inside the mockup file is a real registered company's.** The mockup is committed as approved, as the brief says, and it is in a public repo. A reviewer found the name in the last round. Nothing serves the file. This is open decision Q122, and the recommendation is to swap the name in a pull request of its own.
 - **The browser check earned its keep three times.** It found a label drawn apart from the others, four header links showing on a phone, and a name link 4 pixels too short for a thumb. Each was fixed in its own layer before the layer was committed.
 - **Two drafts are yours:** the About Datum paragraph (Q118) and "free while Datum is in development" (Q119).
 - **Cost.** No Snowflake credit, no Claude API call and no paid service. The leg made four requests to Google's font hosts and GitHub to download two font files and two license texts.
@@ -56,7 +57,7 @@ The leg was built from a brief Andres pasted into the session on Dec 17, 2026. T
 | 5. Results and report pages | `leg/h1-public-site-5-results-report` | Medium, `src/datum/web/static/datum.css` |
 | 6. Closing pull request | `leg/h1-public-site-report` | Low, `docs/legs/h1-public-site.md` |
 
-No layer touches a High path. `src/datum/wording.py` and `src/datum/report.py` are unchanged, the report's template is unchanged, and pull request 5 changes styles only, so nothing here decides what a report shows or how a finding is worded.
+No layer touches a High path. `src/datum/report.py` and the report's template are unchanged, and in `src/datum/wording.py` one comment line changed and no sentence (pull request 4). A comment is Low tier in `REVIEW.md`, and pull request 5 changes styles only, so nothing here decides what a report shows or how a finding is worded.
 
 ### The size of each pull request
 
@@ -64,7 +65,7 @@ No layer touches a High path. `src/datum/wording.py` and `src/datum/report.py` a
 
 | Pull request | Files | Lines added | Lines removed | Changed lines |
 |---|---|---|---|---|
-| 1, the design reference | 2 | 414 | 0 | 414 |
+| 1, the design reference | 3 | 415 | 0 | 415 |
 | 2, the shared look | 15 | 183 | 97 | 280 |
 | 3, the home page | 10 | 465 | 15 | 480 |
 | 4, the motion | 11 | 220 | 15 | 235 |
@@ -261,7 +262,7 @@ The test that pins the policy header word for word, and the one that asks every 
 8. **The dark theme was kept.** The mockup is light only. The app has had a dark theme since leg E1, tests require it, and dropping it would have been a change nobody asked for.
 9. **The no-green rule was kept, and three of the mockup's colors moved to fit it** (Q121).
 10. **No test for pull request 5.** It adds no logic, and a test of a style rule's text would only repeat the rule.
-11. **The mockup was committed as it is,** with its example names, as the brief says. The security pass's notes about it are in the "Not verified" list.
+11. **The mockup was committed as it is,** with its example names, as the brief says. The last review round then found that one of the names is a registered company's. The brief's instruction was followed, the fact is written into row Q122, and the recommendation there is to swap the name.
 
 ---
 
@@ -289,18 +290,19 @@ The test that pins the policy header word for word, and the one that asks every 
 16. **No screen reader was used.** The typed placeholder changes many times a second, and nobody heard what a screen reader does with it. The search box keeps its real label.
 17. **The home page on paper was not looked at.** Each report still prints on 2 sheets.
 18. **`scripts/preview_pages.py` still writes to `data/screens/e1/` by default.** The folder's name is leg E1's. This leg's runs wrote to a scratch folder with `--out`.
-19. **Commits and sentences no reviewer read.** The last commit of pull request 4 changes two lines of the motion test, after its fix-only check. One sentence of pull request 3's description, the recommendation of decision 1, changed after its fix-only check. On the closing branch, the last commit replaces each branch name in `docs/review_log.csv` with its pull request's number.
-20. **The security pass's two notes about the mockup file, not acted on.** `docs/design/home_direction_b.html` holds example company names beside "Strong match", "Inactive" and a separate lien card, marked "Example data", and one typed example close to a real company's name. Opened in a browser it asks Google Fonts for its fonts. The brief says to commit it as it is, the repo is public, and nothing serves the file. Whether to swap those names for plainly made-up ones is Andres's call.
+19. **Commits and sentences no reviewer read.** The last commit of pull request 4 changes two lines of the motion test, after its fix-only check. One sentence of pull request 3's description, the recommendation of decision 1, changed after its fix-only check. On the closing branch, no reviewer read the last two commits. One writes the closing pull request's own review result and size into its row of `docs/review_log.csv` and into the review table and the cost line of this report. The other replaces each branch name in `docs/review_log.csv` with its pull request's number.
+20. **The security pass's two notes about the mockup file, not acted on.** `docs/design/home_direction_b.html` holds three example company names beside match levels and a status, marked "Example data", a separate lien card that names no company, and one typed example close to a real company's name. Round 3 of pull request 1 looked the three names up in the local copy of the register: two match nothing, and ACME ROOFING CO is the exact name of a registered company, inactive and in Bradenton, which the mockup shows with the city Orange Park. Opened in a browser it asks Google Fonts for its fonts. The brief says to commit it as it is, the repo is public, and nothing serves the file. Whether to swap those names for plainly made-up ones is Andres's call, and it is open decision Q122, which travels with pull request 1.
 21. **Typed examples.** "acme roofing jacksonville" and "acme plumbing saint augustine" are made up. A reviewer found companies named ACME PLUMBING and ACME ROOFING in the state's license file, none in those two cities, and did not search the zipped company file.
 22. **A layer's comment that is true only once the stack is merged.** Between pull requests 3 and 5 a comment in `datum.css` says no rule reads JetBrains Mono yet, which pull request 3 makes untrue and pull request 5 corrects.
+23. **The first security pass read the stack before the review's fixes.** It ran when round 1 began, and the fixes that followed changed `motion.js`, the style sheet, `site_text.py` and the tests. A second pass read `git diff f00db39 leg/h1-public-site-5-results-report`, which is everything that changed after the first, and found nothing. It ran before the last commit of pull request 1, which changes one row of `docs/open_questions.md` and one sentence of a README.
 
 ### The review
 
-Every pull request was reviewed against the branch below it by the `reviewer` subagent, in a fresh context each time, before any branch was pushed. Pull request 1 is Low tier and had a Quick review. Pull requests 2 to 5 are Medium and had a Standard review of one reviewer. A security pass read `git diff origin/main...leg/h1-public-site-5-results-report` when round 1 began.
+Every pull request was reviewed against the branch below it by the `reviewer` subagent, in a fresh context each time, before any branch was pushed. Pull request 1 is Low tier and had a Quick review. Pull requests 2 to 5 are Medium and had a Standard review of one reviewer. A security pass read `git diff origin/main...leg/h1-public-site-5-results-report` when round 1 began, and a second one read everything that changed after it.
 
 | Pull request | Rounds | Important | Nit | The fix-only check |
 |---|---|---|---|---|
-| 1, the design reference | 2 | 1 | 2 | Not needed: round 2 found nothing |
+| 1, the design reference | 3 | 1 | 4 | PR1_FIX |
 | 2, the shared look | 3 | 2 | 6 | Ran once, on the README fix after round 3: 0 findings |
 | 3, the home page | 3 | 5 | 9 | Ran once: 1 Nit, in a sentence of the description. Fixed, and no reviewer read that fix |
 | 4, the motion | 3 | 2 | 8 | Ran once: 2 Nits, in the test. Fixed in a last commit that no reviewer read |
@@ -325,9 +327,9 @@ Every Important finding was fixed. None was closed with a reason.
 | 4, round 1 | The files said the script "never touches the form". It writes the search box's placeholder | They say it never stops the form or changes what it sends |
 | 5, round 1 | The description said a row's label changed everywhere. It changed on a phone only | The description says so |
 
-Five of the eleven were sentences on the home page or in a description that claimed more than the code does, and three of those five were sentences this leg had just rewritten to be true. A claim was only right once it used the app's own words for the thing.
+Nine of the eleven were sentences, on the home page, in a README or in a description, that said something the code or the mockup does not bear out. The other two were gaps in code and tests: the unmeasured search box, and the motion that kept running. One of the nine was a sentence the leg had just rewritten to be true. A claim was only right once it used the app's own words for the thing.
 
-**The security pass** reported no finding in the served app: the access gate, the headers, the policy header and the routes are unchanged, no template output is unescaped, `motion.js` reads no field and sends nothing, the two font files match their checksums, and no test lost a security assertion. It reported two Low notes about the mockup file, which are item 20 of the list above. It read the stack before the review's fixes, and it did not read the fix commits.
+**The security pass** reported no finding in the served app: the access gate, the headers, the policy header and the routes are unchanged, no template output is unescaped, `motion.js` reads no field and sends nothing, the two font files match their checksums, and no test lost a security assertion. It reported two Low notes about the mockup file, which are item 20 of the list above. It read the stack before the review's fixes. A second pass read everything that changed after it and found nothing (item 23).
 
 **Sentences of a description changed after a pull request's last round** were given to its fix-only check, before and after. The counts in the table include what each fix-only check found, and the rounds do not count the check.
 
@@ -357,8 +359,9 @@ Each has its row in `docs/open_questions.md`, with the recommendation as its wor
 | Q117 | May the home page say "credit" where it says what Datum is not? | Keep rule W4 on every page |
 | Q120 | Fonts served by the app, or linked from Google Fonts? | Keep the copies |
 | Q121 | Does the hero's landscape keep its sage hill? | Keep it, inside the unchanged test |
+| Q122 | One example name in the mockup file is a registered company's. Should it be swapped? | Swap it and the misspelled one, in a pull request of its own. Until you decide, the file stays as approved |
 
-Two more things are yours and have no row, because they are not decisions about this leg's code: whether the example names in the mockup file should be swapped for plainly made-up ones (item 20), and when the app is restarted on these pages.
+One more thing is yours and has no row, because it is not a decision about this leg's code: when the app is restarted on these pages.
 
 ## Follow-ups
 

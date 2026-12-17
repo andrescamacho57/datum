@@ -507,8 +507,11 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
   Chrome at 390 and 1,280 pixels, in the light and the dark theme.
 - **What did not change.** No sentence of a finding or a flag, no search or report code, the access
   lock, the policy header and `site/`. Nothing was deployed, and the app still runs commit `fb2a02c`.
-- **What the review found.** Eleven Important problems, all fixed. Five were sentences that claimed more
-  than the app does: for one, a report shows a contractor license only when it is inactive.
+- **What the review found.** Eleven Important problems in the five build pull requests, all fixed. Nine were
+  sentences that said something the code or the mockup does not bear out: for one, a report shows a
+  contractor license only when it is inactive. The other two were gaps in code and tests.
+- **One thing to look at first.** One example name inside the mockup file is a real registered company's
+  (question Q122). The file is committed as approved, and the recommendation is to swap the name.
 - **Yours to decide.** The About Datum paragraph and "free while Datum is in development" are drafts
   (questions Q118 and Q119), and three more questions are open (Q117, Q120 and Q121).
 - **Not built.** The terms of use and the privacy policy. The footer names neither.
