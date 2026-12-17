@@ -91,6 +91,11 @@ models:
           # Rule P2: five digits or nothing. A zip code that can't be read is
           # said to be missing, and an empty text is not "missing".
 
+      - name: linked_by_document_number
+        description: TRUE when the registration names the company by its document number (the owner's charter number), FALSE when its only CONFIRMED link came from the name and zip code rule. A report shows a trade name only when this is TRUE (leg J1).
+        data_tests:
+          - not_null
+          # TRUE or FALSE: a report must know which kind of link it reads.
 
 unit_tests:
 
@@ -258,3 +263,41 @@ unit_tests:
           - {registration_number: Y06, registration_county: 'INVENTIA', mailing_city: 'INVENTVILLE', mailing_zip: null}
           - {registration_number: Y07, registration_county: 'INVENTIA', mailing_city: null,          mailing_zip: null}
           - {registration_number: Y08, registration_county: null,       mailing_city: 'INVENTVILLE', mailing_zip: '99990'}
+
+  - name: trade_names_record_whether_the_register_names_the_company_by_its_number
+    description: >
+      Leg J1. A company linked by its document number is TRUE, one linked
+      by name and zip code is FALSE, and a company in two owner blocks of
+      one registration, linked one way in each, gets one row that is TRUE.
+    model: company_trade_names
+    given:
+      - input: ref('int_fictitious_name_links')
+        rows:
+          - {source_record_id: Z01, party_seq: 1, document_number: T01, link_status: CONFIRMED, matched_on: document_number}
+          - {source_record_id: Z02, party_seq: 1, document_number: T02, link_status: CONFIRMED, matched_on: name_zip}
+          - {source_record_id: Z03, party_seq: 1, document_number: T03, link_status: CONFIRMED, matched_on: name_zip}
+          - {source_record_id: Z03, party_seq: 2, document_number: T03, link_status: CONFIRMED, matched_on: document_number}
+      - input: ref('int_fictitious_name_status')
+        rows:
+          - {registration_number: Z01, status: active, is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+          - {registration_number: Z02, status: active, is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+          - {registration_number: Z03, status: active, is_unexplained: false, filed_date: 2024-03-01, expiration_date: 2029-12-31, source_file: FICFILE.TXT.gz}
+      - input: ref('stg_sunbiz__fic_filings')
+        rows:
+          - {registration_number: Z01, fictitious_name: 'INVENTED KITE SHOP',   owner_count: 1, more_than_ten_owners: null}
+          - {registration_number: Z02, fictitious_name: 'INVENTED SOAP WORKS',  owner_count: 1, more_than_ten_owners: null}
+          - {registration_number: Z03, fictitious_name: 'INVENTED CANDLE CO',   owner_count: 2, more_than_ten_owners: null}
+      - input: ref('stg_sunbiz__fic_owners')
+        rows:
+          - {registration_number: Z01, owner_seq: 1, owner_name_format: C, is_company: true}
+          - {registration_number: Z02, owner_seq: 1, owner_name_format: C, is_company: true}
+          - {registration_number: Z03, owner_seq: 1, owner_name_format: C, is_company: true}
+          - {registration_number: Z03, owner_seq: 2, owner_name_format: C, is_company: true}
+      - input: ref('stg_datum__fetch_manifest')
+        rows:
+          - {source: sunbiz_fic, source_file: FICFILE.TXT.gz, fetched_at_utc: '2026-12-03 20:41:49', is_approximate: false}
+    expect:
+      rows:
+          - {document_number: T01, registration_number: Z01, linked_by_document_number: true}
+          - {document_number: T02, registration_number: Z02, linked_by_document_number: false}
+          - {document_number: T03, registration_number: Z03, linked_by_document_number: true}   # two blocks, one row
