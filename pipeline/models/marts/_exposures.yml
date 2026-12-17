@@ -52,10 +52,6 @@ exposures:
       - ref('company_trade_names')
       # Since leg F2 the name search also looks for the typed name among a
       # company's active trade names, so the app reads this fifth mart too.
-      - ref('company_trade_names_not_shown')
-      # Since leg J1 a report lists its company's trade names, and this sixth
-      # mart tells it when the register names the company on a registration
-      # it does not show, so that it never says none lists the company.
       # The report's "checked" and "not checked" lists.
 
     owner:

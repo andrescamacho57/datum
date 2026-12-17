@@ -112,15 +112,13 @@ HEADING_NOT_CHECKED = "Not checked"
 DATA_THROUGH = "data through {day}"
 COMING_SOON = " (coming soon)"              # after three lines of "Not checked" and no other, in the words Andres approved on Dec 17, 2026
 COMING_SOON_SOURCES = ("duval",)            # the rows of source_coverage, by their source, whose "Not checked" line ends with COMING_SOON
-NOT_CHECKED_FICTITIOUS = "Fictitious names (the names a business trades under)"
-NOT_CHECKED_ALWAYS = (                      # what no table of flags lists, in the order a report lists it (rule W5). Datum has loaded none of them,
-                                            # except the fictitious names: since leg J1 a report lists its company's trade names, and the
-                                            # fictitious-names line is said only on a report where the register names the company on a
-                                            # registration that the report does not show (report_builder, question Q128)
+NOT_CHECKED_ALWAYS = (                      # what no table of flags lists. Datum has loaded none of them, except that since leg F1 it holds the fictitious names
+                                            # that companies own. Since leg J1 a report lists some of them, those of registrations owned only by companies,
+                                            # and it can't see the registrations a person co-owns (question Q89), so the line stays (question Q128)
     "Court cases" + COMING_SOON,
     "UCC (Uniform Commercial Code) filings" + COMING_SOON,
     "Recorded documents in other counties",
-    NOT_CHECKED_FICTITIOUS,
+    "Fictitious names (the names a business trades under)",
     "Changes to a company's status after the snapshot date",
 )
 
@@ -129,19 +127,16 @@ NOT_CHECKED_ALWAYS = (                      # what no table of flags lists, in t
 # and a checked source's note under the second (Dec 17, 2026). No paragraph's words change: only where it stands does.
 FOLD_HOW_MATCHED = "How we matched these"
 FOLD_MORE_ABOUT_SOURCE = "More about this source"
+
 # --- The names a company is registered to trade under (leg J1) ---------------------------
 TRADE_NAMES_LABEL = "Also registered to trade under"
-NO_TRADE_NAMES = "No trade name registration lists this company as its owner."
-# Andres's words of Dec 17, 2026. A report shows the active trade names whose registration names its company by
-# the company's document number, each linked to the state's search page with its registration number (ruling R9).
-# NO_TRADE_NAMES is said only when the register names the company on no registration that has not ended, by its
-# number or on a CONFIRMED link. When it names the company on one the report does not show (a person co-owns it, its
-# owners changed, its link is AMBIGUOUS), neither line about the names is false, so the report keeps the fictitious-
-# names line under "Not checked" instead and says no sentence of its own (question Q128). Neither line draws a
-# conclusion: a trade name says what the register says, and nothing about what the company does under it.
-TRADE_NAMES_REGISTER_CITATION = "Florida Division of Corporations fictitious name records"
-# What NO_TRADE_NAMES cites: the register as a whole, at the newest fetch time of its files, because the sentence is
-# about every registration in it and not about one.
+# Andres's words of Dec 17, 2026. A report shows the trade names whose registration is active, has not passed its
+# expiration date on the day the report is built, and names its company by the company's own document number, each
+# linked to the state's search page with its registration number (ruling R9). It says what the register says and
+# nothing about what the company does under the name. Andres also gave a sentence for a company with none, "No trade
+# name registration lists this company as its owner." It is not used: under question Q89's working rule no table past
+# staging holds the registrations a person co-owns, so Datum can't know that none of them names the company, and the
+# sentence would be false for some companies (question Q128).
 
 # --- How the company was identified (rules W6 and W7) -------------------------------------
 LABEL_IDENTIFIED = "How this company was identified"

@@ -13,9 +13,6 @@
 {% for fact in report.trade_names %}<li><a href="{{ fact.source_url }}" rel="noopener noreferrer">{{ fact.text }}</a> <span class="registration">{{ fact.citation }} · {{ fact.fetched_text }}</span></li>
 {% endfor %}</ul>
 </section>
-{% elif report.no_trade_names %}<section class="trade-names">
-<p>{{ report.no_trade_names.text }} <small>{{ w.LABEL_SOURCE }}: <a href="{{ report.no_trade_names.source_url }}" rel="noopener noreferrer">{{ report.no_trade_names.citation }}</a> · {{ report.no_trade_names.fetched_text }}</small></p>
-</section>
 {% endif %}{% if report.flags %}<section class="flags">
 <h2>{{ w.HEADING_FLAGS }}</h2>
 {% for flag in report.flags %}<article>

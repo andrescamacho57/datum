@@ -246,13 +246,3 @@ def test_a_report_splits_each_folded_line_at_its_own_end_and_refuses_an_end_that
                                         a_fact(text="Source two: data through Nov 16, 2026. ", citation="Source two"))}):   # a line that does not begin with its name
         with pytest.raises(ValidationError, match="folded"):
             Report(**{**a_report().model_dump(), **change})
-
-
-def test_a_report_cannot_show_trade_names_and_say_that_no_registration_lists_its_company():
-    # Leg J1. The two lines would contradict each other on one page. It fails if the validator is dropped.
-    name = a_fact(text="INVENTED ACORN", citation="Florida Division of Corporations fictitious name registration Z26000000001")
-    none = a_fact(text="No trade name registration lists this company as its owner.", citation="Florida Division of Corporations fictitious name records")
-    assert Report(**{**a_report().model_dump(), "trade_names": (name,)}).trade_names == (name,)
-    assert Report(**{**a_report().model_dump(), "no_trade_names": none}).no_trade_names == none
-    with pytest.raises(ValidationError, match="trade names"):
-        Report(**{**a_report().model_dump(), "trade_names": (name,), "no_trade_names": none})

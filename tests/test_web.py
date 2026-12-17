@@ -20,7 +20,7 @@ import logging                              # the level at which the logs are ca
 import re                                   # patterns for links, widths and banned words
 from contextlib import contextmanager       # turns a function with one `yield` into something to open with `with`
 from dataclasses import replace             # a copy of a frozen dataclass with one field changed
-from datetime import datetime, timezone     # a fetch time in UTC, for a record with a date of its own
+from datetime import date, datetime, timezone   # a fetch time in UTC, and an expiration date
 from html.parser import HTMLParser          # reads a page the way a browser would, to get the text a person sees
 from pathlib import Path                    # the app's templates and static files
 
@@ -1416,26 +1416,20 @@ def test_the_home_page_answers_200_holds_the_search_form_and_its_form_reaches_th
     assert answer.status_code == 200 and "Which company do you mean?" in answer.text and '<body>' in answer.text   # and no other page takes the home page's class
 
 
+
 def test_a_report_shows_its_companys_trade_names_under_the_summary_each_linked_to_the_states_search():
-    # Leg J1. It fails if the names move below the records, lose their link or their registration number, or if a page
-    # that shows names also says that none lists the company.
+    # Leg J1. It fails if the names move below the records, lose their link or their registration number, let markup through,
+    # or if a report without names says a sentence about them.
     fetched = datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc)
     name = TradeNameRow("Z26000000001", "INVENTED ACORN <b>&</b> CO", "https://dos.fl.gov/sunbiz/search/", fetched, False)
-    register = TradeNameRow("Z26000000009", "INVENTED NEWEST", "https://dos.fl.gov/sunbiz/search/", fetched, False)
-    browser = client_for(make(report_trade_names={"trade_names": {fx.NO_FLAG_COMPANY: [name]}, "register": register})[0])
+    browser = client_for(make(report_trade_names={"trade_names": {fx.NO_FLAG_COMPANY: [(name, date(2029, 12, 31))]}})[0])
     page = browser.get("/company/" + fx.NO_FLAG_COMPANY).text
-    assert ('<p><strong>Also registered to trade under:</strong></p>\n<ul>\n<li><a href="https://dos.fl.gov/sunbiz/search/" rel="noopener noreferrer">'
-            'INVENTED ACORN &lt;b&gt;&amp;&lt;/b&gt; CO</a> <span class="registration">Florida Division of Corporations fictitious name registration Z26000000001 · fetched 2026-12-03</span></li>') in page   # escaped, never markup
+    assert ('<section class="trade-names">\n<p><strong>Also registered to trade under:</strong></p>\n<ul>\n'
+            '<li><a href="https://dos.fl.gov/sunbiz/search/" rel="noopener noreferrer">INVENTED ACORN &lt;b&gt;&amp;&lt;/b&gt; CO</a> '
+            '<span class="registration">Florida Division of Corporations fictitious name registration Z26000000001 · fetched 2026-12-03</span></li>') in page   # escaped, never markup
     text = seen(page)
     assert text.index("Active with the state as of") < text.index("Also registered to trade under:") < text.index("The records behind this summary")
-    assert "No trade name registration lists this company as its owner." not in text
-    assert "<li>Fictitious names (the names a business trades under)</li>" not in page   # the report checked them
+    assert "<li>Fictitious names (the names a business trades under)</li>" in page   # question Q128: the report did not check them all
     assert BANNED.findall(text) == []
-
-    none = seen(client_for(make(report_trade_names={"register": register})[0]).get("/company/" + fx.NO_FLAG_COMPANY).text)
-    assert ("No trade name registration lists this company as its owner. Source: Florida Division of Corporations fictitious name records · fetched 2026-12-03") in none
-    assert none.index("Active with the state as of") < none.index("No trade name registration") < none.index("The records behind this summary")
-
-    hidden = client_for(make(report_trade_names={"not_shown": {fx.NO_FLAG_COMPANY: 1}, "register": register})[0]).get("/company/" + fx.NO_FLAG_COMPANY).text
-    assert "No trade name registration" not in hidden and "Also registered" not in hidden   # a registration names it and is not shown: neither line
-    assert "<li>Fictitious names (the names a business trades under)</li>" in hidden     # and the report says it did not check them
+    without = client_for(make()[0]).get("/company/" + fx.NO_FLAG_COMPANY).text
+    assert 'class="trade-names"' not in without and "trade name registration" not in seen(without).lower()

@@ -613,67 +613,60 @@ def test_the_line_about_a_registrations_place_is_a_fact_with_the_registrations_o
 FIC_SEARCH = "https://dos.fl.gov/sunbiz/search/"
 FIC_FETCHED = datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc)
 FICTITIOUS = "Fictitious names (the names a business trades under)"     # typed out, not read from wording.py
-NONE_LINE = "No trade name registration lists this company as its owner."
 
 
 def a_trade_name(name, number, approximate=False):
     return TradeNameRow(registration_number=number, trade_name=name, source_url=FIC_SEARCH, fetched_at=FIC_FETCHED, fetched_at_is_approximate=approximate)
 
 
-def with_trade_names(trade_names=None, not_shown=None, register=a_trade_name("INVENTED NEWEST", "Z26000000009")):
-    backend = FakeReportBackend(fx.load_companies(), fx.load_flags(), fx.load_sources(), trade_names=trade_names, not_shown=not_shown, register=register)
-    return ReportBuilder(backend, today=lambda: fx.BUILT_ON).build(fx.NO_FLAG_COMPANY, None)
+def with_trade_names(trade_names, document_number=fx.NO_FLAG_COMPANY):
+    backend = FakeReportBackend(fx.load_companies(), fx.load_flags(), fx.load_sources(), trade_names=trade_names)
+    return ReportBuilder(backend, today=lambda: fx.BUILT_ON).build(document_number, None)
 
 
-def test_a_report_lists_its_companys_trade_names_in_order_each_citing_its_registration_and_checks_the_fictitious_names():
-    report = with_trade_names({fx.NO_FLAG_COMPANY: [a_trade_name("INVENTED ZEPHYR", "Z26000000002"), a_trade_name("INVENTED ACORN", "Z26000000001", approximate=True)]})
+LATER = date(2029, 12, 31)                                                # an expiration date after BUILT_ON
+
+
+def test_a_report_lists_its_companys_trade_names_in_order_each_citing_its_registration():
+    names = {fx.NO_FLAG_COMPANY: [(a_trade_name("INVENTED ZEPHYR", "Z26000000002"), LATER), (a_trade_name("INVENTED ACORN", "Z26000000001", approximate=True), LATER)]}
+    report = with_trade_names(names)
     assert [fact.text for fact in report.trade_names] == ["INVENTED ACORN", "INVENTED ZEPHYR"]   # in the order of their names
     assert report.trade_names[0].citation == "Florida Division of Corporations fictitious name registration Z26000000001"
     assert report.trade_names[0].source_url == FIC_SEARCH and report.trade_names[0].fetched_text == "fetched about 2026-12-03"   # rule W1: an estimate says "about"
-    assert report.no_trade_names is None
-    assert FICTITIOUS not in report.sources_not_checked                   # every registration that names the company is shown, so the line comes off
     text = render_markdown(report)
     assert ("**Also registered to trade under:**\n\n- INVENTED ACORN (Source: [Florida Division of Corporations fictitious name registration Z26000000001]"
             f"({FIC_SEARCH}) · fetched about 2026-12-03)") in text
     assert text.index("Also registered to trade under") < text.index("## The records behind this summary")   # near the top
-    assert "INVENTED ACORN" not in render_markdown(build(fx.LIEN_COMPANY))   # another company's report shows none of them
+    assert with_trade_names(names, document_number=fx.LIEN_COMPANY).trade_names == ()   # the same backend gives another company none of them
 
 
-def test_a_report_says_no_registration_lists_the_company_only_when_the_register_names_it_on_none():
-    report = with_trade_names()
-    assert report.trade_names == () and report.no_trade_names.text == NONE_LINE
-    assert report.no_trade_names.citation == "Florida Division of Corporations fictitious name records" and report.no_trade_names.source_url == FIC_SEARCH
-    assert report.no_trade_names.fetched_at == FIC_FETCHED                 # the newest fetch of the register
-    assert FICTITIOUS not in report.sources_not_checked
-    assert f"{NONE_LINE} Source: [Florida Division of Corporations fictitious name records]({FIC_SEARCH}) · fetched 2026-12-03" in render_markdown(report)
+def test_a_trade_name_whose_expiration_date_has_passed_on_the_report_day_is_not_shown():
+    # Review round 1 of leg J1. The state's letter can still say active after the date passes, and the search already leaves
+    # such a name out. It fails if the date test is dropped, or if it compares with another day than the report's.
+    names = {fx.NO_FLAG_COMPANY: [(a_trade_name("INVENTED ACORN", "Z26000000001"), fx.BUILT_ON),          # expires the day the report is built: still in force
+                                  (a_trade_name("INVENTED BIRCH", "Z26000000003"), date(2026, 11, 23))]}  # expired the day before
+    assert [fact.text for fact in with_trade_names(names).trade_names] == ["INVENTED ACORN"]
 
 
-def test_a_registration_the_report_does_not_show_keeps_the_fictitious_names_unchecked_and_stops_the_none_line():
-    # Question Q128. 42,608 companies on Dec 17, 2026: the register names them on a registration a report does not show
-    # (a person co-owns it, its owners changed, its link is AMBIGUOUS). "No trade name registration lists this company" would be false.
-    hidden = with_trade_names(not_shown={fx.NO_FLAG_COMPANY: 2})
-    assert hidden.trade_names == () and hidden.no_trade_names is None and FICTITIOUS in hidden.sources_not_checked
-    assert NONE_LINE not in render_markdown(hidden) and "Also registered" not in render_markdown(hidden)
-    both = with_trade_names({fx.NO_FLAG_COMPANY: [a_trade_name("INVENTED ACORN", "Z26000000001")]}, not_shown={fx.NO_FLAG_COMPANY: 1})
-    assert [fact.text for fact in both.trade_names] == ["INVENTED ACORN"] and FICTITIOUS in both.sources_not_checked   # the names shown are true; the list is not whole
-    unloaded = with_trade_names(register=None)                             # no register to cite: the sentence is not said
-    assert unloaded.no_trade_names is None and FICTITIOUS in unloaded.sources_not_checked
-    other = with_trade_names(not_shown={fx.LIEN_COMPANY: 3})               # another company's count says nothing about this one
-    assert other.no_trade_names is not None and FICTITIOUS not in other.sources_not_checked
+def test_a_report_says_no_sentence_of_its_own_without_trade_names_and_keeps_the_fictitious_names_unchecked():
+    # Question Q128. Under Q89's working rule no table past staging holds the registrations a person co-owns, so Datum can't know
+    # that none names the company: "No trade name registration lists this company as its owner." is never said, and the
+    # report keeps saying that it did not check the fictitious names as a whole. It fails if either changes.
+    none = with_trade_names({})
+    assert none.trade_names == () and FICTITIOUS in none.sources_not_checked
+    assert "trade name registration" not in render_markdown(none).lower() and "Also registered" not in render_markdown(none)
+    some = with_trade_names({fx.NO_FLAG_COMPANY: [(a_trade_name("INVENTED ACORN", "Z26000000001"), LATER)]})
+    assert FICTITIOUS in some.sources_not_checked                          # the names shown are true; the list may not be whole
 
 
-def test_the_postgres_backend_reads_only_the_trade_names_a_report_may_show_and_sends_the_number_as_a_value():
+def test_the_postgres_backend_reads_only_the_trade_names_a_report_may_show_and_sends_its_values_as_values():
     sql = PostgresReportBackend.TRADE_NAMES_SQL
-    assert sql.count("%(document_number)s") == 1 and "{" not in sql
-    for condition in ("status = 'active'", "expiration_date is not null", "linked_by_document_number"):
-        assert condition in sql, condition                                 # the three conditions the mart company_trade_names_not_shown subtracts
-    assert PostgresReportBackend.TRADE_NAMES_NOT_SHOWN_SQL.count("%(document_number)s") == 1
-    assert PostgresReportBackend.TRADE_NAMES_REGISTER_SQL.endswith("from company_trade_names order by fetched_at desc limit 1")
+    assert sql.count("%(document_number)s") == 1 and sql.count("%(on)s") == 1 and "{" not in sql
+    for condition in ("status = 'active'", "expiration_date >= %(on)s", "linked_by_document_number"):
+        assert condition in sql, condition
     row = ("Z26000000001", "INVENTED ACORN", FIC_SEARCH, FIC_FETCHED, False)
     conn = RecordingConnection([row])
     backend = PostgresReportBackend(conn)
-    assert backend.trade_names("T1'; drop table company_trade_names; --") == [a_trade_name("INVENTED ACORN", "Z26000000001")]   # columns map onto TradeNameRow in order
-    assert conn.asked[-1][1] == {"document_number": "T1'; drop table company_trade_names; --"}
-    assert PostgresReportBackend(RecordingConnection([])).trade_names_not_shown("T1") == 0   # no row: none not shown
-    assert PostgresReportBackend(RecordingConnection([(3,)])).trade_names_not_shown("T1") == 3
-    assert PostgresReportBackend(RecordingConnection([])).trade_names_register() is None
+    assert backend.trade_names("T1'; drop table company_trade_names; --", fx.BUILT_ON) == [a_trade_name("INVENTED ACORN", "Z26000000001")]   # columns map onto TradeNameRow in order
+    assert conn.asked[-1][1] == {"document_number": "T1'; drop table company_trade_names; --", "on": fx.BUILT_ON}
+    assert "drop table" not in conn.asked[-1][0]

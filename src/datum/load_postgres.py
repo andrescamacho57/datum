@@ -6,8 +6,7 @@ Where this sits (decision d18: lookups read Postgres, builds run in Snowflake):
 
 (Until leg F3 the second script was 26_export_trade_names.sql, and until leg J1 it was
 27_export_trade_name_places.sql. Their files have nine and twelve columns for company_trade_names,
-and the header check below now expects thirteen, so they are refused. Script 28 also unloads
-company_trade_names_not_shown, which a report reads.)
+and the header check below now expects thirteen, so they are refused.)
 
 What it does, in order:
     1. inspect   read export_counts (how many rows Snowflake says it exported for each table)
@@ -65,7 +64,7 @@ street line and no owner's name is among them (rule P1 of docs/prompts/trade_nam
 
 Why there is a second way to run (leg F3): steps 2 to 8 write a second copy of EVERY table
 before the swap, which needs about as much free disk as the whole database takes. When only
-the trade names have changed, `--only-trade-names` loads company_trade_names, company_trade_names_not_shown and the narrow
+the trade names have changed, `--only-trade-names` loads company_trade_names and its narrow
 table and nothing else (load_trade_names_only below). The other tables are not read from a
 file, written or dropped, and the app goes on reading them throughout.
 
@@ -80,7 +79,7 @@ database to connect to, for example "dbname=datum_dev").
 
 Run from ~/datum with the project's virtual environment active, after scripts 23 and 28 and their downloads:
     python src/datum/load_postgres.py                       # every table
-    python src/datum/load_postgres.py --only-trade-names    # the two trade-name tables and the narrow one alone, after script 28
+    python src/datum/load_postgres.py --only-trade-names    # company_trade_names and its narrow table alone, after script 28
 """
 
 import argparse                             # reads --only-trade-names from the command line
@@ -203,28 +202,12 @@ TABLES = (
             # COPY reads an unquoted empty field as NULL. No street line and no owner's name is among them (rule P1).
         ),
         primary_key="document_number, registration_number",   # one row per company per registration, the mart's grain
-        indexes=(("fetched_at", "(fetched_at)"),),  # leg J1: a report reads the register's newest fetch, the source of "No trade name registration ..."
         check="status in ('active', 'cancelled', 'expired') and (mailing_zip is null or mailing_zip ~ '^[0-9]{5}$')",
         # Two conditions in the one CHECK a table has here. A status nobody defined is refused, whatever the export sends.
         # And a zip code is five digits or it is NULL (leg F3, rule P2): ~ is Postgres's "matches this pattern", ^ and $ are
         # the start and the end of the value, and [0-9]{5} is exactly five digits. An empty text is not NULL, so it is refused too.
     ),
-    Table(
-        name="company_trade_names_not_shown",       # leg J1: per company, how many registrations that name it a report does not show
-        columns=(
-            ("document_number", "text not null"),
-            ("registrations_not_shown", "integer not null"),
-            # A count and nothing else: no registration number and no name (privacy, leg F1). A report reads it to know
-            # whether "No trade name registration lists this company as its owner." would be true.
-        ),
-        primary_key="document_number",
-        check="registrations_not_shown >= 1",       # a company with none has no row, so a 0 would be a row that should not exist
-    ),
 )
-
-TRADE_NAME_TABLES = ("company_trade_names", "company_trade_names_not_shown")
-# The exported tables a load of the trade names alone replaces (leg J1). Script 28 unloads both, and a report reads both,
-# so they are swapped together: a report never reads names from one export and the count of names not shown from another.
 
 
 NAMES = Table(
@@ -595,51 +578,44 @@ def load(conn, export_dir: Path = EXPORT_DIR) -> dict:
 
 
 def load_trade_names_only(conn, export_dir: Path = EXPORT_DIR) -> dict:
-    """Load the trade-name tables and the narrow table from the export and swap those three in. No other table is touched (legs F3 and J1).
+    """Load company_trade_names and its narrow table from the export and swap those two in. No other table is touched (leg F3).
 
-    It is load() cut down to the two exported trade-name tables, with the same order and the same refusals:
-    inspect the files, load under temporary names, compare each row count with Snowflake's,
-    build the narrow table, check it, build its index, and swap all three tables in ONE
+    It is load() cut down to one exported table, with the same order and the same refusals:
+    inspect the files, load under a temporary name, compare the row count with Snowflake's,
+    build the narrow table, check it, build its index, and swap both tables in ONE
     transaction. The check's fifth number reads the live company_search, because no copy of
-    it is being loaded (TRADE_NAMES_ONLY_CHECK_SQL). The app is never without the three tables:
-    it reads the old ones until the transaction ends and the new ones after it.
+    it is being loaded (TRADE_NAMES_ONLY_CHECK_SQL). The app is never without the two tables:
+    it reads the old pair until the transaction ends and the new pair after it.
 
     conn is an open psycopg connection in autocommit mode, as for load().
     """
-    tables = tuple(table for table in TABLES if table.name in TRADE_NAME_TABLES)   # the exported tables this load reads (leg J1: two)
-    counts = read_expected_counts(export_dir)                     # the counts file still has to be whole: one count for every table
-    expected = {table.name: counts[table.name] for table in tables}
-    files = {table.name: export_files(table.name, export_dir) for table in tables}
-    for table in tables:
-        if expected[table.name] > 0 and not files[table.name]:     # Snowflake exported rows and no file arrived
-            raise ExportError(f"{table.name}: Snowflake exported {expected[table.name]} rows and no file is on disk")
-        for path in files[table.name]:
-            check_header(path, table)                              # a file of script 26 or 27, with too few columns, stops here, before the database is touched
+    table = next(table for table in TABLES if table.name == "company_trade_names")   # the one exported table this load reads
+    expected = read_expected_counts(export_dir)[table.name]        # the counts file still has to be whole: one count for every table
+    files = export_files(table.name, export_dir)
+    if expected > 0 and not files:                                 # Snowflake exported rows and no file arrived
+        raise ExportError(f"{table.name}: Snowflake exported {expected} rows and no file is on disk")
+    for path in files:
+        check_header(path, table)                                  # a file of script 26, with nine columns, stops here, before the database is touched
 
     conn.execute("set time zone 'UTC'")                            # the same three session settings as load()
     conn.execute(f"set maintenance_work_mem = '{INDEX_MEMORY}'")
     conn.execute(f"set work_mem = '{SORT_MEMORY}'")
-    every = tables + (TRADE_NAMES,)                                # the three tables this load replaces
-    for one in every:
+    both = (table, TRADE_NAMES)                                    # the two tables this load replaces
+    for one in both:
         conn.execute(f"drop table if exists {one.name}{NEW}")      # left over from a run that stopped early
-    loaded = {}
-    for table in tables:
-        conn.execute(create_statement(table))
-        for path in files[table.name]:
-            copy_file(conn, path, table)
-        loaded[table.name] = conn.execute(f"select count(*) from {table.name}{NEW}").fetchone()[0]
-    wrong = {name: (loaded[name], expected[name]) for name in loaded if loaded[name] != expected[name]}
-    if wrong:                                                      # verify, and stop before the swap
-        for table in tables:
-            conn.execute(f"drop table if exists {table.name}{NEW}")
-        details = "; ".join(f"{name}: loaded {got}, Snowflake exported {want}" for name, (got, want) in wrong.items())
-        raise ExportError(f"row counts differ, nothing was swapped in. {details}")
+    conn.execute(create_statement(table))
+    for path in files:
+        copy_file(conn, path, table)
+    loaded = conn.execute(f"select count(*) from {table.name}{NEW}").fetchone()[0]
+    if loaded != expected:                                         # verify, and stop before the swap
+        conn.execute(f"drop table if exists {table.name}{NEW}")
+        raise ExportError(f"row counts differ, nothing was swapped in. {table.name}: loaded {loaded}, Snowflake exported {expected}")
 
     conn.execute(create_statement(TRADE_NAMES))                    # the narrow table, built from the trade names just loaded
     conn.execute(TRADE_NAMES_FILL_SQL)
     trade_rows, active_rows, not_active, without_a_narrow_row, without_a_company = conn.execute(TRADE_NAMES_ONLY_CHECK_SQL).fetchone()
     if trade_rows != active_rows or not_active or without_a_narrow_row or without_a_company:   # the same four ways to be wrong as in load()
-        for one in every:
+        for one in both:
             conn.execute(f"drop table if exists {one.name}{NEW}")
         raise ExportError(
             f"{TRADE_NAMES.name} does not hold exactly the active trade names of company_trade_names, "
@@ -650,20 +626,20 @@ def load_trade_names_only(conn, export_dir: Path = EXPORT_DIR) -> dict:
         )
 
     index_seconds = {}
-    for one in every:                                              # the indexes and the statistics, on the temporary tables
+    for one in both:                                               # the index and the statistics, on the temporary tables
         for statement in index_statements(one):
             started = time.perf_counter()
             conn.execute(statement)
             index_seconds[statement.split()[2].replace(NEW, "")] = time.perf_counter() - started
         conn.execute(f"analyze {one.name}{NEW}")
 
-    with conn.transaction():                                       # the swap of the three tables, all or nothing
-        for one in every:
+    with conn.transaction():                                       # the swap of the two tables, all or nothing
+        for one in both:
             for statement in swap_statements(one):
                 conn.execute(statement)
     trade_names = {"rows": trade_rows, "active_rows": active_rows, "only_in_narrow": not_active,
                    "only_in_trade_names": without_a_narrow_row, "without_a_company": without_a_company}
-    return {"expected": expected, "loaded": loaded, "index_seconds": index_seconds, "trade_names": trade_names}
+    return {"expected": {table.name: expected}, "loaded": {table.name: loaded}, "index_seconds": index_seconds, "trade_names": trade_names}
 
 
 def sizes(conn) -> list[tuple[str, str, str]]:
@@ -702,9 +678,9 @@ def main(argv: list[str] | None = None) -> int:
         except ExportError as error:
             print(f"NOT LOADED: {error}")
             return 1
-        print(f"{'table':<32}{'Snowflake exported':>20}{'Postgres loaded':>18}")
-        for name in result["loaded"]:                              # every exported table of a full load, or the two trade-name tables alone
-            print(f"{name:<32}{result['expected'][name]:>20,}{result['loaded'][name]:>18,}")
+        print(f"{'table':<26}{'Snowflake exported':>20}{'Postgres loaded':>18}")
+        for name in result["loaded"]:                              # every exported table of a full load, or company_trade_names alone
+            print(f"{name:<26}{result['expected'][name]:>20,}{result['loaded'][name]:>18,}")
         if not args.only_trade_names:                              # the two narrow tables a load of the trade names alone does not build
             narrow = result["names"]
             print(f"{NAMES.name}: {narrow['rows']:,} rows built from company_search's {narrow['company_rows']:,}; "
