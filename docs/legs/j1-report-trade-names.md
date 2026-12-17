@@ -174,6 +174,7 @@ Round 2, on Dec 17, 2026, read the rebase on pull request 86 and the new commits
 | A person's data past staging | 0 findings | Nothing to fix |
 | A test that cannot fail | 1 Important: the E.M.R.O. test's comment claimed the document-number rule, which only the query applies, and the query's test passed with "not linked_by_document_number" (pre-existing) | The query is pinned word for word, and the comment claims only what the test checks |
 | Security pass | 0 findings | Nothing to fix |
+| Verifier, after the fixes | Every round-2 fix confirmed. 2 Important: the "Not verified" list left out the forced push, and the description cited a live check this report did not hold; 1 Nit: terms without their meaning | All fixed, in this report and the description. No reviewer read those fixes |
 
 ## 5. Credits used
 
