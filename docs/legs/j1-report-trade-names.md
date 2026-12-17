@@ -118,6 +118,19 @@ The sample is reproducible: the 20 rows of `company_trade_names` that are active
 
 A scratch script rendered a report with two trade names in Chrome: each name's link is 46 pixels tall at 390 and 1280 pixels wide, and 72 when a long name wraps on a phone.
 
+A live check on Dec 17, 2026, on the preview (port 8010, which ran the branch stacked on this one), after script 28 and the load:
+
+```
+report /company/P94000000900   Also registered to trade under: SINSATIONS ↗
+                               Florida Division of Corporations fictitious name registration G19000058120 · fetched 2026-12-03
+search "sinsations jacksonville", in the order shown:
+  1 CLUB SINSATIONS, INC.          (Inactive with the state)
+  2 MHHS-SINSATIONS, LLC
+  3 SOUL SNATCHIN SINSATIONS LLC   (Inactive with the state)
+  4 E.M.R.O. CORPORATION, INC.     Likely, through SINSATIONS, registration G19000058120
+  5 SINSATIONS INC                 (Inactive with the state)
+```
+
 ## 3. Decisions I made and why
 
 - **The blocked part is not built (Q128).** CLAUDE.md says that a rule that blocks the task is said and not routed around. Q89's working rule is flagged for the lawyer, and the sentence can't be made true without crossing it.
@@ -137,6 +150,7 @@ A scratch script rendered a report with two trade names in Chrome: each name's l
 - The 20 sampled links were checked against the register's files, not against the state's website.
 - A registration renewed since the snapshot keeps its old expiration date (question Q78), so a renewed name can be left out after its old date passes.
 - Not seen on an iPhone or in Safari.
+- A forced push: `leg/j1-report-trade-names` was rebased on `main` after pull request 86 merged and pushed with `git push --force-with-lease` on Dec 17, 2026, replacing the head reviewed in round 1 (e297ee6).
 - Q128 is blocked, not answered, and this pull request leaves two of Andres's requests undone because of it.
 - Pull request 86 merged first, on Dec 17, 2026. The rebase met conflicts in `src/datum/models.py`, `src/datum/report_builder.py`, `src/datum/wording.py`, `tests/test_models.py` and `tests/test_web.py`, and kept both sides: the folded-line fields and "(coming soon)" of 86 beside the trade names of this leg. The commit that put `tests/test_models.py` back as on `main` became empty and was dropped. The full suite passed after the rebase.
 
