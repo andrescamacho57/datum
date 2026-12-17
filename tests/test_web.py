@@ -1864,3 +1864,31 @@ def test_the_terms_and_privacy_words_hold_no_banned_word_and_no_address_outside_
     assert len(texts) == 26                                               # two introductions, and a heading and a paragraph for each of 12 sections
     for text in texts:
         assert not BANNED.findall(text) and "http" not in text, text
+
+
+# --- Public mode, the public beta (decision d37, Dec 17, 2026) --------------------------------
+
+def test_a_public_app_asks_no_visitor_for_the_code_and_still_says_noindex():
+    # Fails if public mode leaves any page behind the code, or if it drops a no-index signal.
+    app, handed = make(public=True, local_only=False)
+    visitor = client_for(app, signed_in=False, address="203.0.113.9")
+    for method, path in (("GET", "/"), ("POST", "/search"), ("GET", "/company/" + fx.LIEN_COMPANY), ("GET", "/robots.txt"), ("GET", "/healthz")):
+        answer = visitor.request(method, path, data={"note": NOTE} if method == "POST" else None)
+        assert answer.status_code == 200 and "www-authenticate" not in answer.headers, (method, path)
+        assert answer.headers["x-robots-tag"] == "noindex, nofollow", (method, path)
+    assert handed == [NOTE]
+    assert '<meta name="robots" content="noindex, nofollow">' in visitor.get("/").text
+
+
+def test_a_public_app_is_built_without_a_code_and_still_refuses_other_machines_unless_told():
+    app, _ = make(public=True)                                            # local_only stays True: APP_ALLOW_OTHER_MACHINES is a separate switch
+    assert client_for(app, signed_in=False, address="203.0.113.9").get("/").status_code == 403
+    assert client_for(app, signed_in=False).get("/").status_code == 200
+    built = create_app("", lambda note: dict(FIELDS), lambda: None, public=True)   # no code at all, which a private app refuses
+    assert client_for(built, signed_in=False).get("/healthz").status_code == 200
+
+
+def test_only_the_exact_word_yes_makes_the_app_public():
+    assert web.public_mode("yes")
+    for setting in (None, "", "Yes", "YES", "true", "1", " yes", "yes ", "on"):
+        assert not web.public_mode(setting), setting

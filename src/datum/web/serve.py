@@ -10,7 +10,9 @@ Uvicorn, the program that serves the app.
 
 The settings, all read from the environment:
 
-    APP_ACCESS_CODE            required. The code a visitor must give. With none, nothing starts (rule W8)
+    APP_ACCESS_CODE            required, unless APP_PUBLIC is "yes". The code a visitor must give. With none, nothing starts (rule W8)
+    APP_PUBLIC                 exactly "yes" opens the app to anyone with no access code: the public beta (decision d37,
+                               Dec 17, 2026). Anything else keeps the code. datum.web.app reads it too
     APP_HOST                   the address to listen on. Default 127.0.0.1, which only this machine can reach.
                                The Dockerfile sets 0.0.0.0, because inside a container "this machine" is the container
     PORT                       the port to listen on. Default 8000. A host such as Railway sets it
@@ -64,7 +66,8 @@ def access_code_is_set(environ: Mapping[str, str]) -> bool:
 
 def listen_settings(environ: Mapping[str, str]) -> Listen:
     """Where to listen, from APP_HOST and PORT. Raises SettingsError when the access code is missing or the port is not a port."""
-    if not access_code_is_set(environ):     # checked first, so that no other setting can make the app listen without a code
+    if not access_code_is_set(environ) and environ.get("APP_PUBLIC") != "yes":   # checked first, so that no other setting can make the app listen
+                                                                                # without a code. Only the public beta's exact "yes" (decision d37) can
         raise SettingsError("APP_ACCESS_CODE is not set, so the app will not start. Set it and start again.")
     host = environ.get("APP_HOST", "").strip() or DEFAULT_HOST
     text = environ.get("PORT", "").strip() or str(DEFAULT_PORT)

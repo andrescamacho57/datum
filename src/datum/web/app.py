@@ -42,6 +42,11 @@ Four rules shape this file (docs/prompts/florida_master.md, section 6):
       out. Nothing else is opened. The answer says "once the app is hosted", and the setting
       is the only switch there is, so a tunnel from this Mac opens the file too, which the
       tunnel guide does not call hosting (question Q103).
+      Public mode (decision d37, Dec 17, 2026, the public beta): with APP_PUBLIC set to
+      exactly "yes", no address asks for the access code and the app starts without one.
+      Everything else in this rule stays: the three no-index signals, and the refusal of other
+      machines unless APP_ALLOW_OTHER_MACHINES is "yes" too. Any other value, a typing mistake
+      included, keeps the code, so a slip closes the app and never opens it.
   W1  Everything a page states about a company is a Fact, with its source and fetch date.
 
 Two spending caps guard the extraction step, the one part of a search that is billed (Dec 17, 2026,
@@ -175,11 +180,12 @@ def code_given(header: str | None) -> str | None:
 
 
 def create_app(access_code: str, extract: Callable[[str], dict], open_backends: OpenBackends,
-               today: Callable[[], date] = date.today, local_only: bool = True, caps: limits.Caps | None = None) -> FastAPI:
-    """Build the app. It refuses to be built without an access code (rule W8: a forgotten setting locks the app, it does not publish it)."""
-    if not access_code or not access_code.strip():   # missing, empty, or only spaces: none of them is a code
+               today: Callable[[], date] = date.today, local_only: bool = True, caps: limits.Caps | None = None,
+               public: bool = False) -> FastAPI:
+    """Build the app. Unless it is public, it refuses to be built without an access code (rule W8: a forgotten setting locks the app, it does not publish it)."""
+    if not public and (not access_code or not access_code.strip()):   # missing, empty, or only spaces: none of them is a code
         raise RuntimeError("APP_ACCESS_CODE is not set, so the app will not start. Set it and start again.")
-    expected = access_code.encode("utf-8")
+    expected = (access_code or "").encode("utf-8")
     open_paths = frozenset({"/healthz"} if local_only else {"/healthz", "/robots.txt"})
     # The addresses that answer without the access code. /robots.txt joins /healthz once the app answers other machines, which
     # is the nearest thing the app has to "once the app is hosted" in Andres's answer to question Q43 (the word is used loosely: a
@@ -217,7 +223,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                                             # again, and that parse drops a tab or a line break, so "/heal<line break>thz" would read as /healthz
         if local_only and client not in LOOPBACK:                  # not this machine: refused, before anything else is looked at
             answer: Response = PlainTextResponse("", status_code=403)
-        elif path in open_paths and request.method == "GET":       # the addresses that need no code, and only for a plain GET
+        elif public or (path in open_paths and request.method == "GET"):   # the public beta, or an address that needs no code, and only for a plain GET
             answer = await answered(request, call_next)
         else:
             given = code_given(request.headers.get("authorization"))
@@ -375,6 +381,11 @@ def other_machines_allowed(setting: str | None) -> bool:
     return setting == "yes"
 
 
+def public_mode(setting: str | None) -> bool:
+    """True only when APP_PUBLIC is exactly "yes" (decision d37). Anything else keeps the access code (rule W8: it fails closed)."""
+    return setting == "yes"
+
+
 def create_app_from_environment() -> FastAPI:
     """The real app: the Claude API for the extraction step, Postgres for the two backends, the access code from the environment.
 
@@ -405,7 +416,9 @@ def create_app_from_environment() -> FastAPI:
 
     local_only = not other_machines_allowed(os.environ.get("APP_ALLOW_OTHER_MACHINES"))
     caps = limits.caps_from(limits.settings_from_environment(os.environ))   # read before the app is built, so a bad setting stops the start
-    return create_app(access_code, lambda note: extract_fields(claude, note), open_backends, local_only=local_only, caps=caps)
+    public = public_mode(os.environ.get("APP_PUBLIC"))
+    return create_app(access_code, lambda note: extract_fields(claude, note), open_backends,
+                      local_only=local_only, caps=caps, public=public)
 
 
 _app: FastAPI | None = None                 # the real app, built the first time something asks for it
