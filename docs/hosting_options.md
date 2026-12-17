@@ -1,5 +1,7 @@
 # Hosting Datum on Railway: what it needs, what it costs, and the clicks
 
+**Since Dec 17, 2026 the steps to follow are in `docs/deploy_railway.md`**, for the public beta of decision d37. This file keeps the measurements and the prices it relies on.
+
 Written on Dec 3, 2026, in leg E2. **No account was created, nothing was deployed and nothing was bought.** This document covers Railway only, because decision d18 in `docs/decisions.json` chose it. Every price was read on the provider's own page that day and is marked ✅ (read today on the linked page), 🟡 (not stated on the pages read, or my estimate) or 🔴 (my assumption).
 
 ## The answer first
