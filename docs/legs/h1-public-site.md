@@ -308,7 +308,7 @@ Every pull request was reviewed against the branch below it by the `reviewer` su
 | 3, the home page | 3 | 5 | 9 | Ran once: 1 Nit, in a sentence of the description. Fixed, and no reviewer read that fix |
 | 4, the motion | 3 | 2 | 8 | Ran once: 2 Nits, in the test. Fixed in a last commit that no reviewer read |
 | 5, the shortlist and report | 3 | 1 | 4 | Not needed: round 3 found nothing |
-| 6, this report | CLOSE_ROUNDS | CLOSE_I | CLOSE_N | CLOSE_FIX |
+| 6, this report | 3 | 5 | 5 | Ran once, on the fix of round 3: 0 findings |
 
 Every Important finding was fixed. None was closed with a reason.
 
