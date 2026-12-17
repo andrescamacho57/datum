@@ -660,8 +660,8 @@ def test_a_report_says_no_sentence_of_its_own_without_trade_names_and_keeps_the_
 
 
 def test_the_report_for_emro_corporation_shows_sinsations_citing_registration_g19000058120():
-    # A real case Andres checked on Dec 17, 2026 (tests/fixtures/report_cases/). It fails if the report loses the name, cites
-    # another registration, or stops reading a registration that names its company by document number.
+    # A real case Andres checked on Dec 17, 2026 (tests/fixtures/report_cases/). It fails if the report loses the name or cites
+    # another registration. Which registrations a report may read is the query's rule, pinned in the Postgres backend's test below.
     backend = FakeReportBackend(fx.load_companies(fx.CASES), [], fx.load_sources(), trade_names=fx.case_report_trade_names())
     report = ReportBuilder(backend, today=lambda: date(2026, 12, 17)).build(fx.EMRO, None)
     assert report.name == "E.M.R.O. CORPORATION, INC."
@@ -676,6 +676,8 @@ def test_the_postgres_backend_reads_only_the_trade_names_a_report_may_show_and_s
     assert sql.count("%(document_number)s") == 1 and sql.count("%(on)s") == 1 and "{" not in sql
     for condition in ("status = 'active'", "expiration_date >= %(on)s", "linked_by_document_number"):
         assert condition in sql, condition
+    assert sql.endswith("where document_number = %(document_number)s and status = 'active' and expiration_date >= %(on)s and linked_by_document_number")   # the whole
+    # condition, word for word: a NOT, an OR or a dropped clause fails here (review round 2 of Dec 17, 2026 found that "not linked_by_document_number" passed)
     row = ("Z26000000001", "INVENTED ACORN", FIC_SEARCH, FIC_FETCHED, False)
     conn = RecordingConnection([row])
     backend = PostgresReportBackend(conn)
