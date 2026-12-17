@@ -21,7 +21,10 @@ The search has two steps, and the split is the point of this module:
                   one that is there through a trade name alone (by_words_then_city says
                   what each means). Since leg F3 the city step also counts a company
                   whose trade name holds every typed word, when that registration's
-                  county or mailing city is the place given (trade_place_agreement).
+                  county or mailing city is the place given (trade_place_agreement). Last, an active company is
+                  put before an inactive one among companies that match the typed
+                  name equally or nearly equally (active_before_inactive says what
+                  that means, and why status never outranks a stronger name).
                   Keep the best five. Until leg D3 the order was search version 1's
                   (snowflake/11_score_search_v1.sql): similarity first, then the city.
 
@@ -599,9 +602,11 @@ def by_words_then_city(candidate: Candidate) -> tuple:
     stand in the order rule S2 gave them before leg F2. A company's place can still change:
     the docstring of through_a_trade_name_alone above lists the cases that are known.
 
-    Status is not in the key, on purpose. An inactive company is neither moved up nor down:
-    ranking active companies first would hide a dissolved client behind an active namesake.
-    The extraction step returns no ZIP code, so none is compared.
+    Status is not in the key. Until Dec 17, 2026 it was nowhere in the order, so that a
+    dissolved client was never hidden behind an active namesake. It now breaks a tie: rank() passes the list this key sorted to active_before_inactive() below,
+    which moves an active company above an inactive one among companies that match the typed
+    name equally or nearly equally (question Q113). The extraction step returns no ZIP code,
+    so none is compared.
     """
     return (not holds_every_word_for_order(candidate), not city_agrees_for_order(candidate), through_a_trade_name_alone(candidate),
             -similarity_for_order(candidate), -candidate.similarity, candidate.company.document_number)
@@ -617,6 +622,150 @@ def by_city_then_words(candidate: Candidate) -> tuple:
     scores the variant that was measured on Nov 25, 2026.
     """
     return (not candidate.city_match, not candidate.every_word, -candidate.similarity, candidate.company.document_number)
+
+
+ACTIVE_FIRST_WITHIN = 2
+# How many points of similarity, of 100, still count as "nearly equal" when an active company is
+# put before an inactive one (active_before_inactive below; question Q113, Dec 17, 2026).
+
+
+def active_before_inactive(candidates: list[Candidate], within: int = ACTIVE_FIRST_WITHIN) -> list[Candidate]:
+    """Put an active company before an inactive one among candidates that match the typed name equally or nearly equally. Nothing else moves.
+
+    `candidates` is a list by_words_then_city has sorted, and rank() calls this once. It is
+    not written to be applied twice: a band is measured from its leader, and after one pass
+    a band's first company is no longer its nearest. The rule (question Q113, built on
+    Dec 17, 2026, when Andres asked for it) reads two things as "equal or nearly equal", and
+    both only among companies of one GROUP (tie_group): they agree on steps 1 to 3 of rule
+    S2, which are that every typed word is held or not, the place agrees or not, and the
+    company is there by its own name or through a trade name alone, and they agree on
+    whether the PRINCIPAL city is the place given, which is what a match level reads.
+
+      1. THE EXACT NAME (exact_names_active_first). Companies whose name is the typed name
+         once legal endings are left out match equally, whatever their similarity: the
+         similarity differs only by the ending. The typed name ZENTRIQ ROOFING is 96 against
+         ZENTRIQ ROOFING CO and 93 against ZENTRIQ ROOFING COMPANY, and a contractor rarely
+         types the ending. Among them an active company stands before an inactive one,
+         as long as only companies of their own group stand between the two.
+      2. A LONGER NAME (near_names_active_first). The other companies are cut into BANDS,
+         from the top. A band starts at a company that is not in a band yet, its leader.
+         The companies right after the leader join its band for as long as each one agrees
+         with it on the group, does not have the exact name, and has a similarity (step
+         4 of rule S2, similarity_for_order) no more than `within` points under the
+         LEADER's. The first company that fails a test ends the band. Inside a band the
+         active companies come first.
+
+    In part 2 the active companies of a band keep the order they had among themselves, and
+    so do the rest. Part 1 can move an active company with the exact name past longer names
+    of its group, other active ones included, and exact_names_active_first says when.
+
+    Why 2 points for the longer names: `within` is the widest gap that is still "the same
+    strength". Names in one group that differ by one short word or one letter stand 1 or 2
+    points apart (ZENTRIQ ROOFING & REMODELING INC 90, ZENTRIQ ROOFING & INSULATING
+    COMPANY 88). The widths 0 to 6, 8 and 10 were scored on Dec 17, 2026 on the 1,000
+    held-out notes, the five-tries panel and the checked test set, and the report of leg I1
+    (docs/legs/i1-active-first.md) gives the table. No width made a count worse, and 2 is
+    the narrowest width at which both checked cases that were second came first. A wider
+    band put at most two more notes of the 1,000 first and one more in the first five, and
+    at that width status would carry a company past a name that is clearly nearer, so it
+    was not taken.
+
+    What status can never do: lift a company whose name lacks a typed word above one that
+    holds them all, lift one elsewhere above one in the place given (by step 2 of rule S2,
+    or by its principal city), lift one that is there through a trade name alone above one
+    that is there by its own name, lift a longer name above an exact name that stood above
+    it, or lift a longer name past a name more than `within` points nearer than its band's
+    leader. Two exact names it reorders have the same match level, and so do two longer
+    names of a band; a longer name that an exact name passes has a lower one. So status
+    never puts a lower level above a higher one. A dissolved client with the exact name therefore keeps its
+    place above every longer name it stood above, and no company is ever left out: an
+    inactive one keeps its place or moves down, with "Inactive with the state" beside its
+    name (rule S10). The order by_words_then_city gives can itself put a longer name above
+    an exact name with a long ending (ZENTRIQ ROOFING II CO, 94, above ZENTRIQ ROOFING
+    INCORPORATED, 90), and this function does not undo that.
+
+    A company with no status on record is not treated as active, and is not called inactive
+    either (CLAUDE.md rule 3): it stays in the order it had among the inactive ones.
+    """
+    return near_names_active_first(exact_names_active_first(candidates), within)
+
+
+def exact_names_active_first(candidates: list[Candidate]) -> list[Candidate]:
+    """Part 1 of active_before_inactive: among the exact names of one group that stand with only their own group between them, the active companies move up to stand before the first one that is not active.
+
+    The exact names of a group need not stand side by side: ZENTRIQ ROOFING INCORPORATED
+    scores 90 against the typed ZENTRIQ ROOFING, under longer names such as ZENTRIQ ROOFING
+    II CO (94). An active company with the exact name passes those too on its way up, even
+    by more than ACTIVE_FIRST_WITHIN points and whatever their status. So the order of two
+    companies can depend on a third (and once an exact name has moved out from between two
+    longer names, those two can share a band in part 2): with an inactive ZENTRIQ ROOFING
+    CO (96) at the top, the active INCORPORATED stands above II CO, and with no inactive
+    exact name above it, it stays under II CO where the similarity put it. It was chosen
+    over the other way to put an active exact name before an inactive one, which is to
+    move the inactive one DOWN past the longer names, because that would put a dissolved
+    client with the exact name under companies with other names. A company that is passed
+    is in the same group, so its match level is the lower of the two or the same, never the
+    higher. It moves down one place and keeps its order.
+
+    The walk up stops at the first company of another group. Groups that differ only by
+    the principal city stand mixed in the sorted list, so an inactive company with the
+    exact name that stands above a company of another group is out of reach, and the
+    active one stays under both. Status is then not applied at all, which is the safe side.
+    """
+    ordered: list[Candidate] = []
+    for candidate in candidates:
+        place = None
+        if candidate.exact_name and not is_not_active(candidate):
+            group = tie_group(candidate)
+            at = len(ordered)
+            while at > 0 and tie_group(ordered[at - 1]) == group:      # walk up through the companies of this group that stand right above
+                at -= 1
+                if ordered[at].exact_name and is_not_active(ordered[at]):
+                    place = at                                         # the highest exact name there that is not active
+        if place is None:
+            ordered.append(candidate)
+        else:
+            ordered.insert(place, candidate)                           # everything from that place on moves down one, and the next active one lands after this one
+    return ordered
+
+
+def near_names_active_first(candidates: list[Candidate], within: int = ACTIVE_FIRST_WITHIN) -> list[Candidate]:
+    """Part 2 of active_before_inactive: among longer names that stand side by side within `within` points of the first of them, the active companies come first."""
+    ordered: list[Candidate] = []
+    band: list[Candidate] = []
+    for candidate in candidates:
+        if band:
+            leader = band[0]
+            joins = (not candidate.exact_name and tie_group(candidate) == tie_group(leader)
+                     and similarity_for_order(leader) - similarity_for_order(candidate) <= within)
+            if not joins:                                          # close the band that is open
+                ordered.extend(sorted(band, key=is_not_active))    # sorted() is stable, so equal keys keep the order they came in
+                band = []
+        if candidate.exact_name:                                   # an exact name is in no band: part 1 has placed it, and no longer name passes it
+            ordered.append(candidate)
+        else:
+            band.append(candidate)
+    ordered.extend(sorted(band, key=is_not_active))
+    return ordered
+
+
+def tie_group(candidate: Candidate) -> tuple:
+    """What two candidates must share before status may decide between them: steps 1 to 3 of rule S2, and whether the principal city agrees.
+
+    Step 2 of rule S2 counts a place in three ways: the company's principal city, a city
+    among the words of its name (rule S14) and the place on a trade name's registration
+    (rule P6). A match level reads the principal city alone (match_level). Without the last
+    part here, an active company elsewhere whose NAME holds the city would stand in one
+    group with an inactive company IN the city, and status would put a Likely above a
+    Strong. With it, two exact names of a group have the same level, and so do two longer
+    names of a group; a longer name has a lower level than an exact name of its group.
+    """
+    return (*by_words_then_city(candidate)[:3], candidate.city_match)
+
+
+def is_not_active(candidate: Candidate) -> bool:
+    """False for an active company, so that sorting by it puts the active ones first (False sorts before True)."""
+    return candidate.company.status_code != "A"
 
 
 RANK_ORDER = by_words_then_city
@@ -671,9 +820,11 @@ def rank(companies: list[Company], business_name: str, city: str = "", limit: in
          trade_names: list[tuple[Company, TradeName]] | None = None) -> list[Candidate]:
     """Step 2: score a pool of companies against the typed name and keep the best `limit` (all of them when limit is None).
 
-    The order is RANK_ORDER, rule S2's. `order` exists so that the evaluation can sort the
-    same pool by search version 1's order or by rule S2's variant and show the result beside
-    the app's. The app never passes it.
+    The order is RANK_ORDER, rule S2's, and then active_before_inactive(), which puts an
+    active company before an inactive one among near-equal matches. `order` exists so that
+    the evaluation can sort the same pool by search version 1's order or by rule S2's
+    variant and show the result beside the app's. The app never passes it. The two other
+    orders are kept as they were measured, so status reorders nothing in them.
 
     `trade_names` is what the trade-name step found (leg F2): pairs of a company and one of
     its active trade names. A company found ONLY through a trade name joins the pool here,
@@ -702,6 +853,8 @@ def rank(companies: list[Company], business_name: str, city: str = "", limit: in
             found_by_registered_name=company.document_number in by_registered_name or holds_every_word(search_key, company.name_key),   # a name that holds every typed word is never said to be "not found": the registered-name step can leave such a company out, when its limit is full or the name falls under its word-similarity cut-off
         ))
     candidates.sort(key=order)
+    if order is by_words_then_city:                                # the app's order. The two older orders stay as they were measured
+        candidates = active_before_inactive(candidates)
     return candidates[:limit]                                      # a slice up to None is the whole list
 
 

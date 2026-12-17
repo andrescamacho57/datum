@@ -21,6 +21,7 @@ from datum.search import (
     RANK_ORDER, address_search, best_trade_names, by_city_then_words, by_similarity_then_city, by_words_then_city, city_in_name, city_key, city_matches, company_from_row, evidence, holds_every_word, jaro_winkler_similarity, match_level, name_key, rank, search,
     search_kind, search_pool, shortlist, similarity_for_order, street_matches, street_parts, through_a_trade_name_alone, trade_name_evidence, trade_name_from_row, typed_words, without_office_units,
     city_agrees_for_order, place_key, trade_place_agreement, trade_place_evidence,
+    ACTIVE_FIRST_WITHIN, active_before_inactive,
 )
 from datum import wording
 
@@ -129,11 +130,13 @@ def test_a_long_legal_name_that_holds_the_typed_trade_name_ranks_above_a_shorter
     ranked = rank(pool, "Q Pizza", city="Orlando")                         # no order passed: the app's own, which since leg D3 is rule S2 (rule S13)
     assert [c.company.document_number for c in ranked] == ["T00000000003", "T00000000001", "T00000000002"]
     assert ranked[0].similarity < ranked[1].similarity and ranked[0].similarity < ranked[2].similarity   # it is first with the LOWEST similarity of the three
-    # Status never moves a company. With no city given, the inactive company keeps the place its name gives it, which is first.
+    # Status never outranks a clearly nearer name. With no city given, the inactive company keeps the place its name gives it, which is
+    # first: its similarity is 90 and the next company's is 87, more than ACTIVE_FIRST_WITHIN apart.
     assert [c.company.document_number for c in rank(pool, "Q Pizza")] == ["T00000000001", "T00000000002", "T00000000003"]
     assert [c.company.document_number for c in rank(pool, "Q Pizza", city="Orlando", order=by_similarity_then_city)][0] == "T00000000001"   # version 1's order: the short name first, as on Nov 24
     active_twin = [company("T00000000001", "Q PIZZA WP LLC", status="I"), company("T00000000002", "Q PIZZA WP LLC", status="A")]
-    assert [c.company.document_number for c in rank(active_twin, "Q Pizza")] == ["T00000000001", "T00000000002"]   # the inactive one is not pushed below its active twin
+    assert [c.company.document_number for c in rank(active_twin, "Q Pizza")] == ["T00000000002", "T00000000001"]   # since Dec 17, 2026 the active twin comes first (question Q113). Until then the document number decided
+    assert [c.company.document_number for c in rank(active_twin, "Q Pizza", order=by_similarity_then_city)] == ["T00000000001", "T00000000002"]   # version 1's order is kept as it was measured
 
 
 Q_PIZZAS = [
@@ -1587,3 +1590,233 @@ def test_a_trade_name_row_carries_the_three_place_columns_and_no_other():
     registered = trade_name_from_row(row)
     assert (registered.registration_county, registered.mailing_city, registered.mailing_zip) == ("INVENTIA", None, "99990")
     assert trade_place_agreement("99990", registered) is None             # rule P9: the zip code is carried and compared by nothing
+
+
+# --- An active company before an inactive one, among near-equal matches (question Q113, Dec 17, 2026) -----------------
+
+def numbers(candidates):
+    return [c.company.document_number for c in candidates]
+
+
+def test_an_active_company_stands_before_an_inactive_one_that_matches_equally_or_nearly_equally():
+    # Twins: the same name and city. Until Dec 17, 2026 the document number decided, and the inactive one stood first.
+    twins = [company("T00000000001", "ZENTRIQ ROOFING LLC", status="I"), company("T00000000002", "ZENTRIQ ROOFING LLC", status="A"),
+             company("T00000000003", "ZENTRIQ ROOFING LLC", status="I")]
+    assert numbers(rank(twins, "Zentriq Roofing")) == ["T00000000002", "T00000000001", "T00000000003"]   # the two inactive ones keep their order
+    # The same name with another legal ending. The similarity is 96 and 93, three points apart, and they still match equally: the
+    # ending is all that differs, so every exact name of a group is one band.
+    endings = [company("T00000000001", "ZENTRIQ ROOFING CO", status="I"), company("T00000000002", "ZENTRIQ ROOFING COMPANY", status="A")]
+    ranked = rank(endings, "Zentriq Roofing")
+    assert [c.similarity for c in ranked] == [93, 96] and all(c.exact_name for c in ranked)
+    assert numbers(ranked) == ["T00000000002", "T00000000001"]
+    # Two longer names, 90 and 88: two points apart is still near, and ACTIVE_FIRST_WITHIN is that width.
+    near = [company("T00000000001", "ZENTRIQ ROOFING & REMODELING INC", status="I"), company("T00000000002", "ZENTRIQ ROOFING & INSULATING COMPANY", status="A")]
+    ranked = rank(near, "Zentriq Roofing")
+    assert [c.similarity for c in ranked] == [88, 90] and ACTIVE_FIRST_WITHIN == 2
+    assert numbers(ranked) == ["T00000000002", "T00000000001"]
+    assert numbers(rank(near, "Zentriq Roofing", order=by_similarity_then_city)) == ["T00000000001", "T00000000002"]   # search version 1's order is kept as it was measured
+    twins = [company("T00000000001", "ZENTRIQ ROOFING LLC", status="I"), company("T00000000002", "ZENTRIQ ROOFING SUPPLY LLC", status="I"), company("T00000000003", "ZENTRIQ ROOFING SUPPLY LLC")]
+    assert numbers(active_before_inactive(sorted(rank(twins, "Zentriq Roofing", limit=None), key=by_words_then_city), within=0))[1:] == ["T00000000003", "T00000000002"]   # at width 0 an equal score is still a tie
+    # A band is measured with the similarity the order uses (similarity_for_order). For a company that is there through a trade
+    # name alone, that is its trade name's: two such companies with the same trade name tie, however far apart their own names are.
+    far, near_own = company("T00000000001", "INVENTED HOLDINGS LLC"), company("T00000000002", "ZENTRIQ ROOFERS UNITED INC", status="I")
+    ranked = rank([], "Zentriq Roofing Supply", trade_names=[trade_name(far, "ZENTRIQ ROOFING SUPPLY"), trade_name(near_own, "ZENTRIQ ROOFING SUPPLY", registration="X26000900002")])
+    assert [(c.company.document_number, c.similarity, similarity_for_order(c)) for c in ranked] == [("T00000000001", 56, 100), ("T00000000002", 86, 100)]   # 30 points apart by their own names, level by the trade name
+    # (the list handed over here is in similarity order within one group, which is the order the function expects)
+    assert numbers(active_before_inactive(rank(near, "Zentriq Roofing", order=by_similarity_then_city), within=0)) == ["T00000000001", "T00000000002"]   # at width 0 only an equal score is a tie
+
+
+def test_status_never_outranks_a_clearly_stronger_match():
+    # Each pair is an inactive company that matches better and an active one that matches worse. The inactive one stays first.
+    def first(pool, typed="Zentriq Roofing", city="", trade_names=None):
+        ranked = rank(pool, typed, city=city, trade_names=trade_names)
+        assert ranked[0].company.status_code == "I" and ranked[1].company.status_code == "A"
+        return ranked
+    # 1. three points of similarity (91 and 88) is past the width
+    ranked = first([company("T00000000001", "ZENTRIQ ROOFING SUPPLY LLC", status="I"), company("T00000000002", "ZENTRIQ ROOFING & INSULATING COMPANY")])
+    assert [c.similarity for c in ranked] == [91, 88]
+    # 2. a name that holds every typed word, above one that lacks a word and is nearly as similar (91 and 90)
+    ranked = first([company("T00000000001", "ZENTRIQ ROOFING SUPPLY LLC", status="I"), company("T00000000002", "ZENTRIQ ROOFS LLC")])
+    assert [c.every_word for c in ranked] == [True, False] and [c.similarity for c in ranked] == [91, 90]
+    # 3. the place given, above the same name elsewhere
+    first([company("T00000000001", "ZENTRIQ ROOFING SUPPLY LLC", city="OCALA", status="I"), company("T00000000002", "ZENTRIQ ROOFING SUPPLY INC", city="TAMPA")], city="Ocala")
+    #    ... and the same with two exact names: the inactive one in the place given stays above the active one elsewhere
+    first([company("T00000000001", "ZENTRIQ ROOFING LLC", city="OCALA", status="I"), company("T00000000002", "ZENTRIQ ROOFING LLC", city="TAMPA")], city="Ocala")
+    # 4. the exact name, above a longer name one point under it (95 and 94)
+    ranked = first([company("T00000000001", "ZENTRIQ ROOFING, INC.", status="I"), company("T00000000002", "ZENTRIQ ROOFING II CO")])
+    assert [c.exact_name for c in ranked] == [True, False] and [c.similarity for c in ranked] == [95, 94]
+    # 5. a company there by its own name, above one that is there through a trade name alone, whose trade name is the typed name itself
+    owner = company("T00000000002", "INVENTED HOLDINGS LLC")
+    ranked = first([company("T00000000001", "ZENTRIQ ROOFING SUPPLY LLC", status="I")], trade_names=[trade_name(owner, "ZENTRIQ ROOFING")])
+    assert [through_a_trade_name_alone(c) for c in ranked] == [False, True]
+    # And the exact-name line is not crossed the other way either: a longer inactive name (94) keeps its place above an active
+    # exact name with a long ending (90), as the similarity put them.
+    ranked = first([company("T00000000001", "ZENTRIQ ROOFING II CO", status="I"), company("T00000000002", "ZENTRIQ ROOFING INCORPORATED")])
+    assert [c.exact_name for c in ranked] == [False, True] and [c.similarity for c in ranked] == [94, 90]
+    # 6. an exact name that stands BETWEEN two longer names ends the band: the active longer name (92) is two points under the
+    #    inactive longer name (94), and it still does not pass the inactive exact name (93) that stands between them.
+    between = [company("T00000000001", "ZENTRIQ ROOFING II CO", status="I"), company("T00000000002", "ZENTRIQ ROOFING COMPANY", status="I"),
+               company("T00000000003", "ZENTRIQ ROOFING GROUP INC")]
+    ranked = rank(between, "Zentriq Roofing")
+    assert [(c.company.document_number, c.similarity, c.exact_name) for c in ranked] == [
+        ("T00000000001", 94, False), ("T00000000002", 93, True), ("T00000000003", 92, False)]
+
+
+def test_a_band_is_measured_from_its_first_company_so_status_cannot_climb_from_band_to_band():
+    # 90 inactive, 88 active, 86 active. The second is within two points of the first, and the third is within two of the second
+    # and four under the first. The third must not pass the first: a band is measured from its leader, and 86 starts a new band.
+    pool = [company("T00000000001", "ZENTRIQ ROOFING & REMODELING INC", status="I"), company("T00000000002", "ZENTRIQ ROOFING & INSULATING COMPANY"),
+            company("T00000000003", "ZENTRIQ ROOFING & SHEET METAL COMPANY, INCORPORATED")]
+    ranked = rank(pool, "Zentriq Roofing")
+    assert [(c.company.document_number, c.similarity) for c in ranked] == [("T00000000002", 88), ("T00000000001", 90), ("T00000000003", 86)]
+
+
+def test_a_company_with_no_status_on_record_is_not_moved_up_and_an_inactive_company_is_never_left_out():
+    twins = [company("T00000000001", "ZENTRIQ ROOFING LLC", status=None), company("T00000000002", "ZENTRIQ ROOFING LLC", status="I"),
+             company("T00000000003", "ZENTRIQ ROOFING LLC", status="A")]
+    ranked = rank(twins, "Zentriq Roofing")
+    assert numbers(ranked) == ["T00000000003", "T00000000001", "T00000000002"]     # the active one first; the other two as they stood
+    assert numbers(active_before_inactive([])) == []
+
+
+
+def test_status_never_puts_a_lower_match_level_above_a_higher_one():
+    # Step 2 of rule S2 counts a city among the words of a NAME as the place given, and a match level reads the principal city
+    # alone. So two companies can agree on steps 1 to 3 and still differ by a level. Status does not decide between those.
+    def levels(ranked):
+        return [match_level(c, True) for c in ranked]
+    # The same exact name twice: the inactive one is IN the city given (Strong), the active one is elsewhere (Likely).
+    exact = [company("T00000000001", "OCALA ROOFING LLC", city="OCALA", status="I"), company("T00000000002", "OCALA ROOFING LLC", city="TAMPA")]
+    ranked = rank(exact, "Ocala Roofing", city="Ocala")
+    assert numbers(ranked) == ["T00000000001", "T00000000002"] and levels(ranked) == ["Strong", "Likely"]
+    assert by_words_then_city(ranked[0])[:3] == by_words_then_city(ranked[1])[:3]     # one group of steps 1 to 3, which alone would have let status decide
+    crowd = exact + [company(f"T0000000001{n}", "OCALA ROOFING LLC", city="TAMPA") for n in range(5)]
+    short = shortlist(rank(crowd, "Ocala Roofing", city="Ocala", limit=None), city_given=True)
+    assert short.candidates[0].company.document_number == "T00000000001" and not short.lower_level_above_higher   # five active namesakes elsewhere do not push the one Strong match off the page
+    # Two longer names one point apart: the inactive one is in the city given (Likely), the active one elsewhere (Possible).
+    longer = [company("T00000000001", "Q PIZZA ORLANDO INC", city="ORLANDO", status="I"), company("T00000000002", "Q PIZZA OF ORLANDO INC", city="KISSIMMEE")]
+    ranked = rank(longer, "Q Pizza", city="Orlando")
+    assert numbers(ranked) == ["T00000000001", "T00000000002"] and levels(ranked) == ["Likely", "Possible"]
+    assert similarity_for_order(ranked[0]) - similarity_for_order(ranked[1]) <= ACTIVE_FIRST_WITHIN   # near enough for a band, were they one group
+    # An active exact name does not climb past a company of another group to reach an inactive exact name of its own. The
+    # inactive T1 (elsewhere, Likely) stands above T2 (in the city, Strong) by similarity; the active T3 (elsewhere) stays last.
+    mixed = [company("T00000000001", "OCALA ROOFING CO", city="TAMPA", status="I"), company("T00000000002", "OCALA ROOFING, INC.", city="OCALA", status="I"),
+             company("T00000000003", "OCALA ROOFING COMPANY", city="TAMPA")]
+    assert numbers(rank(mixed, "Ocala Roofing", city="Ocala")) == ["T00000000001", "T00000000002", "T00000000003"]
+    # A property over many small pools: whenever the rule puts X above a Y that the sort had above X, X is active, Y's level
+    # is not higher than X's, and the two agree on steps 1 to 3. Nobody is dropped or doubled.
+    order = {"Possible": 0, "Likely": 1, "Strong": 2}
+    endings = ["LLC", "CO", "COMPANY", "INCORPORATED", "II CO", "SUPPLY LLC", "& REMODELING INC", "& INSULATING COMPANY", "OF OCALA INC", "GROUP INC"]
+    cities = ["OCALA", "TAMPA", None]
+    for seed in range(200):
+        pool = [company(f"T{seed:04d}{n:07d}", f"ZENTRIQ ROOFING {endings[(seed * 7 + n * 3) % 10]}", city=cities[(seed + n * 5) % 3],
+                        status=("A", "I", None, "A", "I")[(seed * 3 + n) % 5]) for n in range(2 + seed % 9)]
+        plain = sorted(rank(pool, "Zentriq Roofing", city="Ocala", limit=None), key=by_words_then_city)
+        ruled = rank(pool, "Zentriq Roofing", city="Ocala", limit=None)
+        assert sorted(numbers(ruled)) == sorted(numbers(plain)) == sorted(c.document_number for c in pool)
+        was = {c.company.document_number: at for at, c in enumerate(plain)}
+        for at, x in enumerate(ruled):
+            for y in ruled[at + 1:]:
+                if was[y.company.document_number] < was[x.company.document_number]:        # the rule moved x above y
+                    assert x.company.status_code == "A"
+                    assert order[match_level(y, True)] <= order[match_level(x, True)]
+                    assert by_words_then_city(x)[:3] == by_words_then_city(y)[:3]
+                    assert x.exact_name or (not y.exact_name and y.company.status_code != "A")   # a longer name passes only longer names that are not active
+
+
+def test_an_active_exact_name_passes_longer_names_only_to_stand_before_an_inactive_exact_name():
+    # Here the order of two companies depends on the status of a third (exact_names_active_first says why it was chosen).
+    longer, long_ending = company("T00000000002", "ZENTRIQ ROOFING II CO"), company("T00000000003", "ZENTRIQ ROOFING INCORPORATED")   # 94, and an exact name at 90
+    assert numbers(rank([longer, long_ending], "Zentriq Roofing")) == ["T00000000002", "T00000000003"]      # alone, as the similarity puts them
+    top_active = company("T00000000001", "ZENTRIQ ROOFING CO")
+    assert numbers(rank([top_active, longer, long_ending], "Zentriq Roofing")) == ["T00000000001", "T00000000002", "T00000000003"]   # an ACTIVE exact name on top changes nothing
+    top_inactive = company("T00000000001", "ZENTRIQ ROOFING CO", status="I")
+    assert numbers(rank([top_inactive, longer, long_ending], "Zentriq Roofing")) == ["T00000000003", "T00000000001", "T00000000002"]   # an INACTIVE one: the active exact name goes before it, past the longer name
+    # The inactive exact name is never moved DOWN past the longer names, which was the other way to do it.
+    ranked = rank([top_inactive, longer, long_ending], "Zentriq Roofing")
+    assert numbers(ranked).index("T00000000001") < numbers(ranked).index("T00000000002")
+    # And the rule is for the app's order alone: the two other orders give what a plain sort by their key gives.
+    for other in (by_similarity_then_city, by_city_then_words):
+        ranked = rank([top_inactive, longer, long_ending], "Zentriq Roofing", order=other)
+        assert ranked == sorted(ranked, key=other)
+        assert numbers(ranked) == ["T00000000001", "T00000000002", "T00000000003"]
+
+ZENTRIQ_ROOFERS = [
+    # The shape of the first lookup Andres named on Dec 17, 2026 (a trade's name and a county), with invented companies: five
+    # inactive companies with the exact name, and active companies only under longer names. None is in the place given.
+    company("T00000000001", "ZENTRIQ ROOFING CO", city="OCALA", status="I"),
+    company("T00000000002", "ZENTRIQ ROOFING, INC.", city="NAPLES", status="I"),
+    company("T00000000003", "ZENTRIQ ROOFING, INC.", city="SARASOTA", status="I"),
+    company("T00000000004", "ZENTRIQ ROOFING COMPANY", city="PENSACOLA", status="I"),
+    company("T00000000005", "ZENTRIQ ROOFING COMPANY", city="LAKELAND", status="I"),
+    company("T00000000006", "ZENTRIQ ROOFING & REMODELING INC", city="", status="I"),
+    company("T00000000007", "ZENTRIQ ROOFING TRANSPORT CORP.", city="GAINESVILLE", status="A"),
+    company("T00000000008", "ZENTRIQ ROOFING & INSULATING COMPANY", city="", status="I"),
+    company("T00000000009", "ZENTRIQ ROOFING & SHEET METAL COMPANY, INCORPORATED", city="VALDOSTA", status="A"),
+    company("T00000000010", "ZENTRIQ ROOFING COMPANY OF THE NATURE COAST, INC.", city="KEY WEST", status="I"),
+]
+
+
+def test_five_inactive_companies_with_the_exact_name_stay_above_the_active_companies_with_longer_names():
+    # What the rule does NOT do, pinned so that a change is a decision (question Q125). The register held no active company named
+    # exactly as typed, so the first five are the five inactive companies of that name, each marked "Inactive with the state".
+    short = shortlist(search_pool(FakeBackend(ZENTRIQ_ROOFERS), "Zentriq Roofing", "Duval County"), city_given=True)
+    assert numbers(short.candidates) == ["T00000000001", "T00000000002", "T00000000003", "T00000000004", "T00000000005"]
+    assert all(c.exact_name and c.company.status_code == "I" for c in short.candidates)
+    # What it does do: among the longer names an active company comes first within its band, so the first active company is
+    # sixth where it was seventh. The longer names score 90, 90, 88, 86 and 86: the first band is the first three, led by 90,
+    # and the second active company leads the next band, where it already stood.
+    pool = search_pool(FakeBackend(ZENTRIQ_ROOFERS), "Zentriq Roofing", "Duval County")
+    assert [(c.company.document_number, c.similarity) for c in pool[5:]] == [
+        ("T00000000007", 90), ("T00000000006", 90), ("T00000000008", 88), ("T00000000009", 86), ("T00000000010", 86)]
+    # An active company of the exact name, when the register has one, is first whatever its legal ending.
+    with_active = ZENTRIQ_ROOFERS + [company("T00000000011", "ZENTRIQ ROOFING INCORPORATED", city="MIAMI", status="A")]
+    # Its similarity is 90, under the five inactive ones and level with two longer names, and it passes them all: the exact
+    # names of a group match equally wherever they stand. Everyone it passed moves down one place, in the order they had.
+    ranked = search_pool(FakeBackend(with_active), "Zentriq Roofing", "Duval County")
+    assert ranked[0].company.document_number == "T00000000011" and ranked[0].similarity == 90
+    assert numbers(ranked)[1:] == ["T00000000001", "T00000000002", "T00000000003", "T00000000004", "T00000000005",
+                                   "T00000000007", "T00000000006", "T00000000008", "T00000000009", "T00000000010"]
+    two_active = with_active + [company("T00000000012", "ZENTRIQ ROOFING LLC", city="TAMPA", status="A")]
+    assert numbers(search_pool(FakeBackend(two_active), "Zentriq Roofing", "Duval County"))[:3] == ["T00000000012", "T00000000011", "T00000000001"]   # two active ones keep their own order, 95 before 90
+
+
+VESKELS = [
+    # The shape of the second lookup Andres named on Dec 17, 2026 (question Q114: one typed word that is one letter short of a
+    # registered word, and a city), with invented companies: names that hold the typed word exactly, none of them in the city
+    # given, and a family of companies in that city whose name is one letter longer, most of them inactive. The company meant
+    # is THE VESKELL COMPANY, which has two inactive namesakes.
+    company("T00000000001", "VESKEL SYSTEMS LLC", city="NAPLES"),
+    company("T00000000002", "VESKEL WORLDWIDE, LLC", city="VALDOSTA"),
+    company("T00000000003", "VESKEL PLANNING INC.", city="SARASOTA", status="I"),
+    company("T00000000004", "VESKEL RENTAL GROUP INC.", city="PENSACOLA"),
+    company("T00000000005", "VESKEL HEATING & COOLING, LLC", city="LAKELAND"),
+    company("T00000000006", "VESKEL'S YARD CARE, INC.", city="OCALA", status="I"),
+    company("T00000000011", "VESKELL/NORTH, INC.", status="I"),
+    company("T00000000012", "VESKELL TIMBER, LLC"),
+    company("T00000000013", "VESKELL BASEBALL, LTD.", status="I"),
+    company("T00000000014", "VESKELL HOMECARE, INC.", status="I"),
+    company("T00000000015", "VESKELL COSTA RICA, LLC"),
+    company("T00000000021", "THE VESKELL COMPANY", status="I"),
+    company("T00000000022", "THE VESKELL COMPANY"),
+    company("T00000000023", "THE VESKELL COMPANY", status="I"),
+]
+
+
+def test_a_one_letter_miss_is_still_not_found_and_its_active_company_stands_before_its_inactive_namesakes():
+    pool = search_pool(FakeBackend(VESKELS), "Veskel", "Jacksonville")
+    short = shortlist(pool, city_given=True)
+    # The first five are the names that hold the typed word, as before (step 1 of rule S2), and among them the active ones now
+    # come first within two points: four active companies and then an inactive one, where the inactive T00000000003 was third.
+    assert numbers(short.candidates) == ["T00000000001", "T00000000002", "T00000000004", "T00000000005", "T00000000003"]
+    assert [c.company.status_code for c in short.candidates] == ["A", "A", "A", "A", "I"]
+    assert [c.similarity for c in short.candidates] == [86, 86, 85, 84, 86]     # the inactive one is level with the leader and still last of its band
+    # The company meant is NOT on the list, which the tie-break cannot change: no name of its family holds the typed word, and its
+    # own name scores 66 (question Q114). This is pinned so that the fix for it is seen when it comes.
+    meant = [c for c in pool if c.company.entity_name == "THE VESKELL COMPANY"]
+    assert not any(c.every_word for c in meant) and {c.similarity for c in meant} == {66}
+    assert all(c not in short.candidates for c in meant)
+    # What did change for it: the active company of that name stands before its two inactive namesakes, which the document
+    # number used to put first, and the active companies of the family stand first within their bands.
+    assert numbers(meant) == ["T00000000022", "T00000000021", "T00000000023"]
+    assert numbers(pool)[6:11] == ["T00000000012", "T00000000015", "T00000000011", "T00000000013", "T00000000014"]   # 86 and 85, both active, then 87, 86 and 86, all inactive: one band led by 87
