@@ -32,8 +32,8 @@ CONTACT_MAILTO = "mailto:" + CONTACT_EMAIL
 # The page is the calm look of docs/design/home_direction_b.html, the mockup Andres approved on
 # Dec 17, 2026. Its words come from that mockup and from the public page, site/index.html. A
 # sentence that differs from both says why in the comment beside it. The sections are in the
-# order the brief for leg H1 lists them. That is the mockup's order with one move: "Help shape
-# Datum" stands third in the mockup and seventh here. The page shows no sample shortlist and no
+# order the brief for leg H1 lists them. That is the mockup's order with one move: counting the
+# hero as the first section, "Help shape Datum" stands fourth in the mockup and seventh here. The page shows no sample shortlist and no
 # sample report.
 
 # The header's links to the page's sections, which a phone does not show, and its button.
@@ -87,11 +87,13 @@ HOW_STEPS = (
     # What the two searches use, as wording.SEARCH_HINT says.
     ("Pick the company you mean",
      "Names are messy. For a name, Datum lists the registered companies closest to what you typed and says how much of each record agrees. "
-     "For an address, it lists the active companies registered there."),
+     "For an address, it lists the active companies whose principal address matches, unless there are too many to list."),
     # The mockup says Datum "matches the name you have to the correct registered business". The app shows a list and the
     # contractor picks. A name search lists five companies with a match level each, and under them any other company
-    # at the level Strong (decisions d32 and d36). An address search lists up to 50 active companies and gives no level
-    # (search.MOST_AT_AN_ADDRESS, rule S4), so the page names no number.
+    # at the level Strong (decisions d32 and d36). An address search gives no level (rule S4) and lists no company at all
+    # when more than 50 match (search.MOST_AT_AN_ADDRESS), so the page names no number. Its words are the app's own:
+    # "principal address" and "matches", never "is at" or "registered there", because the comparison is looser than
+    # that (the comment above wording.ADDRESS_HEADING says why).
     ("Datum pulls the records", "Registration status, inactive contractor licenses and federal tax liens tied to that business."),
     ("You get a plain-English summary", "What was found and what wasn't, with the official source for each."),
 )
