@@ -26,6 +26,7 @@ if str(SCRIPTS) not in sys.path:            # scripts/ is not a package, so its 
 import preview_pages                        # noqa: E402  scripts/preview_pages.py: every page state, and the contrast arithmetic
 import datum.web.app as web                 # noqa: E402
 from datum import wording                   # noqa: E402
+from datum.web import site_text             # noqa: E402  the site's own words: the footer, and from leg H1's next layer the home page
 
 WEB = Path(web.__file__).resolve().parent   # src/datum/web/
 TEMPLATES = sorted((WEB / "templates").glob("*.html"))
@@ -208,7 +209,7 @@ def test_the_two_labels_are_styled_by_one_rule_and_by_no_other():
 def test_no_color_in_the_style_sheet_is_green_or_red():
     # A name can be innocent and the color still say "go" or "stop". Every color the sheet holds is read as a hue: a color with any
     # strength to it (saturation of a quarter or more) may not sit in the red or the green part of the color wheel. The palette is
-    # ink and blue (hue 200 to 210 degrees), brass (about 40) and grays. A color is allowed in two written forms only, so that this
+    # a warm ink and its grays (too weak a color to count), and teal (hue 175 to 190 degrees, past the end of green at 170). A color is allowed in two written forms only, so that this
     # test reads every one: #rrggbb, and rgb() with three whole numbers and an optional alpha. Another color function fails here in
     # any letter case. A color by name, the system's own names included, is not read here:
     # colors_by_name() refuses it in every property except the seven of NEVER_A_COLOR, whose values cannot be a color.
@@ -249,7 +250,7 @@ def test_main_text_and_links_meet_wcag_aa_contrast_in_both_themes():
     # The dark theme is measured only if its block was really read. A dark block spelled another way, or a dark color written in a form
     # theme_colors() does not read, would otherwise take the light theme's value without a word. So every color a pair uses must be set
     # by the dark block ITSELF, and in the light block too.
-    needed = {name for _, text, background in preview_pages.TEXT_PAIRS for name in (text, background)} | {"--edge", "--brass"}
+    needed = {name for _, text, background in preview_pages.TEXT_PAIRS for name in (text, background)} | {"--edge", "--teal", "--field"}
     own_dark = preview_pages.dark_colors(CSS)
     assert needed <= set(own_dark), sorted(needed - set(own_dark))
     assert needed <= set(preview_pages.theme_colors(CSS)["light"])
@@ -259,7 +260,7 @@ def test_main_text_and_links_meet_wcag_aa_contrast_in_both_themes():
         assert ratio >= 4.5, (theme, what, text, background, ratio)                                 # WCAG 2.1, success criterion 1.4.3 at level AA
     colors = preview_pages.theme_colors(CSS)
     for theme in ("light", "dark"):
-        for line, background in (("--edge", "--paper"), ("--edge", "--surface"), ("--brass", "--paper"), ("--brass", "--surface"), ("--brass", "--panel")):
+        for line, background in (("--edge", "--paper"), ("--edge", "--surface"), ("--edge", "--field"), ("--teal", "--paper"), ("--teal", "--surface"), ("--teal", "--panel")):
             ratio = preview_pages.contrast(colors[theme][line], colors[theme][background])
             assert ratio >= 3, (theme, line, background, round(ratio, 2))                           # 1.4.11: a field's border and the focus ring, at 3 to 1
 
@@ -321,7 +322,11 @@ def test_every_page_has_one_main_heading_headings_in_order_a_labelled_box_and_th
         assert '<a class="skip" href="#main">' in state.html and '<main id="main"' in state.html, state.name
         assert state.html.count(wording.DISCLAIMER) == 1, state.name                                # the disclaimer, once: in the footer, or at the end of a report
         if "_report_" not in state.name:
-            assert f'<footer class="site-footer">\n<div class="wrap"><p>{wording.DISCLAIMER}</p></div>' in state.html, state.name
+            assert f'<footer class="site-footer">\n<div class="wrap"><p>{wording.DISCLAIMER}</p>\n<p class="colophon">' in state.html, state.name
+            assert state.html.count('<a href="mailto:hello@datumriskservices.com">hello@datumriskservices.com</a></p></div>\n</footer>') == 1, state.name   # the footer ends with Datum's own contact address, and links to no page that does not exist
+            assert re.findall(r'<footer.*?</footer>', state.html, flags=re.DOTALL)[0].count("<a ") == 1, state.name
+        else:
+            assert "<footer" not in state.html and "mailto:" not in state.html, state.name          # a report ends with its own disclaimer, and has no footer
 
 
 def test_the_new_interface_text_is_held_in_wording_and_says_nothing_about_a_company():
@@ -355,3 +360,17 @@ def test_the_one_script_reads_nothing_that_was_typed_sends_nothing_and_holds_no_
     assert 'data-busy="{{ w.SEARCH_BUSY }}"' in form and form.count("<script") == 1                 # the label comes from wording.py, through the page
     assert '<form method="post" action="/search">' in form and 'type="submit"' in form              # and the form is a plain one, which a browser sends with no script
     assert [path.name for path in sorted((WEB / "static").glob("*.js"))] == ["datum.js"]            # one script, and no second one beside it
+
+
+def test_the_sites_own_words_are_the_public_pages_footer_and_hold_no_banned_word():
+    # Leg H1. Typed out here, so a change to any of them is a change to this test too. The three lines are the footer of site/index.html
+    # and its contact address, and the address is Datum's own, at Datum's own domain.
+    assert (site_text.COPYRIGHT, site_text.PLACE, site_text.CONTACT_EMAIL, site_text.CONTACT_MAILTO) == (
+        "© 2026 Datum", "Jacksonville, Florida", "hello@datumriskservices.com", "mailto:hello@datumriskservices.com")
+    public_page = (WEB.parents[2] / "site" / "index.html").read_text()
+    assert "&copy; 2026 Datum" in public_page and site_text.PLACE in public_page and site_text.CONTACT_MAILTO in public_page
+    banned = re.compile(r"\b(" + "|".join(W4_WORDS) + ")", re.IGNORECASE)
+    texts = [value for name, value in vars(site_text).items() if name.isupper() and isinstance(value, str)]
+    assert len(texts) >= 4
+    for text in texts:
+        assert not banned.findall(text), text                                                       # rule W4 holds for the site's own words too
