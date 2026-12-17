@@ -718,3 +718,19 @@ def test_a_similar_name_gets_no_mark_and_a_city_in_the_name_does():
     card = builder_module.candidate_for_page(similar, "Possible", city_given=True)
     assert wording.EVIDENCE_SIMILAR_NAME.format(similarity=61) in [fact.text for fact in card.evidence]
     assert [fact.text for fact in card.matched] == [wording.EVIDENCE_CITY_IN_NAME]
+
+
+def test_a_trade_name_that_lacks_a_typed_word_is_shown_on_the_card_and_gets_no_mark():
+    # Verifier of review round 2. A near trade name still stands among a card's reasons, with its registration's source, but it is not
+    # agreement, so the fold gives it no check mark (Q129). It fails if the trade_every_word guard is dropped.
+    company = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
+    registered = TradeName(document_number=company.document_number, trade_name="INVENTED SUNNY SUBS", registration_number="X26000900001", status="active",
+                           filed_date=date(2020, 1, 1), expiration_date=date(2029, 12, 31), source_url=FIC_SEARCH, fetched_at=FIC_FETCHED,
+                           fetched_at_is_approximate=False)
+    near = SearchCandidate(company=company, similarity=70, exact_name=False, every_word=False, city_match=False,
+                           trade_name=registered, trade_every_word=False, trade_similarity=88)
+    card = builder_module.candidate_for_page(near, "Possible", city_given=False)
+    line = next(fact for fact in card.evidence if fact.text.startswith("registered with the state to trade under the name INVENTED SUNNY SUBS"))
+    assert line not in card.matched and card.matched == ()
+    every = builder_module.candidate_for_page(replace(near, trade_every_word=True), "Possible", city_given=False)
+    assert [fact.text for fact in every.matched] == [line.text]           # the same line, once it holds every typed word, is marked

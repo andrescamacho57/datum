@@ -152,8 +152,9 @@ def test_no_class_selector_or_color_is_named_for_a_verdict():
         assert not re.findall(r"[✓✔✗✘★☆⚠⛔🛡]|&#x?[0-9a-f]+;|&(check|cross|star)[a-z]*;", path.read_text(), flags=re.IGNORECASE), path.name   # no tick, cross, star or shield drawn as a character
     for module in (wording, site_text):                                                            # nor in the words a template fills in, but for the one mark
         for name, value in vars(module).items():                                                   # of question Q129, which a page may draw only inside a fold
-            if isinstance(value, str) and name != "CHECK_MARK":
-                assert not re.findall(r"[✓✔✗✘★☆⚠⛔🛡]", value), (module.__name__, name)
+            texts = [value] if isinstance(value, str) else [item for item in value if isinstance(item, str)] if isinstance(value, tuple) else []
+            if name != "CHECK_MARK":                                                               # a string, or each string of a tuple such as NOT_CHECKED_ALWAYS
+                assert not any(re.findall(r"[✓✔✗✘★☆⚠⛔🛡]", text) for text in texts), (module.__name__, name)
     for state in preview_pages.page_states():                                                      # and on the pages as a browser gets them, where a class
         for classes in re.findall(r"class\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))", state.html):   # written by an expression, or with no quotes, shows up too
             for name in " ".join(classes).split():
