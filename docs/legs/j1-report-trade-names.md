@@ -129,6 +129,9 @@ A scratch script rendered a report with two trade names in Chrome: each name's l
 
 ### Not verified
 
+- An FCRA (Fair Credit Reporting Act) flag: two parts of Andres's request, the "none" sentence and taking "Fictitious names" off "Not checked", wait for the lawyer's answer to question Q89, and this leg does not decide it (Q128).
+- A privacy finding: review round 1 found that the first version's mart `company_trade_names_not_shown` read registrations a person co-owns into a mart, against Q89's working rule. It was removed from the branch and dropped from Snowflake; the drop was run and its output read, and no test in the repo can show it.
+- 🟡 The credits in section 5 are an estimate, not a measured figure.
 - Script 28's unload and the load into Postgres were not run, so the section was never seen in the running app. Until they run, every report on this code fails.
 - `scripts/preview_pages.py` has no page state with trade names, so its measurements do not cover the section; only the scratch check above did.
 - The 20 sampled links were checked against the register's files, not against the state's website.

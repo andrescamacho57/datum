@@ -139,7 +139,7 @@ def make(extract=None, companies=None, flags=None, sources=None, failing_databas
         if failing_database:
             raise ConnectionError("could not connect to the database")
         yield search_backend, FakeReportBackend(companies, fx.load_flags() if flags is None else flags, fx.load_sources() if sources is None else sources,
-                                                **(report_trade_names or {}))   # leg J1: the trade names a report reads, its count not shown and the register
+                                                **(report_trade_names or {}))   # leg J1: the trade names a report reads, each with its expiration date
 
     app = create_app(CODE, wrapped if extract else default_extract, open_backends, today=lambda: fx.BUILT_ON, **settings)
     app.state.search_backend = search_backend
