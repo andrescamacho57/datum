@@ -510,8 +510,9 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
 - **What the review found.** Eleven Important problems in the five build pull requests, all fixed. Nine were
   sentences that said something the code or the mockup does not bear out: for one, a report shows a
   contractor license only when it is inactive. The other two were gaps in code and tests.
-- **One thing to look at first.** One example name inside the mockup file is a real registered company's
-  (question Q122). The file is committed as approved, and the recommendation is to swap the name.
+- **One thing to look at first.** One example name inside the mockup file is a real registered company's,
+  and a second is a legal ending away from another's (question Q122). The file is committed as approved,
+  and the recommendation is to swap the names.
 - **Yours to decide.** The About Datum paragraph and "free while Datum is in development" are drafts
   (questions Q118 and Q119), and three more questions are open (Q117, Q120 and Q121).
 - **Not built.** The terms of use and the privacy policy. The footer names neither.
