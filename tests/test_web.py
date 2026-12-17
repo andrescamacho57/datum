@@ -810,8 +810,8 @@ def address_fold(street: str, house_number: str, city: str = "") -> str:
         "an office unit word (STE, SUITE, BLDG, FL, FLOOR, RM or ROOM) with the one word after it, unless that word is a unit word too",
         "A street name with no word left after that matches nothing.",
         "Still compared, so type them if you have them",
-        "An apartment, unit or lot on the record is compared, the word and its number, so both have to be typed too.",
         "Punctuation counts as a space, so in STE 400-B the B is still compared, and so is a unit written as one word, such as STE200.",
+        "An apartment, unit or lot on the record is compared, the word and its number, so both have to be typed too.",
     ])
 
 
@@ -853,8 +853,8 @@ def test_an_address_alone_lists_the_one_active_company_there_and_says_two_inacti
             'Ignored when comparing street names the kind of street, such as ST or PKWY a direction (N, S, E, W, NORTH, SOUTH, EAST, WEST, NE, NW, SE or SW) '
             'an office unit word (STE, SUITE, BLDG, FL, FLOOR, RM or ROOM) with the one word after it, unless that word is a unit word too '
             'A street name with no word left after that matches nothing. '
-            'Still compared, so type them if you have them An apartment, unit or lot on the record is compared, the word and its number, so both have to be typed too. '
-            'Punctuation counts as a space, so in STE 400-B the B is still compared, and so is a unit written as one word, such as STE200. '
+            'Still compared, so type them if you have them Punctuation counts as a space, so in STE 400-B the B is still compared, and so is a unit written as one word, such as STE200. '
+            'An apartment, unit or lot on the record is compared, the word and its number, so both have to be typed too. '
             'Why this company matched INVENTED PIZZA 0 LLC ✓ house number 8586 ✓ street name PALM') in text
     assert "also begins with the city you gave" not in text               # no city was given, and the page says that none was compared
     assert "this principal address" not in text and "at this address" not in text   # the page says "matches", which is all the comparison shows (round 1 of the review)
@@ -1518,6 +1518,7 @@ def every_page(browser):
     address = by_address.post("/search", data={"note": "8586 palm pwwy"}).text
     picked = by_address.get(re.search(r'href="(/company/T26000000200\?from=[^"]+)"', address).group(1)).text
     return {"lien report": browser.get("/company/" + fx.LIEN_COMPANY).text, "license report": browser.get("/company/" + fx.LICENSE_COMPANY).text,
+            "inactive report": browser.get("/company/" + fx.INACTIVE_COMPANY).text, "new company report": browser.get("/company/" + fx.NEW_COMPANY).text,
             "shortlist": shortlist, "address page": address, "report found by address": picked}
 
 
@@ -1556,8 +1557,8 @@ def test_a_company_record_link_is_a_form_that_asks_the_states_search_for_its_doc
         ids = [number for number, _, _ in forms]
         assert len(ids) == len(set(ids)), name                            # one form per company on a page
         assert set(re.findall(r'form="sunbiz-(T\d{11})"', page)) == set(ids), name   # every button sends a form that is on the page, and every form has a button
-        assert "https://search.sunbiz.org/Inquiry/CorporationSearch/ByDocumentNumber\"" not in re.sub(r"<form [^>]*>", "", page).replace(
-            'href="https://search.sunbiz.org/Inquiry/CorporationSearch/ByDocumentNumber" target', ""), name   # no plain link to the empty form, except a count's below
+        plain = re.findall(r'<a href="https://search\.sunbiz\.org/Inquiry/CorporationSearch/ByDocumentNumber"[^>]*>([^<]*)', page)
+        assert set(plain) <= {"Florida Division of Corporations (Sunbiz) company records"}, (name, plain)   # no plain link to the empty form, except a count's, which names no one company
     report = every_page(client_for(make()[0]))["lien report"]
     assert f'<td>{record_link(SUNBIZ, "Florida Division of Corporations (Sunbiz) record, document number T26000000001, data published 2026-10-07", "T26000000001")}' in report
     address = every_page(client_for(make()[0]))["address page"]
@@ -1647,3 +1648,42 @@ def test_a_check_mark_stands_only_inside_a_fold_beside_a_typed_part_that_agrees_
         assert "✓" not in outside_folds, name
         marks = page.count("✓")
         assert marks == page.count('<span class="agree" aria-hidden="true">✓</span>'), name   # each one is the muted, silent mark of a matched list
+
+
+def test_a_flag_from_the_companys_own_record_cites_it_with_the_form_that_opens_its_page():
+    # Review round 2: an inactive company's flag and a new company's flag cite the company's own Sunbiz record. It fails if either goes back to a plain link.
+    browser = client_for(make()[0])
+    for number, title in ((fx.INACTIVE_COMPANY, "Inactive with the state"), (fx.NEW_COMPANY, "New company")):
+        page = browser.get("/company/" + number).text
+        card = page[page.index(f"<h3>{title}</h3>"):]
+        card = card[:card.index("</article>")]
+        assert f'<li class="source">Source: <button type="submit" class="as-link" form="sunbiz-{number}">' in card, (number, card)
+
+
+def test_the_shortlist_fold_marks_a_trade_name_that_holds_every_typed_word_and_cites_its_registration():
+    # Review round 2. The trade-name line is a statement of the registration, so inside the fold it keeps the registration's own source and fetch
+    # date (CLAUDE.md rule 3). It fails if the line loses its mark, its link or its date, or if the company's name, which is only similar, gets a mark.
+    companies = fx.load_companies()
+    owner = next(c for c in companies if c.document_number == fx.NO_FLAG_COMPANY)
+    registered = TradeName(document_number=owner.document_number, trade_name="SUNNY SUBS BARTRAM PARK", registration_number="X26000900001", status="active",
+                           filed_date=date(2020, 1, 1), expiration_date=date(2029, 12, 31), source_url="https://dos.fl.gov/sunbiz/search/",
+                           fetched_at=datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc), fetched_at_is_approximate=False)
+    fields = {"business_name": "Sunny Subs Bartram Park", "city": "", "street": "", "is_specific": True}
+    app, _ = make(extract=lambda note: dict(fields), trade_names=[(owner, registered)], by_name=[c for c in companies if c is not owner])
+    page = client_for(app).post("/search", data={"note": "sunny subs bartram park"}).text
+    fold = page[page.index('<details class="fold">'):page.index("</details>")]
+    line = ('<li><span class="agree" aria-hidden="true">✓</span> registered with the state to trade under the name SUNNY SUBS BARTRAM PARK (fictitious name registration '
+            'X26000900001, which can be looked up at https://dos.fl.gov/sunbiz/search/) <small>(Source: '
+            + record_link("https://dos.fl.gov/sunbiz/search/", "Florida Division of Corporations fictitious name registration X26000900001") + " · fetched 2026-12-03)</small></li>")
+    assert line in fold
+    assert "✓</span> name is similar" not in fold and "✓</span> not found by its registered name" not in fold   # a similar name is not agreement
+
+
+def test_the_shortlist_fold_lists_what_was_typed_and_the_strong_companies_it_left_off_the_list():
+    # Review round 2. "You typed" holds the street when one was read, and "Why each company matched" names the companies counted below the list too.
+    many = [replace(c, document_number=f"T2600000040{n}", entity_name="INVENTED AIR CONDITIONING LLC", name_key="INVENTED AIR CONDITIONING LLC", principal_city="BOYNTON BEACH")
+            for n, c in enumerate([next(c for c in fx.load_companies() if c.document_number == fx.LIEN_COMPANY)] * 7)]
+    page = client_for(make(companies=many, extract=lambda note: {**FIELDS, "street": "1 invented way"})[0]).post("/search", data={"note": NOTE}).text
+    fold = page[page.index('<details class="fold">'):page.index("</details>")]
+    assert '<li>the street &#34;1 invented way&#34;</li>' in fold or '<li>the street "1 invented way"</li>' in fold
+    assert fold.count('<p class="matched-name">INVENTED AIR CONDITIONING LLC</p>') == 7   # five on the list and the two Strong ones left off it

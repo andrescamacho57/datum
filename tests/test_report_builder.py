@@ -709,3 +709,12 @@ def test_a_shortlist_card_marks_as_matched_only_the_reasons_that_say_a_typed_par
     agrees = builder_module.candidate_for_page(replace(found, city_match=True), "Strong", city_given=True)
     assert [fact.text for fact in agrees.matched] == [wording.EVIDENCE_EXACT_NAME, wording.EVIDENCE_CITY_MATCHES]
     assert set(agrees.matched) <= set(agrees.evidence)                    # the same Facts as the card's reasons, with their sources
+
+
+def test_a_similar_name_gets_no_mark_and_a_city_in_the_name_does():
+    # Review round 2. "name is similar (N/100)" is not agreement, however close; "every word of the city you gave is in the company's name" is.
+    company = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
+    similar = SearchCandidate(company=company, similarity=61, exact_name=False, every_word=False, city_match=False, city_in_name=True)
+    card = builder_module.candidate_for_page(similar, "Possible", city_given=True)
+    assert wording.EVIDENCE_SIMILAR_NAME.format(similarity=61) in [fact.text for fact in card.evidence]
+    assert [fact.text for fact in card.matched] == [wording.EVIDENCE_CITY_IN_NAME]

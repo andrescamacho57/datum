@@ -609,7 +609,7 @@ def address_rule_groups(street: str, city: str, house_number: str) -> tuple[tupl
         (GROUP_MATCHES_WHEN, (ADDRESS_MATCH_HOUSE.format(house_number=house_number), ADDRESS_MATCH_STREET,
                               ADDRESS_COMPARED_CITY if city else ADDRESS_COMPARED_NO_CITY)),
         (GROUP_LEFT_OUT, ADDRESS_LEFT_OUT + (ADDRESS_EMPTY_STREET,)),
-        (GROUP_STILL_COMPARED, (ADDRESS_HOME_UNITS, ADDRESS_PUNCTUATION)),
+        (GROUP_STILL_COMPARED, (ADDRESS_PUNCTUATION, ADDRESS_HOME_UNITS)),   # in the order of the sentence
     )
 
 

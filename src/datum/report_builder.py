@@ -182,11 +182,12 @@ def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool)
 
     place = ", ".join(part for part in (company.principal_city, company.principal_state) if part)
     reasons = tuple(reason_fact(reason) for reason in evidence(candidate, city_given, status_marked=True, trade_name=True))
-    agreeing = {trade_name_line, trade_place_line}                 # the lines that say a typed part agrees with a record; the rest say it does not, or state the status
+    # The reasons that say a typed part AGREES with a record, which a fold marks with a check (question Q129). A similar name is
+    # not agreement, however close, so "name is similar (N/100)" gets no mark, and a trade name gets one only when it holds every
+    # typed word, which is also when its registration's place may count (rule P6).
+    agreeing = {trade_name_line, trade_place_line} if candidate.trade_every_word else set()
     if candidate.exact_name:
         agreeing.add(wording.EVIDENCE_EXACT_NAME)
-    elif candidate.found_by_registered_name:
-        agreeing.add(wording.EVIDENCE_SIMILAR_NAME.format(similarity=candidate.similarity))
     if city_given and candidate.city_match:
         agreeing.add(wording.EVIDENCE_CITY_MATCHES)
     if city_given and candidate.city_in_name:
