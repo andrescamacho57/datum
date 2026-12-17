@@ -408,7 +408,7 @@ def test_the_home_page_has_the_briefs_sections_in_order_the_real_search_form_and
     assert home.status == 200
     order = [home.html.index(f'<section class="{kind}" id="{place}">') for kind, place in (
         ("hero", "search"), ("band tint", "checks"), ("band", "how"), ("band tint", "who"), ("band", "about"), ("band tint", "faq"), ("band", "help"), ("band", "contact"))]
-    assert order == sorted(order) and home.html.count("<section") == 8                              # the eight sections of the brief, in its order, and no ninth. Counted the same way, the mockup has "Help shape Datum" fourth and the page has it seventh
+    assert order == sorted(order) and home.html.count("<section") == 8                              # the eight sections of the brief, in its order, and no ninth. With the hero counted first and the mockup's example section `try` left out, the mockup has "Help shape Datum" fourth and the page has it seventh
     hero = home.html[order[0]:order[1]]
     assert '<form method="post" action="/search">' in hero and 'name="note"' in hero and home.html.count("<form") == 1   # the real search form, in the hero, once
     for sample in ("Example data", "Strong match", "Possible match", "I read that as", "ACME ROOFING OF", "On file", "<article", "<ol class=\"app\"", "data-fill"):
@@ -427,9 +427,10 @@ def test_what_the_home_page_claims_is_typed_out_here_so_a_change_to_a_claim_is_a
                                      "County liens and judgments, court cases, and UCC (Uniform Commercial Code) filings are not shown today.")
     assert site_text.HOW_HEADING == "Four steps" and len(site_text.HOW_STEPS) == 4                  # and no time is promised
     assert site_text.HOW_STEPS[1][1] == ("Names are messy. For a name, Datum lists the registered companies closest to what you typed and says how much of each record agrees. "
-                                         "For an address, it lists the active companies whose principal address matches, unless there are too many to list.")
+                                         "For an address, it lists the active companies whose principal address matches, unless too many companies match to list them.")
     assert site_text.HOW_STEPS[2][1] == "Registration status, inactive contractor licenses and federal tax liens tied to that business."
-    assert "principal address" in wording.ADDRESS_HEADING and "match" in wording.ADDRESS_COMPARED and "registered there" not in " ".join(every_text(site_text))   # the step uses the app's own two words for an address search
+    assert "principal address" in wording.ADDRESS_HEADING and "match" in wording.ADDRESS_COMPARED and "registered there" not in " ".join(every_text(site_text))   # the step uses the app's own words for an address search
+    assert "too many companies to list them" in wording.ADDRESS_TOO_MANY
     assert "correct" not in " ".join(every_text(site_text)) and not re.findall(r"\b(five|5)\b", site_text.HOW_STEPS[1][1])   # the app shows a list. It promises neither the right company nor a number of companies
     assert site_text.CHECKS[1][2] == "A Florida contractor license that is tied to the company and inactive in the state's file, with its status. A report does not list an active license."
     assert site_text.WHO_CARDS[0] == ("What Datum is", "A lookup of public business records. Every record it shows links to its official source.")
