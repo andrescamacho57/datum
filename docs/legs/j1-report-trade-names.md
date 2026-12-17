@@ -152,6 +152,15 @@ Round 1: three `reviewer` subagents, one hunt each, and a security pass, on the 
 | Security pass | 0 findings. A note that the Markdown report does not escape text is about code this leg did not change | Recorded under follow-ups |
 | Verifier, after the fixes | Every round-1 fix confirmed in the code. 2 Important: the "Not verified" list left out the FCRA flag, the privacy finding and the 🟡 credit estimate; 1 Nit: a test comment still described the removed mart | All three fixed in sentences and a comment. No reviewer read that last commit, or the commit that adds this row |
 
+Round 2, on Dec 17, 2026, read the rebase on pull request 86 and the new commits, together with the pull request stacked on this one: three `reviewer` subagents, one hunt each, and a security pass.
+
+| Hunt | Found on this pull request | What was done |
+|---|---|---|
+| A wrong link or a sentence the data does not support | 0 findings: the five conflicts keep both sides | Nothing to fix |
+| A person's data past staging | 0 findings | Nothing to fix |
+| A test that cannot fail | 1 Important: the E.M.R.O. test's comment claimed the document-number rule, which only the query applies, and the query's test passed with "not linked_by_document_number" (pre-existing) | The query is pinned word for word, and the comment claims only what the test checks |
+| Security pass | 0 findings | Nothing to fix |
+
 ## 5. Credits used
 
 🟡 Not measured per query. About eight Snowflake queries of under a minute each, two dbt builds of 45.5 and 35.6 seconds and one drop, on the X-Small warehouse: about 0.15 credits, about $0.45 at $3 a credit. No monthly cost is added.
