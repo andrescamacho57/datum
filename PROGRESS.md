@@ -526,7 +526,7 @@ estimate is Dec 18, 2026.
 
 1. Repeat the five dead-end lookups in the live app.
 2. Check five reports.
-3. Merge the mockup names, the phone row fix and the status tie-breaker.
+3. Merge the status tie-breaker's pull request.
 4. Restart the app on main and open it on an iPhone.
 5. Add the invite emails in Cloudflare Access.
 6. Tag version 0.1.0 and refresh the README.
