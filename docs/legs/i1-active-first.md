@@ -60,7 +60,7 @@ Inside a band the active companies keep the order they had among themselves, and
 | `docs/legs/i1-active-first.md` | This report |
 | `docs/review_log.csv` | This pull request's row |
 
-Code and tests: 2 files, 393 lines added, 9 removed.
+Code and tests: 2 files, 395 lines added, 9 removed.
 
 ---
 
