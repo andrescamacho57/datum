@@ -1109,8 +1109,10 @@ def test_markup_in_any_value_a_page_shows_is_escaped_and_no_template_can_switch_
 def test_an_address_that_names_no_company_gets_a_plain_404_that_repeats_nothing(browser, address):
     answer = browser.get(address)
     # Since leg E1 every page has the header (the link past it, the name, the link to a new search) and the footer (the disclaimer). Between them the 404 says what it did.
+    # Since leg H1 the footer ends with the three lines of the public page's footer: the year, the place and Datum's own contact address.
     assert answer.status_code == 404 and seen(answer.text) == ("Datum Skip to content Datum New search Not found Nothing was found at this address. Search again "
-                                                                "Sourced public-record facts, not advice. Verify on the official record before relying on them.")
+                                                                "Sourced public-record facts, not advice. Verify on the official record before relying on them. "
+                                                                "© 2026 Datum Jacksonville, Florida hello@datumriskservices.com")
     assert "script" not in answer.text.lower().replace('<meta name="robots"', "") and "nonsense" not in answer.text and "T26000000099" not in answer.text
 
 
@@ -1204,18 +1206,20 @@ def test_the_templates_hold_no_sentence_of_their_own():
 
 def test_the_style_sheet_and_the_fonts_are_served_and_each_font_is_the_file_the_readme_describes(browser):
     # Until leg E1 this test read Pico CSS's checksum. Pico is gone, and the two font files are now the files that came from somewhere else.
+    # Leg H1 replaced Archivo and Public Sans with the two typefaces of the approved mockup's calm look, and the old files are gone.
     sheet = browser.get("/static/datum.css")
     assert sheet.status_code == 200 and sheet.headers["content-type"].startswith("text/css")
     readme = (WEB / "static" / "README.md").read_text()
     fonts = sorted((WEB / "static" / "fonts").glob("*.woff2"))
-    assert [font.name for font in fonts] == ["archivo-latin.woff2", "public-sans-latin.woff2"]
+    assert [font.name for font in fonts] == ["instrument-sans-latin.woff2", "jetbrains-mono-latin.woff2"]
     for font in fonts:
         assert hashlib.sha256(font.read_bytes()).hexdigest() in readme, font.name       # a replaced file fails here until the README says so
         served = browser.get(f"/static/fonts/{font.name}")
         assert served.status_code == 200 and served.content[:4] == b"wOF2", font.name   # the first four bytes of a WOFF2 font file
         assert f"/static/fonts/{font.name}" in sheet.text                               # and the style sheet loads it from the app itself
-    for license_file in ("ARCHIVO_OFL.txt", "PUBLIC_SANS_OFL.txt"):
+    for license_file in ("INSTRUMENT_SANS_OFL.txt", "JETBRAINS_MONO_OFL.txt"):
         assert "SIL Open Font License, Version 1.1" in (WEB / "static" / "fonts" / license_file).read_text()
+    assert sorted(path.name for path in (WEB / "static" / "fonts").iterdir()) == ["INSTRUMENT_SANS_OFL.txt", "JETBRAINS_MONO_OFL.txt", "instrument-sans-latin.woff2", "jetbrains-mono-latin.woff2"]   # and nothing else is served from the folder
     assert not (WEB / "static" / "pico.min.css").exists() and browser.get("/static/pico.min.css").status_code == 404
 
 

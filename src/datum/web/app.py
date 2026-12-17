@@ -11,7 +11,8 @@
 
 The app is FastAPI (a Python web framework) with pages rendered on the server from Jinja
 templates (decision d20). Since leg E1 the pages are styled by one style sheet of Datum's own,
-static/datum.css, in place of Pico CSS, and static/README.md says why. There is one script,
+static/datum.css, in place of Pico CSS, and static/README.md says why. Since leg H1 that sheet
+holds the calm look of the approved home page mockup, docs/design/home_direction_b.html. There is one script,
 static/datum.js, of a few lines: it changes the Search button's label while a search runs. It
 reads nothing that was typed, and every page works the same without it.
 
@@ -44,7 +45,8 @@ Everything the app depends on is PASSED IN to create_app(): the extraction step,
 function that opens the two backends. That is called dependency injection, and it is why
 every test runs with stand-ins and no network (CLAUDE.md rule 4).
 
-Every sentence a page shows is in datum.wording. The templates only lay out.
+Every sentence a page shows about a company is in datum.wording. What the site says about itself,
+such as the footer's contact address, is in datum.web.site_text (leg H1). The templates only lay out.
 """
 
 import base64                               # decodes the "Authorization: Basic ..." header
@@ -69,6 +71,7 @@ from datum import wording
 from datum.models import Identification, read_extracted
 from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page
 from datum.search import SearchBackend, address_search, evidence, search_kind, search_pool, shortlist
+from datum.web import site_text
 
 HERE = Path(__file__).resolve().parent                     # src/datum/web/
 MAX_NOTE = 500                                              # a note longer than this is not sent to the extraction step
@@ -176,8 +179,8 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
     picks = Picks()
 
     def page(request: Request, name: str, status: int = 200, **context) -> Response:
-        """Render one template. Every template gets the wording module as `w`, and holds no sentence of its own."""
-        return templates.TemplateResponse(request, name, {"w": wording, "robots": NO_INDEX, **context}, status_code=status)
+        """Render one template. Every template gets the wording module as `w` and the site's own words as `s`, and holds no sentence of its own."""
+        return templates.TemplateResponse(request, name, {"w": wording, "s": site_text, "robots": NO_INDEX, **context}, status_code=status)
 
     async def answered(request: Request, call_next) -> Response:
         """Let the request through to its page, and turn anything that goes wrong there into an empty 500.
