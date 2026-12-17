@@ -21,7 +21,7 @@ The page, a card, the ink, the quiet text, a hairline, the button, the teal, the
 - A link is `#286A76`. The mockup's darker teal, `#2F7F8C`, measures 4.43 to 1 against the page, and body text needs 4.5 to 1 (WCAG 2.1 level AA).
 - The border of a field or a label is `#84867E`, because the mockup's hairline, `#E6E3D8`, is too faint to show where a field is. A hairline between two things still uses the mockup's color.
 - Three colors have no counterpart in the mockup, because it has no report and no button under a pointer: the button under a pointer (`#151614`), and quiet text (`#C9CAC3`) and a link (`#A9D6D2`) on a report's summary panel.
-- The small corner of a label and of a message box is 6 pixels, up from 4. The mockup has no label and no corner that small.
+- The small corner of a label and of a message box is 6 pixels, up from 4. The mockup's only labels of that kind, the match levels on its example shortlist, are pills, and it has no corner under 8 pixels.
 - The dark theme is not in the mockup, which is light only. It is the same look turned over: a dark warm page, light ink, and a lighter teal.
 
 The mockup loads its fonts from Google Fonts, on the hosts fonts.googleapis.com and fonts.gstatic.com. The app keeps a copy of the same two files here, downloaded from those hosts, because the app may make no request to a third party.
