@@ -1,5 +1,15 @@
 """extract.py: step 1 of Datum search.
 
+Prompt v6 (2026-12-16): a Florida county typed after the name, with the word county or
+without it, is a place and goes in the city field as it was typed, and so does St Johns or
+Saint Johns. Until then the prompt kept a county in the business name, and the search found
+no company for "<name> duval county". A word that only joins the name to the place ("in") is
+left out. The field is still called city, and the search compares it as before: with a
+company's principal city, with the words of its name, and with the county or mailing city of
+a trade name's registration (leg F3). After the call, place_out_of_name() takes a place off
+the end of the business name when the reply also gives it as the city, in plain code: the
+prompt asks for that, and the model does not always do it. Nothing else in the prompt changed.
+
 Prompt v5 (2026-12-11, leg G3): the fields are worked out in order, the street, then the
 city, then the business name from what is left. A place the model recognises as a Florida
 city, typed after the name, goes in the city and is never repeated in the business name. A
@@ -53,7 +63,7 @@ The checked cases are read from pipeline/seeds/test_set.csv and written to
 pipeline/seeds/extracted_inputs.csv. For the draft cases, which git ignores (working rule S1):
     python src/datum/extract.py --test-set evals/draft_cases.csv --output evals/draft_extracted.csv --cases 101 102
 Needs the environment variable ANTHROPIC_API_KEY (the SDK reads it automatically). Each case is
-one paid call to the Claude API, about $0.0002 on Haiku 5.5 (leg G3 measured about 1,150 tokens read and 150 written per call).
+one paid call to the Claude API, about $0.0002 on Haiku 5.5 (on Dec 16, 2026 prompt v6 read about 1,320 tokens and wrote about 160 per call, over 1,714 calls).
 """
 
 import argparse                 # reads --cases, --test-set and --output from the command line
@@ -72,7 +82,7 @@ load_dotenv()                    # look for a .env file, starting in this file's
 REPO_ROOT = Path(__file__).resolve().parents[2]          # this file is src/datum/extract.py → go up 2 folders to ~/datum
 sys.path.insert(0, str(REPO_ROOT / "src"))               # so `import datum.search` works when this file is run as a script
 
-from datum.search import FILLER_WORDS, name_key   # noqa: E402  (the path line above has to come first)
+from datum.search import FILLER_WORDS, city_key, name_key   # noqa: E402  (the path line above has to come first)
 
 TEST_SET = REPO_ROOT / "pipeline" / "seeds" / "test_set.csv"            # the default input: the hand-checked test cases
 OUTPUT = REPO_ROOT / "pipeline" / "seeds" / "extracted_inputs.csv"      # the default output: one row of fields per case
@@ -88,15 +98,20 @@ Work in this order, because each field is what the fields before it left over.
    Take a place for a city only when you recognise it as a Florida city, town or community
    that a mailing address would name, such as Ocala, Plantation, Gotha, Miami Beach or Key West,
    and only when it was typed after the name ("zentriq plumbing ocala" -> city Ocala).
+   A Florida county typed after the name is a place too, with the word county or without it,
+   and so is St Johns or Saint Johns. It goes in city as it was typed
+   ("zentriq plumbing duval county" -> city Duval County, "zentriq plumbing in polk" -> city Polk,
+   "zentriq plumbing st johns" -> city St Johns). Never turn a county into a city.
    Never take a city from a word that begins the business name or sits inside it
    ("ocala breeze roofing" -> city is empty). Otherwise empty.
 3. business_name: the name of the business, which is every other word that could be part of
    the name, with common abbreviations expanded
    (AC -> Air Conditioning, HVAC stays HVAC, mgmt -> Management, grp -> Group, bros -> Brothers).
-   A city you put in city is never repeated in business_name ("zentriq plumbing ocala" ->
-   Zentriq Plumbing). A place you did not put in city, such as a neighborhood, a shopping
-   center or a county, stays in the business name where it was typed ("zentriq plumbing lake
-   nona" -> Zentriq Plumbing Lake Nona): never drop a typed place.
+   A place you put in city is never repeated in business_name ("zentriq plumbing ocala" ->
+   Zentriq Plumbing), and neither is a word that only joins the name to it
+   ("zentriq plumbing in polk" -> Zentriq Plumbing). A place you did not put in city, such
+   as a neighborhood or a shopping center, stays in the business name where it was typed
+   ("zentriq plumbing lake nona" -> Zentriq Plumbing Lake Nona): never drop a typed place.
    Keep ordinary words: business names are often plain phrases (e.g. "best little bakery" ->
    Best Little Bakery). When unsure whether a word belongs to the name, keep it. Keep numbers
    and single letters too ("harbor 9" -> Harbor 9).
@@ -235,13 +250,55 @@ def with_note_fallback(note: str, fields: dict) -> dict:
     return fields
 
 
+JOINING_WORDS = frozenset({"IN"})
+# A word that only joins a name to the place after it, as in "zentriq plumbing in polk". It is left off the end of a name only
+# when a place was just taken off after it, so a name that ends in the word and has no place behind it keeps it.
+
+
+def place_out_of_name(fields: dict) -> dict:
+    """The reply's fields, with the place taken off the end of the business name when the reply also gives it as the city.
+
+    Plain code, no model (CLAUDE.md rule 1). The prompt says a place put in city is never
+    repeated in the business name, and the model sometimes repeats it: on Dec 16, 2026 the
+    live app read one note as a name that ended in a city and as that same city, and the
+    search found no company, because no registered name holds the city's words. The rule:
+      - the reply gives a city and a business name of two words or more, or nothing changes;
+      - the last words of the name are compared with the city as the search compares two
+        places (city_key: capitals, punctuation aside, ST and SAINT one word). A last word
+        COUNTY may stand on one side and not on the other, as in the search's comparison
+        with a registration's county;
+      - when they are the same place, those words leave the name, and so does a joining
+        word left at its end ("Zentriq Plumbing In" becomes Zentriq Plumbing);
+      - the name is never emptied, and never cut down to words the search cannot use: a
+        name that is nothing but the place, or the place after THE or a joining word,
+        stays as it came.
+    A place at the START of a name or inside it is left alone: the prompt never takes a
+    city from there, and the search looks for a city's words in a company's name itself
+    (rule S14). Only the reply is read here, never the note (working rule W6).
+    """
+    place = city_key(fields["city"]).split()
+    words = fields["business_name"].split()
+    if not place or place == ["COUNTY"] or len(words) < 2:
+        return fields
+    same_place = {tuple(place), tuple(place[:-1]) if place[-1] == "COUNTY" else tuple(place + ["COUNTY"])}
+    longest = len(place) + 1                             # the place, and one more word for COUNTY: a longer ending cannot be the place
+    for start in range(max(1, len(words) - longest), len(words)):   # the longest ending first, and never the whole name. Only the
+                                                         # last few words are read, so a very long name costs nothing more
+        if tuple(city_key(" ".join(words[start:])).split()) in same_place:
+            kept = words[:start]
+            if name_key(kept[-1]) in JOINING_WORDS:
+                kept = kept[:-1]
+            return {**fields, "business_name": " ".join(kept)} if usable(kept) else fields
+    return fields
+
+
 def extract_fields(client: anthropic.Anthropic, note: str) -> dict:
-    """The extraction step, as the app and the command run it: one call to Claude, and its reply as read_reply() checked it.
+    """The extraction step, as the app and the command run it: one call to Claude, its reply as read_reply() checked it, and the place taken off the end of the name when the reply gives it twice.
 
     The code fallback is not applied (question Q99): a reply with no business name and no
     street goes to the search as it came, and the app asks for more details.
     """
-    return ask_model(client, note)
+    return place_out_of_name(ask_model(client, note))
 
 
 def read_rows(path: Path) -> list[dict]:

@@ -1,0 +1,38 @@
+{
+ "captured_on": "2026-12-16",
+ "model": "claude-haiku-5-5",
+ "effort": "medium",
+ "prompt_sha256": "7647f17dd01f489c9540e5da3fcec1fd3cd2697208bf6a2194650bea0b766b64",
+ "replies": [
+  {
+   "note": "zentriq roofing duval county",
+   "stop_reason": "end_turn",
+   "reply_text": "{\"business_name\":\"Zentriq Roofing\",\"city\":\"Duval County\",\"street\":\"\",\"is_specific\":true}"
+  },
+  {
+   "note": "zentriq roofing in duval county",
+   "stop_reason": "end_turn",
+   "reply_text": "{\"business_name\":\"Zentriq Roofing\",\"city\":\"Duval County\",\"street\":\"\",\"is_specific\":true}"
+  },
+  {
+   "note": "zentriq roofing duval",
+   "stop_reason": "end_turn",
+   "reply_text": "{\"business_name\": \"Zentriq Roofing\", \"city\": \"Duval\", \"street\": \"\", \"is_specific\": true}"
+  },
+  {
+   "note": "harbor 9 plumbing llc st johns",
+   "stop_reason": "end_turn",
+   "reply_text": "{\"business_name\": \"Harbor 9 Plumbing LLC\", \"city\": \"st johns\", \"street\": \"\", \"is_specific\": true}"
+  },
+  {
+   "note": "brightnook super markets lakeland",
+   "stop_reason": "end_turn",
+   "reply_text": "{\"business_name\":\"Brightnook Super Markets\",\"city\":\"Lakeland\",\"street\":\"\",\"is_specific\":true}"
+  },
+  {
+   "note": "veskel jacksonvile",
+   "stop_reason": "end_turn",
+   "reply_text": "{\"business_name\":\"Veskel\",\"city\":\"Jacksonville\",\"street\":\"\",\"is_specific\":true}"
+  }
+ ]
+}
