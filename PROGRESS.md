@@ -540,7 +540,8 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
   sampled by hand and all 20 hold.
 - **What it does not do yet.** The sentence for a company with none, and taking "Fictitious names" off
   "Not checked", wait for the lawyer's answer to question Q89 (question Q128).
-- **Before the app runs it.** Script 28 and a load of the trade names, or every report fails.
+- **Before the app runs it.** Script 28 and a load of the trade names, or every report fails. Both ran
+  on Dec 17, 2026, after the rebase on pull request 86: 477,635 rows, as Snowflake counts them.
 
 ---
 
@@ -551,15 +552,14 @@ estimate is Dec 18, 2026.
 
 1. Repeat the five dead-end lookups in the live app.
 2. Check five reports.
-3. Run script 28 and load the trade names before the restart.
-4. Restart the app on main and open it on an iPhone.
-5. Answer question Q125 on a shortlist of inactive exact names.
-6. Add the invite emails in Cloudflare Access.
-7. Tag version 0.1.0 and refresh the README.
-8. Write the terms of use and the privacy policy.
-9. Correct three untrue sentences on the public page under site/.
-10. Check the 11 new draft cases and grow the test set toward 50.
-11. Keep customer outreach running beside the build.
+3. Restart the app on main and open it on an iPhone.
+4. Answer question Q125 on a shortlist of inactive exact names.
+5. Add the invite emails in Cloudflare Access.
+6. Tag version 0.1.0 and refresh the README.
+7. Write the terms of use and the privacy policy.
+8. Correct three untrue sentences on the public page under site/.
+9. Check the 11 new draft cases and grow the test set toward 50.
+10. Keep customer outreach running beside the build.
 
 Later: a lawyer's review of the questions under "Needs a lawyer before launch", which is no longer a launch
 step because on Dec 10, 2026 Andres decided the MVP needs no paid legal review; dissolutions between
