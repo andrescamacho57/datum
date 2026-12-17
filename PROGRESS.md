@@ -517,6 +517,20 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
   (questions Q118 and Q119), and three more questions are open (Q117, Q120 and Q121).
 - **Not built.** The terms of use and the privacy policy. The footer names neither.
 
+### Day 13, later — 2026-12-17: leg I1, an active company stands before an inactive one of equal strength
+
+- **What it is.** Andres answered question Q113: between candidates that match a typed name equally or
+  nearly equally, the active company comes first, and status never outranks a clearly stronger name
+  match. The rule is `active_before_inactive()` in `src/datum/search.py`, and "nearly equally" is 2 points
+  of the 100-point similarity. The report is `docs/legs/i1-active-first.md`.
+- **The numbers.** On the 1,000 held-out notes the right company is in the first five for 764, from 761,
+  and first for 645, from 624. The panel still finds 99 of 100 companies. All 14 checked cases are first,
+  from 12.
+- **What it did not fix.** The two lookups Andres named. One has five inactive companies with the exact
+  name and no active one (question Q125), and the other is a one-letter miss, which is not a tie (Q114).
+- **What the numbers cannot show.** Every expected company in the notes is active, so they cannot count a
+  dissolved client moved down by an active namesake.
+
 ---
 
 ## Next
@@ -526,8 +540,8 @@ estimate is Dec 18, 2026.
 
 1. Repeat the five dead-end lookups in the live app.
 2. Check five reports.
-3. Merge the status tie-breaker's pull request.
-4. Restart the app on main and open it on an iPhone.
+3. Restart the app on main and open it on an iPhone.
+4. Answer question Q125 on a shortlist of inactive exact names.
 5. Add the invite emails in Cloudflare Access.
 6. Tag version 0.1.0 and refresh the README.
 7. Write the terms of use and the privacy policy.
