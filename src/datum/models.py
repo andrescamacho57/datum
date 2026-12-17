@@ -226,6 +226,14 @@ class Report(Frozen):
     # the whole line stays in the Fact above, so the terminal and a saved report print every word as before.
     sources_checked_more: tuple[str, ...]   # for each source checked, in the same order, the note its line ends with. "" when it has none
     identification_more: str                # the sentence the identification line ends with that states the rule of the search. "" when none
+    trade_names: tuple[Fact, ...] = ()      # leg J1: the names the company is registered to trade under, each citing its registration
+    no_trade_names: Fact | None = None      # leg J1: NO_TRADE_NAMES with the register as its source, or None when it may not be said
+
+    @model_validator(mode="after")
+    def no_trade_names_only_when_none_is_shown(self) -> "Report":
+        if self.trade_names and self.no_trade_names is not None:   # the two lines would contradict each other
+            raise ValueError("a report that shows trade names can't also say that no registration lists its company")
+        return self
 
     @field_validator("sources_checked")
     @classmethod

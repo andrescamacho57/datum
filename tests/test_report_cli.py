@@ -90,8 +90,11 @@ def test_a_vague_note_asks_for_a_name_or_an_address_and_shows_no_company(tmp_pat
 
 
 def test_nothing_the_command_can_say_asks_for_an_owner():
-    constants = [value for name, value in vars(wording).items() if name.isupper() and isinstance(value, str)]
+    constants = [value for name, value in vars(wording).items() if name.isupper() and isinstance(value, str) and name != "NO_TRADE_NAMES"]
     assert all("owner" not in text.lower() for text in constants)
+    # The one exception (leg J1): Andres's sentence of Dec 17, 2026, in which the owner is the COMPANY, the owner of a trade name
+    # registration. It asks for nothing. Typed out, so that any other sentence with the word fails above and a change to this one fails here.
+    assert wording.NO_TRADE_NAMES == "No trade name registration lists this company as its owner."
     code_lines = [line.split("#")[0] for line in inspect.getsource(report).split('"""')[2].splitlines()]   # the code after the module's docstring, comments cut off
     assert all("owner" not in line.lower() for line in code_lines)
 

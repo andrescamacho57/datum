@@ -30,7 +30,7 @@ from fastapi.testclient import TestClient   # calls the app without a server
 import report_fixtures as fx                # tests/report_fixtures.py: the fixture rows as objects
 import datum.web.app as web
 from datum import wording
-from datum.report_builder import FakeReportBackend
+from datum.report_builder import FakeReportBackend, TradeNameRow
 from datum.search import FakeBackend, TradeName
 from datum.web.app import Picks, code_given, create_app, other_machines_allowed
 
@@ -118,7 +118,7 @@ def folds_of(html: str) -> Folds:
     return reader
 
 
-def make(extract=None, companies=None, flags=None, sources=None, failing_database=False, trade_names=None, by_name=None, **settings):
+def make(extract=None, companies=None, flags=None, sources=None, failing_database=False, trade_names=None, by_name=None, report_trade_names=None, **settings):
     """An app built from stand-ins, and a list that records every note the extraction step was handed."""
     companies = fx.load_companies() if companies is None else companies
     handed = []
@@ -138,7 +138,8 @@ def make(extract=None, companies=None, flags=None, sources=None, failing_databas
     def open_backends():
         if failing_database:
             raise ConnectionError("could not connect to the database")
-        yield search_backend, FakeReportBackend(companies, fx.load_flags() if flags is None else flags, fx.load_sources() if sources is None else sources)
+        yield search_backend, FakeReportBackend(companies, fx.load_flags() if flags is None else flags, fx.load_sources() if sources is None else sources,
+                                                **(report_trade_names or {}))   # leg J1: the trade names a report reads, its count not shown and the register
 
     app = create_app(CODE, wrapped if extract else default_extract, open_backends, today=lambda: fx.BUILT_ON, **settings)
     app.state.search_backend = search_backend
@@ -1413,3 +1414,28 @@ def test_the_home_page_answers_200_holds_the_search_form_and_its_form_reaches_th
     assert "Know who you&#39;re working for" in home.text and '<body class="home">' in home.text
     answer = browser.post("/search", data={"note": NOTE})                # what the form sends: one field, named note, by POST
     assert answer.status_code == 200 and "Which company do you mean?" in answer.text and '<body>' in answer.text   # and no other page takes the home page's class
+
+
+def test_a_report_shows_its_companys_trade_names_under_the_summary_each_linked_to_the_states_search():
+    # Leg J1. It fails if the names move below the records, lose their link or their registration number, or if a page
+    # that shows names also says that none lists the company.
+    fetched = datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc)
+    name = TradeNameRow("Z26000000001", "INVENTED ACORN <b>&</b> CO", "https://dos.fl.gov/sunbiz/search/", fetched, False)
+    register = TradeNameRow("Z26000000009", "INVENTED NEWEST", "https://dos.fl.gov/sunbiz/search/", fetched, False)
+    browser = client_for(make(report_trade_names={"trade_names": {fx.NO_FLAG_COMPANY: [name]}, "register": register})[0])
+    page = browser.get("/company/" + fx.NO_FLAG_COMPANY).text
+    assert ('<p><strong>Also registered to trade under:</strong></p>\n<ul>\n<li><a href="https://dos.fl.gov/sunbiz/search/" rel="noopener noreferrer">'
+            'INVENTED ACORN &lt;b&gt;&amp;&lt;/b&gt; CO</a> <span class="registration">Florida Division of Corporations fictitious name registration Z26000000001 · fetched 2026-12-03</span></li>') in page   # escaped, never markup
+    text = seen(page)
+    assert text.index("Active with the state as of") < text.index("Also registered to trade under:") < text.index("The records behind this summary")
+    assert "No trade name registration lists this company as its owner." not in text
+    assert "<li>Fictitious names (the names a business trades under)</li>" not in page   # the report checked them
+    assert BANNED.findall(text) == []
+
+    none = seen(client_for(make(report_trade_names={"register": register})[0]).get("/company/" + fx.NO_FLAG_COMPANY).text)
+    assert ("No trade name registration lists this company as its owner. Source: Florida Division of Corporations fictitious name records · fetched 2026-12-03") in none
+    assert none.index("Active with the state as of") < none.index("No trade name registration") < none.index("The records behind this summary")
+
+    hidden = client_for(make(report_trade_names={"not_shown": {fx.NO_FLAG_COMPANY: 1}, "register": register})[0]).get("/company/" + fx.NO_FLAG_COMPANY).text
+    assert "No trade name registration" not in hidden and "Also registered" not in hidden   # a registration names it and is not shown: neither line
+    assert "<li>Fictitious names (the names a business trades under)</li>" in hidden     # and the report says it did not check them

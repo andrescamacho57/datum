@@ -66,8 +66,8 @@ CHECKS = (
     ("R", "Business registration",
      "Whether the company is registered with the Florida Division of Corporations and whether it is still active. "
      "Datum also reads the trade names that companies register, so it can find a company by the name it trades under."),
-    # The public page says "and the trade names it files under". A report does not list a company's trade names: it names
-    # them under "Not checked" (wording.NOT_CHECKED_ALWAYS), because Datum reads them to FIND a company and not to flag one.
+    # The public page says "and the trade names it files under". Since leg J1 a report lists the trade names whose registration
+    # names its company by document number, and keeps "Fictitious names" under "Not checked" when one that names it is not shown.
     ("L", "Contractor licenses",
      "A Florida contractor license that is tied to the company and inactive in the state's file, with its status. A report does not list an active license."),
     # The mockup and the public page say "Whether the company holds a Florida contractor license, and that license's

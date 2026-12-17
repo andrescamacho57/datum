@@ -74,6 +74,17 @@ class SourceRow:
     list_order: int
 
 
+@dataclass(frozen=True)
+class TradeNameRow:
+    """One name a company is registered to trade under, as a report shows it (leg J1), or the register's newest fetch."""
+
+    registration_number: str
+    trade_name: str
+    source_url: str                         # the state's search page, where the registration number is looked up (ruling R9)
+    fetched_at: datetime
+    fetched_at_is_approximate: bool
+
+
 FLAG_COLUMNS = (                            # the columns of company_flags that FlagRow holds, in the order its fields are declared
     "document_number", "flag_type", "fact_date", "status", "status_note", "source", "source_record_id",
     "source_url", "citation", "fetched_at", "caveat", "is_shown", "fetched_at_is_approximate",
@@ -111,6 +122,18 @@ class ReportBackend(Protocol):
 
     def sources(self) -> list[SourceRow]:
         """Every row of source_coverage."""
+        ...
+
+    def trade_names(self, document_number: str) -> list[TradeNameRow]:
+        """The trade names a report shows for this company (leg J1): active, with an expiration date, on a registration that names it by number."""
+        ...
+
+    def trade_names_not_shown(self, document_number: str) -> int:
+        """How many registrations that name this company a report does not show. 0 when there are none."""
+        ...
+
+    def trade_names_register(self) -> TradeNameRow | None:
+        """A row of the newest fetch of the fictitious-name register, for the source of NO_TRADE_NAMES. None when the register is not loaded."""
         ...
 
 
@@ -289,10 +312,27 @@ class ReportBuilder:
             )
             for row in sources if row.is_shown   # rule W5: a source is "checked" only when its flags may be shown
         )
+        trade_names = tuple(
+            Fact(
+                text=row.trade_name, source_url=row.source_url,
+                citation=wording.TRADE_NAME_CITATION.format(registration_number=row.registration_number),
+                fetched_at=in_utc(row.fetched_at), fetched_at_is_approximate=row.fetched_at_is_approximate,
+            )
+            for row in sorted(self.backend.trade_names(company.document_number), key=lambda row: (row.trade_name, row.registration_number))
+        )
+        not_shown = self.backend.trade_names_not_shown(company.document_number)
+        register = self.backend.trade_names_register() if not trade_names and not not_shown else None
+        no_trade_names = Fact(              # leg J1: said only when the register names the company on no registration at all, and only with its source
+            text=wording.NO_TRADE_NAMES, source_url=register.source_url, citation=wording.TRADE_NAMES_REGISTER_CITATION,
+            fetched_at=in_utc(register.fetched_at), fetched_at_is_approximate=register.fetched_at_is_approximate,
+        ) if register else None
+        checked_every_name = (bool(trade_names) and not not_shown) or no_trade_names is not None
+        # The fictitious-names line stays under "Not checked" unless the report has shown every registration that names the company
+        # (question Q128): when one is not shown, or when the register is not loaded and so can't be cited.
         not_checked = tuple(
             row.label + (wording.COMING_SOON if row.source in wording.COMING_SOON_SOURCES else "")   # by the row's source, so a new label keeps it
             for row in sources if not row.is_shown
-        ) + wording.NOT_CHECKED_ALWAYS
+        ) + tuple(item for item in wording.NOT_CHECKED_ALWAYS if item != wording.NOT_CHECKED_FICTITIOUS or not checked_every_name)
         if not checked:                     # nothing may be shown from any source: refuse, and never print "No flags found" about nothing
             raise NoSourceChecked(document_number)
 
@@ -315,6 +355,7 @@ class ReportBuilder:
             headline=headline, company=rows, company_source=company_source, flags=flags,
             sources_checked=checked, sources_not_checked=not_checked, identification=identified,
             sources_checked_more=tuple(row.data_through_note.strip() for row in sources if row.is_shown), identification_more=identified_more,
+            trade_names=trade_names, no_trade_names=no_trade_names,
             caution=wording.possible_caution(identification.found_by_registered_name) if identification is not None and identification.level == "Possible" else "",
         )
 
@@ -376,6 +417,12 @@ def render_markdown(report: Report) -> str:
         f"**{' '.join(fact.text for fact in report.headline)} {report.summary}**", "",   # the summary (rule S9): status, type and year, then the count of flags
         report.confirmed_only, "",          # rule W4's sentence, right after the summary line, on every report
     ]
+    if report.trade_names:                  # leg J1: near the top, the names the company is registered to trade under, each with its registration
+        lines += [f"**{wording.TRADE_NAMES_LABEL}:**", ""]
+        lines += [f"- {fact.text} ({wording.LABEL_SOURCE}: {cited(fact)})" for fact in report.trade_names]
+        lines.append("")
+    elif report.no_trade_names:
+        lines += [f"{report.no_trade_names.text} {wording.LABEL_SOURCE}: {cited(report.no_trade_names)}", ""]
     if report.flags:
         lines += [f"## {wording.HEADING_FLAGS}", ""]
         for flag in report.flags:
@@ -403,11 +450,22 @@ def render_markdown(report: Report) -> str:
 
 
 class PostgresReportBackend:
-    """Reads the three tables from Postgres. Every value a person supplies travels as a parameter, never as SQL text."""
+    """Reads five tables from Postgres. Every value a person supplies travels as a parameter, never as SQL text."""
 
     COMPANY_SQL = f"select {', '.join(COMPANY_COLUMNS)} from company_search where document_number = %(document_number)s"
     FLAGS_SQL = f"select {', '.join(FLAG_COLUMNS)} from company_flags where document_number = %(document_number)s and is_shown"
     SOURCES_SQL = f"select {', '.join(SOURCE_COLUMNS)} from source_coverage order by list_order"
+    TRADE_NAME_COLUMNS = "registration_number, trade_name, source_url, fetched_at, fetched_at_is_approximate"
+    TRADE_NAMES_SQL = (
+        f"select {TRADE_NAME_COLUMNS} from company_trade_names where document_number = %(document_number)s "
+        "and status = 'active' and expiration_date is not null and linked_by_document_number"
+    )
+    # Leg J1. The three conditions are those of the mart company_trade_names_not_shown, which subtracts exactly these rows:
+    # active, an expiration date (as the search's narrow table, a name with none can't be shown to be in force), and a
+    # registration that names the company by its document number. The primary key's index finds a company's rows.
+    TRADE_NAMES_NOT_SHOWN_SQL = "select registrations_not_shown from company_trade_names_not_shown where document_number = %(document_number)s"
+    TRADE_NAMES_REGISTER_SQL = f"select {TRADE_NAME_COLUMNS} from company_trade_names order by fetched_at desc limit 1"
+    # The newest fetch of the register, for the source of NO_TRADE_NAMES. The table's index on fetched_at reads one row.
     # %(document_number)s is a PLACEHOLDER: the driver sends the value apart from the SQL. The
     # f-strings above only paste in the column lists, which are constants of this code.
     # "and is_shown" repeats what the table already promises with its CHECK (rule W9).
@@ -427,6 +485,17 @@ class PostgresReportBackend:
     def sources(self) -> list[SourceRow]:
         return [SourceRow(*row) for row in self.conn.execute(self.SOURCES_SQL).fetchall()]
 
+    def trade_names(self, document_number: str) -> list[TradeNameRow]:
+        return [TradeNameRow(*row) for row in self.conn.execute(self.TRADE_NAMES_SQL, {"document_number": document_number}).fetchall()]
+
+    def trade_names_not_shown(self, document_number: str) -> int:
+        row = self.conn.execute(self.TRADE_NAMES_NOT_SHOWN_SQL, {"document_number": document_number}).fetchone()
+        return row[0] if row else 0
+
+    def trade_names_register(self) -> TradeNameRow | None:
+        row = self.conn.execute(self.TRADE_NAMES_REGISTER_SQL).fetchone()
+        return TradeNameRow(*row) if row else None
+
 
 class FakeReportBackend:
     """For the tests: companies, flag rows and source rows held in memory. No database, no network.
@@ -436,10 +505,15 @@ class FakeReportBackend:
     builder the worst case and check that it still shows and counts only what it may.
     """
 
-    def __init__(self, companies: list[Company], flags: list[FlagRow], sources: list[SourceRow]):
+    def __init__(self, companies: list[Company], flags: list[FlagRow], sources: list[SourceRow],
+                 trade_names: dict[str, list[TradeNameRow]] | None = None, not_shown: dict[str, int] | None = None,
+                 register: TradeNameRow | None = None):
         self.companies = {company.document_number: company for company in companies}
         self.flag_rows = list(flags)
         self.source_rows = list(sources)
+        self.trade_name_rows = dict(trade_names or {})   # document number → the names a report shows. Leg J1
+        self.not_shown = dict(not_shown or {})           # document number → registrations naming it that a report does not show
+        self.register = register                         # None, as with no register loaded: a report then never says NO_TRADE_NAMES
 
     def company(self, document_number: str) -> Company | None:
         return self.companies.get(document_number)
@@ -449,3 +523,12 @@ class FakeReportBackend:
 
     def sources(self) -> list[SourceRow]:
         return list(self.source_rows)
+
+    def trade_names(self, document_number: str) -> list[TradeNameRow]:
+        return list(self.trade_name_rows.get(document_number, []))
+
+    def trade_names_not_shown(self, document_number: str) -> int:
+        return self.not_shown.get(document_number, 0)
+
+    def trade_names_register(self) -> TradeNameRow | None:
+        return self.register
