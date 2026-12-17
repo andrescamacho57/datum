@@ -13,3 +13,15 @@
 <form id="sunbiz-{{ document_number }}" class="record-form" method="post" action="{{ sunbiz }}" target="_blank" rel="noopener noreferrer"><input type="hidden" name="SearchTerm" value="{{ document_number }}"><input type="hidden" name="InquiryType" value="DocumentNumber"><input type="hidden" name="SearchNameOrder" value=""></form>
 {%- endif -%}
 {%- endmacro %}
+{% macro groups(rule_groups, level=2) -%}
+{% for heading, items in rule_groups %}<h{{ level }} class="group">{{ heading }}</h{{ level }}>
+<ul class="rule">
+{% for item in items %}<li>{{ item }}</li>
+{% endfor %}</ul>
+{% endfor %}
+{%- endmacro %}
+{% macro matched(facts, company_source=None) -%}
+<ul class="matched">
+{% for fact in facts %}<li><span class="agree" aria-hidden="true">{{ w.CHECK_MARK }}</span> {{ fact.text }}{% if company_source and fact.citation != company_source.citation %} <small>({{ w.LABEL_SOURCE }}: {{ record_link(fact) }} · {{ fact.fetched_text }})</small>{% endif %}</li>
+{% endfor %}</ul>
+{%- endmacro %}

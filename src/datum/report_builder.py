@@ -181,10 +181,20 @@ def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool)
         )
 
     place = ", ".join(part for part in (company.principal_city, company.principal_state) if part)
+    reasons = tuple(reason_fact(reason) for reason in evidence(candidate, city_given, status_marked=True, trade_name=True))
+    agreeing = {trade_name_line, trade_place_line}                 # the lines that say a typed part agrees with a record; the rest say it does not, or state the status
+    if candidate.exact_name:
+        agreeing.add(wording.EVIDENCE_EXACT_NAME)
+    elif candidate.found_by_registered_name:
+        agreeing.add(wording.EVIDENCE_SIMILAR_NAME.format(similarity=candidate.similarity))
+    if city_given and candidate.city_match:
+        agreeing.add(wording.EVIDENCE_CITY_MATCHES)
+    if city_given and candidate.city_in_name:
+        agreeing.add(wording.EVIDENCE_CITY_IN_NAME)
     return Candidate(
         document_number=company.document_number, name=fact(company.entity_name),
         place=fact(place) if company.principal_city else None,   # no city on record: no place is shown, and none is made up
-        level=level, evidence=tuple(reason_fact(reason) for reason in evidence(candidate, city_given, status_marked=True, trade_name=True)),
+        level=level, evidence=reasons, matched=tuple(reason for reason in reasons if reason.text in agreeing),
         found_by_registered_name=candidate.found_by_registered_name,
         mark=fact(wording.INACTIVE_MARK) if company.status_code == "I" else None,   # rule S10: said beside the name, as a Fact with the company record's source,
                                                                                     # and so left out of the reasons above (status_marked)
@@ -198,16 +208,31 @@ def address_text(company: Company) -> str:
     return ", ".join(part for part in (street_and_city, state_and_zip) if part)
 
 
-def address_candidate_for_page(company: Company) -> AddressCandidate:
-    """A company an address search found, as a page shows it: its name and its principal address, both Facts with the company record's source."""
-    def fact(text: str) -> Fact:
-        return Fact(
-            text=text, source_url=company.source_url,
-            citation=wording.COMPANY_CITATION.format(document_number=company.document_number),
-            fetched_at=in_utc(company.fetched_at), fetched_at_is_approximate=company.fetched_at_is_approximate,
-        )
+def company_fact(company: Company, text: str) -> Fact:
+    """A statement about a company, or worked out from its record, as a Fact with that record's source and fetch time."""
+    return Fact(
+        text=text, source_url=company.source_url,
+        citation=wording.COMPANY_CITATION.format(document_number=company.document_number),
+        fetched_at=in_utc(company.fetched_at), fetched_at_is_approximate=company.fetched_at_is_approximate,
+    )
 
-    return AddressCandidate(document_number=company.document_number, name=fact(company.entity_name), address=fact(address_text(company)))
+
+def address_matched(company: Company, house_number: str, city_given: bool) -> tuple[Fact, ...]:
+    """What an address search compared, as this company's record holds it: the house number, the street name's words
+    street_matches() compared, and the principal city when a city was given. Empty when there is no house number."""
+    if not house_number:
+        return ()
+    words = street_parts(company.principal_address_1 or "")[1]   # the record's street words once units, types and directions are left out
+    parts = [wording.MATCHED_HOUSE.format(house_number=house_number), wording.MATCHED_STREET.format(words=" ".join(words))]
+    if city_given and company.principal_city:
+        parts.append(wording.MATCHED_CITY.format(city=company.principal_city))
+    return tuple(company_fact(company, part) for part in parts)
+
+
+def address_candidate_for_page(company: Company, house_number: str = "", city_given: bool = False) -> AddressCandidate:
+    """A company an address search found, as a page shows it: its name and its principal address, both Facts with the company record's source."""
+    return AddressCandidate(document_number=company.document_number, name=company_fact(company, company.entity_name),
+                            address=company_fact(company, address_text(company)), matched=address_matched(company, house_number, city_given))
 
 
 def count_fact(text: str, companies: tuple[Company, ...]) -> Fact | None:
@@ -320,6 +345,7 @@ class ReportBuilder:
             raise NoSourceChecked(document_number)
 
         identified_more = ""                # the sentence of the line that states the search's rule, which the page folds. Only an address search has one
+        identified_groups, identified_matched = (), ()
         if identification is None:
             identified = fact(wording.IDENTIFIED_BY_NUMBER)
         elif identification.found_by == "address":
@@ -328,6 +354,8 @@ class ReportBuilder:
                 raise NoHouseNumber()       # no argument: the street came from a note, and an error may be logged
             identified = fact(wording.identified_by_address_text(identification.street, identification.city, identification.tied_others, house_number))
             identified_more = wording.address_compared_text(house_number, city_given=bool(identification.city))   # the last sentence of that line
+            identified_groups = wording.address_rule_groups(identification.street, identification.city, house_number)   # the same clauses, as a page's groups
+            identified_matched = address_matched(company, house_number, city_given=bool(identification.city))
         else:
             identified = fact(wording.identified_text(
                 identification.business_name, identification.city, identification.street,
@@ -338,7 +366,7 @@ class ReportBuilder:
             headline=headline, company=rows, company_source=company_source, flags=flags,
             sources_checked=checked, sources_not_checked=not_checked, identification=identified,
             sources_checked_more=tuple(row.data_through_note.strip() for row in sources if row.is_shown), identification_more=identified_more,
-            trade_names=trade_names,
+            identification_groups=identified_groups, identification_matched=identified_matched, trade_names=trade_names,
             caution=wording.possible_caution(identification.found_by_registered_name) if identification is not None and identification.level == "Possible" else "",
         )
 

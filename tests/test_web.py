@@ -780,7 +780,7 @@ def test_a_place_that_is_in_a_companys_name_puts_it_first_and_the_card_and_the_r
     pizzas = [replace(base, document_number=f"T2600000030{n}", entity_name=name, name_key=name.replace(",", ""), principal_city=city) for n, (name, city) in enumerate(rows, start=1)]
     browser = client_for(make(companies=pizzas, extract=lambda note: {"business_name": "Q Pizza", "city": "Lake Buena Vista", "street": "", "is_specific": True})[0])
     answer = browser.post("/search", data={"note": "q pizza lake buena vista"})
-    cards = [seen(card) for card in answer.text.split("<article>")[1:]]
+    cards = [seen(card.split("</article>")[0]) for card in answer.text.split("<article>")[1:]]
     assert [re.search(r"T\d{11}", card).group(0) for card in cards] == ["T26000000303", "T26000000301", "T26000000302"]   # the company with the place in its name is first
     assert in_name in cards[0] and in_name not in cards[1] and in_name not in cards[2]
     assert "principal city on record is ORLANDO, and that spelling does not begin with the city you gave" in cards[0]   # the principal city is still said, beside it
@@ -796,6 +796,23 @@ S16_SENTENCE = "Type the business's name to look for it with the name search, wh
 BY_ADDRESS = {"business_name": "<UNKNOWN>", "city": "", "street": "8586 palm pwwy", "is_specific": False}
 # What the extraction step returned for the note "8586 palm pwwy" on Nov 25, 2026: no business, and the street exactly as typed.
 S8_SENTENCE = "A company's principal address is the address it gave the state, which is not always where it does business."   # typed out, not read from wording.py
+
+
+def address_fold(street: str, house_number: str, city: str = "") -> str:
+    """The first four groups of an address search's fold as a page reads them since Dec 17, 2026, typed out: what was typed, then every
+    clause of the one description of the comparison, word for word. "Why this company matched" follows, company by company."""
+    return " ".join([
+        "You typed", f'the street "{street}"', *([f'the city "{city}"'] if city else []),
+        "A company matches when", f"its principal address on record begins with the house number {house_number}",
+        "every word of its street name is among the words you typed once three things are left out of both",
+        "Its principal city on record also begins with the city you gave." if city else "You gave no city, so a match can be in any city.",
+        "Ignored when comparing street names", "the kind of street, such as ST or PKWY", "a direction (N, S, E, W, NORTH, SOUTH, EAST, WEST, NE, NW, SE or SW)",
+        "an office unit word (STE, SUITE, BLDG, FL, FLOOR, RM or ROOM) with the one word after it, unless that word is a unit word too",
+        "A street name with no word left after that matches nothing.",
+        "Still compared, so type them if you have them",
+        "An apartment, unit or lot on the record is compared, the word and its number, so both have to be typed too.",
+        "Punctuation counts as a space, so in STE 400-B the B is still compared, and so is a unit written as one word, such as STE200.",
+    ])
 
 
 def at_palm_pkwy(active=1, inactive=2, city="ORLANDO"):
@@ -828,7 +845,17 @@ def test_an_address_alone_lists_the_one_active_company_there_and_says_two_inacti
     assert "Document number T26000000200 · Principal address 8586 PALM PKWY, ORLANDO, FL 32836" in text   # the address as the state has it, to compare with what was typed
     # The sentence that says what was compared, typed out. Since rule S15 (leg D4) it names all twelve directions and the office
     # units, which are not compared, and says that an apartment, unit or lot number still is.
-    assert 'A company matches when its principal address on record begins with the house number 8586, and every word of its street name is among the words you typed once three things are left out of both: the kind of street, such as ST or PKWY; a direction (N, S, E, W, NORTH, SOUTH, EAST, WEST, NE, NW, SE or SW); and an office unit word (STE, SUITE, BLDG, FL, FLOOR, RM or ROOM) with the one word after it, unless that word is a unit word too. A street name with no word left after that matches nothing. Punctuation counts as a space, so in STE 400-B the B is still compared, and so is a unit written as one word, such as STE200. An apartment, unit or lot on the record is compared, the word and its number, so both have to be typed too. You gave no city, so a match can be in any city.' in text
+    # Since Dec 17, 2026 the page shows it as bulleted groups inside the fold, each clause word for word.
+    assert ('How we matched these You typed the street "8586 palm pwwy" '
+            'A company matches when its principal address on record begins with the house number 8586 '
+            'every word of its street name is among the words you typed once three things are left out of both '
+            'You gave no city, so a match can be in any city. '
+            'Ignored when comparing street names the kind of street, such as ST or PKWY a direction (N, S, E, W, NORTH, SOUTH, EAST, WEST, NE, NW, SE or SW) '
+            'an office unit word (STE, SUITE, BLDG, FL, FLOOR, RM or ROOM) with the one word after it, unless that word is a unit word too '
+            'A street name with no word left after that matches nothing. '
+            'Still compared, so type them if you have them An apartment, unit or lot on the record is compared, the word and its number, so both have to be typed too. '
+            'Punctuation counts as a space, so in STE 400-B the B is still compared, and so is a unit written as one word, such as STE200. '
+            'Why this company matched INVENTED PIZZA 0 LLC ✓ house number 8586 ✓ street name PALM') in text
     assert "also begins with the city you gave" not in text               # no city was given, and the page says that none was compared
     assert "this principal address" not in text and "at this address" not in text   # the page says "matches", which is all the comparison shows (round 1 of the review)
     assert text.count(S8_SENTENCE) == 1                                   # rule S8: once ...
@@ -842,7 +869,8 @@ def test_an_address_alone_lists_the_one_active_company_there_and_says_two_inacti
     report = browser.get(f"/company/{links[0][0]}?from={links[0][1]}")
     page = seen(report.text)
     assert ('How this company was identified: from the street "8586 palm pwwy" · found by its principal address on record · chosen by the user from '
-            "the active companies listed. How we matched these " + wording.address_compared_text("8586", city_given=False)) in page   # the rule sentence is folded after the line
+            "the active companies listed. How we matched these " + address_fold("8586 palm pwwy", "8586")
+            + " Why this company matched ✓ house number 8586 ✓ street name PALM") in page   # the rule's groups are folded after the line
     assert "made only of words" not in page                               # the one description of the comparison, and no shorter one
     assert "match level" not in page and "POSSIBLE" not in page and "other active compan" not in page   # no level, no caution, and nobody else was listed
     # An inactive company was counted and never listed, so the page's token says nothing about it: its report claims no address search.
@@ -871,7 +899,7 @@ def test_a_city_given_with_an_address_keeps_only_the_companies_in_that_city_and_
     text = seen(client_for(with_city).post("/search", data={"note": "8586 palm pwwy orlando"}).text)
     assert 'I read that as: the street "8586 palm pwwy", the city "Orlando"' in text
     assert "INVENTED PIZZA 0 LLC" in text and "MIAMI" not in text and "1 active company matches." in text
-    assert "An apartment, unit or lot on the record is compared, the word and its number, so both have to be typed too. Its principal city on record also begins with the city you gave." in text
+    assert address_fold("8586 palm pwwy", "8586", "Orlando") + " Why this company matched INVENTED PIZZA 0 LLC ✓ house number 8586 ✓ street name PALM ✓ city ORLANDO" in text
     no_city, _ = make(extract=lambda note: dict(BY_ADDRESS), companies=companies + [elsewhere])
     both = seen(client_for(no_city).post("/search", data={"note": "8586 palm pwwy"}).text)
     assert "2 active companies match." in both      # with no city, 8586 PALM AVE in Miami matches too ...
@@ -1022,7 +1050,7 @@ def test_markup_in_an_address_or_in_the_street_that_was_read_is_shown_as_text_on
     hostile = replace(base, entity_name="INVENTED PIZZA " + mark, principal_address_1="8586 PALM PKWY " + mark)   # its street's words are PALM, PKWY, I, X and I
     app, _ = make(extract=lambda note: {**BY_ADDRESS, "street": "8586 palm pwwy " + mark}, companies=[hostile])
     answer = client_for(app).post("/search", data={"note": "8586 palm pwwy"})
-    assert "T26000000200" in answer.text and "<i>" not in answer.text and answer.text.count("&lt;i&gt;x&lt;/i&gt;") == 3   # the name, the address, and what was read
+    assert "T26000000200" in answer.text and "<i>" not in answer.text and answer.text.count("&lt;i&gt;x&lt;/i&gt;") == 5   # the name, the address, what was read, and in the fold what was typed and the name again
 
 
 # --- The report page -----------------------------------------------------------------------------
@@ -1197,25 +1225,27 @@ def test_the_report_of_a_company_found_by_its_address_folds_the_rule_and_keeps_w
     browser = client_for(app)
     link = re.search(r'href="(/company/T26000000200\?from=[^"]+)"', browser.post("/search", data={"note": "8586 palm pwwy"}).text).group(1)
     page = folds_of(browser.get(link).text)
-    compared = wording.address_compared_text("8586", city_given=False)
     assert ('How this company was identified: from the street "8586 palm pwwy" · found by its principal address on record · '
             "chosen by the user from the active companies listed. 1 other active company was listed with it.") in page.outside   # the short line, with its count
-    assert compared not in page.outside and {"open": False, "summary": HOW, "text": compared} in page.folds
+    folded = address_fold("8586 palm pwwy", "8586") + " Why this company matched ✓ house number 8586 ✓ street name PALM"
+    assert "A company matches when" not in page.outside and {"open": False, "summary": HOW, "text": folded} in page.folds
 
 
 def test_a_shortlist_and_an_address_page_fold_each_rule_paragraph_and_keep_the_cards_and_counts_in_view():
     acme = {"business_name": "Acme Roofing", "city": "Jacksonville", "street": "", "is_specific": True}
     answer = client_for(make(companies=five_out_of_level_order(), extract=lambda note: dict(acme))[0]).post("/search", data={"note": "acme roofing jacksonville"})
     page = folds_of(answer.text)
-    assert page.folds == [{"open": False, "summary": HOW, "text": S12_SENTENCE}]   # rule S12's sentence, under the list, folded
+    assert len(page.folds) == 1 and page.folds[0]["summary"] == HOW and not page.folds[0]["open"]   # one fold, under the list, closed
+    assert page.folds[0]["text"].startswith('You typed the business name "Acme Roofing" the city "Jacksonville" How the list is ordered '
+                                            + S12_SENTENCE + " Why each company matched ")   # rule S12's sentence, folded under its own heading
     assert 'I read that as: the business name "Acme Roofing", the city "Jacksonville"' in page.outside
     assert "2 companies on this list match at the level Likely." in page.outside and page.articles_inside == 0
     assert all(f"/company/T2600000020{n}" in " ".join(page.links_outside) for n in range(1, 6))   # all five cards, with their links
 
     app, _ = make(extract=lambda note: dict(BY_ADDRESS), companies=at_palm_pkwy(active=1, inactive=2))
     page = folds_of(client_for(app).post("/search", data={"note": "8586 palm pwwy"}).text)
-    compared = wording.address_compared_text("8586", city_given=False)
-    assert page.folds == [{"open": False, "summary": HOW, "text": compared}, {"open": False, "summary": HOW, "text": S8_SENTENCE}]   # each where it stood
+    folded = address_fold("8586 palm pwwy", "8586") + " Why this company matched INVENTED PIZZA 0 LLC ✓ house number 8586 ✓ street name PALM"
+    assert page.folds == [{"open": False, "summary": HOW, "text": folded}, {"open": False, "summary": HOW, "text": S8_SENTENCE}]   # each where it stood
     for line in ('I read that as: the street "8586 palm pwwy"', "1 active company matches.", "2 inactive companies also match and are not listed."):
         assert line in page.outside, line
     assert page.articles_inside == 0 and "/company/T26000000200" in " ".join(page.links_outside)
@@ -1424,7 +1454,7 @@ def test_a_card_says_when_a_registrations_county_is_the_place_typed_and_the_repo
     app, _ = make(extract=lambda note: dict(fields), trade_names=names, by_name=[])
     browser = client_for(app)
     shortlist = browser.post("/search", data={"note": "sunny subs saint johns"})
-    first_card, second_card = shortlist.text.split("<article>")[1:3]
+    first_card, second_card = (card.split("</article>")[0] for card in shortlist.text.split("<article>")[1:3])
     assert owner.document_number in first_card and other.document_number in second_card
     no_place = client_for(make(extract=lambda note: dict(fields, city=""), trade_names=names, by_name=[])[0]).post("/search", data={"note": "sunny subs"})
     assert other.document_number in no_place.text.split("<article>")[1]   # with no city given, and so no place to agree, the other company is first
@@ -1552,3 +1582,68 @@ def test_the_policy_header_lets_a_form_go_to_this_app_and_to_the_states_corporat
     form_action = [part.strip() for part in policy.split(";") if part.strip().startswith("form-action")]
     assert form_action == ["form-action 'self' https://search.sunbiz.org"]
     assert policy.count("sunbiz") == 1 and "*" not in policy and "http:" not in policy
+
+
+OLD_PROSE = ("A company matches when its principal address on record begins with the house number 8586, and every word of its street name is among the "
+             "words you typed once three things are left out of both: the kind of street, such as ST or PKWY; a direction (N, S, E, W, NORTH, SOUTH, EAST, "
+             "WEST, NE, NW, SE or SW); and an office unit word (STE, SUITE, BLDG, FL, FLOOR, RM or ROOM) with the one word after it, unless that word is a "
+             "unit word too. A street name with no word left after that matches nothing. Punctuation counts as a space, so in STE 400-B the B is still "
+             "compared, and so is a unit written as one word, such as STE200. An apartment, unit or lot on the record is compared, the word and its number, "
+             "so both have to be typed too.")   # the one description as pages showed it until Dec 17, 2026, typed out
+
+
+def clauses(prose: str) -> list[str]:
+    """The prose cut at the joints the groups cut it at: after "A company matches when", at ", and ", at the colon, the semicolons and each sentence's end."""
+    body = prose.removeprefix("A company matches when ")
+    parts = re.split(r", and (?=every)|: |; and |; |(?<=too)\. |(?<=nothing\.) |(?<=STE200\.) ", body)
+    return [part for part in parts if part]
+
+
+def test_no_rule_sentence_was_lost_when_the_folds_became_bulleted_groups():
+    # Andres asked on Dec 17, 2026 to keep every rule. Each clause of the one description, and the sentence about the city, must stand as a
+    # bullet of its own inside the fold, on the address page and on the report of a company found there. It fails if a clause is dropped,
+    # shortened, merged with another or left outside the fold, and the first line fails if the prose itself changed a word.
+    assert wording.address_compared_text("8586", city_given=False) == OLD_PROSE + " You gave no city, so a match can be in any city."
+    expected = clauses(OLD_PROSE)
+    assert len(expected) == 8 and expected[0] == "its principal address on record begins with the house number 8586"   # the cut really cut
+    for city, city_sentence in (("", "You gave no city, so a match can be in any city."), ("Orlando", "Its principal city on record also begins with the city you gave.")):
+        app, _ = make(extract=lambda note, city=city: {**BY_ADDRESS, "city": city}, companies=at_palm_pkwy())
+        browser = client_for(app)
+        address = browser.post("/search", data={"note": "8586 palm pwwy"}).text
+        report = browser.get(re.search(r'href="(/company/T26000000200\?from=[^"]+)"', address).group(1)).text
+        for name, page in (("address page", address), ("report", report)):
+            fold = page[page.index('<details class="fold"><summary>How we matched these</summary>'):]
+            fold = fold[:fold.index("</details>")]
+            bullets = [" ".join(item.split()) for item in re.findall(r"<li>([^<]*)</li>", fold.replace("&#39;", "'"))]
+            for clause in expected + [city_sentence]:
+                assert clause.rstrip(".") in [bullet.rstrip(".") for bullet in bullets], (name, city, clause)
+            headings = re.findall(r'<h[23] class="group">([^<]+)</h[23]>', fold)
+            assert headings == ["You typed", "A company matches when", "Ignored when comparing street names",
+                                "Still compared, so type them if you have them", "Why this company matched"], (name, headings)   # in the order Andres approved
+
+
+def test_the_shortlist_fold_says_what_was_typed_how_the_list_is_ordered_and_why_each_company_matched():
+    # The name search's fold, under headings that fit a name search. It fails if rule S12's sentence is lost or shown when it does not apply,
+    # or if a check mark stands beside a reason that says a typed part does NOT agree (another city, a status).
+    acme = {"business_name": "Acme Roofing", "city": "Jacksonville", "street": "", "is_specific": True}
+    page = client_for(make(companies=five_out_of_level_order(), extract=lambda note: dict(acme))[0]).post("/search", data={"note": "acme roofing jacksonville"}).text
+    fold = page[page.index('<details class="fold">'):page.index("</details>")]
+    assert re.findall(r'<h2 class="group">([^<]+)</h2>', fold) == ["You typed", "How the list is ordered", "Why each company matched"]
+    assert f"<li>{S12_SENTENCE}</li>" in fold
+    checked = re.findall(r'<li><span class="agree" aria-hidden="true">✓</span> ([^<(]+)', fold)
+    assert checked and all(not text.startswith(("principal city on record is", "ACTIVE", "INACTIVE", "status not on record", "not found by its registered name"))
+                           for text in checked)
+    plain = client_for(make()[0]).post("/search", data={"note": NOTE}).text          # levels in order: no S12 sentence, and so no heading for it
+    plain_fold = plain[plain.index('<details class="fold">'):plain.index("</details>")]
+    assert "How the list is ordered" not in plain_fold and S12_SENTENCE not in plain
+    assert re.findall(r'<h2 class="group">([^<]+)</h2>', plain_fold) == ["You typed", "Why each company matched"]
+
+
+def test_a_check_mark_stands_only_inside_a_fold_beside_a_typed_part_that_agrees_with_the_record():
+    # docs/prompts/app_design.md bans a tick on a company or a report as a verdict. Andres approved this one on Dec 17, 2026, in the closed
+    # "How we matched these" fold only, beside what was typed (question Q129). It fails if a check mark appears anywhere else on a page.
+    for name, page in every_page(client_for(make()[0])).items():
+        outside_folds = re.sub(r'<details class="fold">.*?</details>', "", page, flags=re.DOTALL)
+        assert "✓" not in outside_folds, name
+        marks = page.count("✓")
+        assert marks == page.count('<span class="agree" aria-hidden="true">✓</span>'), name   # each one is the muted, silent mark of a matched list

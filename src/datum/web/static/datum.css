@@ -320,6 +320,11 @@ button[aria-busy="true"]::before {              /* a small ring that turns, besi
 .fold[open] > summary::before { transform: rotate(45deg); }
 .fold > p { margin: 0 0 var(--space-3); }
 .checked .fold { margin: 0; }
+.fold > .group { margin: var(--space-3) 0 var(--space-1); font-size: var(--text-sm); }   /* a group's heading inside a fold: small, as the summary is */
+.fold > ul { margin: 0 0 var(--space-3); padding-left: 1.2em; }
+.fold > .matched-name { margin: var(--space-2) 0 0; font-weight: 600; }
+.fold > .matched { list-style: none; padding-left: 0; }
+.agree { color: var(--muted); }                 /* the check mark before a typed part that agrees with the record: in the muted text color, never a verdict's green (Q129) */
 .new-tab { margin-left: 0.15em; font-size: 0.8em; }   /* the small arrow after a link to an official record that opens in a new tab */
 .record-form { display: none; }                 /* holds the hidden fields of a company record link; its button stands in the line of text */
 button.as-link {                                /* a company record link: a form's button drawn as the link it reads as */

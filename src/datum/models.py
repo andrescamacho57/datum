@@ -117,6 +117,7 @@ class Candidate(Frozen):
     mark: Fact | None = None                # "Inactive with the state", shown beside the name of an inactive company (rule S10). None for any other company
     found_by_registered_name: bool = True   # False when only the trade-name step brought the company back and its registered name lacks a typed word (leg F2). It picks the caution a Possible card shows
     evidence: tuple[Fact, ...]              # the reasons behind the level, from search.evidence()
+    matched: tuple[Fact, ...] = ()          # the reasons above that say a typed part agrees with the record: the fold's "why" group (Dec 17, 2026)
     # The reasons are Facts too. "ACTIVE" and "principal city on record is TAMPA, ..." are
     # statements about the company, and "name is similar (93/100)" is worked out from its name,
     # so each carries the company record's source address and fetch time (rule W1, and CLAUDE.md
@@ -140,6 +141,7 @@ class AddressCandidate(Frozen):
     document_number: str
     name: Fact                              # the legal name as filed
     address: Fact                           # the principal address as the state has it, so the reader can compare it with what was typed
+    matched: tuple[Fact, ...] = ()          # what the search compared, as this record holds it: the fold's "why" group (Dec 17, 2026)
 
     @property
     def source(self) -> Fact:
@@ -226,6 +228,10 @@ class Report(Frozen):
     # the whole line stays in the Fact above, so the terminal and a saved report print every word as before.
     sources_checked_more: tuple[str, ...]   # for each source checked, in the same order, the note its line ends with. "" when it has none
     identification_more: str                # the sentence the identification line ends with that states the rule of the search. "" when none
+    # A page shows the folded rule of an address search as bulleted groups (Dec 17, 2026): wording.address_rule_groups()
+    # and, for GROUP_WHY, what the search compared as this company's record holds it. Both empty unless found by address.
+    identification_groups: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    identification_matched: tuple[Fact, ...] = ()
     trade_names: tuple[Fact, ...] = ()      # leg J1: the names the company is registered to trade under, each citing its registration
 
     @field_validator("sources_checked")

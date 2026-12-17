@@ -57,7 +57,9 @@
 <section class="identified">
 <p class="as-recorded"><strong>{{ w.LABEL_IDENTIFIED }}:</strong> {{ report.identification_line }}</p>
 {% if report.identification_more %}<details class="fold"><summary>{{ w.FOLD_HOW_MATCHED }}</summary>
-<p>{{ report.identification_more }}</p>
+{{ links.groups(report.identification_groups, 3) }}
+<h3 class="group">{{ w.GROUP_WHY }}</h3>
+{{ links.matched(report.identification_matched) }}
 </details>{% endif %}
 </section>
 {{ links.sunbiz_form(report.company_source, report.document_number) }}

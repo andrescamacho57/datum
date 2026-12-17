@@ -127,6 +127,23 @@ NOT_CHECKED_ALWAYS = (                      # what no table of flags lists. Datu
 # and a checked source's note under the second (Dec 17, 2026). No paragraph's words change: only where it stands does.
 FOLD_HOW_MATCHED = "How we matched these"
 FOLD_MORE_ABOUT_SOURCE = "More about this source"
+# Inside a "How we matched these" fold the rule stands as short bulleted groups, under these headings in this order
+# (approved by Andres on Dec 17, 2026, with E.M.R.O. CORPORATION, INC. as the example). An address search uses the
+# first five; a name search uses GROUP_YOU_TYPED, GROUP_LIST_ORDER and GROUP_WHY_EACH. A check mark stands before each
+# typed part that agrees with a company's record, and each says only what the record holds.
+GROUP_YOU_TYPED = "You typed"
+GROUP_MATCHES_WHEN = "A company matches when"
+GROUP_LEFT_OUT = "Ignored when comparing street names"
+GROUP_STILL_COMPARED = "Still compared, so type them if you have them"
+GROUP_WHY = "Why this company matched"
+GROUP_LIST_ORDER = "How the list is ordered"
+GROUP_WHY_EACH = "Why each company matched"
+MATCHED_HOUSE = "house number {house_number}"
+MATCHED_STREET = "street name {words}"
+MATCHED_CITY = "city {city}"
+# MATCHED_*: what an address search compared, as the company's record holds it: the house number its address begins
+# with, its street name's words once the three things are left out, and its principal city when a city was given.
+CHECK_MARK = "✓"
 NEW_TAB_MARK = "↗"                          # drawn after a link to an official record; a screen reader is not read it
 NEW_TAB = " (opens in a new tab)"           # read aloud after that link, and not shown
 
@@ -354,15 +371,24 @@ REQUEST_NOT_READ = "That could not be read as a search. Type the business's name
 
 # --- The search by address (Phase D, leg D1; working rules S5 to S8) ------------------------
 ADDRESS_HEADING = "Companies by principal address"
-ADDRESS_COMPARED = (
-    "A company matches when its principal address on record begins with the house number {house_number}, and every word of its street name "
-    "is among the words you typed once three things are left out of both: the kind of street, such as ST or PKWY; "
-    "a direction (N, S, E, W, NORTH, SOUTH, EAST, WEST, NE, NW, SE or SW); "
-    "and an office unit word (STE, SUITE, BLDG, FL, FLOOR, RM or ROOM) with the one word after it, unless that word is a unit word too. "
-    "A street name with no word left after that matches nothing. "
-    "Punctuation counts as a space, so in STE 400-B the B is still compared, and so is a unit written as one word, such as STE200. "
-    "An apartment, unit or lot on the record is compared, the word and its number, so both have to be typed too."
+ADDRESS_MATCH_HOUSE = "its principal address on record begins with the house number {house_number}"
+ADDRESS_MATCH_STREET = "every word of its street name is among the words you typed once three things are left out of both"
+ADDRESS_LEFT_OUT = (
+    "the kind of street, such as ST or PKWY",
+    "a direction (N, S, E, W, NORTH, SOUTH, EAST, WEST, NE, NW, SE or SW)",
+    "an office unit word (STE, SUITE, BLDG, FL, FLOOR, RM or ROOM) with the one word after it, unless that word is a unit word too",
 )
+ADDRESS_EMPTY_STREET = "A street name with no word left after that matches nothing."
+ADDRESS_PUNCTUATION = "Punctuation counts as a space, so in STE 400-B the B is still compared, and so is a unit written as one word, such as STE200."
+ADDRESS_HOME_UNITS = "An apartment, unit or lot on the record is compared, the word and its number, so both have to be typed too."
+ADDRESS_COMPARED = (
+    "A company matches when " + ADDRESS_MATCH_HOUSE + ", and " + ADDRESS_MATCH_STREET + ": "
+    + ADDRESS_LEFT_OUT[0] + "; " + ADDRESS_LEFT_OUT[1] + "; and " + ADDRESS_LEFT_OUT[2] + ". "
+    + ADDRESS_EMPTY_STREET + " " + ADDRESS_PUNCTUATION + " " + ADDRESS_HOME_UNITS
+)
+# Since Dec 17, 2026 the sentence is put together from its clauses above, and its words are unchanged (a test pins
+# them). A page folds the clauses into the groups of address_rule_groups() below, and a message, the terminal and a
+# saved report still print the one sentence, so the groups and the sentence are the same words and cannot drift apart.
 # Phase D rule S15 (leg D4) changed the comparison, and so this sentence: it names all twelve
 # directions and the seven office unit words, because those are exactly the words
 # search.street_parts() leaves out, and it says that APT, UNIT and LOT are still compared.
@@ -572,6 +598,25 @@ def count_text(count: int, one: str, many: str) -> str:
     if count <= 0:
         return ""
     return one if count == 1 else many.format(count=count)
+
+
+def address_rule_groups(street: str, city: str, house_number: str) -> tuple[tuple[str, tuple[str, ...]], ...]:
+    """The rule of an address search as (heading, bullets) groups, the first four of a fold: every clause of
+    address_compared_text(), word for word, and what was typed. GROUP_WHY, the fifth, is per company and comes from the page."""
+    typed = (FIELD_STREET.format(value=street),) + ((FIELD_CITY.format(value=city),) if city else ())
+    return (
+        (GROUP_YOU_TYPED, typed),
+        (GROUP_MATCHES_WHEN, (ADDRESS_MATCH_HOUSE.format(house_number=house_number), ADDRESS_MATCH_STREET,
+                              ADDRESS_COMPARED_CITY if city else ADDRESS_COMPARED_NO_CITY)),
+        (GROUP_LEFT_OUT, ADDRESS_LEFT_OUT + (ADDRESS_EMPTY_STREET,)),
+        (GROUP_STILL_COMPARED, (ADDRESS_HOME_UNITS, ADDRESS_PUNCTUATION)),
+    )
+
+
+def name_typed(business_name: str, city: str, street: str) -> tuple[str, ...]:
+    """What a name search read from the note, for the GROUP_YOU_TYPED group of its fold."""
+    return tuple(part for part in (FIELD_BUSINESS_NAME.format(value=business_name), FIELD_CITY.format(value=city) if city else "",
+                                   FIELD_STREET.format(value=street) if street else "") if part)
 
 
 def address_compared_text(house_number: str, city_given: bool) -> str:

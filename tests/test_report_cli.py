@@ -684,10 +684,18 @@ def test_the_terminal_and_the_web_app_give_the_same_kind_of_answer_and_the_same_
     assert (len(on_the_page) == listed) if isinstance(listed, int) else (on_the_page == listed), label
     for at in numbered:                                                    # each company the terminal lists is followed by its source (rule W1)
         assert talk.said[at + 2].startswith("   Source: Florida Division of Corporations (Sunbiz) record, document number T"), (label, talk.said[at + 2])
-    visible = html.unescape(" ".join(re.sub(r"<[^>]+>", " ", page).split()))
+    why = re.sub(r'<p class="matched-name">[^<]*</p>', " ", page)          # a fold names each listed company again, under "Why this company matched": the order is the cards'
+    visible = html.unescape(" ".join(re.sub(r"<[^>]+>", " ", why).split()))
     said = "\n".join(talk.said)
     names = {c.document_number: c.entity_name for c in companies}
     listed_names = [names[number] for number in on_the_page]              # the listed companies take part in the order too (round 2 of the review)
+    house = fields["street"].split()[0] if fields["street"].split() and fields["street"].split()[0][0].isdigit() else ""
+    compared = wording.address_compared_text(house, city_given=bool(fields["city"]))
+    if compared in said and compared not in visible:                      # since Dec 17, 2026 a page folds the one description into groups, clause by clause:
+        for _, items in wording.address_rule_groups(fields["street"], fields["city"], house)[1:]:   # every clause the terminal says is on the page
+            for item in items:
+                assert html.escape(item, quote=False) in why, (label, item)
+        said = said.replace(compared, "")
     present = [sentence for sentence in fixed_sentences(fields) + listed_names if sentence in visible or sentence in said]
     for sentence in present:
         assert (sentence in visible) == (sentence in said), (label, sentence)   # every fixed sentence is on both, or on neither

@@ -684,3 +684,28 @@ def test_the_postgres_backend_reads_only_the_trade_names_a_report_may_show_and_s
     assert backend.trade_names("T1'; drop table company_trade_names; --", fx.BUILT_ON) == [a_trade_name("INVENTED ACORN", "Z26000000001")]   # columns map onto TradeNameRow in order
     assert conn.asked[-1][1] == {"document_number": "T1'; drop table company_trade_names; --", "on": fx.BUILT_ON}
     assert "drop table" not in conn.asked[-1][0]
+
+
+# --- What a fold says each company matched on (Dec 17, 2026) ------------------------------------------------------------
+
+def test_an_address_match_states_the_house_number_the_street_words_compared_and_the_city_only_when_one_was_given():
+    # The words are the record's, once its office unit, street type and direction are left out, as search.street_matches() compares them.
+    # It fails if a suite's number is shown as compared, if an apartment is dropped, or if a city is claimed when none was typed.
+    company = replace(next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY),
+                      principal_address_1="8586 N Ocean Dr Ste 200 Apt 305", principal_city="ORLANDO")
+    matched = builder_module.address_matched(company, "8586", city_given=True)
+    assert [fact.text for fact in matched] == ["house number 8586", "street name OCEAN APT 305", "city ORLANDO"]
+    assert all(fact.citation == f"Florida Division of Corporations (Sunbiz) record, document number {fx.NO_FLAG_COMPANY}" for fact in matched)   # each cites the record
+    assert [fact.text for fact in builder_module.address_matched(company, "8586", city_given=False)] == ["house number 8586", "street name OCEAN APT 305"]
+    assert builder_module.address_matched(company, "", city_given=True) == ()
+
+
+def test_a_shortlist_card_marks_as_matched_only_the_reasons_that_say_a_typed_part_agrees():
+    # It fails if "another city" or a status line is put among what matched, or if the name or the city that did agree is left out.
+    company = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
+    found = SearchCandidate(company=company, similarity=100, exact_name=True, every_word=True, city_match=False)
+    card = builder_module.candidate_for_page(found, "Likely", city_given=True)
+    assert [fact.text for fact in card.matched] == [wording.EVIDENCE_EXACT_NAME]
+    agrees = builder_module.candidate_for_page(replace(found, city_match=True), "Strong", city_given=True)
+    assert [fact.text for fact in agrees.matched] == [wording.EVIDENCE_EXACT_NAME, wording.EVIDENCE_CITY_MATCHES]
+    assert set(agrees.matched) <= set(agrees.evidence)                    # the same Facts as the card's reasons, with their sources

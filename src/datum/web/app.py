@@ -276,9 +276,9 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         not_listed = address_counts(found)  # each count is a Fact, so it cites the records it was made from. The terminal takes its counts from the same function
         return page(
             request, "address.html", read_as=read_as, token=picks.put(identifications),
-            compared=wording.address_compared_text(found.house_number, city_given=bool(city)),
+            groups=wording.address_rule_groups(street, city, found.house_number),
             active_line=wording.count_text(len(found.active), wording.ADDRESS_ACTIVE_ONE, wording.ADDRESS_ACTIVE_MANY) or wording.ADDRESS_NO_ACTIVE,
-            candidates=[address_candidate_for_page(company) for company in found.active], not_listed=not_listed,
+            candidates=[address_candidate_for_page(company, found.house_number, city_given=bool(city)) for company in found.active], not_listed=not_listed,
             only_inactive=wording.only_inactive_text(len(found.active), len(found.inactive)),   # rule S16: no active company and at least one inactive one
         )
 
@@ -327,6 +327,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             candidates=[candidate_for_page(found, level, short.city_given) for level, found in zip(short.levels, short.candidates)],
             tie=wording.tie_text(short.tied_at_top, short.top_level),
             search_order=wording.search_order_text(short.lower_level_above_higher),   # rule S12: said once, under the list, when a lower level stands above a higher one
+            typed=wording.name_typed(business_name, city, street),
             not_shown_line=wording.not_shown_text(short.tied_not_shown),
             not_shown=[candidate_for_page(found, "Strong", short.city_given) for found in short.not_shown],   # only a Strong candidate is ever in not_shown
         )
