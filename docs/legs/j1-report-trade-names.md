@@ -123,7 +123,7 @@ A scratch script rendered a report with two trade names in Chrome: each name's l
 - **The blocked part is not built (Q128).** CLAUDE.md says that a rule that blocks the task is said and not routed around. Q89's working rule is flagged for the lawyer, and the sentence can't be made true without crossing it.
 - **A new column, not a filter, for the 6 name-and-zip links.** Filtering them out of `company_trade_names` would also have changed the search, which was not asked for.
 - **The date test uses the report's day.** The search compares with today's date in Postgres; a report compares with its own build date, which is today in the app and a fixed day in the tests.
-- **Script 28 was not run.** It would replace the files on the stage that `main`'s loader reads in their twelve-column shape. Only its check query was run.
+- **Script 28 was not run during the leg.** It would replace the files on the stage that `main`'s loader reads in their twelve-column shape. Only its check query was run. It ran on Dec 17, 2026, after pull request 86 merged and this branch was rebased on it, at Andres's instruction, followed by `load_postgres.py --only-trade-names`: 477,635 rows in Snowflake and in Postgres, 6 of them linked by name and zip code. `main`'s code reads named columns of the table, so the thirteenth column changes nothing for the app that runs `main`.
 
 ## 4. What I couldn't verify
 
@@ -132,13 +132,13 @@ A scratch script rendered a report with two trade names in Chrome: each name's l
 - An FCRA (Fair Credit Reporting Act) flag: two parts of Andres's request, the "none" sentence and taking "Fictitious names" off "Not checked", wait for the lawyer's answer to question Q89, and this leg does not decide it (Q128).
 - A privacy finding: review round 1 found that the first version's mart `company_trade_names_not_shown` read registrations a person co-owns into a mart, against Q89's working rule. It was removed from the branch and dropped from Snowflake; the drop was run and its output read, and no test in the repo can show it.
 - 🟡 The credits in section 5 are an estimate, not a measured figure.
-- Script 28's unload and the load into Postgres were not run, so the section was never seen in the running app. Until they run, every report on this code fails.
+- Script 28's unload and the load into Postgres ran on Dec 17, 2026, after the review rounds, so no reviewer of the leg saw their output. The report for E.M.R.O. CORPORATION, INC. (P94000000900), built from Postgres through `PostgresReportBackend`, lists SINSATIONS with fictitious name registration G19000058120, and the search for "sinsations" in "jacksonville" lists the company as Likely through that name; three tests pin both from the rows in `tests/fixtures/report_cases/`.
 - `scripts/preview_pages.py` has no page state with trade names, so its measurements do not cover the section; only the scratch check above did.
 - The 20 sampled links were checked against the register's files, not against the state's website.
 - A registration renewed since the snapshot keeps its old expiration date (question Q78), so a renewed name can be left out after its old date passes.
 - Not seen on an iPhone or in Safari.
 - Q128 is blocked, not answered, and this pull request leaves two of Andres's requests undone because of it.
-- Pull request 86 changes `src/datum/models.py`, `src/datum/report_builder.py`, `src/datum/wording.py` and `tests/test_web.py` too; `git merge-tree` shows conflicts in all four, so whichever merges second needs a rebase.
+- Pull request 86 merged first, on Dec 17, 2026. The rebase met conflicts in `src/datum/models.py`, `src/datum/report_builder.py`, `src/datum/wording.py`, `tests/test_models.py` and `tests/test_web.py`, and kept both sides: the folded-line fields and "(coming soon)" of 86 beside the trade names of this leg. The commit that put `tests/test_models.py` back as on `main` became empty and was dropped. The full suite passed after the rebase.
 
 ### The review
 
