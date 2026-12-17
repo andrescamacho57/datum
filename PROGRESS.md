@@ -489,8 +489,10 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
   often stand above the active one on a shortlist, and nothing was changed.
 - **Dec 16, the note-reading fix went live.** Andres approved pull request 74, the fix for how the app reads a
   note, and an agent merged it at his instruction on the evening of Dec 16, 2026, Eastern time. The app was
-  then restarted on commit `fb2a02c`, where it had run commit `72db718`. The 958 offline tests passed before
-  the restart. After it `/healthz` answered 200, `/` answered 401, `scripts/smoke_search.sh` passed and the
+  then restarted on commit `fb2a02c`. The process it replaced had started at 14:26 Eastern that day, before
+  pull request 72 merged at 14:46, so it had not loaded commit `72db718`, where the checkout stood. Nothing
+  under `src/` differs between `a8577fe` and `72db718`, so the code it ran was that of `a8577fe`. The 958
+  offline tests passed before the restart. After it `/healthz` answered 200, `/` answered 401, `scripts/smoke_search.sh` passed and the
   Cloudflare Tunnel's process was not touched. Andres accepted question Q115 as it stands for the launch and
   will decide it later. No lookup in the live app was repeated after the restart, so this entry does not say
   that the five dead ends now give an answer.
@@ -502,12 +504,13 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
 Dates are targets, not deadlines. When work slips, the dates move and the scope stays. The launch
 estimate is Dec 18, 2026.
 
-1. Check five reports.
-2. Add the invite emails in Cloudflare Access.
-3. Tag version 0.1.0 and refresh the README.
-4. Write the terms of use and the privacy policy.
-5. Check the 11 new draft cases and grow the test set toward 50.
-6. Keep customer outreach running beside the build.
+1. Repeat the five dead-end lookups in the live app.
+2. Check five reports.
+3. Add the invite emails in Cloudflare Access.
+4. Tag version 0.1.0 and refresh the README.
+5. Write the terms of use and the privacy policy.
+6. Check the 11 new draft cases and grow the test set toward 50.
+7. Keep customer outreach running beside the build.
 
 Later: a lawyer's review of the questions under "Needs a lawyer before launch", which is no longer a launch
 step because on Dec 10, 2026 Andres decided the MVP needs no paid legal review; dissolutions between
