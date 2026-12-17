@@ -33,7 +33,10 @@
 <section>
 <h3>{{ w.HEADING_CHECKED }}</h3>
 <ul class="checked">
-{% for fact in report.sources_checked %}<li>{{ fact.text }} {{ w.LABEL_SOURCE }}: <a href="{{ fact.source_url }}" rel="noopener noreferrer">{{ fact.citation }}</a> · {{ fact.fetched_text }}</li>
+{% for fact, through, more in report.checked_lines %}<li><a href="{{ fact.source_url }}" rel="noopener noreferrer">{{ fact.citation }}</a>{{ through }}
+<details class="fold"><summary>{{ w.FOLD_MORE_ABOUT_SOURCE }}</summary>
+<p>{% if more %}{{ more }} {% endif %}{{ w.LABEL_SOURCE }}: <a href="{{ fact.source_url }}" rel="noopener noreferrer">{{ fact.citation }}</a> · {{ fact.fetched_text }}</p>
+</details></li>
 {% endfor %}</ul>
 </section>
 <section>
@@ -45,7 +48,10 @@
 </div>
 </section>
 <section class="identified">
-<p class="as-recorded"><strong>{{ w.LABEL_IDENTIFIED }}:</strong> {{ report.identification.text }}</p>
+<p class="as-recorded"><strong>{{ w.LABEL_IDENTIFIED }}:</strong> {{ report.identification_line }}</p>
+{% if report.identification_more %}<details class="fold"><summary>{{ w.FOLD_HOW_MATCHED }}</summary>
+<p>{{ report.identification_more }}</p>
+</details>{% endif %}
 </section>
 <p class="disclaimer"><em>{{ report.disclaimer }}</em></p>
 <p class="action"><a href="/">{{ w.SEARCH_AGAIN }}</a></p>

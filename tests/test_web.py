@@ -63,6 +63,61 @@ def seen(html: str) -> str:
     return " ".join(" ".join(reader.parts).split())
 
 
+def shown(html: str) -> str:
+    """The text of a page as a browser lays it out: what stands between two tags is joined with nothing added, so "<a>X</a>: y" reads "X: y"."""
+    reader = Text()
+    reader.feed(html)
+    return " ".join("".join(reader.parts).split())
+
+
+class Folds(HTMLParser):
+    """Splits a page's text into what stands inside each <details class="fold"> and what stands outside every one of them."""
+
+    def __init__(self):
+        super().__init__()
+        self.folds = []                     # one dict per fold: whether it is open, its summary's text and the text it holds
+        self.outside = []                   # the text outside every fold
+        self.links_outside = []             # the address of every link outside every fold
+        self.articles_inside = 0            # company cards inside a fold, which must be none
+        self.depth = 0
+        self.in_summary = False
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "details" and attrs.get("class") == "fold":
+            self.depth += 1
+            self.folds.append({"open": "open" in attrs, "summary": "", "text": ""})
+        elif tag == "summary" and self.depth:
+            self.in_summary = True
+        elif tag == "a" and not self.depth:
+            self.links_outside.append(attrs.get("href"))
+        elif tag == "article" and self.depth:
+            self.articles_inside += 1
+
+    def handle_endtag(self, tag):
+        if tag == "details" and self.depth:
+            self.depth -= 1
+        elif tag == "summary":
+            self.in_summary = False
+
+    def handle_data(self, data):
+        if not self.depth:
+            self.outside.append(data)
+        elif self.in_summary:
+            self.folds[-1]["summary"] += data
+        else:
+            self.folds[-1]["text"] += data
+
+
+def folds_of(html: str) -> Folds:
+    reader = Folds()
+    reader.feed(html)
+    for fold in reader.folds:
+        fold["summary"], fold["text"] = " ".join(fold["summary"].split()), " ".join(fold["text"].split())
+    reader.outside = " ".join("".join(reader.outside).split())
+    return reader
+
+
 def make(extract=None, companies=None, flags=None, sources=None, failing_database=False, trade_names=None, by_name=None, **settings):
     """An app built from stand-ins, and a list that records every note the extraction step was handed."""
     companies = fx.load_companies() if companies is None else companies
@@ -755,7 +810,7 @@ def test_an_address_alone_lists_the_one_active_company_there_and_says_two_inacti
     report = browser.get(f"/company/{links[0][0]}?from={links[0][1]}")
     page = seen(report.text)
     assert ('How this company was identified: from the street "8586 palm pwwy" · found by its principal address on record · chosen by the user from '
-            "the active companies listed. " + wording.address_compared_text("8586", city_given=False)) in page
+            "the active companies listed. How we matched these " + wording.address_compared_text("8586", city_given=False)) in page   # the rule sentence is folded after the line
     assert "made only of words" not in page                               # the one description of the comparison, and no shorter one
     assert "match level" not in page and "POSSIBLE" not in page and "other active compan" not in page   # no level, no caution, and nobody else was listed
     # An inactive company was counted and never listed, so the page's token says nothing about it: its report claims no address search.
@@ -1004,7 +1059,7 @@ def test_the_report_page_opens_with_a_summary_that_agrees_with_the_records_under
     closed_liens = answer.text.count('<span class="label">Status:</span> closed')   # in these five reports the only closed records are federal liens
     assert count_line == "No flags found in the sources checked." if cards == 0 else count == str(cards - closed_liens)   # the count is the flag cards on the page, closed liens aside (question Q36)
     assert closed_liens == (1 if document_number == fx.LIEN_COMPANY else 0)
-    assert next_paragraph == W4_SENTENCE                                  # rule W4's sentence comes right after the summary line
+    assert next_paragraph == W4_SENTENCE                                  # rule W4's sentence comes right after the summary line, in view (question Q127)
     assert seen(answer.text).count(summary.group(1)) == 1 and answer.text.count("with the state as of") == 1   # the summary is on the page once, not a second time lower down
     assert "data published 2026-10-07</a>" in answer.text                 # the date in the summary is the record's published date, as the table has it
     text = seen(answer.text)
@@ -1026,7 +1081,9 @@ def test_the_report_page_states_every_company_fact_and_cites_the_company_record(
     assert ('<tr><th scope="row">Official record</th><td><a href="https://search.sunbiz.org/Inquiry/CorporationSearch/ByDocumentNumber" rel="noopener noreferrer">'
             "Florida Division of Corporations (Sunbiz) record, document number T26000000001, data published 2026-10-07</a> · fetched about 2026-10-22</td></tr>") in answer.text
     assert "Report built 2026-11-24" in seen(answer.text)                 # the day the app was told is today, not the day the test runs
-    checked = re.findall(r'<li>[^<]+ Source: <a href="(https://[^"]+)" rel="noopener noreferrer">[^<]+</a> · (fetched (?:about )?\d{4}-\d{2}-\d{2})</li>', answer.text)
+    checked = re.findall(r'<li><a href="(https://[^"]+)" rel="noopener noreferrer">[^<]+</a>: data through \d{4}-\d{2}-\d{2}\.\n'
+                         r'<details class="fold"><summary>More about this source</summary>\n<p>[^<]* Source: <a href="\1" rel="noopener noreferrer">[^<]+</a> · '
+                         r'(fetched (?:about )?\d{4}-\d{2}-\d{2})</p>\n</details></li>', answer.text)
     assert checked == [("https://search.sunbiz.org/Inquiry/CorporationSearch/ByDocumentNumber", "fetched about 2026-10-22"),
                        ("https://dos.fl.gov/sunbiz/search/", "fetched 2026-11-18"),
                        ("https://www.myfloridalicense.com/portalsearches/VerifyLicensee", "fetched about 2026-11-12")]   # each checked source: its link and its fetch date
@@ -1061,14 +1118,93 @@ def test_the_lien_report_shows_each_lien_with_its_own_source_and_fetch_date(brow
 
 def test_every_checked_source_and_every_unchecked_one_is_on_the_page(browser):
     answer = browser.get("/company/" + fx.NO_FLAG_COMPANY)
-    text = seen(answer.text)
+    text = shown(answer.text)
     for label in ("Florida Division of Corporations company record (Sunbiz): data through 2026-10-07.",
                   "Federal tax liens filed with the Florida Department of State: data through 2026-11-16.",
                   "Florida DBPR construction contractor licenses: data through 2026-11-10."):
         assert label in text
-    for item in ("Florida DBPR discipline records against construction license holders", "Duval County recorded liens, tax warrants and judgments") + wording.NOT_CHECKED_ALWAYS:
+    for item in ("Florida DBPR discipline records against construction license holders", "Duval County recorded liens, tax warrants and judgments (coming soon)") + wording.NOT_CHECKED_ALWAYS:
         assert f"<li>{item}</li>" in answer.text.replace("&#39;", "'")
     assert text.index("Sources checked") < text.index("Not checked") < text.index("How this company was identified")
+
+
+HOW = "How we matched these"                # the two summaries of a fold, typed out, not read from wording.py
+MORE = "More about this source"
+
+
+def test_a_report_folds_its_rule_sentences_and_source_notes_closed_and_keeps_every_link_and_line_in_view():
+    # Dec 17, 2026: Andres asked for the long text to fold. Each assertion fails if a paragraph that explains a rule is left in view,
+    # if a fold opens by itself, if a fold takes a line he named as one to keep in view, or if a source's link is only inside a fold.
+    browser = client_for(make()[0])
+    link = re.search(r'href="(/company/' + fx.LIEN_COMPANY + r'\?from=[^"]+)"', browser.post("/search", data={"note": NOTE}).text).group(1)
+    answer = browser.get(link)
+    page = folds_of(answer.text)
+    report = fx.builder().build(fx.LIEN_COMPANY, None)
+    assert [fold["summary"] for fold in page.folds] == [MORE, MORE, MORE]   # one note per checked source
+    assert not any(fold["open"] for fold in page.folds)                    # closed until opened
+    assert f"1 flag found in 3 sources checked. {W4_SENTENCE}" in page.outside   # rule W4's sentence stays in view after the summary line (question Q127)
+    for fold, (fact, note) in zip(page.folds, zip(report.sources_checked, report.sources_checked_more)):
+        assert note and fold["text"].startswith(note) and note not in page.outside   # the source's note is folded ...
+        assert (f'<li><a href="{fact.source_url}" rel="noopener noreferrer">{fact.citation}</a>: data through '
+                in answer.text.replace("&#39;", "'"))                   # ... and its link stays in view, on its name, at the start of its own line
+        assert f"{fact.citation}: data through " in page.outside
+    assert "How this company was identified: from the business name" in page.outside   # a name search has no rule sentence, so nothing there folds
+    for line in ("Active with the state as of Oct 7, 2026.", "1 flag found in 3 sources checked.", "Sourced public-record facts, not advice.",
+                 "Court cases (coming soon)", "Fictitious names (the names a business trades under)", "Not checked"):
+        assert line in page.outside, line
+    assert answer.text.count("<article>") >= 1 and page.articles_inside == 0   # every flag card stays in view
+    quiet = folds_of(browser.get("/company/" + fx.NO_FLAG_COMPANY).text)   # with no flag, the sentence is what keeps the line from reading as an all-clear
+    assert f"No flags found in the sources checked. {W4_SENTENCE}" in quiet.outside
+
+
+def test_the_report_of_a_company_found_by_its_address_folds_the_rule_and_keeps_what_was_typed_in_view():
+    app, _ = make(extract=lambda note: dict(BY_ADDRESS), companies=at_palm_pkwy(active=2, inactive=0))
+    browser = client_for(app)
+    link = re.search(r'href="(/company/T26000000200\?from=[^"]+)"', browser.post("/search", data={"note": "8586 palm pwwy"}).text).group(1)
+    page = folds_of(browser.get(link).text)
+    compared = wording.address_compared_text("8586", city_given=False)
+    assert ('How this company was identified: from the street "8586 palm pwwy" · found by its principal address on record · '
+            "chosen by the user from the active companies listed. 1 other active company was listed with it.") in page.outside   # the short line, with its count
+    assert compared not in page.outside and {"open": False, "summary": HOW, "text": compared} in page.folds
+
+
+def test_a_shortlist_and_an_address_page_fold_each_rule_paragraph_and_keep_the_cards_and_counts_in_view():
+    acme = {"business_name": "Acme Roofing", "city": "Jacksonville", "street": "", "is_specific": True}
+    answer = client_for(make(companies=five_out_of_level_order(), extract=lambda note: dict(acme))[0]).post("/search", data={"note": "acme roofing jacksonville"})
+    page = folds_of(answer.text)
+    assert page.folds == [{"open": False, "summary": HOW, "text": S12_SENTENCE}]   # rule S12's sentence, under the list, folded
+    assert 'I read that as: the business name "Acme Roofing", the city "Jacksonville"' in page.outside
+    assert "2 companies on this list match at the level Likely." in page.outside and page.articles_inside == 0
+    assert all(f"/company/T2600000020{n}" in " ".join(page.links_outside) for n in range(1, 6))   # all five cards, with their links
+
+    app, _ = make(extract=lambda note: dict(BY_ADDRESS), companies=at_palm_pkwy(active=1, inactive=2))
+    page = folds_of(client_for(app).post("/search", data={"note": "8586 palm pwwy"}).text)
+    compared = wording.address_compared_text("8586", city_given=False)
+    assert page.folds == [{"open": False, "summary": HOW, "text": compared}, {"open": False, "summary": HOW, "text": S8_SENTENCE}]   # each where it stood
+    for line in ('I read that as: the street "8586 palm pwwy"', "1 active company matches.", "2 inactive companies also match and are not listed."):
+        assert line in page.outside, line
+    assert page.articles_inside == 0 and "/company/T26000000200" in " ".join(page.links_outside)
+
+
+def test_a_shortlist_keeps_its_line_about_the_strong_companies_it_left_out_in_view():
+    many = [replace(c, document_number=f"T2600000040{n}", entity_name="INVENTED AIR CONDITIONING LLC", name_key="INVENTED AIR CONDITIONING LLC", principal_city="BOYNTON BEACH")
+            for n, c in enumerate([next(c for c in fx.load_companies() if c.document_number == fx.LIEN_COMPANY)] * 7)]
+    page = folds_of(client_for(make(companies=many)[0]).post("/search", data={"note": NOTE}).text)
+    left_out = wording.not_shown_text(2)
+    assert left_out and left_out in page.outside and not any(left_out in fold["text"] for fold in page.folds)
+
+
+def test_folding_moves_text_and_changes_no_word_of_a_report():
+    # With each fold's summary taken out, the page reads word for word as the report's own lines, which are what the terminal prints.
+    # It fails if a word is added, dropped or moved out of its sentence when a paragraph goes into a fold.
+    for document_number in (fx.LIEN_COMPANY, fx.NO_FLAG_COMPANY):
+        answer = client_for(make()[0]).get("/company/" + document_number)
+        unfolded = shown(re.sub(r"<summary>[^<]*</summary>", "", answer.text)).replace("&#39;", "'")
+        report = fx.builder().build(document_number, None)
+        for fact in report.sources_checked:
+            assert f"{' '.join(fact.text.split())} Source: {fact.citation} · {fact.fetched_text}" in unfolded, fact.citation
+        assert f"{report.summary} {W4_SENTENCE}" in unfolded
+        assert f"How this company was identified: {report.identification.text}" in unfolded
 
 
 def test_a_company_name_that_holds_markup_is_shown_as_text_and_never_as_markup():

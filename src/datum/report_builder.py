@@ -289,10 +289,14 @@ class ReportBuilder:
             )
             for row in sources if row.is_shown   # rule W5: a source is "checked" only when its flags may be shown
         )
-        not_checked = tuple(row.label for row in sources if not row.is_shown) + wording.NOT_CHECKED_ALWAYS
+        not_checked = tuple(
+            row.label + (wording.COMING_SOON if row.source in wording.COMING_SOON_SOURCES else "")   # by the row's source, so a new label keeps it
+            for row in sources if not row.is_shown
+        ) + wording.NOT_CHECKED_ALWAYS
         if not checked:                     # nothing may be shown from any source: refuse, and never print "No flags found" about nothing
             raise NoSourceChecked(document_number)
 
+        identified_more = ""                # the sentence of the line that states the search's rule, which the page folds. Only an address search has one
         if identification is None:
             identified = fact(wording.IDENTIFIED_BY_NUMBER)
         elif identification.found_by == "address":
@@ -300,6 +304,7 @@ class ReportBuilder:
             if not house_number:
                 raise NoHouseNumber()       # no argument: the street came from a note, and an error may be logged
             identified = fact(wording.identified_by_address_text(identification.street, identification.city, identification.tied_others, house_number))
+            identified_more = wording.address_compared_text(house_number, city_given=bool(identification.city))   # the last sentence of that line
         else:
             identified = fact(wording.identified_text(
                 identification.business_name, identification.city, identification.street,
@@ -309,6 +314,7 @@ class ReportBuilder:
             document_number=company.document_number, built_on=built_on, name=company.entity_name,
             headline=headline, company=rows, company_source=company_source, flags=flags,
             sources_checked=checked, sources_not_checked=not_checked, identification=identified,
+            sources_checked_more=tuple(row.data_through_note.strip() for row in sources if row.is_shown), identification_more=identified_more,
             caution=wording.possible_caution(identification.found_by_registered_name) if identification is not None and identification.level == "Possible" else "",
         )
 

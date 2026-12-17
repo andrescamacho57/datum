@@ -222,6 +222,10 @@ class Report(Frozen):
     identification: Fact                    # the line that says how this company was picked (rules W6 and W7). It restates
                                             # the company's status and city as evidence, so it is a Fact with the company record's source
     caution: str                            # wording.possible_caution(...) when the company was picked at the level Possible: one of two sentences. Otherwise empty
+    # The page folds the end of some lines into a closed <details> element (Dec 17, 2026). These two fields name that end, and
+    # the whole line stays in the Fact above, so the terminal and a saved report print every word as before.
+    sources_checked_more: tuple[str, ...]   # for each source checked, in the same order, the note its line ends with. "" when it has none
+    identification_more: str                # the sentence the identification line ends with that states the rule of the search. "" when none
 
     @field_validator("sources_checked")
     @classmethod
@@ -229,6 +233,32 @@ class Report(Frozen):
         if not value:                       # a report whose summary speaks of "the sources checked" must have checked one
             raise ValueError("a report needs at least one source checked: with none, it has nothing to say")
         return value
+
+    @model_validator(mode="after")
+    def the_folded_parts_are_the_ends_of_their_lines(self) -> "Report":
+        # The page shows a line up to its folded end and the end inside the fold. If the end were not the line's own end,
+        # a word could be shown twice or not at all, so a report whose parts do not fit together is refused.
+        if len(self.sources_checked_more) != len(self.sources_checked):
+            raise ValueError("each source checked needs its folded note, empty when it has none")
+        for fact, more in zip(self.sources_checked, self.sources_checked_more):
+            if not fact.text.startswith(fact.citation + ": ") or not fact.text.rstrip().endswith(more):
+                raise ValueError("a source's line must begin with its name and end with its folded note")
+        if not self.identification.text.endswith(self.identification_more):
+            raise ValueError("the identification line must end with its folded sentence")
+        return self
+
+    @property
+    def checked_lines(self) -> tuple[tuple[Fact, str, str], ...]:
+        """Each source checked as the page lays it out: its Fact, the words between its name and its note, and the note."""
+        return tuple(
+            (fact, fact.text.rstrip()[len(fact.citation):len(fact.text.rstrip()) - len(more)].rstrip(), more)
+            for fact, more in zip(self.sources_checked, self.sources_checked_more)
+        )
+
+    @property
+    def identification_line(self) -> str:
+        """The identification line up to its folded sentence: what was typed and how the company was found."""
+        return self.identification.text[:len(self.identification.text) - len(self.identification_more)].rstrip()
 
     # The next three are not fields. They are worked out from the fields above each time they
     # are read, so no code path can store a summary that disagrees with the flags (rule W2).
