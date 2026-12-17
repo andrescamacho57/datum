@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Datum website directions</title>
+<meta name="claude:search" content="Three mockups of one home page for Datum, a public-records check for Florida trade contractors. A switcher at the top flips between a bold gold direction, a calm off-white direction and a classic centered direction. Each one puts the company search box in the hero and keeps the same sections below. Also called a design comparison or landing page options.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one page of real Datum content, re-skinned three ways by a class on .site; only the hero changes shape. */
+:root{
+  --bar:#14181f; --bar-ink:#e9ecf1; --bar-dim:#8d96a6; --bar-on:#e3b45c;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bar);font-family:"Instrument Sans",system-ui,sans-serif;color:#111}
+a{color:inherit}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:3px solid #3b82f6;outline-offset:2px}
+
+/* ---------- switcher (my chrome, not part of the site) ---------- */
+.switch{position:sticky;top:0;z-index:20;background:var(--bar);color:var(--bar-ink);padding:10px 16px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;border-bottom:1px solid #2a303b}
+.switch b{font-weight:600;font-size:14px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button{background:transparent;color:var(--bar-dim);border:1px solid #333b48;border-radius:999px;padding:6px 14px;font-size:14px}
+.tabs button[aria-selected="true"]{background:var(--bar-on);border-color:var(--bar-on);color:#14181f;font-weight:600}
+.note{font-size:13px;color:var(--bar-dim);flex:1 1 280px;min-width:0}
+
+/* ---------- the site, tokens per direction ---------- */
+.site{--bg:#fff;--ink:#111;--muted:#555;--card:#fff;--line:#e5e5e5;--accent:#111;--accent-ink:#fff;--hero:#fff;--hero-ink:#111;--radius:14px;--display:"Archivo",sans-serif;--body:"Instrument Sans",system-ui,sans-serif;
+  background:var(--bg);color:var(--ink);font-family:var(--body);line-height:1.55}
+.site.bold{--bg:#fbfaf6;--ink:#15181d;--muted:#4f5560;--card:#fff;--line:#e7e2d3;--accent:#15181d;--accent-ink:#fff;--hero:#f2bf3a;--hero-ink:#15181d;--radius:16px;--display:"Archivo",sans-serif}
+.site.calm{--bg:#fbfaf5;--ink:#2e2f2c;--muted:#6a6c66;--card:#fdfcf8;--line:#e6e3d8;--accent:#2e2f2c;--accent-ink:#fbfaf5;--hero:#fbfaf5;--hero-ink:#2e2f2c;--radius:10px;--display:"Instrument Sans",sans-serif;--teal:#3f8f8a}
+.site.classic{--bg:#f6f4ef;--ink:#0d1330;--muted:#4b5068;--card:#fff;--line:#e3dfd4;--accent:#2337c6;--accent-ink:#fff;--hero:#f6f4ef;--hero-ink:#0d1330;--radius:18px;--display:"Plus Jakarta Sans",sans-serif;--body:"Plus Jakarta Sans",system-ui,sans-serif}
+
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;line-height:1.08}
+p{margin:0}
+.nav{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 0;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:8px;font-family:var(--display);font-weight:700;font-size:19px}
+.logo svg{width:22px;height:22px}
+.nav ul{display:flex;gap:22px;list-style:none;margin:0;padding:0;font-size:15px;flex-wrap:wrap}
+.nav ul a{text-decoration:none}
+.btn{display:inline-flex;align-items:center;gap:8px;background:var(--accent);color:var(--accent-ink);border:0;border-radius:10px;padding:12px 18px;font-weight:600;font-size:15px;text-decoration:none}
+.classic .btn{border-radius:999px;padding:13px 26px}
+.eyebrow{font-size:13px;letter-spacing:.08em;text-transform:uppercase;font-weight:600}
+.calm .eyebrow{font-family:"JetBrains Mono",monospace;text-transform:none;letter-spacing:0;font-weight:400;color:var(--muted)}
+.classic .eyebrow{display:inline-block;text-transform:none;letter-spacing:0;background:linear-gradient(90deg,#bfe3ff,#a9b4ff);padding:5px 14px;border-radius:999px}
+
+.hero{background:var(--hero);color:var(--hero-ink)}
+.hero-in{display:none;padding:36px 0 64px}
+.bold .hero-bold,.calm .hero-calm,.classic .hero-classic{display:grid}
+
+/* search box, shared */
+.search{display:flex;gap:8px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:8px;box-shadow:0 8px 30px rgba(20,24,31,.10);max-width:560px;width:100%}
+.search input{flex:1;min-width:0;border:0;font:inherit;font-size:16px;padding:10px 12px;background:transparent;color:#15181d}
+.search input:focus{outline:none}
+.search:focus-within{outline:3px solid #3b82f6;outline-offset:2px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;font-size:13px}
+.chips button{background:rgba(255,255,255,.6);border:1px solid rgba(0,0,0,.12);border-radius:999px;padding:5px 12px;color:inherit}
+.fine{font-size:13px;color:var(--muted)}
+.bold .hero .fine{color:#4a3d12}
+
+/* A: bold */
+.hero-bold{grid-template-columns:1.05fr .95fr;gap:40px;align-items:center}
+.hero-bold h1{font-size:clamp(34px,5vw,58px);font-weight:800;letter-spacing:-.02em}
+.stack{display:grid;gap:18px}
+.float{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.fcard{position:relative;background:#fff;border-radius:16px;padding:22px 16px 16px;box-shadow:0 0 0 6px rgba(255,255,255,.35),0 14px 30px rgba(60,40,0,.18);font-size:14px;color:#15181d}
+.fcard .pill{position:absolute;top:-11px;left:14px;background:#15181d;color:#fff;font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:600;border-radius:999px;padding:4px 10px}
+.fcard b{display:block;font-family:var(--display);font-size:17px;margin-bottom:4px}
+.fcard.wide{grid-column:1/-1}
+.ok{color:#18794e;font-weight:600}.warn{color:#b45309;font-weight:600}
+
+/* B: calm */
+.hero-calm{justify-items:center;text-align:center;gap:20px;padding-bottom:0}
+.hero-calm h1{font-size:clamp(36px,6vw,68px);font-weight:500;letter-spacing:-.03em}
+.hero-calm h1 span{display:block;background:linear-gradient(90deg,#6aa89c,#2f7f8c);-webkit-background-clip:text;background-clip:text;color:transparent}
+.land{width:100%;margin-top:10px;padding:34px 16px 70px;display:grid;justify-items:center;gap:12px;border-radius:18px 18px 0 0;
+  background:radial-gradient(ellipse at 20% 100%,#9bbf9a 0,transparent 55%),radial-gradient(ellipse at 80% 95%,#e7c98f 0,transparent 50%),linear-gradient(180deg,#fbfaf5 0,#cfe3df 60%,#a9cbbf 100%)}
+.calm .search{background:rgba(255,255,255,.72);backdrop-filter:blur(8px);border-color:rgba(255,255,255,.9)}
+.calm .btn{border-radius:999px}
+
+/* C: classic */
+.hero-classic{justify-items:center;text-align:center;gap:18px;padding-bottom:0}
+.hero-classic h1{font-size:clamp(36px,6vw,64px);font-weight:800;letter-spacing:-.03em}
+.hero-classic .lede{max-width:60ch}
+.frame{width:100%;max-width:880px;margin-top:18px;padding:36px 20px 0;border-radius:20px 20px 0 0;background:linear-gradient(120deg,#bfe9f2,#a9c4ff)}
+.lede{font-size:18px;color:inherit;opacity:.85;max-width:52ch}
+
+/* sample shortlist, shared */
+.app{background:#fff;color:#15181d;border-radius:14px 14px 0 0;border:1px solid var(--line);text-align:left;overflow:hidden;width:100%;max-width:640px}
+.frame .app{max-width:none;border:0;box-shadow:0 -6px 30px rgba(13,19,48,.15)}
+.app header{padding:12px 16px;border-bottom:1px solid #eee;font-size:13px;color:#555;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.app ol{list-style:none;margin:0;padding:0}
+.app li{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid #f0f0f0;font-size:14px}
+.app li:last-child{border-bottom:0}
+.app li small{display:block;color:#666}
+.tag{font-size:12px;font-weight:600;border-radius:999px;padding:3px 10px;white-space:nowrap}
+.tag.hi{background:#e3f4ea;color:#18794e}.tag.mid{background:#fdf0d5;color:#8a5a00}.tag.off{background:#eee;color:#555}
+
+/* sections */
+section.band{padding:72px 0}
+.head{display:grid;gap:12px;margin-bottom:32px;max-width:64ch}
+.classic .head,.calm .head.c{margin-inline:auto;text-align:center;justify-items:center}
+.head h2{font-size:clamp(26px,3.6vw,40px);font-weight:700;letter-spacing:-.02em}
+.calm .head h2{font-weight:500}
+.head p{color:var(--muted);font-size:17px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:24px;display:grid;gap:8px;align-content:start}
+.card h3{font-size:19px;font-weight:700}
+.calm .card h3{font-weight:600}
+.card p{color:var(--muted);font-size:15px}
+.ico{width:40px;height:40px;border-radius:999px;display:grid;place-items:center;background:var(--accent);color:var(--accent-ink);font-family:var(--display);font-weight:700}
+.calm .ico{background:#dcebe6;color:#2f7f8c;border-radius:8px}
+.bold .ico{background:#f2bf3a;color:#15181d}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;counter-reset:s}
+.steps .card{counter-increment:s}
+.steps .card::before{content:counter(s);font-family:var(--display);font-weight:800;font-size:30px;color:var(--accent)}
+.bold .steps .card::before{color:#c48f10}
+.calm .steps .card::before{content:"0" counter(s);font-family:"JetBrains Mono",monospace;font-weight:400;font-size:14px;color:var(--teal)}
+.alt{background:color-mix(in srgb,var(--ink) 4%,var(--bg))}
+.offer{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.price{font-family:var(--display);font-weight:800;font-size:34px}
+.calm .price{font-weight:500}
+.cta{background:var(--ink);color:var(--bg);border-radius:calc(var(--radius) + 6px);padding:48px 28px;display:grid;gap:16px;justify-items:center;text-align:center}
+.bold .cta{background:#f2bf3a;color:#15181d}
+.classic .cta{background:linear-gradient(120deg,#2337c6,#4b63f0);color:#fff}
+.cta h2{font-size:clamp(26px,3.6vw,40px)}
+.cta .btn{background:#fff;color:#15181d}
+.bold .cta .btn{background:#15181d;color:#fff}
+footer{padding:36px 0 56px;font-size:14px;color:var(--muted);display:flex;gap:14px 28px;flex-wrap:wrap;justify-content:space-between;border-top:1px solid var(--line)}
+/* ---------- motion as the page scrolls ---------- */
+.progress{position:fixed;left:0;top:0;height:3px;width:100%;transform-origin:0 50%;transform:scaleX(var(--sp,0));background:linear-gradient(90deg,#6aa89c,#2f7f8c);z-index:30}
+.js .reveal{opacity:0;transform:translateY(30px);transition:opacity .7s ease,transform .8s cubic-bezier(.2,.7,.2,1);transition-delay:var(--d,0s)}
+.js .app li.reveal{transform:translateX(-22px)}
+.js .reveal.in{opacity:1;transform:none}
+.land{position:relative;overflow:hidden}
+.land>*{position:relative;z-index:1}
+.land::before,.land::after{content:"";position:absolute;left:-10%;right:-10%;bottom:-30%;height:90%;border-radius:50% 50% 0 0;z-index:0;will-change:transform}
+.land::before{background:radial-gradient(ellipse at 30% 0,#8fb79a,#6f9f8f 70%);opacity:.55;transform:translate3d(calc(var(--p,0)*-30px),calc(var(--p,0)*-70px),0)}
+.land::after{left:30%;bottom:-45%;background:radial-gradient(ellipse at 60% 0,#e9cf9b,#c9b27c 70%);opacity:.5;transform:translate3d(calc(var(--p,0)*40px),calc(var(--p,0)*-120px),0)}
+.calm .land .search{transform:translateY(calc(var(--p,0)*-26px))}
+.calm .hero-calm h1{transform:translateY(calc(var(--p,0)*18px));opacity:calc(1 - var(--p,0)*.5)}
+.calm .hero-calm h1 span{background-size:200% 100%;background-position:calc(var(--p,0)*100%) 0}
+.calm .card{transition:transform .25s ease,box-shadow .25s ease,opacity .7s ease}
+.calm .card:hover{transform:translateY(-4px);box-shadow:0 14px 30px rgba(46,47,44,.10)}
+.calm .steps{position:relative}
+.calm .steps::before{content:"";position:absolute;left:0;top:-14px;height:2px;width:100%;background:var(--teal);transform-origin:0 50%;transform:scaleX(var(--steps,0));transition:transform .2s linear}
+@media (prefers-reduced-motion:reduce){.js .reveal{opacity:1;transform:none;transition:none}.land::before,.land::after,.calm .land .search,.calm .hero-calm h1{transform:none}.calm .hero-calm h1{opacity:1}}
+.about{display:grid;grid-template-columns:auto 1fr;gap:32px;align-items:center}
+.portrait{width:120px;height:120px;border-radius:50%;display:grid;place-items:center;font-family:var(--display);font-size:44px;background:#dcebe6;color:#2f7f8c}
+.faq{display:grid;gap:10px;max-width:760px}
+.faq details{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px 20px}
+.faq summary{cursor:pointer;font-weight:600;font-size:17px}
+.faq details p{color:var(--muted);margin-top:10px}
+@media (max-width:820px){.about{grid-template-columns:1fr}
+  .hero-bold{grid-template-columns:1fr}
+  .grid3,.offer{grid-template-columns:1fr}
+  .steps{grid-template-columns:1fr 1fr}
+  .nav ul{display:none}
+}
+@media (max-width:460px){.steps,.float{grid-template-columns:1fr}.search{flex-direction:column}}
+</style>
+</head>
+<body>
+
+<div class="progress" aria-hidden="true"></div>
+<div class="switch">
+  <b>Datum home page, three directions</b>
+  <div class="tabs" role="tablist" aria-label="Design direction">
+    <button role="tab" id="t-bold" data-v="bold" title="Borrowed from the Recurly capture: a bright colour field, heavy headline on the left and floating product cards on the right.">A. Bold</button>
+    <button role="tab" id="t-calm" data-v="calm" title="Borrowed from the Tavily capture: off-white page, light centered headline, and the search box sitting right in the hero.">B. Calm</button>
+    <button role="tab" id="t-classic" data-v="classic" title="Borrowed from the Instapage capture: centered heavy headline, one pill button, and a framed picture of the product underneath.">C. Classic</button>
+  </div>
+  <span class="note" id="note"></span>
+</div>
+
+<div class="site bold" id="site">
+  <div class="hero">
+    <div class="wrap">
+      <nav class="nav" aria-label="Main">
+        <a class="logo" href="#top" aria-label="Datum">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M5 11h14M12 11l-3 6h6z"/></svg>Datum
+        </a>
+        <ul>
+          <li><a href="#checks">What Datum checks</a></li>
+          <li><a href="#how">How it works</a></li>
+          <li><a href="#offer">Help shape it</a></li>
+          <li><a href="#contact">Contact</a></li>
+        </ul>
+        <a class="btn" href="#try">Check a company</a>
+      </nav>
+
+      <!-- A -->
+      <div class="hero-in hero-bold">
+        <div class="stack">
+          <p class="eyebrow">Public-records checks for trade contractors</p>
+          <h1>Know who you're working for before you take the job.</h1>
+          <p class="lede">Datum checks public records on commercial clients so small contractors can see what is on file about a client before committing labor and materials.</p>
+          <form class="search" data-search>
+            <input id="q-bold" type="text" aria-label="Client's business name" placeholder="acme roofing duval county">
+            <button class="btn" type="submit">Check</button>
+          </form>
+          <p class="fine">Florida businesses first. Public business records only.</p>
+        </div>
+        <div class="float" aria-label="Example of what a report shows">
+          <div class="fcard"><span class="pill">Registration</span><b>Active</b>Registered with the Florida Division of Corporations since 2011. <span class="ok">On file</span></div>
+          <div class="fcard"><span class="pill">License</span><b>Contractor license</b>Certified roofing contractor. <span class="warn">Inactive</span></div>
+          <div class="fcard wide"><span class="pill">Federal tax liens</span><b>1 lien on file</b>Filed with the State of Florida in 2024. Each line links to its official record. <span class="fine">Example data.</span></div>
+        </div>
+      </div>
+
+      <!-- B -->
+      <div class="hero-in hero-calm">
+        <p class="eyebrow">/public records for trade contractors</p>
+        <h1>Know who you're working for <span>before you take the job</span></h1>
+        <p class="lede">One search of Florida's public business records on your commercial client.</p>
+        <div class="land">
+          <form class="search" data-search>
+            <input id="q-calm" type="text" aria-label="Client's business name" placeholder="Type the client's business name and city">
+            <button class="btn" type="submit" aria-label="Check this company">Check</button>
+          </form>
+          <div class="chips" aria-label="Examples to try">
+            <button type="button" data-fill="acme roofing duval county">acme roofing duval county</button>
+            <button type="button" data-fill="sunshine plumbing llc st johns">sunshine plumbing llc st johns</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- C -->
+      <div class="hero-in hero-classic">
+        <p class="eyebrow">Public-records checks for trade contractors</p>
+        <h1>Know who you're working for.</h1>
+        <p class="lede">Datum checks public records on commercial clients so small contractors can see what is on file before committing labor and materials.</p>
+        <a class="btn" href="#try">Check a company</a>
+        <p class="fine">Florida businesses first. Public business records only.</p>
+        <div class="frame">
+          <div class="app" aria-label="Example shortlist">
+            <header><span>I read that as <b>Acme Roofing</b> in <b>Duval County</b></span><span>Example data</span></header>
+            <ol>
+              <li><span>ACME ROOFING OF JACKSONVILLE LLC<small>Jacksonville, Active</small></span><span class="tag hi">Strong match</span></li>
+              <li><span>ACME ROOFING &amp; SHEET METAL INC<small>Jacksonville, Active</small></span><span class="tag mid">Possible match</span></li>
+              <li><span>ACME ROOFING CO<small>Orange Park, Inactive</small></span><span class="tag off">Weaker match</span></li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section class="band" id="try">
+    <div class="wrap">
+      <div class="head c"><p class="eyebrow">The tool lives on the same site</p><h2>Type a name, get a shortlist of five</h2><p>The search box above is the real tool. Datum reads what you typed, separates the business name from the place, and shows the closest registered companies with how sure it is about each.</p></div>
+      <div class="app" style="border-radius:14px;margin-inline:auto" aria-label="Example shortlist">
+        <header><span>I read that as <b>Acme Roofing</b> in <b>Duval County</b></span><span>Example data</span></header>
+        <ol>
+          <li><span>ACME ROOFING OF JACKSONVILLE LLC<small>Jacksonville, Active</small></span><span class="tag hi">Strong match</span></li>
+          <li><span>ACME ROOFING &amp; SHEET METAL INC<small>Jacksonville, Active</small></span><span class="tag mid">Possible match</span></li>
+          <li><span>ACME ROOFING CO<small>Orange Park, Inactive</small></span><span class="tag off">Weaker match</span></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section class="band alt" id="checks">
+    <div class="wrap">
+      <div class="head"><p class="eyebrow">What Datum checks</p><h2>The public record, in one place</h2><p>Before you send a crew, you should know the business on the other end is real and what is on the public record against it.</p></div>
+      <div class="grid3">
+        <div class="card"><span class="ico">R</span><h3>Business registration</h3><p>Whether the company is registered with the Florida Division of Corporations and still active, and the trade names it files under.</p></div>
+        <div class="card"><span class="ico">L</span><h3>Contractor licenses</h3><p>Whether the company holds a Florida contractor license, and that license's status.</p></div>
+        <div class="card"><span class="ico">T</span><h3>Federal tax liens</h3><p>Federal tax liens filed against the business with the State of Florida.</p></div>
+      </div>
+      <p class="fine" style="margin-top:18px">Public business records only. Datum does not use consumer credit reports. County liens, court cases and UCC (Uniform Commercial Code) filings are planned for later versions.</p>
+    </div>
+  </section>
+
+  <section class="band" id="how">
+    <div class="wrap">
+      <div class="head"><p class="eyebrow">How it works</p><h2>Four steps, about a minute</h2></div>
+      <div class="steps">
+        <div class="card"><h3>Enter the client's name</h3><p>Type the name of the Florida business you were given.</p></div>
+        <div class="card"><h3>Datum finds the right company</h3><p>Names are messy. Datum matches the name you have to the correct registered business.</p></div>
+        <div class="card"><h3>Datum pulls the records</h3><p>Registration status, contractor licenses and federal tax liens tied to that business.</p></div>
+        <div class="card"><h3>You get a plain-English summary</h3><p>What was found and what wasn't, with the official source for each.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band alt" id="offer">
+    <div class="wrap">
+      <div class="head"><p class="eyebrow">Help shape Datum</p><h2>Tell us how you check out new clients, and get a gift card</h2><p>For licensed Florida trade and construction businesses. It's research, not a sales call.</p></div>
+      <div class="offer">
+        <div class="card"><span class="price">$10</span><h3>Answer a 3-minute survey</h3><p>Six short questions. Answer all six and get a $10 Home Depot or Lowe's e-gift card.</p></div>
+        <div class="card"><span class="price">$50</span><h3>Talk with us for 15 minutes</h3><p>A phone call about the same questions. Afterward we send a $50 Home Depot or Lowe's e-gift card.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="who">
+    <div class="wrap">
+      <div class="head"><p class="eyebrow">Who it's for</p><h2>Shops that do the work before they get paid</h2><p>HVAC, plumbing and electrical shops, construction subcontractors and other trade businesses. When a client doesn't pay, a small shop carries the cost of the labor and materials already in the job.</p></div>
+      <div class="grid3">
+        <div class="card"><h3>What Datum is</h3><p>A lookup of public business records, with a link to the official source on every line.</p></div>
+        <div class="card"><h3>What Datum is not</h3><p>It is not a credit report and it is not advice. Datum never uses consumer credit data and never looks up an owner's personal credit.</p></div>
+        <div class="card"><h3>Where it works today</h3><p>Florida businesses. More states and more record types come later.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band alt" id="about">
+    <div class="wrap">
+      <div class="about">
+        <div class="portrait" aria-hidden="true"><svg viewBox="0 0 24 24" width="56" height="56" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="10"/><path d="M5 11h14M12 11l-3 6h6z"/></svg></div>
+        <div class="head" style="margin:0"><p class="eyebrow">About Datum</p><h2>A fixed point to measure a client against</h2><p>Small contractors do the work first and get paid later, and so a client who doesn't pay becomes the contractor's loss. Datum exists so a shop can check the business on the other end before the job starts, using records the state already publishes.</p><p>A datum is the reference point a surveyor measures everything else from. It is also the singular of data. Datum is built in Florida by Andres, an engineer who spent five years in credit risk at American Express.</p><p class="fine">Draft wording for Andres to approve. Questions go to hello@datumriskservices.com.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="faq">
+    <div class="wrap">
+      <div class="head"><p class="eyebrow">Common questions</p><h2>Plain answers</h2></div>
+      <div class="faq">
+        <details open><summary>Where do the records come from?</summary><p>From the State of Florida's own published files: the Division of Corporations for registrations, trade names and federal tax liens, and the Department of Business and Professional Regulation for contractor licenses.</p></details>
+        <details><summary>What does it cost?</summary><p>Checking a company is free while Datum is in development.</p></details>
+        <details><summary>What if Datum finds nothing?</summary><p>It says so. Finding no record is not the same as a clean record, and the report tells you which sources were checked.</p></details>
+        <details><summary>Do you keep what I type?</summary><p>The privacy page says exactly what is stored and for how long.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="contact">
+    <div class="wrap">
+      <div class="cta"><h2>See what is on file before you take the work.</h2><a class="btn" href="#try">Check a company</a></div>
+    </div>
+  </section>
+
+  <div class="wrap">
+    <footer><span>Datum. Risk and verification from public business records.</span><span>Terms · Privacy · hello@datumriskservices.com</span></footer>
+  </div>
+</div>
+
+<script>
+const notes={
+  bold:"A borrows from Recurly: a bright colour field, a heavy headline on the left and floating report cards on the right.",
+  calm:"B borrows from Tavily: an off-white page, a light centered headline, and the search box as the hero itself.",
+  classic:"C borrows from Instapage: a centered heavy headline, one pill button and a framed picture of the product."
+};
+const site=document.getElementById('site'),note=document.getElementById('note');
+function show(v){
+  if(!notes[v])v='calm';
+  site.className='site '+v;
+  note.textContent=notes[v];
+  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===v));
+}
+document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{location.hash=b.dataset.v;show(b.dataset.v)}));
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(notes[h])show(h)});
+show(location.hash.slice(1));
+/* motion: reveal on scroll, parallax in the hero, a typing placeholder */
+const calmMotion=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+if('IntersectionObserver' in window&&calmMotion){
+  document.documentElement.classList.add('js');
+  const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target)}}),{threshold:.15,rootMargin:'0px 0px -6% 0px'});
+  document.querySelectorAll('.band .head,.band .card,.faq details,.portrait,#try .app,#try .app li,.cta,.fine[style]').forEach(el=>{
+    const i=[...el.parentElement.children].indexOf(el);
+    el.classList.add('reveal');el.style.setProperty('--d',(Math.min(i,5)*0.09)+'s');io.observe(el);
+  });
+  setTimeout(()=>document.querySelectorAll('.reveal').forEach(el=>{const r=el.getBoundingClientRect();if(r.top<innerHeight)el.classList.add('in')}),1200);
+  const root=document.documentElement,steps=document.querySelector('.steps');let tick=false;
+  const onScroll=()=>{tick=false;
+    const max=root.scrollHeight-innerHeight;root.style.setProperty('--sp',max>0?(scrollY/max).toFixed(4):0);
+    root.style.setProperty('--p',Math.min(1,scrollY/600).toFixed(4));
+    const r=steps.getBoundingClientRect();root.style.setProperty('--steps',Math.max(0,Math.min(1,(innerHeight*.85-r.top)/(innerHeight*.5))).toFixed(3));
+  };
+  addEventListener('scroll',()=>{if(!tick){tick=true;requestAnimationFrame(onScroll)}},{passive:true});onScroll();
+  const inp=document.getElementById('q-calm'),ex=['acme roofing duval county','sunshine plumbing llc st johns','publx super markets lakeland'];let w=0,c=0,del=false;
+  (function type(){const s=ex[w];c+=del?-1:1;inp.placeholder=s.slice(0,c)||' ';let t=del?28:70;
+    if(!del&&c===s.length){del=true;t=1600}else if(del&&c===0){del=false;w=(w+1)%ex.length;t=350}
+    setTimeout(type,t)})();
+}
+document.querySelectorAll('[data-fill]').forEach(b=>b.addEventListener('click',()=>{document.getElementById('q-calm').value=b.dataset.fill}));
+document.querySelectorAll('[data-search]').forEach(f=>f.addEventListener('submit',e=>{e.preventDefault();document.getElementById('try').scrollIntoView({behavior:'smooth'})}));
+</script>
+</body>
+</html>
