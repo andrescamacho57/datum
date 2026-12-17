@@ -396,7 +396,8 @@ def test_the_motion_script_reads_nothing_typed_sends_nothing_holds_no_word_and_i
     guard = 'var less = window.matchMedia("(prefers-reduced-motion: reduce)"); if (less.matches || !("IntersectionObserver" in window)) { return; }'
     flat = " ".join(code.split())
     assert guard in flat and flat.index(guard) < flat.index("classList.add")                       # the first thing it does is stop, before it changes anything, when less motion was asked for. Word for word: a `!` before less.matches would turn it round
-    assert flat.count("if (less.matches) { return; }") == 1 and flat.count('if (less.matches) { box.removeAttribute("placeholder"); return; }') == 1   # and it asks again before each number and each typed letter
+    assert "function measure() { waiting = false; if (less.matches) { return; } var most" in flat  # it asks again before the numbers are set, and after the flag is put back so the next scroll is still heard
+    assert '(function type() { if (less.matches) { box.removeAttribute("placeholder"); return; } var text' in flat   # and before each typed letter, where it takes the placeholder away and ends
     assert code.count("setAttribute") == 2 and code.count("setProperty") == 4 and code.count("removeAttribute") == 1                       # it writes one placeholder, one aria-hidden and four numbers for the style sheet
     assert len(code.split()) < 420                                                                  # "one small file"
     home = (WEB / "templates" / "index.html").read_text()
@@ -406,14 +407,17 @@ def test_the_motion_script_reads_nothing_typed_sends_nothing_holds_no_word_and_i
     assert wording.SEARCH_EXAMPLE.endswith(site_text.TYPING_EXAMPLES[0])
     css = without_comments(CSS)
     moving = [selector for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css) if re.search(r"transition|var\(--(p|sp|steps|d)\)", body)]
-    moving = [part.strip() for selector in moving for part in selector.split(",") if not part.strip().startswith((".motion", ".progress", ":root"))]
-    assert moving == [], moving                                                                     # every rule that moves the home page needs the class the script sets, or is the line the script makes
+    moving = sorted({part.strip() for selector in moving for part in selector.split(",")})
+    assert len(moving) == 8 and ".motion .hero h1 span" in moving                                   # the pattern finds the rules that move
+    assert [part for part in moving if not part.startswith((".motion", ".progress"))] == []                                                                     # every rule that moves the home page needs the class the script sets, or is the line the script makes
     still = re.findall(r"@media \(prefers-reduced-motion: reduce\)\s*\{((?:[^{}]*\{[^{}]*\})+)\s*\}", css)
     assert len(still) == 2                                                                          # the spinner's block of leg E1, and this leg's
     for needed in (".progress, .motion .steps::before { display: none; }", ".motion .reveal { opacity: 1; transform: none; transition: none; }",
                    ".motion .land::before, .motion .land::after, .motion .land form, .motion .hero h1 { transform: none; }",
                    ".motion .hero h1 { opacity: 1; }", ".motion .hero h1 span { background-position: 0 0; }"):
-        assert needed in still[1], needed                                                           # if the setting is turned on later, every rule that moves is answered here
+        assert needed in still[1], needed                                                           # if the setting is turned on later, these five rules answer it
+    for part in moving:
+        assert re.search(re.escape(part) + r"\s*[,{]", still[1]), part                               # and every rule that moves, a later one included, has its selector in that block
     home_page = next(state for state in preview_pages.page_states() if state.name == "01_home").html
     assert not re.findall(r'class="[^"]*\b(reveal|motion)\b', home_page) and "progress" not in home_page and "placeholder" not in home_page   # the page as it is sent hides nothing: with scripts off it is whole
 
