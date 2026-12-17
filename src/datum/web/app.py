@@ -43,6 +43,11 @@ Four rules shape this file (docs/prompts/florida_master.md, section 6):
       tunnel guide does not call hosting (question Q103).
   W1  Everything a page states about a company is a Fact, with its source and fetch date.
 
+Two spending caps guard the extraction step, the one part of a search that is billed (Dec 17, 2026,
+for the public beta): a number of searches per network address in a sliding window, and a number of
+calls a day for the whole app. When either is reached the page says to try again later and no call
+is made. src/datum/web/limits.py holds both and the settings that size them.
+
 Everything the app depends on is PASSED IN to create_app(): the extraction step, and a
 function that opens the two backends. That is called dependency injection, and it is why
 every test runs with stand-ins and no network (CLAUDE.md rule 4).
@@ -73,7 +78,7 @@ from datum import wording
 from datum.models import Identification, read_extracted
 from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page
 from datum.search import SearchBackend, address_search, evidence, search_kind, search_pool, shortlist
-from datum.web import site_text
+from datum.web import limits, site_text
 
 HERE = Path(__file__).resolve().parent                     # src/datum/web/
 MAX_NOTE = 500                                              # a note longer than this is not sent to the extraction step
@@ -169,7 +174,7 @@ def code_given(header: str | None) -> str | None:
 
 
 def create_app(access_code: str, extract: Callable[[str], dict], open_backends: OpenBackends,
-               today: Callable[[], date] = date.today, local_only: bool = True) -> FastAPI:
+               today: Callable[[], date] = date.today, local_only: bool = True, caps: limits.Caps | None = None) -> FastAPI:
     """Build the app. It refuses to be built without an access code (rule W8: a forgotten setting locks the app, it does not publish it)."""
     if not access_code or not access_code.strip():   # missing, empty, or only spaces: none of them is a code
         raise RuntimeError("APP_ACCESS_CODE is not set, so the app will not start. Set it and start again.")
@@ -183,6 +188,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)   # no automatic pages that describe the app
     templates = Jinja2Templates(directory=str(HERE / "templates"))   # auto-escaping is ON for .html: a company name can never become markup
     picks = Picks()
+    caps = caps or limits.caps_from(limits.Settings())   # the defaults: 20 searches in 10 minutes for one address, 2,000 model calls a day
 
     def page(request: Request, name: str, status: int = 200, **context) -> Response:
         """Render one template. Every template gets the wording module as `w` and the site's own words as `s`, and holds no sentence of its own."""
@@ -285,11 +291,16 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
     @app.post("/search")
     def search(request: Request, note: str = Form("")):
         """The note comes in the BODY of a POST. From here it goes to the extraction step and nowhere else."""
+        visitor = limits.visitor_address(request.client.host if request.client else "", request.headers, caps.client_ip_header)
+        if not caps.searches.allow(visitor):    # checked before anything else, so a script that sends empty notes is slowed down too
+            return page(request, "message.html", status=429, heading=wording.SEARCH_HEADING, message=site_text.LIMIT_VISITOR, form=False)
         note = note.strip()
         if not note:
             return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.NOTE_EMPTY, form=True)
         if len(note) > MAX_NOTE:
             return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.NOTE_TOO_LONG, form=True)
+        if not caps.model_calls.take():         # the day's allowance is spent: no call is made, so nothing more is billed
+            return page(request, "message.html", status=429, heading=wording.SEARCH_HEADING, message=site_text.LIMIT_TODAY, form=False)
         try:
             extracted = read_extracted(extract(note))   # the ONLY use of the note. The reply is checked here, inside the try
             business_name, city, street = extracted.business_name, extracted.city, extracted.street
@@ -384,7 +395,8 @@ def create_app_from_environment() -> FastAPI:
             yield PostgresBackend(conn), PostgresReportBackend(conn)
 
     local_only = not other_machines_allowed(os.environ.get("APP_ALLOW_OTHER_MACHINES"))
-    return create_app(access_code, lambda note: extract_fields(claude, note), open_backends, local_only=local_only)
+    caps = limits.caps_from(limits.settings_from_environment(os.environ))   # read before the app is built, so a bad setting stops the start
+    return create_app(access_code, lambda note: extract_fields(claude, note), open_backends, local_only=local_only, caps=caps)
 
 
 _app: FastAPI | None = None                 # the real app, built the first time something asks for it
