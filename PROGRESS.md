@@ -526,13 +526,14 @@ estimate is Dec 18, 2026.
 
 1. Repeat the five dead-end lookups in the live app.
 2. Check five reports.
-3. Merge leg H1's stack, restart the app and open it on an iPhone.
-4. Add the invite emails in Cloudflare Access.
-5. Tag version 0.1.0 and refresh the README.
-6. Write the terms of use and the privacy policy.
-7. Correct three untrue sentences on the public page under site/.
-8. Check the 11 new draft cases and grow the test set toward 50.
-9. Keep customer outreach running beside the build.
+3. Merge the mockup names, the phone row fix and the status tie-breaker.
+4. Restart the app on main and open it on an iPhone.
+5. Add the invite emails in Cloudflare Access.
+6. Tag version 0.1.0 and refresh the README.
+7. Write the terms of use and the privacy policy.
+8. Correct three untrue sentences on the public page under site/.
+9. Check the 11 new draft cases and grow the test set toward 50.
+10. Keep customer outreach running beside the build.
 
 Later: a lawyer's review of the questions under "Needs a lawyer before launch", which is no longer a launch
 step because on Dec 10, 2026 Andres decided the MVP needs no paid legal review; dissolutions between
