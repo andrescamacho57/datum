@@ -305,7 +305,7 @@ def test_every_answer_carries_the_headers_that_keep_a_page_out_of_caches_and_oth
         assert answer.headers["x-content-type-options"] == "nosniff"
         assert answer.headers["content-security-policy"] == ("default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self'; "
                                                              "form-action 'self'; base-uri 'none'; frame-ancestors 'none'")   # the whole policy, word for word.
-        # Leg E1 added the app's own fonts (font-src) and its one script file (script-src 'self'), and took away pictures written into a file
+        # Leg E1 added the app's own fonts (font-src) and its script files (script-src 'self'), one then and two since leg H1, and took away pictures written into a file
         # (data:), which only Pico CSS needed. A script written into a page is still refused, because the text pinned above has no 'unsafe-inline'.
 
 
@@ -1168,10 +1168,13 @@ def test_every_page_has_a_viewport_tag_and_loads_only_the_apps_own_style_sheets(
     for answer in pages:
         assert '<meta name="viewport" content="width=device-width, initial-scale=1">' in answer.text
         assert re.findall(r'<link rel="stylesheet" href="([^"]+)">', answer.text) == ["/static/datum.css"]   # one style sheet, Datum's own, since leg E1
-        # Until leg E1 no page held a script at all. A page with the search box now loads the app's one script file, and nothing is written into
+        # Until leg E1 no page held a script at all. A page with the search box now loads the search form's script file, and nothing is written into
         # the page itself: every <script> tag is exactly this one, with no code between its tags, and no tag carries an on... handler.
         scripts = re.findall(r"<script[^>]*>.*?</script>", answer.text, flags=re.DOTALL)
-        assert scripts == (['<script src="/static/datum.js" defer></script>'] if "<form" in answer.text else []) and answer.text.count("<script") == len(scripts)
+        expected = ['<script src="/static/datum.js" defer></script>'] if "<form" in answer.text else []
+        if answer is pages[0]:              # the home page also loads the file that moves it as it scrolls (leg H1), and no other page does
+            expected.append('<script src="/static/motion.js" defer></script>')
+        assert scripts == expected and answer.text.count("<script") == len(scripts)
         assert not re.findall(r"\son[a-z]+\s*=", answer.text) and "javascript:" not in answer.text.lower()
         assert "http://" not in answer.text.replace("http://www.w3.org", "")   # nothing loaded from elsewhere
         outside = [link for link in re.findall(r'(?:src|href)="(https?://[^"]+)"', answer.text)]

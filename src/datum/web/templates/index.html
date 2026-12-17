@@ -7,7 +7,7 @@
 <p class="eyebrow">{{ s.HERO_EYEBROW }}</p>
 <h1>{{ s.HERO_HEADING }} <span>{{ s.HERO_HEADING_ACCENT }}</span></h1>
 <p class="lede">{{ s.HERO_LEDE }}</p>
-<div class="land">
+<div class="land" data-typing="{{ s.TYPING_EXAMPLES|join('|') }}">
 {% include "_form.html" %}
 </div>
 </div>
@@ -68,4 +68,5 @@
 <div class="closing"><h2>{{ s.CLOSING_HEADING }}</h2><p class="go"><a class="pill" href="#search">{{ s.NAV_SEARCH }}</a></p><p>{{ s.CLOSING_STATUS }} <a href="{{ s.CONTACT_MAILTO }}">{{ s.CONTACT_EMAIL }}</a></p></div>
 </div>
 </section>
+<script src="/static/motion.js" defer></script>
 {% endblock %}

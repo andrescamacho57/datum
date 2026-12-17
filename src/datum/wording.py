@@ -451,7 +451,7 @@ SKIP_TO_CONTENT = "Skip to content"
 # someone who uses a keyboard or a screen reader jump over the header.
 SEARCH_BUSY = "Searching…"
 # What the Search button says from the tap until the answer arrives, which takes a second or two.
-# The app's one script, static/datum.js, puts it there, and a page with no script never shows it.
+# The search form's script, static/datum.js, puts it there, and a page with no script never shows it.
 SEARCH_EXAMPLE = "For example: acme roofing jacksonville"
 # One example under the search box, typed the way a contractor types. ACME is the stock name for
 # a made-up business, so the line names no client of anybody's, and the search does not treat it
