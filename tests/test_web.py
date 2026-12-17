@@ -1047,8 +1047,7 @@ def test_the_report_page_opens_with_a_summary_that_agrees_with_the_records_under
     # Phase D, leg D2 (working rule S9). Everything is read off the page a contractor sees: the summary at the top, and the rows below.
     answer = browser.get("/company/" + document_number)
     summary = re.search(r"<p><strong>((Active|Inactive) with the state as of Oct 7, 2026\. ([^<]+?), on record since (\d{4})\. "
-                        r"(No flags found in the sources checked\.|(\d+) flags? found in 3 sources checked\.))</strong></p>\n"
-                        r'<details class="fold"><summary>How we matched these</summary>\n<p>([^<]+)</p>', answer.text)
+                        r"(No flags found in the sources checked\.|(\d+) flags? found in 3 sources checked\.))</strong></p>\n<p>([^<]+)</p>", answer.text)
     assert summary, answer.text[:900]
     _, status, entity_type, year, count_line, count, next_paragraph = summary.groups()
 
@@ -1060,7 +1059,7 @@ def test_the_report_page_opens_with_a_summary_that_agrees_with_the_records_under
     closed_liens = answer.text.count('<span class="label">Status:</span> closed')   # in these five reports the only closed records are federal liens
     assert count_line == "No flags found in the sources checked." if cards == 0 else count == str(cards - closed_liens)   # the count is the flag cards on the page, closed liens aside (question Q36)
     assert closed_liens == (1 if document_number == fx.LIEN_COMPANY else 0)
-    assert next_paragraph == W4_SENTENCE                                  # rule W4's sentence comes right after the summary line, folded where it stood
+    assert next_paragraph == W4_SENTENCE                                  # rule W4's sentence comes right after the summary line, in view (question Q127)
     assert seen(answer.text).count(summary.group(1)) == 1 and answer.text.count("with the state as of") == 1   # the summary is on the page once, not a second time lower down
     assert "data published 2026-10-07</a>" in answer.text                 # the date in the summary is the record's published date, as the table has it
     text = seen(answer.text)
@@ -1141,10 +1140,10 @@ def test_a_report_folds_its_rule_sentences_and_source_notes_closed_and_keeps_eve
     answer = browser.get(link)
     page = folds_of(answer.text)
     report = fx.builder().build(fx.LIEN_COMPANY, None)
-    assert [fold["summary"] for fold in page.folds] == [HOW, MORE, MORE, MORE]   # rule W4's sentence, then one note per checked source
+    assert [fold["summary"] for fold in page.folds] == [MORE, MORE, MORE]   # one note per checked source
     assert not any(fold["open"] for fold in page.folds)                    # closed until opened
-    assert page.folds[0]["text"] == W4_SENTENCE and W4_SENTENCE not in page.outside
-    for fold, (fact, note) in zip(page.folds[1:], zip(report.sources_checked, report.sources_checked_more)):
+    assert f"1 flag found in 3 sources checked. {W4_SENTENCE}" in page.outside   # rule W4's sentence stays in view after the summary line (question Q127)
+    for fold, (fact, note) in zip(page.folds, zip(report.sources_checked, report.sources_checked_more)):
         assert note and fold["text"].startswith(note) and note not in page.outside   # the source's note is folded ...
         assert fact.source_url in page.links_outside                     # ... and its link stays in view, on its name
         assert f"{fact.citation}: data through " in page.outside
@@ -1153,6 +1152,8 @@ def test_a_report_folds_its_rule_sentences_and_source_notes_closed_and_keeps_eve
                  "Court cases (coming soon)", "Fictitious names (the names a business trades under)", "Not checked"):
         assert line in page.outside, line
     assert answer.text.count("<article>") >= 1 and page.articles_inside == 0   # every flag card stays in view
+    quiet = folds_of(browser.get("/company/" + fx.NO_FLAG_COMPANY).text)   # with no flag, the sentence is what keeps the line from reading as an all-clear
+    assert f"No flags found in the sources checked. {W4_SENTENCE}" in quiet.outside
 
 
 def test_the_report_of_a_company_found_by_its_address_folds_the_rule_and_keeps_what_was_typed_in_view():

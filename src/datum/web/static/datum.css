@@ -320,8 +320,6 @@ button[aria-busy="true"]::before {              /* a small ring that turns, besi
 .fold[open] > summary::before { transform: rotate(45deg); }
 .fold > p { margin: 0 0 var(--space-3); }
 .checked .fold { margin: 0; }
-.summary .fold { margin: 0; }
-.summary .fold > summary { color: var(--panel-link); }   /* on the dark panel of a report's summary, the panel's own link color */
 .count a, .source a, td a, .checked a { padding-block: 0.85rem; text-decoration-color: var(--edge); }
 .count a:focus-visible, .source a:focus-visible, td a:focus-visible, .checked a:focus-visible { outline-offset: calc(2px - 0.85rem); }   /* the ring hugs the words, and does not cross the lines above and below */   /* a link inside a line keeps its place in the line, and this makes the part a thumb can hit 44 pixels tall */
 .action a {
@@ -383,7 +381,7 @@ article h2 a { display: inline-block; padding-block: 0.7rem; }      /* the compa
   color: var(--panel-ink);
 }
 .summary strong { font-size: var(--text-lg); line-height: 1.4; }
-.summary p:last-child { margin: 0; }           /* the sentence of rule W4, folded under the summary line, at the size and in the color of the text around it. It balances the line above, so it is not made quieter */
+.summary p:last-child { margin: 0; }           /* the sentence of rule W4, at the size and in the color of the text around it. It balances the line above, so it is not made quieter */
 .summary .caution { border-left-color: var(--panel-muted); }
 .summary .caution strong { font-size: var(--text-base); }   /* on a report the caution is said once, at the top, at full size */
 .flags { margin-bottom: var(--space-6); }
