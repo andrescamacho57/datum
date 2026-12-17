@@ -62,8 +62,12 @@ def test_each_state_shows_the_thing_it_is_named_for():
     # A state that silently rendered some other page would still pass the test above, so each is read for the sentence that makes it that state.
     states = {state.name: state for state in preview_pages.page_states()}
     text = {name: seen(state.html) for name, state in states.items()}
-    assert "<h1>Check a company</h1>" in states["01_home"].html and "<article" not in states["01_home"].html and "I read that as" not in text["01_home"]   # the search box alone: no result, and nothing read from a note
-    assert 'class="callout"' not in states["01_home"].html and '<div class="hero">' in states["01_home"].html   # and no message: the ask-for-more and unavailable pages have the same heading and a message box
+    assert "<h1>Know who you're working for <span>before you take the job</span></h1>" in states["01_home"].html.replace("&#39;", "'")   # the home page of leg H1
+    assert "<article" not in states["01_home"].html and "I read that as" not in text["01_home"]   # it shows no result, sample or real, and nothing read from a note
+    assert 'class="callout"' not in states["01_home"].html and '<section class="hero" id="search">' in states["01_home"].html   # and no message box
+    assert states["01_home"].html.count('<form method="post" action="/search">') == 1            # the search box in the hero is the real one, and the only one
+    for page_name in ("09_ask_for_more", "10_search_unavailable"):
+        assert "<h1>Check a company</h1>" in states[page_name].html and "Know who you" not in text[page_name]   # a message page keeps the plain heading and gets no home section
     assert "2 companies match at the level Strong." in text["02_shortlist_tie"]
     assert "The list is in search order." in text["03_shortlist_rank_order"]
     assert "Inactive with the state" in text["04_shortlist_mixed"] and "This is only a POSSIBLE match" in text["04_shortlist_mixed"]

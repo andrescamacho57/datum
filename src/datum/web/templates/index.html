@@ -1,7 +1,71 @@
 {% extends "base.html" %}
+{% block nav_links %}<a class="section-link" href="#checks">{{ s.NAV_CHECKS }}</a><a class="section-link" href="#how">{{ s.NAV_HOW }}</a><a class="section-link" href="#help">{{ s.NAV_HELP }}</a><a class="section-link" href="#contact">{{ s.NAV_CONTACT }}</a>{% endblock %}
+{% block nav_action %}<a href="#search">{{ s.NAV_SEARCH }}</a>{% endblock %}
 {% block content %}
-<div class="hero">
-<h1>{{ w.SEARCH_HEADING }}</h1>
+<section class="hero" id="search">
+<div class="wrap wide">
+<p class="eyebrow">{{ s.HERO_EYEBROW }}</p>
+<h1>{{ s.HERO_HEADING }} <span>{{ s.HERO_HEADING_ACCENT }}</span></h1>
+<p class="lede">{{ s.HERO_LEDE }}</p>
+<div class="land">
 {% include "_form.html" %}
 </div>
+</div>
+</section>
+<section class="band tint" id="checks">
+<div class="wrap wide">
+<div class="head"><p class="eyebrow">{{ s.CHECKS_EYEBROW }}</p><h2>{{ s.CHECKS_HEADING }}</h2><p>{{ s.CHECKS_INTRO }}</p></div>
+<div class="cards">
+{% for letter, title, text in s.CHECKS %}<div class="card"><span class="chip">{{ letter }}</span><h3>{{ title }}</h3><p>{{ text }}</p></div>
+{% endfor %}</div>
+<p class="fine">{{ s.CHECKS_NOTE }}</p>
+</div>
+</section>
+<section class="band" id="how">
+<div class="wrap wide">
+<div class="head"><p class="eyebrow">{{ s.HOW_EYEBROW }}</p><h2>{{ s.HOW_HEADING }}</h2></div>
+<ol class="steps">
+{% for title, text in s.HOW_STEPS %}<li class="card"><h3>{{ title }}</h3><p>{{ text }}</p></li>
+{% endfor %}</ol>
+</div>
+</section>
+<section class="band tint" id="who">
+<div class="wrap wide">
+<div class="head"><p class="eyebrow">{{ s.WHO_EYEBROW }}</p><h2>{{ s.WHO_HEADING }}</h2><p>{{ s.WHO_INTRO }}</p></div>
+<div class="cards">
+{% for title, text in s.WHO_CARDS %}<div class="card"><h3>{{ title }}</h3><p>{{ text }}</p></div>
+{% endfor %}</div>
+</div>
+</section>
+<section class="band" id="about">
+<div class="wrap wide about">
+<div class="portrait"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="14" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 16h24" stroke="currentColor" stroke-width="2.5"/><path d="M16 16l-5 8h10z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></div>
+<div class="head"><p class="eyebrow">{{ s.ABOUT_EYEBROW }}</p><h2>{{ s.ABOUT_HEADING }}</h2>
+{% for paragraph in s.ABOUT_PARAGRAPHS %}<p>{{ paragraph }}</p>
+{% endfor %}<p class="fine">{{ s.ABOUT_CONTACT }} <a href="{{ s.CONTACT_MAILTO }}">{{ s.CONTACT_EMAIL }}</a></p></div>
+</div>
+</section>
+<section class="band tint" id="faq">
+<div class="wrap wide">
+<div class="head"><p class="eyebrow">{{ s.FAQ_EYEBROW }}</p><h2>{{ s.FAQ_HEADING }}</h2></div>
+<div class="faq">
+{% for question, answer in s.FAQ %}<details{% if loop.first %} open{% endif %}><summary>{{ question }}</summary><p>{{ answer }}</p></details>
+{% endfor %}</div>
+</div>
+</section>
+<section class="band" id="help">
+<div class="wrap wide">
+<div class="head"><p class="eyebrow">{{ s.HELP_EYEBROW }}</p><h2>{{ s.HELP_HEADING }}</h2><p>{{ s.HELP_INTRO }}</p></div>
+<div class="offers">
+<div class="card"><p class="reward">{{ s.SURVEY_REWARD }}</p><h3>{{ s.SURVEY_HEADING }}</h3><p>{{ s.SURVEY_TEXT }}</p><p class="go"><a class="pill" href="{{ s.SURVEY_URL }}" target="_blank" rel="noopener noreferrer">{{ s.SURVEY_BUTTON }}<span class="unseen">{{ s.SURVEY_NEW_TAB }}</span></a></p></div>
+<div class="card"><p class="reward">{{ s.CALL_REWARD }}</p><h3>{{ s.CALL_HEADING }}</h3><p>{{ s.CALL_TEXT }}</p><p class="go"><a class="pill" href="{{ s.CALL_MAILTO }}">{{ s.CALL_BUTTON }}</a></p></div>
+</div>
+<p class="fine">{{ s.HELP_TERMS }}</p>
+</div>
+</section>
+<section class="band" id="contact">
+<div class="wrap wide">
+<div class="closing"><h2>{{ s.CLOSING_HEADING }}</h2><p class="go"><a class="pill" href="#search">{{ s.NAV_SEARCH }}</a></p><p>{{ s.CLOSING_STATUS }} <a href="{{ s.CONTACT_MAILTO }}">{{ s.CONTACT_EMAIL }}</a></p></div>
+</div>
+</section>
 {% endblock %}
