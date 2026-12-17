@@ -72,6 +72,7 @@ KNOWN_REGISTRATIONS = {
     "G00000000000",                         # the example number in comments and docs: its running number is all zeros, which the state never issued
     "G01157900038",                         # in docs/access/sunbiz.md since the recon of Sep 15, 2026: owned by a company (owner block marked C, checked Dec 4, 2026)
     "G26000121587",                         # in the notes of checked case 14 in pipeline/seeds/test_set.csv since Dec 9, 2026: its one filled owner block is marked C, a company, in the state's quarterly file (counted Dec 9, 2026)
+    "G19000058120",                         # SINSATIONS, in tests/fixtures/report_cases/ since Dec 17, 2026, the real case Andres named: its one owner block is a company, E.M.R.O. CORPORATION, INC., by its document number (stg_sunbiz__fic_owners, counted Dec 17, 2026)
 }
 
 
