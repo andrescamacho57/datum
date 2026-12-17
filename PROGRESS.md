@@ -531,6 +531,19 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
 - **What the numbers cannot show.** Every expected company in the notes is active, so they cannot count a
   dissolved client moved down by an active namesake.
 
+### Day 13, later — 2026-12-17: leg J1, a report shows the names its company trades under
+
+- **What it is.** Near the top of a report, "Also registered to trade under:" lists the active trade
+  names whose registration names the company by its own document number, each linked to the state's
+  search with its registration number. With none, "No trade name registration lists this company as its
+  owner." The report is `docs/legs/j1-report-trade-names.md`.
+- **The numbers.** 353,833 companies gain at least one trade name, 477,150 names in all. 20 links were
+  sampled by hand and all 20 hold.
+- **What it does not say.** For 42,608 companies the register names them on a registration the report
+  does not show, so the report says neither line and keeps "Fictitious names" under "Not checked"
+  (question Q128).
+- **Before the app runs it.** Script 28 and a load of the trade names, or every report fails.
+
 ---
 
 ## Next
@@ -540,14 +553,15 @@ estimate is Dec 18, 2026.
 
 1. Repeat the five dead-end lookups in the live app.
 2. Check five reports.
-3. Restart the app on main and open it on an iPhone.
-4. Answer question Q125 on a shortlist of inactive exact names.
-5. Add the invite emails in Cloudflare Access.
-6. Tag version 0.1.0 and refresh the README.
-7. Write the terms of use and the privacy policy.
-8. Correct three untrue sentences on the public page under site/.
-9. Check the 11 new draft cases and grow the test set toward 50.
-10. Keep customer outreach running beside the build.
+3. Run script 28 and load the trade names before the restart.
+4. Restart the app on main and open it on an iPhone.
+5. Answer question Q125 on a shortlist of inactive exact names.
+6. Add the invite emails in Cloudflare Access.
+7. Tag version 0.1.0 and refresh the README.
+8. Write the terms of use and the privacy policy.
+9. Correct three untrue sentences on the public page under site/.
+10. Check the 11 new draft cases and grow the test set toward 50.
+11. Keep customer outreach running beside the build.
 
 Later: a lawyer's review of the questions under "Needs a lawyer before launch", which is no longer a launch
 step because on Dec 10, 2026 Andres decided the MVP needs no paid legal review; dissolutions between
