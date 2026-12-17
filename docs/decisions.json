@@ -294,5 +294,13 @@
   "why": "Andres's decision of Dec 15, 2026, given in chat. A contractor who tries five ways and finds 99 of 100 companies is well served, and real contractors will often paste the exact company name or address, so real searches should match at least as well as the test notes.",
   "status": "Approved",
   "revisit": "After the phone test of 25 lookups, which is step 1 of Day 9 in docs/mvp_plan_nov8.md."
+ },
+ {
+  "id": "d37",
+  "date": "Dec 17, 2026",
+  "decision": "Open Datum as a public beta on Railway Pro: the app answers anyone at datumriskservices.com and app.datumriskservices.com with no access code and no Cloudflare Access lock, behind a per-visitor search limit and a daily cap on model calls, with a Beta tag on every page and terms and privacy pages. The static page under site/ is retired once the app serves the home page at datumriskservices.com.",
+  "why": "Andres's decision of Dec 17, 2026, given in chat, which carries out decision d18 (Postgres on Railway). Railway Pro because the 6.4 GB database does not fit Hobby's 5 GB volume (docs/hosting_options.md). Public mode is the switch APP_PUBLIC=yes, so the access code of working rule W8 stays the default and a slip in the setting closes the app. The terms and privacy pages are drafts for a lawyer, questions Q132 and Q133, and do not block the launch.",
+  "status": "Approved",
+  "revisit": "When the daily cap on model calls is reached on more than one day, or when the bill passes the $40 hard usage limit set in docs/deploy_railway.md."
  }
 ]
