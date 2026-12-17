@@ -73,7 +73,7 @@ def without_comments(css: str) -> str:
 def test_no_template_and_no_style_rule_names_an_address_outside_the_app():
     # A page may LINK to a source's own site, and that address comes from the data, inside {{ }}. What a page LOADS, and every
     # address typed into a template or a style rule, has to be the app's own: it starts with one slash, or with # for a place on the page.
-    assert len(TEMPLATES) == 10
+    assert len(TEMPLATES) == 11
     survey = sunbiz = 0
     for path in TEMPLATES:
         text = path.read_text()
@@ -343,8 +343,8 @@ def test_every_page_has_one_main_heading_headings_in_order_a_labelled_box_and_th
         assert state.html.count(wording.DISCLAIMER) == 1, state.name                                # the disclaimer, once: in the footer, or at the end of a report
         if "_report_" not in state.name:
             assert f'<footer class="site-footer">\n<div class="wrap"><p>{wording.DISCLAIMER}</p>\n<p class="colophon">' in state.html, state.name
-            assert state.html.count('<a href="mailto:hello@datumriskservices.com">hello@datumriskservices.com</a></p></div>\n</footer>') == 1, state.name   # the footer ends with Datum's own contact address, and links to no page that does not exist
-            assert re.findall(r'<footer.*?</footer>', state.html, flags=re.DOTALL)[0].count("<a ") == 1, state.name
+            assert state.html.count('<a href="mailto:hello@datumriskservices.com">hello@datumriskservices.com</a> <a href="/terms">Terms</a> <a href="/privacy">Privacy</a></p></div>\n</footer>') == 1, state.name   # the footer ends with Datum's own contact address and the two pages of Dec 17, 2026
+            assert re.findall(r'<footer.*?</footer>', state.html, flags=re.DOTALL)[0].count("<a ") == 3, state.name
         else:
             assert "<footer" not in state.html and "mailto:" not in state.html, state.name          # a report ends with its own disclaimer, and has no footer
 
@@ -473,7 +473,7 @@ def test_the_home_page_has_the_briefs_sections_in_order_the_real_search_form_and
     for unused in ("switch", "tablist", "bold", "classic", "Plus Jakarta", "Archivo"):
         assert unused not in home.html and unused not in without_comments(CSS), unused              # and nothing of its switcher bar or its two other looks
     assert home.html.count("<details") == 3 and home.html.count("<details open>") == 1              # three questions, each readable with no script
-    assert "Terms" not in home.html and "Privacy" not in home.html and "privacy" not in home.html   # no link and no word for a page that is not written
+    assert home.html.count('<a href="/terms">Terms</a>') == 1 and home.html.count('<a href="/privacy">Privacy</a>') == 1   # the footer's two links, once each (Dec 17, 2026)
 
 
 def test_what_the_home_page_claims_is_typed_out_here_so_a_change_to_a_claim_is_a_change_to_this_test():

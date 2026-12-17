@@ -153,6 +153,8 @@ def page_states() -> list[State]:
     add("17_report_from_shortlist", "A report opened from a shortlist, which says how its company was identified", report_from_shortlist(browser, fx.LIEN_COMPANY))
     browser = client(fields={"business_name": "Invented Air Cooling", "city": "", "street": "", "is_specific": True})
     add("18_report_possible_match", "A report on a company picked at the level Possible, with its caution", report_from_shortlist(browser, fx.LIEN_COMPANY))
+    add("19_terms", "The terms of use, with Beta at the top", client().get("/terms"))
+    add("20_privacy", "What the app keeps about a visit, and for how long", client().get("/privacy"))
     return made
 
 

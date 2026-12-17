@@ -235,7 +235,7 @@ def test_a_start_with_no_access_code_in_the_environment_fails(monkeypatch):
         web.app
 
 
-EVERY_ADDRESS = [("GET", "/"), ("POST", "/search"), ("GET", "/search"), ("GET", "/company/T26000000001"), ("GET", "/company/nonsense"),
+EVERY_ADDRESS = [("GET", "/"), ("GET", "/terms"), ("GET", "/privacy"), ("POST", "/search"), ("GET", "/search"), ("GET", "/company/T26000000001"), ("GET", "/company/nonsense"),
                  ("GET", "/robots.txt"), ("GET", "/static/pico.min.css"), ("GET", "/static/datum.css"), ("GET", "/static/README.md"),
                  ("GET", "/no-such-page"), ("GET", "/docs"), ("GET", "/openapi.json"), ("GET", "/healthz/extra"),
                  ("POST", "/healthz"), ("PUT", "/healthz"), ("OPTIONS", "/healthz"), ("DELETE", "/healthz"), ("HEAD", "/healthz"),   # only a plain GET of /healthz is open
@@ -1315,7 +1315,7 @@ def test_an_address_that_names_no_company_gets_a_plain_404_that_repeats_nothing(
     # Since leg H1 the footer ends with the three lines of the public page's footer: the year, the place and Datum's own contact address.
     assert answer.status_code == 404 and seen(answer.text) == ("Datum Skip to content Datum New search Not found Nothing was found at this address. Search again "
                                                                 "Sourced public-record facts, not advice. Verify on the official record before relying on them. "
-                                                                "© 2026 Datum Jacksonville, Florida hello@datumriskservices.com")
+                                                                "© 2026 Datum Jacksonville, Florida hello@datumriskservices.com Terms Privacy")
     assert "script" not in answer.text.lower().replace('<meta name="robots"', "") and "nonsense" not in answer.text and "T26000000099" not in answer.text
 
 
@@ -1391,7 +1391,7 @@ def test_every_page_has_a_viewport_tag_and_loads_only_the_apps_own_style_sheets(
 def test_nothing_of_datums_own_sets_a_width_wider_than_a_phone():
     # Acceptance test A11: usable at 390 pixels. tests/test_web_design.py reads the same files for a width hidden behind a variable.
     own = [WEB / "static" / "datum.css"] + sorted((WEB / "templates").glob("*.html"))
-    assert len(own) == 11                                                 # the style sheet and ten templates, two of them for the address results (leg D1) and one for record links (Dec 17, 2026)
+    assert len(own) == 12                                                 # the style sheet and eleven templates, two of them for the address results (leg D1), one for record links and one for the terms and privacy pages (Dec 17, 2026)
     for path in own:
         text = path.read_text()
         widths = [int(number) for number in re.findall(r"width\s*[:=]\s*[\"']?(\d+)\s*px", text)]
@@ -1818,3 +1818,44 @@ def test_the_visitor_store_forgets_quiet_addresses_and_stays_bounded():
     assert all(store.allow(f"10.0.0.{n}") for n in range(5)) and list(store.times) == ["10.0.0.2", "10.0.0.3", "10.0.0.4"]
     clock.now += 60
     assert store.allow("10.0.0.9") and list(store.times) == ["10.0.0.9"]  # the three quiet addresses are gone
+
+
+# --- The terms of use and the privacy page (Dec 17, 2026) -------------------------------------
+
+def test_the_terms_say_what_andres_asked_for_with_beta_at_the_top(browser):
+    # Fails if a required statement is dropped or reworded, or if "Beta" is not the first thing on the page.
+    answer = browser.get("/terms")
+    text = seen(answer.text)
+    assert answer.status_code == 200 and "New search Beta Terms of use Datum is in public beta." in text   # "Beta" is the first word of the page's own content
+    for sentence in ("Datum shows public business records published by the State of Florida, each with a link to its official source.",
+                     "What Datum shows is information, not legal, financial or business advice.",
+                     "What Datum shows is not a consumer report. Datum looks up businesses, never a person.",
+                     "A record may be missing, incomplete or out of date",
+                     "Before you rely on anything Datum shows, check it on the official record, using the link beside it.",
+                     "Questions go to hello@datumriskservices.com"):
+        assert sentence in text, sentence
+
+
+def test_the_privacy_page_names_every_thing_the_app_keeps_and_for_how_long(browser):
+    text = seen(browser.get("/privacy").text)
+    assert text.index("Beta Privacy") < text.index("What you type")
+    for sentence in ("sent once to Anthropic's Claude API", "Datum does not save what you typed, does not write it to a log and does not show it back on a page.",
+                     "kept in the app's memory for about an hour", "at most the 200 most recent lists are kept",
+                     "for up to 10 minutes after your last search", "The app sets no cookies"):
+        assert sentence in text, sentence
+    assert web.Picks().keep == 200 and web.Picks().seconds == 3600        # the numbers the page states are the ones the code holds
+
+
+def test_the_footer_of_every_page_but_a_report_links_to_the_terms_and_the_privacy_page(browser):
+    for path in ("/", "/terms", "/privacy", "/no-such-page"):
+        page = browser.get(path).text
+        assert '<a href="/terms">Terms</a> <a href="/privacy">Privacy</a></p>' in page, path
+    assert client_for(make(local_only=False)[0], signed_in=False, address="203.0.113.9").get("/terms").status_code == 401   # still behind the code while the app is private
+
+
+def test_the_terms_and_privacy_words_hold_no_banned_word_and_no_address_outside_the_app():
+    texts = [site_text.TERMS_INTRO, site_text.PRIVACY_INTRO] + [part for heading, paragraphs in site_text.TERMS_SECTIONS + site_text.PRIVACY_SECTIONS
+                                                                for part in (heading, *paragraphs)]
+    assert len(texts) == 26                                               # two introductions, and a heading and a paragraph for each of 12 sections
+    for text in texts:
+        assert not BANNED.findall(text) and "http" not in text, text
