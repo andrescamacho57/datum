@@ -527,4 +527,6 @@ def test_a_folds_summary_row_is_at_least_44_pixels_tall_and_every_fold_starts_cl
         text = path.read_text()
         assert not re.search(r'<details class="fold"[^>]*\bopen\b', text), path.name   # closed until it is opened
         assert "<script" not in text and not re.search(r"\bon[a-z]+=", text), path.name   # the browser's own element, and no script
-    assert "content-visibility: visible" in re.search(r"@media print \{(.*)", CSS, flags=re.DOTALL).group(1)   # paper prints what a fold holds
+    paper = without_comments(CSS).split("@media print")[1]
+    assert re.search(r"details::details-content\s*\{[^{}]*content-visibility: visible", paper)   # paper prints what a fold holds ...
+    assert re.search(r"@supports selector\(::details-content\)\s*\{\s*\.fold > summary\s*\{[^{}]*display: none", paper)   # ... and leaves off the row that opens it

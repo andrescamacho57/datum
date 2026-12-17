@@ -1145,7 +1145,8 @@ def test_a_report_folds_its_rule_sentences_and_source_notes_closed_and_keeps_eve
     assert f"1 flag found in 3 sources checked. {W4_SENTENCE}" in page.outside   # rule W4's sentence stays in view after the summary line (question Q127)
     for fold, (fact, note) in zip(page.folds, zip(report.sources_checked, report.sources_checked_more)):
         assert note and fold["text"].startswith(note) and note not in page.outside   # the source's note is folded ...
-        assert fact.source_url in page.links_outside                     # ... and its link stays in view, on its name
+        assert (f'<li><a href="{fact.source_url}" rel="noopener noreferrer">{fact.citation}</a>: data through '
+                in answer.text.replace("&#39;", "'"))                   # ... and its link stays in view, on its name, at the start of its own line
         assert f"{fact.citation}: data through " in page.outside
     assert "How this company was identified: from the business name" in page.outside   # a name search has no rule sentence, so nothing there folds
     for line in ("Active with the state as of Oct 7, 2026.", "1 flag found in 3 sources checked.", "Sourced public-record facts, not advice.",
