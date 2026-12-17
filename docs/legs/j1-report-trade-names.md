@@ -135,7 +135,7 @@ A scratch script rendered a report with two trade names in Chrome: each name's l
 - A registration renewed since the snapshot keeps its old expiration date (question Q78), so a renewed name can be left out after its old date passes.
 - Not seen on an iPhone or in Safari.
 - Q128 is blocked, not answered, and this pull request leaves two of Andres's requests undone because of it.
-- Pull request 86 changes `src/datum/models.py`, `src/datum/report_builder.py`, `src/datum/wording.py`, `tests/test_models.py` and `tests/test_web.py` too; `git merge-tree` shows conflicts in all five, so whichever merges second needs a rebase.
+- Pull request 86 changes `src/datum/models.py`, `src/datum/report_builder.py`, `src/datum/wording.py` and `tests/test_web.py` too; `git merge-tree` shows conflicts in all four, so whichever merges second needs a rebase.
 
 ### The review
 
