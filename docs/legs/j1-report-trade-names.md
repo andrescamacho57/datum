@@ -150,6 +150,7 @@ Round 1: three `reviewer` subagents, one hunt each, and a security pass, on the 
 | A person's data past staging | 1 Important: the count mart read the registrations a person co-owns into a mart, against Q89's working rule; 1 Nit: no test pinned that mart's columns | The mart was removed and dropped from Snowflake; Q128 records the block |
 | A test that cannot fail | 1 Important: the mart's unit test could not fail without one join condition; 3 Nit: the register lookup untested, a line that could not fail, the section's class untested | The mart and the lookup are gone; the line now reads a backend that holds the names; the class is asserted |
 | Security pass | 0 findings. A note that the Markdown report does not escape text is about code this leg did not change | Recorded under follow-ups |
+| Verifier, after the fixes | Every round-1 fix confirmed in the code. 2 Important: the "Not verified" list left out the FCRA flag, the privacy finding and the 🟡 credit estimate; 1 Nit: a test comment still described the removed mart | All three fixed in sentences and a comment. No reviewer read that last commit, or the commit that adds this row |
 
 ## 5. Credits used
 
