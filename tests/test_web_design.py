@@ -406,18 +406,21 @@ def test_the_motion_script_reads_nothing_typed_sends_nothing_holds_no_word_and_i
     assert site_text.TYPING_EXAMPLES == ("acme roofing jacksonville", "acme plumbing saint augustine")   # typed out: made-up names, and no bar inside one
     assert wording.SEARCH_EXAMPLE.endswith(site_text.TYPING_EXAMPLES[0])
     css = without_comments(CSS)
-    moving = [selector for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css) if re.search(r"transition|var\(--(p|sp|steps|d)\)", body)]
-    moving = sorted({part.strip() for selector in moving for part in selector.split(",")})
-    assert len(moving) == 8 and ".motion .hero h1 span" in moving                                   # the pattern finds the rules that move
-    assert [part for part in moving if not part.startswith((".motion", ".progress"))] == []                                                                     # every rule that moves the home page needs the class the script sets, or is the line the script makes
     still = re.findall(r"@media \(prefers-reduced-motion: reduce\)\s*\{((?:[^{}]*\{[^{}]*\})+)\s*\}", css)
     assert len(still) == 2                                                                          # the spinner's block of leg E1, and this leg's
+    moving = [selector for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css) if re.search(r"transition|animation|var\(--(p|sp|steps|d)\)", body)]
+    moving = sorted({part.strip() for selector in moving for part in selector.split(",")})
+    spinner = 'button[aria-busy="true"]::before'                                                    # leg E1's turning ring on the Search button, the one thing that moves on every page
+    assert spinner in moving and spinner + " { animation: none; }" in still[0]                      # it is answered in its own block, the first one
+    moving.remove(spinner)
+    assert len(moving) == 8 and ".motion .hero h1 span" in moving                                   # the pattern finds the rules that move by a transition, an animation or one of the script's four numbers
+    assert [part for part in moving if not part.startswith((".motion", ".progress"))] == []         # each needs the class the script sets, or is the line the script makes
     for needed in (".progress, .motion .steps::before { display: none; }", ".motion .reveal { opacity: 1; transform: none; transition: none; }",
                    ".motion .land::before, .motion .land::after, .motion .land form, .motion .hero h1 { transform: none; }",
                    ".motion .hero h1 { opacity: 1; }", ".motion .hero h1 span { background-position: 0 0; }"):
         assert needed in still[1], needed                                                           # if the setting is turned on later, these five rules answer it
     for part in moving:
-        assert re.search(re.escape(part) + r"\s*[,{]", still[1]), part                               # and every rule that moves, a later one included, has its selector in that block
+        assert re.search(re.escape(part) + r"\s*[,{]", still[1]), part                               # and every rule the pattern finds, a later one included, has its selector in that block
     home_page = next(state for state in preview_pages.page_states() if state.name == "01_home").html
     assert not re.findall(r'class="[^"]*\b(reveal|motion)\b', home_page) and "progress" not in home_page and "placeholder" not in home_page   # the page as it is sent hides nothing: with scripts off it is whole
 
