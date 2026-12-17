@@ -373,6 +373,11 @@ th[scope="row"] { width: 34%; padding-right: var(--space-4); font-weight: 600; }
   tr, th, td { display: block; }
   th[scope="row"] { width: 100%; padding-bottom: 0; color: var(--muted); font-family: var(--font-mono); font-size: var(--text-xs); font-weight: 400; }   /* the row's label, as the small line above a heading on the home page */
   td { padding-top: var(--space-1); border-top: 0; }
+  /* The row under a company's name: on a phone each part stands on a line of its own, flush with the name above it. Until
+     Dec 17, 2026 a part that did not fit moved to the next line with its dot in front, so that line began with a stray dot and
+     its words stood a few pixels to the right of everything else on the card. The dot is still read aloud and copied, as .dot is */
+  .meta .part { display: block; }
+  .meta .sep { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 .sources { margin-top: var(--space-6); }
 .sources h3 { padding-bottom: var(--space-2); border-bottom: 1px solid var(--edge); font-size: var(--text-lg); }

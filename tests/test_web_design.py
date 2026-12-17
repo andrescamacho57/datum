@@ -493,3 +493,22 @@ def test_what_the_home_page_claims_is_typed_out_here_so_a_change_to_a_claim_is_a
     assert not re.findall(r"\d\s?(%|percent)", everything)                                         # no share of anything
     for unsupported in ("customers trust", "users", "guarantee", "accurate", "instant", "real-time", "all 67", "every county", "court records are", "bankrupt"):
         assert unsupported not in everything, unsupported                                           # no customer count, no accuracy figure and no source Datum does not show
+
+
+def test_on_a_phone_each_part_of_the_row_under_a_name_starts_its_own_line_with_no_dot_in_front():
+    # Dec 17, 2026. At 390 pixels the document number and the city did not fit beside the match level, so each moved to a line of
+    # its own with its dot in front: the line began with a stray dot and its words stood to the right of the name above. A
+    # browser decides where a line breaks, so this reads the two things the fix is made of. It fails when a card's dot is put
+    # back outside the element the phone rule hides, or when that rule is dropped or moved out of the phone-only block.
+    for name in ("_candidate.html", "_address_candidate.html"):
+        row = re.search(r'<p class="meta">.*?</p>', (WEB / "templates" / name).read_text(), flags=re.DOTALL).group(0)
+        assert "·" in row, name                                            # the dot is still in the page, for a screen reader and for a copy
+        assert "·" not in re.sub(r'<span class="sep">· </span>', "", row), name   # and every one of them is inside a .sep
+        assert re.search(r'<span class="part">(?!<span class="sep">)·', row) is None, name
+    phone = re.search(r"@media \(width < 40rem\) \{(.*?)\n\}", without_comments(CSS), flags=re.DOTALL).group(1)
+    rules = dict(re.findall(r"([^{}]+?)\s*\{([^{}]*)\}", phone))
+    rules = {selector.strip(): body for selector, body in rules.items()}
+    assert "display: block" in rules[".meta .part"]                        # each part on its own line
+    assert "clip-path: inset(50%)" in rules[".meta .sep"] and "position: absolute" in rules[".meta .sep"]   # the dot is not drawn, and takes no room
+    outside = without_comments(CSS).replace(phone, "")
+    assert ".sep" not in outside                                           # on a wide screen the dot is drawn, between the parts of one line
