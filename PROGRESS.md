@@ -553,13 +553,14 @@ estimate is Dec 18, 2026.
 1. Repeat the five dead-end lookups in the live app.
 2. Check five reports.
 3. Restart the app on main and open it on an iPhone.
-4. Answer question Q125 on a shortlist of inactive exact names.
-5. Add the invite emails in Cloudflare Access.
-6. Tag version 0.1.0 and refresh the README.
-7. Write the terms of use and the privacy policy.
-8. Correct three untrue sentences on the public page under site/.
-9. Check the 11 new draft cases and grow the test set toward 50.
-10. Keep customer outreach running beside the build.
+4. Rank an exact trade-name match near the top of the shortlist.
+5. Answer question Q125 on a shortlist of inactive exact names.
+6. Add the invite emails in Cloudflare Access.
+7. Tag version 0.1.0 and refresh the README.
+8. Write the terms of use and the privacy policy.
+9. Correct three untrue sentences on the public page under site/.
+10. Check the 11 new draft cases and grow the test set toward 50.
+11. Keep customer outreach running beside the build.
 
 Later: a lawyer's review of the questions under "Needs a lawyer before launch", which is no longer a launch
 step because on Dec 10, 2026 Andres decided the MVP needs no paid legal review; dissolutions between
