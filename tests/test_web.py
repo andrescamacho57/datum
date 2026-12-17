@@ -1433,3 +1433,11 @@ def test_a_report_shows_its_companys_trade_names_under_the_summary_each_linked_t
     assert BANNED.findall(text) == []
     without = client_for(make()[0]).get("/company/" + fx.NO_FLAG_COMPANY).text
     assert 'class="trade-names"' not in without and "trade name registration" not in seen(without).lower()
+
+
+def test_the_page_for_emro_corporation_shows_sinsations_linked_to_its_registration():
+    # The real case of tests/fixtures/report_cases/, as a browser gets it. It fails if the page drops the name or its registration number.
+    app, _ = make(companies=fx.load_companies(fx.CASES), flags=[], report_trade_names={"trade_names": fx.case_report_trade_names()})
+    page = client_for(app).get("/company/" + fx.EMRO).text
+    assert "Also registered to trade under: SINSATIONS Florida Division of Corporations fictitious name registration G19000058120" in seen(page)
+    assert re.search(r'<a href="https://dos\.fl\.gov/sunbiz/search/"[^>]*>SINSATIONS</a>', page)

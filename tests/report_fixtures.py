@@ -9,10 +9,11 @@ import csv                                  # reads the three fixture files
 from datetime import date, datetime         # turns the dates and fetch times in the files into Python values
 from pathlib import Path                    # file paths
 
-from datum.report_builder import FakeReportBackend, FlagRow, ReportBuilder, SourceRow
-from datum.search import Company
+from datum.report_builder import FakeReportBackend, FlagRow, ReportBuilder, SourceRow, TradeNameRow
+from datum.search import Company, TradeName
 
 FOLDER = Path(__file__).parent / "fixtures" / "report"
+CASES = Path(__file__).parent / "fixtures" / "report_cases"   # real companies Andres named; its README says what was left out
 BUILT_ON = date(2026, 11, 24)               # the day every fixture report is "built", so that "New company" gives the same answer on any day
 
 LIEN_COMPANY = "T26000000001"               # one open federal lien and one closed one
@@ -21,10 +22,11 @@ INACTIVE_COMPANY = "T26000000003"           # inactive with the state, and no li
 NEW_COMPANY = "T26000000004"                # on record since 2026-06-15, which is within 12 months of BUILT_ON
 NO_FLAG_COMPANY = "T26000000005"            # active, on record since 2015, no linked record
 GAPS_COMPANY = "T26000000006"               # no date, no address, and an entity-type code with no label
+EMRO = "P94000000900"                       # real: E.M.R.O. CORPORATION, INC., registered to trade under SINSATIONS (G19000058120)
 
 
-def rows_of(name: str) -> list[dict]:
-    with (FOLDER / name).open(newline="") as handle:
+def rows_of(name: str, folder: Path = FOLDER) -> list[dict]:
+    with (folder / name).open(newline="") as handle:
         return list(csv.DictReader(handle))
 
 
@@ -32,7 +34,7 @@ def a_day(text: str) -> date | None:
     return date.fromisoformat(text) if text else None
 
 
-def load_companies() -> list[Company]:
+def load_companies(folder: Path = FOLDER) -> list[Company]:
     return [
         Company(
             document_number=row["document_number"], entity_name=row["entity_name"], name_key=row["name_key"],
@@ -42,7 +44,7 @@ def load_companies() -> list[Company]:
             published_on=a_day(row["published_on"]), source_url=row["source_url"],
             fetched_at=datetime.fromisoformat(row["fetched_at"]), fetched_at_is_approximate=row["fetched_at_is_approximate"] == "True",
         )
-        for row in rows_of("company_search.csv")
+        for row in rows_of("company_search.csv", folder)
     ]
 
 
@@ -68,6 +70,32 @@ def load_sources() -> list[SourceRow]:
         )
         for row in rows_of("source_coverage.csv")
     ]
+
+
+def load_case_trade_names() -> list[TradeName]:
+    """The real cases' rows of company_trade_names, in the search's shape."""
+    return [
+        TradeName(
+            document_number=row["document_number"], trade_name=row["trade_name"], registration_number=row["registration_number"],
+            status=row["status"], filed_date=a_day(row["filed_date"]), expiration_date=a_day(row["expiration_date"]),
+            source_url=row["source_url"], fetched_at=datetime.fromisoformat(row["fetched_at"]),
+            fetched_at_is_approximate=row["fetched_at_is_approximate"] == "True", registration_county=row["registration_county"] or None,
+            mailing_city=row["mailing_city"] or None, mailing_zip=row["mailing_zip"] or None,
+        )
+        for row in rows_of("company_trade_names.csv", CASES)
+    ]
+
+
+def case_report_trade_names() -> dict[str, list[tuple[TradeNameRow, date]]]:
+    """The same rows as a report backend reads them: per company, (row, expiration date), only those the report's query would return."""
+    names: dict[str, list[tuple[TradeNameRow, date]]] = {}
+    for row, linked in zip(load_case_trade_names(), (r["linked_by_document_number"] == "True" for r in rows_of("company_trade_names.csv", CASES))):
+        if row.status == "active" and linked and row.expiration_date is not None:   # the WHERE clause of PostgresReportBackend.TRADE_NAMES_SQL
+            names.setdefault(row.document_number, []).append((
+                TradeNameRow(row.registration_number, row.trade_name, row.source_url, row.fetched_at, row.fetched_at_is_approximate),
+                row.expiration_date,
+            ))
+    return names
 
 
 def backend(extra_flags: list[FlagRow] | None = None) -> FakeReportBackend:

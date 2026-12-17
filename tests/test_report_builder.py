@@ -659,6 +659,18 @@ def test_a_report_says_no_sentence_of_its_own_without_trade_names_and_keeps_the_
     assert FICTITIOUS in some.sources_not_checked                          # the names shown are true; the list may not be whole
 
 
+def test_the_report_for_emro_corporation_shows_sinsations_citing_registration_g19000058120():
+    # A real case Andres checked on Dec 17, 2026 (tests/fixtures/report_cases/). It fails if the report loses the name, cites
+    # another registration, or stops reading a registration that names its company by document number.
+    backend = FakeReportBackend(fx.load_companies(fx.CASES), [], fx.load_sources(), trade_names=fx.case_report_trade_names())
+    report = ReportBuilder(backend, today=lambda: date(2026, 12, 17)).build(fx.EMRO, None)
+    assert report.name == "E.M.R.O. CORPORATION, INC."
+    assert [(fact.text, fact.citation, fact.source_url) for fact in report.trade_names] == [
+        ("SINSATIONS", "Florida Division of Corporations fictitious name registration G19000058120", "https://dos.fl.gov/sunbiz/search/"),
+    ]
+    assert "**Also registered to trade under:**\n\n- SINSATIONS (Source: [Florida Division of Corporations fictitious name registration G19000058120]" in render_markdown(report)
+
+
 def test_the_postgres_backend_reads_only_the_trade_names_a_report_may_show_and_sends_its_values_as_values():
     sql = PostgresReportBackend.TRADE_NAMES_SQL
     assert sql.count("%(document_number)s") == 1 and sql.count("%(on)s") == 1 and "{" not in sql
