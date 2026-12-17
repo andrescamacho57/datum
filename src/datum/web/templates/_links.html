@@ -1,0 +1,15 @@
+{# Links to official records (Dec 17, 2026). Every one opens in a new tab, draws a small arrow and is read aloud as opening in a new tab.
+   A company's own Sunbiz record is a button that sends the form below: the state's search answers a document number only by POST
+   (docs/access/sunbiz.md). The form sits apart and the button names it with form="...", so the button can stand inside a line of text. #}
+{% macro record_link(fact, document_number="", text="") -%}
+{%- if document_number and fact.source_url == sunbiz -%}
+<button type="submit" class="as-link" form="sunbiz-{{ document_number }}">{{ text or fact.citation }}<span class="new-tab" aria-hidden="true">{{ w.NEW_TAB_MARK }}</span><span class="unseen">{{ w.NEW_TAB }}</span></button>
+{%- else -%}
+<a href="{{ fact.source_url }}" target="_blank" rel="noopener noreferrer">{{ text or fact.citation }}<span class="new-tab" aria-hidden="true">{{ w.NEW_TAB_MARK }}</span><span class="unseen">{{ w.NEW_TAB }}</span></a>
+{%- endif -%}
+{%- endmacro %}
+{% macro sunbiz_form(fact, document_number) -%}
+{%- if fact.source_url == sunbiz -%}
+<form id="sunbiz-{{ document_number }}" class="record-form" method="post" action="{{ sunbiz }}" target="_blank" rel="noopener noreferrer"><input type="hidden" name="SearchTerm" value="{{ document_number }}"><input type="hidden" name="InquiryType" value="DocumentNumber"><input type="hidden" name="SearchNameOrder" value=""></form>
+{%- endif -%}
+{%- endmacro %}

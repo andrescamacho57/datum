@@ -127,6 +127,8 @@ NOT_CHECKED_ALWAYS = (                      # what no table of flags lists. Datu
 # and a checked source's note under the second (Dec 17, 2026). No paragraph's words change: only where it stands does.
 FOLD_HOW_MATCHED = "How we matched these"
 FOLD_MORE_ABOUT_SOURCE = "More about this source"
+NEW_TAB_MARK = "↗"                          # drawn after a link to an official record; a screen reader is not read it
+NEW_TAB = " (opens in a new tab)"           # read aloud after that link, and not shown
 
 # --- The names a company is registered to trade under (leg J1) ---------------------------
 TRADE_NAMES_LABEL = "Also registered to trade under"

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_links.html" as links with context %}
 {% block content %}
 <h1>{{ w.REPORT_TITLE.format(name=report.name) }}</h1>
 <p class="built"><small>{{ w.BUILT_ON.format(day=day(report.built_on)) }}</small></p>
@@ -10,7 +11,7 @@
 {% if report.trade_names %}<section class="trade-names">
 <p><strong>{{ w.TRADE_NAMES_LABEL }}:</strong></p>
 <ul>
-{% for fact in report.trade_names %}<li><a href="{{ fact.source_url }}" rel="noopener noreferrer">{{ fact.text }}</a> <span class="registration">{{ fact.citation }} · {{ fact.fetched_text }}</span></li>
+{% for fact in report.trade_names %}<li>{{ links.record_link(fact, text=fact.text) }} <span class="registration">{{ fact.citation }} · {{ fact.fetched_text }}</span></li>
 {% endfor %}</ul>
 </section>
 {% endif %}{% if report.flags %}<section class="flags">
@@ -22,7 +23,7 @@
 {% if flag.kind == "linked_record" and flag.fact_date %}<li><span class="label">{{ w.LABEL_FLAG_DATE }}:</span> {{ day(flag.fact_date) }}</li>{% endif %}
 {% if flag.status %}<li><span class="label">{{ w.LABEL_FLAG_STATUS }}:</span> {{ flag.status }}{% if flag.status_note %}. {{ flag.status_note }}{% endif %}</li>{% endif %}
 <li>{{ flag.caveat }}</li>
-<li class="source">{{ w.LABEL_SOURCE }}: <a href="{{ flag.fact.source_url }}" rel="noopener noreferrer">{{ flag.fact.citation }}</a> · {{ flag.fact.fetched_text }}</li>
+<li class="source">{{ w.LABEL_SOURCE }}: {{ links.record_link(flag.fact, report.document_number) }} · {{ flag.fact.fetched_text }}</li>
 </ul>
 </article>
 {% endfor %}</section>
@@ -32,16 +33,16 @@
 <table>
 <tbody>
 {% for label, fact in report.company %}<tr><th scope="row">{{ label }}</th><td class="as-recorded">{{ fact.text }}</td></tr>
-{% endfor %}<tr><th scope="row">{{ w.LABEL_COMPANY_SOURCE }}</th><td><a href="{{ report.company_source.source_url }}" rel="noopener noreferrer">{{ report.company_source.text }}</a> · {{ report.company_source.fetched_text }}</td></tr>
+{% endfor %}<tr><th scope="row">{{ w.LABEL_COMPANY_SOURCE }}</th><td>{{ links.record_link(report.company_source, report.document_number, report.company_source.text) }} · {{ report.company_source.fetched_text }}</td></tr>
 </tbody>
 </table>
 <div class="sources">
 <section>
 <h3>{{ w.HEADING_CHECKED }}</h3>
 <ul class="checked">
-{% for fact, through, more in report.checked_lines %}<li><a href="{{ fact.source_url }}" rel="noopener noreferrer">{{ fact.citation }}</a>{{ through }}
+{% for fact, through, more in report.checked_lines %}<li>{{ links.record_link(fact, report.document_number) }}{{ through }}
 <details class="fold"><summary>{{ w.FOLD_MORE_ABOUT_SOURCE }}</summary>
-<p>{% if more %}{{ more }} {% endif %}{{ w.LABEL_SOURCE }}: <a href="{{ fact.source_url }}" rel="noopener noreferrer">{{ fact.citation }}</a> · {{ fact.fetched_text }}</p>
+<p>{% if more %}{{ more }} {% endif %}{{ w.LABEL_SOURCE }}: {{ links.record_link(fact, report.document_number) }} · {{ fact.fetched_text }}</p>
 </details></li>
 {% endfor %}</ul>
 </section>
@@ -59,6 +60,7 @@
 <p>{{ report.identification_more }}</p>
 </details>{% endif %}
 </section>
+{{ links.sunbiz_form(report.company_source, report.document_number) }}
 <p class="disclaimer"><em>{{ report.disclaimer }}</em></p>
 <p class="action"><a href="/">{{ w.SEARCH_AGAIN }}</a></p>
 {% endblock %}

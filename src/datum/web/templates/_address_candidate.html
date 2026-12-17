@@ -1,5 +1,6 @@
-<article>
+{% import "_links.html" as links with context %}<article>
 <h2><a href="/company/{{ candidate.document_number }}?from={{ token }}">{{ candidate.name.text }}</a></h2>
 <p class="meta"><span class="part">{{ w.LABEL_DOCUMENT_NUMBER }} {{ candidate.document_number }}</span> <span class="part"><span class="sep">· </span>{{ w.LABEL_ADDRESS }} <span class="as-recorded">{{ candidate.address.text }}</span></span></p>
-<p class="source"><small>{{ w.LABEL_SOURCE }}: <a href="{{ candidate.source.source_url }}" rel="noopener noreferrer">{{ candidate.source.citation }}</a> · {{ candidate.source.fetched_text }}</small></p>
+<p class="source"><small>{{ w.LABEL_SOURCE }}: {{ links.record_link(candidate.source, candidate.document_number) }} · {{ candidate.source.fetched_text }}</small></p>
+{{ links.sunbiz_form(candidate.source, candidate.document_number) }}
 </article>

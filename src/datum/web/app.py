@@ -84,14 +84,18 @@ SECURITY_HEADERS = {
     "Cache-Control": "no-store",                            # a shortlist or a report is not kept by the browser or by anything between
     "Referrer-Policy": "no-referrer",                       # a link to a source's site does not tell that site which page it came from
     "X-Content-Type-Options": "nosniff",                    # the browser must not guess a file's type
-    "Content-Security-Policy": "default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+    "Content-Security-Policy": "default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self'; form-action 'self' https://search.sunbiz.org; base-uri 'none'; frame-ancestors 'none'",
     # Content-Security-Policy tells the browser what a page may load: the style sheet, the app's
     # own script files, the two font files and the tab's small picture, all from this app's own static/
     # folder, and nothing else. `script-src 'self'` lets the files in static/ run and nothing more: a
     # script written into a page, which is what markup that slipped through would be, is still
     # refused, and so is a script from any other site. Until leg E1 the policy let no script run
     # at all, and it let a picture be written into a file (`data:`), which only Pico CSS needed.
+    # `form-action` lets a form be sent to this app and to one other host, the state's corporate search, and nowhere
+    # else (Dec 17, 2026): a company record link is a small form that asks that search for the company's document
+    # number, because the search answers a document number only by POST (docs/access/sunbiz.md, tested 2026-09-15).
 }
+SUNBIZ_DOCUMENT_SEARCH = "https://search.sunbiz.org/Inquiry/CorporationSearch/ByDocumentNumber"   # the form's action; its host is the one form-action allows
 log = logging.getLogger("datum.web")
 
 OpenBackends = Callable[[], AbstractContextManager[tuple[SearchBackend, ReportBackend]]]
@@ -182,7 +186,8 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
 
     def page(request: Request, name: str, status: int = 200, **context) -> Response:
         """Render one template. Every template gets the wording module as `w` and the site's own words as `s`, and holds no sentence of its own."""
-        return templates.TemplateResponse(request, name, {"w": wording, "s": site_text, "robots": NO_INDEX, **context}, status_code=status)
+        return templates.TemplateResponse(request, name, {"w": wording, "s": site_text, "robots": NO_INDEX, "sunbiz": SUNBIZ_DOCUMENT_SEARCH, **context},
+                                          status_code=status)
 
     async def answered(request: Request, call_next) -> Response:
         """Let the request through to its page, and turn anything that goes wrong there into an empty 500.

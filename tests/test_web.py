@@ -45,15 +45,37 @@ W4_SENTENCE = ("Datum shows a record only when it can confirm that the record be
 WEB = Path(web.__file__).resolve().parent   # src/datum/web/
 
 
+CUE_CLASSES = {"new-tab", "unseen"}       # the new-tab cue after a record link: test_every_link_to_an_official_record_opens_in_a_new_tab checks it on its own
+SUNBIZ = "https://search.sunbiz.org/Inquiry/CorporationSearch/ByDocumentNumber"   # typed out, not read from the app
+CUE = '<span class="new-tab" aria-hidden="true">↗</span><span class="unseen"> (opens in a new tab)</span>'
+
+
+def record_link(url: str, text: str, document_number: str = "") -> str:
+    """A link to an official record as a page writes it since Dec 17, 2026, typed out: the button of a company's own Sunbiz record, or a link that opens in a new tab."""
+    if document_number and url == SUNBIZ:
+        return f'<button type="submit" class="as-link" form="sunbiz-{document_number}">{text}{CUE}</button>'
+    return f'<a href="{url}" target="_blank" rel="noopener noreferrer">{text}{CUE}</a>'
+
+
 class Text(HTMLParser):
-    """Collects the text a person would read on a page: everything between the tags."""
+    """Collects the text a person would read on a page: everything between the tags, the new-tab cue after a record link set aside."""
 
     def __init__(self):
         super().__init__()
         self.parts = []
+        self.spans = []                     # for each open <span>, whether it is part of the cue
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "span":
+            self.spans.append(dict(attrs).get("class") in CUE_CLASSES)
+
+    def handle_endtag(self, tag):
+        if tag == "span" and self.spans:
+            self.spans.pop()
 
     def handle_data(self, data):
-        self.parts.append(data)
+        if not any(self.spans):
+            self.parts.append(data)
 
 
 def seen(html: str) -> str:
@@ -81,9 +103,12 @@ class Folds(HTMLParser):
         self.articles_inside = 0            # company cards inside a fold, which must be none
         self.depth = 0
         self.in_summary = False
+        self.spans = []
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
+        if tag == "span":
+            self.spans.append(attrs.get("class") in CUE_CLASSES)
         if tag == "details" and attrs.get("class") == "fold":
             self.depth += 1
             self.folds.append({"open": "open" in attrs, "summary": "", "text": ""})
@@ -95,12 +120,16 @@ class Folds(HTMLParser):
             self.articles_inside += 1
 
     def handle_endtag(self, tag):
+        if tag == "span" and self.spans:
+            self.spans.pop()
         if tag == "details" and self.depth:
             self.depth -= 1
         elif tag == "summary":
             self.in_summary = False
 
     def handle_data(self, data):
+        if any(self.spans):
+            return                          # the new-tab cue
         if not self.depth:
             self.outside.append(data)
         elif self.in_summary:
@@ -360,7 +389,8 @@ def test_every_answer_carries_the_headers_that_keep_a_page_out_of_caches_and_oth
         assert answer.headers["cache-control"] == "no-store" and answer.headers["referrer-policy"] == "no-referrer"
         assert answer.headers["x-content-type-options"] == "nosniff"
         assert answer.headers["content-security-policy"] == ("default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self'; "
-                                                             "form-action 'self'; base-uri 'none'; frame-ancestors 'none'")   # the whole policy, word for word.
+                                                             "form-action 'self' https://search.sunbiz.org; base-uri 'none'; frame-ancestors 'none'")   # the whole policy, word for word.
+        # Dec 17, 2026: a form may be sent to this app and to the state's corporate search, by its exact host and scheme, and nowhere else
         # Leg E1 added the app's own fonts (font-src) and its script files (script-src 'self'), one then and two since leg H1, and took away pictures written into a file
         # (data:), which only Pico CSS needed. A script written into a page is still refused, because the text pinned above has no 'unsafe-inline'.
 
@@ -563,18 +593,19 @@ def test_a_company_found_through_a_trade_name_says_so_on_its_card_with_the_regis
     app, _ = make(extract=lambda note: dict(fields), trade_names=[(owner, registered)], by_name=others)
     browser = client_for(app)
     shortlist = browser.post("/search", data={"note": "sunny subs bartram park"})
-    first_card = shortlist.text.split("<article>")[1]
+    first_card = shortlist.text.split("<article>")[1].split("</article>")[0]
     assert fx.NO_FLAG_COMPANY in first_card                               # the company registered under the typed name comes first ...
     assert "<strong>Possible</strong>" in first_card                      # ... and its level is what its own name earns: the trade name raises none (rule S4)
     line = "registered with the state to trade under the name SUNNY SUBS BARTRAM PARK (fictitious name registration X26000900001, which can be looked up at https://dos.fl.gov/sunbiz/search/)"
     assert line in seen(first_card)
-    assert '<a href="https://dos.fl.gov/sunbiz/search/" rel="noopener noreferrer">Florida Division of Corporations fictitious name registration X26000900001</a>' in first_card
-    assert "fictitious name registration X26000900001</a> · fetched 2026-12-03)" in first_card   # the registration's OWN fetch date stands beside its citation
+    assert ('<a href="https://dos.fl.gov/sunbiz/search/" target="_blank" rel="noopener noreferrer">Florida Division of Corporations fictitious name registration X26000900001'
+            '<span class="new-tab" aria-hidden="true">↗</span><span class="unseen"> (opens in a new tab)</span></a>') in first_card
+    assert "fictitious name registration X26000900001 · fetched 2026-12-03)" in seen(first_card)   # the registration's OWN fetch date stands beside its citation
     assert seen(first_card).count("fetched") == 2 and seen(first_card).count("fetched 2026-12-03") == 1   # and the company record's, another date, at the foot of the card
     assert "not found by its registered name (similarity" in seen(first_card) and "name is similar" not in seen(first_card)   # only the trade name brought it back, so its own name is not called similar,
     assert wording.POSSIBLE_CAUTION_NOT_BY_NAME in seen(first_card)       # neither in its reasons nor in the caution above them
     assert all(wording.POSSIBLE_CAUTION in seen(card) for card in shortlist.text.split("<article>")[2:] if "<strong>Possible</strong>" in card)   # a company found by its own name keeps the usual caution
-    other_cards = shortlist.text.split("<article>")[2:]
+    other_cards = [card.split("</article>")[0] for card in shortlist.text.split("<article>")[2:]]
     assert other_cards and all("to trade under the name" not in card for card in other_cards)   # no other company gets the line
     assert app.state.search_backend.trade_name_calls == [("SUNNY SUBS BARTRAM PARK", 200)]
     report = seen(browser.get(re.search(r'href="(/company/' + fx.NO_FLAG_COMPANY + r'[^"]+)"', shortlist.text).group(1)).text)
@@ -1062,7 +1093,7 @@ def test_the_report_page_opens_with_a_summary_that_agrees_with_the_records_under
     assert closed_liens == (1 if document_number == fx.LIEN_COMPANY else 0)
     assert next_paragraph == W4_SENTENCE                                  # rule W4's sentence comes right after the summary line, in view (question Q127)
     assert seen(answer.text).count(summary.group(1)) == 1 and answer.text.count("with the state as of") == 1   # the summary is on the page once, not a second time lower down
-    assert "data published 2026-10-07</a>" in answer.text                 # the date in the summary is the record's published date, as the table has it
+    assert f"data published 2026-10-07{CUE}</button>" in answer.text      # the date in the summary is the record's published date, as the table has it
     text = seen(answer.text)
     order = [text.index(part) for part in (summary.group(1), "The records behind this summary", "Legal name", "Sources checked", "Not checked", "How this company was identified")]
     assert order == sorted(order)                                         # the summary first, and the details under their heading
@@ -1079,17 +1110,20 @@ def test_the_report_page_states_every_company_fact_and_cites_the_company_record(
                          ("Date on record", "2019-05-06 (may be an effective date; confirm on the official record)"),
                          ("Principal address", "1 INVENTED WAY, BOYNTON BEACH, FL 33426")):
         assert f'<tr><th scope="row">{label}</th><td class="as-recorded">{value}</td></tr>' in answer.text, label
-    assert ('<tr><th scope="row">Official record</th><td><a href="https://search.sunbiz.org/Inquiry/CorporationSearch/ByDocumentNumber" rel="noopener noreferrer">'
-            "Florida Division of Corporations (Sunbiz) record, document number T26000000001, data published 2026-10-07</a> · fetched about 2026-10-22</td></tr>") in answer.text
+    assert ('<tr><th scope="row">Official record</th><td>'
+            + record_link(SUNBIZ, "Florida Division of Corporations (Sunbiz) record, document number T26000000001, data published 2026-10-07", "T26000000001")
+            + " · fetched about 2026-10-22</td></tr>") in answer.text
     assert "Report built 2026-11-24" in seen(answer.text)                 # the day the app was told is today, not the day the test runs
-    checked = re.findall(r'<li><a href="(https://[^"]+)" rel="noopener noreferrer">[^<]+</a>: data through \d{4}-\d{2}-\d{2}\.\n'
-                         r'<details class="fold"><summary>More about this source</summary>\n<p>[^<]* Source: <a href="\1" rel="noopener noreferrer">[^<]+</a> · '
+    opener = r'(?:<a href="(https://[^"]+)" target="_blank" rel="noopener noreferrer">|<button type="submit" class="as-link" form="(sunbiz-T26000000001)">)'
+    checked = re.findall(r'<li>' + opener + r'[^<]+<span class="new-tab"[^>]*>↗</span><span class="unseen"> \(opens in a new tab\)</span></(?:a|button)>: data through \d{4}-\d{2}-\d{2}\.\n'
+                         r'<details class="fold"><summary>More about this source</summary>\n<p>[^<]* Source: ' + opener + r'[^<]+<span[^>]*>↗</span><span[^>]*>[^<]*</span></(?:a|button)> · '
                          r'(fetched (?:about )?\d{4}-\d{2}-\d{2})</p>\n</details></li>', answer.text)
-    assert checked == [("https://search.sunbiz.org/Inquiry/CorporationSearch/ByDocumentNumber", "fetched about 2026-10-22"),
-                       ("https://dos.fl.gov/sunbiz/search/", "fetched 2026-11-18"),
-                       ("https://www.myfloridalicense.com/portalsearches/VerifyLicensee", "fetched about 2026-11-12")]   # each checked source: its link and its fetch date
+    assert checked == [("", "sunbiz-T26000000001", "", "sunbiz-T26000000001", "fetched about 2026-10-22"),   # the company's own record: its button, which sends the form
+                       ("https://dos.fl.gov/sunbiz/search/", "", "https://dos.fl.gov/sunbiz/search/", "", "fetched 2026-11-18"),
+                       ("https://www.myfloridalicense.com/portalsearches/VerifyLicensee", "", "https://www.myfloridalicense.com/portalsearches/VerifyLicensee", "",
+                        "fetched about 2026-11-12")]   # each checked source: its link and its fetch date
     shortlist = browser.post("/search", data={"note": NOTE})
-    assert shortlist.text.count('<a href="https://search.sunbiz.org/Inquiry/CorporationSearch/ByDocumentNumber" rel="noopener noreferrer">Florida Division') == 5
+    assert len(re.findall(r'<button type="submit" class="as-link" form="sunbiz-T\d{11}">Florida Division', shortlist.text)) == 5   # each card's own record
 
 
 def test_every_flag_on_the_page_carries_its_caveat_word_for_word(browser):
@@ -1108,9 +1142,9 @@ def test_the_lien_report_shows_each_lien_with_its_own_source_and_fetch_date(brow
     text = seen(answer.text)
     assert "<h3>Florida Department of State federal lien filing 26FLR9900001</h3>" in answer.text
     assert "Date on the record: 2026-11-16" in text and "Status: closed. Certificate of release filed 2026-11-16." in text
-    assert ('Source: <a href="https://dos.fl.gov/sunbiz/search/" rel="noopener noreferrer">Florida Department of State federal lien filing 26FLR9900001</a> · fetched 2026-11-18'
-            in answer.text)
-    assert "Florida Department of State federal lien filing 19FLR9900002</a> · fetched about 2026-11-18" in answer.text   # an estimated fetch time says "about" (rule W1)
+    assert ("Source: " + record_link("https://dos.fl.gov/sunbiz/search/", "Florida Department of State federal lien filing 26FLR9900001") + " · fetched 2026-11-18"
+            in answer.text)                                               # the state's search page, in a new tab, with the filing number on the link
+    assert "Florida Department of State federal lien filing 19FLR9900002 · fetched about 2026-11-18" in text   # an estimated fetch time says "about" (rule W1)
     inactive = browser.get("/company/" + fx.INACTIVE_COMPANY)
     assert "<h3>Inactive with the state</h3>" in inactive.text and "1 flag found in 3 sources checked." in seen(inactive.text)
     assert "<li>Inactive with the Florida Division of Corporations</li>" in inactive.text
@@ -1146,7 +1180,7 @@ def test_a_report_folds_its_rule_sentences_and_source_notes_closed_and_keeps_eve
     assert f"1 flag found in 3 sources checked. {W4_SENTENCE}" in page.outside   # rule W4's sentence stays in view after the summary line (question Q127)
     for fold, (fact, note) in zip(page.folds, zip(report.sources_checked, report.sources_checked_more)):
         assert note and fold["text"].startswith(note) and note not in page.outside   # the source's note is folded ...
-        assert (f'<li><a href="{fact.source_url}" rel="noopener noreferrer">{fact.citation}</a>: data through '
+        assert (f"<li>{record_link(fact.source_url, fact.citation, fx.LIEN_COMPANY)}: data through "
                 in answer.text.replace("&#39;", "'"))                   # ... and its link stays in view, on its name, at the start of its own line
         assert f"{fact.citation}: data through " in page.outside
     assert "How this company was identified: from the business name" in page.outside   # a name search has no rule sentence, so nothing there folds
@@ -1308,7 +1342,7 @@ def test_every_page_has_a_viewport_tag_and_loads_only_the_apps_own_style_sheets(
         # Until leg E1 no page held a script at all. A page with the search box now loads the search form's script file, and nothing is written into
         # the page itself: every <script> tag is exactly this one, with no code between its tags, and no tag carries an on... handler.
         scripts = re.findall(r"<script[^>]*>.*?</script>", answer.text, flags=re.DOTALL)
-        expected = ['<script src="/static/datum.js" defer></script>'] if "<form" in answer.text else []
+        expected = ['<script src="/static/datum.js" defer></script>'] if '<form method="post" action="/search">' in answer.text else []   # a record link's form loads nothing
         if answer is pages[0]:              # the home page also loads the file that moves it as it scrolls (leg H1), and no other page does
             expected.append('<script src="/static/motion.js" defer></script>')
         assert scripts == expected and answer.text.count("<script") == len(scripts)
@@ -1325,7 +1359,7 @@ def test_every_page_has_a_viewport_tag_and_loads_only_the_apps_own_style_sheets(
 def test_nothing_of_datums_own_sets_a_width_wider_than_a_phone():
     # Acceptance test A11: usable at 390 pixels. tests/test_web_design.py reads the same files for a width hidden behind a variable.
     own = [WEB / "static" / "datum.css"] + sorted((WEB / "templates").glob("*.html"))
-    assert len(own) == 10                                                 # the style sheet and nine templates, two of them for the address results (leg D1)
+    assert len(own) == 11                                                 # the style sheet and ten templates, two of them for the address results (leg D1) and one for record links (Dec 17, 2026)
     for path in own:
         text = path.read_text()
         widths = [int(number) for number in re.findall(r"width\s*[:=]\s*[\"']?(\d+)\s*px", text)]
@@ -1339,12 +1373,13 @@ def test_the_templates_hold_no_sentence_of_their_own():
     # Every sentence on a page comes from wording.py or from the data. What is left of a template once its tags are removed must be marks only.
     for path in sorted((WEB / "templates").glob("*.html")):
         text = path.read_text()
-        text = re.sub(r"\{%.*?%\}|\{\{.*?\}\}", " ", text, flags=re.DOTALL)   # Jinja's own tags
+        text = re.sub(r"\{%.*?%\}|\{\{.*?\}\}|\{#.*?#\}", " ", text, flags=re.DOTALL)   # Jinja's own tags, and its comments, which never reach a page
         text = re.sub(r"<[^>]+>", " ", text)                                # HTML tags
         words = re.findall(r"[A-Za-z]{2,}", text)
         assert words == [], (path.name, words)
         # A sentence can also hide inside a tag, in an attribute a person reads or hears. None of the templates may have one.
-        spoken = re.findall(r"\b(placeholder|title|alt|aria-label|aria-description|value|label)\s*=", path.read_text())
+        hidden = re.sub(r'<input type="hidden" name="\w+" value="[^"]*">', " ", path.read_text())   # a hidden field's value is sent and never shown or read aloud
+        spoken = re.findall(r"\b(placeholder|title|alt|aria-label|aria-description|value|label)\s*=", hidden)
         assert spoken == [], (path.name, spoken)
 
 
@@ -1396,7 +1431,7 @@ def test_a_card_says_when_a_registrations_county_is_the_place_typed_and_the_repo
     line = "that registration names ST. JOHNS as its county, which is the same name as the place you gave"
     text = seen(first_card)
     assert line in text and text.index("fictitious name registration X26000900002") < text.index(line)   # under the line that names the registration
-    assert first_card.count("Florida Division of Corporations fictitious name registration X26000900002</a>") == 2   # each of the two lines carries the registration's own citation
+    assert first_card.count(f"Florida Division of Corporations fictitious name registration X26000900002{CUE}</a>") == 2   # each of the two lines carries the registration's own citation
     assert "that registration" not in seen(second_card)                   # the other company's registration names no such place, so its card has no such line
     assert "99990" not in shortlist.text                                  # rule P9: the zip code is carried and no page shows it
     assert "<strong>Possible</strong>" in first_card                      # rule P8: the place moves the company and raises no level
@@ -1425,7 +1460,7 @@ def test_a_report_shows_its_companys_trade_names_under_the_summary_each_linked_t
     browser = client_for(make(report_trade_names={"trade_names": {fx.NO_FLAG_COMPANY: [(name, date(2029, 12, 31))]}})[0])
     page = browser.get("/company/" + fx.NO_FLAG_COMPANY).text
     assert ('<section class="trade-names">\n<p><strong>Also registered to trade under:</strong></p>\n<ul>\n'
-            '<li><a href="https://dos.fl.gov/sunbiz/search/" rel="noopener noreferrer">INVENTED ACORN &lt;b&gt;&amp;&lt;/b&gt; CO</a> '
+            '<li>' + record_link("https://dos.fl.gov/sunbiz/search/", "INVENTED ACORN &lt;b&gt;&amp;&lt;/b&gt; CO") + ' '
             '<span class="registration">Florida Division of Corporations fictitious name registration Z26000000001 · fetched 2026-12-03</span></li>') in page   # escaped, never markup
     text = seen(page)
     assert text.index("Active with the state as of") < text.index("Also registered to trade under:") < text.index("The records behind this summary")
@@ -1440,4 +1475,80 @@ def test_the_page_for_emro_corporation_shows_sinsations_linked_to_its_registrati
     app, _ = make(companies=fx.load_companies(fx.CASES), flags=[], report_trade_names={"trade_names": fx.case_report_trade_names()})
     page = client_for(app).get("/company/" + fx.EMRO).text
     assert "Also registered to trade under: SINSATIONS Florida Division of Corporations fictitious name registration G19000058120" in seen(page)
-    assert re.search(r'<a href="https://dos\.fl\.gov/sunbiz/search/"[^>]*>SINSATIONS</a>', page)
+    assert record_link("https://dos.fl.gov/sunbiz/search/", "SINSATIONS") in page   # the state's search, in a new tab, with the registration number beside it
+
+
+# --- Links to official records, and the folds as bulleted groups (Dec 17, 2026) ----------------------------------------
+
+def every_page(browser):
+    """A report with liens, one with a license, a shortlist, an address page and a report found by address: every kind of record link."""
+    shortlist = browser.post("/search", data={"note": NOTE}).text
+    app, _ = make(extract=lambda note: dict(BY_ADDRESS), companies=at_palm_pkwy(active=2, inactive=1))
+    by_address = client_for(app)
+    address = by_address.post("/search", data={"note": "8586 palm pwwy"}).text
+    picked = by_address.get(re.search(r'href="(/company/T26000000200\?from=[^"]+)"', address).group(1)).text
+    return {"lien report": browser.get("/company/" + fx.LIEN_COMPANY).text, "license report": browser.get("/company/" + fx.LICENSE_COMPANY).text,
+            "shortlist": shortlist, "address page": address, "report found by address": picked}
+
+
+def test_every_link_to_an_official_record_opens_in_a_new_tab_and_says_so():
+    # It fails if one link to a source's site opens in the same tab, keeps a way back to this page (noopener) or sends where it came
+    # from (noreferrer), or loses the arrow or the words a screen reader says. The app's own links, and the survey and mail links of
+    # the home page, are not records and are left as they are.
+    kinds = set()
+    for name, page in every_page(client_for(make()[0])).items():
+        outside = re.findall(r'<a href="(https?://[^"]+)"([^>]*)>(.*?)</a>', page, flags=re.DOTALL)
+        buttons = re.findall(r'<button type="submit" class="as-link" form="sunbiz-(T\d{11})">(.*?)</button>', page, flags=re.DOTALL)
+        assert outside or buttons, name
+        kinds = kinds | ({"link"} if outside else set()) | ({"form"} if buttons else set())
+        for url, attributes, inner in outside:
+            assert attributes == ' target="_blank" rel="noopener noreferrer"', (name, url, attributes)
+            assert inner.endswith(CUE), (name, url, inner)                # the small arrow, and "(opens in a new tab)" for a screen reader
+        for number, inner in buttons:
+            assert inner.endswith(CUE), (name, number, inner)
+        assert page.count('aria-hidden="true">↗</span>') == len(outside) + len(buttons), name   # no arrow without its link
+    assert kinds == {"link", "form"}                                      # both kinds were read
+    css = (WEB / "static" / "datum.css").read_text()
+    assert ".unseen { position: absolute;" in css and ".new-tab {" in css   # the words are kept from sight, and the arrow is drawn small
+
+
+def test_a_company_record_link_is_a_form_that_asks_the_states_search_for_its_document_number():
+    # docs/access/sunbiz.md, tested 2026-09-15: the search answers a document number only to a POST of these three fields, and a link to
+    # its address opens an empty form. It fails if a field, its value, the method, the address, the new tab or the button's form is wrong.
+    for name, page in every_page(client_for(make()[0])).items():
+        forms = re.findall(r'<form id="sunbiz-(T\d{11})"([^>]*)>(.*?)</form>', page)
+        assert forms, name
+        for number, attributes, fields in forms:
+            assert attributes == (' class="record-form" method="post" action="https://search.sunbiz.org/Inquiry/CorporationSearch/ByDocumentNumber" '
+                                  'target="_blank" rel="noopener noreferrer"'), (name, attributes)
+            assert fields == (f'<input type="hidden" name="SearchTerm" value="{number}"><input type="hidden" name="InquiryType" value="DocumentNumber">'
+                              '<input type="hidden" name="SearchNameOrder" value="">'), (name, fields)
+        ids = [number for number, _, _ in forms]
+        assert len(ids) == len(set(ids)), name                            # one form per company on a page
+        assert set(re.findall(r'form="sunbiz-(T\d{11})"', page)) == set(ids), name   # every button sends a form that is on the page, and every form has a button
+        assert "https://search.sunbiz.org/Inquiry/CorporationSearch/ByDocumentNumber\"" not in re.sub(r"<form [^>]*>", "", page).replace(
+            'href="https://search.sunbiz.org/Inquiry/CorporationSearch/ByDocumentNumber" target', ""), name   # no plain link to the empty form, except a count's below
+    report = every_page(client_for(make()[0]))["lien report"]
+    assert f'<td>{record_link(SUNBIZ, "Florida Division of Corporations (Sunbiz) record, document number T26000000001, data published 2026-10-07", "T26000000001")}' in report
+    address = every_page(client_for(make()[0]))["address page"]
+    assert record_link(SUNBIZ, "Florida Division of Corporations (Sunbiz) company records") in address   # a count names no one company, so it stays a link to the search
+
+
+def test_federal_lien_and_license_links_stay_search_page_links_with_their_number_beside_them():
+    # A lien filing and a license have no form to fill from here: their link opens the source's search page in a new tab, and the
+    # number to type there is on the link itself. It fails if either becomes a form or loses its number.
+    browser = client_for(make()[0])
+    lien = browser.get("/company/" + fx.LIEN_COMPANY).text
+    license_page = browser.get("/company/" + fx.LICENSE_COMPANY).text
+    for page, url, number in ((lien, "https://dos.fl.gov/sunbiz/search/", "26FLR9900001"), (lien, "https://dos.fl.gov/sunbiz/search/", "19FLR9900002"),
+                              (license_page, "https://www.myfloridalicense.com/portalsearches/VerifyLicensee", "CGC9900004")):
+        line = re.search(r'<li class="source">Source: (.*?)</li>', page[page.index(number):], flags=re.DOTALL).group(1)
+        assert line.startswith(f'<a href="{url}" target="_blank" rel="noopener noreferrer">') and f"{number}{CUE}</a> · fetched" in line, (number, line)
+
+
+def test_the_policy_header_lets_a_form_go_to_this_app_and_to_the_states_corporate_search_and_nowhere_else(browser):
+    # It fails if form-action loses 'self' (the search box), names any other host or a wildcard, or allows plain http.
+    policy = browser.get("/company/" + fx.LIEN_COMPANY).headers["content-security-policy"]
+    form_action = [part.strip() for part in policy.split(";") if part.strip().startswith("form-action")]
+    assert form_action == ["form-action 'self' https://search.sunbiz.org"]
+    assert policy.count("sunbiz") == 1 and "*" not in policy and "http:" not in policy

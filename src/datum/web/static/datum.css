@@ -320,8 +320,23 @@ button[aria-busy="true"]::before {              /* a small ring that turns, besi
 .fold[open] > summary::before { transform: rotate(45deg); }
 .fold > p { margin: 0 0 var(--space-3); }
 .checked .fold { margin: 0; }
-.count a, .source a, td a, .checked a { padding-block: 0.85rem; text-decoration-color: var(--edge); }
-.count a:focus-visible, .source a:focus-visible, td a:focus-visible, .checked a:focus-visible { outline-offset: calc(2px - 0.85rem); }   /* the ring hugs the words, and does not cross the lines above and below */   /* a link inside a line keeps its place in the line, and this makes the part a thumb can hit 44 pixels tall */
+.new-tab { margin-left: 0.15em; font-size: 0.8em; }   /* the small arrow after a link to an official record that opens in a new tab */
+.record-form { display: none; }                 /* holds the hidden fields of a company record link; its button stands in the line of text */
+button.as-link {                                /* a company record link: a form's button drawn as the link it reads as */
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  text-align: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}
+button.as-link:hover { text-decoration-thickness: 2px; }
+.count a, .source a, td a, .checked a, .source .as-link, td .as-link, .checked .as-link, .flags .source .as-link { padding-block: 0.85rem; text-decoration-color: var(--edge); }
+.count a:focus-visible, .source a:focus-visible, td a:focus-visible, .checked a:focus-visible, .as-link:focus-visible { outline-offset: calc(2px - 0.85rem); }   /* the ring hugs the words, and does not cross the lines above and below */   /* a link inside a line keeps its place in the line, and this makes the part a thumb can hit 44 pixels tall */
 .action a {
   display: inline-flex;
   align-items: center;
