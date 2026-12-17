@@ -3,7 +3,7 @@
 **Owner:** Andres Camacho
 **Build started:** 2026-10-12
 **Current milestone:** the launch, estimated for Dec 18, 2026; the steps are under "## Next"
-**Status (Dec 16, 2026):** live, before the launch. The app is live at app.datumriskservices.com, through a Cloudflare Tunnel from the Mac, behind Cloudflare Access and the access code. It has run current `main` since the restart of Dec 16, 2026 (commit `a8577fe`), and the link check of 30 passed
+**Status (Dec 16, 2026):** live, before the launch. The app is live at app.datumriskservices.com, through a Cloudflare Tunnel from the Mac, behind Cloudflare Access and the access code. It has run current `main` since the evening restart of Dec 16, 2026 (commit `fb2a02c`), and the link check of 30 passed
 
 Approved decisions live in `docs/decisions.json` and `docs/phase_b_rulings.md` (the Agenda
 dashboard was retired on Nov 12). This file is the build log: what got done, what I learned, what's next.
@@ -487,6 +487,15 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
   `scripts/` that only checks or previews is Low tier, and the app's code stays as it is and the app is started
   with `env -u ANTHROPIC_API_KEY` from any shell that holds another key. Question Q113 is new: closed companies
   often stand above the active one on a shortlist, and nothing was changed.
+- **Dec 16, the note-reading fix went live.** Andres approved pull request 74, the fix for how the app reads a
+  note, and an agent merged it at his instruction on the evening of Dec 16, 2026, Eastern time. The app was
+  then restarted on commit `fb2a02c`. The process it replaced had started at 14:26 Eastern that day, before
+  pull request 72 merged at 14:46, so it had not loaded commit `72db718`, where the checkout stood. Nothing
+  under `src/` differs between `a8577fe` and `72db718`, so the code it ran was that of `a8577fe`. The 958
+  offline tests passed before the restart. After it `/healthz` answered 200, `/` answered 401, `scripts/smoke_search.sh` passed and the
+  Cloudflare Tunnel's process was not touched. Andres accepted question Q115 as it stands for the launch and
+  will decide it later. No lookup in the live app was repeated after the restart, so this entry does not say
+  that the five dead ends now give an answer.
 
 ---
 
@@ -495,7 +504,7 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
 Dates are targets, not deadlines. When work slips, the dates move and the scope stays. The launch
 estimate is Dec 18, 2026.
 
-1. Merge the fix for how the app reads a note, then restart the app.
+1. Repeat the five dead-end lookups in the live app.
 2. Check five reports.
 3. Add the invite emails in Cloudflare Access.
 4. Tag version 0.1.0 and refresh the README.
