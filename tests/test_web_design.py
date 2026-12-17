@@ -461,7 +461,7 @@ def test_the_home_page_has_the_briefs_sections_in_order_the_real_search_form_and
     assert order == sorted(order) and home.html.count("<section") == 8                              # the eight sections of the brief, in its order, and no ninth. With the hero counted first and the mockup's example section `try` left out, the mockup has "Help shape Datum" fourth and the page has it seventh
     hero = home.html[order[0]:order[1]]
     assert '<form method="post" action="/search">' in hero and 'name="note"' in hero and home.html.count("<form") == 1   # the real search form, in the hero, once
-    for sample in ("Example data", "Strong match", "Possible match", "I read that as", "ACME ROOFING OF", "On file", "<article", "<ol class=\"app\"", "data-fill"):
+    for sample in ("Example data", "Strong match", "Possible match", "I read that as", "HARBORLINE", "On file", "<article", "<ol class=\"app\"", "data-fill"):
         assert sample not in home.html, sample                                                      # nothing of the mockup's example shortlist or example report cards
     for unused in ("switch", "tablist", "bold", "classic", "Plus Jakarta", "Archivo"):
         assert unused not in home.html and unused not in without_comments(CSS), unused              # and nothing of its switcher bar or its two other looks
