@@ -223,3 +223,10 @@ def test_the_public_beta_starts_without_a_code_and_only_on_the_exact_word_yes():
     for setting in ("Yes", "true", "1", " yes", ""):                      # a slip keeps the code, and with no code nothing starts
         assert started_with({"APP_PUBLIC": setting}) == (1, []), setting
 
+
+def test_railway_builds_the_existing_dockerfile_and_checks_healthz():
+    import json
+    config = json.loads((ROOT / "railway.json").read_text())
+    assert config["build"] == {"builder": "DOCKERFILE", "dockerfilePath": "Dockerfile"} and (ROOT / "Dockerfile").is_file()
+    assert config["deploy"]["healthcheckPath"] == "/healthz"              # the one address that answers without a code in every mode
+    assert config["deploy"]["restartPolicyType"] == "ON_FAILURE"
