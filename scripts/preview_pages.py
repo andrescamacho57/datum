@@ -201,6 +201,7 @@ def dark_colors(css: str) -> dict[str, str]:
 TEXT_PAIRS = (                              # (what it is, the text's variable, the background's variable)
     ("main text on the page", "--ink", "--paper"),
     ("main text on a card", "--ink", "--surface"),
+    ("text in the search box", "--ink", "--field"),   # since leg H1 the box has a color of its own, so what is typed into it is measured too
     ("quiet text on the page", "--muted", "--paper"),
     ("quiet text on a card", "--muted", "--surface"),
     ("a link on the page", "--link", "--paper"),

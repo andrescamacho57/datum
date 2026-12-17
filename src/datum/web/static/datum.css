@@ -30,7 +30,7 @@
   font-display: swap;                           /* show the text at once in a system font, and swap when the file has loaded */
 }
 @font-face {
-  font-family: "JetBrains Mono";                /* the small line above a heading, and a step's number */
+  font-family: "JetBrains Mono";                /* the look's small type. No rule in this sheet reads it until the home page arrives, in the next layer of leg H1 */
   src: url("/static/fonts/jetbrains-mono-latin.woff2") format("woff2");
   font-weight: 400 500;
   font-display: swap;
@@ -50,12 +50,12 @@
   --edge: #84867e;                              /* the border of a field or a label, which has to stand out from the page by 3 to 1 */
   --link: #286a76;                              /* the mockup's darker teal, #2f7f8c, measures 4.43 to 1 on the page. This is the same hue, darkened until a link passes AA */
   --accent: #2e2f2c;                            /* the one button: the ink itself, as in the mockup */
-  --accent-strong: #151614;                     /* the button under a pointer */
+  --accent-strong: #151614;                     /* the button under a pointer. Not in the mockup, which has no such state */
   --on-accent: #fbfaf5;                         /* the button's label */
   --teal: #3f8f8a;                              /* the look's second color. Lines only, never text */
   --panel: #2e2f2c;                             /* the summary panel of a report */
   --panel-ink: #fbfaf5;
-  --panel-muted: #c9cac3;
+  --panel-muted: #c9cac3;                       /* quiet text and a link on the panel. Neither is in the mockup, which has no report */
   --panel-link: #a9d6d2;
 
   /* Type */
@@ -87,6 +87,7 @@
   /* Corner and shadow */
   --radius-sm: 6px;
   --radius: 10px;                               /* the calm look's corner */
+  --radius-field: 14px;                         /* the search box, as the mockup draws it */
   --radius-pill: 999px;                         /* the button, whose ends are half circles */
   --shadow-card: 0 1px 2px rgb(46 47 44 / 0.06), 0 4px 14px rgb(46 47 44 / 0.04);
   --shadow-field: 0 8px 30px rgb(46 47 44 / 0.08);
@@ -210,7 +211,7 @@ input {
   min-height: 3.5rem;
   padding: 0 var(--space-5);
   border: 1px solid var(--edge);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-field);
   background: var(--field);
   box-shadow: var(--shadow-field);
   color: var(--ink);
