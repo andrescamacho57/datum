@@ -263,7 +263,7 @@ The test that pins the policy header word for word, and the one that asks every 
 8. **The dark theme was kept.** The mockup is light only. The app has had a dark theme since leg E1, tests require it, and dropping it would have been a change nobody asked for.
 9. **The no-green rule was kept, and three of the mockup's colors moved to fit it** (Q121).
 10. **No test for pull request 5.** It adds no logic, and a test of a style rule's text would only repeat the rule.
-11. **The mockup was committed as it is,** with its example names, as the brief says. The review then found that one of the names is a registered company's and a second is a legal ending away from another's. The brief's instruction was followed, the fact is written into row Q122, and the recommendation there is to swap the name.
+11. **The mockup was committed as it is,** with its example names, as the brief says. The review then found that one of the names is a registered company's and a second is a legal ending away from another's. The brief's instruction was followed, both facts are written into row Q122, and the recommendation there is to swap all three shortlist names and the misspelled search.
 
 ---
 
@@ -345,7 +345,7 @@ Nine of the eleven were sentences, on the home page, in a README or in a descrip
 | Paid services | 0 |
 | Requests to outside hosts | 5: one style sheet from fonts.googleapis.com, two font files from fonts.gstatic.com and two license texts from raw.githubusercontent.com |
 
-The review ran 23 subagents on the plan this session runs under: 21 runs of the `reviewer` subagent, this report's own last round among them, and two security passes.
+The review ran 24 subagents on the plan this session runs under: 22 runs of the `reviewer` subagent and two security passes. The 22 are one fewer than the table's rounds and checks add up to, because one run read round 3 of pull requests 4 and 5 together. They include this report's three rounds and its fix-only check.
 
 ---
 
