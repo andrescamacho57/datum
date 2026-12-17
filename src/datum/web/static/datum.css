@@ -295,6 +295,33 @@ button[aria-busy="true"]::before {              /* a small ring that turns, besi
 .callout { padding: var(--space-3) var(--space-4); border: 1px solid var(--rule); border-left: 4px solid var(--teal); border-radius: var(--radius); background: var(--surface); }   /* a message: the calm look's card, with the teal line every message has, whatever it says */
 .callout strong { font-weight: 500; }           /* the box already sets the line apart. Full weight on a message of twenty lines is hard to read */
 .note, .count { color: var(--muted); font-size: var(--text-sm); }
+/* A fold: a paragraph about how matching or a rule works, or a source's note, closed until it is opened. It is the browser's
+   own <details> element, so it opens with a tap, a click, Enter or Space, and no script runs. */
+.fold { margin: 0 0 var(--space-4); }
+.fold > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);                       /* 44 pixels: the row is something a thumb taps */
+  cursor: pointer;
+  color: var(--link);
+  font-size: var(--text-sm);
+  list-style: none;                             /* the browser's own triangle is replaced by the chevron below */
+}
+.fold > summary::-webkit-details-marker { display: none; }   /* Safari draws its triangle unless told not to */
+.fold > summary::before {                       /* a chevron drawn with two borders, not a character: right when closed, down when open */
+  content: "";
+  flex: none;
+  padding: 0.2em;                               /* the chevron's size, as padding round nothing */
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+.fold[open] > summary::before { transform: rotate(45deg); }
+.fold > p { margin: 0 0 var(--space-3); }
+.checked .fold { margin: 0; }
+.summary .fold { margin: 0; }
+.summary .fold > summary { color: var(--panel-link); }   /* on the dark panel of a report's summary, the panel's own link color */
 .count a, .source a, td a, .checked a { padding-block: 0.85rem; text-decoration-color: var(--edge); }
 .count a:focus-visible, .source a:focus-visible, td a:focus-visible, .checked a:focus-visible { outline-offset: calc(2px - 0.85rem); }   /* the ring hugs the words, and does not cross the lines above and below */   /* a link inside a line keeps its place in the line, and this makes the part a thumb can hit 44 pixels tall */
 .action a {
@@ -356,7 +383,7 @@ article h2 a { display: inline-block; padding-block: 0.7rem; }      /* the compa
   color: var(--panel-ink);
 }
 .summary strong { font-size: var(--text-lg); line-height: 1.4; }
-.summary p:last-child { margin: 0; }           /* the sentence of rule W4, at the size and in the color of the text around it. It balances the line above, so it is not made quieter */
+.summary p:last-child { margin: 0; }           /* the sentence of rule W4, folded under the summary line, at the size and in the color of the text around it. It balances the line above, so it is not made quieter */
 .summary .caution { border-left-color: var(--panel-muted); }
 .summary .caution strong { font-size: var(--text-base); }   /* on a report the caution is said once, at the top, at full size */
 .flags { margin-bottom: var(--space-6); }
@@ -605,4 +632,6 @@ th[scope="row"] { width: 34%; padding-right: var(--space-4); font-weight: 600; }
   a { padding: 0; text-decoration: none; }
   .motion .reveal { opacity: 1; transform: none; }   /* a piece of the home page that had not faded in yet is still printed */
   a[href^="http"]::after { content: " <" attr(href) ">"; }   /* paper cannot follow a link, so a source's address is printed beside it */
+  details::details-content { content-visibility: visible; }   /* paper cannot open a fold, so what it holds is printed. Chrome 131 and Safari 18.4 read this */
+  @supports selector(::details-content) { .fold > summary { display: none; } }   /* and the row that opens it is left off, where the text is printed */
 }

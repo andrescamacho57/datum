@@ -91,8 +91,10 @@ def a_report(flags=()):
         document_number="T26000000001", built_on=date(2026, 11, 24), name="INVENTED ROOFING CORP",
         headline=(a_fact(text="Inactive with the state as of Oct 7, 2026."), a_fact(text="Florida corporation (for profit), on record since 2010.")),
         company=((wording.LABEL_STATUS, a_fact()),), company_source=a_fact(), flags=tuple(flags),
-        sources_checked=(a_fact(text="source one"), a_fact(text="source two")), sources_not_checked=("Court cases",),
-        identification=a_fact(text=wording.IDENTIFIED_BY_NUMBER), caution="",
+        sources_checked=(a_fact(text="Source one: data through Oct 7, 2026. A note.", citation="Source one"),
+                         a_fact(text="Source two: data through Nov 16, 2026. ", citation="Source two")),
+        sources_checked_more=("A note.", ""), sources_not_checked=("Court cases",),
+        identification=a_fact(text=wording.IDENTIFIED_BY_NUMBER), identification_more="", caution="",
     )
 
 
@@ -223,3 +225,24 @@ def test_the_two_sentences_at_the_top_of_a_report_are_facts_and_there_are_exactl
                   (a_fact(text="only one"),), ()):
         with pytest.raises(ValidationError):
             Report(**{**a_report().model_dump(), "headline": wrong})
+
+
+def test_a_report_splits_each_folded_line_at_its_own_end_and_refuses_an_end_that_is_not_the_lines():
+    # Dec 17, 2026: the page folds a source's note and the identification line's rule sentence. The split is read off the whole line,
+    # so the page cannot show a word twice or drop one. It fails if a note that is not the end of its line is accepted.
+    report = a_report()
+    assert report.checked_lines == (
+        (report.sources_checked[0], ": data through Oct 7, 2026.", "A note."),
+        (report.sources_checked[1], ": data through Nov 16, 2026.", ""),   # no note: nothing is folded but the link and fetch date
+    )
+    assert report.identification_line == wording.IDENTIFIED_BY_NUMBER
+    by_address = Report(**{**a_report().model_dump(), "identification": a_fact(text="from the street. A company matches when ..."),
+                           "identification_more": "A company matches when ..."})
+    assert by_address.identification_line == "from the street."
+    for change in ({"sources_checked_more": ("A note.",)},                 # one note for two sources
+                   {"sources_checked_more": ("Another note.", "")},        # a note that is not the end of its line
+                   {"identification_more": "a sentence the line does not end with"},
+                   {"sources_checked": (a_fact(text="Source one: data through Oct 7, 2026. A note.", citation="Another name"),
+                                        a_fact(text="Source two: data through Nov 16, 2026. ", citation="Source two"))}):   # a line that does not begin with its name
+        with pytest.raises(ValidationError, match="folded"):
+            Report(**{**a_report().model_dump(), **change})

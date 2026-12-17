@@ -121,6 +121,12 @@ NOT_CHECKED_ALWAYS = (                      # what no table of flags lists. Datu
     "Changes to a company's status after the snapshot date",
 )
 
+# --- What a page folds away until it is opened ------------------------------------------
+# A paragraph that explains how matching or a rule works stands inside a closed <details> element under the first summary,
+# and a checked source's note under the second (Dec 17, 2026). No paragraph's words change: only where it stands does.
+FOLD_HOW_MATCHED = "How we matched these"
+FOLD_MORE_ABOUT_SOURCE = "More about this source"
+
 # --- How the company was identified (rules W6 and W7) -------------------------------------
 LABEL_IDENTIFIED = "How this company was identified"
 IDENTIFIED_BY_SEARCH = "from {fields} · match level {level} ({evidence}) · chosen by the user from a shortlist."

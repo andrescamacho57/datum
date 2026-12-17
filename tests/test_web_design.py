@@ -511,3 +511,20 @@ def test_on_a_phone_each_part_of_the_row_under_a_name_starts_its_own_line_with_n
     assert "clip-path: inset(50%)" in rules[".meta .sep"] and "position: absolute" in rules[".meta .sep"]   # the dot is not drawn, and takes no room
     outside = without_comments(CSS).replace(phone, "")
     assert ".sep" not in outside                                           # on a wide screen the dot is drawn, between the parts of one line
+
+
+def test_a_folds_summary_row_is_at_least_44_pixels_tall_and_every_fold_starts_closed_with_no_script():
+    # Dec 17, 2026. A fold's row is a tap target, so it is held to the 44 pixels of --tap. scripts/preview_pages.py measures every tap
+    # target on every page in Chrome at a phone's width and a laptop's, and that check is run by hand. This fails if the row's
+    # minimum height is dropped or lowered, if --tap shrinks, if a template opens a fold, or if a fold is given a script.
+    screen = without_comments(CSS).split("@media print")[0]                # paper has no tap, and its rule for the row is its own
+    rules = {selector.strip(): body for selector, body in re.findall(r"([^{}]+?)\s*\{([^{}]*)\}", screen)}
+    assert "min-height: var(--tap)" in rules[".fold > summary"]
+    assert re.search(r"--tap:\s*2\.75rem;", CSS)                          # 2.75 times the browser's 16-pixel text: 44 pixels
+    folded = [path for path in TEMPLATES if 'class="fold"' in path.read_text()]
+    assert sorted(path.name for path in folded) == ["address.html", "report.html", "shortlist.html"]
+    for path in folded:
+        text = path.read_text()
+        assert not re.search(r'<details class="fold"[^>]*\bopen\b', text), path.name   # closed until it is opened
+        assert "<script" not in text and not re.search(r"\bon[a-z]+=", text), path.name   # the browser's own element, and no script
+    assert "content-visibility: visible" in re.search(r"@media print \{(.*)", CSS, flags=re.DOTALL).group(1)   # paper prints what a fold holds
