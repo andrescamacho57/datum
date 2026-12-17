@@ -535,13 +535,11 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
 
 - **What it is.** Near the top of a report, "Also registered to trade under:" lists the active trade
   names whose registration names the company by its own document number, each linked to the state's
-  search with its registration number. With none, "No trade name registration lists this company as its
-  owner." The report is `docs/legs/j1-report-trade-names.md`.
-- **The numbers.** 353,833 companies gain at least one trade name, 477,150 names in all. 20 links were
+  search with its registration number. The report is `docs/legs/j1-report-trade-names.md`.
+- **The numbers.** 353,815 companies gain at least one trade name, 477,127 names in all. 20 links were
   sampled by hand and all 20 hold.
-- **What it does not say.** For 42,608 companies the register names them on a registration the report
-  does not show, so the report says neither line and keeps "Fictitious names" under "Not checked"
-  (question Q128).
+- **What it does not do yet.** The sentence for a company with none, and taking "Fictitious names" off
+  "Not checked", wait for the lawyer's answer to question Q89 (question Q128).
 - **Before the app runs it.** Script 28 and a load of the trade names, or every report fails.
 
 ---
