@@ -26,3 +26,146 @@ CONTACT_MAILTO = "mailto:" + CONTACT_EMAIL
 # it opens the visitor's mail program. The app itself sends nothing and loads nothing.
 # The mockup's footer also reads "Terms · Privacy". Neither page is written yet (PROGRESS.md,
 # "Write the terms of use and the privacy policy"), so the footer does not name them.
+
+
+# --- The home page (leg H1) --------------------------------------------------------------------
+# The page is the calm look of docs/design/home_direction_b.html, the mockup Andres approved on
+# Dec 17, 2026. Its words come from that mockup and from the public page, site/index.html. A
+# sentence that differs from both says why in the comment beside it. The sections are in the
+# order the brief for leg H1 lists them. That is the mockup's order with one move. Count the hero
+# as the first section and leave out the mockup's example shortlist (its section `try`, which the
+# page does not build): "Help shape Datum" then stands fourth in the mockup and seventh here. The page shows no sample shortlist and no
+# sample report.
+
+# The header's links to the page's sections, which a phone does not show, and its button.
+NAV_CHECKS = "What Datum checks"
+NAV_HOW = "How it works"
+NAV_HELP = "Help shape it"
+NAV_CONTACT = "Contact"
+NAV_SEARCH = "Check a company"                 # on the home page the button leads to the search box in the hero. Elsewhere it is wording.NAV_NEW_SEARCH
+
+# The hero: the search box itself, under these three lines. The box, its label, its hint and its
+# example are the ones of every other page (templates/_form.html and datum.wording).
+HERO_EYEBROW = "/public records for trade contractors"
+HERO_HEADING = "Know who you're working for"
+HERO_HEADING_ACCENT = "before you take the job"
+HERO_LEDE = "One search of Florida's public business records on your commercial client."
+# Florida and commercial clients only: decision d3 in docs/decisions.json.
+
+# What Datum checks. The three records a report can show (docs/PROJECT_CONTEXT.md, "Version one
+# sources": the Sunbiz bulk files and the DBPR license files).
+CHECKS_EYEBROW = "What Datum checks"
+CHECKS_HEADING = "The public record, in one place"
+CHECKS_INTRO = "Before you send a crew, you should know the business on the other end is real and what is on the public record against it."
+CHECKS = (
+    ("R", "Business registration",
+     "Whether the company is registered with the Florida Division of Corporations and whether it is still active. "
+     "Datum also reads the trade names that companies register, so it can find a company by the name it trades under."),
+    # The public page says "and the trade names it files under". A report does not list a company's trade names: it names
+    # them under "Not checked" (wording.NOT_CHECKED_ALWAYS), because Datum reads them to FIND a company and not to flag one.
+    ("L", "Contractor licenses",
+     "A Florida contractor license that is tied to the company and inactive in the state's file, with its status. A report does not list an active license."),
+    # The mockup and the public page say "Whether the company holds a Florida contractor license, and that license's
+    # status". A report shows a license only when DBPR's file gives it as inactive (the flag dbpr_license_inactive in
+    # pipeline/models/marts/company_flags.sql), and it has no line for a license that is active or not found.
+    ("T", "Federal tax liens", "Federal tax liens filed against the business with the State of Florida."),
+)
+CHECKS_NOTE = ("Public business records only. Datum looks up businesses, never a person. "
+               "County liens and judgments, court cases, and UCC (Uniform Commercial Code) filings are not shown today.")
+# Rule 2 of CLAUDE.md: business and public records only, never an owner or a guarantor. The mockup and the public page say
+# this with the words "consumer credit reports". Rule W4 keeps the word "credit" off every page of the app, so that a
+# report can never read as a rating, and this page keeps that rule (question Q117 in docs/open_questions.md).
+# The mockup and the public page say these "are planned for later versions". One county's liens are in version one's
+# plan, and they are built and not displayed (dbt's show_duval is false, ruling R20). Courts and UCC are version 1.1.
+# So the page says only what is true of a report today, and promises no version.
+
+# How it works: the four steps a search really takes today.
+HOW_EYEBROW = "How it works"
+HOW_HEADING = "Four steps"
+# The mockup's heading ends "about a minute". No file measures the whole visit, so the page gives no time.
+HOW_STEPS = (
+    ("Type what you know", "The Florida business's name and its city, or a street address that begins with its house number."),
+    # What the two searches use, as wording.SEARCH_HINT says.
+    ("Pick the company you mean",
+     "Names are messy. For a name, Datum lists the registered companies closest to what you typed and says how much of each record agrees. "
+     "For an address, it lists the active companies whose principal address matches, unless too many companies match to list them."),
+    # The mockup says Datum "matches the name you have to the correct registered business". The app shows a list and the
+    # contractor picks. A name search lists five companies with a match level each, and under them any other company
+    # at the level Strong (decisions d32 and d36). An address search gives no level (rule S4) and lists no company at all
+    # when more than 50 companies match, the inactive ones counted too (search.MOST_AT_AN_ADDRESS), so the page names no
+    # number and says "too many companies", as wording.ADDRESS_TOO_MANY does. Its other words are the app's own as well:
+    # "principal address" and "matches", never "is at" or "registered there", because the comparison is looser than
+    # that (the comment under wording.ADDRESS_COMPARED says why).
+    ("Datum pulls the records", "Registration status, inactive contractor licenses and federal tax liens tied to that business."),
+    ("You get a plain-English summary", "What was found and what wasn't, with the official source for each."),
+)
+
+# Who it's for, with what Datum is and is not.
+WHO_EYEBROW = "Who it's for"
+WHO_HEADING = "Shops that do the work before they get paid"
+WHO_INTRO = ("HVAC, plumbing and electrical shops, construction subcontractors and other trade businesses. "
+             "When a client doesn't pay, a small shop carries the cost of the labor and materials already in the job.")
+WHO_CARDS = (
+    ("What Datum is", "A lookup of public business records. Every record it shows links to its official source."),
+    # Rule 3 of CLAUDE.md: every fact carries a source URL and a fetch time. The mockup says "on every line". A report's
+    # summary and its "Not checked" list are lines with no link, so the page says "every record".
+    ("What Datum is not",
+     "It is not advice, and it gives no rating of a business. Datum is not a lender or a collections agency, "
+     "and it looks up businesses only, never an owner's personal finances."),
+    # docs/PROJECT_CONTEXT.md, section 1: "Analysis, not advice" and "Datum is not: a lender, a collections agency ...".
+    # No rating: decision d16. Never an owner: rule 2 of CLAUDE.md. The mockup's words here are "not a credit report" and
+    # "consumer credit data", which rule W4 keeps off the page (question Q117).
+    ("Where it works today", "Florida businesses. More states and more record types are planned for later."),
+    # Decision d3, and its note to revisit: expand to more states.
+)
+
+# About Datum. DRAFT: Andres has not approved this paragraph (question Q118). It names only the founder, as site/README.md allows.
+ABOUT_EYEBROW = "About Datum"
+ABOUT_HEADING = "A fixed point to measure a client against"
+ABOUT_PARAGRAPHS = (
+    "Small contractors do the work first and get paid later, and so a client who doesn't pay becomes the contractor's loss. "
+    "Datum exists so a shop can look up the business on the other end before the job starts, using records the state already publishes.",
+    "A datum is the reference point a surveyor measures everything else from. It is also the singular of data. "
+    "Datum is built in Florida by Andres, an engineer who spent five years in small-business risk at American Express.",
+    # docs/PROJECT_CONTEXT.md, section 2: an engineer and builder, five years inside American Express small-business risk.
+)
+ABOUT_CONTACT = "Questions go to"              # followed on the page by the contact address, as a link
+
+# Common questions. Only questions a repo file answers. The mockup's fourth, "Do you keep what I type?", is left out: its
+# answer there points at a privacy page, and that page is not written.
+FAQ_EYEBROW = "Common questions"
+FAQ_HEADING = "Plain answers"
+FAQ = (
+    ("Where do the records come from?",
+     "From the State of Florida's own published files: the Division of Corporations for registrations, trade names and federal tax liens, "
+     "and the Department of Business and Professional Regulation for contractor licenses."),
+    ("What does it cost?", "Looking up a company is free while Datum is in development."),
+    # DRAFT: no decision sets a price, and docs/PROJECT_CONTEXT.md, section 5, says pricing is open (question Q119).
+    ("What if Datum finds nothing?",
+     "It says so. Finding no record does not mean nothing is on file anywhere, and the report lists the sources it looked at and the ones it did not."),
+    # A report's summary reads "in the sources checked", and every report ends with its two lists, Checked and Not checked.
+)
+
+# Help shape Datum: the two offers of decision d35, in the words of the public page.
+HELP_EYEBROW = "Help shape Datum"
+HELP_HEADING = "Help shape Datum, and get a gift card"
+HELP_INTRO = ("We're building Datum around how contractors really check out new clients. "
+              "If you run a licensed Florida trade or construction business, pick whichever works for you.")
+SURVEY_REWARD = "$10"
+SURVEY_HEADING = "Answer a 3-minute survey"
+SURVEY_TEXT = "Six short questions about how you check out new commercial customers. Answer all six and get a $10 Home Depot or Lowe's e-gift card."
+SURVEY_BUTTON = "Take the survey"
+SURVEY_NEW_TAB = " (opens in a new tab)"       # read aloud after the button's label, and not shown
+SURVEY_URL = "https://docs.google.com/forms/d/e/1FAIpQLSd7qHP60lcCptoag9YjJGJrNO9ff2u0FhBUi7Dl5fROVkF51A/viewform"
+# The Google Form "Datum contractor survey" of decision d35, at the address the public page links to. It is the one
+# address outside the app that the home page links to, and a link is all it is: the page loads nothing from it.
+CALL_REWARD = "$50"
+CALL_HEADING = "Talk with us for 15 minutes"
+CALL_TEXT = "A phone call about the same questions. It's research, not a sales call, and there's nothing to buy. Afterward we send a $50 Home Depot or Lowe's e-gift card."
+CALL_BUTTON = "Email us to set up a call"
+CALL_MAILTO = CONTACT_MAILTO + "?subject=15-minute%20call"
+HELP_TERMS = "The survey card is one per business, for licensed Florida trade contractors, for the first 50 responses. The survey form lists its full terms."
+
+# The closing call to action.
+CLOSING_HEADING = "See what is on file before you take the work."
+CLOSING_STATUS = "Datum is in development."     # the public page's own line, and docs/PROJECT_CONTEXT.md's status: pre-launch

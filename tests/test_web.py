@@ -1175,6 +1175,10 @@ def test_every_page_has_a_viewport_tag_and_loads_only_the_apps_own_style_sheets(
         assert not re.findall(r"\son[a-z]+\s*=", answer.text) and "javascript:" not in answer.text.lower()
         assert "http://" not in answer.text.replace("http://www.w3.org", "")   # nothing loaded from elsewhere
         outside = [link for link in re.findall(r'(?:src|href)="(https?://[^"]+)"', answer.text)]
+        if answer is pages[0]:              # the home page links to the survey of decision d35, once, and to nothing else outside the app (leg H1)
+            assert outside == ["https://docs.google.com/forms/d/e/1FAIpQLSd7qHP60lcCptoag9YjJGJrNO9ff2u0FhBUi7Dl5fROVkF51A/viewform"]
+            assert 'target="_blank" rel="noopener noreferrer"' in answer.text and not re.findall(r'src="https?://', answer.text)   # a link, which loads nothing
+            outside = []
         assert all(link.startswith(("https://search.sunbiz.org/", "https://dos.fl.gov/", "https://www.myfloridalicense.com/")) for link in outside)   # only links to the sources
 
 
@@ -1260,3 +1264,13 @@ def test_a_card_says_when_a_registrations_county_is_the_place_typed_and_the_repo
     assert "that registration" not in report and "ST. JOHNS" not in report and "X26000900002" not in report   # the report's identification line stands under the COMPANY's source (question Q84)
     banned = re.compile(r"\b(" + "|".join(wording.BANNED_WORDS) + r")\b", re.IGNORECASE)
     assert not banned.search(seen(shortlist.text))
+
+
+def test_the_home_page_answers_200_holds_the_search_form_and_its_form_reaches_the_search(browser):
+    # Leg H1: the home page is the approved design, and the search box in its hero is the real search.
+    home = browser.get("/")
+    assert home.status_code == 200 and home.text.count('<form method="post" action="/search">') == 1
+    assert '<input id="note" name="note" type="text" maxlength="500" required' in home.text and '<label for="note">Describe the client</label>' in home.text
+    assert "Know who you&#39;re working for" in home.text and '<body class="home">' in home.text
+    answer = browser.post("/search", data={"note": NOTE})                # what the form sends: one field, named note, by POST
+    assert answer.status_code == 200 and "Which company do you mean?" in answer.text and '<body>' in answer.text   # and no other page takes the home page's class

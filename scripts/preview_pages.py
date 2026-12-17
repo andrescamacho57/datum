@@ -133,7 +133,7 @@ def page_states() -> list[State]:
     def add(name, shows, answer):
         made.append(State(name, shows, answer.status_code, answer.text))
 
-    add("01_home", "The search box", client().get("/"))
+    add("01_home", "The home page: the search box in its hero, and the sections that say what Datum is", client().get("/"))
     add("02_shortlist_tie", "A shortlist whose two companies tie at the level Strong", search(client(companies=tied_pair())))
     add("03_shortlist_rank_order", "A shortlist in search order, with the sentence of rule S12 under it", search(client(companies=out_of_level_order(), fields=ACME)))
     add("04_shortlist_mixed", "A shortlist of five: an inactive company, and companies rated Possible with their caution", search(client()))

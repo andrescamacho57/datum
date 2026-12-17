@@ -57,6 +57,18 @@
   --panel-ink: #fbfaf5;
   --panel-muted: #c9cac3;                       /* quiet text and a link on the panel. Neither is in the mockup, which has no report */
   --panel-link: #a9d6d2;
+  --band: #f4f3ed;                              /* every other section of the home page, a shade under the page */
+  --chip: #dde9e6;                              /* the square behind a letter, and the circle behind the mark */
+  --heading-from: #4f9690;                      /* the hero heading's second half runs between these two teals */
+  --heading-to: #2f7f8c;
+  --land-mid: #d2e3e0;                          /* the landscape behind the search box: sky into water ... */
+  --land-low: #a9cbbf;
+  --hill-near: #8fb79a;                         /* ... a sage hill ... */
+  --hill-near-deep: #6f9f8f;
+  --hill-far: #e9cf9b;                          /* ... and a sand one */
+  --hill-far-deep: #c9b27c;
+  --glass: rgb(255 255 255 / 0.72);             /* the search box on the landscape, which shows faintly through it */
+  --glass-edge: rgb(255 255 255 / 0.9);
 
   /* Type */
   --font-display: "Instrument Sans", -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
@@ -81,6 +93,10 @@
   --space-6: 2rem;
   --space-7: 3rem;
   --gutter: clamp(1rem, 4vw, 2rem);             /* the page's side margin: a little on a phone, more on a laptop */
+  --measure-wide: 70rem;                        /* the home page's column, which holds three cards side by side */
+  --measure-text: 40rem;                        /* a paragraph on the home page */
+  --measure-heading: 46rem;
+  --measure-form: 36rem;                        /* the search box in the hero */
   --measure: 50rem;                             /* the widest a column of text gets. A ceiling, so it never makes a page wider than its screen */
   --tap: 2.75rem;                               /* 44 pixels: the smallest thing a thumb is asked to hit */
 
@@ -88,6 +104,7 @@
   --radius-sm: 6px;
   --radius: 10px;                               /* the calm look's corner */
   --radius-field: 14px;                         /* the search box, as the mockup draws it */
+  --radius-lg: 16px;                            /* the closing panel of the home page */
   --radius-pill: 999px;                         /* the button, whose ends are half circles */
   --shadow-card: 0 1px 2px rgb(46 47 44 / 0.06), 0 4px 14px rgb(46 47 44 / 0.04);
   --shadow-field: 0 8px 30px rgb(46 47 44 / 0.08);
@@ -111,6 +128,18 @@
     --panel-ink: #f3f2ec;
     --panel-muted: #bfc1b9;
     --panel-link: #a9d6d2;
+    --band: #20211f;
+    --chip: #2c3d3b;
+    --heading-from: #8fd0c9;
+    --heading-to: #5fb3c0;
+    --land-mid: #26302f;
+    --land-low: #2c3d3b;
+    --hill-near: #3a4f47;
+    --hill-near-deep: #2f4039;
+    --hill-far: #5a5140;
+    --hill-far-deep: #453e31;
+    --glass: rgb(43 44 41 / 0.72);
+    --glass-edge: rgb(138 140 132 / 0.9);
     --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3);
     --shadow-field: 0 8px 30px rgb(0 0 0 / 0.3);
   }
@@ -356,6 +385,129 @@ th[scope="row"] { width: 34%; padding-right: var(--space-4); font-weight: 600; }
   button { grid-column: 2; grid-row: 2; margin-top: 0; }             /* the button sits beside the box, and the hint under both */
   article { padding: var(--space-5) var(--space-5) var(--space-4); }
   .sources { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-6); }
+}
+
+/* --- The home page (leg H1) ------------------------------------------------------------------------
+   The calm look of docs/design/home_direction_b.html: the search box in the hero, standing in a soft
+   landscape, and under it the sections that say what Datum is. The page shows no sample result.
+   Every rule here starts with a class that only the home page has, so no other page changes. The
+   landscape's sage and sand are too weak a color to read as a signal (tests/test_web_design.py
+   measures each), and they sit behind the search box only, never beside a company. */
+
+.home main { max-width: none; padding: 0; }      /* the home page's bands run from edge to edge, and each holds its own column */
+.home .site-header { border-bottom: 0; }
+.home .site-header .wrap, .home .site-footer .wrap, .wide { max-width: var(--measure-wide); }
+.site-nav .section-link { display: none; }      /* a phone shows the name and the button. The links to the sections come in on a wider screen */
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* read aloud, and not shown */
+.eyebrow { margin: 0; color: var(--muted); font-family: var(--font-mono); font-size: var(--text-xs); }
+.fine { margin: var(--space-5) 0 0; color: var(--muted); font-size: var(--text-sm); }
+.fine a { display: inline-block; padding-block: 0.7rem; }   /* 44 pixels tall for a thumb, inside a line of small text */
+.pill {                                         /* a link drawn as the look's button */
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding-inline: var(--space-5);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.pill:hover { background: var(--accent-strong); }
+.go { margin: 0; }
+
+.home .hero { padding-block: var(--space-5) 0; text-align: center; }
+.home .hero .wrap { display: grid; justify-items: center; gap: var(--space-4); }
+.home .hero h1 { margin: 0; max-width: var(--measure-heading); font-size: clamp(2.25rem, 9vw, 4.25rem); }
+.home .hero h1 span {                           /* the second half of the heading, in the look's teal, running from light to deep */
+  display: block;
+  background: linear-gradient(90deg, var(--heading-from), var(--heading-to));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.lede { margin: 0; max-width: var(--measure-text); font-size: var(--text-lg); }
+.land {                                         /* the landscape the search box stands in: sky into water, with two soft hills at its foot */
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  margin-top: var(--space-3);
+  padding: var(--space-6) var(--space-4) 5.5rem;
+  border-radius: 18px 18px 0 0;
+  background: linear-gradient(180deg, var(--paper) 0, var(--land-mid) 60%, var(--land-low) 100%);
+}
+.land::before, .land::after {                   /* the two hills. They are drawn, not loaded, and they hold nothing a person needs */
+  content: "";
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  bottom: -30%;
+  height: 60%;
+  border-radius: 50% 50% 0 0;
+}
+.land::before { background: radial-gradient(ellipse at 30% 0, var(--hill-near), var(--hill-near-deep) 70%); opacity: 0.55; }
+.land::after { left: 30%; bottom: -40%; background: radial-gradient(ellipse at 60% 0, var(--hill-far), var(--hill-far-deep) 70%); opacity: 0.5; }
+.land form { position: relative; z-index: 1; max-width: var(--measure-form); margin-inline: auto; text-align: left; }
+.land input { border-color: var(--glass-edge); background: var(--glass); backdrop-filter: blur(8px); }
+.land form small { color: var(--ink); }         /* on the landscape the quiet gray is too faint, so the hint takes the main text's color */
+
+.band { padding-block: var(--space-7); }
+.tint { background: var(--band); }
+.head { display: grid; gap: var(--space-3); max-width: var(--measure-text); margin-bottom: var(--space-6); }
+.head h2 { margin: 0; font-size: clamp(1.65rem, 5vw, 2.5rem); }
+.head p { margin: 0; color: var(--muted); }
+.head .eyebrow { color: var(--muted); }
+.cards, .steps, .offers { display: grid; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+.card {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  padding: var(--space-5);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.card h3 { margin: 0; font-size: var(--text-lg); }
+.card p { margin: 0; color: var(--muted); font-size: var(--text-sm); }
+.card .go { margin-top: var(--space-2); }
+.chip { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 8px; background: var(--chip); color: var(--link); font-weight: 600; }
+.steps { counter-reset: step; }
+.steps .card { counter-increment: step; }
+.steps .card::before { content: "0" counter(step); color: var(--link); font-family: var(--font-mono); font-size: var(--text-sm); }   /* 01 to 04 */
+.card .reward { color: var(--ink); font-size: var(--text-2xl); font-weight: 500; line-height: 1.1; }
+.about { display: grid; gap: var(--space-5); align-items: center; }
+.about .head { margin: 0; }
+.portrait { display: grid; place-items: center; width: 96px; height: 96px; border-radius: 50%; background: var(--chip); color: var(--link); }
+.portrait svg { width: 48px; height: 48px; }
+.faq { display: grid; gap: var(--space-3); max-width: var(--measure-text); }
+.faq details { padding: 0 var(--space-5); border: 1px solid var(--rule); border-radius: var(--radius); background: var(--surface); }
+.faq summary { display: flex; align-items: center; min-height: 3.5rem; cursor: pointer; font-weight: 600; }
+.faq details p { margin: 0 0 var(--space-4); color: var(--muted); }
+.closing {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-4);
+  padding: var(--space-7) var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  color: var(--panel-ink);
+  text-align: center;
+}
+.closing h2 { margin: 0; font-size: clamp(1.65rem, 5vw, 2.5rem); }
+.closing p { margin: 0; color: var(--panel-muted); }
+.closing .pill { background: var(--panel-ink); color: var(--panel); }
+.closing p a { display: inline-block; padding-block: 0.7rem; color: var(--panel-link); }
+
+@media (width >= 40rem) {
+  .site-nav .section-link { display: inline-flex; padding-inline: var(--space-3); background: transparent; color: var(--ink); font-weight: 400; }
+  .site-nav .section-link:hover { background: transparent; text-decoration: underline; }
+  .home .hero { padding-top: var(--space-7); }
+  .land { padding-top: var(--space-7); }
+  .band { padding-block: 4.5rem; }
+  .cards { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+  .steps { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+  .offers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .about { grid-template-columns: auto minmax(0, 1fr); gap: var(--space-6); }
 }
 
 /* --- Paper: a report printed from the browser ------------------------------------------------------ */

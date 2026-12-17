@@ -74,15 +74,21 @@ def test_no_template_and_no_style_rule_names_an_address_outside_the_app():
     # A page may LINK to a source's own site, and that address comes from the data, inside {{ }}. What a page LOADS, and every
     # address typed into a template or a style rule, has to be the app's own: it starts with one slash, or with # for a place on the page.
     assert len(TEMPLATES) == 9
+    survey = 0
     for path in TEMPLATES:
         text = path.read_text()
         assert not re.findall(r"https?:|//[a-z0-9]", text, flags=re.IGNORECASE), path.name          # no address of another site, with or without its scheme
         for attribute, value in re.findall(r'\b(href|src|action|srcset|poster|data)\s*=\s*"([^"]*)"', text):
-            from_the_data = re.fullmatch(r"\{\{[^}]+\}\}", value)                                   # a source's address, filled in from a Fact
+            from_the_data = re.fullmatch(r"\{\{[^}]+\}\}", value)                                   # a source's address, filled in from a Fact, or one of the three
+            survey += value == "{{ s.SURVEY_URL }}"                                                 # addresses site_text.py holds: two that open the mail program, and the survey
             own = value.startswith(("/", "#")) and not value.startswith("//")
             assert from_the_data or own, (path.name, attribute, value)
             if attribute != "href":                                                                 # only a link may leave the app. Nothing is loaded or sent elsewhere
                 assert own, (path.name, attribute, value)
+    assert survey == 1 and site_text.SURVEY_URL.startswith("https://docs.google.com/forms/d/e/") and site_text.CALL_MAILTO.startswith("mailto:hello@datumriskservices.com?")
+    for name, value in vars(site_text).items():                                                     # and site_text.py holds no other address: only the form of decision d35 leaves the app
+        if isinstance(value, str) and name != "SURVEY_URL":
+            assert not re.findall(r"https?:|//[a-z0-9]", value, flags=re.IGNORECASE), name
     for path in sorted((WEB / "static").glob("*.*")):                                               # the style sheet, the tab's picture, and any script
         if path.suffix == ".md":
             continue                                                                                # the README says where each file came from, and is not loaded by a page
@@ -187,7 +193,8 @@ def test_the_two_labels_are_styled_by_one_rule_and_by_no_other():
     reaching = [(part.strip(), body) for selector, body in rules for part in selector.split(",") if ends_in_a_label(part)]
     shared = [body for selector, body in rules if selector == ".mark, .meta strong"]
     assert len(shared) == 1 and "border: 1px solid var(--edge)" in shared[0] and "color: var(--ink)" in shared[0]
-    allowed = {"strong": {"font-weight"}, ".callout strong": {"font-weight"}, "form small": {"color"}, ".identified strong": {"color"}}
+    allowed = {"strong": {"font-weight"}, ".callout strong": {"font-weight"}, "form small": {"color"}, ".identified strong": {"color"},
+               ".land form small": {"color"}}                                                       # the hint under the home page's search box, on the landscape (leg H1). It is no label
     seen = set()
     for selector, body in reaching:
         looks = {name for name in re.findall(r"(?<![\w-])([a-z-]+)\s*:", body.lower()) if name.startswith(LOOK)}
@@ -318,7 +325,13 @@ def test_every_page_has_one_main_heading_headings_in_order_a_labelled_box_and_th
         for field in page.fields:
             assert field.get("id") in page.labels, (state.name, field)                              # every box has a label that names it
         assert '<a class="brand" href="/">' in state.html and f">{wording.APP_NAME}</a>" in state.html, state.name   # the name, and it leads back to the search
-        assert f'<nav class="site-nav"><a href="/">{wording.NAV_NEW_SEARCH}</a></nav>' in state.html, state.name
+        if state.name == "01_home":                                                                 # the home page's header links to its own sections, and its button leads to the search box in the hero
+            assert ('<nav class="site-nav"><a class="section-link" href="#checks">What Datum checks</a><a class="section-link" href="#how">How it works</a>'
+                    '<a class="section-link" href="#help">Help shape it</a><a class="section-link" href="#contact">Contact</a><a href="#search">Check a company</a></nav>') in state.html
+            for place in ("search", "checks", "how", "help", "contact"):
+                assert state.html.count(f' id="{place}"') == 1, place                               # every link of the header leads to a section that exists, once
+        else:
+            assert f'<nav class="site-nav"><a href="/">{wording.NAV_NEW_SEARCH}</a></nav>' in state.html, state.name
         assert '<a class="skip" href="#main">' in state.html and '<main id="main"' in state.html, state.name
         assert state.html.count(wording.DISCLAIMER) == 1, state.name                                # the disclaimer, once: in the footer, or at the end of a report
         if "_report_" not in state.name:
@@ -369,8 +382,64 @@ def test_the_sites_own_words_are_the_public_pages_footer_and_hold_no_banned_word
         "© 2026 Datum", "Jacksonville, Florida", "hello@datumriskservices.com", "mailto:hello@datumriskservices.com")
     public_page = (WEB.parents[2] / "site" / "index.html").read_text()
     assert "&copy; 2026 Datum" in public_page and site_text.PLACE in public_page and site_text.CONTACT_MAILTO in public_page
+    assert public_page.count(f'href="{site_text.SURVEY_URL}"') == 1 and f'href="{site_text.CALL_MAILTO}"' in public_page   # the survey and the call are reached at the public page's own two addresses
     banned = re.compile(r"\b(" + "|".join(W4_WORDS) + ")", re.IGNORECASE)
-    texts = [value for name, value in vars(site_text).items() if name.isupper() and isinstance(value, str)]
-    assert len(texts) >= 4
+    texts = every_text(site_text)
+    assert len(texts) >= 60 and "Federal tax liens" in texts and "What does it cost?" in texts     # the texts held in a tuple are read too
     for text in texts:
         assert not banned.findall(text), text                                                       # rule W4 holds for the site's own words too
+
+
+def every_text(module) -> list[str]:
+    """Every piece of text a module's capital-letter names hold, also inside a tuple of tuples."""
+    def inside(value):
+        if isinstance(value, str):
+            yield value
+        elif isinstance(value, tuple):
+            for part in value:
+                yield from inside(part)
+    return [text for name, value in vars(module).items() if name.isupper() for text in inside(value)]
+
+
+def test_the_home_page_has_the_briefs_sections_in_order_the_real_search_form_and_no_sample_result():
+    # Leg H1. The page is the calm look of docs/design/home_direction_b.html. Its hero holds the app's one search form, and nothing
+    # on the page is a result: the mockup's example shortlist and example report cards are not built.
+    home = next(state for state in preview_pages.page_states() if state.name == "01_home")
+    assert home.status == 200
+    order = [home.html.index(f'<section class="{kind}" id="{place}">') for kind, place in (
+        ("hero", "search"), ("band tint", "checks"), ("band", "how"), ("band tint", "who"), ("band", "about"), ("band tint", "faq"), ("band", "help"), ("band", "contact"))]
+    assert order == sorted(order) and home.html.count("<section") == 8                              # the eight sections of the brief, in its order, and no ninth. With the hero counted first and the mockup's example section `try` left out, the mockup has "Help shape Datum" fourth and the page has it seventh
+    hero = home.html[order[0]:order[1]]
+    assert '<form method="post" action="/search">' in hero and 'name="note"' in hero and home.html.count("<form") == 1   # the real search form, in the hero, once
+    for sample in ("Example data", "Strong match", "Possible match", "I read that as", "ACME ROOFING OF", "On file", "<article", "<ol class=\"app\"", "data-fill"):
+        assert sample not in home.html, sample                                                      # nothing of the mockup's example shortlist or example report cards
+    for unused in ("switch", "tablist", "bold", "classic", "Plus Jakarta", "Archivo"):
+        assert unused not in home.html and unused not in without_comments(CSS), unused              # and nothing of its switcher bar or its two other looks
+    assert home.html.count("<details") == 3 and home.html.count("<details open>") == 1              # three questions, each readable with no script
+    assert "Terms" not in home.html and "Privacy" not in home.html and "privacy" not in home.html   # no link and no word for a page that is not written
+
+
+def test_what_the_home_page_claims_is_typed_out_here_so_a_change_to_a_claim_is_a_change_to_this_test():
+    # Each claim below is one a reviewer checks against docs/decisions.json and docs/PROJECT_CONTEXT.md. A test that compared a
+    # sentence with the constant it came from would pass when the constant changed, so these are typed out.
+    assert [title for _, title, _ in site_text.CHECKS] == ["Business registration", "Contractor licenses", "Federal tax liens"]   # the three kinds of record version one shows
+    assert site_text.CHECKS_NOTE == ("Public business records only. Datum looks up businesses, never a person. "
+                                     "County liens and judgments, court cases, and UCC (Uniform Commercial Code) filings are not shown today.")
+    assert site_text.HOW_HEADING == "Four steps" and len(site_text.HOW_STEPS) == 4                  # and no time is promised
+    assert site_text.HOW_STEPS[1][1] == ("Names are messy. For a name, Datum lists the registered companies closest to what you typed and says how much of each record agrees. "
+                                         "For an address, it lists the active companies whose principal address matches, unless too many companies match to list them.")
+    assert site_text.HOW_STEPS[2][1] == "Registration status, inactive contractor licenses and federal tax liens tied to that business."
+    assert "principal address" in wording.ADDRESS_HEADING and "match" in wording.ADDRESS_COMPARED and "registered there" not in " ".join(every_text(site_text))   # the step uses the app's own words for an address search
+    assert "too many companies to list them" in wording.ADDRESS_TOO_MANY
+    assert "correct" not in " ".join(every_text(site_text)) and not re.findall(r"\b(five|5)\b", site_text.HOW_STEPS[1][1])   # the app shows a list. It promises neither the right company nor a number of companies
+    assert site_text.CHECKS[1][2] == "A Florida contractor license that is tied to the company and inactive in the state's file, with its status. A report does not list an active license."
+    assert site_text.WHO_CARDS[0] == ("What Datum is", "A lookup of public business records. Every record it shows links to its official source.")
+    assert site_text.WHO_CARDS[1] == ("What Datum is not", "It is not advice, and it gives no rating of a business. Datum is not a lender or a collections agency, "
+                                                           "and it looks up businesses only, never an owner's personal finances.")
+    assert site_text.FAQ[1] == ("What does it cost?", "Looking up a company is free while Datum is in development.")   # a draft: question Q119
+    assert site_text.ABOUT_PARAGRAPHS[1].endswith("Datum is built in Florida by Andres, an engineer who spent five years in small-business risk at American Express.")   # a draft: question Q118
+    assert (site_text.SURVEY_REWARD, site_text.CALL_REWARD) == ("$10", "$50") and "first 50 responses" in site_text.HELP_TERMS   # decision d35
+    everything = " ".join(every_text(site_text)).lower()
+    assert not re.findall(r"\d\s?(%|percent)", everything)                                         # no share of anything
+    for unsupported in ("customers trust", "users", "guarantee", "accurate", "instant", "real-time", "all 67", "every county", "court records are", "bankrupt"):
+        assert unsupported not in everything, unsupported                                           # no customer count, no accuracy figure and no source Datum does not show

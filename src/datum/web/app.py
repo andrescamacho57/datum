@@ -1,6 +1,6 @@
 """app.py: the web app a contractor uses on a phone (Phase C, leg C4).
 
-    GET  /                           the search box
+    GET  /                           the home page: the search box in its hero, and under it what Datum is (leg H1)
     POST /search                     the note ─▶ extract fields ─▶ a business is named: the shortlist of the name search
                                                               ├▶ no business, and a street with a house number: the companies at that address
                                                               └▶ neither: ask for a business name or an address, and show no company
@@ -46,7 +46,7 @@ function that opens the two backends. That is called dependency injection, and i
 every test runs with stand-ins and no network (CLAUDE.md rule 4).
 
 Every sentence a page shows about a company is in datum.wording. What the site says about itself,
-such as the footer's contact address, is in datum.web.site_text (leg H1). The templates only lay out.
+the home page's sections and the footer's contact address, is in datum.web.site_text (leg H1). The templates only lay out.
 """
 
 import base64                               # decodes the "Authorization: Basic ..." header
@@ -238,7 +238,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
 
     @app.get("/")
     def index(request: Request):
-        return page(request, "index.html")
+        return page(request, "index.html", home=True)   # the base template gives the home page its own class, for its wider bands
 
     def by_address(request: Request, street: str, city: str) -> Response:
         """The page for a note that names no business and gives a street with a house number (working rules S5, S6 and S8).
