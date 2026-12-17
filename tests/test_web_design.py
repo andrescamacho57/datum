@@ -73,8 +73,8 @@ def without_comments(css: str) -> str:
 def test_no_template_and_no_style_rule_names_an_address_outside_the_app():
     # A page may LINK to a source's own site, and that address comes from the data, inside {{ }}. What a page LOADS, and every
     # address typed into a template or a style rule, has to be the app's own: it starts with one slash, or with # for a place on the page.
-    assert len(TEMPLATES) == 9
-    survey = 0
+    assert len(TEMPLATES) == 10
+    survey = sunbiz = 0
     for path in TEMPLATES:
         text = path.read_text()
         assert not re.findall(r"https?:|//[a-z0-9]", text, flags=re.IGNORECASE), path.name          # no address of another site, with or without its scheme
@@ -83,8 +83,10 @@ def test_no_template_and_no_style_rule_names_an_address_outside_the_app():
             survey += value == "{{ s.SURVEY_URL }}"                                                 # addresses site_text.py holds: two that open the mail program, and the survey
             own = value.startswith(("/", "#")) and not value.startswith("//")
             assert from_the_data or own, (path.name, attribute, value)
-            if attribute != "href":                                                                 # only a link may leave the app. Nothing is loaded or sent elsewhere
+            sunbiz += (attribute, value) == ("action", "{{ sunbiz }}")                             # Dec 17, 2026: one form, a company record link, is sent to the state's search
+            if attribute != "href" and (attribute, value) != ("action", "{{ sunbiz }}"):              # only a link, and that one form, may leave the app. Nothing is loaded elsewhere
                 assert own, (path.name, attribute, value)
+    assert sunbiz == 1 and web.SUNBIZ_DOCUMENT_SEARCH == "https://search.sunbiz.org/Inquiry/CorporationSearch/ByDocumentNumber"   # once, and to that exact address
     assert survey == 1 and site_text.SURVEY_URL.startswith("https://docs.google.com/forms/d/e/") and site_text.CALL_MAILTO.startswith("mailto:hello@datumriskservices.com?")
     for name, value in vars(site_text).items():                                                     # and site_text.py holds no other address: only the form of decision d35 leaves the app
         if isinstance(value, str) and name != "SURVEY_URL":
@@ -148,6 +150,11 @@ def test_no_class_selector_or_color_is_named_for_a_verdict():
             for name in classes.split():
                 assert not words(name) & VERDICT_WORDS, (path.name, name)
         assert not re.findall(r"[✓✔✗✘★☆⚠⛔🛡]|&#x?[0-9a-f]+;|&(check|cross|star)[a-z]*;", path.read_text(), flags=re.IGNORECASE), path.name   # no tick, cross, star or shield drawn as a character
+    for module in (wording, site_text):                                                            # nor in the words a template fills in, but for the one mark
+        for name, value in vars(module).items():                                                   # of question Q129, which a page may draw only inside a fold
+            texts = [value] if isinstance(value, str) else [item for item in value if isinstance(item, str)] if isinstance(value, tuple) else []
+            if name != "CHECK_MARK":                                                               # a string, or each string of a tuple such as NOT_CHECKED_ALWAYS
+                assert not any(re.findall(r"[✓✔✗✘★☆⚠⛔🛡]", text) for text in texts), (module.__name__, name)
     for state in preview_pages.page_states():                                                      # and on the pages as a browser gets them, where a class
         for classes in re.findall(r"class\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))", state.html):   # written by an expression, or with no quotes, shows up too
             for name in " ".join(classes).split():
@@ -308,7 +315,7 @@ class Outline(HTMLParser):
             self.mains += 1
         elif tag == "label":
             self.labels.add(attrs.get("for"))
-        elif tag == "input":
+        elif tag == "input" and attrs.get("type") != "hidden":   # a hidden field of a record link's form is no box: nothing is shown or typed
             self.fields.append(attrs)
         elif tag == "html":
             self.lang = attrs.get("lang")

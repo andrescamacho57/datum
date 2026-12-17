@@ -1,14 +1,18 @@
 {% extends "base.html" %}
+{% import "_links.html" as links with context %}
 {% block content %}
 <h1>{{ w.ADDRESS_HEADING }}</h1>
 <p class="read-as as-recorded">{{ read_as }}</p>
 <details class="fold"><summary>{{ w.FOLD_HOW_MATCHED }}</summary>
-<p class="note">{{ compared }}</p>
-</details>
+{{ links.groups(groups, 2) }}
+<h2 class="group">{{ w.GROUP_WHY }}</h2>
+{% for candidate in candidates %}<p class="matched-name">{{ candidate.name.text }}</p>
+{{ links.matched(candidate.matched) }}
+{% endfor %}</details>
 <p class="callout"><strong>{{ active_line }}</strong></p>
 {% for candidate in candidates %}{% include "_address_candidate.html" %}
 {% endfor %}
-{% for fact in not_listed %}<p class="count">{{ fact.text }} <small>{{ w.LABEL_SOURCE }}: <a href="{{ fact.source_url }}" rel="noopener noreferrer">{{ fact.citation }}</a> · {{ fact.fetched_text }}</small></p>
+{% for fact in not_listed %}<p class="count">{{ fact.text }} <small>{{ w.LABEL_SOURCE }}: {{ links.record_link(fact) }} · {{ fact.fetched_text }}</small></p>
 {% endfor %}
 {% if only_inactive %}<p class="callout"><strong>{{ only_inactive }}</strong></p>{% endif %}
 <details class="fold"><summary>{{ w.FOLD_HOW_MATCHED }}</summary>

@@ -84,14 +84,18 @@ SECURITY_HEADERS = {
     "Cache-Control": "no-store",                            # a shortlist or a report is not kept by the browser or by anything between
     "Referrer-Policy": "no-referrer",                       # a link to a source's site does not tell that site which page it came from
     "X-Content-Type-Options": "nosniff",                    # the browser must not guess a file's type
-    "Content-Security-Policy": "default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+    "Content-Security-Policy": "default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self'; form-action 'self' https://search.sunbiz.org; base-uri 'none'; frame-ancestors 'none'",
     # Content-Security-Policy tells the browser what a page may load: the style sheet, the app's
     # own script files, the two font files and the tab's small picture, all from this app's own static/
     # folder, and nothing else. `script-src 'self'` lets the files in static/ run and nothing more: a
     # script written into a page, which is what markup that slipped through would be, is still
     # refused, and so is a script from any other site. Until leg E1 the policy let no script run
     # at all, and it let a picture be written into a file (`data:`), which only Pico CSS needed.
+    # `form-action` lets a form be sent to this app and to one other host, the state's corporate search, and nowhere
+    # else (Dec 17, 2026): a company record link is a small form that asks that search for the company's document
+    # number, because the search answers a document number only by POST (docs/access/sunbiz.md, tested 2026-09-15).
 }
+SUNBIZ_DOCUMENT_SEARCH = "https://search.sunbiz.org/Inquiry/CorporationSearch/ByDocumentNumber"   # the form's action; its host is the one form-action allows
 log = logging.getLogger("datum.web")
 
 OpenBackends = Callable[[], AbstractContextManager[tuple[SearchBackend, ReportBackend]]]
@@ -182,7 +186,8 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
 
     def page(request: Request, name: str, status: int = 200, **context) -> Response:
         """Render one template. Every template gets the wording module as `w` and the site's own words as `s`, and holds no sentence of its own."""
-        return templates.TemplateResponse(request, name, {"w": wording, "s": site_text, "robots": NO_INDEX, **context}, status_code=status)
+        return templates.TemplateResponse(request, name, {"w": wording, "s": site_text, "robots": NO_INDEX, "sunbiz": SUNBIZ_DOCUMENT_SEARCH, **context},
+                                          status_code=status)
 
     async def answered(request: Request, call_next) -> Response:
         """Let the request through to its page, and turn anything that goes wrong there into an empty 500.
@@ -271,9 +276,9 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         not_listed = address_counts(found)  # each count is a Fact, so it cites the records it was made from. The terminal takes its counts from the same function
         return page(
             request, "address.html", read_as=read_as, token=picks.put(identifications),
-            compared=wording.address_compared_text(found.house_number, city_given=bool(city)),
+            groups=wording.address_rule_groups(street, city, found.house_number),
             active_line=wording.count_text(len(found.active), wording.ADDRESS_ACTIVE_ONE, wording.ADDRESS_ACTIVE_MANY) or wording.ADDRESS_NO_ACTIVE,
-            candidates=[address_candidate_for_page(company) for company in found.active], not_listed=not_listed,
+            candidates=[address_candidate_for_page(company, found.house_number, city_given=bool(city)) for company in found.active], not_listed=not_listed,
             only_inactive=wording.only_inactive_text(len(found.active), len(found.inactive)),   # rule S16: no active company and at least one inactive one
         )
 
@@ -322,6 +327,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             candidates=[candidate_for_page(found, level, short.city_given) for level, found in zip(short.levels, short.candidates)],
             tie=wording.tie_text(short.tied_at_top, short.top_level),
             search_order=wording.search_order_text(short.lower_level_above_higher),   # rule S12: said once, under the list, when a lower level stands above a higher one
+            typed=wording.name_typed(business_name, city, street),
             not_shown_line=wording.not_shown_text(short.tied_not_shown),
             not_shown=[candidate_for_page(found, "Strong", short.city_given) for found in short.not_shown],   # only a Strong candidate is ever in not_shown
         )

@@ -684,3 +684,53 @@ def test_the_postgres_backend_reads_only_the_trade_names_a_report_may_show_and_s
     assert backend.trade_names("T1'; drop table company_trade_names; --", fx.BUILT_ON) == [a_trade_name("INVENTED ACORN", "Z26000000001")]   # columns map onto TradeNameRow in order
     assert conn.asked[-1][1] == {"document_number": "T1'; drop table company_trade_names; --", "on": fx.BUILT_ON}
     assert "drop table" not in conn.asked[-1][0]
+
+
+# --- What a fold says each company matched on (Dec 17, 2026) ------------------------------------------------------------
+
+def test_an_address_match_states_the_house_number_the_street_words_compared_and_the_city_only_when_one_was_given():
+    # The words are the record's, once its office unit, street type and direction are left out, as search.street_matches() compares them.
+    # It fails if a suite's number is shown as compared, if an apartment is dropped, or if a city is claimed when none was typed.
+    company = replace(next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY),
+                      principal_address_1="8586 N Ocean Dr Ste 200 Apt 305", principal_city="ORLANDO")
+    matched = builder_module.address_matched(company, "8586", city_given=True)
+    assert [fact.text for fact in matched] == ["house number 8586", "street name OCEAN APT 305", "city ORLANDO"]
+    assert all(fact.citation == f"Florida Division of Corporations (Sunbiz) record, document number {fx.NO_FLAG_COMPANY}" for fact in matched)   # each cites the record
+    assert [fact.text for fact in builder_module.address_matched(company, "8586", city_given=False)] == ["house number 8586", "street name OCEAN APT 305"]
+    assert builder_module.address_matched(company, "", city_given=True) == ()
+
+
+def test_a_shortlist_card_marks_as_matched_only_the_reasons_that_say_a_typed_part_agrees():
+    # It fails if "another city" or a status line is put among what matched, or if the name or the city that did agree is left out.
+    company = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
+    found = SearchCandidate(company=company, similarity=100, exact_name=True, every_word=True, city_match=False)
+    card = builder_module.candidate_for_page(found, "Likely", city_given=True)
+    assert [fact.text for fact in card.matched] == [wording.EVIDENCE_EXACT_NAME]
+    agrees = builder_module.candidate_for_page(replace(found, city_match=True), "Strong", city_given=True)
+    assert [fact.text for fact in agrees.matched] == [wording.EVIDENCE_EXACT_NAME, wording.EVIDENCE_CITY_MATCHES]
+    assert set(agrees.matched) <= set(agrees.evidence)                    # the same Facts as the card's reasons, with their sources
+
+
+def test_a_similar_name_gets_no_mark_and_a_city_in_the_name_does():
+    # Review round 2. "name is similar (N/100)" is not agreement, however close; "every word of the city you gave is in the company's name" is.
+    company = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
+    similar = SearchCandidate(company=company, similarity=61, exact_name=False, every_word=False, city_match=False, city_in_name=True)
+    card = builder_module.candidate_for_page(similar, "Possible", city_given=True)
+    assert wording.EVIDENCE_SIMILAR_NAME.format(similarity=61) in [fact.text for fact in card.evidence]
+    assert [fact.text for fact in card.matched] == [wording.EVIDENCE_CITY_IN_NAME]
+
+
+def test_a_trade_name_that_lacks_a_typed_word_is_shown_on_the_card_and_gets_no_mark():
+    # Verifier of review round 2. A near trade name still stands among a card's reasons, with its registration's source, but it is not
+    # agreement, so the fold gives it no check mark (Q129). It fails if the trade_every_word guard is dropped.
+    company = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
+    registered = TradeName(document_number=company.document_number, trade_name="INVENTED SUNNY SUBS", registration_number="X26000900001", status="active",
+                           filed_date=date(2020, 1, 1), expiration_date=date(2029, 12, 31), source_url=FIC_SEARCH, fetched_at=FIC_FETCHED,
+                           fetched_at_is_approximate=False)
+    near = SearchCandidate(company=company, similarity=70, exact_name=False, every_word=False, city_match=False,
+                           trade_name=registered, trade_every_word=False, trade_similarity=88)
+    card = builder_module.candidate_for_page(near, "Possible", city_given=False)
+    line = next(fact for fact in card.evidence if fact.text.startswith("registered with the state to trade under the name INVENTED SUNNY SUBS"))
+    assert line not in card.matched and card.matched == ()
+    every = builder_module.candidate_for_page(replace(near, trade_every_word=True), "Possible", city_given=False)
+    assert [fact.text for fact in every.matched] == [line.text]           # the same line, once it holds every typed word, is marked
