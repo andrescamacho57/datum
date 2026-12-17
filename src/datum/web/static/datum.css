@@ -385,6 +385,11 @@ article h2 a { display: inline-block; padding-block: 0.7rem; }      /* the compa
 .summary .caution { border-left-color: var(--panel-muted); }
 .summary .caution strong { font-size: var(--text-base); }   /* on a report the caution is said once, at the top, at full size */
 .flags { margin-bottom: var(--space-6); }
+.trade-names { margin-bottom: var(--space-6); }   /* leg J1: the names a company is registered to trade under, right under the summary */
+.trade-names ul { padding: 0; list-style: none; }
+.trade-names li { padding-block: var(--space-2); border-bottom: 1px solid var(--rule); }
+.trade-names .registration { display: block; color: var(--muted); font-size: var(--text-sm); }   /* the registration it is on, under the name */
+.trade-names a { display: inline-block; padding-block: 0.6rem; }   /* a name is a link a thumb taps: with its line, 44 pixels tall */
 .record { padding: 0; list-style: none; margin: 0; }
 .record li { padding-block: var(--space-2); border-top: 1px solid var(--rule); }
 .record li:first-child { border-top: 0; padding-top: 0; }

@@ -531,6 +531,18 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
 - **What the numbers cannot show.** Every expected company in the notes is active, so they cannot count a
   dissolved client moved down by an active namesake.
 
+### Day 13, later — 2026-12-17: leg J1, a report shows the names its company trades under
+
+- **What it is.** Near the top of a report, "Also registered to trade under:" lists the active trade
+  names whose registration names the company by its own document number, each linked to the state's
+  search with its registration number. The report is `docs/legs/j1-report-trade-names.md`.
+- **The numbers.** 353,815 companies gain at least one trade name, 477,127 names in all. 20 links were
+  sampled by hand and all 20 hold.
+- **What it does not do yet.** The sentence for a company with none, and taking "Fictitious names" off
+  "Not checked", wait for the lawyer's answer to question Q89 (question Q128).
+- **Before the app runs it.** Script 28 and a load of the trade names, or every report fails. Both ran
+  on Dec 17, 2026, after the rebase on pull request 86: 477,635 rows, as Snowflake counts them.
+
 ---
 
 ## Next

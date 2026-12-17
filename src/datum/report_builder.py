@@ -74,6 +74,17 @@ class SourceRow:
     list_order: int
 
 
+@dataclass(frozen=True)
+class TradeNameRow:
+    """One name a company is registered to trade under, as a report shows it (leg J1)."""
+
+    registration_number: str
+    trade_name: str
+    source_url: str                         # the state's search page, where the registration number is looked up (ruling R9)
+    fetched_at: datetime
+    fetched_at_is_approximate: bool
+
+
 FLAG_COLUMNS = (                            # the columns of company_flags that FlagRow holds, in the order its fields are declared
     "document_number", "flag_type", "fact_date", "status", "status_note", "source", "source_record_id",
     "source_url", "citation", "fetched_at", "caveat", "is_shown", "fetched_at_is_approximate",
@@ -111,6 +122,10 @@ class ReportBackend(Protocol):
 
     def sources(self) -> list[SourceRow]:
         """Every row of source_coverage."""
+        ...
+
+    def trade_names(self, document_number: str, on: date) -> list[TradeNameRow]:
+        """The trade names a report built on this day shows (leg J1): active, not expired on that day, on a registration that names the company by number."""
         ...
 
 
@@ -289,6 +304,14 @@ class ReportBuilder:
             )
             for row in sources if row.is_shown   # rule W5: a source is "checked" only when its flags may be shown
         )
+        trade_names = tuple(
+            Fact(
+                text=row.trade_name, source_url=row.source_url,
+                citation=wording.TRADE_NAME_CITATION.format(registration_number=row.registration_number),
+                fetched_at=in_utc(row.fetched_at), fetched_at_is_approximate=row.fetched_at_is_approximate,
+            )
+            for row in sorted(self.backend.trade_names(company.document_number, built_on), key=lambda row: (row.trade_name, row.registration_number))
+        )
         not_checked = tuple(
             row.label + (wording.COMING_SOON if row.source in wording.COMING_SOON_SOURCES else "")   # by the row's source, so a new label keeps it
             for row in sources if not row.is_shown
@@ -315,6 +338,7 @@ class ReportBuilder:
             headline=headline, company=rows, company_source=company_source, flags=flags,
             sources_checked=checked, sources_not_checked=not_checked, identification=identified,
             sources_checked_more=tuple(row.data_through_note.strip() for row in sources if row.is_shown), identification_more=identified_more,
+            trade_names=trade_names,
             caution=wording.possible_caution(identification.found_by_registered_name) if identification is not None and identification.level == "Possible" else "",
         )
 
@@ -376,6 +400,10 @@ def render_markdown(report: Report) -> str:
         f"**{' '.join(fact.text for fact in report.headline)} {report.summary}**", "",   # the summary (rule S9): status, type and year, then the count of flags
         report.confirmed_only, "",          # rule W4's sentence, right after the summary line, on every report
     ]
+    if report.trade_names:                  # leg J1: near the top, the names the company is registered to trade under, each with its registration
+        lines += [f"**{wording.TRADE_NAMES_LABEL}:**", ""]
+        lines += [f"- {fact.text} ({wording.LABEL_SOURCE}: {cited(fact)})" for fact in report.trade_names]
+        lines.append("")
     if report.flags:
         lines += [f"## {wording.HEADING_FLAGS}", ""]
         for flag in report.flags:
@@ -403,11 +431,20 @@ def render_markdown(report: Report) -> str:
 
 
 class PostgresReportBackend:
-    """Reads the three tables from Postgres. Every value a person supplies travels as a parameter, never as SQL text."""
+    """Reads four tables from Postgres. Every value a person supplies travels as a parameter, never as SQL text."""
 
     COMPANY_SQL = f"select {', '.join(COMPANY_COLUMNS)} from company_search where document_number = %(document_number)s"
     FLAGS_SQL = f"select {', '.join(FLAG_COLUMNS)} from company_flags where document_number = %(document_number)s and is_shown"
     SOURCES_SQL = f"select {', '.join(SOURCE_COLUMNS)} from source_coverage order by list_order"
+    TRADE_NAME_COLUMNS = "registration_number, trade_name, source_url, fetched_at, fetched_at_is_approximate"
+    TRADE_NAMES_SQL = (
+        f"select {TRADE_NAME_COLUMNS} from company_trade_names where document_number = %(document_number)s "
+        "and status = 'active' and expiration_date >= %(on)s and linked_by_document_number"
+    )
+    # Leg J1. Active; not expired on the day the report is built, which is the search's own rule (search.py: the state's
+    # letter can still say active for a registration whose date has passed, and a page must not say a company "is
+    # registered" under a name that ran out), and which a NULL date fails too; and a registration that names the company
+    # by its document number. The primary key's index finds a company's rows.
     # %(document_number)s is a PLACEHOLDER: the driver sends the value apart from the SQL. The
     # f-strings above only paste in the column lists, which are constants of this code.
     # "and is_shown" repeats what the table already promises with its CHECK (rule W9).
@@ -427,6 +464,10 @@ class PostgresReportBackend:
     def sources(self) -> list[SourceRow]:
         return [SourceRow(*row) for row in self.conn.execute(self.SOURCES_SQL).fetchall()]
 
+    def trade_names(self, document_number: str, on: date) -> list[TradeNameRow]:
+        rows = self.conn.execute(self.TRADE_NAMES_SQL, {"document_number": document_number, "on": on}).fetchall()
+        return [TradeNameRow(*row) for row in rows]
+
 
 class FakeReportBackend:
     """For the tests: companies, flag rows and source rows held in memory. No database, no network.
@@ -436,10 +477,12 @@ class FakeReportBackend:
     builder the worst case and check that it still shows and counts only what it may.
     """
 
-    def __init__(self, companies: list[Company], flags: list[FlagRow], sources: list[SourceRow]):
+    def __init__(self, companies: list[Company], flags: list[FlagRow], sources: list[SourceRow],
+                 trade_names: dict[str, list[tuple[TradeNameRow, date]]] | None = None):
         self.companies = {company.document_number: company for company in companies}
         self.flag_rows = list(flags)
         self.source_rows = list(sources)
+        self.trade_name_rows = dict(trade_names or {})   # leg J1: document number → (row, expiration date), each already active and linked by number
 
     def company(self, document_number: str) -> Company | None:
         return self.companies.get(document_number)
@@ -449,3 +492,6 @@ class FakeReportBackend:
 
     def sources(self) -> list[SourceRow]:
         return list(self.source_rows)
+
+    def trade_names(self, document_number: str, on: date) -> list[TradeNameRow]:
+        return [row for row, expires in self.trade_name_rows.get(document_number, []) if expires >= on]   # the date test of TRADE_NAMES_SQL

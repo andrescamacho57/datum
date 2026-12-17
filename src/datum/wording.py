@@ -113,7 +113,8 @@ DATA_THROUGH = "data through {day}"
 COMING_SOON = " (coming soon)"              # after three lines of "Not checked" and no other, in the words Andres approved on Dec 17, 2026
 COMING_SOON_SOURCES = ("duval",)            # the rows of source_coverage, by their source, whose "Not checked" line ends with COMING_SOON
 NOT_CHECKED_ALWAYS = (                      # what no table of flags lists. Datum has loaded none of them, except that since leg F1 it holds the fictitious names
-                                            # that companies own, and reads them to FIND a company, not to flag one, so they stay here (rule W5)
+                                            # that companies own. Since leg J1 a report lists some of them, those of registrations owned only by companies,
+                                            # and it can't see the registrations a person co-owns (question Q89), so the line stays (question Q128)
     "Court cases" + COMING_SOON,
     "UCC (Uniform Commercial Code) filings" + COMING_SOON,
     "Recorded documents in other counties",
@@ -126,6 +127,16 @@ NOT_CHECKED_ALWAYS = (                      # what no table of flags lists. Datu
 # and a checked source's note under the second (Dec 17, 2026). No paragraph's words change: only where it stands does.
 FOLD_HOW_MATCHED = "How we matched these"
 FOLD_MORE_ABOUT_SOURCE = "More about this source"
+
+# --- The names a company is registered to trade under (leg J1) ---------------------------
+TRADE_NAMES_LABEL = "Also registered to trade under"
+# Andres's words of Dec 17, 2026. A report shows the trade names whose registration is active, has not passed its
+# expiration date on the day the report is built, and names its company by the company's own document number, each
+# linked to the state's search page with its registration number (ruling R9). It says what the register says and
+# nothing about what the company does under the name. Andres also gave a sentence for a company with none, "No trade
+# name registration lists this company as its owner." It is not used: under question Q89's working rule no table past
+# staging holds the registrations a person co-owns, so Datum can't know that none of them names the company, and the
+# sentence would be false for some companies (question Q128).
 
 # --- How the company was identified (rules W6 and W7) -------------------------------------
 LABEL_IDENTIFIED = "How this company was identified"

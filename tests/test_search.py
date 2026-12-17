@@ -15,6 +15,7 @@ from pathlib import Path                    # file paths
 
 import pytest                               # the test runner; parametrize runs one test body over several cases
 
+import report_fixtures as fx                # tests/report_fixtures.py: the real cases' rows
 from datum.search import (
     ADDRESS_FETCH, CANDIDATE_POOL, COMPANY_COLUMNS, DIRECTIONS, HOME_UNIT_WORDS, IGNORED_STREET_WORDS, MOST_AT_AN_ADDRESS, OFFICE_UNIT_PATTERN, OFFICE_UNIT_WORDS, STREET_TYPES, SUFFIX_PATTERN,
     TRADE_NAME_COLUMNS, Company, FakeBackend, PostgresBackend, TradeName,
@@ -1384,6 +1385,16 @@ def test_a_trade_name_cannot_be_built_without_a_source_address_and_a_utc_fetch_t
     row = (good.document_number, good.trade_name, good.registration_number, good.status, good.filed_date, good.expiration_date,
            good.source_url, eastern, good.fetched_at_is_approximate)
     assert trade_name_from_row(row) == good and trade_name_from_row(row).fetched_at.utcoffset() == timedelta(0)
+
+
+def test_a_search_for_sinsations_in_jacksonville_finds_emro_corporation_through_its_trade_name():
+    # A real case Andres checked on Dec 17, 2026 (tests/fixtures/report_cases/): no word of the company's registered name is
+    # typed, so only its trade name can find it. It fails if the trade-name step stops reaching the shortlist.
+    emro = fx.load_companies(fx.CASES)[0]
+    backend = FakeBackend(fx.load_companies() + [emro], [(emro, name) for name in fx.load_case_trade_names()])
+    short = shortlist(search_pool(backend, "sinsations", "jacksonville"), city_given=True)
+    found = [candidate for candidate in short.candidates if candidate.company.document_number == fx.EMRO]
+    assert len(found) == 1 and found[0].trade_name.trade_name == "SINSATIONS" and found[0].trade_name.registration_number == "G19000058120"
 
 
 # --- A trade name's place (leg F3) ------------------------------------------------------------

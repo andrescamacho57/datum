@@ -22,7 +22,7 @@ from datum import report_builder as builder_module
 from datum import wording
 from datum.models import Identification
 from datum.report_builder import (
-    CompanyNotFound, FakeReportBackend, NoHouseNumber, NoSourceChecked, PostgresReportBackend, ReportBuilder, address_candidate_for_page, address_text, candidate_for_page,
+    CompanyNotFound, FakeReportBackend, NoHouseNumber, NoSourceChecked, PostgresReportBackend, ReportBuilder, TradeNameRow, address_candidate_for_page, address_text, candidate_for_page,
     address_counts, count_fact, looks_like_a_document_number, one_year_before, render_markdown,
 )
 from datum.search import Candidate as SearchCandidate
@@ -607,3 +607,80 @@ def test_the_line_about_a_registrations_place_is_a_fact_with_the_registrations_o
     assert by_city.citation == trade_line.citation
     plain = candidate_for_page(replace(found, trade_place_agrees=False, trade_place_by_county=False), "Possible", city_given=True)
     assert [reason.text for reason in plain.evidence] == [name_line.text, trade_line.text, city_line.text, status_line.text]   # and when the rule did not apply the line is not there
+
+
+# --- Leg J1: the names a company is registered to trade under ------------------------------------------------------------
+FIC_SEARCH = "https://dos.fl.gov/sunbiz/search/"
+FIC_FETCHED = datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc)
+FICTITIOUS = "Fictitious names (the names a business trades under)"     # typed out, not read from wording.py
+
+
+def a_trade_name(name, number, approximate=False):
+    return TradeNameRow(registration_number=number, trade_name=name, source_url=FIC_SEARCH, fetched_at=FIC_FETCHED, fetched_at_is_approximate=approximate)
+
+
+def with_trade_names(trade_names, document_number=fx.NO_FLAG_COMPANY):
+    backend = FakeReportBackend(fx.load_companies(), fx.load_flags(), fx.load_sources(), trade_names=trade_names)
+    return ReportBuilder(backend, today=lambda: fx.BUILT_ON).build(document_number, None)
+
+
+LATER = date(2029, 12, 31)                                                # an expiration date after BUILT_ON
+
+
+def test_a_report_lists_its_companys_trade_names_in_order_each_citing_its_registration():
+    names = {fx.NO_FLAG_COMPANY: [(a_trade_name("INVENTED ZEPHYR", "Z26000000002"), LATER), (a_trade_name("INVENTED ACORN", "Z26000000001", approximate=True), LATER)]}
+    report = with_trade_names(names)
+    assert [fact.text for fact in report.trade_names] == ["INVENTED ACORN", "INVENTED ZEPHYR"]   # in the order of their names
+    assert report.trade_names[0].citation == "Florida Division of Corporations fictitious name registration Z26000000001"
+    assert report.trade_names[0].source_url == FIC_SEARCH and report.trade_names[0].fetched_text == "fetched about 2026-12-03"   # rule W1: an estimate says "about"
+    text = render_markdown(report)
+    assert ("**Also registered to trade under:**\n\n- INVENTED ACORN (Source: [Florida Division of Corporations fictitious name registration Z26000000001]"
+            f"({FIC_SEARCH}) · fetched about 2026-12-03)") in text
+    assert text.index("Also registered to trade under") < text.index("## The records behind this summary")   # near the top
+    assert with_trade_names(names, document_number=fx.LIEN_COMPANY).trade_names == ()   # the same backend gives another company none of them
+
+
+def test_a_trade_name_whose_expiration_date_has_passed_on_the_report_day_is_not_shown():
+    # Review round 1 of leg J1. The state's letter can still say active after the date passes, and the search already leaves
+    # such a name out. It fails if the date test is dropped, or if it compares with another day than the report's.
+    names = {fx.NO_FLAG_COMPANY: [(a_trade_name("INVENTED ACORN", "Z26000000001"), fx.BUILT_ON),          # expires the day the report is built: still in force
+                                  (a_trade_name("INVENTED BIRCH", "Z26000000003"), date(2026, 11, 23))]}  # expired the day before
+    assert [fact.text for fact in with_trade_names(names).trade_names] == ["INVENTED ACORN"]
+
+
+def test_a_report_says_no_sentence_of_its_own_without_trade_names_and_keeps_the_fictitious_names_unchecked():
+    # Question Q128. Under Q89's working rule no table past staging holds the registrations a person co-owns, so Datum can't know
+    # that none names the company: "No trade name registration lists this company as its owner." is never said, and the
+    # report keeps saying that it did not check the fictitious names as a whole. It fails if either changes.
+    none = with_trade_names({})
+    assert none.trade_names == () and FICTITIOUS in none.sources_not_checked
+    assert "trade name registration" not in render_markdown(none).lower() and "Also registered" not in render_markdown(none)
+    some = with_trade_names({fx.NO_FLAG_COMPANY: [(a_trade_name("INVENTED ACORN", "Z26000000001"), LATER)]})
+    assert FICTITIOUS in some.sources_not_checked                          # the names shown are true; the list may not be whole
+
+
+def test_the_report_for_emro_corporation_shows_sinsations_citing_registration_g19000058120():
+    # A real case Andres checked on Dec 17, 2026 (tests/fixtures/report_cases/). It fails if the report loses the name or cites
+    # another registration. Which registrations a report may read is the query's rule, pinned in the Postgres backend's test below.
+    backend = FakeReportBackend(fx.load_companies(fx.CASES), [], fx.load_sources(), trade_names=fx.case_report_trade_names())
+    report = ReportBuilder(backend, today=lambda: date(2026, 12, 17)).build(fx.EMRO, None)
+    assert report.name == "E.M.R.O. CORPORATION, INC."
+    assert [(fact.text, fact.citation, fact.source_url) for fact in report.trade_names] == [
+        ("SINSATIONS", "Florida Division of Corporations fictitious name registration G19000058120", "https://dos.fl.gov/sunbiz/search/"),
+    ]
+    assert "**Also registered to trade under:**\n\n- SINSATIONS (Source: [Florida Division of Corporations fictitious name registration G19000058120]" in render_markdown(report)
+
+
+def test_the_postgres_backend_reads_only_the_trade_names_a_report_may_show_and_sends_its_values_as_values():
+    sql = PostgresReportBackend.TRADE_NAMES_SQL
+    assert sql.count("%(document_number)s") == 1 and sql.count("%(on)s") == 1 and "{" not in sql
+    for condition in ("status = 'active'", "expiration_date >= %(on)s", "linked_by_document_number"):
+        assert condition in sql, condition
+    assert sql.endswith("where document_number = %(document_number)s and status = 'active' and expiration_date >= %(on)s and linked_by_document_number")   # the whole
+    # condition, word for word: a NOT, an OR or a dropped clause fails here (review round 2 of Dec 17, 2026 found that "not linked_by_document_number" passed)
+    row = ("Z26000000001", "INVENTED ACORN", FIC_SEARCH, FIC_FETCHED, False)
+    conn = RecordingConnection([row])
+    backend = PostgresReportBackend(conn)
+    assert backend.trade_names("T1'; drop table company_trade_names; --", fx.BUILT_ON) == [a_trade_name("INVENTED ACORN", "Z26000000001")]   # columns map onto TradeNameRow in order
+    assert conn.asked[-1][1] == {"document_number": "T1'; drop table company_trade_names; --", "on": fx.BUILT_ON}
+    assert "drop table" not in conn.asked[-1][0]

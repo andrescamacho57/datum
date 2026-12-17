@@ -1,0 +1,2 @@
+document_number,trade_name,registration_number,status,filed_date,expiration_date,source_url,fetched_at,fetched_at_is_approximate,registration_county,mailing_city,mailing_zip,linked_by_document_number
+P94000000900,SINSATIONS,G19000058120,active,2019-05-15,2029-12-31,https://dos.fl.gov/sunbiz/search/,2026-12-03T20:41:49+00:00,False,MULTIPLE,JACKSONVILLE,,True

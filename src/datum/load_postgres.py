@@ -2,10 +2,11 @@
 
 Where this sits (decision d18: lookups read Postgres, builds run in Snowflake):
 
-    Snowflake marts ── snowflake/23_export_marts.sql and 27_export_trade_name_places.sql ──▶ data/export/*.csv.gz ── this module ──▶ Postgres
+    Snowflake marts ── snowflake/23_export_marts.sql and 28_export_report_trade_names.sql ──▶ data/export/*.csv.gz ── this module ──▶ Postgres
 
-(Until leg F3 the second script was 26_export_trade_names.sql. Its files have nine columns for
-company_trade_names, and the header check below now expects twelve, so they are refused.)
+(Until leg F3 the second script was 26_export_trade_names.sql, and until leg J1 it was
+27_export_trade_name_places.sql. Their files have nine and twelve columns for company_trade_names,
+and the header check below now expects thirteen, so they are refused.)
 
 What it does, in order:
     1. inspect   read export_counts (how many rows Snowflake says it exported for each table)
@@ -76,9 +77,9 @@ default is the database datum_dev on this machine. To point at another database,
 environment variable DATUM_PG_DSN (a DSN, "data source name", is the text that says which
 database to connect to, for example "dbname=datum_dev").
 
-Run from ~/datum with the project's virtual environment active, after scripts 23 and 27 and their downloads:
+Run from ~/datum with the project's virtual environment active, after scripts 23 and 28 and their downloads:
     python src/datum/load_postgres.py                       # every table
-    python src/datum/load_postgres.py --only-trade-names    # company_trade_names and its narrow table alone, after script 27
+    python src/datum/load_postgres.py --only-trade-names    # company_trade_names and its narrow table alone, after script 28
 """
 
 import argparse                             # reads --only-trade-names from the command line
@@ -196,6 +197,7 @@ TABLES = (
             ("registration_county", "text"),            # leg F3: the county the registration names, as the state's file writes it. MULTIPLE is one of its values
             ("mailing_city", "text"),                   # leg F3: the city of the mailing address the registration gave. Empty (NULL) when that address is not in Florida
             ("mailing_zip", "text"),                    # leg F3: the first five digits of that address's zip code, or NULL. Carried, and compared by nothing yet
+            ("linked_by_document_number", "boolean not null"),   # leg J1: the registration names the company by its document number. A report shows only these
             # These three may be NULL, and a NULL is how a missing value arrives: the export writes it as nothing at all, and
             # COPY reads an unquoted empty field as NULL. No street line and no owner's name is among them (rule P1).
         ),

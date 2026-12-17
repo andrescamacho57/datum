@@ -36,7 +36,7 @@
 --     address it gave. No street line, no state and no country is selected
 --     here. A street line of a mailing address can be a person's home.
 --     assert_trade_names_hold_only_the_approved_columns.sql fails the build
---     when this table holds any column beyond the twelve listed below.
+--     when this table holds any column beyond the thirteen listed below.
 --
 -- What a row says: "this company is registered with the state to trade
 -- under this name". It is what the register says, and nothing more. It does
@@ -65,6 +65,10 @@
 --                              code. NULL when the address is not in Florida,
 --                              or when the zip code does not begin with five
 --                              digits (rules P2 and P3)
+--   linked_by_document_number  TRUE when the registration names the company by
+--                              its document number, FALSE when the link came
+--                              from the name and zip code rule (leg J1). A
+--                              report shows only the first kind
 --
 -- Grain: one row per company per registration. A registration owned by two
 -- companies has two rows, and a company with three trade names has three.
@@ -77,13 +81,22 @@ with confirmed as (
     -- STEP 1: every company that is a CONFIRMED owner of a registration.
     -- distinct, because one company can sit in two owner blocks of the same
     -- registration, and it still gets one row.
-    select distinct
+    select
         source_record_id                             as registration_number,
-        document_number
+        document_number,
+        boolor_agg(matched_on = 'document_number')   as linked_by_document_number
+        -- Leg J1: TRUE when the registration names this company by its
+        -- document number (the owner's charter number), and FALSE when the
+        -- only CONFIRMED link came from the name and zip code rule. A report
+        -- shows a trade name only on the first kind (Andres, Dec 17, 2026).
+        -- BOOLOR_AGG is TRUE when any row of the group is TRUE: a company in
+        -- two owner blocks gets one row, linked by number if either block is.
     from {{ ref('int_fictitious_name_links') }}
     where link_status = 'CONFIRMED'
     -- CONFIRMED only. This compares with the literal word, as every flag
     -- test does, and never with a setting.
+    group by source_record_id, document_number
+    -- One row per company per registration, as SELECT DISTINCT gave before.
 ),
 
 registrations as (
@@ -193,9 +206,13 @@ select
 
     r.registration_county,
     r.mailing_city,
-    r.mailing_zip
+    r.mailing_zip,
     -- Leg F3: the three values of rule P1, worked out in STEP 2. They are
     -- the last three columns, so the nine before them stand where they stood.
+
+    c.linked_by_document_number
+    -- Leg J1, from STEP 1: whether the registration names this company by
+    -- its document number. Last, so every column before it stands where it stood.
 
 from confirmed as c
 inner join registrations as r

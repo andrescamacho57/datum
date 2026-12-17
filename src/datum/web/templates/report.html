@@ -7,7 +7,13 @@
 <p><strong>{% for fact in report.headline %}{{ fact.text }} {% endfor %}{{ report.summary }}</strong></p>
 <p>{{ report.confirmed_only }}</p>
 </section>
-{% if report.flags %}<section class="flags">
+{% if report.trade_names %}<section class="trade-names">
+<p><strong>{{ w.TRADE_NAMES_LABEL }}:</strong></p>
+<ul>
+{% for fact in report.trade_names %}<li><a href="{{ fact.source_url }}" rel="noopener noreferrer">{{ fact.text }}</a> <span class="registration">{{ fact.citation }} · {{ fact.fetched_text }}</span></li>
+{% endfor %}</ul>
+</section>
+{% endif %}{% if report.flags %}<section class="flags">
 <h2>{{ w.HEADING_FLAGS }}</h2>
 {% for flag in report.flags %}<article>
 <h3>{{ flag.title }}</h3>

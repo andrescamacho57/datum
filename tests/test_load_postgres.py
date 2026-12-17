@@ -400,11 +400,12 @@ def test_the_trade_names_table_keeps_the_marts_grain_and_refuses_a_status_nobody
     statement = create_statement(BY_NAME["company_trade_names"])
     assert "constraint company_trade_names_new_pkey primary key (document_number, registration_number)" in statement   # one row per company per registration
     assert "constraint company_trade_names_new_check check (status in ('active', 'cancelled', 'expired') and " in statement
-    assert [name for name, _ in BY_NAME["company_trade_names"].columns] == [    # the mart's twelve columns, in the order script 27 writes them, and no thirteenth (leg F3, rule P1)
+    assert [name for name, _ in BY_NAME["company_trade_names"].columns] == [    # the mart's thirteen columns, in the order script 28 writes them (leg F3, rule P1, and leg J1)
         "document_number", "trade_name", "registration_number", "status", "filed_date", "expiration_date",
         "source_url", "fetched_at", "fetched_at_is_approximate",
-        "registration_county", "mailing_city", "mailing_zip",
+        "registration_county", "mailing_city", "mailing_zip", "linked_by_document_number",
     ]
+    assert dict(BY_NAME["company_trade_names"].columns)["linked_by_document_number"] == "boolean not null"   # a report must know which kind of link it reads
     assert not [name for name, _ in BY_NAME["company_trade_names"].columns if "owner" in name or "address" in name or "street" in name]   # no owner of a trade name is in the table, and no street line
 
 
@@ -514,7 +515,7 @@ def test_the_three_place_columns_may_be_empty_and_an_empty_field_arrives_as_null
     # as an empty text. The export writes a NULL as nothing at all (script 23's file format, NULL_IF = ()), so a missing county,
     # city or zip code arrives as NULL. A "null '...'" or "force_not_null" option here would change that, and this line would fail.
     assert conn.log[-1] == ("copy company_trade_names_new (document_number, trade_name, registration_number, status, filed_date, expiration_date, "
-                            "source_url, fetched_at, fetched_at_is_approximate, registration_county, mailing_city, mailing_zip) "
+                            "source_url, fetched_at, fetched_at_is_approximate, registration_county, mailing_city, mailing_zip, linked_by_document_number) "
                             "from stdin with (format csv, header true)")
 
 
@@ -593,11 +594,17 @@ def test_a_load_of_the_trade_names_alone_refuses_a_nine_column_file_of_script_26
         with pytest.raises(ExportError, match="the header is"):
             run(conn, tmp_path)
         assert conn.log == []
-    write_export(tmp_path, "company_trade_names", [], header=nine + ["REGISTRATION_COUNTY", "MAILING_CITY", "MAILING_ZIP", "ADDRESS_1"])   # a thirteenth column
+    write_export(tmp_path, "company_trade_names", [], header=nine + ["REGISTRATION_COUNTY", "MAILING_CITY", "MAILING_ZIP", "ADDRESS_1"])   # a wrong thirteenth column
     conn = FakeConnection()
     with pytest.raises(ExportError, match="the header is"):
         load_trade_names_only(conn, tmp_path)
     assert conn.log == []
+    write_export(tmp_path, "company_trade_names", [], header=nine + ["REGISTRATION_COUNTY", "MAILING_CITY", "MAILING_ZIP"])   # leg J1: what script 27 writes
+    for run in (load_trade_names_only, load):
+        conn = FakeConnection()
+        with pytest.raises(ExportError, match="the header is"):
+            run(conn, tmp_path)                                           # a file without linked_by_document_number could not tell a report which names to show
+        assert conn.log == []
 
 
 def test_the_check_of_a_load_of_the_trade_names_alone_counts_against_the_live_companies():

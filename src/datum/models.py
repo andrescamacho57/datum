@@ -226,6 +226,7 @@ class Report(Frozen):
     # the whole line stays in the Fact above, so the terminal and a saved report print every word as before.
     sources_checked_more: tuple[str, ...]   # for each source checked, in the same order, the note its line ends with. "" when it has none
     identification_more: str                # the sentence the identification line ends with that states the rule of the search. "" when none
+    trade_names: tuple[Fact, ...] = ()      # leg J1: the names the company is registered to trade under, each citing its registration
 
     @field_validator("sources_checked")
     @classmethod
