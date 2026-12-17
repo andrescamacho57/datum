@@ -19,7 +19,7 @@ In a browser with scripts on, the file opens on the calm look, with "B. Calm" al
 ## What the app does not take from the mockup
 
 - The switcher bar, and every style of the bold and classic looks.
-- The example shortlist and the example report cards. They pair company names with findings that were invented for the picture, and one of the three names is also the name of a real registered company (question Q122 in `docs/open_questions.md`). The home page shows no sample results.
+- The example shortlist and the example report cards. They pair company names with findings that were invented for the picture, and two of the three names are the name of a real registered company or within a legal ending of one (question Q122 in `docs/open_questions.md`). The home page shows no sample results.
 - The example searches the mockup types into its search box. One of them is close to a real company's name. The app's own example is the one in `src/datum/wording.py`.
 - The "Terms" and "Privacy" words in the footer. Those pages are not written yet, and the app's footer links only to pages that exist.
 - The fonts as a link to Google Fonts. The mockup loads them from fonts.googleapis.com and fonts.gstatic.com. The app serves its font files itself, from `src/datum/web/static/fonts/`, and links to no font host, because its pages may load nothing from another site.
