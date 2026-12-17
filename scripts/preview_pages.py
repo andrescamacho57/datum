@@ -290,7 +290,10 @@ def shoot(states: list[State], out: Path) -> dict:
             browser = playwright.chromium.launch()                  # or Playwright's own browser, when `playwright install chromium` was run
         for width in WIDTHS:
             for scheme in SCHEMES:
-                context = browser.new_context(viewport={"width": width, "height": 844 if width < 600 else 800}, color_scheme=scheme, device_scale_factor=2 if width < 600 else 1)
+                # Less motion is asked for, so the home page of leg H1 is photographed whole: with motion on, a section below the first
+                # screen stays faded out until it is scrolled to, and a still picture of the full page would show it blank.
+                context = browser.new_context(viewport={"width": width, "height": 844 if width < 600 else 800}, color_scheme=scheme, device_scale_factor=2 if width < 600 else 1,
+                                              reduced_motion="reduce")
                 context.route("**/*", answer)
                 page = context.new_page()
                 for state in states:

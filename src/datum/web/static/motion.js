@@ -12,14 +12,19 @@
    it, and neither does a browser too old to watch the screen (IntersectionObserver). The page is then exactly
    the page a browser with scripts switched off shows, which is complete: this file adds no content.
 
-   What it may never do: read what was typed, send a request, keep anything, or touch the form. It never reads
-   a field's contents and never listens for a key or a submit. It writes a field's placeholder, which is not
-   what was typed, and it sets four numbers that static/datum.css turns into movement. */
+   If the device is asked for less motion while the page is open, the typing stops and its placeholder is taken
+   away, the numbers stop changing, and the style sheet stands everything still.
+
+   What it may never do: read what was typed, send a request, keep anything, stop the form, or change what the
+   form sends. It never reads a field's contents and never listens for a key or a submit. It does write the
+   search box's placeholder, which is not what was typed, and it sets four numbers that static/datum.css turns
+   into movement, one of which moves the form a few pixels up the screen. */
 (function () {
   "use strict";
 
   var root = document.documentElement;
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) { return; }
+  var less = window.matchMedia("(prefers-reduced-motion: reduce)");   // asked again before every later change, in case the setting is turned on while the page is open
+  if (less.matches || !("IntersectionObserver" in window)) { return; }
   root.classList.add("motion");                            // from here on the style sheet's rules for movement apply
 
   // 1. Reveal. Each piece waits a little longer than the one before it in its row, up to five.
@@ -52,6 +57,7 @@
   var waiting = false;
   function measure() {
     waiting = false;
+    if (less.matches) { return; }
     var most = root.scrollHeight - window.innerHeight;
     root.style.setProperty("--sp", most > 0 ? (window.scrollY / most).toFixed(4) : "0");
     root.style.setProperty("--p", Math.min(1, window.scrollY / 600).toFixed(4));
@@ -72,6 +78,7 @@
   if (box && examples.length) {
     var which = 0, shown = 0, erasing = false;
     (function type() {
+      if (less.matches) { box.removeAttribute("placeholder"); return; }   // less motion was asked for since the page opened: the typing ends, for good
       var text = examples[which];
       shown += erasing ? -1 : 1;
       box.setAttribute("placeholder", text.slice(0, shown) || " ");

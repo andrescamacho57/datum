@@ -550,11 +550,12 @@ th[scope="row"] { width: 34%; padding-right: var(--space-4); font-weight: 600; }
   transform-origin: 0 50%;
   transition: transform 0.2s linear;
 }
-@media (prefers-reduced-motion: reduce) {       /* and if the setting changes while the page is open, everything stands still and stays shown */
+@media (prefers-reduced-motion: reduce) {       /* and if the setting is turned on while the page is open, everything here stands still and stays shown. The script stops its typing and its numbers itself */
   .progress, .motion .steps::before { display: none; }
   .motion .reveal { opacity: 1; transform: none; transition: none; }
   .motion .land::before, .motion .land::after, .motion .land form, .motion .hero h1 { transform: none; }
   .motion .hero h1 { opacity: 1; }
+  .motion .hero h1 span { background-position: 0 0; }
 }
 
 /* --- Paper: a report printed from the browser ------------------------------------------------------ */

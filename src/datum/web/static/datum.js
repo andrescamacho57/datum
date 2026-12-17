@@ -1,4 +1,4 @@
-/* datum.js: the one script of the web app (leg E1). It changes the Search button's label while a search runs, and it does nothing else.
+/* datum.js: the script of the search form (leg E1), on every page that has the form. Since leg H1 the home page also loads motion.js. It changes the Search button's label while a search runs, and it does nothing else.
 
    Why it exists: a search takes a second or two, because the note goes to the extraction step
    first. Without a sign, a tap on Search looks as if nothing happened.

@@ -377,13 +377,14 @@ def test_the_one_script_reads_nothing_that_was_typed_sends_nothing_and_holds_no_
 
 def test_the_motion_script_reads_nothing_typed_sends_nothing_holds_no_word_and_is_off_for_reduced_motion():
     # Leg H1. static/motion.js is decoration for the home page. Rule W6 holds for it as for datum.js: its code may not touch a
-    # field's contents, the network, or anything a browser keeps, and it may not touch the form. This reads the code with its comments removed.
+    # field's contents, the network, or anything a browser keeps, and it may not stop the form or change what it sends. It does write the
+    # search box's placeholder. This reads the code with its comments removed.
     code = re.sub(r"/\*.*?\*/|//[^\n]*", " ", (WEB / "static" / "motion.js").read_text(), flags=re.DOTALL)
     for forbidden in (".value", "FormData", "fetch", "XMLHttpRequest", "sendBeacon", "WebSocket", "EventSource", "localStorage", "sessionStorage",
                       "indexedDB", "cookie", "console", "innerHTML", "outerHTML", "insertAdjacent", "document.write", "eval", "Function(", "import",
                       "location", "history", "navigator", "postMessage", "setInterval", "textContent", "innerText", "src", "href",
                       "preventDefault", "stopPropagation", "stopImmediatePropagation", "returnValue", "onsubmit", "return false", "disabled",
-                      ".remove(", "replaceChildren", "replaceWith", ".type", ".action", ".method", "submit", "keydown", "keyup", "keypress", "change", "form"):
+                      ".remove(", "replaceChildren", "replaceWith", ".type", ".action", ".method", "submit", "keydown", "keyup", "keypress", "change", "form", "oninput", "onkey", "onchange", "onblur", "onfocus"):
         assert forbidden not in code, forbidden
     assert re.findall(r"addEventListener\(\s*\"([^\"]+)\"", code) == ["scroll"]                      # it listens to the scroll, and to nothing a person types or sends
     assert "`" not in code and "'" not in code                                                      # every piece of text is between double quotes, and is listed here:
@@ -391,22 +392,30 @@ def test_the_motion_script_reads_nothing_typed_sends_nothing_holds_no_word_and_i
         "use strict", "(prefers-reduced-motion: reduce)", "IntersectionObserver", "motion",
         ".band .head, .band .card, .band .fine, .faq details, .portrait, .closing", "in", "0px 0px -6% 0px", "reveal", "--d", "s", "in",
         "div", "progress", "aria-hidden", "true", ".steps", "--sp", "0", "--p", "--steps", "scroll",
-        "[data-typing]", "#note", "data-typing", "|", "placeholder", " "]                           # names, selectors and numbers. No sentence, and no example: those come from the page
-    assert code.index("prefers-reduced-motion") < code.index("return;") < code.index("classList.add")   # the first thing it does is stop, before it changes anything, when less motion was asked for
-    assert code.count("setAttribute") == 2 and code.count("setProperty") == 4                       # it writes one placeholder, one aria-hidden and four numbers for the style sheet
+        "[data-typing]", "#note", "data-typing", "|", "placeholder", "placeholder", " "]                           # names, selectors and numbers. No sentence, and no example: those come from the page
+    guard = 'var less = window.matchMedia("(prefers-reduced-motion: reduce)"); if (less.matches || !("IntersectionObserver" in window)) { return; }'
+    flat = " ".join(code.split())
+    assert guard in flat and flat.index(guard) < flat.index("classList.add")                       # the first thing it does is stop, before it changes anything, when less motion was asked for. Word for word: a `!` before less.matches would turn it round
+    assert flat.count("if (less.matches) { return; }") == 1 and flat.count('if (less.matches) { box.removeAttribute("placeholder"); return; }') == 1   # and it asks again before each number and each typed letter
+    assert code.count("setAttribute") == 2 and code.count("setProperty") == 4 and code.count("removeAttribute") == 1                       # it writes one placeholder, one aria-hidden and four numbers for the style sheet
     assert len(code.split()) < 420                                                                  # "one small file"
     home = (WEB / "templates" / "index.html").read_text()
     assert home.count('<script src="/static/motion.js" defer></script>') == 1 and "data-typing=\"{{ s.TYPING_EXAMPLES|join('|') }}\"" in home
     assert [path.name for path in TEMPLATES if "motion.js" in path.read_text()] == ["index.html"]   # only the home page loads it
     assert site_text.TYPING_EXAMPLES == ("acme roofing jacksonville", "acme plumbing saint augustine")   # typed out: made-up names, and no bar inside one
-    assert wording.SEARCH_EXAMPLE.endswith(site_text.TYPING_EXAMPLES[0]) and not [text for text in site_text.TYPING_EXAMPLES if "|" in text]
+    assert wording.SEARCH_EXAMPLE.endswith(site_text.TYPING_EXAMPLES[0])
     css = without_comments(CSS)
     moving = [selector for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css) if re.search(r"transition|var\(--(p|sp|steps|d)\)", body)]
     moving = [part.strip() for selector in moving for part in selector.split(",") if not part.strip().startswith((".motion", ".progress", ":root"))]
     assert moving == [], moving                                                                     # every rule that moves the home page needs the class the script sets, or is the line the script makes
-    assert "@media (prefers-reduced-motion: reduce)" in css and ".motion .reveal { opacity: 1; transform: none; transition: none; }" in css   # and it stands still if the setting changes later
+    still = re.findall(r"@media \(prefers-reduced-motion: reduce\)\s*\{((?:[^{}]*\{[^{}]*\})+)\s*\}", css)
+    assert len(still) == 2                                                                          # the spinner's block of leg E1, and this leg's
+    for needed in (".progress, .motion .steps::before { display: none; }", ".motion .reveal { opacity: 1; transform: none; transition: none; }",
+                   ".motion .land::before, .motion .land::after, .motion .land form, .motion .hero h1 { transform: none; }",
+                   ".motion .hero h1 { opacity: 1; }", ".motion .hero h1 span { background-position: 0 0; }"):
+        assert needed in still[1], needed                                                           # if the setting is turned on later, every rule that moves is answered here
     home_page = next(state for state in preview_pages.page_states() if state.name == "01_home").html
-    assert 'class="reveal' not in home_page and "progress" not in home_page and "placeholder" not in home_page   # the page as it is sent hides nothing: with scripts off it is whole
+    assert not re.findall(r'class="[^"]*\b(reveal|motion)\b', home_page) and "progress" not in home_page and "placeholder" not in home_page   # the page as it is sent hides nothing: with scripts off it is whole
 
 
 def test_the_sites_own_words_are_the_public_pages_footer_and_hold_no_banned_word():
