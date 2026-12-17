@@ -201,7 +201,7 @@ footer{padding:36px 0 56px;font-size:14px;color:var(--muted);display:flex;gap:14
           <h1>Know who you're working for before you take the job.</h1>
           <p class="lede">Datum checks public records on commercial clients so small contractors can see what is on file about a client before committing labor and materials.</p>
           <form class="search" data-search>
-            <input id="q-bold" type="text" aria-label="Client's business name" placeholder="acme roofing duval county">
+            <input id="q-bold" type="text" aria-label="Client's business name" placeholder="harborline roofing duval county">
             <button class="btn" type="submit">Check</button>
           </form>
           <p class="fine">Florida businesses first. Public business records only.</p>
@@ -224,8 +224,8 @@ footer{padding:36px 0 56px;font-size:14px;color:var(--muted);display:flex;gap:14
             <button class="btn" type="submit" aria-label="Check this company">Check</button>
           </form>
           <div class="chips" aria-label="Examples to try">
-            <button type="button" data-fill="acme roofing duval county">acme roofing duval county</button>
-            <button type="button" data-fill="sunshine plumbing llc st johns">sunshine plumbing llc st johns</button>
+            <button type="button" data-fill="harborline roofing duval county">harborline roofing duval county</button>
+            <button type="button" data-fill="pelican ridge plumbing st johns">pelican ridge plumbing st johns</button>
           </div>
         </div>
       </div>
@@ -239,11 +239,11 @@ footer{padding:36px 0 56px;font-size:14px;color:var(--muted);display:flex;gap:14
         <p class="fine">Florida businesses first. Public business records only.</p>
         <div class="frame">
           <div class="app" aria-label="Example shortlist">
-            <header><span>I read that as <b>Acme Roofing</b> in <b>Duval County</b></span><span>Example data</span></header>
+            <header><span>I read that as <b>Harborline Roofing</b> in <b>Duval County</b></span><span>Example data</span></header>
             <ol>
-              <li><span>ACME ROOFING OF JACKSONVILLE LLC<small>Jacksonville, Active</small></span><span class="tag hi">Strong match</span></li>
-              <li><span>ACME ROOFING &amp; SHEET METAL INC<small>Jacksonville, Active</small></span><span class="tag mid">Possible match</span></li>
-              <li><span>ACME ROOFING CO<small>Orange Park, Inactive</small></span><span class="tag off">Weaker match</span></li>
+              <li><span>HARBORLINE ROOFING LLC<small>Jacksonville, Active</small></span><span class="tag hi">Strong match</span></li>
+              <li><span>HARBORLINE ROOFING &amp; SHEET METAL INC<small>Jacksonville, Active</small></span><span class="tag mid">Possible match</span></li>
+              <li><span>HARBORLINE ROOF CO<small>Orange Park, Inactive</small></span><span class="tag off">Weaker match</span></li>
             </ol>
           </div>
         </div>
@@ -255,11 +255,11 @@ footer{padding:36px 0 56px;font-size:14px;color:var(--muted);display:flex;gap:14
     <div class="wrap">
       <div class="head c"><p class="eyebrow">The tool lives on the same site</p><h2>Type a name, get a shortlist of five</h2><p>The search box above is the real tool. Datum reads what you typed, separates the business name from the place, and shows the closest registered companies with how sure it is about each.</p></div>
       <div class="app" style="border-radius:14px;margin-inline:auto" aria-label="Example shortlist">
-        <header><span>I read that as <b>Acme Roofing</b> in <b>Duval County</b></span><span>Example data</span></header>
+        <header><span>I read that as <b>Harborline Roofing</b> in <b>Duval County</b></span><span>Example data</span></header>
         <ol>
-          <li><span>ACME ROOFING OF JACKSONVILLE LLC<small>Jacksonville, Active</small></span><span class="tag hi">Strong match</span></li>
-          <li><span>ACME ROOFING &amp; SHEET METAL INC<small>Jacksonville, Active</small></span><span class="tag mid">Possible match</span></li>
-          <li><span>ACME ROOFING CO<small>Orange Park, Inactive</small></span><span class="tag off">Weaker match</span></li>
+          <li><span>HARBORLINE ROOFING LLC<small>Jacksonville, Active</small></span><span class="tag hi">Strong match</span></li>
+          <li><span>HARBORLINE ROOFING &amp; SHEET METAL INC<small>Jacksonville, Active</small></span><span class="tag mid">Possible match</span></li>
+          <li><span>HARBORLINE ROOF CO<small>Orange Park, Inactive</small></span><span class="tag off">Weaker match</span></li>
         </ol>
       </div>
     </div>
@@ -375,7 +375,7 @@ if('IntersectionObserver' in window&&calmMotion){
     const r=steps.getBoundingClientRect();root.style.setProperty('--steps',Math.max(0,Math.min(1,(innerHeight*.85-r.top)/(innerHeight*.5))).toFixed(3));
   };
   addEventListener('scroll',()=>{if(!tick){tick=true;requestAnimationFrame(onScroll)}},{passive:true});onScroll();
-  const inp=document.getElementById('q-calm'),ex=['acme roofing duval county','sunshine plumbing llc st johns','publx super markets lakeland'];let w=0,c=0,del=false;
+  const inp=document.getElementById('q-calm'),ex=['harborline roofing duval county','pelican ridge plumbing st johns','harborlne roofing jacksonvile'];let w=0,c=0,del=false;
   (function type(){const s=ex[w];c+=del?-1:1;inp.placeholder=s.slice(0,c)||' ';let t=del?28:70;
     if(!del&&c===s.length){del=true;t=1600}else if(del&&c===0){del=false;w=(w+1)%ex.length;t=350}
     setTimeout(type,t)})();
