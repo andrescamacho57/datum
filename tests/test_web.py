@@ -1171,7 +1171,10 @@ def test_every_page_has_a_viewport_tag_and_loads_only_the_apps_own_style_sheets(
         # Until leg E1 no page held a script at all. A page with the search box now loads the app's one script file, and nothing is written into
         # the page itself: every <script> tag is exactly this one, with no code between its tags, and no tag carries an on... handler.
         scripts = re.findall(r"<script[^>]*>.*?</script>", answer.text, flags=re.DOTALL)
-        assert scripts == (['<script src="/static/datum.js" defer></script>'] if "<form" in answer.text else []) and answer.text.count("<script") == len(scripts)
+        expected = ['<script src="/static/datum.js" defer></script>'] if "<form" in answer.text else []
+        if answer is pages[0]:              # the home page also loads the file that moves it as it scrolls (leg H1), and no other page does
+            expected.append('<script src="/static/motion.js" defer></script>')
+        assert scripts == expected and answer.text.count("<script") == len(scripts)
         assert not re.findall(r"\son[a-z]+\s*=", answer.text) and "javascript:" not in answer.text.lower()
         assert "http://" not in answer.text.replace("http://www.w3.org", "")   # nothing loaded from elsewhere
         outside = [link for link in re.findall(r'(?:src|href)="(https?://[^"]+)"', answer.text)]

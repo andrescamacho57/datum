@@ -51,6 +51,11 @@ HERO_HEADING = "Know who you're working for"
 HERO_HEADING_ACCENT = "before you take the job"
 HERO_LEDE = "One search of Florida's public business records on your commercial client."
 # Florida and commercial clients only: decision d3 in docs/decisions.json.
+TYPING_EXAMPLES = ("acme roofing jacksonville", "acme plumbing saint augustine")
+# What static/motion.js types into the search box as its placeholder, one after the other, when a browser allows
+# movement. The first is the example under the box (wording.SEARCH_EXAMPLE). ACME is the stock name for a made-up
+# business, so neither names a client of anybody's. The mockup's three examples are not used: one of them is close
+# to a real company's name. A bar may not stand in an example, because the page joins them with one.
 
 # What Datum checks. The three records a report can show (docs/PROJECT_CONTEXT.md, "Version one
 # sources": the Sunbiz bulk files and the DBPR license files).

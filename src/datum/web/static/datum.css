@@ -108,6 +108,12 @@
   --radius-pill: 999px;                         /* the button, whose ends are half circles */
   --shadow-card: 0 1px 2px rgb(46 47 44 / 0.06), 0 4px 14px rgb(46 47 44 / 0.04);
   --shadow-field: 0 8px 30px rgb(46 47 44 / 0.08);
+
+  /* Movement on the home page: four numbers static/motion.js sets as the page scrolls. With no script they stay at rest */
+  --sp: 0;                                      /* how far down the page, from 0 to 1 */
+  --p: 0;                                       /* how far past the hero, from 0 to 1 */
+  --steps: 0;                                   /* how much of the line across the four steps is drawn */
+  --d: 0s;                                      /* how long a piece waits before it fades in */
 }
 
 @media (prefers-color-scheme: dark) {
@@ -510,6 +516,47 @@ th[scope="row"] { width: 34%; padding-right: var(--space-4); font-weight: 600; }
   .about { grid-template-columns: auto minmax(0, 1fr); gap: var(--space-6); }
 }
 
+/* The home page's movement (leg H1). static/motion.js puts the class `motion` on the page only when the
+   browser has not been asked for less motion, so every rule below is off for someone who asked, and off
+   with scripts switched off. The script sets --sp, --p, --steps and --d, which :root starts at nothing. */
+.progress {                                     /* the line across the top, as long as the share of the page scrolled */
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 30;
+  width: 100%;
+  height: 3px;
+  background: linear-gradient(90deg, var(--heading-from), var(--heading-to));
+  transform: scaleX(var(--sp));
+  transform-origin: 0 50%;
+}
+.motion .reveal { opacity: 0; transform: translateY(30px); transition: opacity 0.7s ease, transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1); transition-delay: var(--d); }
+.motion .reveal.in { opacity: 1; transform: none; }
+.motion .land::before { transform: translate3d(calc(var(--p) * -30px), calc(var(--p) * -70px), 0); }   /* the near hill drifts one way ... */
+.motion .land::after { transform: translate3d(calc(var(--p) * 40px), calc(var(--p) * -120px), 0); }    /* ... and the far one the other */
+.motion .land form { transform: translateY(calc(var(--p) * -26px)); }
+.motion .hero h1 { opacity: calc(1 - var(--p) * 0.5); transform: translateY(calc(var(--p) * 18px)); }
+.motion .hero h1 span { background-position: calc(var(--p) * 100%) 0; background-size: 200% 100%; }
+.motion .steps { position: relative; }
+.motion .steps::before {                        /* the line across the four steps, drawn from the left as they come onto the screen */
+  content: "";
+  position: absolute;
+  left: 0;
+  top: -14px;
+  width: 100%;
+  height: 2px;
+  background: var(--teal);
+  transform: scaleX(var(--steps));
+  transform-origin: 0 50%;
+  transition: transform 0.2s linear;
+}
+@media (prefers-reduced-motion: reduce) {       /* and if the setting changes while the page is open, everything stands still and stays shown */
+  .progress, .motion .steps::before { display: none; }
+  .motion .reveal { opacity: 1; transform: none; transition: none; }
+  .motion .land::before, .motion .land::after, .motion .land form, .motion .hero h1 { transform: none; }
+  .motion .hero h1 { opacity: 1; }
+}
+
 /* --- Paper: a report printed from the browser ------------------------------------------------------ */
 
 @media print {
@@ -532,7 +579,7 @@ th[scope="row"] { width: 34%; padding-right: var(--space-4); font-weight: 600; }
   body { display: block; min-height: 0; font-size: 9.5pt; line-height: 1.35; }
   .wrap { max-width: none; padding-inline: 0; }
   main { padding-block: 0; }
-  .skip, .site-nav, .site-footer, .action, .again, form { display: none; }   /* nothing on paper that only a screen can use */
+  .skip, .site-nav, .site-footer, .action, .again, form, .progress { display: none; }   /* nothing on paper that only a screen can use */
   .site-header { margin-bottom: 8pt; }
   h1 { font-size: 20pt; }
   h2 { font-size: 14pt; }
@@ -547,5 +594,6 @@ th[scope="row"] { width: 34%; padding-right: var(--space-4); font-weight: 600; }
   th, td, .record li, .checked li, .not-checked li { padding-block: 2.5pt; }
   small, .meta, .reasons, .checked li, .identified, .record .source { font-size: 8.5pt; }
   a { padding: 0; text-decoration: none; }
+  .motion .reveal { opacity: 1; transform: none; }   /* a piece of the home page that had not faded in yet is still printed */
   a[href^="http"]::after { content: " <" attr(href) ">"; }   /* paper cannot follow a link, so a source's address is printed beside it */
 }
