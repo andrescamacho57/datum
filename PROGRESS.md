@@ -497,6 +497,26 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
   will decide it later. No lookup in the live app was repeated after the restart, so this entry does not say
   that the five dead ends now give an answer.
 
+### Day 13 — 2026-12-17: leg H1, the web app gets the approved home page and one look
+
+- **What it is.** Andres approved a mockup of Datum's home page on Dec 17, 2026, in the look it calls
+  "calm". Leg H1 builds that page into the web app at `/`, with the real search box in its hero, and
+  gives the shortlist and the report the same look. The report is `docs/legs/h1-public-site.md`.
+- **How it was built.** A stack of six pull requests: the mockup as a reference, the shared look, the
+  home page, the scroll motion, the shortlist and report, and the leg report. Every page was drawn in
+  Chrome at 390 and 1,280 pixels, in the light and the dark theme.
+- **What did not change.** No sentence of a finding or a flag, no search or report code, the access
+  lock, the policy header and `site/`. Nothing was deployed, and the app still runs commit `fb2a02c`.
+- **What the review found.** Eleven Important problems in the five build pull requests, all fixed. Nine were
+  sentences that said something the code or the mockup does not bear out: for one, a report shows a
+  contractor license only when it is inactive. The other two were gaps in code and tests.
+- **One thing to look at first.** One example name inside the mockup file is a real registered company's,
+  and a second is a legal ending away from another's (question Q122). The file is committed as approved,
+  and the recommendation is to swap the names.
+- **Yours to decide.** The About Datum paragraph and "free while Datum is in development" are drafts
+  (questions Q118 and Q119), and three more questions are open (Q117, Q120 and Q121).
+- **Not built.** The terms of use and the privacy policy. The footer names neither.
+
 ---
 
 ## Next
@@ -506,11 +526,13 @@ estimate is Dec 18, 2026.
 
 1. Repeat the five dead-end lookups in the live app.
 2. Check five reports.
-3. Add the invite emails in Cloudflare Access.
-4. Tag version 0.1.0 and refresh the README.
-5. Write the terms of use and the privacy policy.
-6. Check the 11 new draft cases and grow the test set toward 50.
-7. Keep customer outreach running beside the build.
+3. Merge leg H1's stack, restart the app and open it on an iPhone.
+4. Add the invite emails in Cloudflare Access.
+5. Tag version 0.1.0 and refresh the README.
+6. Write the terms of use and the privacy policy.
+7. Correct three untrue sentences on the public page under site/.
+8. Check the 11 new draft cases and grow the test set toward 50.
+9. Keep customer outreach running beside the build.
 
 Later: a lawyer's review of the questions under "Needs a lawyer before launch", which is no longer a launch
 step because on Dec 10, 2026 Andres decided the MVP needs no paid legal review; dissolutions between
