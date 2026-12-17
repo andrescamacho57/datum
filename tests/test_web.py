@@ -1066,7 +1066,7 @@ def test_every_checked_source_and_every_unchecked_one_is_on_the_page(browser):
                   "Federal tax liens filed with the Florida Department of State: data through 2026-11-16.",
                   "Florida DBPR construction contractor licenses: data through 2026-11-10."):
         assert label in text
-    for item in ("Florida DBPR discipline records against construction license holders", "Duval County recorded liens, tax warrants and judgments") + wording.NOT_CHECKED_ALWAYS:
+    for item in ("Florida DBPR discipline records against construction license holders", "Duval County recorded liens, tax warrants and judgments (coming soon)") + wording.NOT_CHECKED_ALWAYS:
         assert f"<li>{item}</li>" in answer.text.replace("&#39;", "'")
     assert text.index("Sources checked") < text.index("Not checked") < text.index("How this company was identified")
 

@@ -110,10 +110,12 @@ FETCHED_ABOUT = "fetched about {day}"       # rule W1: an estimated fetch time i
 HEADING_CHECKED = "Sources checked"
 HEADING_NOT_CHECKED = "Not checked"
 DATA_THROUGH = "data through {day}"
+COMING_SOON = " (coming soon)"              # after three lines of "Not checked" and no other, in the words Andres approved on Dec 17, 2026
+COMING_SOON_SOURCES = ("duval",)            # the rows of source_coverage, by their source, whose "Not checked" line ends with COMING_SOON
 NOT_CHECKED_ALWAYS = (                      # what no table of flags lists. Datum has loaded none of them, except that since leg F1 it holds the fictitious names
                                             # that companies own, and reads them to FIND a company, not to flag one, so they stay here (rule W5)
-    "Court cases",
-    "UCC (Uniform Commercial Code) filings",
+    "Court cases" + COMING_SOON,
+    "UCC (Uniform Commercial Code) filings" + COMING_SOON,
     "Recorded documents in other counties",
     "Fictitious names (the names a business trades under)",
     "Changes to a company's status after the snapshot date",

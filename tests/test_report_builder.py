@@ -237,6 +237,22 @@ def test_the_check_for_banned_words_can_fail_and_the_fixed_wording_passes_it():
     assert len(fixed) > 40 and all(BANNED.findall(text) == [] for text in fixed)   # every constant of wording.py but the list of banned words itself
 
 
+def test_three_lines_of_not_checked_say_coming_soon_and_no_other_line_does():
+    # Andres approved the wording on Dec 17, 2026 (question Q126). Typed out, not read from wording.py, so that a changed constant fails here.
+    # It fails if the Duval line loses the words, if they land on DBPR discipline or on any other line, or if the court or UCC line loses them.
+    soon = [item for item in build(fx.NO_FLAG_COMPANY).sources_not_checked if item.endswith(" (coming soon)")]
+    assert soon == [
+        "Duval County recorded liens, tax warrants and judgments (coming soon)",
+        "Court cases (coming soon)",
+        "UCC (Uniform Commercial Code) filings (coming soon)",
+    ]
+    assert "coming soon" not in " ".join(fact.text for fact in build(fx.NO_FLAG_COMPANY).sources_checked)
+    # The Duval line keeps the words when its source is listed as not checked under any label, because they follow the row's source.
+    relabelled = [replace(row, label="Duval County recorded documents") if row.source == "duval" else row for row in fx.load_sources()]
+    other = ReportBuilder(FakeReportBackend(fx.load_companies(), [], relabelled), today=lambda: fx.BUILT_ON).build(fx.NO_FLAG_COMPANY, None)
+    assert "Duval County recorded documents (coming soon)" in other.sources_not_checked
+
+
 def test_the_sources_lists_say_what_was_checked_through_which_date_and_what_was_not():
     report = build(fx.NO_FLAG_COMPANY)
     assert [fact.citation for fact in report.sources_checked] == [
@@ -247,9 +263,9 @@ def test_the_sources_lists_say_what_was_checked_through_which_date_and_what_was_
     assert report.sources_checked[1].text.startswith("Federal tax liens filed with the Florida Department of State: data through 2026-11-16. ")
     assert report.sources_not_checked == (
         "Florida DBPR discipline records against construction license holders",
-        "Duval County recorded liens, tax warrants and judgments",
+        "Duval County recorded liens, tax warrants and judgments (coming soon)",
     ) + wording.NOT_CHECKED_ALWAYS                                        # a hidden source is listed as NOT checked, never as checked
-    assert "Court cases" in report.sources_not_checked and "UCC (Uniform Commercial Code) filings" in report.sources_not_checked
+    assert "Court cases (coming soon)" in report.sources_not_checked and "UCC (Uniform Commercial Code) filings (coming soon)" in report.sources_not_checked
     text = render_markdown(report)
     assert text.index("## Sources checked") < text.index("## Not checked") < text.index("How this company was identified")
     for fact in report.sources_checked:                                   # every checked source is ON the page, with its date, its address and its fetch date
@@ -257,7 +273,7 @@ def test_the_sources_lists_say_what_was_checked_through_which_date_and_what_was_
     assert "- Federal tax liens filed with the Florida Department of State: data through 2026-11-16." in text
     for item in report.sources_not_checked:                               # and so is everything that was NOT checked
         assert f"\n- {item}\n" in text
-    assert "\n- Court cases\n" in text and "\n- Duval County recorded liens, tax warrants and judgments\n" in text
+    assert "\n- Court cases (coming soon)\n" in text and "\n- Duval County recorded liens, tax warrants and judgments (coming soon)\n" in text
     # R: the order is the table's list_order whatever order a backend returns the rows in.
     backwards = FakeReportBackend(fx.load_companies(), [], list(reversed(fx.load_sources())))
     assert ReportBuilder(backwards, today=lambda: fx.BUILT_ON).build(fx.NO_FLAG_COMPANY, None).sources_checked == report.sources_checked

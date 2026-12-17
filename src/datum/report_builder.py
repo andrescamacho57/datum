@@ -289,7 +289,10 @@ class ReportBuilder:
             )
             for row in sources if row.is_shown   # rule W5: a source is "checked" only when its flags may be shown
         )
-        not_checked = tuple(row.label for row in sources if not row.is_shown) + wording.NOT_CHECKED_ALWAYS
+        not_checked = tuple(
+            row.label + (wording.COMING_SOON if row.source in wording.COMING_SOON_SOURCES else "")   # by the row's source, so a new label keeps it
+            for row in sources if not row.is_shown
+        ) + wording.NOT_CHECKED_ALWAYS
         if not checked:                     # nothing may be shown from any source: refuse, and never print "No flags found" about nothing
             raise NoSourceChecked(document_number)
 
