@@ -11,8 +11,9 @@
    Four rules shape it:
      1. No verdict. Nothing here is green or red, no color changes with a company's status or
         with a match level, and no rule draws a tick, a cross, a shield, a star or a gauge.
-        Teal, the look's second color, marks the keyboard's focus and the top edge of every
-        report's summary, the same on every report. A flag is a plain card, like any other
+        Teal, the look's second color, marks the keyboard's focus, the top edge of every
+        report's summary, the left edge of every message box and, on the home page, the line
+        across the four steps. Each is the same wherever it appears, whatever the page says. A flag is a plain card, like any other
         record. A match level and "Inactive with the state" are outlined labels styled by ONE
         rule: they differ by their word, never by their look. tests/test_web_design.py holds
         the colors and trips on the ordinary ways of styling one label apart, and
@@ -30,7 +31,7 @@
   font-display: swap;                           /* show the text at once in a system font, and swap when the file has loaded */
 }
 @font-face {
-  font-family: "JetBrains Mono";                /* the look's small type. No rule in this sheet reads it until the home page arrives, in the next layer of leg H1 */
+  font-family: "JetBrains Mono";                /* the look's small type: the line above a heading and a step's number on the home page, the day a report was built, and a row's label on a phone */
   src: url("/static/fonts/jetbrains-mono-latin.woff2") format("woff2");
   font-weight: 400 500;
   font-display: swap;
@@ -104,7 +105,7 @@
   --radius-sm: 6px;
   --radius: 10px;                               /* the calm look's corner */
   --radius-field: 14px;                         /* the search box, as the mockup draws it */
-  --radius-lg: 16px;                            /* the closing panel of the home page */
+  --radius-lg: 16px;                            /* the closing panel of the home page, and the summary panel of a report */
   --radius-pill: 999px;                         /* the button, whose ends are half circles */
   --shadow-card: 0 1px 2px rgb(46 47 44 / 0.06), 0 4px 14px rgb(46 47 44 / 0.04);
   --shadow-field: 0 8px 30px rgb(46 47 44 / 0.08);
@@ -586,6 +587,7 @@ th[scope="row"] { width: 34%; padding-right: var(--space-4); font-weight: 600; }
   h1 { font-size: 20pt; }
   h2 { font-size: 14pt; }
   h3 { font-size: 11pt; }
+  article h3, .sources h3 { font-size: 11pt; }  /* a flag's title and the two lists' headings keep the size paper gives an h3, under the 14 points of a section's heading */
   h2, h3 { break-after: avoid; }                /* a heading is never the last line of a sheet */
   article, tr, li, .summary { break-inside: avoid; }   /* a card or a row is never cut in two */
   article { margin-bottom: 6pt; padding: 6pt 9pt; }
