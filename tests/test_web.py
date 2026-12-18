@@ -1778,6 +1778,33 @@ def test_with_no_header_setting_a_visitor_sent_header_changes_nothing():
     assert len(handed) == 1
 
 
+def test_the_real_start_in_public_mode_opens_every_page_and_keeps_the_caps(monkeypatch):
+    # Fails if create_app_from_environment drops public= or caps= on its way to create_app (decision d37).
+    import sys
+    import types
+
+    import anthropic
+
+    def refuses(client, note):
+        raise RuntimeError("no model in tests")
+
+    # A stand-in for datum.extract, so the test never imports the real one, which reads the local secrets file.
+    monkeypatch.setitem(sys.modules, "datum.extract", types.SimpleNamespace(extract_fields=refuses))
+    monkeypatch.setattr(anthropic, "Anthropic", lambda **options: object())
+    monkeypatch.delenv("APP_ACCESS_CODE", raising=False)
+    for name, value in (("APP_PUBLIC", "yes"), ("APP_ALLOW_OTHER_MACHINES", "yes"), ("APP_SEARCHES_PER_VISITOR", "1")):
+        monkeypatch.setenv(name, value)
+    visitor = client_for(web.create_app_from_environment(), signed_in=False, address="203.0.113.5")
+    home = visitor.get("/")
+    assert home.status_code == 200 and "www-authenticate" not in home.headers
+    visitor.post("/search", data={"note": NOTE})
+    refused = visitor.post("/search", data={"note": NOTE})
+    assert refused.status_code == 429 and site_text.LIMIT_VISITOR in seen(refused.text)
+    monkeypatch.setenv("APP_PUBLIC", "Yes")                               # anything but exactly "yes" keeps the code, and there is none
+    with pytest.raises(RuntimeError, match="will not start"):
+        web.create_app_from_environment()
+
+
 def test_the_real_start_hands_its_cap_settings_to_the_app(monkeypatch):
     # Fails if create_app_from_environment builds its caps but does not hand them to the app.
     import sys
@@ -1864,3 +1891,31 @@ def test_the_terms_and_privacy_words_hold_no_banned_word_and_no_address_outside_
     assert len(texts) == 26                                               # two introductions, and a heading and a paragraph for each of 12 sections
     for text in texts:
         assert not BANNED.findall(text) and "http" not in text, text
+
+
+# --- Public mode, the public beta (decision d37, Dec 17, 2026) --------------------------------
+
+def test_a_public_app_asks_no_visitor_for_the_code_and_still_says_noindex():
+    # Fails if public mode leaves any page behind the code, or if it drops a no-index signal.
+    app, handed = make(public=True, local_only=False)
+    visitor = client_for(app, signed_in=False, address="203.0.113.9")
+    for method, path in (("GET", "/"), ("POST", "/search"), ("GET", "/company/" + fx.LIEN_COMPANY), ("GET", "/robots.txt"), ("GET", "/healthz")):
+        answer = visitor.request(method, path, data={"note": NOTE} if method == "POST" else None)
+        assert answer.status_code == 200 and "www-authenticate" not in answer.headers, (method, path)
+        assert answer.headers["x-robots-tag"] == "noindex, nofollow", (method, path)
+    assert handed == [NOTE]
+    assert '<meta name="robots" content="noindex, nofollow">' in visitor.get("/").text
+
+
+def test_a_public_app_is_built_without_a_code_and_still_refuses_other_machines_unless_told():
+    app, _ = make(public=True)                                            # local_only stays True: APP_ALLOW_OTHER_MACHINES is a separate switch
+    assert client_for(app, signed_in=False, address="203.0.113.9").get("/").status_code == 403
+    assert client_for(app, signed_in=False).get("/").status_code == 200
+    built = create_app("", lambda note: dict(FIELDS), lambda: None, public=True)   # no code at all, which a private app refuses
+    assert client_for(built, signed_in=False).get("/healthz").status_code == 200
+
+
+def test_only_the_exact_word_yes_makes_the_app_public():
+    assert web.public_mode("yes")
+    for setting in (None, "", "Yes", "YES", "true", "1", " yes", "yes ", "on"):
+        assert not web.public_mode(setting), setting

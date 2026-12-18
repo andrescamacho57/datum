@@ -57,5 +57,5 @@ USER datum
 # The port the app listens on when the host sets no PORT. A note for whoever runs the image: it opens nothing.
 EXPOSE 8000
 
-# serve.py reads APP_HOST and PORT, refuses to start without APP_ACCESS_CODE, and hands over to Uvicorn.
+# serve.py reads APP_HOST and PORT, refuses to start without APP_ACCESS_CODE unless APP_PUBLIC is "yes" (decision d37), and hands over to Uvicorn.
 CMD ["python", "-m", "datum.web.serve"]

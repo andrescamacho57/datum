@@ -213,3 +213,20 @@ def test_every_package_of_the_image_is_pinned_exactly_as_requirements_txt_pins_i
     names = {pin.split("==")[0].lower() for pin in app}
     assert {"fastapi", "uvicorn", "jinja2", "python-multipart", "psycopg", "psycopg-binary", "anthropic", "pydantic", "python-dotenv"} <= names
     assert not names & {"pytest", "ruff", "playwright", "snowflake-connector-python", "dbt-core", "dbt-snowflake", "paramiko"}   # nothing the app does not serve with
+
+
+# --- The public beta (decision d37, Dec 17, 2026) -------------------------------------------------------
+
+def test_the_public_beta_starts_without_a_code_and_only_on_the_exact_word_yes():
+    status, asked = started_with({"APP_PUBLIC": "yes", "APP_HOST": "0.0.0.0", "PORT": "8080"})
+    assert status == 0 and asked == [serve.Listen("0.0.0.0", 8080)]
+    for setting in ("Yes", "true", "1", " yes", ""):                      # a slip keeps the code, and with no code nothing starts
+        assert started_with({"APP_PUBLIC": setting}) == (1, []), setting
+
+
+def test_railway_builds_the_existing_dockerfile_and_checks_healthz():
+    import json
+    config = json.loads((ROOT / "railway.json").read_text())
+    assert config["build"] == {"builder": "DOCKERFILE", "dockerfilePath": "Dockerfile"} and (ROOT / "Dockerfile").is_file()
+    assert config["deploy"]["healthcheckPath"] == "/healthz"              # the one address that answers without a code in every mode
+    assert config["deploy"]["restartPolicyType"] == "ON_FAILURE"
