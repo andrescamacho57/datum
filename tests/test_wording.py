@@ -318,3 +318,58 @@ def test_the_license_words_hold_no_banned_word_and_name_no_person():
     assert wording.LICENSE_CARD_NOTE == "Each license here names this company and is held by a person."   # what the label leaves unsaid, on the card itself (question Q142)
     assert wording.LICENSE_SEARCH_LINK == "DBPR's license search page"   # ruling R27: the link opens a search form, and is named for that
 
+
+
+def test_the_words_of_the_redesigned_card_are_held_here_as_literal_text_and_hold_no_banned_word():
+    # Dec 18, 2026 (question Q146). Every tag, label and sentence of the shortlist card, typed out, so that a change to one is a
+    # change to this test. It fails if a sentence about the registered name's number uses the word rule W4 bans for it, or if a
+    # sentence starts to say something about the business where it now says what was compared.
+    assert (wording.ACTIVE_TAG, wording.INACTIVE_MARK, wording.NO_STATUS_TAG) == ("Active with the state", "Inactive with the state", "Status not on record")
+    assert [wording.status_tag(code) for code in ("A", "I", None, "", "X")] == [
+        "Active with the state", "Inactive with the state", "Status not on record", "Status not on record", "Status not on record"]   # a code that is neither is a gap, never "inactive"
+    assert [wording.LEVEL_TAG.format(level=level) for level in ("Strong", "Likely", "Possible")] == ["Strong match", "Likely match", "Possible match"]
+    assert (wording.LABEL_TRADES_AS, wording.FOLD_WHY_MATCHED) == ("Trades as", "Why this matched")
+    sentences = {
+        "WHY_EXACT_NAME": "Its registered name is the business name you typed, ignoring capitals and legal endings such as LLC, INC or CORP, and reading anything that is not a letter A to Z or a digit as a space.",
+        "WHY_SIMILAR_NAME": "Its registered name is similar to the business name you typed: {similarity} out of 100.",
+        "WHY_NAME_NOT_FOUND": "The search did not find this company by its registered name. Compared with the business name you typed, that name measures {similarity} out of 100.",
+        "WHY_TRADE_NAME_TYPED": "You typed {trade_name}, which is a trade name this company registered with the state (registration {registration_number}).",
+        "WHY_TRADE_NAME_EVERY_WORD": "Every word of the business name you typed is in {trade_name}, a trade name this company registered with the state (registration {registration_number}).",
+        "WHY_TRADE_NAME_CLOSE": "This company registered the trade name {trade_name} with the state, and that name is close to the business name you typed (registration {registration_number}).",
+        "WHY_TRADE_PLACE_COUNTY": "That registration names {county} as its county, which is the same name as the place you gave.",
+        "WHY_TRADE_PLACE_CITY": "That registration gives a mailing address in {city}, which is the place you gave.",
+        "WHY_CITY_MATCHES": "Its principal city on record begins with the city you gave.",
+        "WHY_OTHER_CITY": "Its principal city on record is {city}, and that spelling does not begin with the city you gave.",
+        "WHY_NO_CITY": "No principal city is on record for this company.",
+        "WHY_CITY_IN_NAME": "Every word of the city you gave is in the company's name.",
+    }
+    assert {name: getattr(wording, name) for name in vars(wording) if name.startswith("WHY_")} == sentences   # these twelve, and no thirteenth
+    for text in list(sentences.values()) + [wording.ACTIVE_TAG, wording.NO_STATUS_TAG, wording.LEVEL_TAG, wording.LABEL_TRADES_AS, wording.FOLD_WHY_MATCHED]:
+        assert not [word for word in wording.BANNED_WORDS if re.search(rf"\b{word}", text, flags=re.I)], text   # rule W4
+        assert not re.search(r"\b(owner|shop|store|located|operates|runs|uses)\b", text, flags=re.I), text      # what the register says, and nothing about where or how the business works
+    for text in sentences.values():
+        assert text[0].isupper() and text.endswith(".")                    # whole sentences, where the old reasons were fragments
+
+
+def test_an_address_line_in_title_case_changes_the_case_of_letters_and_nothing_else():
+    # Dec 18, 2026. The state's file is in capitals, and a card shows a street as a street sign writes it. It fails if the
+    # function adds, drops or moves a character, lowers a compass point, or writes an ordinal as 103Rd. Every line is invented.
+    cases = {
+        "2560 EMERSON STREET": "2560 Emerson Street",
+        "12  INVENTED TRACK RD STE 4": "12  Invented Track Rd Ste 4",     # the record's two spaces stay
+        "450 NW 103RD ST": "450 NW 103rd St",                             # a compass point stays in capitals, and an ordinal's ending is small
+        "1 SE 2ND AVE": "1 SE 2nd Ave", "7 N 1ST ST": "7 N 1st St", "9 E 44TH PL S": "9 E 44th Pl S",
+        "PO BOX 12": "PO Box 12", "5500 US HIGHWAY 1 N": "5500 US Highway 1 N", "100 SR 13": "100 SR 13", "12 CR 210 W": "12 CR 210 W",
+        "400B INVENTED WAY": "400B Invented Way", "12 INVENTED WAY STE 4C": "12 Invented Way Ste 4C",   # letters after a digit that are no ordinal stay as the record has them
+        "8 ST. JOHN'S AVE": "8 St. John's Ave", "3 O'INVENTED CT": "3 O'Invented Ct",
+        "450 MCINVENTED RD": "450 Mcinvented Rd",                          # nothing is guessed about a name
+        "12 invented way": "12 Invented Way", "#12 INVENTED-TRACK RD": "#12 Invented-Track Rd",
+        "": "", "   ": "   ", "12345": "12345",
+    }
+    for line, shown in cases.items():
+        assert wording.title_case(line) == shown, line
+        assert wording.title_case(line).upper() == line.upper() and len(wording.title_case(line)) == len(line)   # the same characters in the same places, case aside
+    places = {"JACKSONVILLE, FL": "Jacksonville, FL", "FORT  LAUDERDALE, FL": "Fort  Lauderdale, FL", "ST. AUGUSTINE, FL": "St. Augustine, FL",
+              "PONTE VEDRA BEACH": "Ponte Vedra Beach", "N MIAMI BEACH, FL": "N Miami Beach, FL", "INVENTED CITY, ON": "Invented City, ON", "": ""}
+    for place, shown in places.items():
+        assert wording.place_title_case(place) == shown, place            # the city in title case, and the state after the last comma as the record writes it

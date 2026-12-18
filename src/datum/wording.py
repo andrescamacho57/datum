@@ -16,6 +16,7 @@ Three rules shape these words (docs/prompts/florida_master.md, section 6):
     W6  the app never asks for an owner's name, and never shows the typed note back
 """
 
+import re                                   # finds each run of letters in an address line (title_case)
 from datetime import date, datetime         # the types of the dates these sentences print
 
 # --- Rule W4: words that never appear on a page ---------------------------------------
@@ -384,6 +385,49 @@ INACTIVE_MARK = "Inactive with the state"
 # says it once. Everywhere else the reason stays as it was: in the line of a report that says
 # how its company was identified, and in the terminal's question about a Possible match.
 # The mark is the status on the record and nothing more.
+# --- The shortlist card as redesigned on Dec 18, 2026 (question Q146) -----------------------
+# Andres gave the card's order and its words on Dec 18, 2026: the name, the trade name the search matched in a small
+# pill, the address beside a map pin, one row of tags, the document number, the license line, a closed fold named
+# "Why this matched", and the source. Four things about the words:
+#   ACTIVE_TAG and INACTIVE_MARK   the status on the company's record, as a tag. NO_STATUS_TAG stands there when the
+#                                  record has none, so the gap is said and not filled in. With the tag on the card,
+#                                  no reason of the fold repeats the status.
+#   LEVEL_TAG                      a match level with the word "match" after it. The three levels are unchanged.
+#   LABEL_TRADES_AS                Andres's label for the pill. The name after it is the registration's, as the state
+#                                  writes it, and the fold's sentence under it says what the register says: the
+#                                  company registered the name. Whether the label says more than that is Q146.
+#   the WHY_ sentences             the reasons a card listed as bullets until now (the EVIDENCE_ lines above), each as
+#                                  a whole sentence. Each says what its EVIDENCE_ line says and what the code compared,
+#                                  and nothing about the business. search.why_matched() picks them, by the same tests
+#                                  as search.evidence(). The terminal and a report's line keep the EVIDENCE_ lines.
+# Three sentences are about a trade name, by how close it is to the typed name (search.Candidate):
+#   WHY_TRADE_NAME_TYPED       trade_similarity is 100: the two names are equal once capitals, punctuation and legal
+#                              endings are read as the name comparison reads them. The sentence prints the name in the
+#                              REGISTRATION's spelling, so "You typed" is true up to those three things only.
+#   WHY_TRADE_NAME_EVERY_WORD  the trade name holds every typed word and more.
+#   WHY_TRADE_NAME_CLOSE       neither: the search kept the name because it is close to the typed one.
+# WHY_NAME_NOT_FOUND gives the registered name's measured number without calling the name similar, as
+# EVIDENCE_NAME_NOT_FOUND does. No sentence uses the word rule W4 bans for that number.
+ACTIVE_TAG = "Active with the state"
+NO_STATUS_TAG = "Status not on record"
+LEVEL_TAG = "{level} match"
+LABEL_TRADES_AS = "Trades as"                                  # the style sheet draws it in capitals; a screen reader reads the words
+FOLD_WHY_MATCHED = "Why this matched"
+WHY_EXACT_NAME = f"Its registered name is the business name you typed, {NAME_IGNORING}."
+WHY_SIMILAR_NAME = "Its registered name is similar to the business name you typed: {similarity} out of 100."
+WHY_NAME_NOT_FOUND = ("The search did not find this company by its registered name. "
+                      "Compared with the business name you typed, that name measures {similarity} out of 100.")
+WHY_TRADE_NAME_TYPED = "You typed {trade_name}, which is a trade name this company registered with the state (registration {registration_number})."
+WHY_TRADE_NAME_EVERY_WORD = ("Every word of the business name you typed is in {trade_name}, "
+                             "a trade name this company registered with the state (registration {registration_number}).")
+WHY_TRADE_NAME_CLOSE = ("This company registered the trade name {trade_name} with the state, "
+                        "and that name is close to the business name you typed (registration {registration_number}).")
+WHY_TRADE_PLACE_COUNTY = "That registration names {county} as its county, which is the same name as the place you gave."
+WHY_TRADE_PLACE_CITY = "That registration gives a mailing address in {city}, which is the place you gave."
+WHY_CITY_MATCHES = "Its principal city on record begins with the city you gave."
+WHY_OTHER_CITY = "Its principal city on record is {city}, and that spelling does not begin with the city you gave."
+WHY_NO_CITY = "No principal city is on record for this company."
+WHY_CITY_IN_NAME = "Every word of the city you gave is in the company's name."
 TIE_STRONG = "{count} companies match at the level Strong. Check which one you mean before you open a report."
 TIE_ON_LIST = "{count} companies on this list match at the level {level}. Check which one you mean before you open a report."
 # Shown ABOVE the shortlist when more than one company shares the top level (rule W7). Each
@@ -623,6 +667,50 @@ NOT_FOUND_HEADING = "Not found"
 NOT_FOUND = "Nothing was found at this address."
 # One sentence for every 404, whether the address is unknown, the document number has the
 # wrong shape or no company has it. It never repeats what was typed into the address.
+
+
+KEPT_IN_CAPITALS = frozenset({"N", "S", "E", "W", "NE", "NW", "SE", "SW", "PO", "US", "SR", "CR"})
+# Words of an address that stay in capitals in title_case(): the compass points, PO as in PO BOX, and US, SR and CR as in
+# US HIGHWAY 1, SR 13 and CR 210. A short list on purpose: a word that is not on it is shown as a name is.
+ORDINAL_ENDINGS = frozenset({"ST", "ND", "RD", "TH"})          # 1ST, 2ND, 3RD, 4TH: lower case right after a digit
+
+
+def title_case(text: str) -> str:
+    """An address line of the state's file, which is all capitals, in the letter case of a street sign: 2560 EMERSON STREET as 2560 Emerson Street.
+
+    Only the case of letters changes. No character is added, dropped or moved, so the
+    line still holds what the record holds, spaces and punctuation included. Each run of
+    letters gets a capital first letter and small letters after it, with four exceptions:
+    a word of KEPT_IN_CAPITALS stays in capitals; an ordinal's ending right after a digit
+    is small (103RD as 103rd); any other letters right after a digit stay as the record
+    has them (a unit such as 400B); and one letter after an apostrophe is small (JOHN'S as
+    John's). Nothing is guessed beyond that: MCDONALD is shown as Mcdonald.
+    """
+    def one(found: re.Match) -> str:
+        word, before = found.group(0), found.string[found.start() - 1] if found.start() else ""
+        if before.isdigit():
+            return word.lower() if word.upper() in ORDINAL_ENDINGS else word
+        if before and before in "'’" and len(word) == 1:   # `before` is empty at the start of a line, and an empty text is "in" every text
+            return word.lower()
+        if word.upper() in KEPT_IN_CAPITALS:
+            return word.upper()
+        return word[0].upper() + word[1:].lower()
+
+    return re.sub(r"[A-Za-z]+", one, text)
+
+
+def place_title_case(text: str) -> str:
+    """A card's "CITY, STATE" with the city in title case and the state as the record writes it: JACKSONVILLE, FL as Jacksonville, FL.
+
+    The part after the last comma is the state and is not touched. A place with no comma is a city alone.
+    """
+    city, comma, state = text.rpartition(",")
+    return title_case(city) + comma + state if comma else title_case(text)
+
+
+def status_tag(status_code: str | None) -> str:
+    """The tag a shortlist card shows for the status on a company's record: active, inactive, or that the record has none."""
+    return ACTIVE_TAG if status_code == "A" else INACTIVE_MARK if status_code == "I" else NO_STATUS_TAG
 
 
 def day_text(value: date | datetime) -> str:
