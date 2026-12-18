@@ -13,11 +13,11 @@
 #
 # What it does, in order, and it stops at the first step that fails:
 #   1. checks there is exactly one argument and that it is "-" or a postgres:// or postgresql:// address
-#   2. checks the exported files are where the loader reads them, data/export/
-#   3. refuses an address that names sslmode=disable, allow or prefer, the modes that can fall back to an
-#      unencrypted connection, and sets PGSSLMODE=require and PGCHANNELBINDING=require, which the Postgres driver
-#      uses when the address names neither. Channel binding ties the login to the connection the Mac actually made,
-#      so a machine in the middle cannot relay it
+#   2. refuses an address whose options could weaken the connection: an sslmode other than require, verify-ca or
+#      verify-full, a channel_binding other than require, or any percent-encoded option, which could hide either
+#   3. checks the exported files are where the loader reads them, data/export/, and sets PGSSLMODE=require and
+#      PGCHANNELBINDING=require, which the Postgres driver uses when the address names neither. Channel binding ties
+#      the login to the connection the Mac actually made, so a machine in the middle cannot relay it
 #   4. turns on the pg_trgm extension in the target database. The name search needs it, and the
 #      loader does not turn it on itself (docs/hosting_options.md, step 3)
 #   5. runs the existing loader, src/datum/load_postgres.py, with DATUM_PG_DSN set to the address
@@ -49,11 +49,21 @@ case "$target" in
      exit 2 ;;
 esac
 
-case "$target" in
-  *sslmode=disable*|*sslmode=allow*|*sslmode=prefer*)
-     echo "That address allows an unencrypted connection (its sslmode), so nothing was loaded. Remove its sslmode and try again." >&2
-     exit 2 ;;
-esac
+weak() {
+  echo "That address's options could allow an unencrypted or relayed connection, so nothing was loaded. Remove them and try again." >&2
+  exit 2
+}
+options=""
+case "$target" in *\?*) options="${target#*\?}" ;; esac
+options="$(printf '%s' "$options" | tr '[:upper:]' '[:lower:]')"   # the driver reads option names in any case
+case "$options" in *%*) weak ;; esac
+IFS='&' read -ra pairs <<< "$options"
+for pair in ${pairs[@]+"${pairs[@]}"}; do
+  case "$pair" in
+    sslmode=require|sslmode=verify-ca|sslmode=verify-full|channel_binding=require) ;;
+    sslmode=*|channel_binding=*) weak ;;
+  esac
+done
 
 if [ ! -d "$export_dir" ] || [ -z "$(ls -A "$export_dir" 2>/dev/null)" ]; then
   echo "No exported files under $export_dir, so nothing was loaded. Run the export first (snowflake/23_export_marts.sql)." >&2
