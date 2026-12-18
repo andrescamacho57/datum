@@ -55,9 +55,9 @@ CUE = '<span class="new-tab" aria-hidden="true">↗</span><span class="unseen"> 
 def trade_source_line(number: str, fetched: str = "fetched 2026-12-03") -> str:
     """The one source line a card and a fold's list give for a company's trade-name lines since Dec 18, 2026, typed out here and never read from wording.py."""
     return ("<small>Trade name source: Florida Division of Corporations fictitious name registration " + number + " · " + fetched + " · "
-            + '<a href="https://dos.fl.gov/sunbiz/search/" target="_blank" rel="noopener noreferrer">the state&#39;s Search Records page' + CUE + "</a>. "
-            "The link opens the state&#39;s search page and not this registration: choose &#34;Fictitious Name: Detail by Registration Number&#34; "
-            "there and enter the number.</small>")
+            + '<a href="https://dos.fl.gov/sunbiz/search/" target="_blank" rel="noopener noreferrer">the state&#39;s search page' + CUE + "</a>. "
+            "The link opens the state&#39;s search page and not this registration. On Dec 3, 2026 that page listed a search named "
+            "&#34;Fictitious Name: Detail by Registration Number&#34;.</small>")
 
 
 def record_link(url: str, text: str, document_number: str = "") -> str:
@@ -1706,9 +1706,9 @@ def test_a_flag_from_the_companys_own_record_cites_it_with_the_form_that_opens_i
 
 def test_the_shortlist_fold_marks_a_trade_name_that_holds_every_typed_word_and_cites_its_registration():
     # Review round 2. The trade-name line is a statement of the registration, so inside the fold its list keeps the registration's own source and
-    # fetch date (CLAUDE.md rule 3). Since Dec 18, 2026 that source closes the company's list once. The fold also names companies that have no
-    # card on the page, so the card's line cannot stand in for it. It fails if the line loses its mark, if the list loses the registration's
-    # source or date, or if the company's name, which is only similar, gets a mark.
+    # fetch date (CLAUDE.md rule 3). Since Dec 18, 2026 that source closes the company's list once, where each line had a link of its own. The
+    # fold is a list of its own, read apart from the cards, so the card's line does not stand in for it. It fails if the line loses its mark,
+    # if the list loses the registration's source or date, or if the company's name, which is only similar, gets a mark.
     companies = fx.load_companies()
     owner = next(c for c in companies if c.document_number == fx.NO_FLAG_COMPANY)
     registered = TradeName(document_number=owner.document_number, trade_name="SUNNY SUBS BARTRAM PARK", registration_number="X26000900001", status="active",
@@ -1722,6 +1722,51 @@ def test_the_shortlist_fold_marks_a_trade_name_that_holds_every_typed_word_and_c
             'X26000900001)</li>\n<li class="trade-source">' + trade_source_line("X26000900001") + "</li>\n</ul>")
     assert line in fold and fold.count('href="https://dos.fl.gov/sunbiz/search/"') == 1
     assert "✓</span> name is similar" not in fold and "✓</span> not found by its registered name" not in fold   # a similar name is not agreement
+
+
+def test_a_fold_list_with_no_line_from_the_registration_gets_no_trade_name_source():
+    # Dec 18, 2026 (first review round). The typed name has a word the trade name lacks, so the trade-name line is a reason on the card and is
+    # NOT among the lines the fold marks as agreeing. The card still gives the registration's source once. The fold's list for the company holds
+    # no statement of the registration, so it must not end in that source: it fails if the fold shows the line whenever a company has a trade name.
+    companies = fx.load_companies()
+    owner = next(c for c in companies if c.document_number == fx.NO_FLAG_COMPANY)
+    registered = TradeName(document_number=owner.document_number, trade_name="SUNNY SUBS BARTRAM PARK", registration_number="X26000900001", status="active",
+                           filed_date=date(2020, 1, 1), expiration_date=date(2029, 12, 31), source_url="https://dos.fl.gov/sunbiz/search/",
+                           fetched_at=datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc), fetched_at_is_approximate=False)
+    fields = {"business_name": "Sunny Subs Bartram Parkway", "city": "", "street": "", "is_specific": True}
+    app, _ = make(extract=lambda note: dict(fields), trade_names=[(owner, registered)], by_name=[])   # the trade-name step alone brings a company back
+    page = client_for(app).post("/search", data={"note": "sunny subs bartram parkway"}).text
+    card = next(card.split("</article>")[0] for card in page.split("<article>")[1:] if fx.NO_FLAG_COMPANY in card)
+    assert "to trade under the name SUNNY SUBS BARTRAM PARK (fictitious name registration X26000900001)</li>" in card
+    assert card.count(trade_source_line("X26000900001")) == 1
+    fold = page[page.index('<details class="fold">'):page.index("</details>")]
+    assert owner.entity_name in seen(fold)                               # the company is named in the fold,
+    assert "trade under the name" not in fold and 'class="trade-source"' not in fold and "Trade name source" not in fold   # with no line from the registration and so no source for one
+
+
+def test_a_reason_from_a_third_record_keeps_its_own_source_beside_it_on_a_card_and_in_a_fold():
+    # Dec 18, 2026 (first review round). A card leaves the per-line source off a reason only when it is the company's own record, covered by the
+    # line under the reasons, or the registration's, covered by the trade-name source line. No page has a reason from a third record today, so
+    # this card is built by hand: it fails if a card or a fold stops citing a reason that neither of those two lines covers.
+    from jinja2 import Environment, FileSystemLoader                     # the app's own templates, rendered without the app
+    from datum.models import Candidate, Fact
+    fetched = datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc)
+
+    def fact(text, citation, url="https://example.test/record"):
+        return Fact(text=text, source_url=url, citation=citation, fetched_at=fetched, fetched_at_is_approximate=False)
+
+    own, trade, third = fact("ACTIVE", "company record 1"), fact("trades as INVENTED NAME", "registration 2"), fact("an invented line", "third record 3", "https://example.test/third")
+    candidate = Candidate(document_number="T26000000001", name=fact("INVENTED LLC", "company record 1"), place=None, level="Likely",
+                          evidence=(own, trade, third), matched=(trade, third), trade_source=fact("an invented note", "registration 2"))
+    templates = Environment(loader=FileSystemLoader(Path(web.__file__).parent / "templates"), autoescape=True)
+    context = {"w": wording, "sunbiz": "https://example.test/sunbiz", "candidate": candidate, "token": ""}
+    card = templates.get_template("_candidate.html").render(context)
+    fold = templates.from_string('{% import "_links.html" as links with context %}{{ links.matched(candidate.matched, candidate.source, candidate.trade_source) }}').render(context)
+    cited = ' <small>(Source: <a href="https://example.test/third" target="_blank" rel="noopener noreferrer">third record 3' + CUE + "</a> · fetched 2026-12-03)</small></li>"
+    assert '<li class="as-recorded">an invented line' + cited in card
+    assert '<li class="as-recorded">trades as INVENTED NAME</li>' in card and '<li class="as-recorded">ACTIVE</li>' in card   # the two that a line under the reasons covers
+    assert "</span> an invented line" + cited in fold and "</span> trades as INVENTED NAME</li>" in fold
+    assert card.count("Trade name source: registration 2") == 1 and fold.count("Trade name source: registration 2") == 1
 
 
 def test_the_shortlist_fold_lists_what_was_typed_and_the_strong_companies_it_left_off_the_list():

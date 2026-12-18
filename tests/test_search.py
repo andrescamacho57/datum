@@ -1043,7 +1043,7 @@ def test_the_reasons_gain_one_line_about_a_trade_name_with_its_registration_numb
     backend = FakeBackend([HEAD_OFFICE], [trade_name(OPERATOR, "SUNNY SUBS BARTRAM PARK")])
     found = search_pool(backend, "Sunny Subs Bartram Park")[0]
     line = "registered with the state to trade under the name SUNNY SUBS BARTRAM PARK (fictitious name registration X26000900001)"
-    assert "http" not in line and TRADE_SOURCE not in trade_name_evidence(found)
+    assert "http" not in trade_name_evidence(found)
     not_found = f"not found by its registered name (similarity {found.similarity}/100)"
     assert trade_name_evidence(found) == line
     assert evidence(found, city_given=False, trade_name=True) == [not_found, line, "ACTIVE"]   # right after the line about the registered name
