@@ -129,7 +129,8 @@ FOLD_HOW_MATCHED = "How we matched these"
 FOLD_MORE_ABOUT_SOURCE = "More about this source"
 # Inside a "How we matched these" fold the rule stands as short bulleted groups, under these headings in this order
 # (approved by Andres on Dec 17, 2026, with E.M.R.O. CORPORATION, INC. as the example). An address search uses the
-# first five; a name search uses GROUP_YOU_TYPED, GROUP_LIST_ORDER and GROUP_WHY_EACH. A check mark stands before each
+# first five; a name search uses GROUP_YOU_TYPED, GROUP_MATCHES_WHEN (question Q136, name_rule_group() below),
+# GROUP_LIST_ORDER and GROUP_WHY_EACH. A check mark stands before each
 # typed part that agrees with a company's record, and each says only what the record holds.
 GROUP_YOU_TYPED = "You typed"
 GROUP_MATCHES_WHEN = "A company matches when"
@@ -262,6 +263,39 @@ EVIDENCE_NO_STATUS = "status not on record"
 # reads (EVIDENCE_NAME_NOT_FOUND says the same of the level as EVIDENCE_SIMILAR_NAME: the name is not exact). The three about the status are facts about the company. EVIDENCE_CITY_IN_NAME is a
 # reason for the company's place on the list, and the level does not read it (rule S4).
 # EVIDENCE_TRADE_NAME is the same kind of reason, and so are leg F3's two, EVIDENCE_TRADE_PLACE_COUNTY and EVIDENCE_TRADE_PLACE_CITY.
+# --- The rule a shortlist's check marks stand under (question Q136) ------------------------
+# Andres answered question Q130 on Dec 17, 2026: a check mark means "matched under the rule shown above it". An
+# address result and a report had that rule above their marks, in the group GROUP_MATCHES_WHEN, and a shortlist had
+# none. He answered Q136 the same day: the shortlist's fold gets the same group, naming the test each of its six
+# marked lines uses. The six are the EVIDENCE_ lines that report_builder.candidate_for_page() marks.
+# Each sentence says what the code compares and nothing about the business:
+#   NAME_MATCH_EXACT        search.rank(): the two names are equal once name_key() and without_suffixes() have read both,
+#                           which is what NAME_IGNORING says. It is the test of EVIDENCE_EXACT_NAME.
+#   NAME_MATCH_TRADE        search.best_trade_names(): holds_every_word() of the typed name and an ACTIVE trade name. That
+#                           test leaves legal endings out of both names, and AND and THE out of what was typed (search.
+#                           FILLER_WORDS). EVIDENCE_TRADE_NAME states no test of its own, which is what Q136 was raised for.
+#   NAME_MATCH_CITY         search.city_matches(), in the words of EVIDENCE_CITY_MATCHES.
+#   NAME_MATCH_CITY_IN_NAME search.city_in_name(), in the words of EVIDENCE_CITY_IN_NAME.
+#   NAME_MATCH_TRADE_PLACE  search.trade_place_agreement(), asked only of a trade name that holds every typed word (rule
+#                           P6), which "that trade name" says. One sentence for the two lines EVIDENCE_TRADE_PLACE_COUNTY
+#                           and EVIDENCE_TRADE_PLACE_CITY. "The same name as" is question Q106's answer.
+# Four things the sentences leave unsaid, as the lines they stand above do. The three about a place do not say that ST,
+# ST. and SAINT are read as one word, and NAME_MATCH_TRADE_PLACE does not say that a last word COUNTY is left off what
+# was typed: they use the words of the marked lines and of the address search's rule. A typed name made only of legal
+# endings, AND or THE keeps those words (search.typed_words), which NAME_MATCH_TRADE does not say. And the two about a
+# name say legal endings are left out, where the search does not yet read a dotted one such as P.A. as an ending
+# (search.SUFFIX_PATTERN), which is older than these sentences and a step of its own in PROGRESS.md.
+# NAME_MATCH_EACH_ALONE is there because the group's heading is the address search's, where every bullet must hold at
+# once. On a shortlist each bullet is the test of one mark, and a company with a merely similar name is listed with no
+# mark at all, so the group says so and never lets its heading mean "every company below meets all of these".
+NAME_MATCH_EXACT = f"its registered name is the business name you typed, {NAME_IGNORING}"
+NAME_MATCH_TRADE = ("a name it is registered with the state to trade under holds every word of the business name you typed, "
+                    "leaving out legal endings and the words AND and THE")
+NAME_MATCH_CITY = "its principal city on record begins with the city you gave"
+NAME_MATCH_CITY_IN_NAME = "every word of the city you gave is in its registered name"
+NAME_MATCH_TRADE_PLACE = ("that trade name's registration names a county with the same name as the city you gave, "
+                          "or gives a mailing address in that city")
+NAME_MATCH_EACH_ALONE = "Each check mark below stands for one of these. A company can be on the list with none of them."
 INACTIVE_MARK = "Inactive with the state"
 # Working rule S10 (leg D2): the shortlist says this BESIDE an inactive company's name. Until
 # then the only sign was the last of its reasons, EVIDENCE_INACTIVE above, which Andres did not
@@ -611,6 +645,16 @@ def address_rule_groups(street: str, city: str, house_number: str) -> tuple[tupl
         (GROUP_LEFT_OUT, ADDRESS_LEFT_OUT + (ADDRESS_EMPTY_STREET,)),
         (GROUP_STILL_COMPARED, (ADDRESS_PUNCTUATION, ADDRESS_HOME_UNITS)),   # in the order of the sentence
     )
+
+
+def name_rule_group(city_given: bool) -> tuple[str, tuple[str, ...]]:
+    """The rule of a name search's check marks as one (heading, bullets) group of its fold (question Q136).
+
+    One bullet for each test a marked line of the shortlist uses, in the order search.evidence() puts the lines under
+    a company. The three about a city are left out when no city was given, because no line about a city can be marked then.
+    """
+    about_the_city = (NAME_MATCH_TRADE_PLACE, NAME_MATCH_CITY, NAME_MATCH_CITY_IN_NAME) if city_given else ()
+    return GROUP_MATCHES_WHEN, (NAME_MATCH_EXACT, NAME_MATCH_TRADE) + about_the_city + (NAME_MATCH_EACH_ALONE,)
 
 
 def name_typed(business_name: str, city: str, street: str) -> tuple[str, ...]:

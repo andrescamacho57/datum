@@ -7,7 +7,7 @@
 {% for candidate in candidates %}{% include "_candidate.html" %}
 {% endfor %}
 <details class="fold"><summary>{{ w.FOLD_HOW_MATCHED }}</summary>
-{{ links.groups([(w.GROUP_YOU_TYPED, typed)] + ([(w.GROUP_LIST_ORDER, [search_order])] if search_order else []), 2) }}
+{{ links.groups([(w.GROUP_YOU_TYPED, typed), matches_when] + ([(w.GROUP_LIST_ORDER, [search_order])] if search_order else []), 2) }}
 <h2 class="group">{{ w.GROUP_WHY_EACH }}</h2>
 {% for candidate in candidates + not_shown %}<p class="matched-name">{{ candidate.name.text }}</p>
 {{ links.matched(candidate.matched, candidate.source) }}

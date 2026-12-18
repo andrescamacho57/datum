@@ -80,6 +80,18 @@ class Text(HTMLParser):
             self.parts.append(data)
 
 
+NAME_RULE_WITH_NO_CITY = (   # the rule a shortlist's check marks stand under (question Q136), typed out: a changed word fails
+    "A company matches when its registered name is the business name you typed, ignoring capitals and legal endings such as LLC, INC or CORP, "
+    "and reading anything that is not a letter A to Z or a digit as a space "
+    "a name it is registered with the state to trade under holds every word of the business name you typed, leaving out legal endings and the words AND and THE "
+    "Each check mark below stands for one of these. A company can be on the list with none of them.")
+NAME_RULE_WITH_A_CITY = NAME_RULE_WITH_NO_CITY.replace(
+    " Each check mark below",
+    " that trade name's registration names a county with the same name as the city you gave, or gives a mailing address in that city "
+    "its principal city on record begins with the city you gave every word of the city you gave is in its registered name Each check mark below")
+assert NAME_RULE_WITH_A_CITY != NAME_RULE_WITH_NO_CITY   # the replace above really found its place
+
+
 def seen(html: str) -> str:
     """The visible text of a page, with runs of white space made one space."""
     reader = Text()
@@ -1238,8 +1250,8 @@ def test_a_shortlist_and_an_address_page_fold_each_rule_paragraph_and_keep_the_c
     answer = client_for(make(companies=five_out_of_level_order(), extract=lambda note: dict(acme))[0]).post("/search", data={"note": "acme roofing jacksonville"})
     page = folds_of(answer.text)
     assert len(page.folds) == 1 and page.folds[0]["summary"] == HOW and not page.folds[0]["open"]   # one fold, under the list, closed
-    assert page.folds[0]["text"].startswith('You typed the business name "Acme Roofing" the city "Jacksonville" How the list is ordered '
-                                            + S12_SENTENCE + " Why each company matched ")   # rule S12's sentence, folded under its own heading
+    assert page.folds[0]["text"].startswith('You typed the business name "Acme Roofing" the city "Jacksonville" ' + NAME_RULE_WITH_A_CITY + " How the list is ordered "
+                                            + S12_SENTENCE + " Why each company matched ")   # the rule of the marks (Q136), then rule S12's sentence under its own heading
     assert 'I read that as: the business name "Acme Roofing", the city "Jacksonville"' in page.outside
     assert "2 companies on this list match at the level Likely." in page.outside and page.articles_inside == 0
     assert all(f"/company/T2600000020{n}" in " ".join(page.links_outside) for n in range(1, 6))   # all five cards, with their links
@@ -1631,7 +1643,7 @@ def test_the_shortlist_fold_says_what_was_typed_how_the_list_is_ordered_and_why_
     acme = {"business_name": "Acme Roofing", "city": "Jacksonville", "street": "", "is_specific": True}
     page = client_for(make(companies=five_out_of_level_order(), extract=lambda note: dict(acme))[0]).post("/search", data={"note": "acme roofing jacksonville"}).text
     fold = page[page.index('<details class="fold">'):page.index("</details>")]
-    assert re.findall(r'<h2 class="group">([^<]+)</h2>', fold) == ["You typed", "How the list is ordered", "Why each company matched"]
+    assert re.findall(r'<h2 class="group">([^<]+)</h2>', fold) == ["You typed", "A company matches when", "How the list is ordered", "Why each company matched"]
     assert f"<li>{S12_SENTENCE}</li>" in fold
     checked = re.findall(r'<li><span class="agree" aria-hidden="true">✓</span> ([^<(]+)', fold)
     assert checked and all(not text.startswith(("principal city on record is", "ACTIVE", "INACTIVE", "status not on record", "not found by its registered name"))
@@ -1639,7 +1651,25 @@ def test_the_shortlist_fold_says_what_was_typed_how_the_list_is_ordered_and_why_
     plain = client_for(make()[0]).post("/search", data={"note": NOTE}).text          # levels in order: no S12 sentence, and so no heading for it
     plain_fold = plain[plain.index('<details class="fold">'):plain.index("</details>")]
     assert "How the list is ordered" not in plain_fold and S12_SENTENCE not in plain
-    assert re.findall(r'<h2 class="group">([^<]+)</h2>', plain_fold) == ["You typed", "Why each company matched"]
+    assert re.findall(r'<h2 class="group">([^<]+)</h2>', plain_fold) == ["You typed", "A company matches when", "Why each company matched"]
+
+
+def test_the_shortlist_fold_shows_the_rule_of_its_check_marks_above_them():
+    # Question Q136, answered by Andres on Dec 17, 2026. A check mark means "matched under the rule shown above it" (Q130), so the fold of a
+    # shortlist names the test of each line it marks, under the heading an address search uses, before the first mark. It fails if the group
+    # is lost, moved below the marks or shown outside the fold, if a test about a city is named when no city was read, or if the group
+    # stops saying that each mark stands for one test and that a company can be listed with none.
+    with_city = folds_of(client_for(make()[0]).post("/search", data={"note": NOTE}).text)
+    assert FIELDS["city"] and len(with_city.folds) == 1
+    text = with_city.folds[0]["text"]
+    assert f'You typed the business name "{FIELDS["business_name"]}" the city "{FIELDS["city"]}" {NAME_RULE_WITH_A_CITY} Why each company matched ' in text
+    assert "✓" in text and text.index(NAME_RULE_WITH_A_CITY) < text.index("✓")                # the marks are there, and the rule stands above the first of them
+    assert "A company matches when" not in with_city.outside and "Each check mark below" not in with_city.outside
+
+    no_city = folds_of(client_for(make(extract=lambda note: {**FIELDS, "city": ""})[0]).post("/search", data={"note": NOTE}).text)
+    text = no_city.folds[0]["text"]
+    assert f'You typed the business name "{FIELDS["business_name"]}" {NAME_RULE_WITH_NO_CITY} Why each company matched ' in text
+    assert "the city you gave" not in text and "county" not in text                        # no test about a place is named, and no line about one is marked
 
 
 def test_a_check_mark_stands_only_inside_a_fold_beside_a_typed_part_that_agrees_with_the_record():
