@@ -21,7 +21,7 @@
 -- Which records can be a possible match: only the two kinds of flag that are
 -- shown today.
 --   federal_tax_lien       a lien whose debtor is AMBIGUOUS for this company
---   dbpr_license_inactive  an inactive contractor license whose business name
+--   dbpr_license_inactive  a current and inactive contractor license whose business name
 --                          is AMBIGUOUS for this company
 -- DBPR discipline and Duval records are hidden as flags (rulings R12 and
 -- R20), so they would not be shown flags on a CONFIRMED link either, and

@@ -566,6 +566,7 @@ estimate is Dec 18, 2026.
 14. Check the 11 new draft cases and grow the test set toward 50.
 15. Keep customer outreach running beside the build.
 16. Decide whether a report or address card may print a care-of name.
+17. Revisit question Q145 with the lawyer review.
 
 Later: a lawyer's review of the questions under "Needs a lawyer before launch", which is no longer a launch
 step because on Dec 10, 2026 Andres decided the MVP needs no paid legal review; dissolutions between

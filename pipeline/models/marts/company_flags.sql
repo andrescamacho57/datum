@@ -13,8 +13,10 @@
 --                          are left out (ruling R7).
 --   dbpr_license_inactive  a contractor license whose business name is
 --                          CONFIRMED as this company and whose status in
---                          DBPR's file is inactive. An ACTIVE license is not a
---                          flag: it is good news, shown elsewhere.
+--                          DBPR's file is current and inactive. An ACTIVE
+--                          license is not a flag: it is good news, shown
+--                          elsewhere. A license on probation or suspended is
+--                          not a flag either, whatever its second status.
 --   dbpr_discipline        a DBPR complaint against such a license. BUILT,
 --                          NOT DISPLAYED (ruling R12).
 --   duval_lien, duval_tax_warrant, duval_judgment

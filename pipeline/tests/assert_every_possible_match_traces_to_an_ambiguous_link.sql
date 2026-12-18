@@ -9,8 +9,8 @@
 --      link has no company, and a CONFIRMED link is a flag, not a possible
 --      match
 --   2. the row is built from a lien that ruling R7 leaves out of the flags
---   3. the row is built from a license that is not an inactive contractor
---      license, which would not be a flag either
+--   3. the row is built from a license that is not a current and inactive
+--      contractor license, which would not be a flag either
 --   4. the same record is already a flag on the same company
 --
 -- How it checks: it rebuilds the list of AMBIGUOUS links from the two link
@@ -29,11 +29,13 @@ with ambiguous_links as (
 ),
 
 inactive_licenses as (
-    -- The contractor licenses DBPR's file marks inactive: the only licenses
-    -- that are a flag.
+    -- The contractor licenses DBPR's file marks current and inactive: the only
+    -- licenses that are a flag. One on probation or suspended is not, whatever
+    -- its second status (Dec 18, 2026).
     select distinct alternate_license_number
     from {{ ref('stg_dbpr__licenses') }}
     where record_kind = 'contractor_license'
+      and primary_status = 'C'
       and secondary_status = 'I'
 )
 
@@ -51,7 +53,7 @@ select
         when a.document_number is null        then 'no AMBIGUOUS link with this reason behind this row'
         when coalesce(s.is_unexplained, false) then 'built from a lien ruling R7 excludes'
         when p.flag_type = 'dbpr_license_inactive' and i.alternate_license_number is null
-                                              then 'built from a license that is not an inactive contractor license'
+                                              then 'built from a license that is not a current and inactive contractor license'
         else 'the same record is already a flag on this company'
     end as problem
 from {{ ref('company_possible_matches') }} as p

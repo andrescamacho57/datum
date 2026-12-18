@@ -163,7 +163,7 @@
 
 
 {% macro dbpr_license_flag_rows(possible_match=false) %}
-    {#- One row per INACTIVE contractor license per company it is linked to
+    {#- One row per CURRENT and INACTIVE contractor license per company it is linked to
         (rulings R11 and R27). Reads the caller's CTE `manifest`.
         possible_match: the same switch as in federal_lien_flag_rows. -#}
     select distinct
@@ -213,8 +213,16 @@
     {%- else -%}
     where ll.link_status = 'CONFIRMED'
     {%- endif %}
+      and lic.primary_status = 'C'
       and lic.secondary_status = 'I'
-      -- I = inactive in DBPR's file. A = active is not a flag. QB business
-      -- records never reach here: the state gives them no active/inactive
-      -- status that says "inactive".
+      -- C = current and I = inactive in DBPR's file. A = active is not a flag.
+      -- A license on probation (P) or suspended (S) is not flagged even when
+      -- its second status is I (Dec 18, 2026): the line would say "inactive"
+      -- and leave out the probation or the suspension. Question Q141 reads
+      -- those two statuses as discipline against the license's holder, which
+      -- it keeps off every page beside ruling R12, and the mart
+      -- company_licenses leaves the same licenses out for it. This condition
+      -- is fixed: the variable show_dbpr_discipline does not switch it. QB
+      -- business records never reach here: the state gives them no
+      -- active/inactive status that says "inactive".
 {% endmacro %}
