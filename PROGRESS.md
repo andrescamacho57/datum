@@ -550,23 +550,24 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
 Dates are targets, not deadlines. When work slips, the dates move and the scope stays. The launch
 estimate is Dec 18, 2026.
 
-1. Repeat the five dead-end lookups in the live app.
-2. Check five reports.
-3. Open the live app on an iPhone.
-4. Rank a trade name above an exact name, with a card sentence.
-5. Copy seven DBPR license type names into the seed by hand.
-6. Answer question Q125 on a shortlist of inactive exact names.
-7. Deploy the public beta on Railway with docs/deploy_railway.md.
-8. Say in the app design brief that a shortlist has a rule group.
-9. Read dotted legal endings such as P.A. and L.L.P. in a name search.
-10. Take each DBPR license from its newest file before weekly loads.
-11. Load a newer DBPR construction file before Aug 31, 2027.
-12. Tag version 0.1.0 and refresh the README.
-13. Correct three untrue sentences on the public page under site/.
-14. Check the 11 new draft cases and grow the test set toward 50.
-15. Keep customer outreach running beside the build.
-16. Decide whether a report or address card may print a care-of name.
-17. Revisit question Q145 with the lawyer review.
+1. Check the live restart command automatically, tunnel setting too.
+2. Repeat the five dead-end lookups in the live app.
+3. Check five reports.
+4. Open the live app on an iPhone.
+5. Rank a trade name above an exact name, with a card sentence.
+6. Copy seven DBPR license type names into the seed by hand.
+7. Answer question Q125 on a shortlist of inactive exact names.
+8. Deploy the public beta on Railway with docs/deploy_railway.md.
+9. Say in the app design brief that a shortlist has a rule group.
+10. Read dotted legal endings such as P.A. and L.L.P. in a name search.
+11. Take each DBPR license from its newest file before weekly loads.
+12. Load a newer DBPR construction file before Aug 31, 2027.
+13. Tag version 0.1.0 and refresh the README.
+14. Correct three untrue sentences on the public page under site/.
+15. Check the 11 new draft cases and grow the test set toward 50.
+16. Keep customer outreach running beside the build.
+17. Decide whether a report or address card may print a care-of name.
+18. Revisit question Q145 with the lawyer review.
 
 Later: a lawyer's review of the questions under "Needs a lawyer before launch", which is no longer a launch
 step because on Dec 10, 2026 Andres decided the MVP needs no paid legal review; dissolutions between
