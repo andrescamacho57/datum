@@ -936,12 +936,13 @@ def test_a_report_lists_every_license_with_its_source_and_the_caveat_once_and_sa
     # With a flag on the report the licenses stand UNDER the flags, never between the summary and them.
     flagged = FakeReportBackend(fx.load_companies(), fx.load_flags(), fx.load_sources(), licenses={fx.LIEN_COMPANY: licenses[fx.NO_FLAG_COMPANY]})
     with_flags = render_markdown(ReportBuilder(flagged, today=lambda: fx.BUILT_ON).build(fx.LIEN_COMPANY, None))
-    assert with_flags.index("## Flags") < with_flags.index("**Licensed as:**") < with_flags.index("## The records behind this summary")
+    assert (with_flags.index("## Flags") < with_flags.index("\n## Contractor licenses\n\n**Licensed as:**\n")
+            < with_flags.index("## The records behind this summary"))    # a heading of their own, so they are not read as part of the last flag
     # And with a trade name too: the trade names, then the flags, then the licenses with their caveat, then the records.
     all_three = FakeReportBackend(fx.load_companies(), fx.load_flags(), fx.load_sources(), licenses={fx.LIEN_COMPANY: licenses[fx.NO_FLAG_COMPANY]},
                                   trade_names={fx.LIEN_COMPANY: [(a_trade_name("INVENTED ACORN CO", "Z26000000001"), date(2029, 12, 31))]})
     whole = render_markdown(ReportBuilder(all_three, today=lambda: fx.BUILT_ON).build(fx.LIEN_COMPANY, None))
-    assert (whole.index("**Also registered to trade under:**") < whole.index("## Flags") < whole.index("**Licensed as:**")
+    assert (whole.index("**Also registered to trade under:**") < whole.index("## Flags") < whole.index("## Contractor licenses") < whole.index("**Licensed as:**")
             < whole.index(wording.LICENSE_NOTE) < whole.index("## The records behind this summary"))
     # A company no license names: no line, no caveat and no sentence about licenses. The file leaves out whole kinds of license, so "none" is not said.
     other = ReportBuilder(backend, today=lambda: fx.BUILT_ON).build(fx.LIEN_COMPANY, None)
@@ -981,3 +982,15 @@ def test_a_license_fetched_in_another_time_zone_is_stated_in_utc():
     eastern = replace(a_license("CCC0000001"), fetched_at=LICENSE_FETCHED.astimezone(timezone(timedelta(hours=-5))))
     (fact,) = license_facts([eastern], ON)
     assert fact.fetched_at == LICENSE_FETCHED and fact.fetched_at.utcoffset() == timedelta(0)
+
+
+def test_a_report_reads_its_licenses_for_the_day_it_is_built():
+    asked = []
+
+    class Counting(FakeReportBackend):
+        def licenses(self, document_number, on):
+            asked.append(on)
+            return super().licenses(document_number, on)
+
+    ReportBuilder(Counting(fx.load_companies(), fx.load_flags(), fx.load_sources()), today=lambda: fx.BUILT_ON).build(fx.NO_FLAG_COMPANY, None)
+    assert asked == [fx.BUILT_ON]                                         # the day handed to the backend, which is the day Postgres compares with

@@ -167,14 +167,20 @@ LICENSE_MORE_MANY = "and {count} more licenses"
 LICENSE_SEARCH_LINK = "DBPR's license search page"
 # The link opens DBPR's search form, not the license: DBPR publishes no address for one license (ruling R27). So the
 # link is named for what it opens, and the license number stands in the line for the reader to type there.
-LICENSE_NOTE = ("From DBPR's construction licensee file: the licenses that name this company and are current and active in that file, "
-                "with an expiration date that has not passed. A license is held by a person who qualifies the business. "
-                "These lines are about the licenses, not about the people. A status that changed after the file was fetched is not here.")
+LICENSE_NOTE = ("From DBPR's construction licensee file. Listed here: each license that names this company and is current and active "
+                "in that file, with an expiration date that had not passed on the day this report was built. A license is held by a "
+                "person who qualifies the business. What is listed is about the license, not about the person who holds it. "
+                "A status that changed after the file was fetched is not here.")
 # The caveat the inactive-license flag carries (the macro dbpr_license_flag_rows), in the words that fit lines that
-# are not flags, with what the list leaves out. A report prints it once under its licenses.
-LICENSE_CARD_NOTE = "A contractor license names a business and is held by a person."
+# are not flags, with what the list leaves out. A report prints it once under its licenses. It reads the same under
+# one license and under several, and it stays true of a saved report read on a later day.
+LICENSE_CARD_NOTE = "Each license here names this company and is held by a person."
 # A card is short, so it says the one thing the label "Licensed as" leaves unsaid (ruling R11, question Q142), in the
-# small print beside the source. It is a sentence about contractor licenses, true of one license and of several.
+# small print beside the source. It is about the licenses the card counts, one or several, and not about every
+# contractor license: about one in nine of DBPR's contractor licenses names no company.
+HEADING_LICENSES = "Contractor licenses"
+# A report's licenses stand under a heading of their own, after the flags. Without it they would fall under the last
+# flag's heading in a saved report, and a license that is current and active would read as part of a flag.
 
 
 def license_text(license_type: str | None, occupation_code: str, license_number: str, status: str, expiration_date: date | None) -> str:

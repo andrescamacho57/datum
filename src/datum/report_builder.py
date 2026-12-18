@@ -547,7 +547,7 @@ def render_markdown(report: Report) -> str:
             lines.append(f"- {wording.LABEL_SOURCE}: {cited(flag.fact)}")
             lines.append("")
     if report.licenses:                     # leg K1: under the flags and never between the summary and them, the licenses that name the company, each with its source, and the caveat once
-        lines += [f"**{wording.LICENSE_LABEL}:**", ""]
+        lines += [f"## {wording.HEADING_LICENSES}", "", f"**{wording.LICENSE_LABEL}:**", ""]   # a heading of their own: under "## Flags" they would read as part of the last flag
         lines += [f"- {fact.text} ({wording.LABEL_SOURCE}: {cited(fact)})" for fact in report.licenses]
         lines += ["", wording.LICENSE_NOTE, ""]
     lines += [f"## {wording.HEADING_RECORDS}", "", "| | |", "|---|---|"]   # the details: the company's record, then what was and was not checked
