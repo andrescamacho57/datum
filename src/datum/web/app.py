@@ -356,7 +356,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             typed=wording.name_typed(business_name, city, street),
             matches_when=wording.name_rule_group(short.city_given),   # question Q136: the rule the fold's check marks stand under, above them
             not_shown_line=wording.not_shown_text(short.tied_not_shown),
-            not_shown=[candidate_for_page(found, "Strong", short.city_given) for found in short.not_shown],   # only a Strong candidate is ever in not_shown
+            not_shown=[candidate_for_page(found, "Strong", short.city_given, with_street=False) for found in short.not_shown],   # only a Strong candidate is ever in not_shown. No street: these cannot be picked (Q140)
         )
 
     @app.get("/company/{document_number}")

@@ -147,11 +147,43 @@ def in_utc(value: datetime) -> datetime:
     return value.astimezone(timezone.utc) if value.tzinfo is not None else value
 
 
-def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool) -> Candidate:
+CARE_OF = re.compile(r"(^|[^A-Z])(C/O|C/0|CARE OF|ATTN|ATTENTION)([^A-Z]|$)|%", re.IGNORECASE)
+# The care-of marks this rule reads, and not every way a line can say it: C/O (and C/0 with a zero), CARE OF, ATTN and
+# ATTENTION, each with no letter right before or after it, and a percent sign anywhere, the old clerk's mark for the same
+# thing. Rarer spellings pass ("C / O", "ATT:", a mark with the name glued to it): 79 lines of the 12,337,847 on Dec 18, 2026.
+
+
+def street_for_card(line: str | None) -> str:
+    """The street line of a principal address as a shortlist card may show it, or "" when the card shows none.
+
+    The state's first address line is not always a street. On Dec 18, 2026, of 12,988,435
+    companies in the local database, 375,952 had a line with a care-of mark ("C/O", "%",
+    "ATTN"), and 88,620 more had a line with no digit in it. What stands beside such a mark,
+    or alone on a line with no digit, can be a person's name, and no rule here can tell a
+    person from a firm. A card is shown
+    for five companies at once, before the reader has picked one, so it shows the line only
+    when it holds a digit and no care-of mark, and otherwise nothing: 12,337,847 lines pass.
+    Nothing is cut out of a line and shown in part, because a line cut by a pattern could
+    keep half a name. Spaces at the two ends are dropped and nothing else is changed.
+    """
+    street = (line or "").strip()
+    if not street or not any(character.isdigit() for character in street) or CARE_OF.search(street):
+        return ""
+    return street
+
+
+def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool, with_street: bool = True) -> Candidate:
     """A search result as a page or the terminal shows it: the name, the place and every reason become Facts.
 
     Nothing about the company is handed on as bare text, so a shortlist cannot state a
     company's status or city without the address to check it on and the date it was fetched.
+
+    with_street is False for the companies listed UNDER a shortlist, the Strong matches that
+    did not fit on it. There can be as many of those as the rest of the search pool, which
+    holds up to 200 companies found by their registered name and up to 200 more found by a
+    trade name, and none of them can be picked from there. A street is on a card so that a
+    reader can tell which company to pick, so only the cards that can be picked carry one:
+    five streets a name search at most, and never a page of hundreds (question Q140).
     """
     company = candidate.company
 
@@ -184,6 +216,7 @@ def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool)
         )
 
     place = ", ".join(part for part in (company.principal_city, company.principal_state) if part)
+    street = street_for_card(company.principal_address_1)
     reasons = tuple(reason_fact(reason) for reason in evidence(candidate, city_given, status_marked=True, trade_name=True))
     # The reasons that say a typed part AGREES with a record, which a fold marks with a check (question Q129). A similar name is
     # not agreement, however close, so "name is similar (N/100)" gets no mark, and a trade name gets one only when it holds every
@@ -198,6 +231,7 @@ def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool)
     return Candidate(
         document_number=company.document_number, name=fact(company.entity_name),
         place=fact(place) if company.principal_city else None,   # no city on record: no place is shown, and none is made up
+        street=fact(street) if street and with_street else None,   # the same for the street line: shown as the state has it, or not at all
         level=level, evidence=reasons, matched=tuple(reason for reason in reasons if reason.text in agreeing),
         found_by_registered_name=candidate.found_by_registered_name,
         trade_source=from_the_registration(wording.TRADE_NAME_SOURCE_NOTE) if trade_name_line else None,   # said once under the reasons, in place of a link after each trade-name line
@@ -373,6 +407,9 @@ class ReportBuilder:
             sources_checked_more=tuple(row.data_through_note.strip() for row in sources if row.is_shown), identification_more=identified_more,
             identification_groups=identified_groups, identification_matched=identified_matched, trade_names=trade_names,
             caution=wording.possible_caution(identification.found_by_registered_name) if identification is not None and identification.level == "Possible" else "",
+            # The head of the page repeats the address row for a reader telling namesakes apart, under the rule of a card: a
+            # street line with a care-of mark or no digit is not repeated there. The row below still shows the record whole.
+            head_address=dict(rows)[wording.LABEL_ADDRESS] if street_for_card(company.principal_address_1) else None,
         )
 
     @staticmethod

@@ -23,7 +23,7 @@ from datum import wording
 from datum.models import Identification
 from datum.report_builder import (
     CompanyNotFound, FakeReportBackend, NoHouseNumber, NoSourceChecked, PostgresReportBackend, ReportBuilder, TradeNameRow, address_candidate_for_page, address_text, candidate_for_page,
-    address_counts, count_fact, looks_like_a_document_number, one_year_before, render_markdown,
+    address_counts, count_fact, looks_like_a_document_number, one_year_before, render_markdown, street_for_card,
 )
 from datum.search import Candidate as SearchCandidate
 from datum.search import TradeName, match_level, rank
@@ -384,8 +384,9 @@ def test_a_search_result_becomes_a_page_candidate_whose_name_and_place_are_facts
     found = SearchCandidate(company=companies[fx.LIEN_COMPANY], similarity=100, city_match=True, exact_name=True, every_word=True)
     candidate = candidate_for_page(found, "Strong", city_given=True)
     assert (candidate.name.text, candidate.place.text, candidate.level) == ("INVENTED AIR CONDITIONING, LLC", "BOYNTON BEACH, FL", "Strong")
+    assert candidate.street.text == "1 INVENTED WAY"                      # the street line of the principal address, as the state has it (Dec 18, 2026)
     assert [reason.text for reason in candidate.evidence] == ["name matches (ignoring capitals and legal endings such as LLC, INC or CORP, and reading anything that is not a letter A to Z or a digit as a space)", "principal city on record begins with the city you gave", "ACTIVE"]
-    for fact in (candidate.name, candidate.place) + candidate.evidence:   # rule W1: the status and the city are stated with their source, like the name
+    for fact in (candidate.name, candidate.place, candidate.street) + candidate.evidence:   # rule W1: the status, the city and the street are stated with their source, like the name
         assert fact.source_url == companies[fx.LIEN_COMPANY].source_url and fact.fetched_at_is_approximate is True
         assert fact.citation == "Florida Division of Corporations (Sunbiz) record, document number T26000000001"
     assert candidate.mark is None                                         # an active company carries no mark (rule S10)
@@ -395,6 +396,54 @@ def test_a_search_result_becomes_a_page_candidate_whose_name_and_place_are_facts
     assert [reason.text for reason in marked.evidence][-1].startswith("principal city on record is TAMPA")   # and the status is not said again among the reasons
     no_city = candidate_for_page(SearchCandidate(company=companies[fx.GAPS_COMPANY], similarity=90, city_match=False, exact_name=False, every_word=False), "Possible", city_given=True)
     assert no_city.place is None                                          # no city on record: no place is shown
+    # The same for the street: a record with none, or with spaces only, gives no line, and nothing is made up in its place.
+    for missing in (None, "", "   "):
+        bare = replace(companies[fx.LIEN_COMPANY], principal_address_1=missing)
+        assert candidate_for_page(replace(found, company=bare), "Strong", city_given=True).street is None
+    # And the line is the record's street and nothing else: no city, state or ZIP code is joined to it, and no person's name is read from anywhere.
+    spaced = replace(companies[fx.LIEN_COMPANY], principal_address_1=" 12  INVENTED TRACK RD STE 4 ")
+    assert candidate_for_page(replace(found, company=spaced), "Strong", city_given=True).street.text == "12  INVENTED TRACK RD STE 4"
+    # A line that says "in care of", or holds no digit, can carry a person's name, and a card shows none of it: not the name,
+    # and not the part after it either. Every line here is invented.
+    for held_back in ("C/O INVENTED PERSON 12 INVENTED WAY", "c/o Invented Person", "C/0 INVENTED HOLDINGS 5 INVENTED WAY", "12 INVENTED WAY C/O I PERSON",
+                      "% INVENTED PERSON 12 INVENTED WAY", "%INVENTED 12 INVENTED WAY", "ATTN: I PERSON 12 INVENTED WAY", "ATTENTION I PERSON 9 INVENTED WAY",
+                      "CARE OF I PERSON 12 INVENTED WAY", "c/o Invented Person 12 Invented Way", "Attn I Person 12 Invented Way", "INVENTED PERSON", "ONE INVENTED PLAZA",
+                      # a percent sign in the middle of a line; a mark that touches a comma or a digit on either side; each mark in lower case
+                      "12 INVENTED WAY % INVENTED PERSON", "12 INVENTED WAY,C/O I PERSON", "12 INVENTED WAY STE 4C/O I PERSON", "12 INVENTED WAY ATTN2 I PERSON",
+                      "Care of I Person 12 Invented Way", "attention I Person 9 Invented Way", "c/0 Invented Holdings 5 Invented Way"):
+        assert street_for_card(held_back) == "", held_back
+        assert candidate_for_page(replace(found, company=replace(spaced, principal_address_1=held_back)), "Strong", city_given=True).street is None, held_back
+    # The marks are read as words of their own: a street that merely holds their letters is shown.
+    # Nor is a line changed in any way but its outer spaces: mixed case stays, and a digit counts wherever it stands.
+    for shown in ("12 ATTNEY ROW", "7 CARE OFFICE PARK", "450 MCINVENTED RD", "PO BOX 12", "1 INVENTED WAY STE C/1", "12 MEDICARE OF INVENTED BLVD", "12 Attney Row",
+                  "12 CO RD 210", "#12 INVENTED WAY"):
+        assert street_for_card(f"  {shown} ") == shown
+    assert street_for_card(None) == street_for_card("") == street_for_card("   ") == ""
+    # The head of a report repeats the address row under the same rule, and the row itself is never changed by it.
+    whole = fx.builder().build(fx.LIEN_COMPANY, None)
+    assert whole.head_address is dict(whole.company)[wording.LABEL_ADDRESS] and whole.head_address.text == "1 INVENTED WAY, BOYNTON BEACH, FL 33426"
+    assert fx.builder().build(fx.GAPS_COMPANY, None).head_address is None
+    in_care_of = [replace(company, principal_address_1="% INVENTED PERSON 12 INVENTED WAY") if company.document_number == fx.LIEN_COMPANY else company for company in fx.load_companies()]
+    held = ReportBuilder(FakeReportBackend(in_care_of, fx.load_flags(), fx.load_sources()), lambda: fx.BUILT_ON).build(fx.LIEN_COMPANY, None)
+    assert held.head_address is None and dict(held.company)[wording.LABEL_ADDRESS].text == "% INVENTED PERSON 12 INVENTED WAY, BOYNTON BEACH, FL 33426"
+    # The head is for the street. A record with a city and no street line has nothing to repeat there, and its row still says the city.
+    for missing in (None, "   "):
+        no_street = [replace(company, principal_address_1=missing) if company.document_number == fx.LIEN_COMPANY else company for company in fx.load_companies()]
+        bare = ReportBuilder(FakeReportBackend(no_street, fx.load_flags(), fx.load_sources()), lambda: fx.BUILT_ON).build(fx.LIEN_COMPANY, None)
+        assert bare.head_address is None and dict(bare.company)[wording.LABEL_ADDRESS].text.endswith("BOYNTON BEACH, FL 33426")
+    # And a street never waits on a city at the head either.
+    cityless = [replace(company, principal_city=None) if company.document_number == fx.LIEN_COMPANY else company for company in fx.load_companies()]
+    streeted = ReportBuilder(FakeReportBackend(cityless, fx.load_flags(), fx.load_sources()), lambda: fx.BUILT_ON).build(fx.LIEN_COMPANY, None)
+    assert streeted.head_address is dict(streeted.company)[wording.LABEL_ADDRESS] and streeted.head_address.text == "1 INVENTED WAY, FL 33426"
+    # A street never waits on a city: a record with a street and no city gives the street and no place.
+    street_only = candidate_for_page(replace(found, company=replace(spaced, principal_city=None)), "Possible", city_given=True)
+    assert street_only.place is None and street_only.street.text == "12  INVENTED TRACK RD STE 4"
+    # A company found through its trade name alone is a card that can be picked like any other, and carries its street.
+    by_trade_name = candidate_for_page(replace(found, found_by_registered_name=False), "Possible", city_given=True)
+    assert by_trade_name.street.text == "1 INVENTED WAY" and not by_trade_name.found_by_registered_name
+    # The companies listed under a shortlist cannot be picked from there, and carry none (question Q140). Everything else on them is the same.
+    under_the_list = candidate_for_page(found, "Strong", city_given=True, with_street=False)
+    assert under_the_list.street is None and candidate.model_copy(update={"street": None}) == under_the_list
     assert [reason.text for reason in no_city.evidence] == ["name is similar (90/100)", "no principal city on record for this company", "ACTIVE"]
 
 

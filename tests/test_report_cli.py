@@ -121,7 +121,27 @@ def test_a_same_name_company_that_did_not_fit_on_the_list_is_named_and_counted(t
     path = run(talk, tmp_path, fields=fields, companies=exact)
     assert "2 more companies match at the level Strong and are not on this list." in talk.everything
     assert "   [Strong] INVENTED AIR LTD  (T26000000105)" in talk.said and "   [Strong] INVENTED AIR CORP  (T26000000103)" in talk.said   # each is named with its level and number
-    assert sum(1 for line in talk.said if line.strip().startswith("MIAMI, FL  ·  name matches (")) == 7   # all seven, on the list or under it, show their place and reasons
+    # The five on the list show their place, the street line of their principal address as the state has it (Dec 18, 2026) and their
+    # reasons. The two under it cannot be picked, and show no street (question Q140): their line goes from the place to the reasons.
+    assert sum(1 for line in talk.said if line.strip().startswith(f"MIAMI, FL  ·  Principal address {base.principal_address_1}  ·  name matches (")) == 5
+    assert sum(1 for line in talk.said if line.strip().startswith("MIAMI, FL  ·  name matches (")) == 2
+    for under in ("INVENTED AIR LTD", "INVENTED AIR CORP"):
+        at = next(n for n, line in enumerate(talk.said) if under in line and line.startswith("   [Strong]"))
+        assert "Principal address" not in talk.said[at + 1] and talk.said[at + 1].strip().startswith("MIAMI, FL  ·  name matches (")
+    # A company whose record has no street gets no such part, and nothing stands in for it: its line goes from the place straight to the reasons.
+    bare = Talk(["1"])
+    run(bare, tmp_path, fields=fields, companies=[replace(exact[0], principal_address_1=None)])
+    assert [line.strip()[:28] for line in bare.said if line.strip().startswith("MIAMI, FL")] == ["MIAMI, FL  ·  name matches ("]
+    # A record with a street and no city: the street is still said, and it leads the line. A street never waits on a city.
+    no_city = Talk(["1"])
+    run(no_city, tmp_path, fields=fields, companies=[replace(exact[0], principal_city=None)])
+    lead = f"Principal address {base.principal_address_1}  ·  name matches ("
+    assert [line.strip()[:len(lead)] for line in no_city.said if line.strip().startswith("Principal address")] == [lead]
+    # The same seven with their city typed: the two under the list still show no street. The rule does not read what was typed.
+    typed_city = Talk(["1"])
+    run(typed_city, tmp_path, fields={**fields, "city": "Miami"}, companies=exact)
+    assert sum(1 for line in typed_city.said if line.strip().startswith(f"MIAMI, FL  ·  Principal address {base.principal_address_1}  ·  ")) == 5
+    assert sum(1 for line in typed_city.said if line.strip().startswith("MIAMI, FL  ·  name matches (")) == 2
     assert "6 other companies matched equally well." in path.read_text() # seven share the name: the one picked and six others, two of them off the list
     # Rule W1: every company the shortlist names, on the list or under it, is followed by where to check it and when it was fetched.
     sources = [line for line in talk.said if line.strip().startswith("Source: ")]
