@@ -503,6 +503,37 @@ def test_what_the_home_page_claims_is_typed_out_here_so_a_change_to_a_claim_is_a
         assert unsupported not in everything, unsupported                                           # no customer count, no accuracy figure and no source Datum does not show
 
 
+def test_each_card_of_what_datum_checks_has_its_line_icon_on_the_left_at_every_width_and_no_letter():
+    # Dec 18, 2026 (Andres). The letters R, L and T are replaced by three line icons, whose paths are typed out here as he gave them.
+    # It fails if an icon is missing or redrawn, if a card gets another card's icon, if a letter comes back, if the icon is read
+    # aloud, if the page gains any other drawing, or if a style rule could stack the icon above the text on a narrow screen.
+    drawing = 'viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"'
+    icons = {
+        "Business registration": '<path d="M8 4h11l6 6v18H8z"/><path d="M19 4v6h6"/><path d="M12 15h8M12 19h5"/><path d="M17.5 24l1.8 1.8 3.4-3.6"/>',
+        "Contractor licenses": '<path d="M5 22h22"/><path d="M7 22v-3a9 9 0 0 1 18 0v3"/><path d="M13 10.5V7h6v3.5"/><path d="M16 7v8"/><path d="M4 25h24"/>',
+        "Federal tax liens": '<path d="M4 12l12-7 12 7z"/><path d="M8 15v9M13.3 15v9M18.7 15v9M24 15v9"/><path d="M5 27h22"/>',
+    }
+    home = next(state for state in preview_pages.page_states() if state.name == "01_home").html
+    checks = home[home.index('<section class="band tint" id="checks">'):home.index('<section class="band" id="how">')]
+    cards = re.findall(r'<div class="card kind">.*?</div></div>', checks, flags=re.DOTALL)
+    assert len(cards) == 3 and checks.count('class="card ') == 3
+    for card, (title, paths) in zip(cards, icons.items(), strict=True):
+        text = site_text.CHECKS[list(icons).index(title)][2].replace("'", "&#39;")   # as the page escapes an apostrophe
+        assert card == (f'<div class="card kind"><span class="chip" aria-hidden="true"><svg {drawing} focusable="false">{paths}</svg></span>'
+                        f'<div class="kind-text"><h3>{title}</h3><p>{text}</p></div></div>'), title   # the icon first, then the title and the sentence together
+    assert not re.search(r'<span class="chip"[^>]*>\s*[A-Za-z]', checks)                             # no letter stands in a square any more
+    assert home.count("<svg") == 5 and checks.count("<svg") == 3                                     # the three icons, the mark in the header and the one in "About": no other art
+    sheet = without_comments(CSS)
+    rules = [(match.start(), match.group(1).strip(), match.group(2).strip()) for match in re.finditer(r"([^{}]+)\{([^{}]*)\}", sheet)]
+    side_by_side = [(at, body) for at, selector, body in rules if selector == ".card.kind"]
+    assert len(side_by_side) == 1 and "grid-template-columns: 60px minmax(0, 1fr);" in side_by_side[0][1] and "align-items: center;" in side_by_side[0][1]
+    at = side_by_side[0][0]
+    assert sheet[:at].count("{") == sheet[:at].count("}")                                           # outside every @media block: it holds on a phone
+    assert [selector for _, selector, body in rules if ".kind" in selector and "grid-template-columns" in body and not selector.startswith(".cards")] == [".card.kind"]   # and no other rule lays a card out again
+    chip = [body for _, selector, body in rules if selector == ".chip"]
+    assert len(chip) == 1 and "width: 60px;" in chip[0] and "height: 60px;" in chip[0] and "border-radius: 14px;" in chip[0]   # a rounded square about 60 pixels wide
+
+
 def test_on_a_phone_each_part_of_the_row_under_a_name_starts_its_own_line_with_no_dot_in_front():
     # Dec 17, 2026. At 390 pixels the document number and the city did not fit beside the match level on most cards, and a part
     # that did not fit moved to a line of its own with its dot in front: the line began with a stray dot and its words stood to the right of the name above. A

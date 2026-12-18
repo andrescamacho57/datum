@@ -139,18 +139,19 @@ TYPING_EXAMPLES = ("acme roofing jacksonville", "acme plumbing saint augustine")
 CHECKS_EYEBROW = "What Datum checks"
 CHECKS_HEADING = "The public record, in one place"
 CHECKS_INTRO = "Before you send a crew, you should know the business on the other end is real and what is on the public record against it."
+# The first word of each entry names its line icon, which templates/index.html draws. It is never shown as text.
 CHECKS = (
-    ("R", "Business registration",
+    ("registration", "Business registration",
      "Whether the company is registered with the Florida Division of Corporations and whether it is still active. "
      "Datum also reads the trade names that companies register, so it can find a company by the name it trades under."),
     # The public page says "and the trade names it files under". Since leg J1 a report lists the trade names of registrations
     # owned only by companies that name it by document number, and keeps "Fictitious names" under "Not checked" (question Q128).
-    ("L", "Contractor licenses",
+    ("licenses", "Contractor licenses",
      "A Florida contractor license that is tied to the company and inactive in the state's file, with its status. A report does not list an active license."),
     # The mockup and the public page say "Whether the company holds a Florida contractor license, and that license's
     # status". A report shows a license only when DBPR's file gives it as inactive (the flag dbpr_license_inactive in
     # pipeline/models/marts/company_flags.sql), and it has no line for a license that is active or not found.
-    ("T", "Federal tax liens", "Federal tax liens filed against the business with the State of Florida."),
+    ("liens", "Federal tax liens", "Federal tax liens filed against the business with the State of Florida."),
 )
 CHECKS_NOTE = ("Public business records only. Datum looks up businesses, never a person. "
                "County liens and judgments, court cases, and UCC (Uniform Commercial Code) filings are not shown today.")
