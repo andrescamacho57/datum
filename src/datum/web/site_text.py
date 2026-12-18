@@ -18,7 +18,7 @@ The templates take this module as `s`, beside `w` for wording.py, and hold no se
 
 # --- The header of every page -----------------------------------------------------------------
 BETA = "Beta"
-# The tag beside the name in the header, from Dec 17, 2026, when Andres opened Datum as a public beta on Railway (decision d18).
+# The tag beside the name in the header of every page of the app, from Dec 17, 2026, when Andres decided to open Datum as a public beta.
 
 
 # --- The footer of every page -----------------------------------------------------------------
