@@ -21,7 +21,7 @@ def stand_ins(tmp_path):
     """A python that records its arguments and DATUM_PG_DSN, and a folder of exported files."""
     record = tmp_path / "record.txt"
     stub = tmp_path / "python"
-    stub.write_text(f'#!/usr/bin/env bash\necho "python $(printf \'%s \' "$@" | tr \'\\n\' \' \') DSN=${{DATUM_PG_DSN:-}}" >> "{record}"\n'
+    stub.write_text(f'#!/usr/bin/env bash\necho "python $(printf \'%s \' "$@" | tr \'\\n\' \' \') DSN=${{DATUM_PG_DSN:-}} SSL=${{PGSSLMODE:-}} CB=${{PGCHANNELBINDING:-}}" >> "{record}"\n'
                     'case "$1" in -c) exit "${FAIL_EXTENSION:-0}" ;; *) exit "${FAIL_LOADER:-0}" ;; esac\n')
     stub.chmod(0o755)
     export = tmp_path / "export" / "company_search"
@@ -49,22 +49,19 @@ def test_it_turns_on_pg_trgm_then_runs_the_loader_with_the_address_only_in_the_e
     assert calls[0].startswith("python -c ")                              # the extension first, through psycopg
     assert calls[1].startswith("python ") and " " + str(SCRIPT.parent.parent / "src/datum/load_postgres.py") + " " in calls[1]
     for call in calls:                                                    # never an argument: only the environment holds it
-        arguments, dsn = call.split(" DSN=")
-        assert "not-a-real-password" not in arguments and dsn == TARGET + "?sslmode=require"
+        arguments, rest = call.split(" DSN=")
+        assert "not-a-real-password" not in arguments
+        assert rest == TARGET + " SSL=require CB=require"                 # encrypted, and the login bound to that connection
     assert "not-a-real-password" not in done.stdout + done.stderr         # the address is never printed
 
 
-def test_an_address_that_names_its_sslmode_keeps_it_and_one_with_options_gains_it(stand_ins):
+def test_an_address_that_allows_no_encryption_loads_nothing_and_a_strong_one_is_kept(stand_ins):
     env, record = stand_ins
+    for weak in ("disable", "allow", "prefer"):                           # each can fall back to an unencrypted connection
+        done = run(env, "-", typed=f"{TARGET}?sslmode={weak}\n")
+        assert done.returncode == 2 and "allows an unencrypted connection" in done.stderr and not record.exists()
     assert run(env, "-", typed=TARGET + "?sslmode=verify-full\n").returncode == 0
-    assert calls_of(record)[0].endswith("DSN=" + TARGET + "?sslmode=verify-full")
-    record.unlink()
-    assert run(env, "-", typed=TARGET + "?connect_timeout=5\n").returncode == 0
-    assert calls_of(record)[0].endswith("DSN=" + TARGET + "?connect_timeout=5&sslmode=require")
-    for weak in ("disable", "allow", "prefer"):                           # a mode that can fall back to no encryption is raised
-        record.unlink()
-        assert run(env, "-", typed=f"{TARGET}?sslmode={weak}\n").returncode == 0
-        assert calls_of(record)[0].endswith("DSN=" + TARGET + "?sslmode=require")
+    assert calls_of(record)[0].endswith("DSN=" + TARGET + "?sslmode=verify-full SSL=require CB=require")
 
 
 @pytest.mark.parametrize("args, typed", [((), None), ((TARGET, "extra"), None), (("dbname=datum_dev",), None),

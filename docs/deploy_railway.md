@@ -84,7 +84,7 @@ Until the lower ones are merged, GitHub's "Files changed" tab for an upper one a
 
 **Why you.** The address you paste holds the database's password, so no agent should see it.
 
-`scripts/load_railway.sh` takes the target database's address as its one argument. Given `-` in its place, it asks for the address and reads it without showing it, which keeps it out of the shell's history and out of the list of running programs that any program on the Mac can read. It makes the address require encryption (`sslmode=require`), so the load is never sent in the clear, turns on the `pg_trgm` extension the name search needs, then runs the existing loader, `src/datum/load_postgres.py`, against that address. The loader checks every exported file, loads into new tables, compares every row count with Snowflake's and swaps the tables in one step. The script never prints the address. If the loader cannot connect, its own error may name the host and the user, never the password.
+`scripts/load_railway.sh` takes the target database's address as its one argument. Given `-` in its place, it asks for the address and reads it without showing it, which keeps it out of the shell's history and out of the list of running programs that any program on the Mac can read. It requires encryption and channel binding, which ties the login to the connection this Mac made, and refuses an address that allows an unencrypted connection, turns on the `pg_trgm` extension the name search needs, then runs the existing loader, `src/datum/load_postgres.py`, against that address. The loader checks every exported file, loads into new tables, compares every row count with Snowflake's and swaps the tables in one step. The script never prints the address. If the loader cannot connect, its own error may name the host and the user, never the password.
 
 In the VS Code terminal. First copy the value of `DATABASE_PUBLIC_URL` from Railway's **Variables** tab.
 
@@ -236,6 +236,7 @@ Only after step 9's check passes.
 - 🟡 Whether Railway reads `railway.json` for a new service (question Q134). Step 5 sets the health check by hand either way.
 - 🟡 Whether Railway's proxy replaces an `X-Real-IP` header a visitor sends (question Q131). The daily cap bounds the cost either way.
 - 🔴 That `pg_trgm` can be turned on in Railway's Postgres. The script stops if it cannot.
+- 🟡 That Railway's Postgres logs in with SCRAM, which channel binding needs. If step 1 of the script stops with `OperationalError`, ask Claude Code why before loosening anything.
 - 🟡 The caps guard only searches. In public mode a script can open report pages, `/company/<document number>`, with no limit. That costs no model call, but it loads Postgres and the container, which Railway bills up to the $40 hard limit of step 1, and the limit then takes the app offline. A per-visitor limit on report pages is a follow-up.
 - 🟡 The clicks for several screens, marked where they come up.
 - 🟡 Memory Postgres needs for a sub-second search on Railway. Step 6 times it.

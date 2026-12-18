@@ -14,8 +14,10 @@
 # What it does, in order, and it stops at the first step that fails:
 #   1. checks there is exactly one argument and that it is "-" or a postgres:// or postgresql:// address
 #   2. checks the exported files are where the loader reads them, data/export/
-#   3. makes the address ask for encryption: sslmode=require is added when it names no sslmode, and replaces
-#      disable, allow or prefer, the modes that can fall back to an unencrypted connection
+#   3. refuses an address that names sslmode=disable, allow or prefer, the modes that can fall back to an
+#      unencrypted connection, and sets PGSSLMODE=require and PGCHANNELBINDING=require, which the Postgres driver
+#      uses when the address names neither. Channel binding ties the login to the connection the Mac actually made,
+#      so a machine in the middle cannot relay it
 #   4. turns on the pg_trgm extension in the target database. The name search needs it, and the
 #      loader does not turn it on itself (docs/hosting_options.md, step 3)
 #   5. runs the existing loader, src/datum/load_postgres.py, with DATUM_PG_DSN set to the address
@@ -47,19 +49,18 @@ case "$target" in
      exit 2 ;;
 esac
 
+case "$target" in
+  *sslmode=disable*|*sslmode=allow*|*sslmode=prefer*)
+     echo "That address allows an unencrypted connection (its sslmode), so nothing was loaded. Remove its sslmode and try again." >&2
+     exit 2 ;;
+esac
+
 if [ ! -d "$export_dir" ] || [ -z "$(ls -A "$export_dir" 2>/dev/null)" ]; then
   echo "No exported files under $export_dir, so nothing was loaded. Run the export first (snowflake/23_export_marts.sql)." >&2
   exit 1
 fi
 
-for weak in disable allow prefer; do        # the modes that can send the load unencrypted
-  target="${target/sslmode=$weak/sslmode=require}"
-done
-case "$target" in
-  *sslmode=*) ;;                            # require, verify-ca or verify-full: kept as given
-  *\?*) target="$target&sslmode=require" ;;
-  *)    target="$target?sslmode=require" ;;
-esac
+export PGSSLMODE=require PGCHANNELBINDING=require   # the driver's defaults; a stronger sslmode in the address wins
 export DATUM_PG_DSN="$target"               # from here on the address travels only in the environment, never as an argument
 
 echo "Step 1 of 2: turning on pg_trgm in the target database."
