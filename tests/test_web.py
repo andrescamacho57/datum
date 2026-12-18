@@ -1758,7 +1758,7 @@ def test_behind_a_proxy_the_named_header_tells_visitors_apart():
     assert browser.post("/search", data={"note": NOTE}, headers={"X-Real-IP": "203.0.113.8"}).status_code == 200
     assert limits.visitor_address("10.9.9.9", {"X-Real-IP": "203.0.113.7, 198.51.100.4"}, "X-Real-IP") == "198.51.100.4"   # the proxy's entry is the last
     assert limits.visitor_address("10.9.9.9", {}, "X-Real-IP") == "10.9.9.9"   # a request without the header is counted by where it came from
-    for made_up in ("x" * 5000, "not-an-address", "203.0.113.7.9", ""):  # a value that is not an address gives no fresh count
+    for made_up in ("x" * 5000, "not-an-address", "203.0.113.7.9", "", "fe80::1%" + "x" * 5000, "fe80::1%eth0"):  # a value that is not an address gives no fresh count
         assert limits.visitor_address("10.9.9.9", {"X-Real-IP": made_up}, "X-Real-IP") == "10.9.9.9"
 
 
@@ -1772,7 +1772,7 @@ def test_with_no_header_setting_a_visitor_sent_header_changes_nothing():
     assert len(handed) == 1
 
 
-def test_the_real_start_reads_the_four_cap_settings(monkeypatch):
+def test_the_real_start_hands_its_cap_settings_to_the_app(monkeypatch):
     # Fails if create_app_from_environment builds its caps but does not hand them to the app.
     import sys
     import types

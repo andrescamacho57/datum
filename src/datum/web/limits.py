@@ -121,9 +121,12 @@ def visitor_address(client_host: str, headers: Mapping[str, str], header_name: s
         # The last entry of a list is the one the proxy wrote; the ones before it are whatever the visitor sent.
         given = headers.get(header_name, "").split(",")[-1].strip()
         try:
-            return str(ipaddress.ip_address(given))
+            address = ipaddress.ip_address(given)
         except ValueError:                  # not an address: a made-up value must not give a script a fresh count each time
-            pass
+            address = None
+        # An IPv6 scope id ("fe80::1%" and any text after it) is never a visitor's public address, and its text could be any length.
+        if address is not None and not getattr(address, "scope_id", None):
+            return str(address)
     return client_host
 
 
