@@ -694,6 +694,13 @@ def title_case(text: str) -> str:
     any letter, so PEÑA is Peña. Nothing is guessed beyond that: MCDONALD is shown as Mcdonald.
     """
     def one(found: re.Match) -> str:
+        word, shown = found.group(0), cased(found)
+        # Whatever branch chose the case: each character must be the record's own, in its other case at most, and turn back
+        # into it. A word that fails is shown exactly as recorded (İ, whose small form is two characters; µ, whose capital is a Greek letter).
+        same = len(shown) == len(word) and all(a == b or (a.upper() == b and b.lower() == a) or (a.lower() == b and b.upper() == a) for a, b in zip(word, shown))
+        return shown if same else word
+
+    def cased(found: re.Match) -> str:
         word, before = found.group(0), found.string[found.start() - 1] if found.start() else ""
         if before.isdigit():
             return word.lower() if word.upper() in ORDINAL_ENDINGS else word
@@ -701,8 +708,7 @@ def title_case(text: str) -> str:
             return word.lower()
         if word.upper() in KEPT_IN_CAPITALS:
             return word.upper()
-        shown = word[0].upper() + word[1:].lower()
-        return shown if len(shown) == len(word) and shown.upper() == word.upper() else word   # a letter that changes into two, or into another letter, stays as recorded
+        return word[0].upper() + word[1:].lower()
 
     return re.sub(r"[^\W\d_]+", one, text)                    # each run of letters of any alphabet: a word character that is no digit and no underscore
 

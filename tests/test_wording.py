@@ -366,11 +366,13 @@ def test_an_address_line_in_title_case_changes_the_case_of_letters_and_nothing_e
         "12 CALLE PEÑA": "12 Calle Peña", "4 BLDG 'A' ST": "4 Bldg 'A' St",   # a letter outside A to Z is a letter, and a quoted unit letter is no possessive (review round 1)
         "12 invented way": "12 Invented Way", "#12 INVENTED-TRACK RD": "#12 Invented-Track Rd",
         "5 ßX RD": "5 ßX Rd", "12 KİRAZ ST": "12 KİRAZ St", "2 ﬁELD RD": "2 ﬁELD Rd",   # a word whose case change would add or swap a character stays as recorded (review round 2)
+        "12 JOHN'İ ST": "12 John'İ St", "3 µM ST": "3 µM St", "5 ſW RD": "5 ſW Rd", "9 ſTREET": "9 ſTREET",   # in every branch, and also when the swap keeps the length (review round 3)
         "": "", "   ": "   ", "12345": "12345",
     }
     for line, shown in cases.items():
         assert wording.title_case(line) == shown, line
         assert wording.title_case(line).upper() == line.upper() and len(wording.title_case(line)) == len(line)   # the same characters in the same places, case aside
+        assert all(a == b or a.lower() == b or a.upper() == b for a, b in zip(line, wording.title_case(line))), line   # character by character, each is the record's own in one case or the other
     places = {"JACKSONVILLE, FL": "Jacksonville, FL", "FORT  LAUDERDALE, FL": "Fort  Lauderdale, FL", "ST. AUGUSTINE, FL": "St. Augustine, FL",
               "PONTE VEDRA BEACH": "Ponte Vedra Beach", "N MIAMI BEACH, FL": "N Miami Beach, FL", "INVENTED CITY, ON": "Invented City, ON", "": ""}
     for place, shown in places.items():

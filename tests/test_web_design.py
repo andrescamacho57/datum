@@ -186,7 +186,7 @@ def test_a_cards_tags_are_styled_by_one_rule_and_only_the_active_tag_has_the_sof
     # no rule can. It reads four things, and nothing else:
     #   1. the rules whose selector ENDS in strong, small, span or a .tag, and the rules that name the row, .tags, anywhere. Only
     #      `.tag` and `.tag.soft` may set a property of LOOK on a tag, and `.tag.soft` only its background and its border's
-    #      color. Six others exist for text that is not a tag, and each is named here with the properties it sets;
+    #      color. Seven others exist for text that is not a tag, and each is named here with the properties it sets;
     #   2. those same selectors, for a part that could pick out one card or one level (:has, a sibling, a position, an attribute);
     #   3. the whole sheet, for a variable set outside the :root blocks, which would change a tag's border color for one place;
     #   4. the rendered pages, for a tag that carries a class it should not: `soft` on anything but the active tag, or any third class.
@@ -199,6 +199,8 @@ def test_a_cards_tags_are_styled_by_one_rule_and_only_the_active_tag_has_the_sof
                ".land form small": {"color"},                                                       # the hint under the home page's search box, on the landscape (leg H1). It is no label
                ".tag.soft": {"border-color", "background"},                                         # the one tag styled apart (question Q146)
                ".home .hero h1 span": {"background", "background-clip", "color"}, ".motion .hero h1 span": {"background-position", "background-size"}}   # the home page's heading, which is no tag and stands on no card
+
+    assert len(allowed) == 8                                              # the seven that are no tag, and `.tag.soft`
 
     def reaches_a_tag(selector: str) -> bool:
         # A tag is a <span class="tag"> inside a <p class="tags">. A rule reaches one when its last part is a strong, a small, a span
