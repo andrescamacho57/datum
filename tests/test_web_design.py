@@ -509,13 +509,14 @@ def test_what_the_home_page_claims_is_typed_out_here_so_a_change_to_a_claim_is_a
 
 
 def test_each_card_of_what_datum_checks_has_its_line_icon_on_the_left_at_every_width_and_no_letter():
-    # Dec 18, 2026 (Andres). The letters R, L and T are replaced by three line icons, whose paths are typed out here as he gave them.
+    # Dec 18, 2026 (Andres). The letters R, L and T are replaced by three line icons, whose paths are typed out here as he gave them,
+    # less the small check mark at the foot of the page, which he removed the same day (question Q144): it fails if that mark comes back.
     # It fails if an icon is missing or redrawn, if a card gets another card's icon, if a letter comes back, if the icon is read
     # aloud, if the page gains another drawing or an img, picture or canvas element, or if a rule that names the card's or the square's own class lays it
     # out again. It does not see a rule under another selector, such as one on every .card of a section.
     drawing = 'viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"'
     icons = {
-        "Business registration": '<path d="M8 4h11l6 6v18H8z"/><path d="M19 4v6h6"/><path d="M12 15h8M12 19h5"/><path d="M17.5 24l1.8 1.8 3.4-3.6"/>',
+        "Business registration": '<path d="M8 4h11l6 6v18H8z"/><path d="M19 4v6h6"/><path d="M12 15h8M12 19h5"/>',
         "Contractor licenses": '<path d="M5 22h22"/><path d="M7 22v-3a9 9 0 0 1 18 0v3"/><path d="M13 10.5V7h6v3.5"/><path d="M16 7v8"/><path d="M4 25h24"/>',
         "Federal tax liens": '<path d="M4 12l12-7 12 7z"/><path d="M8 15v9M13.3 15v9M18.7 15v9M24 15v9"/><path d="M5 27h22"/>',
     }
