@@ -26,7 +26,7 @@ from datum.report_builder import (
     address_counts, count_fact, looks_like_a_document_number, one_year_before, render_markdown,
 )
 from datum.search import Candidate as SearchCandidate
-from datum.search import TradeName
+from datum.search import TradeName, match_level, rank
 
 W4_WORDS = ("clean", "safe", "risky", "trustworthy", "reliable", "credit", "score", "recommend")   # typed out, NOT read from wording.py: the test must not take its list from the module it checks
 BANNED = re.compile(r"\b(" + "|".join(W4_WORDS) + ")", re.IGNORECASE)   # each banned word at the START of a word, so "scores" is caught too
@@ -718,6 +718,76 @@ def test_a_similar_name_gets_no_mark_and_a_city_in_the_name_does():
     card = builder_module.candidate_for_page(similar, "Possible", city_given=True)
     assert wording.EVIDENCE_SIMILAR_NAME.format(similarity=61) in [fact.text for fact in card.evidence]
     assert [fact.text for fact in card.matched] == [wording.EVIDENCE_CITY_IN_NAME]
+
+
+def marked_lines(business_name, city, companies, trade_names):
+    """Every line a shortlist's fold would mark for a search, through the real ranking (search.rank) and the real card (candidate_for_page)."""
+    found = rank(companies, business_name, city, limit=None, trade_names=trade_names)
+    return [fact.text for candidate in found for fact in candidate_for_page(candidate, match_level(candidate, bool(city)), bool(city)).matched]
+
+
+def harbor_subs():
+    """Four invented companies and two trade names that between them earn each of the six marks for "Invented Harbor Subs" in "Saint Johns"."""
+    base = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
+
+    def company(number, name, city):
+        return replace(base, document_number=number, entity_name=name, name_key=name, principal_city=city)
+
+    def registration(owner, number, county, mailing_city):
+        return owner, TradeName(document_number=owner.document_number, trade_name="INVENTED HARBOR SUBS", registration_number=number, status="active",
+                                filed_date=date(2020, 1, 1), expiration_date=date(2029, 12, 31), source_url=FIC_SEARCH, fetched_at=FIC_FETCHED,
+                                fetched_at_is_approximate=False, registration_county=county, mailing_city=mailing_city)
+
+    same_name = company("T26000000701", "INVENTED HARBOR SUBS LLC", "SAINT JOHNS")                    # the name typed, in the city given
+    city_in_its_name = company("T26000000702", "INVENTED HARBOR SUBS SAINT JOHNS INC", "ORLANDO")     # the city's words in the name, another city on record
+    by_county, by_mailing_city = company("T26000000703", "INVENTED HOLDINGS ONE LLC", "TAMPA"), company("T26000000704", "INVENTED HOLDINGS TWO LLC", "TAMPA")
+    trade_names = [registration(by_county, "X26000900011", "ST. JOHNS", "TAMPA"), registration(by_mailing_city, "X26000900012", "DUVAL", "SAINT JOHNS")]
+    return [same_name, city_in_its_name, by_county, by_mailing_city], trade_names
+
+
+def test_every_line_a_shortlist_marks_has_its_test_named_in_the_rule_group_above_the_marks():
+    # Question Q136, answered by Andres on Dec 17, 2026: a check mark means "matched under the rule shown above it" (Q130), so each marked
+    # line needs a bullet for its test in wording.name_rule_group(). The pairs below are typed out here. It fails if a line is marked that
+    # no pair names (a seventh marked line with no rule), if a line's bullet is left out of the group, if one of the six marks is no longer
+    # earned by these companies (so the test cannot pass on nothing), or if a line about a city is marked when no city was given.
+    rule_of = (
+        (wording.EVIDENCE_EXACT_NAME, wording.NAME_MATCH_EXACT),
+        ("registered with the state to trade under the name ", wording.NAME_MATCH_TRADE),
+        ("that registration names ", wording.NAME_MATCH_TRADE_PLACE),
+        ("that registration gives a mailing address in ", wording.NAME_MATCH_TRADE_PLACE),
+        (wording.EVIDENCE_CITY_MATCHES, wording.NAME_MATCH_CITY),
+        (wording.EVIDENCE_CITY_IN_NAME, wording.NAME_MATCH_CITY_IN_NAME),
+    )
+    companies, trade_names = harbor_subs()
+    for city, kinds_expected in (("Saint Johns", 6), ("", 2)):
+        bullets = wording.name_rule_group(city_given=bool(city))[1]
+        kinds = set()
+        for line in marked_lines("Invented Harbor Subs", city, companies, trade_names):
+            starts = [start for start, _ in rule_of if line.startswith(start)]
+            assert len(starts) == 1, (city, line)                       # every marked line is one of the six kinds, and only one
+            assert dict(rule_of)[starts[0]] in bullets, (city, line)    # and the group above the marks names its test
+            kinds.add(starts[0])
+        assert len(kinds) == kinds_expected, (city, kinds)              # with a city all six are earned; with none, the name and the trade name only
+        assert set(bullets) == {rule for start, rule in rule_of if start in kinds} | {wording.NAME_MATCH_EACH_ALONE}   # and the group names no test that nothing here could earn
+    by_hand = SearchCandidate(company=companies[0], similarity=100, exact_name=True, every_word=True, city_match=True, city_in_name=True)
+    assert [fact.text for fact in candidate_for_page(by_hand, "Strong", city_given=False).matched] == [wording.EVIDENCE_EXACT_NAME]   # with no city given no line about a city
+    # is marked, whatever the candidate says, so the shorter group still names every test. Two locks hold that: search.evidence() gives no line
+    # about a city then, and the card marks none. This line fails only when both are gone.
+
+
+def test_the_rule_sentences_of_a_shortlist_say_what_the_marks_really_take():
+    # The same question. Each sentence of the group is a claim about the code, so each is tried against it. It fails if the trade-name
+    # sentence stops being true about legal endings, AND and THE, if a missing word still earns the mark, or if the place of a
+    # registration is marked for a trade name that lacks a typed word, where the sentence says "that trade name".
+    companies, trade_names = harbor_subs()
+    trade = "registered with the state to trade under the name INVENTED HARBOR SUBS"
+    left_out = marked_lines("The Invented Harbor and Subs LLC", "", companies[2:], trade_names)        # THE, AND and the legal ending are not looked for
+    assert len(left_out) == 2 and all(line.startswith(trade) for line in left_out)
+    assert marked_lines("Invented Harbor Subs Bakery", "Saint Johns", companies[2:], trade_names) == []   # one typed word is missing: no mark, and none for the place either
+    assert wording.EVIDENCE_EXACT_NAME in marked_lines("invented harbor-subs, inc.", "", companies[:1], [])   # capitals, a hyphen, a comma and the ending are read away
+    assert wording.EVIDENCE_EXACT_NAME not in marked_lines("Invented Harbor Sub", "", companies[:1], [])      # a shorter word is another name
+    places = [line for line in marked_lines("Invented Harbor Subs", "St Johns County", companies[2:], trade_names) if line.startswith("that registration")]
+    assert places == ["that registration names ST. JOHNS as its county, which is the same name as the place you gave"]   # the county's name, with ST. read as SAINT
 
 
 def test_a_trade_name_that_lacks_a_typed_word_is_shown_on_the_card_and_gets_no_mark():

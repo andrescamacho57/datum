@@ -258,3 +258,22 @@ def test_the_two_sentences_about_a_registrations_place_say_what_the_record_gives
         assert not banned.search(sentence)                                # rule W4 holds for the new lines
         for claim in ("shop", "store", "located", "location", "runs", "operates", "stands", "is in "):   # neither says where a shop is or that the company runs one there
             assert claim not in sentence.lower(), claim
+
+
+def test_the_rule_of_a_shortlists_check_marks_is_held_here_as_literal_text():
+    # Question Q136, answered by Andres on Dec 17, 2026: the fold of a shortlist names the test each marked line uses, under the address
+    # search's heading. The sentences are typed out here, so a changed word fails. The last line of the group says that each mark stands
+    # for one test and that a company can be listed with none: without it the heading would read as "every company below meets all of these".
+    exact = ("its registered name is the business name you typed, ignoring capitals and legal endings such as LLC, INC or CORP, "
+             "and reading anything that is not a letter A to Z or a digit as a space")
+    trade = ("a name it is registered with the state to trade under holds every word of the business name you typed, "
+             "leaving out legal endings and the words AND and THE")
+    place = "that trade name's registration names a county with the same name as the city you gave, or gives a mailing address in that city"
+    city = "its principal city on record begins with the city you gave"
+    in_name = "every word of the city you gave is in its registered name"
+    alone = "Each check mark below stands for one of these. A company can be on the list with none of them."
+    assert wording.name_rule_group(city_given=True) == ("A company matches when", (exact, trade, place, city, in_name, alone))
+    assert wording.name_rule_group(city_given=False) == ("A company matches when", (exact, trade, alone))   # no city given: no test about a city is named
+    assert wording.name_rule_group(True)[0] == wording.address_rule_groups("1 invented way", "", "1")[1][0]   # the one heading, on both kinds of search
+    for sentence in wording.name_rule_group(True)[1]:
+        assert not set(re.findall(r"[a-z]+", sentence.lower())) & set(wording.BANNED_WORDS), sentence    # rule W4
