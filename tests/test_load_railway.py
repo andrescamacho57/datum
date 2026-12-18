@@ -58,7 +58,7 @@ def test_it_turns_on_pg_trgm_then_runs_the_loader_with_the_address_only_in_the_e
 def test_an_address_that_allows_no_encryption_loads_nothing_and_a_strong_one_is_kept(stand_ins):
     env, record = stand_ins
     for weak in ("sslmode=disable", "sslmode=allow", "sslmode=prefer", "SSLMODE=disable", "channel_binding=disable",
-                 "channel_binding=prefer", "sslmode=%64isable", "connect_timeout=5&sslmode=disable"):
+                 "channel_binding=prefer", "sslmode=%64isable", "%73slmode=disable", "connect_timeout=5&sslmode=disable"):
         done = run(env, "-", typed=f"{TARGET}?{weak}\n")                 # each could allow an unencrypted or relayed connection
         assert done.returncode == 2 and "could allow an unencrypted or relayed connection" in done.stderr and not record.exists()
     assert run(env, "-", typed=TARGET + "?sslmode=verify-full\n").returncode == 0
