@@ -928,7 +928,7 @@ def test_a_report_lists_every_license_with_its_source_and_the_caveat_once_and_sa
     assert [fact.citation for fact in report.licenses] == ["Florida DBPR license CCC0000001", "Florida DBPR license CGC0000002"]
     assert report.flags == () and "No flags found" in report.summary      # a license is not a flag: the count of flags does not move
     text = render_markdown(report)
-    assert ("**Licensed as:**\n\n"
+    assert ("\n## Contractor licenses\n\n**Licensed as:**\n\n"   # the heading on a report with no flag too
             f"- certified roofing contractor (DBPR license CCC0000001, current, active, expiration date 2027-08-31) (Source: [Florida DBPR license CCC0000001]({DBPR_SEARCH}) · fetched about 2026-11-12)\n"
             f"- certified general contractor (DBPR license CGC0000002, current, active, expiration date 2027-08-31) (Source: [Florida DBPR license CGC0000002]({DBPR_SEARCH}) · fetched about 2026-11-12)\n\n"
             + wording.LICENSE_NOTE + "\n") in text
@@ -947,6 +947,7 @@ def test_a_report_lists_every_license_with_its_source_and_the_caveat_once_and_sa
     # A company no license names: no line, no caveat and no sentence about licenses. The file leaves out whole kinds of license, so "none" is not said.
     other = ReportBuilder(backend, today=lambda: fx.BUILT_ON).build(fx.LIEN_COMPANY, None)
     assert other.licenses == () and "Licensed as" not in render_markdown(other) and wording.LICENSE_NOTE not in render_markdown(other)
+    assert wording.HEADING_LICENSES not in render_markdown(other)         # nor a heading with nothing under it
 
 
 def test_the_postgres_backend_reads_a_companys_licenses_by_value_and_reads_nothing_from_a_database_without_the_table():

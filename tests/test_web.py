@@ -2197,7 +2197,7 @@ def test_a_report_page_lists_every_license_under_the_flags_with_the_caveat_once_
     assert "No flags found in the sources checked." in text               # a license is not a flag, and the summary's count does not move
     assert BANNED.findall(text) == []
     without = client_for(make()[0]).get("/company/" + fx.NO_FLAG_COMPANY).text
-    assert 'class="licenses"' not in without and "Licensed" not in without and "held by a person" not in without
+    assert 'class="licenses"' not in without and "Licensed" not in without and "held by a person" not in without and "Contractor licenses" not in without
 
 
 
