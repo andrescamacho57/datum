@@ -407,7 +407,7 @@ def test_a_search_result_becomes_a_page_candidate_whose_name_and_place_are_facts
     # and not the part after it either. Every line here is invented.
     for held_back in ("C/O INVENTED PERSON 12 INVENTED WAY", "c/o Invented Person", "C/0 INVENTED HOLDINGS 5 INVENTED WAY", "12 INVENTED WAY C/O I PERSON",
                       "% INVENTED PERSON 12 INVENTED WAY", "%INVENTED 12 INVENTED WAY", "ATTN: I PERSON 12 INVENTED WAY", "ATTENTION I PERSON 9 INVENTED WAY",
-                      "CARE OF I PERSON 12 INVENTED WAY", "INVENTED PERSON", "ONE INVENTED PLAZA"):
+                      "CARE OF I PERSON 12 INVENTED WAY", "c/o Invented Person 12 Invented Way", "Attn I Person 12 Invented Way", "INVENTED PERSON", "ONE INVENTED PLAZA"):
         assert street_for_card(held_back) == "", held_back
         assert candidate_for_page(replace(found, company=replace(spaced, principal_address_1=held_back)), "Strong", city_given=True).street is None, held_back
     # The marks are read as words of their own: a street that merely holds their letters is shown.
