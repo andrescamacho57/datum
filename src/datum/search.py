@@ -796,7 +796,8 @@ def typed_trade_names_first(candidates: list[Candidate]) -> list[Candidate]:
       1. the companies whose REGISTERED name is the typed name (exact_name), in the order
          they had;
       2. the companies that trade under the typed name (trades_under_typed_name) and are
-         not in part 1, the active ones before the others, and otherwise in the order they had;
+         not in part 1, the active ones before the others where that puts no lower level
+         above a higher one (active_first_at_each_level), and otherwise in the order they had;
       3. everyone else, in the order they had.
 
     Why (Dec 18, 2026). A person types the name on the sign, which is often a trade name, and
@@ -811,7 +812,13 @@ def typed_trade_names_first(candidates: list[Candidate]) -> list[Candidate]:
       - the rule does not come before the city. With it first, two checked cases fell from
         first to sixth: a brand's shops are each registered to trade under exactly the
         brand's name, so the shops elsewhere stood above the one company in the city typed.
-        The rule works inside a group of steps 1 and 2 and never across two;
+        This pass works inside a group of steps 1 and 2 and never across two. Step 1 itself
+        changed with it, in one way that does cross the city: holds_every_word_for_order()
+        counts a trade name within two points as the typed name, so a company trading as
+        ZEPHYR LANES, for a typed ZEPHYR LANE, is now in the upper group of step 1 although
+        that trade name lacks the typed word. It stands above a company in the city typed
+        whose own name lacks a typed word too. Before this rule both were in the lower
+        group and the city decided between them;
       - a company whose REGISTERED name is the typed name stands above a company that only
         trades under the name. It is the Strong match of such a list, and since Dec 4, 2026
         it leads its list (similarity_for_order says what happened that day). Part 1 holds
@@ -823,14 +830,15 @@ def typed_trade_names_first(candidates: list[Candidate]) -> list[Candidate]:
         name, and a company of part 2 that stood above an exact name moves down past it;
       - only the trade name a candidate CARRIES counts. A company can hold a registration
         of exactly the typed name and carry another, longer one, because the longer one is
-        registered in the place typed (best_trade_names). Its card shows the longer one, so
+        registered in the place typed, or hold one a letter off and carry a longer one that
+        holds every typed word (best_trade_names prefers both). Its card shows the longer one, so
         it is not moved: a company never stands first for a registration its card does not
         show (CLAUDE.md rule 3). It keeps the place the carried registration earns.
 
-    Why the active ones lead part 2: the companies there all trade under the typed name, so
-    nothing about the name tells them apart, and active_before_inactive() never compared
-    them when one is there by its own name and another through its trade name alone (they
-    are in different tie groups).
+    Why the active ones lead part 2: this rule counts every trade name there as the typed
+    name, the one at 98 and the one at 100 alike, so it has nothing about the name to order
+    them by. And active_before_inactive() never compared them when one is there by its own
+    name and another through its trade name alone (they are in different tie groups).
 
     Why a pass over the sorted list and not one more part of the sort key: a key part for
     "has the typed name" would put every exact name above every longer one in EVERY group,
@@ -851,9 +859,29 @@ def typed_trade_names_first(candidates: list[Candidate]) -> list[Candidate]:
         if trading:
             exact = [c for c in run if c.exact_name]                   # part 1
             others = [c for c in run if not c.exact_name and not c.trades_under_typed_name]   # part 3
-            run = exact + sorted(trading, key=is_not_active) + others  # sorted() is stable: the active ones first, and each part keeps the order it had
+            run = exact + active_first_at_each_level(trading) + others   # each part in the order it had, but for the status step inside part 2
         result += run
         start = end
+    return result
+
+
+def active_first_at_each_level(trading: list[Candidate]) -> list[Candidate]:
+    """The companies of part 2, with the active ones moved ahead of the others, and never past a company of another level.
+
+    Two companies of one group can still differ in what sets their level: one has its
+    PRINCIPAL city in the place typed (city_match, which makes it Likely), the other is in
+    the group because a trade name's registration names the place (which makes nothing: it
+    stays Possible). Status must never put the lower level above the higher one, which is
+    the promise active_before_inactive() makes for its own pass. So the companies whose
+    principal city agrees keep the places they hold between them, and so do the others, and
+    inside each of the two sets the active ones come first, each set in the order it had.
+    """
+    result = list(trading)
+    for agrees in (True, False):
+        places = [at for at, candidate in enumerate(trading) if candidate.city_match is agrees]
+        in_order = sorted((trading[at] for at in places), key=is_not_active)   # sorted() is stable: the active ones first, otherwise the order they had
+        for at, candidate in zip(places, in_order):
+            result[at] = candidate
     return result
 
 
