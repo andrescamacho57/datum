@@ -61,6 +61,10 @@ def test_an_address_that_names_its_sslmode_keeps_it_and_one_with_options_gains_i
     record.unlink()
     assert run(env, "-", typed=TARGET + "?connect_timeout=5\n").returncode == 0
     assert calls_of(record)[0].endswith("DSN=" + TARGET + "?connect_timeout=5&sslmode=require")
+    for weak in ("disable", "allow", "prefer"):                           # a mode that can fall back to no encryption is raised
+        record.unlink()
+        assert run(env, "-", typed=f"{TARGET}?sslmode={weak}\n").returncode == 0
+        assert calls_of(record)[0].endswith("DSN=" + TARGET + "?sslmode=require")
 
 
 @pytest.mark.parametrize("args, typed", [((), None), ((TARGET, "extra"), None), (("dbname=datum_dev",), None),

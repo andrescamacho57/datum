@@ -57,7 +57,7 @@ Merge these four on https://github.com/andrescamacho57/datum/pulls. Three of the
 3. This one, the Railway preparation (branch `feat/railway-prep`), the top of the stack. It adds `APP_PUBLIC`, `railway.json` and `scripts/load_railway.sh`.
 4. The Beta tag (branch `feat/beta-label`), at any point: it stands alone on `main`.
 
-Until the lower ones are merged, GitHub's "Files changed" tab for an upper one also shows the layers below it. The conflicts between the three were resolved when they were stacked. The Beta tag and each of the others add a row at the end of `docs/review_log.csv`, so whichever merges second shows a conflict in that one file, and the fix keeps both rows.
+Until the lower ones are merged, GitHub's "Files changed" tab for an upper one also shows the layers below it. The conflicts between the three were resolved when they were stacked. The Beta tag, the check-mark brief (pull request 91) and the top of the stack, which holds the rows of all three, each add rows at the end of `docs/review_log.csv`, so whichever merges later shows a conflict in that one file, and the fix keeps every row.
 
 **Done when** all four are merged and the checks on `main` are green.
 
@@ -84,7 +84,7 @@ Until the lower ones are merged, GitHub's "Files changed" tab for an upper one a
 
 **Why you.** The address you paste holds the database's password, so no agent should see it.
 
-`scripts/load_railway.sh` takes the target database's address as its one argument. Given `-` in its place, it asks for the address and reads it without showing it, which keeps it out of the shell's history and out of the list of running programs that any program on the Mac can read. It adds `sslmode=require` so the load is always encrypted, turns on the `pg_trgm` extension the name search needs, then runs the existing loader, `src/datum/load_postgres.py`, against that address. The loader checks every exported file, loads into new tables, compares every row count with Snowflake's and swaps the tables in one step. The script never prints the address. If the loader cannot connect, its own error may name the host and the user, never the password.
+`scripts/load_railway.sh` takes the target database's address as its one argument. Given `-` in its place, it asks for the address and reads it without showing it, which keeps it out of the shell's history and out of the list of running programs that any program on the Mac can read. It makes the address require encryption (`sslmode=require`), so the load is never sent in the clear, turns on the `pg_trgm` extension the name search needs, then runs the existing loader, `src/datum/load_postgres.py`, against that address. The loader checks every exported file, loads into new tables, compares every row count with Snowflake's and swaps the tables in one step. The script never prints the address. If the loader cannot connect, its own error may name the host and the user, never the password.
 
 In the VS Code terminal. First copy the value of `DATABASE_PUBLIC_URL` from Railway's **Variables** tab.
 

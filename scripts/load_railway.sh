@@ -14,7 +14,8 @@
 # What it does, in order, and it stops at the first step that fails:
 #   1. checks there is exactly one argument and that it is "-" or a postgres:// or postgresql:// address
 #   2. checks the exported files are where the loader reads them, data/export/
-#   3. adds sslmode=require to the address when it names no sslmode, so the load is never sent unencrypted
+#   3. makes the address ask for encryption: sslmode=require is added when it names no sslmode, and replaces
+#      disable, allow or prefer, the modes that can fall back to an unencrypted connection
 #   4. turns on the pg_trgm extension in the target database. The name search needs it, and the
 #      loader does not turn it on itself (docs/hosting_options.md, step 3)
 #   5. runs the existing loader, src/datum/load_postgres.py, with DATUM_PG_DSN set to the address
@@ -51,8 +52,11 @@ if [ ! -d "$export_dir" ] || [ -z "$(ls -A "$export_dir" 2>/dev/null)" ]; then
   exit 1
 fi
 
+for weak in disable allow prefer; do        # the modes that can send the load unencrypted
+  target="${target/sslmode=$weak/sslmode=require}"
+done
 case "$target" in
-  *sslmode=*) ;;                            # the address already says how to encrypt; it is kept as given
+  *sslmode=*) ;;                            # require, verify-ca or verify-full: kept as given
   *\?*) target="$target&sslmode=require" ;;
   *)    target="$target?sslmode=require" ;;
 esac
