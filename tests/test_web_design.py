@@ -493,7 +493,8 @@ def test_what_the_home_page_claims_is_typed_out_here_so_a_change_to_a_claim_is_a
     # Dec 18, 2026, after leg K1: a report lists a current and active license (wording.LICENSE_LABEL, the mart company_licenses) and flags an
     # inactive one (dbpr_license_inactive). The sentence says those two things and nothing about a license in any other status.
     assert site_text.CHECKS[1][2] == ("A Florida contractor license that names the company in the state's licensee file is listed with its number and expiration date "
-                                      "when it is current and active, and is shown as a flag when it is inactive.")
+                                      "when it is current and active and that date has not passed, and is shown as a flag when it is inactive.")
+    assert "expiration date that had not passed" in wording.LICENSE_NOTE                            # the report's own words for the date half of the sentence
     assert "{license_number}" in wording.LICENSE_LINE and "expiration date" in wording.LICENSE_EXPIRATION and "current and active" in wording.LICENSE_NOTE   # the report's own words for what the sentence promises
     assert site_text.WHO_CARDS[0] == ("What Datum is", "A lookup of public business records. Every record it shows links to its official source.")
     assert site_text.WHO_CARDS[1] == ("What Datum is not", "It is not advice, and it gives no rating of a business. Datum is not a lender or a collections agency, "
