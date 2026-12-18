@@ -179,3 +179,13 @@ HELP_TERMS = "The survey card is one per business, for licensed Florida trade co
 # The closing call to action.
 CLOSING_HEADING = "See what is on file before you take the work."
 CLOSING_STATUS = "Datum is in development."     # the public page's own line, and docs/PROJECT_CONTEXT.md's status: pre-launch
+
+
+# --- When a spending cap is reached (src/datum/web/limits.py, Dec 17, 2026) ---------------------
+# Each is shown instead of a result, and no call to the extraction step is made.
+LIMIT_VISITOR = "That's a lot of searches in a few minutes. Please try again in a little while."
+# One network address ran more searches in the window than APP_SEARCHES_PER_VISITOR allows. No time is named, because the
+# window slides: the next search is allowed as soon as the oldest one in it is old enough.
+LIMIT_TODAY = "Datum has reached its search limit for today. Please try again later."
+# The whole app made APP_MODEL_CALLS_PER_DAY calls to the extraction step in this UTC day. "Later" and not "tomorrow",
+# because the UTC day ends at 7 or 8 in the evening in Florida.

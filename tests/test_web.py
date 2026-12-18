@@ -26,12 +26,14 @@ from pathlib import Path                    # the app's templates and static fil
 
 import pytest                               # the test runner
 from fastapi.testclient import TestClient   # calls the app without a server
+from starlette.datastructures import Headers   # request headers as the app receives them, with a header named twice
 
 import report_fixtures as fx                # tests/report_fixtures.py: the fixture rows as objects
 import datum.web.app as web
 from datum import wording
 from datum.report_builder import FakeReportBackend, TradeNameRow
 from datum.search import FakeBackend, TradeName
+from datum.web import limits, site_text
 from datum.web.app import Picks, code_given, create_app, other_machines_allowed
 
 CODE = "a-throwaway-code-for-tests"         # not a secret: it exists only inside this file
@@ -1687,3 +1689,132 @@ def test_the_shortlist_fold_lists_what_was_typed_and_the_strong_companies_it_lef
     fold = page[page.index('<details class="fold">'):page.index("</details>")]
     assert '<li>the street &#34;1 invented way&#34;</li>' in fold or '<li>the street "1 invented way"</li>' in fold
     assert fold.count('<p class="matched-name">INVENTED AIR CONDITIONING LLC</p>') == 7   # five on the list and the two Strong ones left off it
+
+
+# --- The two spending caps of the public beta (src/datum/web/limits.py, Dec 17, 2026) ---------
+
+class Clock:
+    """A clock a test moves by hand, so the window passes without waiting."""
+    def __init__(self):
+        self.now, self.day = 1000.0, date(2026, 12, 17)
+
+
+def capped(clock, searches=3, minutes=10, calls=1000, header=""):
+    return limits.caps_from(limits.Settings(searches, minutes, calls, header), clock=lambda: clock.now, today=lambda: clock.day)
+
+
+def test_a_visitor_over_the_search_limit_is_asked_to_try_later_and_no_model_call_is_made():
+    # Fails if the limit is not checked, if it is checked after the extraction step, or if one address's count is shared with another.
+    clock = Clock()
+    app, handed = make(caps=capped(clock, searches=3))
+    first, other = client_for(app), client_for(app, address="::1")
+    assert [first.post("/search", data={"note": NOTE}).status_code for _ in range(3)] == [200, 200, 200]
+    refused = first.post("/search", data={"note": NOTE})
+    assert refused.status_code == 429 and site_text.LIMIT_VISITOR in seen(refused.text)
+    assert len(handed) == 3 and "INVENTED AIR CONDITIONING" not in refused.text   # no fourth call, and no company on the page
+    assert other.post("/search", data={"note": NOTE}).status_code == 200          # another address still has its own allowance
+    clock.now += 10 * 60                                                          # the window slides past the first three searches
+    assert first.post("/search", data={"note": NOTE}).status_code == 200 and len(handed) == 5
+
+
+def test_an_empty_note_counts_toward_the_visitors_limit_but_spends_no_model_call():
+    clock = Clock()
+    app, handed = make(caps=capped(clock, searches=2, calls=1))
+    browser = client_for(app)
+    assert [browser.post("/search", data={"note": " "}).status_code for _ in range(2)] == [200, 200]
+    assert browser.post("/search", data={"note": NOTE}).status_code == 429 and handed == []   # the third search is over the limit
+    clock.now += 600
+    assert browser.post("/search", data={"note": NOTE}).status_code == 200 and handed == [NOTE]   # the one model call of the day was still there
+
+
+def test_the_daily_model_call_cap_stops_every_visitor_until_the_next_utc_day():
+    # Fails if a call is made past the cap, if the cap is per visitor, or if it never resets.
+    clock = Clock()
+    app, handed = make(caps=capped(clock, searches=100, calls=2), local_only=False)   # visitors from other machines, as on a host
+    assert [client_for(app, address=f"10.0.0.{n}").post("/search", data={"note": NOTE}).status_code for n in (1, 2)] == [200, 200]
+    for n in (1, 3):
+        refused = client_for(app, address=f"10.0.0.{n}").post("/search", data={"note": NOTE})
+        assert refused.status_code == 429 and site_text.LIMIT_TODAY in seen(refused.text)
+    assert len(handed) == 2
+    clock.day = date(2026, 12, 18)
+    assert client_for(app, address="10.0.0.3").post("/search", data={"note": NOTE}).status_code == 200 and len(handed) == 3
+
+
+def test_a_failed_extraction_still_spends_its_call():
+    # The call was made and billed even though its reply was unusable, so it counts.
+    def broken(note):
+        raise ValueError("the API is down")
+    app, handed = make(extract=broken, caps=capped(Clock(), searches=100, calls=1))
+    browser = client_for(app)
+    assert browser.post("/search", data={"note": NOTE}).status_code == 503
+    assert browser.post("/search", data={"note": NOTE}).status_code == 429 and len(handed) == 1
+
+
+def test_behind_a_proxy_the_named_header_tells_visitors_apart():
+    # On a host every request comes from its proxy. Without the header every visitor would share one count.
+    app, _ = make(caps=capped(Clock(), searches=1, header="X-Real-IP"), local_only=False)
+    browser = client_for(app, address="10.9.9.9")                         # the proxy's own address, the same for everyone
+    assert browser.post("/search", data={"note": NOTE}, headers={"X-Real-IP": "203.0.113.7"}).status_code == 200
+    assert browser.post("/search", data={"note": NOTE}, headers={"X-Real-IP": "203.0.113.7"}).status_code == 429
+    assert browser.post("/search", data={"note": NOTE}, headers={"X-Real-IP": "203.0.113.8"}).status_code == 200
+    assert limits.visitor_address("10.9.9.9", {"X-Real-IP": "203.0.113.7, 198.51.100.4"}, "X-Real-IP") == "198.51.100.4"   # the proxy's entry is the last
+    assert limits.visitor_address("10.9.9.9", {}, "X-Real-IP") == "10.9.9.9"   # a request without the header is counted by where it came from
+    for made_up in ("x" * 5000, "not-an-address", "203.0.113.7.9", "", "fe80::1%" + "x" * 5000, "fe80::1%eth0"):  # a value that is not an address gives no fresh count
+        assert limits.visitor_address("10.9.9.9", {"X-Real-IP": made_up}, "X-Real-IP") == "10.9.9.9"
+    two_lines = Headers(raw=[(b"x-real-ip", b"198.51.100.66"), (b"x-real-ip", b"203.0.113.7")])   # the visitor's line, then the proxy's
+    assert limits.visitor_address("10.9.9.9", two_lines, "X-Real-IP") == "203.0.113.7"
+    assert limits.visitor_address("10.9.9.9", {"X-Real-IP": "::ffff:203.0.113.7"}, "X-Real-IP") == "203.0.113.7"
+    one_block = {limits.visitor_address("10.9.9.9", {"X-Real-IP": f"2001:db8:1:2::{n}"}, "X-Real-IP") for n in (1, 2, "abcd")}
+    assert one_block == {"2001:db8:1:2::/64"}                             # one /64 block is one visitor
+
+
+def test_with_no_header_setting_a_visitor_sent_header_changes_nothing():
+    # Fails if the header is believed when no setting asked for it: then each made-up value would be a fresh count.
+    app, handed = make(caps=capped(Clock(), searches=1), local_only=False)
+    browser = client_for(app, address="10.9.9.9")
+    assert browser.post("/search", data={"note": NOTE}, headers={"X-Real-IP": "203.0.113.7"}).status_code == 200
+    assert browser.post("/search", data={"note": NOTE}, headers={"X-Real-IP": "203.0.113.8"}).status_code == 429
+    assert limits.visitor_address("10.9.9.9", {"X-Real-IP": "203.0.113.7", "": "203.0.113.9"}, "") == "10.9.9.9"
+    assert len(handed) == 1
+
+
+def test_the_real_start_hands_its_cap_settings_to_the_app(monkeypatch):
+    # Fails if create_app_from_environment builds its caps but does not hand them to the app.
+    import sys
+    import types
+
+    import anthropic
+
+    def refuses(client, note):
+        raise RuntimeError("no model in tests")
+
+    # A stand-in for datum.extract, so the test never imports the real one, which reads the local secrets file.
+    monkeypatch.setitem(sys.modules, "datum.extract", types.SimpleNamespace(extract_fields=refuses))
+    monkeypatch.setattr(anthropic, "Anthropic", lambda **options: object())
+    for name, value in (("APP_ACCESS_CODE", CODE), ("APP_SEARCHES_PER_VISITOR", "5"), ("APP_MODEL_CALLS_PER_DAY", "1")):
+        monkeypatch.setenv(name, value)
+    browser = client_for(web.create_app_from_environment())
+    browser.post("/search", data={"note": NOTE})                          # spends the day's one call, and fails as the stand-in does
+    refused = browser.post("/search", data={"note": NOTE})
+    assert refused.status_code == 429 and site_text.LIMIT_TODAY in refused.text
+    monkeypatch.setenv("APP_SEARCHES_PER_VISITOR", "0")
+    with pytest.raises(RuntimeError, match="APP_SEARCHES_PER_VISITOR is not a whole number above zero"):
+        web.create_app_from_environment()
+
+
+def test_the_cap_settings_default_to_20_in_10_minutes_and_2000_a_day_and_a_bad_value_stops_the_start():
+    assert limits.settings_from_environment({}) == limits.Settings(20, 10, 2000, "")
+    assert limits.settings_from_environment({"APP_SEARCHES_PER_VISITOR": "5", "APP_SEARCH_WINDOW_MINUTES": " 1 ",
+                                             "APP_MODEL_CALLS_PER_DAY": "300", "APP_CLIENT_IP_HEADER": "X-Real-IP"}) == limits.Settings(5, 1, 300, "X-Real-IP")
+    for bad in ("0", "-1", "ten", "2.5", "²"):                             # a typing mistake must not turn a cap off
+        for name in ("APP_SEARCHES_PER_VISITOR", "APP_SEARCH_WINDOW_MINUTES", "APP_MODEL_CALLS_PER_DAY"):
+            with pytest.raises(RuntimeError, match=f"{name} is not a whole number above zero"):
+                limits.settings_from_environment({name: bad})
+
+
+def test_the_visitor_store_forgets_quiet_addresses_and_stays_bounded():
+    clock = Clock()
+    store = limits.SearchesPerVisitor(limit=1, seconds=60, clock=lambda: clock.now, most=3)
+    assert all(store.allow(f"10.0.0.{n}") for n in range(5)) and list(store.times) == ["10.0.0.2", "10.0.0.3", "10.0.0.4"]
+    clock.now += 60
+    assert store.allow("10.0.0.9") and list(store.times) == ["10.0.0.9"]  # the three quiet addresses are gone

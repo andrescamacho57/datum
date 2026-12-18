@@ -21,6 +21,11 @@ The settings, all read from the environment:
                                refuses it with 403. datum.web.app reads it. A container needs it, because every
                                request to a container comes from another machine, and the image does NOT set it.
                                With "yes", a plain GET of /robots.txt also needs no access code (question Q43)
+    APP_SEARCHES_PER_VISITOR   searches one network address may run in one window. Default 20
+    APP_SEARCH_WINDOW_MINUTES  that window, in minutes. Default 10
+    APP_MODEL_CALLS_PER_DAY    calls to the extraction step the whole app may make in one UTC day. Default 2000
+    APP_CLIENT_IP_HEADER       the header the host's proxy puts the visitor's address in, X-Real-IP on Railway. Optional.
+                               datum.web.limits reads these four, not this module
 
 It fails closed, like the app itself (working rule W8 of docs/prompts/florida_master.md): a
 missing access code, or a port that is not a number, stops the start with a message and the exit
