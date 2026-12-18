@@ -38,7 +38,7 @@ LEGAL_UPDATED = "Last updated December 17, 2026."
 LEGAL_CONTACT = "Questions go to"              # followed on the page by the contact address, as a link
 
 TERMS_TITLE = "Terms of use"
-TERMS_INTRO = "Datum is in public beta. By using it you agree to these terms."
+TERMS_INTRO = "Datum is in beta. By using it you agree to these terms."
 TERMS_SECTIONS = (
     ("What Datum shows",
      ("Datum shows public business records published by the State of Florida, each with a link to its official source.",)),
@@ -66,24 +66,28 @@ PRIVACY_TITLE = "Privacy"
 PRIVACY_INTRO = "This page says what the Datum app keeps about a visit, and for how long."
 PRIVACY_SECTIONS = (
     ("What you type",
-     ("What you type in the search box is sent once to Anthropic's Claude API, which reads the business name, city and street out of it. "
+     ("What you type in the search box is sent to Anthropic's Claude API, which reads the business name, city and street out of it. "
+      "If that request fails, it is sent again, at most twice more. "
       "Datum does not save what you typed, does not write it to a log and does not show it back on a page.",)),
-    # src/datum/extract.py, ask_model(): one call to the Messages API. src/datum/web/app.py, rule W6: the note arrives by POST and is never
+    # src/datum/extract.py, ask_model(): one call to the Messages API. The client in create_app_from_environment keeps the Anthropic
+    # library's default of two retries after a failed request. src/datum/web/app.py, rule W6: the note arrives by POST and is never
     # logged, stored or shown back; tests/test_web.py checks all three.
     ("What Datum read from it",
-     ("The business name, city and street read from your search are kept in the app's memory for about an hour, "
-      "so that a report opened from the list can say how its company was found. They are not written to disk, "
-      "at most the 200 most recent lists are kept, and restarting the app clears them.",)),
-    # src/datum/web/app.py, class Picks: in memory only, at most 200 shortlists, forgotten after an hour on the next use of the app.
-    # "About an hour" because an app nobody uses holds its last entries until it is next used or stopped, as Picks's docstring says.
+     ("The business name, city and street read from your search are kept in the app's memory, "
+      "so that a report opened from the list can say how its company was found. They are not written to disk "
+      "and at most the 200 most recent lists are kept. Lists older than an hour are dropped the next time anyone uses the app, "
+      "and restarting the app clears them all.",)),
+    # src/datum/web/app.py, class Picks: in memory only, at most 200 shortlists, dropped after an hour on the next use of the app;
+    # an app nobody uses holds its last entries until it is next used or stopped, as Picks's docstring says.
     ("Your network address",
-     ("To limit how many searches one visitor can run, the app keeps your network (IP) address and the times of your searches in memory, "
-      "for up to 10 minutes after your last search. Restarting the app clears them.",)),
+     ("To limit how many searches one visitor can run, the app keeps your network (IP) address and the times of your searches in memory. "
+      "Once 10 minutes have passed since your last search, they are dropped the next time anyone searches, "
+      "and restarting the app clears them all.",)),
     # src/datum/web/limits.py, SearchesPerVisitor, with the default window of 10 minutes (APP_SEARCH_WINDOW_MINUTES).
     ("The server's log",
      ("The program that serves the app writes one line to its log for each request: the network address the request came from, "
       "the page asked for and the answer's status. The app itself logs only the kind of an error, never what was typed. "
-      "Datum's code deletes none of these lines. How long they are kept is set by the service that runs the app.",)),
+      "Datum's code deletes none of these lines, so how long they are kept depends on the machine or service that runs the app.",)),
     # Uvicorn's access log, on by default, as started by src/datum/web/serve.py; src/datum/web/app.py logs only an error's class name.
     ("No cookies and no tracking",
      ("The app sets no cookies and uses no analytics or advertising tools. Its pages, styles, scripts and fonts all come from Datum itself.",)),

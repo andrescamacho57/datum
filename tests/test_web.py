@@ -1826,7 +1826,7 @@ def test_the_terms_say_what_andres_asked_for_with_beta_at_the_top(browser):
     # Fails if a required statement is dropped or reworded, or if "Beta" is not the first thing on the page.
     answer = browser.get("/terms")
     text = seen(answer.text)
-    assert answer.status_code == 200 and "New search Beta Terms of use Datum is in public beta." in text   # "Beta" is the first word of the page's own content
+    assert answer.status_code == 200 and "New search Beta Terms of use Datum is in beta." in text   # "Beta" is the first word of the page's own content
     for sentence in ("Datum shows public business records published by the State of Florida, each with a link to its official source.",
                      "What Datum shows is information, not legal, financial or business advice.",
                      "What Datum shows is not a consumer report. Datum looks up businesses, never a person.",
@@ -1839,11 +1839,16 @@ def test_the_terms_say_what_andres_asked_for_with_beta_at_the_top(browser):
 def test_the_privacy_page_names_every_thing_the_app_keeps_and_for_how_long(browser):
     text = seen(browser.get("/privacy").text)
     assert text.index("Beta Privacy") < text.index("What you type")
-    for sentence in ("sent once to Anthropic's Claude API", "Datum does not save what you typed, does not write it to a log and does not show it back on a page.",
-                     "kept in the app's memory for about an hour", "at most the 200 most recent lists are kept",
-                     "for up to 10 minutes after your last search", "The app sets no cookies"):
+    for sentence in ("sent to Anthropic's Claude API", "If that request fails, it is sent again, at most twice more.",
+                     "Datum does not save what you typed, does not write it to a log and does not show it back on a page.",
+                     "at most the 200 most recent lists are kept", "Lists older than an hour are dropped the next time anyone uses the app",
+                     "Once 10 minutes have passed since your last search, they are dropped the next time anyone searches", "The app sets no cookies"):
         assert sentence in text, sentence
-    assert web.Picks().keep == 200 and web.Picks().seconds == 3600        # the numbers the page states are the ones the code holds
+    # The numbers the page states are the ones the code holds.
+    assert web.Picks().keep == 200 and web.Picks().seconds == 3600
+    assert limits.DEFAULT_SEARCH_WINDOW_MINUTES == 10
+    import anthropic
+    assert anthropic.DEFAULT_MAX_RETRIES == 2                             # the library's default, which the real start keeps
 
 
 def test_the_footer_of_every_page_but_a_report_links_to_the_terms_and_the_privacy_page(browser):
