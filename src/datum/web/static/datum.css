@@ -243,7 +243,18 @@ a:hover { text-decoration-thickness: 2px; }
 .site-footer .wrap { padding-block: var(--space-5) var(--space-6); }
 .site-footer p { margin: 0; }
 .colophon { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-5); margin-top: var(--space-2); }
-.colophon a { display: inline-flex; align-items: center; min-height: var(--tap); }   /* the contact address, tall enough for a thumb */
+.colophon a { display: inline-flex; align-items: center; min-height: var(--tap); }   /* the contact address and the two links to the terms and the privacy page, tall enough for a thumb */
+
+/* --- The terms of use and the privacy page (Dec 17, 2026) ---------------------------------------- */
+
+.legal-beta {                                   /* "Beta" at the top of each page: a small outlined label in the quiet text color, not a warning */
+  display: inline-block;
+  padding: 0.05rem 0.45rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
 
 /* --- The search box ---------------------------------------------------------------------------- */
 

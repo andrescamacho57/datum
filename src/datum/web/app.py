@@ -5,6 +5,7 @@
                                                               ├▶ no business, and a street with a house number: the companies at that address
                                                               └▶ neither: ask for a business name or an address, and show no company
     GET  /company/{document_number}  the report for one company
+    GET  /terms, /privacy            the terms of use and what the app keeps about a visit, linked from the footer (Dec 17, 2026)
     GET  /healthz                    "ok", and nothing else
     GET  /robots.txt                 tells search engines to stay out. Needs no code when the app is hosted
     GET  /static/...                 the style sheet, the two scripts, the two font files and the small picture a browser shows on its tab
@@ -252,6 +253,14 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
     @app.get("/")
     def index(request: Request):
         return page(request, "index.html", home=True)   # the base template gives the home page its own class, for its wider bands
+
+    @app.get("/terms")
+    def terms(request: Request):
+        return page(request, "legal.html", title=site_text.TERMS_TITLE, intro=site_text.TERMS_INTRO, sections=site_text.TERMS_SECTIONS)
+
+    @app.get("/privacy")
+    def privacy(request: Request):
+        return page(request, "legal.html", title=site_text.PRIVACY_TITLE, intro=site_text.PRIVACY_INTRO, sections=site_text.PRIVACY_SECTIONS)
 
     def by_address(request: Request, street: str, city: str) -> Response:
         """The page for a note that names no business and gives a street with a house number (working rules S5, S6 and S8).

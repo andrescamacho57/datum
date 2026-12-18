@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="legal-beta">{{ s.LEGAL_BETA }}</p>
+<h1>{{ title }}</h1>
+<p>{{ intro }} {{ s.LEGAL_UPDATED }}</p>
+{% for heading, paragraphs in sections %}
+<section>
+<h2>{{ heading }}</h2>
+{% for paragraph in paragraphs %}<p>{{ paragraph }}</p>
+{% endfor %}</section>
+{% endfor %}
+<section>
+<h2>{{ s.NAV_CONTACT }}</h2>
+<p>{{ s.LEGAL_CONTACT }} <a href="{{ s.CONTACT_MAILTO }}">{{ s.CONTACT_EMAIL }}</a>.</p>
+</section>
+{% endblock %}
