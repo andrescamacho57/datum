@@ -683,7 +683,9 @@ def title_case(text: str) -> str:
     """An address line of the state's file, which is all capitals, in the letter case of a street sign: 2560 EMERSON STREET as 2560 Emerson Street.
 
     Only the case of letters changes. No character is added, dropped or moved, so the
-    line still holds what the record holds, spaces and punctuation included. Each run of
+    line still holds what the record holds, spaces and punctuation included. A word whose
+    letters do not keep their count or their places when their case changes, such as one
+    with the German ß, is left exactly as the record has it. Each run of
     letters gets a capital first letter and small letters after it, with four exceptions:
     a word of KEPT_IN_CAPITALS stays in capitals; an ordinal's ending right after a digit
     is small (103RD as 103rd); any other letters right after a digit stay as the record
@@ -699,7 +701,8 @@ def title_case(text: str) -> str:
             return word.lower()
         if word.upper() in KEPT_IN_CAPITALS:
             return word.upper()
-        return word[0].upper() + word[1:].lower()
+        shown = word[0].upper() + word[1:].lower()
+        return shown if len(shown) == len(word) and shown.upper() == word.upper() else word   # a letter that changes into two, or into another letter, stays as recorded
 
     return re.sub(r"[^\W\d_]+", one, text)                    # each run of letters of any alphabet: a word character that is no digit and no underscore
 

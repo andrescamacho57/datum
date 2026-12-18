@@ -20,7 +20,7 @@
         rule: the three levels, "Inactive with the state" and "Status not on record" differ by
         their word, never by their look. One exception, which Andres asked for on Dec 18, 2026
         (question Q146): "Active with the state" has the soft teal behind it that a trade name's
-        pill has. It is the status on the record in the look's own second color, and no tick,
+        pill has. It is the status on the record on the pale tint --chip, and no tick,
         green or red comes with it. tests/test_web_design.py holds the colors and trips on the
         ordinary ways of styling one label apart, and scripts/preview_pages.py compares 31
         computed properties of every outlined label on every page.

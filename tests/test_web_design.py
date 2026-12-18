@@ -181,17 +181,17 @@ def test_a_cards_tags_are_styled_by_one_rule_and_only_the_active_tag_has_the_sof
     # A card's tags are the status with the state and the match level (the card of Dec 18, 2026). "Strong match", "Likely match",
     # "Possible match", "Inactive with the state" and "Status not on record" may differ by their word only: each is a
     # <span class="tag">, drawn by the one rule `.tag`. One tag is styled apart, because Andres asked for it on Dec 18, 2026
-    # (question Q146): "Active with the state" is a <span class="tag soft">, and `.tag.soft` puts the soft teal of --chip behind
-    # it and sets nothing else. This test is a tripwire for the ordinary ways of styling a tag apart, and it is NOT a proof that
+    # (question Q146): "Active with the state" is a <span class="tag soft">, and `.tag.soft` makes its background and its border
+    # the soft teal of --chip, so it has no gray outline, and sets nothing else. This test is a tripwire for the ordinary ways of styling a tag apart, and it is NOT a proof that
     # no rule can. It reads four things, and nothing else:
-    #   1. the rules whose selector ENDS in strong, small or a .tag. Only `.tag` and `.tag.soft` may set a property of LOOK on a
-    #      tag, and `.tag.soft` only its background and its border's color. Four others exist for text that is not a tag, and
-    #      each is named here with the one property it sets;
+    #   1. the rules whose selector ENDS in strong, small, span or a .tag, and the rules that name the row, .tags, anywhere. Only
+    #      `.tag` and `.tag.soft` may set a property of LOOK on a tag, and `.tag.soft` only its background and its border's
+    #      color. Six others exist for text that is not a tag, and each is named here with the properties it sets;
     #   2. those same selectors, for a part that could pick out one card or one level (:has, a sibling, a position, an attribute);
     #   3. the whole sheet, for a variable set outside the :root blocks, which would change a tag's border color for one place;
     #   4. the rendered pages, for a tag that carries a class it should not: `soft` on anything but the active tag, or any third class.
-    # A rule it does not read can still reach a tag: one whose selector ends in `*`, `:first-child` or `:is(span)`, or one that
-    # sets a property LOOK does not list, such as font-size. This test does not catch those. scripts/preview_pages.py catches some
+    # A rule it does not read can still reach a tag: one that does not name the row and ends in `*`, a bare `:first-child` or
+    # `:is(span)`, such as `article :first-child`, or one that sets a property LOOK does not list, such as font-size. This test does not catch those. scripts/preview_pages.py catches some
     # of them: it compares 31 computed properties of every outlined tag as the browser draws it, on every page state. A property
     # that is not among the 31, such as font-variant or transform, gets past both. That script is run by hand.
     css = without_comments(CSS)

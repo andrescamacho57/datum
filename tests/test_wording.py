@@ -365,6 +365,7 @@ def test_an_address_line_in_title_case_changes_the_case_of_letters_and_nothing_e
         "450 MCINVENTED RD": "450 Mcinvented Rd",                          # nothing is guessed about a name
         "12 CALLE PEÑA": "12 Calle Peña", "4 BLDG 'A' ST": "4 Bldg 'A' St",   # a letter outside A to Z is a letter, and a quoted unit letter is no possessive (review round 1)
         "12 invented way": "12 Invented Way", "#12 INVENTED-TRACK RD": "#12 Invented-Track Rd",
+        "5 ßX RD": "5 ßX Rd", "12 KİRAZ ST": "12 KİRAZ St", "2 ﬁELD RD": "2 ﬁELD Rd",   # a word whose case change would add or swap a character stays as recorded (review round 2)
         "": "", "   ": "   ", "12345": "12345",
     }
     for line, shown in cases.items():
