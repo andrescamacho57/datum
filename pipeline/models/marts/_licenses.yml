@@ -1,0 +1,150 @@
+# ---------------------------------------------------------------------------
+# _licenses.yml: TESTS for the mart company_licenses (leg K1): the DBPR
+# contractor licenses that name a company and are current and active in
+# DBPR's file.
+#
+# The unit test at the bottom runs the mart's SQL on a few made-up rows and
+# lists, by hand, the rows that must come out. Every value in it is invented.
+#
+# Four more checks are single-file tests in pipeline/tests/:
+#   assert_every_company_license_traces_to_a_confirmed_link.sql   (and to a current, active contractor license)
+#   assert_company_licenses_one_row_per_company_and_license.sql   (the grain)
+#   assert_company_licenses_hold_only_the_approved_columns.sql    (twelve columns and no others: no name can be added)
+#   assert_company_licenses_cite_the_approved_search_page.sql     (the address a page links is on the approved list)
+# and assert_no_name_columns_past_staging.sql scans this mart like every
+# other: it has no exception here, so any name-like column fails the build.
+# ---------------------------------------------------------------------------
+
+version: 2
+
+models:
+
+  - name: company_licenses
+    description: One row per company per DBPR contractor license that names it on a CONFIRMED link and is current and active in DBPR's file, with the kind of license in DBPR's words, its expiration date, DBPR's search page and the file's fetch time. No name of a person or of a business is in it.
+
+    columns:
+
+      - name: document_number
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('company_search')
+                field: document_number
+          # Every license hangs on a company the app can find. A license on
+          # a company the search does not hold could never be shown.
+
+      - name: license_number
+        data_tests:
+          - not_null
+          # The number a reader types into DBPR's search to find the record
+          # (ruling R27). A row without it could not be checked at the source.
+
+      - name: occupation_code
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['CAC', 'CBC', 'CCC', 'CFC', 'CGC', 'CMC', 'CPC', 'CRC', 'CSC', 'CUC', 'CVC', 'SCC', 'PCC',
+                         'RA', 'RB', 'RC', 'RF', 'RG', 'RM', 'RP', 'RQ', 'RR', 'RS', 'RU', 'RX']
+          # The 25 contractor codes of docs/access/dbpr.md. A QB business
+          # record, a financial officer (FRO) or an education record here
+          # would be a record this mart must not hold.
+
+      - name: license_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['current, active']
+          # The one status this mart holds. Probation and suspension must
+          # never arrive here (ruling R12), and an inactive license is a flag
+          # in company_flags and not a row here.
+
+      - name: source
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['dbpr']
+
+      - name: source_url
+        data_tests:
+          - not_null
+          # CLAUDE.md rule 3: no fact without the address to check it at.
+
+      - name: citation
+        data_tests:
+          - not_null
+
+      - name: fetched_at
+        data_tests:
+          - not_null
+          # CLAUDE.md rule 3: no fact without a fetch time. A license whose
+          # file has no row in the fetch manifest fails here.
+
+      - name: fetched_at_is_approximate
+        data_tests:
+          - not_null
+
+unit_tests:
+
+  - name: only_a_current_active_contractor_license_on_a_confirmed_link_reaches_the_mart
+    description: >
+      Nine licenses, with the rows that must come out listed by hand. A
+      license reaches the mart on a CONFIRMED link and not on an AMBIGUOUS
+      one or a NO_MATCH. An inactive license, a license on probation, a
+      suspended one and one whose file gives no second status are left out.
+      A QB business record and a financial officer's record are left out
+      whatever their link says. A code the seed has no words for comes out
+      with a NULL kind. One license that names two companies gives a row for
+      each. No name of a person or of a business is among the inputs: the
+      model reads none.
+    model: company_licenses
+    given:
+      - input: ref('int_dbpr_license_links')
+        rows:
+          - {source_record_id: CCC0000001, party_seq: 1, document_number: T01,  link_status: CONFIRMED}
+          - {source_record_id: CGC0000002, party_seq: 1, document_number: T01,  link_status: AMBIGUOUS}
+          - {source_record_id: CGC0000003, party_seq: 1, document_number: null, link_status: NO_MATCH}
+          - {source_record_id: CAC0000004, party_seq: 1, document_number: T02,  link_status: CONFIRMED}
+          - {source_record_id: CFC0000005, party_seq: 1, document_number: T02,  link_status: CONFIRMED}
+          - {source_record_id: CBC0000006, party_seq: 1, document_number: T02,  link_status: CONFIRMED}
+          - {source_record_id: CRC0000007, party_seq: 1, document_number: T02,  link_status: CONFIRMED}
+          - {source_record_id: RA0000008,  party_seq: 1, document_number: T03,  link_status: CONFIRMED}
+          - {source_record_id: CPC0000009, party_seq: 1, document_number: T03,  link_status: CONFIRMED}
+          - {source_record_id: CPC0000009, party_seq: 1, document_number: T04,  link_status: CONFIRMED}
+          - {source_record_id: QB-0000010, party_seq: 1, document_number: T04,  link_status: CONFIRMED}
+          - {source_record_id: FRO0000011, party_seq: 1, document_number: T04,  link_status: CONFIRMED}
+      - input: ref('stg_dbpr__licenses')
+        rows:
+          - {alternate_license_number: CCC0000001, record_kind: contractor_license, occupation_code: CCC, primary_status: C, secondary_status: A,    expiration_date: 2028-08-31, source_file: cilb_certified.csv}
+          - {alternate_license_number: CGC0000002, record_kind: contractor_license, occupation_code: CGC, primary_status: C, secondary_status: A,    expiration_date: 2028-08-31, source_file: cilb_certified.csv}
+          - {alternate_license_number: CGC0000003, record_kind: contractor_license, occupation_code: CGC, primary_status: C, secondary_status: A,    expiration_date: 2028-08-31, source_file: cilb_certified.csv}
+          - {alternate_license_number: CAC0000004, record_kind: contractor_license, occupation_code: CAC, primary_status: C, secondary_status: I,    expiration_date: 2028-08-31, source_file: cilb_certified.csv}
+          - {alternate_license_number: CFC0000005, record_kind: contractor_license, occupation_code: CFC, primary_status: P, secondary_status: A,    expiration_date: 2028-08-31, source_file: cilb_certified.csv}
+          - {alternate_license_number: CBC0000006, record_kind: contractor_license, occupation_code: CBC, primary_status: S, secondary_status: A,    expiration_date: 2028-08-31, source_file: cilb_certified.csv}
+          - {alternate_license_number: CRC0000007, record_kind: contractor_license, occupation_code: CRC, primary_status: C, secondary_status: null, expiration_date: 2028-08-31, source_file: cilb_certified.csv}
+          - {alternate_license_number: RA0000008,  record_kind: contractor_license, occupation_code: RA,  primary_status: C, secondary_status: A,    expiration_date: 2027-08-31, source_file: cilb_registered.csv}
+          - {alternate_license_number: CPC0000009, record_kind: contractor_license, occupation_code: CPC, primary_status: C, secondary_status: A,    expiration_date: null,       source_file: cilb_certified.csv}
+          - {alternate_license_number: QB-0000010, record_kind: business,           occupation_code: QB,  primary_status: C, secondary_status: A,    expiration_date: 2028-08-31, source_file: cilb_certified.csv}
+          - {alternate_license_number: FRO0000011, record_kind: financial_officer,  occupation_code: FRO, primary_status: C, secondary_status: A,    expiration_date: 2028-08-31, source_file: cilb_certified.csv}
+      - input: ref('dbpr_license_type_map')
+        rows:
+          - {license_type: Certified Roofing Contractor,  occupation_code: CCC}
+          - {license_type: Certified Pool/Spa Contractor, occupation_code: CPC}
+          - {license_type: Certified General Contractor,  occupation_code: CGC}
+      - input: ref('stg_datum__fetch_manifest')
+        rows:
+          - {source: dbpr,       source_file: cilb_certified.csv,  fetched_at_utc: '2026-11-12 06:40:00', is_approximate: false}
+          - {source: dbpr,       source_file: cilb_registered.csv, fetched_at_utc: '2026-11-12 06:41:00', is_approximate: true}
+          - {source: sunbiz_flr, source_file: cilb_certified.csv,  fetched_at_utc: '2026-11-05 18:25:00', is_approximate: true}    # another source's file of the same name must not be read
+    expect:
+      rows:
+          - {document_number: T01, license_number: CCC0000001, occupation_code: CCC, license_type: Certified Roofing Contractor,  license_status: 'current, active', expiration_date: 2028-08-31, source: dbpr, source_url: 'https://www.myfloridalicense.com/portalsearches/VerifyLicensee', citation: 'Florida DBPR license CCC0000001', source_file: cilb_certified.csv,  fetched_at: '2026-11-12 06:40:00', fetched_at_is_approximate: false}
+          # CGC0000002 has no row: its link is AMBIGUOUS. CGC0000003 has none: NO_MATCH.
+          # CAC0000004 has no row: inactive. CFC0000005: probation. CBC0000006: suspended. CRC0000007: no second status.
+          - {document_number: T03, license_number: RA0000008,  occupation_code: RA,  license_type: null,                          license_status: 'current, active', expiration_date: 2027-08-31, source: dbpr, source_url: 'https://www.myfloridalicense.com/portalsearches/VerifyLicensee', citation: 'Florida DBPR license RA0000008',  source_file: cilb_registered.csv, fetched_at: '2026-11-12 06:41:00', fetched_at_is_approximate: true}
+          - {document_number: T03, license_number: CPC0000009, occupation_code: CPC, license_type: Certified Pool/Spa Contractor, license_status: 'current, active', expiration_date: null,       source: dbpr, source_url: 'https://www.myfloridalicense.com/portalsearches/VerifyLicensee', citation: 'Florida DBPR license CPC0000009', source_file: cilb_certified.csv,  fetched_at: '2026-11-12 06:40:00', fetched_at_is_approximate: false}
+          - {document_number: T04, license_number: CPC0000009, occupation_code: CPC, license_type: Certified Pool/Spa Contractor, license_status: 'current, active', expiration_date: null,       source: dbpr, source_url: 'https://www.myfloridalicense.com/portalsearches/VerifyLicensee', citation: 'Florida DBPR license CPC0000009', source_file: cilb_certified.csv,  fetched_at: '2026-11-12 06:40:00', fetched_at_is_approximate: false}
+          # QB-0000010 and FRO0000011 have no row: neither is a contractor license.
