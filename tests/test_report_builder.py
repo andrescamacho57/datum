@@ -863,6 +863,7 @@ def test_a_trade_name_that_lacks_a_typed_word_is_shown_on_the_card_and_gets_no_m
 # --- The license line (leg K1) --------------------------------------------------------------
 DBPR_SEARCH = "https://www.myfloridalicense.com/portalsearches/VerifyLicensee"
 LICENSE_FETCHED = datetime(2026, 11, 12, 6, 49, 42, tzinfo=timezone.utc)
+ON = fx.BUILT_ON                            # the day the page is built: 2026-11-24
 
 
 def a_license(number: str, kind: str | None = "Certified Roofing Contractor", status: str = "current, active", expires: date | None = date(2027, 8, 31)) -> LicenseRow:
@@ -879,7 +880,7 @@ def test_a_license_row_holds_no_name_and_its_columns_are_the_fields_in_order():
 def test_licenses_become_facts_with_dbprs_source_in_number_order_and_only_the_status_a_page_may_print():
     rows = [a_license("CGC0000002", "Certified General Contractor"), a_license("CCC0000001"), a_license("RA0000003", None),
             a_license("CCC0000009", status="current, probation"), a_license("CCC0000008", status="suspended")]
-    facts = license_facts(rows)
+    facts = license_facts(rows, ON)
     assert [fact.text for fact in facts] == [
         "certified roofing contractor (DBPR license CCC0000001, current, active, expiration date 2027-08-31)",
         "certified general contractor (DBPR license CGC0000002, current, active, expiration date 2027-08-31)",
@@ -888,16 +889,34 @@ def test_licenses_become_facts_with_dbprs_source_in_number_order_and_only_the_st
     for fact, number in zip(facts, ("CCC0000001", "CGC0000002", "RA0000003")):
         # The license's own source and fetch time, which are DBPR's and not the company record's (CLAUDE.md rule 3).
         assert (fact.source_url, fact.citation, fact.fetched_at, fact.fetched_at_is_approximate) == (DBPR_SEARCH, f"Florida DBPR license {number}", LICENSE_FETCHED, True)
-    assert license_facts([]) == ()
-    assert license_facts([a_license("CCC0000009", status="current, probation")]) == ()   # ruling R12: nothing about discipline reaches a page
+    assert license_facts([], ON) == ()
+    assert license_facts([a_license("CCC0000009", status="current, probation")], ON) == ()   # ruling R12: nothing about discipline reaches a page
+
+
+def test_a_license_whose_date_has_passed_on_the_day_the_page_is_built_is_not_shown():
+    # The file is a snapshot. "current, active" is what it said on its day, and a page built after the license's own
+    # expiration date must not go on saying it. The same rule as a trade name's: the date itself still counts, and no date fails.
+    day_before, same_day, day_after = (a_license(number, expires=expires) for number, expires in
+                                       (("CCC0000001", ON - timedelta(days=1)), ("CCC0000002", ON), ("CCC0000003", ON + timedelta(days=1))))
+    undated = a_license("CCC0000004", expires=None)
+    assert [fact.citation[-10:] for fact in license_facts([day_before, same_day, day_after, undated], ON)] == ["CCC0000002", "CCC0000003"]
+    assert [fact.citation[-10:] for fact in license_facts([day_before, same_day, day_after, undated], ON - timedelta(days=1))] == ["CCC0000001", "CCC0000002", "CCC0000003"]
+    assert license_facts([day_before, same_day, day_after], ON + timedelta(days=2)) == ()
+    company = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
+    card = candidate_for_page(SearchCandidate(company=company, similarity=100, exact_name=True, city_match=False, every_word=True), "Strong", city_given=False)
+    assert with_licenses(card, [day_before, undated], ON) is card         # a card whose only licenses are past their date is the card with no line
+    # A report reads the day it is built, and no other day.
+    backend = FakeReportBackend(fx.load_companies(), fx.load_flags(), fx.load_sources(), licenses={fx.NO_FLAG_COMPANY: [day_before, same_day]})
+    assert [fact.citation[-10:] for fact in ReportBuilder(backend, today=lambda: ON).build(fx.NO_FLAG_COMPANY, None).licenses] == ["CCC0000002"]
+    assert ReportBuilder(backend, today=lambda: ON + timedelta(days=1)).build(fx.NO_FLAG_COMPANY, None).licenses == ()
 
 
 def test_a_card_gets_its_licenses_and_a_card_with_none_is_the_card_it_was():
     company = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
     card = candidate_for_page(SearchCandidate(company=company, similarity=100, exact_name=True, city_match=False, every_word=True), "Strong", city_given=False)
-    assert card.licenses == () and with_licenses(card, []) is card
-    assert with_licenses(card, [a_license("CCC0000009", status="current, probation")]) is card
-    licensed = with_licenses(card, [a_license("CGC0000002", "Certified General Contractor"), a_license("CCC0000001")])
+    assert card.licenses == () and with_licenses(card, [], ON) is card
+    assert with_licenses(card, [a_license("CCC0000009", status="current, probation")], ON) is card
+    licensed = with_licenses(card, [a_license("CGC0000002", "Certified General Contractor"), a_license("CCC0000001")], ON)
     assert [fact.citation for fact in licensed.licenses] == ["Florida DBPR license CCC0000001", "Florida DBPR license CGC0000002"]
     assert licensed.model_copy(update={"licenses": ()}) == card         # nothing else on the card changes: no level, no reason, no mark
 
@@ -914,6 +933,16 @@ def test_a_report_lists_every_license_with_its_source_and_the_caveat_once_and_sa
             f"- certified general contractor (DBPR license CGC0000002, current, active, expiration date 2027-08-31) (Source: [Florida DBPR license CGC0000002]({DBPR_SEARCH}) · fetched about 2026-11-12)\n\n"
             + wording.LICENSE_NOTE + "\n") in text
     assert text.count(wording.LICENSE_NOTE) == 1 and text.index("**Licensed as:**") < text.index("## The records behind this summary")
+    # With a flag on the report the licenses stand UNDER the flags, never between the summary and them.
+    flagged = FakeReportBackend(fx.load_companies(), fx.load_flags(), fx.load_sources(), licenses={fx.LIEN_COMPANY: licenses[fx.NO_FLAG_COMPANY]})
+    with_flags = render_markdown(ReportBuilder(flagged, today=lambda: fx.BUILT_ON).build(fx.LIEN_COMPANY, None))
+    assert with_flags.index("## Flags") < with_flags.index("**Licensed as:**") < with_flags.index("## The records behind this summary")
+    # And with a trade name too: the trade names, then the flags, then the licenses with their caveat, then the records.
+    all_three = FakeReportBackend(fx.load_companies(), fx.load_flags(), fx.load_sources(), licenses={fx.LIEN_COMPANY: licenses[fx.NO_FLAG_COMPANY]},
+                                  trade_names={fx.LIEN_COMPANY: [(a_trade_name("INVENTED ACORN CO", "Z26000000001"), date(2029, 12, 31))]})
+    whole = render_markdown(ReportBuilder(all_three, today=lambda: fx.BUILT_ON).build(fx.LIEN_COMPANY, None))
+    assert (whole.index("**Also registered to trade under:**") < whole.index("## Flags") < whole.index("**Licensed as:**")
+            < whole.index(wording.LICENSE_NOTE) < whole.index("## The records behind this summary"))
     # A company no license names: no line, no caveat and no sentence about licenses. The file leaves out whole kinds of license, so "none" is not said.
     other = ReportBuilder(backend, today=lambda: fx.BUILT_ON).build(fx.LIEN_COMPANY, None)
     assert other.licenses == () and "Licensed as" not in render_markdown(other) and wording.LICENSE_NOTE not in render_markdown(other)
@@ -922,21 +951,33 @@ def test_a_report_lists_every_license_with_its_source_and_the_caveat_once_and_sa
 def test_the_postgres_backend_reads_a_companys_licenses_by_value_and_reads_nothing_from_a_database_without_the_table():
     sql = PostgresReportBackend.LICENSES_SQL
     assert sql == ("select license_number, occupation_code, license_type, license_status, expiration_date, source_url, citation, fetched_at, fetched_at_is_approximate "
-                   "from company_licenses where document_number = %(document_number)s and license_status = 'current, active' order by license_number")
+                   "from company_licenses where document_number = %(document_number)s and license_status = 'current, active' "
+                   "and expiration_date >= %(on)s order by license_number")
     assert "name" not in sql.replace("document_number", "") and "{" not in sql
     row = a_license("CCC0000001")
     conn = RecordingConnection([tuple(getattr(row, name) for name in LICENSE_COLUMNS)])
     conn.fetchone = lambda: (True,)                                       # the table is there
     backend = PostgresReportBackend(conn)
     hostile = "T1'; drop table company_licenses; --"
-    assert backend.licenses(hostile) == [row] and backend.licenses(hostile) == [row]
+    assert backend.licenses(hostile, ON) == [row] and backend.licenses(hostile, ON) == [row]
     asked = [sql for sql, _ in conn.asked]
     assert asked.count(PostgresReportBackend.HAS_LICENSES_SQL) == 1       # asked once for a connection, not once for a card
-    assert conn.asked[-1] == (sql, {"document_number": hostile}) and "drop table" not in conn.asked[-1][0]
+    assert conn.asked[-1] == (sql, {"document_number": hostile, "on": ON}) and "drop table" not in conn.asked[-1][0]   # the day travels as a value too
     # A database loaded before leg K1 has no such table: no line, and no query that would fail the whole page.
     old = RecordingConnection([])
     old.fetchone = lambda: (False,)
     before = PostgresReportBackend(old)
-    assert before.licenses("T26000000001") == [] and before.licenses("T26000000002") == []
+    assert before.licenses("T26000000001", ON) == [] and before.licenses("T26000000002", ON) == []
     assert [sql for sql, _ in old.asked].count(sql) == 0 and [sql for sql, _ in old.asked].count(PostgresReportBackend.HAS_LICENSES_SQL) == 1
 
+
+
+def test_licenses_of_one_type_stand_in_the_order_of_their_numbers():
+    facts = license_facts([a_license("CCC0000002"), a_license("CCC0000001")], ON)
+    assert [fact.citation for fact in facts] == ["Florida DBPR license CCC0000001", "Florida DBPR license CCC0000002"]
+
+
+def test_a_license_fetched_in_another_time_zone_is_stated_in_utc():
+    eastern = replace(a_license("CCC0000001"), fetched_at=LICENSE_FETCHED.astimezone(timezone(timedelta(hours=-5))))
+    (fact,) = license_facts([eastern], ON)
+    assert fact.fetched_at == LICENSE_FETCHED and fact.fetched_at.utcoffset() == timedelta(0)

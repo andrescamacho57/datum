@@ -16,13 +16,6 @@
 {% for fact in report.trade_names %}<li>{{ links.record_link(fact, text=fact.text) }} <span class="registration">{{ fact.citation }} · {{ fact.fetched_text }}</span></li>
 {% endfor %}</ul>
 </section>
-{% endif %}{% if report.licenses %}<section class="licenses">
-<p><strong>{{ w.LICENSE_LABEL }}:</strong></p>
-<ul>
-{% for fact in report.licenses %}<li><span class="as-recorded">{{ fact.text }}</span> <span class="registration">{{ w.LABEL_SOURCE }}: {{ links.record_link(fact, text=w.LICENSE_SEARCH_LINK) }} · {{ fact.fetched_text }}</span></li>
-{% endfor %}</ul>
-<p><small>{{ w.LICENSE_NOTE }}</small></p>
-</section>
 {% endif %}{% if report.flags %}<section class="flags">
 <h2>{{ w.HEADING_FLAGS }}</h2>
 {% for flag in report.flags %}<article>
@@ -36,6 +29,13 @@
 </ul>
 </article>
 {% endfor %}</section>
+{% endif %}{% if report.licenses %}<section class="licenses">
+<p><strong>{{ w.LICENSE_LABEL }}:</strong></p>
+<ul>
+{% for fact in report.licenses %}<li><span class="as-recorded">{{ fact.text }}</span> <span class="registration">{{ w.LABEL_SOURCE }}: {{ links.record_link(fact, text=w.LICENSE_SEARCH_LINK) }} · {{ fact.fetched_text }}</span></li>
+{% endfor %}</ul>
+<p><small>{{ w.LICENSE_NOTE }}</small></p>
+</section>
 {% endif %}
 <section class="records">
 <h2>{{ w.HEADING_RECORDS }}</h2>

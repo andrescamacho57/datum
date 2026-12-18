@@ -331,7 +331,14 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             with open_backends() as (search_backend, report_backend):
                 short = shortlist(search_pool(search_backend, business_name, city), city_given=bool(city))
                 # Leg K1: the licenses of the companies ON the list, five at most. The companies named under it get none read.
-                licenses = {found.company.document_number: report_backend.licenses(found.company.document_number) for found in short.candidates}
+                # A read that fails costs the cards their license line and nothing else: a missing line is never a finding,
+                # and a search that worked must not turn into "unavailable" for it. Only the kind of error is logged.
+                on = today()
+                try:
+                    licenses = {found.company.document_number: report_backend.licenses(found.company.document_number, on) for found in short.candidates}
+                except Exception as error:
+                    log.warning("the license read failed: %s", type(error).__name__)
+                    licenses = {}
         except Exception as error:          # the database cannot be reached
             log.warning("the search failed: %s", type(error).__name__)
             return page(request, "message.html", status=503, heading=wording.SEARCH_HEADING, message=wording.SEARCH_UNAVAILABLE, form=True)
@@ -352,7 +359,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             )
         return page(
             request, "shortlist.html", read_as=read_as, token=picks.put(identifications),
-            candidates=[with_licenses(candidate_for_page(found, level, short.city_given), licenses[found.company.document_number])
+            candidates=[with_licenses(candidate_for_page(found, level, short.city_given), licenses.get(found.company.document_number, []), on)
                         for level, found in zip(short.levels, short.candidates)],
             tie=wording.tie_text(short.tied_at_top, short.top_level),
             search_order=wording.search_order_text(short.lower_level_above_higher),   # rule S12: said once, under the list, when a lower level stands above a higher one

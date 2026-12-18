@@ -538,3 +538,12 @@ def test_a_folds_summary_row_is_at_least_44_pixels_tall_and_every_fold_starts_cl
     paper = without_comments(CSS).split("@media print")[1]
     assert re.search(r"details::details-content\s*\{[^{}]*content-visibility: visible", paper)   # paper prints what a fold holds ...
     assert re.search(r"@supports selector\(::details-content\)\s*\{\s*\.fold > summary\s*\{[^{}]*display: none", paper)   # ... and leaves off the row that opens it
+
+
+def test_a_license_link_keeps_its_tap_height_and_a_licenses_source_stands_on_its_own_line():
+    # Leg K1. The link to DBPR's search page is a tap target on a card and on a report, so its padding is held here; the 44 pixels
+    # themselves are measured by hand with scripts/preview_pages.py, as for every other link.
+    screen = without_comments(CSS).split("@media print")[0]
+    rules = {selector.strip(): body for selector, body in re.findall(r"([^{}]+?)\s*\{([^{}]*)\}", screen)}
+    assert "padding-block: 0.6rem" in rules[".licenses a, .license a"] and "display: inline-block" in rules[".licenses a, .license a"]
+    assert "display: block" in rules[".licenses .registration"]
