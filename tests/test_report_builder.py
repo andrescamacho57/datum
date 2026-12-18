@@ -23,7 +23,7 @@ from datum import wording
 from datum.models import Identification
 from datum.report_builder import (
     CompanyNotFound, FakeReportBackend, NoHouseNumber, NoSourceChecked, PostgresReportBackend, ReportBuilder, TradeNameRow, address_candidate_for_page, address_text, candidate_for_page,
-    address_counts, count_fact, looks_like_a_document_number, one_year_before, render_markdown,
+    address_counts, count_fact, looks_like_a_document_number, one_year_before, render_markdown, street_for_card,
 )
 from datum.search import Candidate as SearchCandidate
 from datum.search import TradeName, match_level, rank
@@ -403,6 +403,24 @@ def test_a_search_result_becomes_a_page_candidate_whose_name_and_place_are_facts
     # And the line is the record's street and nothing else: no city, state or ZIP code is joined to it, and no person's name is read from anywhere.
     spaced = replace(companies[fx.LIEN_COMPANY], principal_address_1=" 12  INVENTED TRACK RD STE 4 ")
     assert candidate_for_page(replace(found, company=spaced), "Strong", city_given=True).street.text == "12  INVENTED TRACK RD STE 4"
+    # A line that says "in care of", or holds no digit, can carry a person's name, and a card shows none of it: not the name,
+    # and not the part after it either. Every line here is invented.
+    for held_back in ("C/O INVENTED PERSON 12 INVENTED WAY", "c/o Invented Person", "C/0 INVENTED HOLDINGS 5 INVENTED WAY", "12 INVENTED WAY C/O I PERSON",
+                      "% INVENTED PERSON 12 INVENTED WAY", "%INVENTED 12 INVENTED WAY", "ATTN: I PERSON 12 INVENTED WAY", "ATTENTION I PERSON 9 INVENTED WAY",
+                      "CARE OF I PERSON 12 INVENTED WAY", "INVENTED PERSON", "ONE INVENTED PLAZA"):
+        assert street_for_card(held_back) == "", held_back
+        assert candidate_for_page(replace(found, company=replace(spaced, principal_address_1=held_back)), "Strong", city_given=True).street is None, held_back
+    # The marks are read as words of their own: a street that merely holds their letters is shown.
+    for shown in ("12 ATTNEY ROW", "7 CARE OFFICE PARK", "450 MCCOY RD", "PO BOX 12", "1 INVENTED WAY STE C/1"):
+        assert street_for_card(f"  {shown} ") == shown
+    assert street_for_card(None) == street_for_card("") == street_for_card("   ") == ""
+    # The head of a report repeats the address row under the same rule, and the row itself is never changed by it.
+    whole = fx.builder().build(fx.LIEN_COMPANY, None)
+    assert whole.head_address is dict(whole.company)[wording.LABEL_ADDRESS] and whole.head_address.text == "1 INVENTED WAY, BOYNTON BEACH, FL 33426"
+    assert fx.builder().build(fx.GAPS_COMPANY, None).head_address is None
+    in_care_of = [replace(company, principal_address_1="% INVENTED PERSON 12 INVENTED WAY") if company.document_number == fx.LIEN_COMPANY else company for company in fx.load_companies()]
+    held = ReportBuilder(FakeReportBackend(in_care_of, fx.load_flags(), fx.load_sources()), lambda: fx.BUILT_ON).build(fx.LIEN_COMPANY, None)
+    assert held.head_address is None and dict(held.company)[wording.LABEL_ADDRESS].text == "% INVENTED PERSON 12 INVENTED WAY, BOYNTON BEACH, FL 33426"
     # A street never waits on a city: a record with a street and no city gives the street and no place.
     street_only = candidate_for_page(replace(found, company=replace(spaced, principal_city=None)), "Possible", city_given=True)
     assert street_only.place is None and street_only.street.text == "12  INVENTED TRACK RD STE 4"

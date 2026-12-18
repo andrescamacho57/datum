@@ -4,8 +4,8 @@
 <h1>{{ w.REPORT_TITLE.format(name=report.name) }}</h1>
 <p class="built"><small>{{ w.BUILT_ON.format(day=day(report.built_on)) }}</small></p>
 {# The principal address under the title (Dec 18, 2026): the same Fact as the row of the company's record further down, which carries its source. Nothing when the state has none. #}
-{% for row_name, fact in report.company if row_name == w.LABEL_ADDRESS and fact.text != w.NOT_ON_RECORD %}<p class="meta">{{ row_name }} <span class="as-recorded">{{ fact.text }}</span></p>
-{% endfor %}<section class="summary">
+{% if report.head_address %}<p class="meta">{{ w.LABEL_ADDRESS }} <span class="as-recorded">{{ report.head_address.text }}</span></p>
+{% endif %}<section class="summary">
 {% if report.caution %}<p class="caution"><strong>{{ report.caution }}</strong></p>{% endif %}
 <p><strong>{% for fact in report.headline %}{{ fact.text }} {% endfor %}{{ report.summary }}</strong></p>
 <p>{{ report.confirmed_only }}</p>

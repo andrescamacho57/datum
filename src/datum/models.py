@@ -114,9 +114,10 @@ class Candidate(Frozen):
     name: Fact                              # the legal name as filed
     place: Fact | None                      # "BOYNTON BEACH, FL". None when the state has no principal city for the company
     street: Fact | None = None              # the street line of the company's principal address, as the state has it, shown under the place so that
-    # namesakes in one city can be told apart. None when the record has no street, and for a company listed under a shortlist, which
-    # cannot be picked. It is read from the company's record alone. That record does not say whether the street is an office or
-    # somebody's home, and neither does this field (question Q140).
+    # namesakes in one city can be told apart. None when the record has no street, when its street line holds a care-of mark or no
+    # digit (report_builder.street_for_card), and for a company listed under a shortlist, which cannot be picked. It is read from
+    # the company's record alone. That record does not say whether the street is an office or somebody's home, and neither does
+    # this field (question Q140).
     level: Level
     mark: Fact | None = None                # "Inactive with the state", shown beside the name of an inactive company (rule S10). None for any other company
     found_by_registered_name: bool = True   # False when only the trade-name step brought the company back and its registered name lacks a typed word (leg F2). It picks the caution a Possible card shows
@@ -224,6 +225,8 @@ class Report(Frozen):
     headline: tuple[Fact, Fact]             # the summary's first two sentences (rule S9): the status as of the published date, and the entity
                                             # type with the year on record. Each is a Fact, built from the same values as the rows below
     company: tuple[tuple[str, Fact], ...]   # the company's own record: (label, fact) rows in display order
+    head_address: Fact | None = None        # the principal address as the head of the page repeats it (Dec 18, 2026): the address row's own Fact, or None when
+    # the record has no address or its street line may not stand on a card either (report_builder.street_for_card). The row itself is unchanged.
     company_source: Fact                    # the line that cites the company record as a whole
     flags: tuple[Flag, ...]                 # the company-record flags first, then the linked records, newest first
     sources_checked: tuple[Fact, ...]       # one line per source whose flags may be shown (rule W5)

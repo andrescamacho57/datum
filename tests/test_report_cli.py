@@ -135,8 +135,13 @@ def test_a_same_name_company_that_did_not_fit_on_the_list_is_named_and_counted(t
     # A record with a street and no city: the street is still said, and it leads the line. A street never waits on a city.
     no_city = Talk(["1"])
     run(no_city, tmp_path, fields=fields, companies=[replace(exact[0], principal_city=None)])
-    assert [line.strip()[:51] for line in no_city.said if line.strip().startswith("Principal address")] == [f"Principal address {base.principal_address_1}  ·  name matches ("]
-    assert len(f"Principal address {base.principal_address_1}  ·  name matches (") == 51
+    lead = f"Principal address {base.principal_address_1}  ·  name matches ("
+    assert [line.strip()[:len(lead)] for line in no_city.said if line.strip().startswith("Principal address")] == [lead]
+    # The same seven with their city typed: the two under the list still show no street. The rule does not read what was typed.
+    typed_city = Talk(["1"])
+    run(typed_city, tmp_path, fields={**fields, "city": "Miami"}, companies=exact)
+    assert sum(1 for line in typed_city.said if line.strip().startswith(f"MIAMI, FL  ·  Principal address {base.principal_address_1}  ·  ")) == 5
+    assert sum(1 for line in typed_city.said if line.strip().startswith("MIAMI, FL  ·  name matches (")) == 2
     assert "6 other companies matched equally well." in path.read_text() # seven share the name: the one picked and six others, two of them off the list
     # Rule W1: every company the shortlist names, on the list or under it, is followed by where to check it and when it was fetched.
     sources = [line for line in talk.said if line.strip().startswith("Source: ")]

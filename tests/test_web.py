@@ -621,7 +621,7 @@ def test_a_company_found_through_a_trade_name_says_so_on_its_card_with_the_regis
     first_card = shortlist.text.split("<article>")[1].split("</article>")[0]
     assert fx.NO_FLAG_COMPANY in first_card                               # the company registered under the typed name comes first ...
     assert "<strong>Possible</strong>" in first_card                      # ... and its level is what its own name earns: the trade name raises none (rule S4)
-    assert f'Principal address <span class="as-recorded">{owner.principal_address_1}</span>' in first_card and owner.principal_address_1   # a card that can be picked: it carries its street (Dec 18, 2026)
+    assert f'Principal address <span class="as-recorded">{owner.principal_address_1}</span>' in first_card   # a card that can be picked: it carries its street (Dec 18, 2026)
     line = "registered with the state to trade under the name SUNNY SUBS BARTRAM PARK (fictitious name registration X26000900001)"
     assert f'<li class="as-recorded">{line}</li>' in first_card           # Dec 18, 2026: the line ends at the number. No link of its own, and no address printed as text
     assert "https://" not in seen(first_card)                             # no address stands as text anywhere on the card
@@ -753,9 +753,16 @@ def test_strong_companies_that_did_not_fit_on_the_list_are_shown_under_it_with_t
     cards = re.findall(r"<article>.*?</article>", answer.text, flags=re.DOTALL)
     street = f'Principal address <span class="as-recorded">{base.principal_address_1}</span>'
     with_a_link, without = [c for c in cards if 'href="/company/' in c], [c for c in cards if 'href="/company/' not in c]
-    assert len(with_a_link) == 5 and len(without) == 2 and base.principal_address_1
+    assert len(with_a_link) == 5 and len(without) == 2
     assert all(street in card for card in with_a_link)
     assert all("Principal address" not in card and base.principal_address_1 not in card and "MIAMI, FL" in card for card in without)
+    # The rule reads neither what was typed nor how many stand under the list: the same with the city typed, and with one under it.
+    typed_city, _ = make(extract=lambda note: {"business_name": "Invented Air", "city": "Miami", "street": "", "is_specific": True}, companies=seven)
+    under = [c for c in re.findall(r"<article>.*?</article>", client_for(typed_city).post("/search", data={"note": "invented air"}).text, flags=re.DOTALL) if 'href="/company/' not in c]
+    assert len(under) == 2 and all("Principal address" not in card for card in under)
+    six, _ = make(extract=lambda note: {"business_name": "Invented Air", "city": "", "street": "", "is_specific": True}, companies=seven[:6])
+    one_under = [c for c in re.findall(r"<article>.*?</article>", client_for(six).post("/search", data={"note": "invented air"}).text, flags=re.DOTALL) if 'href="/company/' not in c]
+    assert len(one_under) == 1 and "Principal address" not in one_under[0]
     report = seen(browser.get(re.search(r'href="(/company/[^"]+)"', answer.text).group(1)).text)
     assert "6 other companies matched equally well." in report
 
@@ -2031,14 +2038,15 @@ def test_a_shortlist_card_shows_the_street_as_the_state_has_it_and_nothing_when_
     with_street = replace(base, principal_address_1="12  INVENTED TRACK RD <STE 4>")   # two spaces, and marks a page must escape
     without = replace(base, document_number="T26000000901", principal_address_1=None)
     spaces_only = replace(base, document_number="T26000000902", principal_address_1="   ")
-    app, _ = make(companies=[with_street, without, spaces_only])
+    care_of = replace(base, document_number="T26000000903", principal_address_1="C/O INVENTED PERSON 12 INVENTED TRACK RD")   # a line that names somebody: none of it is shown
+    app, _ = make(companies=[with_street, without, spaces_only, care_of])
     answer = client_for(app).post("/search", data={"note": NOTE})
     cards = re.findall(r"<article>.*?</article>", answer.text, flags=re.DOTALL)
-    assert len(cards) == 3
+    assert len(cards) == 4 and "INVENTED PERSON" not in answer.text and "C/O" not in answer.text
     by_number = {re.search(r"/company/(T\d{11})", card).group(1): card for card in cards}
     # The record's own spacing is kept (class as-recorded), and its marks are escaped and never read as HTML.
     assert ' <span class="part street">Principal address <span class="as-recorded">12  INVENTED TRACK RD &lt;STE 4&gt;</span></span></p>' in by_number[fx.LIEN_COMPANY]
-    for number in ("T26000000901", "T26000000902"):
+    for number in ("T26000000901", "T26000000902", "T26000000903"):
         assert "Principal address" not in by_number[number] and 'class="part street"' not in by_number[number] and "Not on record" not in by_number[number]
         assert "BOYNTON BEACH, FL" in by_number[number]                   # the card is otherwise whole
     # The line is the street and nothing more: the city, the state and the ZIP code are not said a second time on the card.
@@ -2061,11 +2069,22 @@ def test_a_report_page_says_the_principal_address_under_its_title_and_only_when_
     gaps_head = gaps.text[gaps.text.index("<h1>"):gaps.text.index('<section class="summary">')]
     assert "Principal address" not in gaps_head and "Not on record" not in gaps_head
     assert '<tr><th scope="row">Principal address</th><td class="as-recorded">Not on record</td></tr>' in gaps.text
+    # A street line that says "in care of" somebody is not repeated at the head, as a card does not show it. The record's
+    # own row is as it was before this line existed: it still shows the record whole, once (question Q140).
+    base = next(company for company in fx.load_companies() if company.document_number == fx.LIEN_COMPANY)
+    for line in ("C/O INVENTED PERSON 12 INVENTED WAY", "INVENTED PERSON"):
+        held = client_for(make(companies=[replace(base, principal_address_1=line)])[0]).get("/company/" + fx.LIEN_COMPANY)
+        assert "Principal address" not in held.text[held.text.index("<h1>"):held.text.index('<section class="summary">')]
+        assert held.text.count(line) == 1 and f'<td class="as-recorded">{line}, BOYNTON BEACH, FL 33426</td>' in held.text
     # The rule that puts a card's street on its own line under the city. It must be the LAST word the sheet has on how a
     # .street is displayed, and stand outside every @media block, or a later rule or a narrow screen would undo it.
-    sheet = (WEB / "static" / "datum.css").read_text()
-    rules = [(match.start(), match.group(1).strip(), match.group(2)) for match in re.finditer(r"([^{}]+)\{([^{}]*)\}", sheet)]
-    on_the_street = [(at, body) for at, selector, body in rules if ".street" in selector and "display" in body]
-    assert [body.strip() for _, body in on_the_street] == ["display: block;"]
+    sheet = re.sub(r"/\*.*?\*/", " ", (WEB / "static" / "datum.css").read_text(), flags=re.DOTALL)   # without its comments: a rule inside one is no rule
+    rules = [(match.start(), match.group(1).strip(), match.group(2).strip()) for match in re.finditer(r"([^{}]+)\{([^{}]*)\}", sheet)]
+    on_the_street = [(at, selector, body) for at, selector, body in rules if ".street" in selector]
+    assert [(selector, body) for _, selector, body in on_the_street] == [(".meta .street", "display: block;")]   # one rule names a street, with the card's own classes, and it does this alone
     at = on_the_street[0][0]
     assert sheet[:at].count("{") == sheet[:at].count("}")                 # every block opened before the rule is closed again: it is in no @media block
+    # The street's span is also a .part. No rule on a part may outrank the street's rule, and one that comes after it must agree with it.
+    on_a_part = [(where, body) for where, selector, body in rules if ".part" in selector and "display" in body]
+    assert on_a_part and all("!important" not in body for _, body in on_a_part)
+    assert all("display: block;" in body for where, body in on_a_part if where > at)
