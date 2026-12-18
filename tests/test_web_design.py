@@ -490,7 +490,11 @@ def test_what_the_home_page_claims_is_typed_out_here_so_a_change_to_a_claim_is_a
     assert "principal address" in wording.ADDRESS_HEADING and "match" in wording.ADDRESS_COMPARED and "registered there" not in " ".join(every_text(site_text))   # the step uses the app's own words for an address search
     assert "too many companies to list them" in wording.ADDRESS_TOO_MANY
     assert "correct" not in " ".join(every_text(site_text)) and not re.findall(r"\b(five|5)\b", site_text.HOW_STEPS[1][1])   # the app shows a list. It promises neither the right company nor a number of companies
-    assert site_text.CHECKS[1][2] == "A Florida contractor license that is tied to the company and inactive in the state's file, with its status. A report does not list an active license."
+    # Dec 18, 2026, after leg K1: a report lists a current and active license (wording.LICENSE_LABEL, the mart company_licenses) and flags an
+    # inactive one (dbpr_license_inactive). The sentence says those two things and nothing about a license in any other status.
+    assert site_text.CHECKS[1][2] == ("A Florida contractor license that names the company in the state's licensee file is listed with its number and expiration date "
+                                      "when it is current and active, and is shown as a flag when it is inactive.")
+    assert "{license_number}" in wording.LICENSE_LINE and "expiration date" in wording.LICENSE_EXPIRATION and "current and active" in wording.LICENSE_NOTE   # the report's own words for what the sentence promises
     assert site_text.WHO_CARDS[0] == ("What Datum is", "A lookup of public business records. Every record it shows links to its official source.")
     assert site_text.WHO_CARDS[1] == ("What Datum is not", "It is not advice, and it gives no rating of a business. Datum is not a lender or a collections agency, "
                                                            "and it looks up businesses only, never an owner's personal finances.")
