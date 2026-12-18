@@ -6,7 +6,7 @@ On Dec 17, 2026 Andres asked for one line on each shortlist card and report whos
 
 - **The line is built.** A card shows one license and "and N more"; a report lists every one, under its flags, with a caveat once; the terminal prints the card's line. 48,337 licenses that are current and active in the file of Nov 12, 2026 name 41,317 companies.
 - **Three things differ from the example, and each is Andres's to change (questions Q141 and Q142).** The status says DBPR's two words, "current, active", and adds the expiration date. A license whose expiration date has passed on the day a page is built is not shown. The link is DBPR's license search page, because DBPR publishes no address for one license (ruling R27).
-- **"Licensed as" says more than the file does.** In DBPR's file a person holds a contractor license and it names the business (ruling R11). The label is kept as Andres wrote it, and a card adds one sentence: "A contractor license names a business and is held by a person." The label that fits the file word for word is "Named on a DBPR license" (Q142).
+- **"Licensed as" says more than the file does.** In DBPR's file a person holds a contractor license and it names the business (ruling R11). The label is kept as Andres wrote it, and a card adds one sentence: "Each license here names this company and is held by a person." The label that fits the file word for word is "Named on a DBPR license" (Q142).
 - **A license on probation or suspended is never shown**, with or without its status (ruling R12): 110 companies that have only such a license get no line (Q141).
 - **Before the app runs this code, script 29 and a load of the licenses must run.** Without the table the app works and shows no line.
 - **The lines run out unless a newer file is loaded.** The file dates 2,095 licenses 2027-08-31 and 46,238 licenses 2028-08-31.
@@ -133,6 +133,7 @@ Every fault was planted in a scratch copy, on a baseline that passed first and p
 | Reviewer, round 2 | 3 | 19 | 6 | Seven became findings and got tests; six were judged too weak to need one |
 | Author, after round 2 | 3 | 13 | 13 | |
 | Reviewer, round 3 | 3 | 25 | 19 | Four became two findings and got three assertions; two were not real faults |
+| Reviewer, fix-only check | 3 | 3 | 3 | |
 | Author, after round 3 | 3 | 3 | 3 | |
 
 ## 3. Decisions I made and why
@@ -149,7 +150,8 @@ Every fault was planted in a scratch copy, on a baseline that passed first and p
 ### Not verified
 
 - A privacy point, not a finding: a contractor license is held by a person. No name of a holder or of a business on a license passes staging, the mart's columns are fixed by a test, and the page says a person holds the license without naming anyone. The license number is shown, as rulings R11 and R27 allow and as the inactive-license flag already does.
-- No reviewer read the last commit of layer 3, which adds three test assertions that round three asked for. The reviewer who asked for them ran each one.
+- No reviewer read the last fix of layer 3: one sentence of its description, reworded after the fix-only check's Nit ("Nothing is read from a company's name" became "The kind is never guessed from a company's name").
+- No reviewer read the last two commits of the closing pull request: the fixes for its one review pass, with the fix-only results written into the review log's rows, and the commit that puts the pull request numbers into those rows.
 - No reviewer saw the output of the last build, the last export or the load: they ran after the review rounds, and their output is in section 2.
 - That the locks after the mart hold was not shown by a run. No faulted model was ever built (a build would write the fault into the shared mart), so "a row with no status is refused" rests on reading the SQL, the table definition and the loader's tests.
 - A full load into Postgres with six tables was not run, for want of disk. Only `--only-licenses` ran against a real database.
@@ -163,31 +165,38 @@ Every fault was planted in a scratch copy, on a baseline that passed first and p
 
 ### The review
 
-Layer 1, the mart (High, three rounds): 1 Important, 11 Nit, 1 Pre-existing.
+Layer 1, the mart (High, three rounds and the fix-only check): 1 Important, 11 Nit, 1 Pre-existing.
 
 | Round | Found | What was done |
 |---|---|---|
 | 1, three hunts | 1 Important: every test passed on an empty or shrunken mart. 5 Nit: the mart reads every DBPR file in staging, so a second snapshot could make it disagree with the flag; a current license can carry a past date; the name scan was not tied to the mart; some column tests could not fail; nothing pinned the DISTINCT. 1 Pre-existing, uncertain: after a re-fetch under the same name, the manifest's fetch time could be later than the fetch that produced the rows | Three tests added (no license missing, not empty, one file per license), a unit-test row, the tie to the name scan. The status words now come from the record. The past date is answered in layer 3. The Pre-existing is a follow-up |
 | 2, three hunts and the description | 5 Nit: the description said main's loader refuses a six-row counts file; two headers and a comment said more than is so; the one-file test missed a snapshot under the same file name; the new unit-test row might not be able to fail | Sentences corrected; the test counts rows; the unit test was run without DISTINCT and failed (check 3) |
 | 3, the fixes and the description | 1 Nit: the test's name and one sentence of the description still said "one file" | The description says "once in staging". The file was not renamed |
+| Fix-only check: three changed sentences of the description | 0 findings | |
 
-Layer 2, the load (Medium, three rounds): 1 Important, 6 Nit, 1 Pre-existing.
+Layer 2, the load (Medium, three rounds and the fix-only check): 1 Important, 6 Nit, 1 Pre-existing.
 
 | Round | Found | What was done |
 |---|---|---|
 | 1, one reviewer and a security pass | 1 Important, marked uncertain: the table's CHECK was called a second lock against a license on probation, and could not be one while the mart wrote a constant. 2 Nit: five planted faults no test caught; the module's list of steps left the license check out. 1 Pre-existing: the same test gaps in the older load paths | The mart writes no status for such a record, so NOT NULL is the lock, and the comment says so. Four tests and the docstring. The Pre-existing is a follow-up |
 | 2, the fixes, the description and security | 3 Nit, all in the description: the CHECK cannot refuse a record given the right words; the old loader ignored a sixth table and did not refuse it; the quoted command | Sentences corrected. One stale comment fixed |
 | 3, the fix and the description | 1 Nit: "loads in one transaction" where only the swap is one | Sentence corrected |
+| Fix-only check: two changed sentences of the description | 0 findings | |
 
-Layer 3, the app (High, three rounds): 11 Important, 18 Nit, 0 Pre-existing.
+Layer 3, the app (High, three rounds and the fix-only check): 11 Important, 19 Nit, 0 Pre-existing.
 
 | Round | Found | What was done |
 |---|---|---|
 | 1, three hunts and a security pass | 6 Important: a page said "current, active" after the license's own date; "Licensed as" says the company holds the license and the card had no caveat; the terminal never checked a company under the list, rendered only two licenses, and nothing pinned where the report's block stood or the day the terminal used. 8 Nit: a failed license read failed the whole search; the caveat did not describe its list; a license right under "No flags found"; the sort key, the fetch time's zone, the card's markup and the stylesheet untested; assertions that add nothing | The date rule; the card's sentence (the label itself is Q142); the block moved under the flags; a guard around the read; a new caveat; the reviewers' tests adopted. The assertions that add nothing were left |
 | 2, three hunts, the description and security | 5 Important: under the flags with no heading, a current license read as part of the last flag; a traceback could carry the error's words into the log unseen by the test; a read moved after the database closed, the flags section left open, and the card's sentence on a company with no license each passed every test. 7 Nit: the card's sentence claimed every contractor license names a business; the caveat's plural and its tense on a saved report; three inexact sentences in Q142 and the description; the day handed to each read; a search failure taken for a license failure; the caveat's count on the page | The heading "Contractor licenses"; both notes reworded; Q142 corrected; a test for each fault, each then shown to catch it |
-| 3, three hunts, the description and security | 3 Nit: the description gave the leg report's path with no link; nothing kept the heading off a report with no license, or on a saved report with no flag | The link; three assertions. No reviewer read that commit |
+| 3, three hunts, the description and security | 3 Nit: the description gave the leg report's path with no link; nothing kept the heading off a report with no license, or on a saved report with no flag | The link; three assertions |
+| Fix-only check: the commit of three assertions and six changed sentences of the description | 1 Nit: "Nothing is read from a company's name" says more than is so, because a license reaches a company through the business name on it. The reviewer ran each assertion against its fault: each failed, and each fault passed the tests as they were before | The sentence now says the kind is never guessed from a name. No reviewer read that last fix |
 
-Layer 4, this report (Low, one pass): the result is in its row of `docs/review_log.csv`.
+Layer 4, this report (Low, one pass): 3 Important, 1 Nit.
+
+| Pass | Found | What was done |
+|---|---|---|
+| One reviewer on the report, the rows, the Next list and the description | 3 Important: the report quoted the card sentence that round two had replaced; neither the report nor the rows recorded a fix-only check; the description and this list did not say that no reviewer reads the closing pull request's last commits. 1 Nit: the closing row's notes were not quoted, so the row read as 27 fields, and its removed lines said 0 | The sentence; the fix-only check run on layers 1 to 3 and written into the tables and rows; the two sentences; the row. No reviewer read these fixes |
 
 ## 5. Credits used
 
