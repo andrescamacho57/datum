@@ -314,7 +314,19 @@ TRADE_NAME_SOURCE_NOTE = ('The link opens the state\'s search page and not this 
 # and it carries the day that page was read: the date beside the citation is the fetch date
 # of the register's file, which is another thing. It does not say what the search asks for,
 # because nobody opened it. The register's own page for one registration is on
-# dos.sunbiz.org, and question Q79 in docs/open_questions.md says why no card links to it.
+# dos.sunbiz.org, and until Andres answered question Q79 on Dec 18, 2026 no card linked to it.
+TRADE_NAME_PAGE_ADDRESS = "https://dos.sunbiz.org/scripts/ficidet.exe?action=DETREG&docnum={registration_number}&rdocnum={registration_number}"
+TRADE_NAME_PAGE_LINK = "the state's page for this registration"
+TRADE_NAME_PAGE_NOTE = ("The link is built from this registration's number to open the state's own page for it. "
+                        "Datum takes its data from the state's bulk files and has never opened that page.")
+# Question Q79, answered by Andres on Dec 18, 2026: a person may tap a direct link to a
+# registration's own page. That site's robots file disallows every automated client, and a
+# tap is a request from the person's own browser, so the link is allowed and no program of
+# Datum's requests the address: not to check it, and not in a test. The form of the address
+# is the one docs/access/sunbiz.md recorded on Sept 15, 2026, and the sentence says what
+# follows from that: the link is built, and nobody at Datum has seen what it opens. Only a
+# number in the register's own shape gets it (report_builder.registration_page); any other
+# keeps the search page and the two lines above.
 # What a page writes as the source of the three lines above. Each is a statement of the
 # fictitious-name register, which is another record than the company's own, fetched at
 # another time, and so its Fact carries this citation and that register's fetch time.

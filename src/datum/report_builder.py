@@ -179,6 +179,23 @@ CARE_OF = re.compile(r"(^|[^A-Z])(C/O|C/0|CARE OF|ATTN|ATTENTION)([^A-Z]|$)|%", 
 # thing. Rarer spellings pass ("C / O", "ATT:", a mark with the name glued to it): 79 lines of the 12,337,847 on Dec 18, 2026.
 
 
+REGISTRATION_NUMBER = re.compile(r"G\d{11}")   # a fictitious-name registration number as the state's register writes one: G and eleven digits
+
+
+def registration_page(registration_number: str) -> str | None:
+    """The address of the state's own page for one fictitious-name registration, or None when the number is not in the register's shape.
+
+    Question Q79 (answered Dec 18, 2026): a card may link there for a person to tap. The
+    address is only ever built, here, from a number that is one letter G and eleven digits,
+    so nothing else can reach the link. On Dec 18, 2026 that was 477,606 of the 477,635
+    registrations in the local database; the other 29 keep the state's search page. No
+    program of Datum's requests this address (the site's robots file disallows it).
+    """
+    if not REGISTRATION_NUMBER.fullmatch(registration_number or ""):
+        return None
+    return wording.TRADE_NAME_PAGE_ADDRESS.format(registration_number=registration_number)
+
+
 def street_for_card(line: str | None) -> str:
     """The street line of a principal address as a shortlist card may show it, or "" when the card shows none.
 
@@ -241,6 +258,17 @@ def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool,
             fetched_at=in_utc(trade_name.fetched_at), fetched_at_is_approximate=trade_name.fetched_at_is_approximate,
         )
 
+    def trade_source_fact() -> Fact:                               # the one source line under a card's reasons
+        # Question Q79: the link opens the registration's own page when its number has the
+        # register's shape, and the state's search page otherwise. The citation and the fetch
+        # time are the registration's either way: only the address and the sentence about it change.
+        searched = from_the_registration(wording.TRADE_NAME_SOURCE_NOTE)
+        page = registration_page(candidate.trade_name.registration_number)
+        if page is None:
+            return searched
+        return Fact(text=wording.TRADE_NAME_PAGE_NOTE, source_url=page, citation=searched.citation,
+                    fetched_at=searched.fetched_at, fetched_at_is_approximate=searched.fetched_at_is_approximate)
+
     place = ", ".join(part for part in (company.principal_city, company.principal_state) if part)
     street = street_for_card(company.principal_address_1)
     reasons = tuple(reason_fact(reason) for reason in evidence(candidate, city_given, status_marked=True, trade_name=True))
@@ -260,7 +288,7 @@ def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool,
         street=fact(street) if street and with_street else None,   # the same for the street line: shown as the state has it, or not at all
         level=level, evidence=reasons, matched=tuple(reason for reason in reasons if reason.text in agreeing),
         found_by_registered_name=candidate.found_by_registered_name,
-        trade_source=from_the_registration(wording.TRADE_NAME_SOURCE_NOTE) if trade_name_line else None,   # said once under the reasons, in place of a link after each trade-name line
+        trade_source=trade_source_fact() if trade_name_line else None,   # said once under the reasons, in place of a link after each trade-name line
         mark=fact(wording.INACTIVE_MARK) if company.status_code == "I" else None,   # rule S10: said beside the name, as a Fact with the company record's source,
                                                                                     # and so left out of the reasons above (status_marked)
     )

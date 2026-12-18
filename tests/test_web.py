@@ -1743,6 +1743,37 @@ def test_the_shortlist_fold_marks_a_trade_name_that_holds_every_typed_word_and_c
     assert "✓</span> name is similar" not in fold and "✓</span> not found by its registered name" not in fold   # a similar name is not agreement
 
 
+def test_a_registration_number_in_the_registers_shape_links_to_the_registrations_own_page_on_a_card_and_in_its_fold():
+    # Question Q79, answered Dec 18, 2026: a person may tap a link to a registration's own page. The number here is invented (G and
+    # eleven zeros), in the shape the state's register uses, and the address is typed out and never read from the app. Nothing requests it.
+    # It fails if the link keeps the search page, if its words or its sentence still describe the search page, or if the card links twice.
+    number = "G" + "0" * 11                  # built here and not written out: no file of the repo may hold a number of the real shape
+    direct = f"https://dos.sunbiz.org/scripts/ficidet.exe?action=DETREG&amp;docnum={number}&amp;rdocnum={number}"
+    companies = fx.load_companies()
+    owner = next(c for c in companies if c.document_number == fx.NO_FLAG_COMPANY)
+    registered = TradeName(document_number=owner.document_number, trade_name="SUNNY SUBS BARTRAM PARK", registration_number=number, status="active",
+                           filed_date=date(2020, 1, 1), expiration_date=date(2029, 12, 31), source_url="https://dos.fl.gov/sunbiz/search/",
+                           fetched_at=datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc), fetched_at_is_approximate=False)
+    fields = {"business_name": "Sunny Subs Bartram Park", "city": "", "street": "", "is_specific": True}
+    app, _ = make(extract=lambda note: dict(fields), trade_names=[(owner, registered)], by_name=[c for c in companies if c is not owner])
+    page = client_for(app).post("/search", data={"note": "sunny subs bartram park"}).text
+    source = ("<small>Trade name source: Florida Division of Corporations fictitious name registration " + number + " · fetched 2026-12-03 · "
+              + f'<a href="{direct}" target="_blank" rel="noopener noreferrer">the state&#39;s page for this registration' + CUE + "</a>. "
+              "The link is built from this registration&#39;s number to open the state&#39;s own page for it. "
+              "Datum takes its data from the state&#39;s bulk files and has never opened that page.</small>")
+    card = next(card.split("</article>")[0] for card in page.split("<article>")[1:] if fx.NO_FLAG_COMPANY in card)
+    assert f'<p class="source trade-source">{source}</p>' in card
+    assert card.count("dos.sunbiz.org") == 1 and "dos.fl.gov" not in card   # one link, to the registration's page, and none to the search page beside it
+    assert "search page" not in seen(card) and "https://" not in seen(card)   # nothing still describes the search page, and no address stands as text
+    fold = page[page.index('<details class="fold">'):page.index("</details>")]
+    assert f'<li class="trade-source">{source}</li>' in fold and fold.count("dos.sunbiz.org") == 1 and "dos.fl.gov" not in fold
+    # A number in any other shape keeps the state's search page and the sentence about it: the fixture's X number, as every other test here shows.
+    other = replace(registered, registration_number="X26000900001")
+    plain = client_for(make(extract=lambda note: dict(fields), trade_names=[(owner, other)], by_name=[c for c in companies if c is not owner])[0]).post(
+        "/search", data={"note": "sunny subs bartram park"}).text
+    assert "dos.sunbiz.org" not in plain and plain.count(trade_source_line("X26000900001")) == 2   # once on the card and once in the fold
+
+
 def test_a_fold_list_with_no_line_from_the_registration_gets_no_trade_name_source():
     # Dec 18, 2026 (first review round). The typed name has a word the trade name lacks, so the trade-name line is a reason on the card and is
     # NOT among the lines the fold marks as agreeing. The card still gives the registration's source once. The fold's list for the company holds
