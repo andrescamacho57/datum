@@ -25,6 +25,10 @@ The search has two steps, and the split is the point of this module:
                   put before an inactive one among companies that match the typed
                   name equally or nearly equally (active_before_inactive says what
                   that means, and why status never outranks a stronger name).
+                  Since Dec 18, 2026 a company that trades under the typed name, to
+                  within two points, is then put at the top of its group of the first
+                  two steps, under the group's exact registered names
+                  (typed_trade_names_first).
                   Keep the best five. Until leg D3 the order was search version 1's
                   (snowflake/11_score_search_v1.sql): similarity first, then the city.
 
@@ -213,7 +217,8 @@ class Candidate:
     found_by_registered_name: bool = True   # False when only the trade-name step brought the company back: the question asked of the registered names did not return it, and its registered name does not hold every typed word
     trade_place_agrees: bool = False        # leg F3, rule P6: True when a city was given, that trade name holds every typed word, and the place given is that registration's county or mailing city
     trade_place_by_county: bool = False     # True when it is the COUNTY that agrees. False beside trade_place_agrees True means only the mailing city does. It decides which sentence a card shows
-    # The six trade-name fields count for the ORDER only, as city_in_name does. The match
+    trades_under_typed_name: bool = False   # True when the trade name this candidate CARRIES is the typed name, or within TRADE_NAME_FIRST_WITHIN points of it
+    # The seven trade-name fields count for the ORDER only, as city_in_name does. The match
     # level never reads them (rule S4): a level is a claim about how much of the company's own
     # record agrees with what was typed, and a trade name is another record, which the page
     # shows on a line of its own (wording.EVIDENCE_TRADE_NAME).
@@ -495,10 +500,15 @@ def city_agrees_for_order(candidate: Candidate) -> bool:
 def holds_every_word_for_order(candidate: Candidate) -> bool:
     """Step (1) of rule S2, as leg F2 amended it: the company's registered name holds every typed word, OR one of its active trade names does.
 
+    Since Dec 18, 2026 a company that trades under the typed name to within
+    TRADE_NAME_FIRST_WITHIN points passes this step too. A typed SUNNY SUB is that near the
+    trade name SUNNY SUBS without holding its word, and typed_trade_names_first() could not
+    move up a company that this step had already put in the lower group.
+
     This is for the ORDER of the candidates and for nothing else. match_level() reads
     exact_name and city_match alone, so a trade name never raises a level (rule S4).
     """
-    return candidate.every_word or candidate.trade_every_word
+    return candidate.every_word or candidate.trade_every_word or candidate.trades_under_typed_name
 
 
 def through_a_trade_name_alone(candidate: Candidate) -> bool:
@@ -601,6 +611,10 @@ def by_words_then_city(candidate: Candidate) -> tuple:
     For a company with no trade name, steps 3 and 5 change nothing, so two such companies
     stand in the order rule S2 gave them before leg F2. A company's place can still change:
     the docstring of through_a_trade_name_alone above lists the cases that are known.
+
+    The key is not the whole order. Since Dec 18, 2026 rank() also passes the sorted list to
+    typed_trade_names_first() below, which puts the companies that trade under the typed name
+    at the top of their group of steps 1 and 2, under the group's exact registered names.
 
     Status is not in the key. Until Dec 17, 2026 it was nowhere in the order, so that a
     dissolved client was never hidden behind an active namesake. It now breaks a tie: rank() passes the list this key sorted to active_before_inactive() below,
@@ -763,6 +777,120 @@ def tie_group(candidate: Candidate) -> tuple:
     return (*by_words_then_city(candidate)[:3], candidate.city_match)
 
 
+TRADE_NAME_FIRST_WITHIN = 2
+# How far under 100 a trade name's similarity may be and still count as the name the person
+# typed (Andres, Dec 17, 2026: "an exact match, or within 2 of 100 similarity points"). On this
+# scale two points are about one letter added or dropped at the end of a name of a dozen
+# letters: a typed SUNNY SUB against the trade name SUNNY SUBS. A second word is further off
+# than that, so SUNNY SUBS BARTRAM PARK is not "the typed name" for a typed SUNNY SUBS.
+
+
+def typed_trade_names_first(candidates: list[Candidate]) -> list[Candidate]:
+    """Put the companies that trade under the typed name at the top of their group, under the group's exact registered names.
+
+    `candidates` is the list by_words_then_city sorted and active_before_inactive() then
+    went over, and rank() calls this once, last. A GROUP here is the companies that agree on
+    steps 1 and 2 of rule S2: every typed word is held or not, and the place agrees or not.
+    The sort has put each group in one run. A run with no company that trades under the
+    typed name is left exactly as it is. In a run that has one, the order becomes:
+      1. the companies whose REGISTERED name is the typed name (exact_name), in the order
+         they had;
+      2. the companies that trade under the typed name (trades_under_typed_name) and are
+         not in part 1, an active one ahead of one that is not active only past neighbours of
+         its own level (active_first_at_each_level), and otherwise in the order they had;
+      3. everyone else, in the order they had.
+
+    Why (Dec 18, 2026). A person types the name on the sign, which is often a trade name, and
+    the company that registered it has a legal name that looks nothing like it. Until this
+    rule such a company stood under every company of its group that is there by its own
+    registered name, however loosely that name fits (step 3 of rule S2): a search for one
+    shop put its operator fourth, under three longer names. Andres asked for the company at
+    the top of the list, above the companies matched only by a similar registered name, with
+    the city and then active above inactive as the order among such companies. What was
+    built differs from that in the places below, and question Q139 in
+    docs/open_questions.md holds them for him:
+      - the rule does not come before the city. With it first, two checked cases fell from
+        first to sixth: a brand's shops are each registered to trade under exactly the
+        brand's name, so the shops elsewhere stood above the one company in the city typed.
+        This pass works inside a group of steps 1 and 2 and never across two. Step 1 itself
+        changed with it, in one way that does cross the city: holds_every_word_for_order()
+        counts a trade name within two points as the typed name, so a company trading as
+        ZEPHYR LANES, for a typed ZEPHYR LANE, is now in the upper group of step 1 although
+        that trade name lacks the typed word. It stands above a company in the city typed
+        whose own name lacks a typed word too. Before this rule both were in the lower
+        group and the city decided between them;
+      - a company whose REGISTERED name is the typed name stands above a company that only
+        trades under the name. It is the Strong match of such a list, and since Dec 4, 2026
+        it leads its list (similarity_for_order says what happened that day). Part 1 holds
+        EVERY exact name of the group and not only the ones that already led it: the
+        sort orders registered names by similarity alone, an exact name with a long legal
+        ending can measure under a longer name, and the first review round showed five
+        operators of one trade name pushing such a company from second place to seventh.
+        So in a group with a company in part 2, an exact name can move UP past a longer
+        name, and a company of part 2 that stood above an exact name moves down past it;
+      - only the trade name a candidate CARRIES counts. A company can hold a registration
+        of exactly the typed name and carry another, longer one, because the longer one is
+        registered in the place typed, or hold one a letter off and carry a longer one that
+        holds every typed word (best_trade_names prefers both). Its card shows the longer one, so
+        it is not moved: a company never stands first for a registration its card does not
+        show (CLAUDE.md rule 3). It keeps the place the carried registration earns.
+
+    Why the active ones lead part 2: this rule counts every trade name there as the typed
+    name, the one at 98 and the one at 100 alike, so it has nothing about the name to order
+    them by. And active_before_inactive() never compared them when one is there by its own
+    name and another through its trade name alone (they are in different tie groups).
+
+    Why a pass over the sorted list and not one more part of the sort key: a key part for
+    "has the typed name" would put every exact name above every longer one in EVERY group,
+    which changes the order of lists that hold no trade name at all. This pass changes a
+    group only when a company in it trades under the typed name. Like every trade-name
+    field it is for the ORDER only: match_level() reads exact_name and the principal city,
+    so trading under the typed name raises no level (rule S4).
+    """
+    result: list[Candidate] = []
+    start = 0
+    while start < len(candidates):
+        group = by_words_then_city(candidates[start])[:2]              # steps 1 and 2 of rule S2
+        end = start
+        while end < len(candidates) and by_words_then_city(candidates[end])[:2] == group:
+            end += 1
+        run = candidates[start:end]
+        trading = [c for c in run if c.trades_under_typed_name and not c.exact_name]   # part 2 of the docstring
+        if trading:
+            exact = [c for c in run if c.exact_name]                   # part 1
+            others = [c for c in run if not c.exact_name and not c.trades_under_typed_name]   # part 3
+            run = exact + active_first_at_each_level(trading) + others   # each part in the order it had, but for the status step inside part 2
+        result += run
+        start = end
+    return result
+
+
+def active_first_at_each_level(trading: list[Candidate]) -> list[Candidate]:
+    """The companies of part 2, with an active one moved ahead of one that is not active only past neighbours of its own level.
+
+    Two companies of one group can still differ in what sets their level: one has its
+    PRINCIPAL city in the place typed (city_match, which makes it Likely), the other is in
+    the group because a trade name's registration names the place (which makes nothing: it
+    stays Possible). Status must never put the lower level above the higher one, which is
+    the promise active_before_inactive() makes for its own pass, and it keeps it the same
+    way: it stops at the first company of another kind. So the list is read as stretches of
+    neighbours whose principal city agrees alike, and the active ones lead inside each
+    stretch. No company leaves its stretch, so none passes a company of another level, in
+    either direction. An inactive Likely, an active Possible and an active Likely, in that
+    order, stay in that order: the second review round's first answer moved the last one
+    to the front and so dropped the first one under the Possible.
+    """
+    result: list[Candidate] = []
+    start = 0
+    while start < len(trading):
+        end = start
+        while end < len(trading) and trading[end].city_match is trading[start].city_match:
+            end += 1
+        result += sorted(trading[start:end], key=is_not_active)    # sorted() is stable: the active ones first, otherwise the order they had
+        start = end
+    return result
+
+
 def is_not_active(candidate: Candidate) -> bool:
     """False for an active company, so that sorting by it puts the active ones first (False sorts before True)."""
     return candidate.company.status_code != "A"
@@ -850,11 +978,12 @@ def rank(companies: list[Company], business_name: str, city: str = "", limit: in
             city_in_name=city_in_name(city, company.name_key),
             trade_name=trade_name, trade_every_word=trade_every_word, trade_similarity=trade_similarity,
             trade_place_agrees=agreement is not None, trade_place_by_county=agreement == "county",
+            trades_under_typed_name=trade_name is not None and trade_similarity >= 100 - TRADE_NAME_FIRST_WITHIN,   # the carried name, which is the one the card shows
             found_by_registered_name=company.document_number in by_registered_name or holds_every_word(search_key, company.name_key),   # a name that holds every typed word is never said to be "not found": the registered-name step can leave such a company out, when its limit is full or the name falls under its word-similarity cut-off
         ))
     candidates.sort(key=order)
     if order is by_words_then_city:                                # the app's order. The two older orders stay as they were measured
-        candidates = active_before_inactive(candidates)
+        candidates = typed_trade_names_first(active_before_inactive(candidates))
     return candidates[:limit]                                      # a slice up to None is the whole list
 
 
