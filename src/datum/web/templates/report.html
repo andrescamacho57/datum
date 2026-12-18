@@ -3,7 +3,7 @@
 {% block content %}
 <h1>{{ w.REPORT_TITLE.format(name=report.name) }}</h1>
 <p class="built"><small>{{ w.BUILT_ON.format(day=day(report.built_on)) }}</small></p>
-{# The principal address under the title (Dec 18, 2026): the same Fact as the row of the company's record further down, which carries its source. Nothing when the state has none. #}
+{# The principal address under the title (Dec 18, 2026): the same Fact as the row of the company's record further down, which carries its source. Nothing when the record has no street line, or one a card would not show either (a care-of mark, or no digit). #}
 {% if report.head_address %}<p class="meta">{{ w.LABEL_ADDRESS }} <span class="as-recorded">{{ report.head_address.text }}</span></p>
 {% endif %}<section class="summary">
 {% if report.caution %}<p class="caution"><strong>{{ report.caution }}</strong></p>{% endif %}

@@ -148,18 +148,19 @@ def in_utc(value: datetime) -> datetime:
 
 
 CARE_OF = re.compile(r"(^|[^A-Z])(C/O|C/0|CARE OF|ATTN|ATTENTION)([^A-Z]|$)|%", re.IGNORECASE)
-# The ways the state's street line says "in care of": C/O (and C/0 with a zero), CARE OF, ATTN, ATTENTION, each standing
-# as a word of its own, and a percent sign anywhere, the old clerk's mark for the same thing.
+# The care-of marks this rule reads, and not every way a line can say it: C/O (and C/0 with a zero), CARE OF, ATTN and
+# ATTENTION, each with no letter right before or after it, and a percent sign anywhere, the old clerk's mark for the same
+# thing. Rarer spellings pass ("C / O", "ATT:", a mark with the name glued to it): 79 lines of the 12,337,847 on Dec 18, 2026.
 
 
 def street_for_card(line: str | None) -> str:
     """The street line of a principal address as a shortlist card may show it, or "" when the card shows none.
 
     The state's first address line is not always a street. On Dec 18, 2026, of 12,988,435
-    companies in the local database, 375,952 had a line with a care-of mark ("C/O" and a
-    name, "%" and a name, "ATTN"), and 88,620 more had a line with no digit in it, which is
-    often a name alone with the street on the record's second line. The name after such a
-    mark can be a person's, and no rule here can tell a person from a firm. A card is shown
+    companies in the local database, 375,952 had a line with a care-of mark ("C/O", "%",
+    "ATTN"), and 88,620 more had a line with no digit in it. What stands beside such a mark,
+    or alone on a line with no digit, can be a person's name, and no rule here can tell a
+    person from a firm. A card is shown
     for five companies at once, before the reader has picked one, so it shows the line only
     when it holds a digit and no care-of mark, and otherwise nothing: 12,337,847 lines pass.
     Nothing is cut out of a line and shown in part, because a line cut by a pattern could

@@ -2088,3 +2088,4 @@ def test_a_report_page_says_the_principal_address_under_its_title_and_only_when_
     on_a_part = [(where, body) for where, selector, body in rules if ".part" in selector and "display" in body]
     assert on_a_part and all("!important" not in body for _, body in on_a_part)
     assert all("display: block;" in body for where, body in on_a_part if where > at)
+    assert [selector for where, selector, body in rules if ".part" in selector and "display" in body and where < at] == [".part"]   # and none before it is more specific than it
