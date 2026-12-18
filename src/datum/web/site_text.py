@@ -154,7 +154,7 @@ CHECKS = (
     # "Contractor licenses" section lists each license that names the company and is current and active in DBPR's
     # file (the mart company_licenses, wording.LICENSE_LINE), when its expiration date has not passed on the day the
     # report is built: a license whose date has passed, or that has none, is left out (report_builder.license_facts).
-    # A license that DBPR's file gives as inactive is a flag (dbpr_license_inactive in
+    # A license that DBPR's file gives as current and inactive is a flag (dbpr_license_inactive in
     # pipeline/models/marts/company_flags.sql). The sentence claims nothing about a license on probation or
     # suspended. The list leaves one out (question Q141). Since Dec 18, 2026 the flag's rule leaves one out too,
     # whatever its second status, which is why the sentence says "current and inactive"; on Dec 18, 2026 the 24
