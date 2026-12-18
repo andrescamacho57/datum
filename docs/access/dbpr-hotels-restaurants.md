@@ -247,7 +247,7 @@ Added by the run that asked for this report, after the investigation above. The 
 |---|---|---|
 | 2026-12-18T04:04:16Z | `GET https://www2.myfloridalicense.com/robots.txt` | HTTP 403, an HTML page titled "Just a moment..." that loads a script from `challenges.cloudflare.com` |
 | 2026-12-18T04:04:34Z | `HEAD https://www2.myfloridalicense.com/sto/file_download/extracts//CONSTRUCTIONLICENSE_1.csv` | HTTP 403, with the headers `server: cloudflare` and `cf-mitigated: challenge` |
-| 2026-12-18T04:04:36Z | `HEAD https://www2.myfloridalicense.com/robots.txt` | HTTP 403, with the same two headers |
+| a few seconds later | `HEAD https://www2.myfloridalicense.com/robots.txt` | HTTP 403, with the same two headers |
 
 ✅ Verified: the host `www2.myfloridalicense.com` now sits behind a Cloudflare managed challenge, which is a bot check: a page that makes the visitor's browser run a script before the real page is sent. It is in front of the robots file and of the download folder `/sto/`, and it met an honest program from a home connection, not only a data-centre tool. On 2026-11-12 the same host answered `src/datum/dbpr.py` with the files (`docs/access/dbpr.md`).
 
