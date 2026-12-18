@@ -334,3 +334,56 @@ models:
           - unique
           # Two sources with the same position would print in an order that
           # could change from one build to the next.
+
+unit_tests:
+
+  - name: an_inactive_flag_needs_a_current_license
+    description: >
+      Four contractor licenses on a CONFIRMED link to four made-up companies,
+      with the one row that must come out listed by hand. A license whose
+      first status is C (current) and whose second is I (inactive) is a flag.
+      A license on probation (P) or suspended (S) whose second status is also
+      I is NOT a flag: the line would say "inactive" and leave out the
+      probation or the suspension, and a suspension is a discipline matter,
+      which ruling R12 keeps off a report. A current and active license is
+      not a flag either. Before Dec 18, 2026 the rule read only the second
+      status, and the two middle licenses came out as "inactive". Every other
+      input is empty, so no lien, complaint or county record adds a row. No
+      name of a person or of a business is among the inputs.
+    model: company_flags
+    given:
+      - input: ref('int_dbpr_license_links')
+        rows:
+          - {source_record_id: CGC0000001, document_number: T01, link_status: CONFIRMED}
+          - {source_record_id: CGC0000002, document_number: T02, link_status: CONFIRMED}
+          - {source_record_id: CGC0000003, document_number: T03, link_status: CONFIRMED}
+          - {source_record_id: CGC0000004, document_number: T04, link_status: CONFIRMED}
+      - input: ref('stg_dbpr__licenses')
+        rows:
+          - {alternate_license_number: CGC0000001, record_kind: contractor_license, primary_status: C, secondary_status: I, effective_date: 2026-09-01, expiration_date: 2028-08-31, source_file: cilb_certified.csv}
+          - {alternate_license_number: CGC0000002, record_kind: contractor_license, primary_status: P, secondary_status: I, effective_date: 2026-09-01, expiration_date: 2028-08-31, source_file: cilb_certified.csv}
+          - {alternate_license_number: CGC0000003, record_kind: contractor_license, primary_status: S, secondary_status: I, effective_date: 2026-09-01, expiration_date: 2028-08-31, source_file: cilb_certified.csv}
+          - {alternate_license_number: CGC0000004, record_kind: contractor_license, primary_status: C, secondary_status: A, effective_date: 2026-09-01, expiration_date: 2028-08-31, source_file: cilb_certified.csv}
+      - input: ref('stg_datum__fetch_manifest')
+        rows:
+          - {source: dbpr, source_file: cilb_certified.csv, fetched_at_utc: '2026-11-12 06:40:00', is_approximate: false}
+      - input: ref('stg_sunbiz__flr_events')
+        rows: []
+      - input: ref('int_federal_lien_links')
+        rows: []
+      - input: ref('int_federal_liens_status')
+        rows: []
+      - input: ref('stg_dbpr__discipline')
+        rows: []
+      - input: ref('int_dbpr_discipline_links')
+        rows: []
+      - input: ref('int_duval_party_links')
+        rows: []
+      - input: ref('int_duval_document_status')
+        rows: []
+      - input: ref('search_page_sources')
+        rows: []
+    expect:
+      rows:
+          - {document_number: T01, flag_type: dbpr_license_inactive, status: inactive, status_note: 'License CGC0000001: inactive, expires 2028-08-31.', source_record_id: CGC0000001, is_shown: true}
+          # CGC0000002 has no row: on probation. CGC0000003 has none: suspended. CGC0000004 has none: current and active.
