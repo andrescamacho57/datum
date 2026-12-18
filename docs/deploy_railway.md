@@ -50,14 +50,14 @@ The hard usage limit of step 1 caps the Railway part at $40. The daily cap of st
 
 **Why.** The app on `main` today still asks every visitor for the access code and has no spending caps. Railway builds from `main`.
 
-Merge these four, in this order, on https://github.com/andrescamacho57/datum/pulls:
+Merge these four on https://github.com/andrescamacho57/datum/pulls. Three of them are a stack: each is built on the branch of the one below it, and every one targets `main`, so merge them from the bottom up, in this order (`docs/review_process.md`, "Size, stacks and the description"):
 
-1. The spending caps (branch `feat/spending-cap`). It adds the four `APP_SEARCH…`, `APP_MODEL…` and `APP_CLIENT_IP_HEADER` settings.
-2. The Beta tag (branch `feat/beta-label`).
-3. The terms and privacy pages (branch `feat/terms-privacy`).
-4. This one, the Railway preparation (branch `feat/railway-prep`). It adds `APP_PUBLIC`, `railway.json` and `scripts/load_railway.sh`.
+1. The spending caps (branch `feat/spending-cap`), the bottom of the stack. It adds the four `APP_SEARCH…`, `APP_MODEL…` and `APP_CLIENT_IP_HEADER` settings.
+2. The terms and privacy pages (branch `feat/terms-privacy`). Its privacy page describes the address limit of the spending caps.
+3. This one, the Railway preparation (branch `feat/railway-prep`), the top of the stack. It adds `APP_PUBLIC`, `railway.json` and `scripts/load_railway.sh`.
+4. The Beta tag (branch `feat/beta-label`), at any point: it stands alone on `main`.
 
-Each pull request was built from `main` on its own, so after one merges, the next may show a conflict in `src/datum/web/app.py`, `src/datum/web/site_text.py`, `PROGRESS.md`, `docs/open_questions.md` or `docs/review_log.csv`. Ask Claude Code to "rebase `<branch>` on main, keep both sides of every conflict, run pytest and push" before merging it.
+Until the lower ones are merged, GitHub's "Files changed" tab for an upper one also shows the layers below it. The conflicts between the three were resolved when they were stacked. The Beta tag and each of the others add a row at the end of `docs/review_log.csv`, so whichever merges second shows a conflict in that one file, and the fix keeps both rows.
 
 **Done when** all four are merged and the checks on `main` are green.
 
@@ -84,7 +84,7 @@ Each pull request was built from `main` on its own, so after one merges, the nex
 
 **Why you.** The address you paste holds the database's password, so no agent should see it.
 
-`scripts/load_railway.sh` takes the target database's address as its one argument. It turns on the `pg_trgm` extension the name search needs, then runs the existing loader, `src/datum/load_postgres.py`, against that address. The loader checks every exported file, loads into new tables, compares every row count with Snowflake's and swaps the tables in one step. The script never prints the address.
+`scripts/load_railway.sh` takes the target database's address as its one argument. Given `-` in its place, it asks for the address and reads it without showing it, which keeps it out of the shell's history and out of the list of running programs that any program on the Mac can read. It adds `sslmode=require` so the load is always encrypted, turns on the `pg_trgm` extension the name search needs, then runs the existing loader, `src/datum/load_postgres.py`, against that address. The loader checks every exported file, loads into new tables, compares every row count with Snowflake's and swaps the tables in one step. The script never prints the address. If the loader cannot connect, its own error may name the host and the user, never the password.
 
 In the VS Code terminal. First copy the value of `DATABASE_PUBLIC_URL` from Railway's **Variables** tab.
 
@@ -93,23 +93,13 @@ cd ~/datum
 ```
 
 ```bash
-read -s HOST_DSN
-```
-
-`read -s HOST_DSN` waits for you to paste the address and press Enter. `-s` keeps it off the screen, and because you paste it here and not on a command line, it never lands in the shell's history file.
-
-```bash
-bash scripts/load_railway.sh "$HOST_DSN"
+bash scripts/load_railway.sh -
 ```
 
 | Piece | What it does |
 |---|---|
 | `bash scripts/load_railway.sh` | Runs the script with bash |
-| `"$HOST_DSN"` | The address you pasted. `$` reads the variable, and the quotes keep it as one piece. Only these characters, not the address, go into the history |
-
-```bash
-unset HOST_DSN
-```
+| `-` | Tells the script to ask for the address. Paste it when it says "Paste the target database's address", then press Enter. Nothing shows while you paste, and that is how it should be |
 
 Then, in Railway, remove **Public Access** from the Postgres service again. The app reaches the database over Railway's private network.
 
@@ -236,7 +226,7 @@ Only after step 9's check passes.
 | What you want | What to do |
 |---|---|
 | Close it to the public, keep it running | Set `APP_ACCESS_CODE` to a new code and `APP_PUBLIC` to `no`, then deploy. Every page asks for the code again |
-| Stop every model call at once | Set `APP_MODEL_CALLS_PER_DAY` to `1`, or remove `ANTHROPIC_API_KEY`, and deploy |
+| Stop every model call at once | Remove `ANTHROPIC_API_KEY` and deploy. `APP_MODEL_CALLS_PER_DAY` cannot be 0, so `1` still lets one call a day through |
 | Take it offline | Remove the app service's deployment. Postgres keeps running and billing (about $11 a month 🟡) |
 | Remove it all | Delete both services, then the two custom domains' records in Cloudflare |
 
@@ -246,5 +236,6 @@ Only after step 9's check passes.
 - 🟡 Whether Railway reads `railway.json` for a new service (question Q134). Step 5 sets the health check by hand either way.
 - 🟡 Whether Railway's proxy replaces an `X-Real-IP` header a visitor sends (question Q131). The daily cap bounds the cost either way.
 - 🔴 That `pg_trgm` can be turned on in Railway's Postgres. The script stops if it cannot.
+- 🟡 The caps guard only searches. In public mode a script can open report pages, `/company/<document number>`, with no limit. That costs no model call, but it loads Postgres and the container, which Railway bills up to the $40 hard limit of step 1, and the limit then takes the app offline. A per-visitor limit on report pages is a follow-up.
 - 🟡 The clicks for several screens, marked where they come up.
 - 🟡 Memory Postgres needs for a sub-second search on Railway. Step 6 times it.
