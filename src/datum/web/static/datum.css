@@ -9,8 +9,9 @@
    one teal for lines. The dark theme is not in the mockup. It is the same look turned over.
 
    Four rules shape it:
-     1. No verdict. Nothing here is green or red, no color changes with a company's status or
-        with a match level, and no rule draws a tick, a cross, a shield, a star or a gauge.
+     1. No verdict. Nothing here is green or red, no color changes with a match level, one
+        color alone goes with a company's status (the exception below), and no rule draws a
+        tick, a cross, a shield, a star or a gauge.
         Teal, the look's second color, marks the keyboard's focus, the top edge of every
         report's summary, the left edge of every message box, the map pin beside an address
         and, on the home page, the line across the four steps. Each is the same wherever it

@@ -485,7 +485,7 @@ def test_a_card_carries_its_status_tag_its_matched_trade_name_and_its_reasons_as
     assert [reason.text for reason in card.evidence][-1] == "ACTIVE"      # the terminal's reasons are unchanged
     # The trade-name sentence is one of three, by how close the name is to the typed one.
     holds = candidate_for_page(replace(found, trade_similarity=88, trade_place_agrees=False), "Possible", city_given=False)
-    assert [reason.text for reason in holds.why][1:] == ["Every word of the business name you typed is in INVENTED SUNNY SUBS, a trade name this company registered with the state (registration X26000900001)."]
+    assert [reason.text for reason in holds.why][1:] == ["Every word of the business name you typed, leaving out legal endings and the words AND and THE, is in INVENTED SUNNY SUBS, a trade name this company registered with the state (registration X26000900001)."]
     close = candidate_for_page(replace(found, trade_similarity=88, trade_every_word=False, trade_place_agrees=False, found_by_registered_name=True), "Possible", city_given=False)
     assert [reason.text for reason in close.why] == [
         "Its registered name is similar to the business name you typed: 41 out of 100.",

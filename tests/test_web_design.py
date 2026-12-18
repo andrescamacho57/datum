@@ -195,30 +195,46 @@ def test_a_cards_tags_are_styled_by_one_rule_and_only_the_active_tag_has_the_sof
     # of them: it compares 31 computed properties of every outlined tag as the browser draws it, on every page state. A property
     # that is not among the 31, such as font-variant or transform, gets past both. That script is run by hand.
     css = without_comments(CSS)
-    rules = [(selector.strip(), body) for selector, body in re.findall(r"([^{};]+)\{([^{}]*)\}", css) if not selector.strip().startswith("@")]
+    allowed = {"strong": {"font-weight"}, ".callout strong": {"font-weight"}, "form small": {"color"}, ".identified strong": {"color"},
+               ".land form small": {"color"},                                                       # the hint under the home page's search box, on the landscape (leg H1). It is no label
+               ".tag.soft": {"border-color", "background"},                                         # the one tag styled apart (question Q146)
+               ".home .hero h1 span": {"background", "background-clip", "color"}, ".motion .hero h1 span": {"background-position", "background-size"}}   # the home page's heading, which is no tag and stands on no card
 
-    def ends_in_a_label(selector: str) -> bool:
+    def reaches_a_tag(selector: str) -> bool:
+        # A tag is a <span class="tag"> inside a <p class="tags">. A rule reaches one when its last part is a strong, a small, a span
+        # or anything with .tag, or when it names the row, .tags, anywhere (review round 1: `.tags span:last-child` was not read).
         last = [part for part in re.split(r"[\s>+~]+", selector.strip()) if part][-1]
-        return bool(re.match(r"(strong|small)(?![\w-])", last, flags=re.IGNORECASE)) or bool(re.search(r"\.tag(?![\w-])", last))
+        return (bool(re.match(r"(strong|small|span)(?![\w-])", last, flags=re.IGNORECASE)) or bool(re.search(r"\.tag(?![\w-])", last))
+                or bool(re.search(r"\.tags(?![\w-])", selector)))
 
-    reaching = [(part.strip(), body) for selector, body in rules for part in selector.split(",") if ends_in_a_label(part)]
+    def found_in(sheet: str) -> tuple[list, set]:
+        """What a sheet does to a tag that it may not, and the selectors that were read."""
+        rules = [(selector.strip(), body) for selector, body in re.findall(r"([^{};]+)\{([^{}]*)\}", sheet) if not selector.strip().startswith("@")]
+        wrong, read = [], set()
+        for selector, body in ((part.strip(), body) for selector, body in rules for part in selector.split(",") if reaches_a_tag(part)):
+            read.add(selector)
+            if selector == ".tag":
+                continue
+            looks = {name for name in re.findall(r"(?<![\w-])([a-z-]+)\s*:", body.lower()) if name.startswith(LOOK)}
+            if not looks <= allowed.get(selector, set()):
+                wrong.append((selector, sorted(looks)))
+            if re.findall(r":has\(|:nth-|:first-|:last-|:only-|:not\(|\[|[+~]", selector):   # nothing that could tell one card or one level from another
+                wrong.append((selector, "picks one out"))
+        return wrong, read
+
+    rules = [(selector.strip(), body) for selector, body in re.findall(r"([^{};]+)\{([^{}]*)\}", css) if not selector.strip().startswith("@")]
     shared = [body for selector, body in rules if selector == ".tag"]
     assert len(shared) == 1 and "border: 1px solid var(--edge)" in shared[0] and "color: var(--ink)" in shared[0] and "background" not in shared[0]
     soft = [body for selector, body in rules if selector == ".tag.soft"]
     assert len(soft) == 1 and soft[0].strip() == "border-color: var(--chip); background: var(--chip);"   # the soft teal, and nothing else: no other color, weight or mark
-    allowed = {"strong": {"font-weight"}, ".callout strong": {"font-weight"}, "form small": {"color"}, ".identified strong": {"color"},
-               ".land form small": {"color"},                                                       # the hint under the home page's search box, on the landscape (leg H1). It is no label
-               ".tag.soft": {"border-color", "background"}}                                         # the one tag styled apart (question Q146)
-    seen = set()
-    for selector, body in reaching:
-        looks = {name for name in re.findall(r"(?<![\w-])([a-z-]+)\s*:", body.lower()) if name.startswith(LOOK)}
-        if body is shared[0]:
-            continue
-        assert looks <= allowed.get(selector, set()), (selector, sorted(looks))
-        assert not re.findall(r":has\(|:nth-|:first-|:last-|:only-|:not\(|\[|[+~]", selector), selector   # nothing that could tell one card or one level from another
-        seen.add(selector)
-    assert {".tag.soft", ".caution strong", ".summary strong", "small"} <= seen                      # the pattern really finds the rules that end in a label
+    wrong, seen = found_in(css)
+    assert wrong == []
+    assert {".tag.soft", ".tags", ".caution strong", ".summary strong", "small", ".home .hero h1 span"} <= seen   # the pattern really finds the rules that end in a label
     assert sorted(selector for selector, _ in rules if re.search(r"\.(tag|soft)(?![\w-])", selector)) == [".tag", ".tag.soft"]   # no other rule names a tag, as a part of any selector
+    for planted in (".tags span:last-child { color: var(--teal); }", ".tags span + span { border-color: var(--teal); }", ".tags > :first-child { background: var(--chip); }",
+                    "p.tags span { font-weight: 400; }", "article span { color: var(--muted); }", ".tag.soft { color: var(--link); }", ".tag:first-child { opacity: 0.5; }",
+                    ".tags .tag { border: 0; }"):
+        assert found_in(css + "\n" + planted)[0], planted                # each ordinary way of styling one tag apart trips the test
     assert ":has(" not in css                                                                       # and no rule anywhere looks at what a card holds
     outside_root = re.sub(r":root\s*\{.*?\}", " ", css, flags=re.DOTALL)
     assert not re.findall(r"(?<![\w-])--[\w-]+\s*:", outside_root)                                   # a variable is given its value in a :root block and nowhere else

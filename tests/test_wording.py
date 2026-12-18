@@ -334,7 +334,7 @@ def test_the_words_of_the_redesigned_card_are_held_here_as_literal_text_and_hold
         "WHY_SIMILAR_NAME": "Its registered name is similar to the business name you typed: {similarity} out of 100.",
         "WHY_NAME_NOT_FOUND": "The search did not find this company by its registered name. Compared with the business name you typed, that name measures {similarity} out of 100.",
         "WHY_TRADE_NAME_TYPED": "You typed {trade_name}, which is a trade name this company registered with the state (registration {registration_number}).",
-        "WHY_TRADE_NAME_EVERY_WORD": "Every word of the business name you typed is in {trade_name}, a trade name this company registered with the state (registration {registration_number}).",
+        "WHY_TRADE_NAME_EVERY_WORD": "Every word of the business name you typed, leaving out legal endings and the words AND and THE, is in {trade_name}, a trade name this company registered with the state (registration {registration_number}).",
         "WHY_TRADE_NAME_CLOSE": "This company registered the trade name {trade_name} with the state, and that name is close to the business name you typed (registration {registration_number}).",
         "WHY_TRADE_PLACE_COUNTY": "That registration names {county} as its county, which is the same name as the place you gave.",
         "WHY_TRADE_PLACE_CITY": "That registration gives a mailing address in {city}, which is the place you gave.",
@@ -363,6 +363,7 @@ def test_an_address_line_in_title_case_changes_the_case_of_letters_and_nothing_e
         "400B INVENTED WAY": "400B Invented Way", "12 INVENTED WAY STE 4C": "12 Invented Way Ste 4C",   # letters after a digit that are no ordinal stay as the record has them
         "8 ST. JOHN'S AVE": "8 St. John's Ave", "3 O'INVENTED CT": "3 O'Invented Ct",
         "450 MCINVENTED RD": "450 Mcinvented Rd",                          # nothing is guessed about a name
+        "12 CALLE PEÑA": "12 Calle Peña", "4 BLDG 'A' ST": "4 Bldg 'A' St",   # a letter outside A to Z is a letter, and a quoted unit letter is no possessive (review round 1)
         "12 invented way": "12 Invented Way", "#12 INVENTED-TRACK RD": "#12 Invented-Track Rd",
         "": "", "   ": "   ", "12345": "12345",
     }

@@ -401,10 +401,14 @@ INACTIVE_MARK = "Inactive with the state"
 #                                  and nothing about the business. search.why_matched() picks them, by the same tests
 #                                  as search.evidence(). The terminal and a report's line keep the EVIDENCE_ lines.
 # Three sentences are about a trade name, by how close it is to the typed name (search.Candidate):
-#   WHY_TRADE_NAME_TYPED       trade_similarity is 100: the two names are equal once capitals, punctuation and legal
-#                              endings are read as the name comparison reads them. The sentence prints the name in the
-#                              REGISTRATION's spelling, so "You typed" is true up to those three things only.
-#   WHY_TRADE_NAME_EVERY_WORD  the trade name holds every typed word and more.
+#   WHY_TRADE_NAME_TYPED       trade_similarity is 100, which the measure reaches only for two equal texts: the two
+#                              names are the same once search.name_key() has read both, so up to capitals and
+#                              punctuation. A legal ending is NOT left out here: a typed "Sunny Subs LLC" is not the
+#                              trade name SUNNY SUBS, and gets the next sentence. The sentence prints the name in
+#                              the REGISTRATION's spelling, so "You typed" is true up to those two things only.
+#   WHY_TRADE_NAME_EVERY_WORD  the trade name holds every typed word (search.holds_every_word, which leaves legal
+#                              endings, AND and THE out of what was typed, and the sentence says so, as
+#                              NAME_MATCH_TRADE does).
 #   WHY_TRADE_NAME_CLOSE       neither: the search kept the name because it is close to the typed one.
 # WHY_NAME_NOT_FOUND gives the registered name's measured number without calling the name similar, as
 # EVIDENCE_NAME_NOT_FOUND does. No sentence uses the word rule W4 bans for that number.
@@ -418,7 +422,7 @@ WHY_SIMILAR_NAME = "Its registered name is similar to the business name you type
 WHY_NAME_NOT_FOUND = ("The search did not find this company by its registered name. "
                       "Compared with the business name you typed, that name measures {similarity} out of 100.")
 WHY_TRADE_NAME_TYPED = "You typed {trade_name}, which is a trade name this company registered with the state (registration {registration_number})."
-WHY_TRADE_NAME_EVERY_WORD = ("Every word of the business name you typed is in {trade_name}, "
+WHY_TRADE_NAME_EVERY_WORD = ("Every word of the business name you typed, leaving out legal endings and the words AND and THE, is in {trade_name}, "
                              "a trade name this company registered with the state (registration {registration_number}).")
 WHY_TRADE_NAME_CLOSE = ("This company registered the trade name {trade_name} with the state, "
                         "and that name is close to the business name you typed (registration {registration_number}).")
@@ -683,20 +687,21 @@ def title_case(text: str) -> str:
     letters gets a capital first letter and small letters after it, with four exceptions:
     a word of KEPT_IN_CAPITALS stays in capitals; an ordinal's ending right after a digit
     is small (103RD as 103rd); any other letters right after a digit stay as the record
-    has them (a unit such as 400B); and one letter after an apostrophe is small (JOHN'S as
-    John's). Nothing is guessed beyond that: MCDONALD is shown as Mcdonald.
+    has them (a unit such as 400B); and one letter after an apostrophe that follows a
+    letter is small (JOHN'S as John's, while a quoted unit such as 'A' stays). A letter is
+    any letter, so PEÑA is Peña. Nothing is guessed beyond that: MCDONALD is shown as Mcdonald.
     """
     def one(found: re.Match) -> str:
         word, before = found.group(0), found.string[found.start() - 1] if found.start() else ""
         if before.isdigit():
             return word.lower() if word.upper() in ORDINAL_ENDINGS else word
-        if before and before in "'’" and len(word) == 1:   # `before` is empty at the start of a line, and an empty text is "in" every text
+        if before and before in "'’" and len(word) == 1 and found.string[found.start() - 2:found.start() - 1].isalpha():   # `before` is empty at the start of a line, and an empty text is "in" every text
             return word.lower()
         if word.upper() in KEPT_IN_CAPITALS:
             return word.upper()
         return word[0].upper() + word[1:].lower()
 
-    return re.sub(r"[A-Za-z]+", one, text)
+    return re.sub(r"[^\W\d_]+", one, text)                    # each run of letters of any alphabet: a word character that is no digit and no underscore
 
 
 def place_title_case(text: str) -> str:

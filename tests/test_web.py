@@ -643,6 +643,7 @@ def test_a_company_found_through_a_trade_name_says_so_on_its_card_with_the_regis
     assert seen(first_card).count("fetched") == 2 and seen(first_card).count("fetched 2026-12-03") == 1   # and the company record's, another date, on the line above it
     assert "The search did not find this company by its registered name. Compared with the business name you typed, that name measures" in seen(why)
     assert "is similar" not in seen(first_card) and "not found by its registered name" not in seen(first_card)   # only the trade name brought it back, so its own name is not called similar,
+    assert "measures" not in seen(first_card.replace(why, "")) and "out of 100" not in seen(first_card.replace(why, ""))   # and the number stands inside the fold alone, not on the open card
     assert wording.POSSIBLE_CAUTION_NOT_BY_NAME in seen(first_card)       # neither in its reasons nor in the caution above them
     assert all(wording.POSSIBLE_CAUTION in seen(card) for card in shortlist.text.split("<article>")[2:] if "Possible match" in card)   # a company found by its own name keeps the usual caution
     other_cards = [card.split("</article>")[0] for card in shortlist.text.split("<article>")[2:]]
