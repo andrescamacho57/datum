@@ -1756,9 +1756,44 @@ def test_behind_a_proxy_the_named_header_tells_visitors_apart():
     assert browser.post("/search", data={"note": NOTE}, headers={"X-Real-IP": "203.0.113.7"}).status_code == 200
     assert browser.post("/search", data={"note": NOTE}, headers={"X-Real-IP": "203.0.113.7"}).status_code == 429
     assert browser.post("/search", data={"note": NOTE}, headers={"X-Real-IP": "203.0.113.8"}).status_code == 200
-    assert limits.visitor_address("10.9.9.9", {"X-Real-IP": " 203.0.113.7, 10.0.0.1"}, "X-Real-IP") == "203.0.113.7"
+    assert limits.visitor_address("10.9.9.9", {"X-Real-IP": "203.0.113.7, 198.51.100.4"}, "X-Real-IP") == "198.51.100.4"   # the proxy's entry is the last
     assert limits.visitor_address("10.9.9.9", {}, "X-Real-IP") == "10.9.9.9"   # a request without the header is counted by where it came from
-    assert limits.visitor_address("10.9.9.9", {"X-Real-IP": "203.0.113.7"}, "") == "10.9.9.9"   # with no setting the header is not believed
+    for made_up in ("x" * 5000, "not-an-address", "203.0.113.7.9", ""):  # a value that is not an address gives no fresh count
+        assert limits.visitor_address("10.9.9.9", {"X-Real-IP": made_up}, "X-Real-IP") == "10.9.9.9"
+
+
+def test_with_no_header_setting_a_visitor_sent_header_changes_nothing():
+    # Fails if the header is believed when no setting asked for it: then each made-up value would be a fresh count.
+    app, handed = make(caps=capped(Clock(), searches=1), local_only=False)
+    browser = client_for(app, address="10.9.9.9")
+    assert browser.post("/search", data={"note": NOTE}, headers={"X-Real-IP": "203.0.113.7"}).status_code == 200
+    assert browser.post("/search", data={"note": NOTE}, headers={"X-Real-IP": "203.0.113.8"}).status_code == 429
+    assert limits.visitor_address("10.9.9.9", {"X-Real-IP": "203.0.113.7", "": "203.0.113.9"}, "") == "10.9.9.9"
+    assert len(handed) == 1
+
+
+def test_the_real_start_reads_the_four_cap_settings(monkeypatch):
+    # Fails if create_app_from_environment builds its caps but does not hand them to the app.
+    import sys
+    import types
+
+    import anthropic
+
+    def refuses(client, note):
+        raise RuntimeError("no model in tests")
+
+    # A stand-in for datum.extract, so the test never imports the real one, which reads the local secrets file.
+    monkeypatch.setitem(sys.modules, "datum.extract", types.SimpleNamespace(extract_fields=refuses))
+    monkeypatch.setattr(anthropic, "Anthropic", lambda **options: object())
+    for name, value in (("APP_ACCESS_CODE", CODE), ("APP_SEARCHES_PER_VISITOR", "5"), ("APP_MODEL_CALLS_PER_DAY", "1")):
+        monkeypatch.setenv(name, value)
+    browser = client_for(web.create_app_from_environment())
+    browser.post("/search", data={"note": NOTE})                          # spends the day's one call, and fails as the stand-in does
+    refused = browser.post("/search", data={"note": NOTE})
+    assert refused.status_code == 429 and site_text.LIMIT_TODAY in refused.text
+    monkeypatch.setenv("APP_SEARCHES_PER_VISITOR", "0")
+    with pytest.raises(RuntimeError, match="APP_SEARCHES_PER_VISITOR is not a whole number above zero"):
+        web.create_app_from_environment()
 
 
 def test_the_cap_settings_default_to_20_in_10_minutes_and_2000_a_day_and_a_bad_value_stops_the_start():

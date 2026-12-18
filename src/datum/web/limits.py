@@ -10,13 +10,14 @@ nobody is watching the bill in real time. Two caps keep a mistake or a script fr
                                 address, X-Real-IP on Railway. Unset, the address the request came from is used
 
 Both caps live in memory. A restart starts both counts again from zero, and two copies of the app
-would each count on their own. That is acceptable for one copy of the app on one host, and the
-deploy guide, docs/deploy_railway.md, keeps it at one.
+would each count on their own. That is acceptable for one copy of the app on one host, so the
+app runs as one copy. The daily cap therefore bounds a day's calls between restarts, not across them.
 
 A setting that is not a whole number above zero stops the start, like a missing access code: a
 typing mistake must not turn a cap off (rule W8, fail closed).
 """
 
+import ipaddress                            # a header's value is believed only when it is a network address
 import threading                            # a lock, because requests are answered on several threads
 import time                                 # the clock the window is measured on
 from collections import OrderedDict, deque  # the addresses seen, oldest first, and each one's search times
@@ -113,13 +114,16 @@ class ModelCallsPerDay:
 
 
 def visitor_address(client_host: str, headers: Mapping[str, str], header_name: str) -> str:
-    """The address a visitor is counted under: the named header's first address when the setting names one and it is present,
-    otherwise the address the request came from. Behind a host's proxy every request comes from the proxy, so without the
-    header every visitor would share one count."""
+    """The address a visitor is counted under: the named header's address when the setting names one and it holds a valid
+    network address, otherwise the address the request came from. Behind a host's proxy every request comes from the proxy,
+    so without the header every visitor would share one count."""
     if header_name:
-        given = headers.get(header_name, "").split(",")[0].strip()
-        if given:
-            return given
+        # The last entry of a list is the one the proxy wrote; the ones before it are whatever the visitor sent.
+        given = headers.get(header_name, "").split(",")[-1].strip()
+        try:
+            return str(ipaddress.ip_address(given))
+        except ValueError:                  # not an address: a made-up value must not give a script a fresh count each time
+            pass
     return client_host
 
 
