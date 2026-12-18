@@ -14,13 +14,13 @@ import inspect                              # reads the source of the module und
 import re                                   # the search for the words rule W4 bans
 from pathlib import Path                    # the path of extract.py, which one test reads as text
 from dataclasses import replace             # a copy of a frozen dataclass with one field changed
-from datetime import datetime, timezone     # a fetch time in UTC, for a record with a date of its own
+from datetime import date, datetime, timezone   # a fetch time in UTC, for a record with a date of its own, and a license's expiration date
 
 import pytest                               # the test runner; parametrize runs one test body over several cases
 
 import report_fixtures as fx                # tests/report_fixtures.py: the fixture rows as objects
 from datum import report, wording
-from datum.report_builder import FakeReportBackend
+from datum.report_builder import FakeReportBackend, LicenseRow
 from datum.search import FakeBackend, TradeName
 
 NOTE = "invented air conditioning boynton beach, ask for the owner Jane Q Doe, cell 904-555-0100"
@@ -46,11 +46,11 @@ class Talk:
         return "\n".join(self.asked + self.said)
 
 
-def run(talk, tmp_path, note=NOTE, fields=FIELDS, companies=None, extract=None, trade_names=None, by_name=None):
+def run(talk, tmp_path, note=NOTE, fields=FIELDS, companies=None, extract=None, trade_names=None, by_name=None, licenses=None):
     companies = fx.load_companies() if companies is None else companies
     found_by_name = companies if by_name is None else by_name           # what the registered-name step brings back: every company, unless a test wants fewer
     return report.run(
-        note, extract or (lambda text: dict(fields)), FakeBackend(found_by_name, trade_names), FakeReportBackend(companies, fx.load_flags(), fx.load_sources()),
+        note, extract or (lambda text: dict(fields)), FakeBackend(found_by_name, trade_names), FakeReportBackend(companies, fx.load_flags(), fx.load_sources(), licenses=licenses),
         ask=talk.ask, say=talk.say, today=lambda: fx.BUILT_ON, reports_dir=tmp_path,
     )
 
@@ -771,3 +771,23 @@ def test_the_terminal_prints_a_registrations_place_with_the_registrations_source
     question = next(prompt for prompt in talk.asked if "That's only a POSSIBLE match" in prompt)
     assert "that registration" not in question and "INVENTVILLE" not in question
     assert "that registration" not in saved and "INVENTVILLE" not in saved and "99990" not in saved + printed
+
+
+# --- The license line (leg K1) --------------------------------------------------------------
+
+def test_the_terminals_shortlist_says_a_companys_license_under_its_source_and_nothing_for_a_company_without_one(tmp_path):
+    search = "https://www.myfloridalicense.com/portalsearches/VerifyLicensee"
+    fetched = datetime(2026, 11, 12, 6, 49, 42, tzinfo=timezone.utc)
+    rows = [LicenseRow(number, number[:3], kind, "current, active", date(2027, 8, 31), search, f"Florida DBPR license {number}", fetched, True)
+            for number, kind in (("CGC0000002", "Certified General Contractor"), ("CCC0000001", "Certified Roofing Contractor"))]
+    talk = Talk(["1"])
+    path = run(talk, tmp_path, licenses={fx.LIEN_COMPANY: rows, "T26000000099": rows})
+    lines = [line.strip() for line in talk.said if line.strip().startswith("Licensed as:")]
+    assert lines == ["Licensed as: certified roofing contractor (DBPR license CCC0000001, current, active, expiration date 2027-08-31) and 1 more license "
+                     f"(Source: Florida DBPR license CCC0000001 ({search}) · fetched about 2026-11-12)"]
+    assert "**Licensed as:**" in path.read_text() and path.read_text().count("Florida DBPR license C") == 2   # the saved report lists both
+    # With no license on file for any company on the list, the terminal says nothing about licenses.
+    quiet = Talk(["1"])
+    saved = run(quiet, tmp_path / "none")
+    assert "Licensed as" not in quiet.everything and "Licensed as" not in saved.read_text()
+

@@ -31,7 +31,7 @@ from starlette.datastructures import Headers   # request headers as the app rece
 import report_fixtures as fx                # tests/report_fixtures.py: the fixture rows as objects
 import datum.web.app as web
 from datum import wording
-from datum.report_builder import FakeReportBackend, TradeNameRow
+from datum.report_builder import FakeReportBackend, LicenseRow, TradeNameRow
 from datum.search import FakeBackend, TradeName
 from datum.web import limits, site_text
 from datum.web.app import Picks, code_given, create_app, other_machines_allowed
@@ -2089,3 +2089,77 @@ def test_a_report_page_says_the_principal_address_under_its_title_and_only_when_
     assert on_a_part and all("!important" not in body for _, body in on_a_part)
     assert all("display: block;" in body for where, body in on_a_part if where > at)
     assert [selector for where, selector, body in rules if ".part" in selector and "display" in body and where < at] == [".part"]   # and none before it is more specific than it
+# --- The license line (leg K1) --------------------------------------------------------------
+DBPR_SEARCH = "https://www.myfloridalicense.com/portalsearches/VerifyLicensee"   # typed out, not read from the app
+def a_license(number: str, kind: str | None = "Certified Roofing Contractor", status: str = "current, active") -> LicenseRow:
+    """An invented license row as the mart holds one: no name in it."""
+    return LicenseRow(number, number[:-7], kind, status, date(2027, 8, 31), DBPR_SEARCH, f"Florida DBPR license {number}", datetime(2026, 11, 12, 6, 49, 42, tzinfo=timezone.utc), True)
+def test_a_shortlist_card_says_its_companys_license_once_with_dbprs_search_page_and_a_card_without_one_says_nothing():
+    base = next(company for company in fx.load_companies() if company.document_number == fx.NO_FLAG_COMPANY)
+    one = replace(base, document_number="T26000000910", entity_name="INVENTED AIR CONDITIONING ONE LLC", name_key="INVENTED AIR CONDITIONING ONE")
+    three = replace(base, document_number="T26000000911", entity_name="INVENTED AIR CONDITIONING TWO LLC", name_key="INVENTED AIR CONDITIONING TWO")
+    none = replace(base, document_number="T26000000912", entity_name="INVENTED AIR CONDITIONING SIX LLC", name_key="INVENTED AIR CONDITIONING SIX")
+    hidden = replace(base, document_number="T26000000913", entity_name="INVENTED AIR CONDITIONING TEN LLC", name_key="INVENTED AIR CONDITIONING TEN")
+    licenses = {"T26000000910": [a_license("CCC0000001")],
+                "T26000000911": [a_license("RA0000003", None), a_license("CGC0000002", "Certified General <b>Contractor</b>"), a_license("CAC0000004", "Certified Air Conditioning Contractor")],
+                "T26000000913": [a_license("CCC0000009", status="current, probation")]}
+    app, _ = make(companies=[one, three, none, hidden], report_trade_names={"licenses": licenses})
+    page = client_for(app).post("/search", data={"note": NOTE}).text
+    cards = {re.search(r"Document number (\S+?)<", card).group(1): card for card in re.findall(r"<article>.*?</article>", page, flags=re.DOTALL)}
+    link = record_link(DBPR_SEARCH, "DBPR&#39;s license search page")
+    assert ('<p class="license"><strong>Licensed as:</strong> <span class="as-recorded">certified roofing contractor (DBPR license CCC0000001, current, active, expiration date 2027-08-31)</span>'
+            f' <small>(Source: {link} · fetched about 2026-11-12)</small></p>') in cards["T26000000910"]
+    # Three licenses: the first by number, how many more, one link. The kind is DBPR's words in lower case, escaped, never markup.
+    assert ('<span class="as-recorded">certified air conditioning contractor (DBPR license CAC0000004, current, active, expiration date 2027-08-31)</span> and 2 more licenses <small>'
+            in cards["T26000000911"])
+    assert "CGC0000002" not in cards["T26000000911"] and "RA0000003" not in cards["T26000000911"] and "<b>" not in page
+    for number in ("T26000000910", "T26000000911"):
+        card = cards[number]
+        assert card.count("Licensed as:") == 1 and card.count(DBPR_SEARCH) == 1
+        assert card.index('<ul class="reasons">') < card.index('<p class="license">') < card.index('<p class="source">')   # under the reasons, above the company's own source
+    # No license in the data, or only one whose status a page may not print: no line, and no sentence about licenses at all.
+    for number in ("T26000000912", "T26000000913"):
+        assert "Licensed" not in cards[number] and "license" not in seen(cards[number]).lower() and DBPR_SEARCH not in cards[number]
+    assert "probation" not in page and BANNED.findall(seen(page)) == []
+    # The line changes no level and no order: the same search without licenses gives the same cards but for the line.
+    plain = client_for(make(companies=[one, three, none, hidden])[0]).post("/search", data={"note": NOTE}).text
+    assert "Licensed" not in plain
+    assert re.sub(r'<p class="license">.*?</p>\n', "", re.sub(r"from=[^\"]+", "from=", page)) == re.sub(r"from=[^\"]+", "from=", plain)
+def test_the_companies_under_a_shortlist_get_no_license_line_and_none_is_read_for_them():
+    base = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
+    seven = [replace(base, document_number=f"T2600000010{n}", entity_name=f"INVENTED AIR {suffix}", name_key=f"INVENTED AIR {suffix}")
+             for n, suffix in enumerate(("LLC", "INC", "CORP", "CO", "LTD", "LP", "PA"), start=1)]
+    asked = []
+    class Counting(FakeReportBackend):
+        def licenses(self, document_number):
+            asked.append(document_number)
+            return super().licenses(document_number)
+    backend = Counting(seven, [], fx.load_sources(), licenses={company.document_number: [a_license("CCC0000001")] for company in seven})
+    @contextmanager
+    def open_backends():
+        yield FakeBackend(seven), backend
+    app = create_app(CODE, lambda note: {"business_name": "Invented Air", "city": "", "street": "", "is_specific": True}, open_backends, today=lambda: fx.BUILT_ON)
+    page = client_for(app).post("/search", data={"note": "invented air"}).text
+    cards = re.findall(r"<article>.*?</article>", page, flags=re.DOTALL)
+    listed, under = [card for card in cards if 'href="/company/' in card], [card for card in cards if 'href="/company/' not in card]
+    assert len(listed) == 5 and len(under) == 2
+    assert all(card.count("Licensed as:") == 1 for card in listed) and all("Licensed" not in card for card in under)
+    assert len(asked) == 5 and len(set(asked)) == 5                       # one read for each company on the list, and none for the two under it
+def test_a_report_page_lists_every_license_under_the_summary_with_the_caveat_once_and_a_report_without_one_says_nothing():
+    licenses = {fx.NO_FLAG_COMPANY: [a_license("CGC0000002", "Certified General <b>Contractor</b>"), a_license("CCC0000001"), a_license("CCC0000009", status="suspended")]}
+    page = client_for(make(report_trade_names={"licenses": licenses})[0]).get("/company/" + fx.NO_FLAG_COMPANY).text
+    link = record_link(DBPR_SEARCH, "DBPR&#39;s license search page")
+    assert ('<section class="licenses">\n<p><strong>Licensed as:</strong></p>\n<ul>\n'
+            '<li><span class="as-recorded">certified roofing contractor (DBPR license CCC0000001, current, active, expiration date 2027-08-31)</span> '
+            f'<span class="registration">Source: {link} · fetched about 2026-11-12</span></li>\n'
+            '<li><span class="as-recorded">certified general &lt;b&gt;contractor&lt;/b&gt; (DBPR license CGC0000002, current, active, expiration date 2027-08-31)</span> '
+            f'<span class="registration">Source: {link} · fetched about 2026-11-12</span></li>\n</ul>\n'
+            '<p><small>From DBPR&#39;s construction licensee file. A license is held by a person who qualifies the business. '
+            'This line is about the license that names this company, not about the person.</small></p>\n</section>') in page
+    text = seen(page)
+    assert text.index("Active with the state as of") < text.index("Licensed as:") < text.index("The records behind this summary")
+    assert "CCC0000009" not in page and "suspended" not in page           # ruling R12: a status about discipline reaches no page
+    assert "No flags found in the sources checked." in text               # a license is not a flag, and the summary's count does not move
+    assert BANNED.findall(text) == []
+    without = client_for(make()[0]).get("/company/" + fx.NO_FLAG_COMPANY).text
+    assert 'class="licenses"' not in without and "Licensed" not in without and "held by a person" not in without
