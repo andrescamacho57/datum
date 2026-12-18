@@ -20,8 +20,9 @@
         rule: the three levels, "Inactive with the state" and "Status not on record" differ by
         their word, never by their look. One exception, which Andres asked for on Dec 18, 2026
         (question Q146): "Active with the state" has the soft teal behind it that a trade name's
-        pill has. It is the status on the record on the pale tint --chip, and no tick,
-        green or red comes with it. tests/test_web_design.py holds the colors and trips on the
+        pill has. It is the status on the record on the pale tint --chip, and no tick
+        comes with it. That tint sits at the green end of teal, and Q146 gives its numbers.
+        tests/test_web_design.py holds the colors and trips on the
         ordinary ways of styling one label apart, and scripts/preview_pages.py compares 31
         computed properties of every outlined label on every page.
      2. A phone first. The rules outside any `@media` block are the phone layout. A wider
