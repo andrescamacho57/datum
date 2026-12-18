@@ -533,7 +533,8 @@ def test_each_card_of_what_datum_checks_has_its_line_icon_on_the_left_at_every_w
     assert len(side_by_side) == 1 and "grid-template-columns: 60px minmax(0, 1fr);" in side_by_side[0][1] and "align-items: center;" in side_by_side[0][1]
     at = side_by_side[0][0]
     assert sheet[:at].count("{") == sheet[:at].count("}")                                           # outside every @media block: it holds on a phone
-    assert [selector for _, selector, body in rules if ".kind" in selector and "grid-template-columns" in body and not selector.startswith(".cards")] == [".card.kind"]   # and no other rule lays a card out again
+    assert sorted(selector for _, selector, body in rules if ".kind" in selector and "grid-template-columns" in body) == [".card.kind", ".cards.kinds"]   # no other rule lays a card out again: the second is the row of cards, not a card
+    assert all("display" not in body and "grid-template" not in body and "flex" not in body for _, selector, body in rules if ".chip" in selector and selector != ".chip")   # and none moves the square
     chip = [body for _, selector, body in rules if selector == ".chip"]
     assert len(chip) == 1 and "width: 60px;" in chip[0] and "height: 60px;" in chip[0] and "border-radius: 14px;" in chip[0]   # a rounded square about 60 pixels wide
 
