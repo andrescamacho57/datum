@@ -796,7 +796,7 @@ def typed_trade_names_first(candidates: list[Candidate]) -> list[Candidate]:
       1. the companies whose REGISTERED name is the typed name (exact_name), in the order
          they had;
       2. the companies that trade under the typed name (trades_under_typed_name) and are
-         not in part 1, an active one ahead of an inactive one only past neighbours of
+         not in part 1, an active one ahead of one that is not active only past neighbours of
          its own level (active_first_at_each_level), and otherwise in the order they had;
       3. everyone else, in the order they had.
 
@@ -866,7 +866,7 @@ def typed_trade_names_first(candidates: list[Candidate]) -> list[Candidate]:
 
 
 def active_first_at_each_level(trading: list[Candidate]) -> list[Candidate]:
-    """The companies of part 2, with an active one moved ahead of an inactive one only past neighbours of its own level.
+    """The companies of part 2, with an active one moved ahead of one that is not active only past neighbours of its own level.
 
     Two companies of one group can still differ in what sets their level: one has its
     PRINCIPAL city in the place typed (city_match, which makes it Likely), the other is in

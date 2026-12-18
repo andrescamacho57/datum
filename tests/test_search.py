@@ -2173,7 +2173,8 @@ def test_a_trade_name_one_letter_off_takes_its_company_past_the_city_step_and_th
 # The third review round found that the status step among the companies that trade under the typed name could still
 # put a Possible above a Likely when the two levels alternate, and that no test above failed with the step switched off.
 # The step now reads the part as stretches of neighbours of one level. Each test below states the order before the pass
-# and after it, so it fails when the step does nothing as well as when it does too much.
+# and after it. The ones whose order changes fail when the step does nothing; d, e, i and j, whose order must stay as it
+# was, fail when the step does too much.
 
 def before_the_trade_name_pass(ranked):
     return numbers(active_before_inactive(sorted(ranked, key=by_words_then_city)))
