@@ -27,6 +27,7 @@ from datum.load_postgres import (
     ADDRESSES, ADDRESSES_CHECK_SQL, ADDRESSES_FILL_SQL, NAMES, NAMES_CHECK_SQL, NAMES_FILL_SQL, TABLES, TRADE_NAMES, TRADE_NAMES_CHECK_SQL,
     TRADE_NAMES_FILL_SQL, TRADE_NAMES_ONLY_CHECK_SQL, ExportError, check_header, create_statement, export_files, index_statements, load,
     load_trade_names_only, read_expected_counts, swap_statements,
+    LICENSES_CHECK_SQL, LICENSES_ONLY_CHECK_SQL, load_licenses_only,
 )
 
 BY_NAME = {table.name: table for table in TABLES}
@@ -55,27 +56,29 @@ def write_counts(export_dir, counts):
     write_export(export_dir, "export_counts", list(counts.items()), header=["TABLE_NAME", "ROW_COUNT"], file_name="export_counts.csv.gz")
 
 
-FULL_COUNTS = {"company_search": 3, "company_flags": 2, "company_possible_matches": 0, "source_coverage": 5, "company_trade_names": 4}
+FULL_COUNTS = {"company_search": 3, "company_flags": 2, "company_possible_matches": 0, "source_coverage": 5, "company_trade_names": 4, "company_licenses": 2}
 
 
 def a_full_export(export_dir, counts=None):
-    """A small, consistent export: 3 companies, 2 flags, no possible matches (so no file), 5 sources, 4 trade names."""
+    """A small, consistent export: 3 companies, 2 flags, no possible matches (so no file), 5 sources, 4 trade names, 2 licenses."""
     write_export(export_dir, "company_search", [a_row("company_search", n) for n in range(3)])
     write_export(export_dir, "company_flags", [a_row("company_flags", n) for n in range(2)])
     write_export(export_dir, "source_coverage", [a_row("source_coverage", n) for n in range(5)])
     write_export(export_dir, "company_trade_names", [a_row("company_trade_names", n) for n in range(4)])
+    write_export(export_dir, "company_licenses", [a_row("company_licenses", n) for n in range(2)])
     write_counts(export_dir, counts or FULL_COUNTS)
 
 
 class FakeConnection:
     """Stands in for a psycopg connection: it records every statement and counts the rows copied into each table."""
 
-    def __init__(self, names_check=None, addresses_check=None, trade_names_check=None):
+    def __init__(self, names_check=None, addresses_check=None, trade_names_check=None, licenses_check=0):
         self.log = []                       # every statement, in the order it arrived, plus BEGIN and COMMIT markers
         self.rows = {}                      # table name → rows copied into it
         self.names_check = names_check      # what the same-companies check answers. None = the two tables agree
         self.addresses_check = addresses_check   # the same, for the narrow address table
         self.trade_names_check = trade_names_check   # the same, for the narrow table of trade names (five numbers)
+        self.licenses_check = licenses_check    # how many loaded licenses have no company (leg K1). 0 = every license has one
 
     def execute(self, statement, params=None):
         self.log.append(" ".join(statement.split()))                      # one line per statement, extra spaces removed
@@ -94,6 +97,8 @@ class FakeConnection:
             self.rows["company_search_trade_names_new"] = self.rows["company_trade_names_new"]   # in this stand-in every loaded trade name is active
         if statement in (TRADE_NAMES_CHECK_SQL, TRADE_NAMES_ONLY_CHECK_SQL):   # the full load's check, or the one a load of the trade names alone runs (leg F3)
             return FakeResult(self.trade_names_check or (self.rows["company_search_trade_names_new"], self.rows["company_trade_names_new"], 0, 0, 0))
+        if statement in (LICENSES_CHECK_SQL, LICENSES_ONLY_CHECK_SQL):   # the full load's check, or the one a load of the licenses alone runs (leg K1)
+            return FakeResult(self.licenses_check)
         if statement.startswith("select count(*) from "):
             return FakeResult(self.rows[words[-1]])
         return FakeResult(None)
@@ -174,8 +179,13 @@ def test_the_counts_file_must_be_there_once_and_cover_every_table(tmp_path):
     with pytest.raises(ExportError, match="exactly one export_counts file"):
         read_expected_counts(tmp_path)                                    # no download at all
     write_counts(tmp_path, {"company_search": 3})
-    with pytest.raises(ExportError, match="no count for: company_flags, company_possible_matches, source_coverage, company_trade_names"):
+    with pytest.raises(ExportError, match="no count for: company_flags, company_possible_matches, source_coverage, company_trade_names, company_licenses$"):
         read_expected_counts(tmp_path)
+    # Since leg K1 a load of one table asks for that table's count alone: scripts 28 and 29 each write the file again,
+    # with five rows and with six, so the file left by script 28 has no count for the licenses.
+    assert read_expected_counts(tmp_path, ("company_search",)) == {"company_search": 3}
+    with pytest.raises(ExportError, match="no count for: company_licenses$"):
+        read_expected_counts(tmp_path, ("company_licenses",))
     write_export(tmp_path, "export_counts", [], header=["TABLE_NAME", "ROW_COUNT"], file_name="second.csv.gz")
     with pytest.raises(ExportError, match="found 2"):
         read_expected_counts(tmp_path)                                    # two exports mixed in one folder
@@ -646,5 +656,140 @@ def test_the_flag_runs_the_load_of_the_trade_names_alone_and_no_flag_runs_the_fu
 
     monkeypatch.setattr(load_postgres, "load", stand_in("every table"))
     monkeypatch.setattr(load_postgres, "load_trade_names_only", stand_in("the trade names alone"))
+    monkeypatch.setattr(load_postgres, "load_licenses_only", stand_in("the licenses alone"))
     assert load_postgres.main(["--only-trade-names"]) == 1 and ran == ["the trade names alone"]
     assert load_postgres.main([]) == 1 and ran == ["the trade names alone", "every table"]
+    assert load_postgres.main(["--only-licenses"]) == 1 and ran[2:] == ["the licenses alone"]   # leg K1: the third way to run
+    with pytest.raises(SystemExit):                                       # both flags: argparse stops the run with its usage text, and nothing is loaded
+        load_postgres.main(["--only-trade-names", "--only-licenses"])
+    assert len(ran) == 3
+
+
+# --- Leg K1: the sixth table, company_licenses --------------------------------------------------
+
+LICENSE_COLUMNS = ["document_number", "license_number", "occupation_code", "license_type", "license_status", "expiration_date",
+                   "source", "source_url", "citation", "source_file", "fetched_at", "fetched_at_is_approximate"]
+
+
+def test_the_licenses_table_holds_twelve_columns_no_name_and_one_status():
+    table = BY_NAME["company_licenses"]
+    assert [name for name, _ in table.columns] == LICENSE_COLUMNS         # the list script 29 writes, in its order. No holder's name, no business name, no address
+    assert not [name for name in LICENSE_COLUMNS if "name" in name or "address" in name or "city" in name or "zip" in name]
+    created = create_statement(table)
+    assert "constraint company_licenses_new_pkey primary key (document_number, license_number)" in created   # the mart's grain
+    # Ruling R12: a license on probation or suspended never reaches a page. The mart leaves those out, and Postgres refuses any other status.
+    assert "constraint company_licenses_new_check check (license_status = 'current, active' and source = 'dbpr')" in created
+    definitions = dict(table.columns)
+    assert definitions["license_type"] == "text" and definitions["expiration_date"] == "date"   # the two a record may lack: a code with no words, and a license with no date
+    for required in ("document_number", "license_number", "occupation_code", "license_status", "source", "citation"):
+        assert definitions[required] == "text not null", required
+
+
+def test_a_full_load_checks_that_every_license_has_a_company_before_anything_is_swapped(tmp_path):
+    a_full_export(tmp_path)
+    conn = FakeConnection()
+    result = load(conn, tmp_path)
+    assert result["loaded"]["company_licenses"] == 2 and result["expected"]["company_licenses"] == 2
+    begin = conn.log.index("BEGIN")
+    assert conn.log.index("select count(*) from company_licenses_new") < conn.log.index(LICENSES_CHECK_SQL) < begin
+    assert not [s for s in conn.log[:conn.log.index(LICENSES_CHECK_SQL)] if s.startswith("create index")]   # the check comes before any index is built
+    assert set(swap_statements(BY_NAME["company_licenses"])) <= set(conn.log[begin:])   # and the table is swapped in with the rest, inside the one transaction
+    assert "company_search_new" in LICENSES_CHECK_SQL                     # a full load compares with the companies it has just loaded
+
+    a_full_export(tmp_path)
+    conn = FakeConnection(licenses_check=3)
+    with pytest.raises(ExportError, match="3 rows of company_licenses belong to a company that company_search does not hold, nothing was swapped in"):
+        load(conn, tmp_path)
+    assert "BEGIN" not in conn.log and not [s for s in conn.log if " rename " in s]
+    assert "drop table if exists company_licenses_new" in conn.log[conn.log.index(LICENSES_CHECK_SQL):]   # the half-loaded copies are removed
+    assert not [s for s in conn.log if s.startswith("create index")]
+
+
+def test_the_license_check_counts_the_licenses_whose_company_the_app_does_not_hold():
+    db = sqlite3.connect(":memory:")                                      # the loader's own text, run in SQLite against small invented tables
+    db.execute("create table company_licenses_new (document_number text, license_number text)")
+    db.execute("create table company_search (document_number text primary key)")       # the LIVE table, which a load of the licenses alone reads
+    db.execute("create table company_search_new (document_number text primary key)")   # the copy a full load has just loaded
+    db.executemany("insert into company_licenses_new values (?, ?)", [("T1", "CCC0000001"), ("T1", "CGC0000002"), ("T9", "CAC0000003")])
+    db.execute("insert into company_search values ('T1')")
+    db.executemany("insert into company_search_new values (?)", [("T1",), ("T9",)])
+    assert db.execute(LICENSES_ONLY_CHECK_SQL).fetchone() == (1,)         # T9 is not a company the app holds today
+    assert db.execute(LICENSES_CHECK_SQL).fetchone() == (0,)              # and it is one of the companies being loaded
+    db.execute("insert into company_search values ('T9')")
+    assert db.execute(LICENSES_ONLY_CHECK_SQL).fetchone() == (0,)
+    assert "company_search_new" not in LICENSES_ONLY_CHECK_SQL            # no copy of the companies is being loaded, so the check must not look for one
+
+
+def a_licenses_export(export_dir, counts=None):
+    """An export that holds the licenses and the counts file and no other table's files, as script 29 downloads it."""
+    write_export(export_dir, "company_licenses", [a_row("company_licenses", n) for n in range(2)])
+    write_counts(export_dir, counts or FULL_COUNTS)
+
+
+def test_a_load_of_the_licenses_alone_replaces_one_table_in_one_transaction_and_touches_no_other(tmp_path):
+    a_licenses_export(tmp_path)                                           # the other five tables have no file on disk, and none is needed
+    conn = FakeConnection()
+    result = load_licenses_only(conn, tmp_path)
+    assert result == {"expected": {"company_licenses": 2}, "loaded": {"company_licenses": 2}, "index_seconds": {}}
+    begin, commit = conn.log.index("BEGIN"), conn.log.index("COMMIT")
+    before, inside, after = conn.log[:begin], conn.log[begin + 1:commit], conn.log[commit + 1:]
+    assert after == [] and inside == swap_statements(BY_NAME["company_licenses"])   # the swap is the last thing, and it is this one table's
+    assert not [s for s in before if " rename " in s or s.startswith("drop table if exists") and not s.endswith("_new")]   # before it, only the temporary table is touched
+    assert before.index("select count(*) from company_licenses_new") < before.index(LICENSES_ONLY_CHECK_SQL)
+    for statement in conn.log:                                            # no statement names another table, except the check, which only READS the live company_search
+        assert not [name for name in OTHER_TABLES + ("company_trade_names", "company_search_trade_names") if name in statement], statement
+        assert "company_search" not in statement or statement == LICENSES_ONLY_CHECK_SQL, statement
+    # The counts file of this load needs the licenses' count and no other table's.
+    write_counts(tmp_path, {"company_licenses": 2})
+    assert load_licenses_only(FakeConnection(), tmp_path)["loaded"] == {"company_licenses": 2}
+
+
+def test_a_load_of_the_licenses_alone_stops_before_the_swap_when_anything_is_wrong(tmp_path):
+    a_licenses_export(tmp_path, counts=FULL_COUNTS | {"company_licenses": 9})
+    conn = FakeConnection()
+    with pytest.raises(ExportError, match="company_licenses: loaded 2, Snowflake exported 9"):
+        load_licenses_only(conn, tmp_path)                                # the row count is not Snowflake's
+    assert "BEGIN" not in conn.log and not [s for s in conn.log if " rename " in s]
+    assert conn.log[-1] == "drop table if exists company_licenses_new"    # the half-loaded copy is removed
+
+    a_licenses_export(tmp_path)
+    conn = FakeConnection(licenses_check=1)
+    with pytest.raises(ExportError, match="1 rows of company_licenses belong to a company that company_search does not hold, nothing was swapped in"):
+        load_licenses_only(conn, tmp_path)                                # a license of a company the app does not hold
+    assert "BEGIN" not in conn.log and not [s for s in conn.log if " rename " in s]
+    assert conn.log[-1] == "drop table if exists company_licenses_new"
+
+    write_export(tmp_path, "company_licenses", [], header=[name.upper() for name in LICENSE_COLUMNS] + ["LICENSEE_NAME"])   # a file that carries a name
+    for run in (load_licenses_only, load):
+        if run is load:
+            a_full_export(tmp_path)                                       # every table's files, so that the full load gets as far as this table's header
+            write_export(tmp_path, "company_licenses", [], header=[name.upper() for name in LICENSE_COLUMNS] + ["LICENSEE_NAME"])
+        conn = FakeConnection()
+        with pytest.raises(ExportError, match="the header is"):
+            run(conn, tmp_path)
+        assert conn.log == []                                             # refused before the database is touched
+
+    for path in (tmp_path / "company_licenses").iterdir():                # the counts say two rows and no file arrived
+        path.unlink()
+    conn = FakeConnection()
+    with pytest.raises(ExportError, match="company_licenses: Snowflake exported 2 rows and no file is on disk"):
+        load_licenses_only(conn, tmp_path)
+    assert conn.log == []
+
+    write_counts(tmp_path, {name: count for name, count in FULL_COUNTS.items() if name != "company_licenses"})   # the five-row file script 28 writes
+    with pytest.raises(ExportError, match="no count for: company_licenses"):
+        load_licenses_only(FakeConnection(), tmp_path)
+
+
+def test_a_load_of_the_trade_names_alone_needs_no_count_for_the_licenses(tmp_path):
+    # Script 28 writes the counts file with five rows. After leg K1 the loader knows six tables, and a load of the trade
+    # names alone must still run from that file. The full load must not: it would swap in a table nobody counted.
+    five = {name: count for name, count in FULL_COUNTS.items() if name != "company_licenses"}
+    a_trade_names_export(tmp_path, counts=five)
+    assert load_trade_names_only(FakeConnection(), tmp_path)["loaded"] == {"company_trade_names": 4}
+    a_full_export(tmp_path, counts=five)
+    conn = FakeConnection()
+    with pytest.raises(ExportError, match="no count for: company_licenses"):
+        load(conn, tmp_path)
+    assert conn.log == []
+
