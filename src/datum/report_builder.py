@@ -179,17 +179,19 @@ CARE_OF = re.compile(r"(^|[^A-Z])(C/O|C/0|CARE OF|ATTN|ATTENTION)([^A-Z]|$)|%", 
 # thing. Rarer spellings pass ("C / O", "ATT:", a mark with the name glued to it): 79 lines of the 12,337,847 on Dec 18, 2026.
 
 
-REGISTRATION_NUMBER = re.compile(r"G\d{11}")   # a fictitious-name registration number as the state's register writes one: G and eleven digits
+REGISTRATION_NUMBER = re.compile(r"G[0-9]{11}")   # a fictitious-name registration number as the state's register writes one: G and eleven digits.
+                                                  # [0-9] and not \d, which in Python also matches the digits of other scripts
 
 
 def registration_page(registration_number: str) -> str | None:
     """The address of the state's own page for one fictitious-name registration, or None when the number is not in the register's shape.
 
     Question Q79 (answered Dec 18, 2026): a card may link there for a person to tap. The
-    address is only ever built, here, from a number that is one letter G and eleven digits,
-    so nothing else can reach the link. On Dec 18, 2026 that was 477,606 of the 477,635
-    registrations in the local database; the other 29 keep the state's search page. No
-    program of Datum's requests this address (the site's robots file disallows it).
+    address is only ever built, here, from a number that is the letter G and eleven of the
+    digits 0 to 9, so nothing else can reach the link. On Dec 18, 2026 that was 472,502 of
+    the 472,531 registrations in the local database (477,606 of its 477,635 rows, one per
+    company per registration); the other 29 keep the state's search page. No program of
+    Datum's requests this address (the site's robots file disallows it).
     """
     if not REGISTRATION_NUMBER.fullmatch(registration_number or ""):
         return None

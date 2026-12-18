@@ -469,14 +469,16 @@ def test_the_line_about_a_trade_name_is_a_fact_with_the_registrations_own_source
     # Question Q79 (Dec 18, 2026). A number in the register's shape, G and eleven digits (this one is invented), gets the address of the
     # registration's own page, typed out here. Only the card's one source line changes: its address and its sentence. The citation and the
     # fetch time stay the registration's, and each reason line keeps the address the register's row carries.
-    invented = "G" + "0" * 11               # built here and not written out: no file of the repo may hold a number of the real shape
+    invented = "G" + "00" + "999" + "123456"   # built from pieces and not written out: no file of the repo may hold a number of the real shape.
+                                               # Mixed digits, so a rule for zeros alone fails, and a day of the year (999) that no real number has
     page = "https://dos.sunbiz.org/scripts/ficidet.exe?action=DETREG&docnum=" + invented + "&rdocnum=" + invented
     direct = candidate_for_page(replace(found, trade_name=replace(registered, registration_number=invented)), "Possible", city_given=False)
     assert direct.trade_source == direct.evidence[1].model_copy(update={"text": wording.TRADE_NAME_PAGE_NOTE, "source_url": page})
     assert direct.evidence[1].source_url == "https://dos.fl.gov/sunbiz/search/" and invented in direct.evidence[1].citation
     assert registration_page(invented) == page
     # Anything that is not exactly G and eleven digits builds no address, so no other text can reach the link.
-    for other in ("X26000900001", invented.lower(), invented[:-1], invented + "0", invented + "\n", " " + invented, invented[:-1] + "&", invented[:6] + " " + invented[7:], "", None):
+    for other in ("X26000900001", invented.lower(), invented[:-1], invented + "0", invented + "\n", " " + invented, invented[:-1] + "&", invented[:6] + " " + invented[7:],
+                  "G" + "\u0661" * 11, "G" + "\uff11" * 11, "", None):   # the two before the last: digits of another script, which \d would accept
         assert registration_page(other) is None, other
     assert trade_line.source_url == "https://dos.fl.gov/sunbiz/search/"
     assert trade_line.citation == "Florida Division of Corporations fictitious name registration X26000900001"

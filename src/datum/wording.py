@@ -318,13 +318,16 @@ TRADE_NAME_SOURCE_NOTE = ('The link opens the state\'s search page and not this 
 TRADE_NAME_PAGE_ADDRESS = "https://dos.sunbiz.org/scripts/ficidet.exe?action=DETREG&docnum={registration_number}&rdocnum={registration_number}"
 TRADE_NAME_PAGE_LINK = "the state's page for this registration"
 TRADE_NAME_PAGE_NOTE = ("The link is built from this registration's number to open the state's own page for it. "
-                        "Datum takes its data from the state's bulk files and has never opened that page.")
+                        "The fetch date is the date of the state's bulk file, which is where Datum takes this registration from. "
+                        "Datum does not check what the state's page shows.")
 # Question Q79, answered by Andres on Dec 18, 2026: a person may tap a direct link to a
 # registration's own page. That site's robots file disallows every automated client, and a
 # tap is a request from the person's own browser, so the link is allowed and no program of
 # Datum's requests the address: not to check it, and not in a test. The form of the address
-# is the one docs/access/sunbiz.md recorded on Sept 15, 2026, and the sentence says what
-# follows from that: the link is built, and nobody at Datum has seen what it opens. Only a
+# is the one docs/access/sunbiz.md recorded on Sept 15, 2026, when one such page was opened
+# once in a browser to document the site. So the sentence does not say that nobody has
+# opened the page. It says what holds for every card: the link is built, the fetch date
+# beside it is the bulk file's and not the page's, and Datum does not check the page. Only a
 # number in the register's own shape gets it (report_builder.registration_page); any other
 # keeps the search page and the two lines above.
 # What a page writes as the source of the three lines above. Each is a statement of the
