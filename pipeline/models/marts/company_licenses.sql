@@ -88,8 +88,10 @@ select distinct
     -- worked out from the record's own two statuses and are not a constant:
     -- if the WHERE ever let another record through (a license on probation,
     -- say), that row would arrive with NO status. The not_null test stops the
-    -- build on it, Postgres refuses the row, and a page shows nothing for it.
-    -- A constant would have labelled that record "current, active".
+    -- build on it. Past the build, Postgres refuses the whole load that holds
+    -- such a row, so the last good load stays live, and a page prints no
+    -- license without the status. A constant would have labelled that record
+    -- "current, active".
 
     lic.expiration_date,
     -- The day the license expires, as the file gives it.
