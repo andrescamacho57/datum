@@ -118,14 +118,20 @@ def visitor_address(client_host: str, headers: Mapping[str, str], header_name: s
     network address, otherwise the address the request came from. Behind a host's proxy every request comes from the proxy,
     so without the header every visitor would share one count."""
     if header_name:
-        # The last entry of a list is the one the proxy wrote; the ones before it are whatever the visitor sent.
-        given = headers.get(header_name, "").split(",")[-1].strip()
+        # The last entry is the one the proxy wrote; the ones before it are whatever the visitor sent. A proxy may add its own
+        # header line instead of joining the visitor's, so every line is read, not only the first.
+        lines = headers.getlist(header_name) if hasattr(headers, "getlist") else [headers.get(header_name, "")]
+        given = ",".join(lines).split(",")[-1].strip()
         try:
             address = ipaddress.ip_address(given)
         except ValueError:                  # not an address: a made-up value must not give a script a fresh count each time
             address = None
         # An IPv6 scope id ("fe80::1%" and any text after it) is never a visitor's public address, and its text could be any length.
         if address is not None and not getattr(address, "scope_id", None):
+            if address.version == 6 and address.ipv4_mapped:   # ::ffff:203.0.113.7 is 203.0.113.7
+                return str(address.ipv4_mapped)
+            if address.version == 6:        # one home or phone holds a whole /64 block, so it counts as one visitor
+                return str(ipaddress.ip_network(f"{address}/64", strict=False))
             return str(address)
     return client_host
 

@@ -26,6 +26,7 @@ from pathlib import Path                    # the app's templates and static fil
 
 import pytest                               # the test runner
 from fastapi.testclient import TestClient   # calls the app without a server
+from starlette.datastructures import Headers   # request headers as the app receives them, with a header named twice
 
 import report_fixtures as fx                # tests/report_fixtures.py: the fixture rows as objects
 import datum.web.app as web
@@ -1760,6 +1761,11 @@ def test_behind_a_proxy_the_named_header_tells_visitors_apart():
     assert limits.visitor_address("10.9.9.9", {}, "X-Real-IP") == "10.9.9.9"   # a request without the header is counted by where it came from
     for made_up in ("x" * 5000, "not-an-address", "203.0.113.7.9", "", "fe80::1%" + "x" * 5000, "fe80::1%eth0"):  # a value that is not an address gives no fresh count
         assert limits.visitor_address("10.9.9.9", {"X-Real-IP": made_up}, "X-Real-IP") == "10.9.9.9"
+    two_lines = Headers(raw=[(b"x-real-ip", b"198.51.100.66"), (b"x-real-ip", b"203.0.113.7")])   # the visitor's line, then the proxy's
+    assert limits.visitor_address("10.9.9.9", two_lines, "X-Real-IP") == "203.0.113.7"
+    assert limits.visitor_address("10.9.9.9", {"X-Real-IP": "::ffff:203.0.113.7"}, "X-Real-IP") == "203.0.113.7"
+    one_block = {limits.visitor_address("10.9.9.9", {"X-Real-IP": f"2001:db8:1:2::{n}"}, "X-Real-IP") for n in (1, 2, "abcd")}
+    assert one_block == {"2001:db8:1:2::/64"}                             # one /64 block is one visitor
 
 
 def test_with_no_header_setting_a_visitor_sent_header_changes_nothing():
