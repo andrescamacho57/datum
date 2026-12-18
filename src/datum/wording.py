@@ -279,9 +279,12 @@ EVIDENCE_NO_STATUS = "status not on record"
 #   NAME_MATCH_TRADE_PLACE  search.trade_place_agreement(), asked only of a trade name that holds every typed word (rule
 #                           P6), which "that trade name" says. One sentence for the two lines EVIDENCE_TRADE_PLACE_COUNTY
 #                           and EVIDENCE_TRADE_PLACE_CITY. "The same name as" is question Q106's answer.
-# Two things the sentences leave unsaid, as the lines they stand above do. The two about the city do not say that ST, ST.
-# and SAINT are read as one word: they use the words of the marked lines and of the address search's rule. And a typed
-# name made only of legal endings, AND or THE keeps those words (search.typed_words), which NAME_MATCH_TRADE does not say.
+# Four things the sentences leave unsaid, as the lines they stand above do. The three about a place do not say that ST,
+# ST. and SAINT are read as one word, and NAME_MATCH_TRADE_PLACE does not say that a last word COUNTY is left off what
+# was typed: they use the words of the marked lines and of the address search's rule. A typed name made only of legal
+# endings, AND or THE keeps those words (search.typed_words), which NAME_MATCH_TRADE does not say. And the two about a
+# name say legal endings are left out, where the search does not yet read a dotted one such as P.A. as an ending
+# (search.SUFFIX_PATTERN), which is older than these sentences and a step of its own in PROGRESS.md.
 # NAME_MATCH_EACH_ALONE is there because the group's heading is the address search's, where every bullet must hold at
 # once. On a shortlist each bullet is the test of one mark, and a company with a merely similar name is listed with no
 # mark at all, so the group says so and never lets its heading mean "every company below meets all of these".
