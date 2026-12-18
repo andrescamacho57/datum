@@ -60,12 +60,13 @@ models:
           - accepted_values:
               arguments:
                 values: ['current, active']
-          # The one status this mart holds. The column is a literal in the
-          # model, so this test cannot see a license on probation or a
-          # suspended one: it only fails if somebody changes the literal.
-          # What keeps those licenses out (ruling R12) is the model's WHERE,
-          # which the unit test below and the single-file test
-          # assert_every_company_license_traces_to_a_confirmed_link check.
+          # The one status this mart holds. The model writes the words only
+          # for a record whose two statuses are C and A, so a license on
+          # probation or a suspended one that got past the model's WHERE
+          # (ruling R12) would arrive with no status and fail not_null here.
+          # The WHERE itself is checked by the unit test below and by the
+          # single-file test
+          # assert_every_company_license_traces_to_a_confirmed_link.
 
       - name: source
         data_tests:

@@ -80,11 +80,16 @@ select distinct
     -- The kind in DBPR's words, e.g. Certified Roofing Contractor. NULL for
     -- a code the seed does not hold.
 
-    'current, active'                                as license_status,
+    case
+        when lic.primary_status = 'C' and lic.secondary_status = 'A' then 'current, active'
+    end                                              as license_status,
     -- The two statuses of the record in DBPR's file, in words. Every row has
-    -- the same value, because the WHERE below keeps no other. It is a column
-    -- all the same, so that a page prints what the table says and holds no
-    -- status of its own.
+    -- the same value, because the WHERE below keeps no other. The words are
+    -- worked out from the record's own two statuses and are not a constant:
+    -- if the WHERE ever let another record through (a license on probation,
+    -- say), that row would arrive with NO status. The not_null test stops the
+    -- build on it, Postgres refuses the row, and a page shows nothing for it.
+    -- A constant would have labelled that record "current, active".
 
     lic.expiration_date,
     -- The day the license expires, as the file gives it.
