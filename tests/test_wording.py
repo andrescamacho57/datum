@@ -279,3 +279,29 @@ def test_the_rule_of_a_shortlists_check_marks_is_held_here_as_literal_text():
     assert wording.name_rule_group(True)[0] == wording.address_rule_groups("1 invented way", "", "1")[1][0]   # the one heading, on both kinds of search
     for sentence in wording.name_rule_group(True)[1]:
         assert not set(re.findall(r"[a-z]+", sentence.lower())) & set(wording.BANNED_WORDS), sentence    # rule W4
+
+
+# --- The license line (leg K1) --------------------------------------------------------------
+
+def test_a_license_is_said_in_dbprs_words_with_its_number_status_and_date():
+    said = wording.license_text("Certified Roofing Contractor", "CCC", "CCC0000001", "current, active", date(2027, 8, 31))
+    assert said == "certified roofing contractor (DBPR license CCC0000001, current, active, expiration date 2027-08-31)"
+    # A type code the repo holds no words of DBPR's for is said as the code, and never turned into a trade by a guess.
+    assert wording.license_text(None, "RA", "RA0000001", "current, active", date(2027, 8, 31)) == "DBPR license type RA (DBPR license RA0000001, current, active, expiration date 2027-08-31)"
+    assert wording.license_text("", "RA", "RA0000001", "current, active", None) == "DBPR license type RA (DBPR license RA0000001, current, active)"
+    # "expires" would say the license is good until that day. Four licenses the file calls current carry a date already past, so the line gives the date and no more.
+    assert "expire" not in wording.LICENSE_EXPIRATION and "valid" not in wording.LICENSE_LINE + wording.LICENSE_EXPIRATION + wording.LICENSE_NOTE
+
+
+def test_a_card_says_how_many_more_licenses_and_nothing_when_there_is_one():
+    assert [wording.license_more_text(count) for count in (-1, 0, 1, 2, 8)] == ["", "", "and 1 more license", "and 2 more licenses", "and 8 more licenses"]
+
+
+def test_the_license_words_hold_no_banned_word_and_name_no_person():
+    words = " ".join((wording.LICENSE_LABEL, wording.LICENSE_LINE, wording.LICENSE_EXPIRATION, wording.LICENSE_KIND_BY_CODE, wording.LICENSE_MORE_ONE,
+                      wording.LICENSE_MORE_MANY, wording.LICENSE_SEARCH_LINK, wording.LICENSE_NOTE))
+    assert not [word for word in wording.BANNED_WORDS if re.search(rf"\b{word}", words, flags=re.I)]   # rule W4
+    assert wording.LICENSE_LABEL == "Licensed as"                # Andres's words of Dec 17, 2026
+    assert "not about the person" in wording.LICENSE_NOTE and "held by a person who qualifies the business" in wording.LICENSE_NOTE   # ruling R11, as the license flag says it
+    assert wording.LICENSE_SEARCH_LINK == "DBPR's license search page"   # ruling R27: the link opens a search form, and is named for that
+

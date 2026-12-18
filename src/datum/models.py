@@ -125,6 +125,7 @@ class Candidate(Frozen):
     matched: tuple[Fact, ...] = ()          # the reasons above that say a typed part agrees with the record: the fold's "why" group (Dec 17, 2026)
     trade_source: Fact | None = None        # where the card's trade-name lines can be looked up: what to do on the state's page, with that register's address and
                                             # fetch time. None when no reason is about a trade name. A card links it once, under the reasons (Dec 18, 2026)
+    licenses: tuple[Fact, ...] = ()         # leg K1: the DBPR contractor licenses that name the company and are current and active, each citing its license. () when none
     # The reasons are Facts too. "ACTIVE" and "principal city on record is TAMPA, ..." are
     # statements about the company, and "name is similar (93/100)" is worked out from its name,
     # so each carries the company record's source address and fetch time (rule W1, and CLAUDE.md
@@ -243,6 +244,7 @@ class Report(Frozen):
     identification_groups: tuple[tuple[str, tuple[str, ...]], ...] = ()
     identification_matched: tuple[Fact, ...] = ()
     trade_names: tuple[Fact, ...] = ()      # leg J1: the names the company is registered to trade under, each citing its registration
+    licenses: tuple[Fact, ...] = ()         # leg K1: the DBPR contractor licenses that name the company and are current and active in DBPR's file. () when none
 
     @field_validator("sources_checked")
     @classmethod

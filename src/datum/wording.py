@@ -148,6 +148,43 @@ CHECK_MARK = "✓"
 NEW_TAB_MARK = "↗"                          # drawn after a link to an official record; a screen reader is not read it
 NEW_TAB = " (opens in a new tab)"           # read aloud after that link, and not shown
 
+# --- The license line (leg K1) -------------------------------------------------------------
+LICENSE_LABEL = "Licensed as"
+# Andres's words of Dec 17, 2026, with his example: "Licensed as: certified roofing contractor (DBPR license
+# CCC1234567, current)". A shortlist card and a report show the line for a company that a DBPR contractor license
+# names, when that license is current and active in DBPR's file (the mart company_licenses, question Q141). A company
+# with no such license shows nothing: no line says "no license", because the file leaves out whole kinds of license
+# and whole professions, and a missing line must not read as a finding. The kind is DBPR's own name for the license
+# type, never a guess from the company's name. Question Q142 holds what the label leaves unsaid: a person holds the
+# license and the license names the business (ruling R11), which LICENSE_NOTE says on a report.
+LICENSE_LINE = "{kind} (DBPR license {license_number}, {status}{expiration})"
+LICENSE_EXPIRATION = ", expiration date {day}"              # as DBPR's file gives it. Not "expires": four licenses the file calls current carry a date already past
+LICENSE_KIND_BY_CODE = "DBPR license type {code}"           # for a type code the repo holds none of DBPR's words for (seed dbpr_license_type_map)
+LICENSE_MORE_ONE = "and 1 more license"                     # a card shows one license; a report lists every one
+LICENSE_MORE_MANY = "and {count} more licenses"
+LICENSE_SEARCH_LINK = "DBPR's license search page"
+# The link opens DBPR's search form, not the license: DBPR publishes no address for one license (ruling R27). So the
+# link is named for what it opens, and the license number stands in the line for the reader to type there.
+LICENSE_NOTE = ("From DBPR's construction licensee file. A license is held by a person who qualifies the business. "
+                "This line is about the license that names this company, not about the person.")
+# The caveat the inactive-license flag carries (the macro dbpr_license_flag_rows), in the words that fit a line that
+# is not a flag. A report prints it once under its licenses.
+
+
+def license_text(license_type: str | None, occupation_code: str, license_number: str, status: str, expiration_date: date | None) -> str:
+    """One license as a line says it: its kind in DBPR's words, in lower case, then the number, the status and the date."""
+    kind = license_type.lower() if license_type else LICENSE_KIND_BY_CODE.format(code=occupation_code)
+    expiration = LICENSE_EXPIRATION.format(day=day_text(expiration_date)) if expiration_date else ""
+    return LICENSE_LINE.format(kind=kind, license_number=license_number, status=status, expiration=expiration)
+
+
+def license_more_text(count: int) -> str:
+    """What a card says after its one license when the company has more. "" when it has no more."""
+    if count < 1:
+        return ""
+    return LICENSE_MORE_ONE if count == 1 else LICENSE_MORE_MANY.format(count=count)
+
+
 # --- The names a company is registered to trade under (leg J1) ---------------------------
 TRADE_NAMES_LABEL = "Also registered to trade under"
 # Andres's words of Dec 17, 2026. A report shows the trade names whose registration is active, has not passed its

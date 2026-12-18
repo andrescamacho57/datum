@@ -85,6 +85,28 @@ class TradeNameRow:
     fetched_at_is_approximate: bool
 
 
+@dataclass(frozen=True)
+class LicenseRow:
+    """One DBPR contractor license that names a company, as a card and a report show it (leg K1). No name is in it (rulings R4 and R11)."""
+
+    license_number: str
+    occupation_code: str
+    license_type: str | None                # the kind in DBPR's words. None for a type code the repo holds no words of DBPR's for
+    license_status: str                     # 'current, active', the one status the mart holds (question Q141)
+    expiration_date: date | None
+    source_url: str                         # DBPR's license search page (ruling R27: no address exists for one license)
+    citation: str
+    fetched_at: datetime
+    fetched_at_is_approximate: bool
+
+
+LICENSE_COLUMNS = (                         # the columns of company_licenses that LicenseRow holds, in the order its fields are declared
+    "license_number", "occupation_code", "license_type", "license_status", "expiration_date",
+    "source_url", "citation", "fetched_at", "fetched_at_is_approximate",
+)
+SHOWN_LICENSE_STATUS = "current, active"    # the only status a page may print (ruling R12 keeps probation and suspension off every page)
+
+
 FLAG_COLUMNS = (                            # the columns of company_flags that FlagRow holds, in the order its fields are declared
     "document_number", "flag_type", "fact_date", "status", "status_note", "source", "source_record_id",
     "source_url", "citation", "fetched_at", "caveat", "is_shown", "fetched_at_is_approximate",
@@ -126,6 +148,10 @@ class ReportBackend(Protocol):
 
     def trade_names(self, document_number: str, on: date) -> list[TradeNameRow]:
         """The trade names a report built on this day shows (leg J1): active, not expired on that day, on a registration that names the company by number."""
+        ...
+
+    def licenses(self, document_number: str) -> list[LicenseRow]:
+        """The DBPR contractor licenses that name this company and are current and active in DBPR's file (leg K1). Empty when it has none."""
         ...
 
 
@@ -245,6 +271,30 @@ def address_text(company: Company) -> str:
     street_and_city = ", ".join(part for part in (company.principal_address_1, company.principal_city) if part)
     state_and_zip = " ".join(part for part in (company.principal_state, company.principal_zip) if part)
     return ", ".join(part for part in (street_and_city, state_and_zip) if part)
+
+
+def license_facts(rows: list[LicenseRow]) -> tuple[Fact, ...]:
+    """A company's licenses as a card and a report state them: one Fact each, in the order of their numbers.
+
+    Each Fact carries the license's own source and fetch time, which are DBPR's and not the
+    company record's (CLAUDE.md rule 3). A row whose status is not the one a page may print is
+    left out here as well: the mart holds no such row and Postgres refuses one, and this is
+    the third lock on the same door (ruling R12).
+    """
+    return tuple(
+        Fact(
+            text=wording.license_text(row.license_type, row.occupation_code, row.license_number, row.license_status, row.expiration_date),
+            source_url=row.source_url, citation=row.citation,
+            fetched_at=in_utc(row.fetched_at), fetched_at_is_approximate=row.fetched_at_is_approximate,
+        )
+        for row in sorted(rows, key=lambda row: row.license_number) if row.license_status == SHOWN_LICENSE_STATUS
+    )
+
+
+def with_licenses(candidate: Candidate, rows: list[LicenseRow]) -> Candidate:
+    """The same card, with the company's licenses on it. A company with none gets the card back as it was."""
+    facts = license_facts(rows)
+    return candidate.model_copy(update={"licenses": facts}) if facts else candidate
 
 
 def company_fact(company: Company, text: str) -> Fact:
@@ -376,6 +426,7 @@ class ReportBuilder:
             )
             for row in sorted(self.backend.trade_names(company.document_number, built_on), key=lambda row: (row.trade_name, row.registration_number))
         )
+        licenses = license_facts(self.backend.licenses(company.document_number))   # leg K1: () for a company no current, active license names
         not_checked = tuple(
             row.label + (wording.COMING_SOON if row.source in wording.COMING_SOON_SOURCES else "")   # by the row's source, so a new label keeps it
             for row in sources if not row.is_shown
@@ -405,7 +456,7 @@ class ReportBuilder:
             headline=headline, company=rows, company_source=company_source, flags=flags,
             sources_checked=checked, sources_not_checked=not_checked, identification=identified,
             sources_checked_more=tuple(row.data_through_note.strip() for row in sources if row.is_shown), identification_more=identified_more,
-            identification_groups=identified_groups, identification_matched=identified_matched, trade_names=trade_names,
+            identification_groups=identified_groups, identification_matched=identified_matched, trade_names=trade_names, licenses=licenses,
             caution=wording.possible_caution(identification.found_by_registered_name) if identification is not None and identification.level == "Possible" else "",
             # The head of the page repeats the address row for a reader telling namesakes apart, under the rule of a card: a
             # street line with a care-of mark or no digit is not repeated there. The row below still shows the record whole.
@@ -474,6 +525,10 @@ def render_markdown(report: Report) -> str:
         lines += [f"**{wording.TRADE_NAMES_LABEL}:**", ""]
         lines += [f"- {fact.text} ({wording.LABEL_SOURCE}: {cited(fact)})" for fact in report.trade_names]
         lines.append("")
+    if report.licenses:                     # leg K1: under the trade names, the licenses that name the company, each with its source, and the caveat once
+        lines += [f"**{wording.LICENSE_LABEL}:**", ""]
+        lines += [f"- {fact.text} ({wording.LABEL_SOURCE}: {cited(fact)})" for fact in report.licenses]
+        lines += ["", wording.LICENSE_NOTE, ""]
     if report.flags:
         lines += [f"## {wording.HEADING_FLAGS}", ""]
         for flag in report.flags:
@@ -501,7 +556,7 @@ def render_markdown(report: Report) -> str:
 
 
 class PostgresReportBackend:
-    """Reads four tables from Postgres. Every value a person supplies travels as a parameter, never as SQL text."""
+    """Reads five tables from Postgres. Every value a person supplies travels as a parameter, never as SQL text."""
 
     COMPANY_SQL = f"select {', '.join(COMPANY_COLUMNS)} from company_search where document_number = %(document_number)s"
     FLAGS_SQL = f"select {', '.join(FLAG_COLUMNS)} from company_flags where document_number = %(document_number)s and is_shown"
@@ -515,12 +570,21 @@ class PostgresReportBackend:
     # letter can still say active for a registration whose date has passed, and a page must not say a company "is
     # registered" under a name that ran out), and which a NULL date fails too; and a registration that names the company
     # by its document number. The primary key's index finds a company's rows.
+    LICENSES_SQL = (
+        f"select {', '.join(LICENSE_COLUMNS)} from company_licenses where document_number = %(document_number)s "
+        f"and license_status = '{SHOWN_LICENSE_STATUS}' order by license_number"
+    )
+    HAS_LICENSES_SQL = "select to_regclass('company_licenses') is not null"
+    # Leg K1. The status test repeats what the table already promises with its CHECK. HAS_LICENSES_SQL asks Postgres
+    # whether the table is there at all: a database loaded before leg K1 has none, and a search or a report must not
+    # fail for a line that is left out when there is nothing to say. to_regclass gives NULL for a name that is no table.
     # %(document_number)s is a PLACEHOLDER: the driver sends the value apart from the SQL. The
     # f-strings above only paste in the column lists, which are constants of this code.
     # "and is_shown" repeats what the table already promises with its CHECK (rule W9).
 
     def __init__(self, conn):
         self.conn = conn                    # an open psycopg connection
+        self.has_licenses: bool | None = None   # whether this database holds the table company_licenses. None until licenses() first asks
         conn.execute("select set_config('TimeZone', %s, false)", ("UTC",))   # this session only: fetch times come back in UTC
 
     def company(self, document_number: str) -> Company | None:
@@ -538,6 +602,14 @@ class PostgresReportBackend:
         rows = self.conn.execute(self.TRADE_NAMES_SQL, {"document_number": document_number, "on": on}).fetchall()
         return [TradeNameRow(*row) for row in rows]
 
+    def licenses(self, document_number: str) -> list[LicenseRow]:
+        if self.has_licenses is None:       # asked once for each connection, and only by a page that shows licenses
+            self.has_licenses = bool(self.conn.execute(self.HAS_LICENSES_SQL).fetchone()[0])
+        if not self.has_licenses:           # a database loaded before leg K1: no table, so no line, and nothing is said about licenses
+            return []
+        rows = self.conn.execute(self.LICENSES_SQL, {"document_number": document_number}).fetchall()
+        return [LicenseRow(*row) for row in rows]
+
 
 class FakeReportBackend:
     """For the tests: companies, flag rows and source rows held in memory. No database, no network.
@@ -548,11 +620,13 @@ class FakeReportBackend:
     """
 
     def __init__(self, companies: list[Company], flags: list[FlagRow], sources: list[SourceRow],
-                 trade_names: dict[str, list[tuple[TradeNameRow, date]]] | None = None):
+                 trade_names: dict[str, list[tuple[TradeNameRow, date]]] | None = None,
+                 licenses: dict[str, list[LicenseRow]] | None = None):
         self.companies = {company.document_number: company for company in companies}
         self.flag_rows = list(flags)
         self.source_rows = list(sources)
         self.trade_name_rows = dict(trade_names or {})   # leg J1: document number → (row, expiration date), each already active and linked by number
+        self.license_rows = dict(licenses or {})   # leg K1: document number → rows. Like the flags, EVERY row is handed over, a status that may not be shown included
 
     def company(self, document_number: str) -> Company | None:
         return self.companies.get(document_number)
@@ -565,3 +639,6 @@ class FakeReportBackend:
 
     def trade_names(self, document_number: str, on: date) -> list[TradeNameRow]:
         return [row for row, expires in self.trade_name_rows.get(document_number, []) if expires >= on]   # the date test of TRADE_NAMES_SQL
+
+    def licenses(self, document_number: str) -> list[LicenseRow]:
+        return list(self.license_rows.get(document_number, []))

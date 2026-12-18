@@ -11,7 +11,7 @@ Run from ~/datum:  pytest
 """
 
 import re                                   # the search for the words rule W4 bans
-from dataclasses import replace             # a copy of a frozen dataclass with one field changed
+from dataclasses import fields as dataclass_fields, replace   # a copy of a frozen dataclass with one field changed, and a dataclass's field names
 from datetime import date, datetime, timedelta, timezone   # dates for the "New company" rule and fetch times
 
 import pytest                               # the test runner; pytest.raises checks that an error IS raised
@@ -24,6 +24,7 @@ from datum.models import Identification
 from datum.report_builder import (
     CompanyNotFound, FakeReportBackend, NoHouseNumber, NoSourceChecked, PostgresReportBackend, ReportBuilder, TradeNameRow, address_candidate_for_page, address_text, candidate_for_page,
     address_counts, count_fact, looks_like_a_document_number, one_year_before, render_markdown, street_for_card,
+    LICENSE_COLUMNS, SHOWN_LICENSE_STATUS, LicenseRow, license_facts, with_licenses,
 )
 from datum.search import Candidate as SearchCandidate
 from datum.search import TradeName, match_level, rank
@@ -857,3 +858,85 @@ def test_a_trade_name_that_lacks_a_typed_word_is_shown_on_the_card_and_gets_no_m
     assert line not in card.matched and card.matched == ()
     every = builder_module.candidate_for_page(replace(near, trade_every_word=True), "Possible", city_given=False)
     assert [fact.text for fact in every.matched] == [line.text]           # the same line, once it holds every typed word, is marked
+
+
+# --- The license line (leg K1) --------------------------------------------------------------
+DBPR_SEARCH = "https://www.myfloridalicense.com/portalsearches/VerifyLicensee"
+LICENSE_FETCHED = datetime(2026, 11, 12, 6, 49, 42, tzinfo=timezone.utc)
+
+
+def a_license(number: str, kind: str | None = "Certified Roofing Contractor", status: str = "current, active", expires: date | None = date(2027, 8, 31)) -> LicenseRow:
+    """An invented license row, as the mart company_licenses holds one. No name is in it, because the mart has none."""
+    return LicenseRow(number, number[:-7], kind, status, expires, DBPR_SEARCH, f"Florida DBPR license {number}", LICENSE_FETCHED, True)
+
+
+def test_a_license_row_holds_no_name_and_its_columns_are_the_fields_in_order():
+    assert LICENSE_COLUMNS == tuple(field.name for field in dataclass_fields(LicenseRow))
+    assert not [name for name in LICENSE_COLUMNS if "name" in name or "holder" in name or "licensee" in name]   # rulings R4 and R11: a person holds the license
+    assert SHOWN_LICENSE_STATUS == "current, active"
+
+
+def test_licenses_become_facts_with_dbprs_source_in_number_order_and_only_the_status_a_page_may_print():
+    rows = [a_license("CGC0000002", "Certified General Contractor"), a_license("CCC0000001"), a_license("RA0000003", None),
+            a_license("CCC0000009", status="current, probation"), a_license("CCC0000008", status="suspended")]
+    facts = license_facts(rows)
+    assert [fact.text for fact in facts] == [
+        "certified roofing contractor (DBPR license CCC0000001, current, active, expiration date 2027-08-31)",
+        "certified general contractor (DBPR license CGC0000002, current, active, expiration date 2027-08-31)",
+        "DBPR license type RA (DBPR license RA0000003, current, active, expiration date 2027-08-31)",
+    ]
+    for fact, number in zip(facts, ("CCC0000001", "CGC0000002", "RA0000003")):
+        # The license's own source and fetch time, which are DBPR's and not the company record's (CLAUDE.md rule 3).
+        assert (fact.source_url, fact.citation, fact.fetched_at, fact.fetched_at_is_approximate) == (DBPR_SEARCH, f"Florida DBPR license {number}", LICENSE_FETCHED, True)
+    assert license_facts([]) == ()
+    assert license_facts([a_license("CCC0000009", status="current, probation")]) == ()   # ruling R12: nothing about discipline reaches a page
+
+
+def test_a_card_gets_its_licenses_and_a_card_with_none_is_the_card_it_was():
+    company = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
+    card = candidate_for_page(SearchCandidate(company=company, similarity=100, exact_name=True, city_match=False, every_word=True), "Strong", city_given=False)
+    assert card.licenses == () and with_licenses(card, []) is card
+    assert with_licenses(card, [a_license("CCC0000009", status="current, probation")]) is card
+    licensed = with_licenses(card, [a_license("CGC0000002", "Certified General Contractor"), a_license("CCC0000001")])
+    assert [fact.citation for fact in licensed.licenses] == ["Florida DBPR license CCC0000001", "Florida DBPR license CGC0000002"]
+    assert licensed.model_copy(update={"licenses": ()}) == card         # nothing else on the card changes: no level, no reason, no mark
+
+
+def test_a_report_lists_every_license_with_its_source_and_the_caveat_once_and_says_nothing_when_there_is_none():
+    licenses = {fx.NO_FLAG_COMPANY: [a_license("CGC0000002", "Certified General Contractor"), a_license("CCC0000001")]}
+    backend = FakeReportBackend(fx.load_companies(), fx.load_flags(), fx.load_sources(), licenses=licenses)
+    report = ReportBuilder(backend, today=lambda: fx.BUILT_ON).build(fx.NO_FLAG_COMPANY, None)
+    assert [fact.citation for fact in report.licenses] == ["Florida DBPR license CCC0000001", "Florida DBPR license CGC0000002"]
+    assert report.flags == () and "No flags found" in report.summary      # a license is not a flag: the count of flags does not move
+    text = render_markdown(report)
+    assert ("**Licensed as:**\n\n"
+            f"- certified roofing contractor (DBPR license CCC0000001, current, active, expiration date 2027-08-31) (Source: [Florida DBPR license CCC0000001]({DBPR_SEARCH}) · fetched about 2026-11-12)\n"
+            f"- certified general contractor (DBPR license CGC0000002, current, active, expiration date 2027-08-31) (Source: [Florida DBPR license CGC0000002]({DBPR_SEARCH}) · fetched about 2026-11-12)\n\n"
+            + wording.LICENSE_NOTE + "\n") in text
+    assert text.count(wording.LICENSE_NOTE) == 1 and text.index("**Licensed as:**") < text.index("## The records behind this summary")
+    # A company no license names: no line, no caveat and no sentence about licenses. The file leaves out whole kinds of license, so "none" is not said.
+    other = ReportBuilder(backend, today=lambda: fx.BUILT_ON).build(fx.LIEN_COMPANY, None)
+    assert other.licenses == () and "Licensed as" not in render_markdown(other) and wording.LICENSE_NOTE not in render_markdown(other)
+
+
+def test_the_postgres_backend_reads_a_companys_licenses_by_value_and_reads_nothing_from_a_database_without_the_table():
+    sql = PostgresReportBackend.LICENSES_SQL
+    assert sql == ("select license_number, occupation_code, license_type, license_status, expiration_date, source_url, citation, fetched_at, fetched_at_is_approximate "
+                   "from company_licenses where document_number = %(document_number)s and license_status = 'current, active' order by license_number")
+    assert "name" not in sql.replace("document_number", "") and "{" not in sql
+    row = a_license("CCC0000001")
+    conn = RecordingConnection([tuple(getattr(row, name) for name in LICENSE_COLUMNS)])
+    conn.fetchone = lambda: (True,)                                       # the table is there
+    backend = PostgresReportBackend(conn)
+    hostile = "T1'; drop table company_licenses; --"
+    assert backend.licenses(hostile) == [row] and backend.licenses(hostile) == [row]
+    asked = [sql for sql, _ in conn.asked]
+    assert asked.count(PostgresReportBackend.HAS_LICENSES_SQL) == 1       # asked once for a connection, not once for a card
+    assert conn.asked[-1] == (sql, {"document_number": hostile}) and "drop table" not in conn.asked[-1][0]
+    # A database loaded before leg K1 has no such table: no line, and no query that would fail the whole page.
+    old = RecordingConnection([])
+    old.fetchone = lambda: (False,)
+    before = PostgresReportBackend(old)
+    assert before.licenses("T26000000001") == [] and before.licenses("T26000000002") == []
+    assert [sql for sql, _ in old.asked].count(sql) == 0 and [sql for sql, _ in old.asked].count(PostgresReportBackend.HAS_LICENSES_SQL) == 1
+
