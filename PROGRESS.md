@@ -555,15 +555,18 @@ estimate is Dec 18, 2026.
 3. Open the live app on an iPhone.
 4. Rank a trade name above an exact name, with a card sentence.
 5. Review the pull request that links a trade name directly.
-6. Answer question Q125 on a shortlist of inactive exact names.
-7. Deploy the public beta on Railway with docs/deploy_railway.md.
-8. Say in the app design brief that a shortlist has a rule group.
-9. Read dotted legal endings such as P.A. and L.L.P. in a name search.
-10. Tag version 0.1.0 and refresh the README.
-11. Correct three untrue sentences on the public page under site/.
-12. Check the 11 new draft cases and grow the test set toward 50.
-13. Keep customer outreach running beside the build.
-14. Decide whether a report or address card may print a care-of name.
+6. Copy seven DBPR license type names into the seed by hand.
+7. Answer question Q125 on a shortlist of inactive exact names.
+8. Deploy the public beta on Railway with docs/deploy_railway.md.
+9. Say in the app design brief that a shortlist has a rule group.
+10. Read dotted legal endings such as P.A. and L.L.P. in a name search.
+11. Take each DBPR license from its newest file before weekly loads.
+12. Load a newer DBPR construction file before Aug 31, 2027.
+13. Tag version 0.1.0 and refresh the README.
+14. Correct three untrue sentences on the public page under site/.
+15. Check the 11 new draft cases and grow the test set toward 50.
+16. Keep customer outreach running beside the build.
+17. Decide whether a report or address card may print a care-of name.
 
 Later: a lawyer's review of the questions under "Needs a lawyer before launch", which is no longer a launch
 step because on Dec 10, 2026 Andres decided the MVP needs no paid legal review; dissolutions between
