@@ -557,10 +557,11 @@ estimate is Dec 18, 2026.
 5. Answer question Q125 on a shortlist of inactive exact names.
 6. Deploy the public beta on Railway with docs/deploy_railway.md.
 7. Say in the app design brief that a shortlist has a rule group.
-8. Tag version 0.1.0 and refresh the README.
-9. Correct three untrue sentences on the public page under site/.
-10. Check the 11 new draft cases and grow the test set toward 50.
-11. Keep customer outreach running beside the build.
+8. Read P.A., L.P. and P.L.L.C. as legal endings in a name search.
+9. Tag version 0.1.0 and refresh the README.
+10. Correct three untrue sentences on the public page under site/.
+11. Check the 11 new draft cases and grow the test set toward 50.
+12. Keep customer outreach running beside the build.
 
 Later: a lawyer's review of the questions under "Needs a lawyer before launch", which is no longer a launch
 step because on Dec 10, 2026 Andres decided the MVP needs no paid legal review; dissolutions between
