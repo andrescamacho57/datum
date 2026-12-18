@@ -511,7 +511,7 @@ def test_what_the_home_page_claims_is_typed_out_here_so_a_change_to_a_claim_is_a
 def test_each_card_of_what_datum_checks_has_its_line_icon_on_the_left_at_every_width_and_no_letter():
     # Dec 18, 2026 (Andres). The letters R, L and T are replaced by three line icons, whose paths are typed out here as he gave them.
     # It fails if an icon is missing or redrawn, if a card gets another card's icon, if a letter comes back, if the icon is read
-    # aloud, if the page gains another drawing or a picture, or if a rule that names the card's or the square's own class lays it
+    # aloud, if the page gains another drawing or an img, picture or canvas element, or if a rule that names the card's or the square's own class lays it
     # out again. It does not see a rule under another selector, such as one on every .card of a section.
     drawing = 'viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"'
     icons = {
