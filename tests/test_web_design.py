@@ -511,7 +511,8 @@ def test_what_the_home_page_claims_is_typed_out_here_so_a_change_to_a_claim_is_a
 def test_each_card_of_what_datum_checks_has_its_line_icon_on_the_left_at_every_width_and_no_letter():
     # Dec 18, 2026 (Andres). The letters R, L and T are replaced by three line icons, whose paths are typed out here as he gave them.
     # It fails if an icon is missing or redrawn, if a card gets another card's icon, if a letter comes back, if the icon is read
-    # aloud, if the page gains any other drawing, or if a style rule could stack the icon above the text on a narrow screen.
+    # aloud, if the page gains another drawing or a picture, or if a rule that names the card's or the square's own class lays it
+    # out again. It does not see a rule under another selector, such as one on every .card of a section.
     drawing = 'viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"'
     icons = {
         "Business registration": '<path d="M8 4h11l6 6v18H8z"/><path d="M19 4v6h6"/><path d="M12 15h8M12 19h5"/><path d="M17.5 24l1.8 1.8 3.4-3.6"/>',
@@ -528,6 +529,7 @@ def test_each_card_of_what_datum_checks_has_its_line_icon_on_the_left_at_every_w
                         f'<div class="kind-text"><h3>{title}</h3><p>{text}</p></div></div>'), title   # the icon first, then the title and the sentence together
     assert not re.search(r'<span class="chip"[^>]*>\s*[A-Za-z]', checks)                             # no letter stands in a square any more
     assert home.count("<svg") == 5 and checks.count("<svg") == 3                                     # the three icons, the mark in the header and the one in "About": no other art
+    assert "<img" not in home and "<picture" not in home and "<canvas" not in home                  # and no picture of another kind
     sheet = without_comments(CSS)
     rules = [(match.start(), match.group(1).strip(), match.group(2).strip()) for match in re.finditer(r"([^{}]+)\{([^{}]*)\}", sheet)]
     side_by_side = [(at, body) for at, selector, body in rules if selector == ".card.kind"]
