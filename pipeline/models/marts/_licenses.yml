@@ -6,8 +6,11 @@
 # The unit test at the bottom runs the mart's SQL on a few made-up rows and
 # lists, by hand, the rows that must come out. Every value in it is invented.
 #
-# Four more checks are single-file tests in pipeline/tests/:
+# Seven more checks are single-file tests in pipeline/tests/:
 #   assert_every_company_license_traces_to_a_confirmed_link.sql   (and to a current, active contractor license)
+#   assert_every_confirmed_current_active_license_is_in_company_licenses.sql   (the other direction: no such license is lost)
+#   assert_company_licenses_is_not_empty.sql                      (a mart with no row would pass every other test)
+#   assert_company_licenses_read_each_license_from_one_file.sql   (a second snapshot of DBPR's file stops the build)
 #   assert_company_licenses_one_row_per_company_and_license.sql   (the grain)
 #   assert_company_licenses_hold_only_the_approved_columns.sql    (twelve columns and no others: no name can be added)
 #   assert_company_licenses_cite_the_approved_search_page.sql     (the address a page links is on the approved list)
@@ -57,9 +60,12 @@ models:
           - accepted_values:
               arguments:
                 values: ['current, active']
-          # The one status this mart holds. Probation and suspension must
-          # never arrive here (ruling R12), and an inactive license is a flag
-          # in company_flags and not a row here.
+          # The one status this mart holds. The column is a literal in the
+          # model, so this test cannot see a license on probation or a
+          # suspended one: it only fails if somebody changes the literal.
+          # What keeps those licenses out (ruling R12) is the model's WHERE,
+          # which the unit test below and the single-file test
+          # assert_every_company_license_traces_to_a_confirmed_link check.
 
       - name: source
         data_tests:
@@ -98,13 +104,15 @@ unit_tests:
       A QB business record and a financial officer's record are left out
       whatever their link says. A code the seed has no words for comes out
       with a NULL kind. One license that names two companies gives a row for
-      each. No name of a person or of a business is among the inputs: the
-      model reads none.
+      each, and a license that names one company through two of its parties
+      gives one row. No name of a person or of a business is among the
+      inputs: the model reads none.
     model: company_licenses
     given:
       - input: ref('int_dbpr_license_links')
         rows:
           - {source_record_id: CCC0000001, party_seq: 1, document_number: T01,  link_status: CONFIRMED}
+          - {source_record_id: CCC0000001, party_seq: 2, document_number: T01,  link_status: CONFIRMED}    # a second party of the same license on the same company: still one row
           - {source_record_id: CGC0000002, party_seq: 1, document_number: T01,  link_status: AMBIGUOUS}
           - {source_record_id: CGC0000003, party_seq: 1, document_number: null, link_status: NO_MATCH}
           - {source_record_id: CAC0000004, party_seq: 1, document_number: T02,  link_status: CONFIRMED}

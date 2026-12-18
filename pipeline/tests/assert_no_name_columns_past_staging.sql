@@ -67,6 +67,7 @@
 -- depends_on: {{ ref('int_fictitious_name_status') }}
 -- depends_on: {{ ref('int_fictitious_name_links') }}
 -- depends_on: {{ ref('company_trade_names') }}
+-- depends_on: {{ ref('company_licenses') }}
 
 {% set an_intermediate_model = ref('int_company_match_keys') %}
 {% set a_mart_model = ref('company_flags') %}
