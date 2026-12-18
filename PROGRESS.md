@@ -557,7 +557,7 @@ estimate is Dec 18, 2026.
 5. Answer question Q125 on a shortlist of inactive exact names.
 6. Deploy the public beta on Railway with docs/deploy_railway.md.
 7. Tag version 0.1.0 and refresh the README.
-8. Write the terms of use and the privacy policy.
+8. Correct three untrue sentences on the public page under site/.
 9. Check the 11 new draft cases and grow the test set toward 50.
 10. Keep customer outreach running beside the build.
 
