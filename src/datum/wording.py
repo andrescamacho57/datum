@@ -248,6 +248,21 @@ EVIDENCE_TRADE_PLACE_CITY = "that registration gives a mailing address in {city}
 # whole. It is used when the county does not agree. When both agree, the county's sentence is
 # shown alone. A mailing address is where the state writes to the registration's owner. It is
 # not always where a shop stands, and this sentence does not say that it is.
+TRADE_NAME_CITATION = "Florida Division of Corporations fictitious name registration {registration_number}"
+# What a page writes as the source of the three lines above. Each is a statement of the
+# fictitious-name register, which is another record than the company's own, fetched at
+# another time, and so its Fact carries this citation and that register's fetch time.
+EVIDENCE_ACTIVE = "ACTIVE"
+EVIDENCE_INACTIVE = "INACTIVE with the state"
+EVIDENCE_NO_STATUS = "status not on record"
+# The thirteen lines above (TRADE_NAME_CITATION aside, which is a source and not a reason) are what
+# search.evidence() says beside a company. Eight were written in
+# search.py in leg C2 and moved here unchanged, so that this file holds them all,
+# EVIDENCE_CITY_IN_NAME is leg D3's, and EVIDENCE_TRADE_NAME and EVIDENCE_NAME_NOT_FOUND are leg F2's. They are not all reasons for the match LEVEL. Six are:
+# the three about the name and the three about the principal city, which is all match_level()
+# reads (EVIDENCE_NAME_NOT_FOUND says the same of the level as EVIDENCE_SIMILAR_NAME: the name is not exact). The three about the status are facts about the company. EVIDENCE_CITY_IN_NAME is a
+# reason for the company's place on the list, and the level does not read it (rule S4).
+# EVIDENCE_TRADE_NAME is the same kind of reason, and so are leg F3's two, EVIDENCE_TRADE_PLACE_COUNTY and EVIDENCE_TRADE_PLACE_CITY.
 # --- The rule a shortlist's check marks stand under (question Q136) ------------------------
 # Andres answered question Q130 on Dec 17, 2026: a check mark means "matched under the rule shown above it". An
 # address result and a report had that rule above their marks, in the group GROUP_MATCHES_WHEN, and a shortlist had
@@ -264,6 +279,9 @@ EVIDENCE_TRADE_PLACE_CITY = "that registration gives a mailing address in {city}
 #   NAME_MATCH_TRADE_PLACE  search.trade_place_agreement(), asked only of a trade name that holds every typed word (rule
 #                           P6), which "that trade name" says. One sentence for the two lines EVIDENCE_TRADE_PLACE_COUNTY
 #                           and EVIDENCE_TRADE_PLACE_CITY. "The same name as" is question Q106's answer.
+# Two things the sentences leave unsaid, as the lines they stand above do. The two about the city do not say that ST, ST.
+# and SAINT are read as one word: they use the words of the marked lines and of the address search's rule. And a typed
+# name made only of legal endings, AND or THE keeps those words (search.typed_words), which NAME_MATCH_TRADE does not say.
 # NAME_MATCH_EACH_ALONE is there because the group's heading is the address search's, where every bullet must hold at
 # once. On a shortlist each bullet is the test of one mark, and a company with a merely similar name is listed with no
 # mark at all, so the group says so and never lets its heading mean "every company below meets all of these".
@@ -275,21 +293,6 @@ NAME_MATCH_CITY_IN_NAME = "every word of the city you gave is in its registered 
 NAME_MATCH_TRADE_PLACE = ("that trade name's registration names a county with the same name as the city you gave, "
                           "or gives a mailing address in that city")
 NAME_MATCH_EACH_ALONE = "Each check mark below stands for one of these. A company can be on the list with none of them."
-TRADE_NAME_CITATION = "Florida Division of Corporations fictitious name registration {registration_number}"
-# What a page writes as the source of the three lines above. Each is a statement of the
-# fictitious-name register, which is another record than the company's own, fetched at
-# another time, and so its Fact carries this citation and that register's fetch time.
-EVIDENCE_ACTIVE = "ACTIVE"
-EVIDENCE_INACTIVE = "INACTIVE with the state"
-EVIDENCE_NO_STATUS = "status not on record"
-# The thirteen lines above (TRADE_NAME_CITATION aside, which is a source and not a reason) are what
-# search.evidence() says beside a company. Eight were written in
-# search.py in leg C2 and moved here unchanged, so that this file holds them all,
-# EVIDENCE_CITY_IN_NAME is leg D3's, and EVIDENCE_TRADE_NAME and EVIDENCE_NAME_NOT_FOUND are leg F2's. They are not all reasons for the match LEVEL. Six are:
-# the three about the name and the three about the principal city, which is all match_level()
-# reads (EVIDENCE_NAME_NOT_FOUND says the same of the level as EVIDENCE_SIMILAR_NAME: the name is not exact). The three about the status are facts about the company. EVIDENCE_CITY_IN_NAME is a
-# reason for the company's place on the list, and the level does not read it (rule S4).
-# EVIDENCE_TRADE_NAME is the same kind of reason, and so are leg F3's two, EVIDENCE_TRADE_PLACE_COUNTY and EVIDENCE_TRADE_PLACE_CITY.
 INACTIVE_MARK = "Inactive with the state"
 # Working rule S10 (leg D2): the shortlist says this BESIDE an inactive company's name. Until
 # then the only sign was the last of its reasons, EVIDENCE_INACTIVE above, which Andres did not

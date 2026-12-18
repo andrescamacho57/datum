@@ -786,8 +786,9 @@ def test_the_rule_sentences_of_a_shortlist_say_what_the_marks_really_take():
     assert marked_lines("Invented Harbor Subs Bakery", "Saint Johns", companies[2:], trade_names) == []   # one typed word is missing: no mark, and none for the place either
     assert wording.EVIDENCE_EXACT_NAME in marked_lines("invented harbor-subs, inc.", "", companies[:1], [])   # capitals, a hyphen, a comma and the ending are read away
     assert wording.EVIDENCE_EXACT_NAME not in marked_lines("Invented Harbor Sub", "", companies[:1], [])      # a shorter word is another name
-    places = [line for line in marked_lines("Invented Harbor Subs", "St Johns County", companies[2:], trade_names) if line.startswith("that registration")]
-    assert places == ["that registration names ST. JOHNS as its county, which is the same name as the place you gave"]   # the county's name, with ST. read as SAINT
+    places = [line for line in marked_lines("Invented Harbor Subs", "Saint Johns County", companies[2:], trade_names) if line.startswith("that registration")]
+    assert places == ["that registration names ST. JOHNS as its county, which is the same name as the place you gave"]   # the county's name: the last word COUNTY
+                                                                                        # is left off what was typed, and ST. is read as SAINT
 
 
 def test_a_trade_name_that_lacks_a_typed_word_is_shown_on_the_card_and_gets_no_mark():

@@ -89,6 +89,7 @@ NAME_RULE_WITH_A_CITY = NAME_RULE_WITH_NO_CITY.replace(
     " Each check mark below",
     " that trade name's registration names a county with the same name as the city you gave, or gives a mailing address in that city "
     "its principal city on record begins with the city you gave every word of the city you gave is in its registered name Each check mark below")
+assert NAME_RULE_WITH_A_CITY != NAME_RULE_WITH_NO_CITY   # the replace above really found its place
 
 
 def seen(html: str) -> str:
