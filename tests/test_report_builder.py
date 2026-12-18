@@ -420,22 +420,27 @@ def test_a_search_result_becomes_a_page_candidate_whose_name_and_place_are_facts
                   "12 CO RD 210", "#12 INVENTED WAY"):
         assert street_for_card(f"  {shown} ") == shown
     assert street_for_card(None) == street_for_card("") == street_for_card("   ") == ""
-    # The head of a report repeats the address row under the same rule, and the row itself is never changed by it.
+    # The head of a report repeats the address as a card lays it out, under the same rule, and the row of the table is never changed by it.
     whole = fx.builder().build(fx.LIEN_COMPANY, None)
-    assert whole.head_address is dict(whole.company)[wording.LABEL_ADDRESS] and whole.head_address.text == "1 INVENTED WAY, BOYNTON BEACH, FL 33426"
-    assert fx.builder().build(fx.GAPS_COMPANY, None).head_address is None
+    assert (whole.head_street.text, whole.head_place.text) == ("1 INVENTED WAY", "BOYNTON BEACH, FL")
+    assert dict(whole.company)[wording.LABEL_ADDRESS].text == "1 INVENTED WAY, BOYNTON BEACH, FL 33426"
+    for fact in (whole.head_street, whole.head_place):                    # each line of the head is a Fact with the company record's source (rule W1)
+        assert fact.source_url == companies[fx.LIEN_COMPANY].source_url and fact.citation == whole.company[0][1].citation
+    gaps = fx.builder().build(fx.GAPS_COMPANY, None)
+    assert gaps.head_street is None and gaps.head_place is None
     in_care_of = [replace(company, principal_address_1="% INVENTED PERSON 12 INVENTED WAY") if company.document_number == fx.LIEN_COMPANY else company for company in fx.load_companies()]
     held = ReportBuilder(FakeReportBackend(in_care_of, fx.load_flags(), fx.load_sources()), lambda: fx.BUILT_ON).build(fx.LIEN_COMPANY, None)
-    assert held.head_address is None and dict(held.company)[wording.LABEL_ADDRESS].text == "% INVENTED PERSON 12 INVENTED WAY, BOYNTON BEACH, FL 33426"
-    # The head is for the street. A record with a city and no street line has nothing to repeat there, and its row still says the city.
+    assert held.head_street is None and held.head_place.text == "BOYNTON BEACH, FL"   # question Q140: the care-of line is hidden, and the city and state stand alone
+    assert dict(held.company)[wording.LABEL_ADDRESS].text == "% INVENTED PERSON 12 INVENTED WAY, BOYNTON BEACH, FL 33426"
+    # A record with a city and no street line shows the city and state alone as well, and its row still says the city.
     for missing in (None, "   "):
         no_street = [replace(company, principal_address_1=missing) if company.document_number == fx.LIEN_COMPANY else company for company in fx.load_companies()]
         bare = ReportBuilder(FakeReportBackend(no_street, fx.load_flags(), fx.load_sources()), lambda: fx.BUILT_ON).build(fx.LIEN_COMPANY, None)
-        assert bare.head_address is None and dict(bare.company)[wording.LABEL_ADDRESS].text.endswith("BOYNTON BEACH, FL 33426")
-    # And a street never waits on a city at the head either.
+        assert bare.head_street is None and bare.head_place.text == "BOYNTON BEACH, FL" and dict(bare.company)[wording.LABEL_ADDRESS].text.endswith("BOYNTON BEACH, FL 33426")
+    # And a street never waits on a city at the head either. A state alone is no place, on a card or at the head.
     cityless = [replace(company, principal_city=None) if company.document_number == fx.LIEN_COMPANY else company for company in fx.load_companies()]
     streeted = ReportBuilder(FakeReportBackend(cityless, fx.load_flags(), fx.load_sources()), lambda: fx.BUILT_ON).build(fx.LIEN_COMPANY, None)
-    assert streeted.head_address is dict(streeted.company)[wording.LABEL_ADDRESS] and streeted.head_address.text == "1 INVENTED WAY, FL 33426"
+    assert streeted.head_street.text == "1 INVENTED WAY" and streeted.head_place is None
     # A street never waits on a city: a record with a street and no city gives the street and no place.
     street_only = candidate_for_page(replace(found, company=replace(spaced, principal_city=None)), "Possible", city_given=True)
     assert street_only.place is None and street_only.street.text == "12  INVENTED TRACK RD STE 4"
@@ -446,6 +451,63 @@ def test_a_search_result_becomes_a_page_candidate_whose_name_and_place_are_facts
     under_the_list = candidate_for_page(found, "Strong", city_given=True, with_street=False)
     assert under_the_list.street is None and candidate.model_copy(update={"street": None}) == under_the_list
     assert [reason.text for reason in no_city.evidence] == ["name is similar (90/100)", "no principal city on record for this company", "ACTIVE"]
+
+
+def test_a_card_carries_its_status_tag_its_matched_trade_name_and_its_reasons_as_sentences_each_with_its_own_source():
+    # The redesigned card (Dec 18, 2026, question Q146). The tag, the pill and every sentence of the fold are Facts. The tag and
+    # the sentences about the company cite the company's record. The pill and the sentences about a trade name cite the
+    # registration, which is another record with another fetch time. This fails if a sentence loses its source, takes the wrong
+    # one, or states the status, which the tag says.
+    companies = {c.document_number: c for c in fx.load_companies()}
+    company = companies[fx.NO_FLAG_COMPANY]
+    registered = TradeName(
+        document_number=company.document_number, trade_name="INVENTED SUNNY SUBS", registration_number="X26000900001", status="active",
+        filed_date=date(2026, 8, 31), expiration_date=date(2031, 12, 31), source_url="https://dos.fl.gov/sunbiz/search/",
+        fetched_at=datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc), fetched_at_is_approximate=False,
+        registration_county="DUVAL", mailing_city="JACKSONVILLE",
+    )
+    found = SearchCandidate(company=company, similarity=41, city_match=False, exact_name=False, every_word=False, trade_name=registered,
+                            trade_every_word=True, trade_similarity=100, found_by_registered_name=False, trade_place_agrees=True, trade_place_by_county=True)
+    card = candidate_for_page(found, "Possible", city_given=True)
+    assert card.status.text == "Active with the state" and card.status.citation == card.name.citation and card.status.source_url == company.source_url
+    assert card.trade_name.text == "INVENTED SUNNY SUBS"                   # the matched name alone, as the registration writes it
+    assert card.trade_name.citation == "Florida Division of Corporations fictitious name registration X26000900001"
+    assert card.trade_name.fetched_at == registered.fetched_at and card.trade_name.source_url == registered.source_url
+    assert [reason.text for reason in card.why] == [
+        "The search did not find this company by its registered name. Compared with the business name you typed, that name measures 41 out of 100.",
+        "You typed INVENTED SUNNY SUBS, which is a trade name this company registered with the state (registration X26000900001).",
+        "That registration names DUVAL as its county, which is the same name as the place you gave.",
+        f"Its principal city on record is {company.principal_city}, and that spelling does not begin with the city you gave.",
+    ]
+    assert [reason.citation == card.trade_name.citation for reason in card.why] == [False, True, True, False]   # the two about the registration cite it
+    assert [reason.citation == card.name.citation for reason in card.why] == [True, False, False, True]         # and the other two cite the company's record
+    assert not any("ACTIVE" in reason.text.upper().split() for reason in card.why)   # the status is the tag's, and no sentence repeats it
+    assert [reason.text for reason in card.evidence][-1] == "ACTIVE"      # the terminal's reasons are unchanged
+    # The trade-name sentence is one of three, by how close the name is to the typed one.
+    holds = candidate_for_page(replace(found, trade_similarity=88, trade_place_agrees=False), "Possible", city_given=False)
+    assert [reason.text for reason in holds.why][1:] == ["Every word of the business name you typed, leaving out legal endings and the words AND and THE, is in INVENTED SUNNY SUBS, a trade name this company registered with the state (registration X26000900001)."]
+    close = candidate_for_page(replace(found, trade_similarity=88, trade_every_word=False, trade_place_agrees=False, found_by_registered_name=True), "Possible", city_given=False)
+    assert [reason.text for reason in close.why] == [
+        "Its registered name is similar to the business name you typed: 41 out of 100.",
+        "This company registered the trade name INVENTED SUNNY SUBS with the state, and that name is close to the business name you typed (registration X26000900001).",
+    ]
+    by_mail = candidate_for_page(replace(found, trade_place_by_county=False), "Possible", city_given=True)
+    assert by_mail.why[2].text == "That registration gives a mailing address in JACKSONVILLE, which is the place you gave."
+    # A company the search matched by no trade name has no pill, and the three statuses give the three tags.
+    plain = SearchCandidate(company=companies[fx.LIEN_COMPANY], similarity=100, city_match=True, exact_name=True, every_word=True, city_in_name=True)
+    exact = candidate_for_page(plain, "Strong", city_given=True)
+    assert exact.trade_name is None and exact.trade_source is None
+    assert [reason.text for reason in exact.why] == [
+        "Its registered name is the business name you typed, ignoring capitals and legal endings such as LLC, INC or CORP, and reading anything that is not a letter A to Z or a digit as a space.",
+        "Its principal city on record begins with the city you gave.",
+        "Every word of the city you gave is in the company's name.",
+    ]
+    inactive = candidate_for_page(replace(plain, company=companies[fx.INACTIVE_COMPANY]), "Likely", city_given=False)
+    assert inactive.status.text == inactive.mark.text == "Inactive with the state" and len(inactive.why) == 1
+    no_status = candidate_for_page(replace(plain, company=replace(companies[fx.LIEN_COMPANY], status_code=None)), "Strong", city_given=False)
+    assert no_status.status.text == "Status not on record"                # a gap in the record is said, and never filled in
+    no_city = candidate_for_page(replace(plain, city_match=False, city_in_name=False, company=replace(companies[fx.LIEN_COMPANY], principal_city=None)), "Likely", city_given=True)
+    assert no_city.why[-1].text == "No principal city is on record for this company." and no_city.place is None
 
 
 def test_the_line_about_a_trade_name_is_a_fact_with_the_registrations_own_source_and_fetch_time():

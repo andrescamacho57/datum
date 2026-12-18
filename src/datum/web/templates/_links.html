@@ -13,6 +13,14 @@
 <form id="sunbiz-{{ document_number }}" class="record-form" method="post" action="{{ sunbiz }}" target="_blank" rel="noopener noreferrer"><input type="hidden" name="SearchTerm" value="{{ document_number }}"><input type="hidden" name="InquiryType" value="DocumentNumber"><input type="hidden" name="SearchNameOrder" value=""></form>
 {%- endif -%}
 {%- endmacro %}
+{# A principal address beside a map pin (Dec 18, 2026): the street in the letter case of a street sign, and the city and state under it. Either
+   can be missing: a card shows no street line that holds a care-of mark or no digit, and then the city and state stand alone (question Q140).
+   The pin is a line drawing and is not read aloud; the words "Principal address" are read in its place. #}
+{% macro address_row(street, place) -%}
+{%- if street or place -%}
+<p class="where"><svg class="pin" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21.5s-6.75-5.9-6.75-11.25a6.75 6.75 0 0 1 13.5 0C18.75 15.6 12 21.5 12 21.5z"/><circle cx="12" cy="10.25" r="2.5"/></svg><span class="lines"><span class="unseen">{{ w.LABEL_ADDRESS }}: </span>{% if street %}<span class="street as-recorded">{{ w.title_case(street.text) }}</span>{% endif %}{% if street and place %}<span class="unseen">, </span>{% endif %}{% if place %}<span class="place as-recorded">{{ w.place_title_case(place.text) }}</span>{% endif %}</span></p>
+{%- endif -%}
+{%- endmacro %}
 {% macro groups(rule_groups, level=2) -%}
 {% for heading, items in rule_groups %}<h{{ level }} class="group">{{ heading }}</h{{ level }}>
 <ul class="rule">
