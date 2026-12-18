@@ -490,7 +490,12 @@ def test_what_the_home_page_claims_is_typed_out_here_so_a_change_to_a_claim_is_a
     assert "principal address" in wording.ADDRESS_HEADING and "match" in wording.ADDRESS_COMPARED and "registered there" not in " ".join(every_text(site_text))   # the step uses the app's own words for an address search
     assert "too many companies to list them" in wording.ADDRESS_TOO_MANY
     assert "correct" not in " ".join(every_text(site_text)) and not re.findall(r"\b(five|5)\b", site_text.HOW_STEPS[1][1])   # the app shows a list. It promises neither the right company nor a number of companies
-    assert site_text.CHECKS[1][2] == "A Florida contractor license that is tied to the company and inactive in the state's file, with its status. A report does not list an active license."
+    # Dec 18, 2026, after leg K1: a report lists a current and active license (wording.LICENSE_LABEL, the mart company_licenses) and flags an
+    # inactive one (dbpr_license_inactive). The sentence says those two things and nothing about a license in any other status.
+    assert site_text.CHECKS[1][2] == ("A Florida contractor license that names the company in the state's licensee file is listed with its number and expiration date "
+                                      "when it is current and active and that date has not passed, and is shown as a flag when it is inactive.")
+    assert "expiration date that had not passed" in wording.LICENSE_NOTE                            # the report's own words for the date half of the sentence
+    assert "{license_number}" in wording.LICENSE_LINE and "expiration date" in wording.LICENSE_EXPIRATION and "current and active" in wording.LICENSE_NOTE   # the report's own words for what the sentence promises
     assert site_text.WHO_CARDS[0] == ("What Datum is", "A lookup of public business records. Every record it shows links to its official source.")
     assert site_text.WHO_CARDS[1] == ("What Datum is not", "It is not advice, and it gives no rating of a business. Datum is not a lender or a collections agency, "
                                                            "and it looks up businesses only, never an owner's personal finances.")
@@ -501,6 +506,41 @@ def test_what_the_home_page_claims_is_typed_out_here_so_a_change_to_a_claim_is_a
     assert not re.findall(r"\d\s?(%|percent)", everything)                                         # no share of anything
     for unsupported in ("customers trust", "users", "guarantee", "accurate", "instant", "real-time", "all 67", "every county", "court records are", "bankrupt"):
         assert unsupported not in everything, unsupported                                           # no customer count, no accuracy figure and no source Datum does not show
+
+
+def test_each_card_of_what_datum_checks_has_its_line_icon_on_the_left_at_every_width_and_no_letter():
+    # Dec 18, 2026 (Andres). The letters R, L and T are replaced by three line icons, whose paths are typed out here as he gave them,
+    # less the small check mark at the foot of the page, which he removed the same day (question Q144): it fails if that mark comes back.
+    # It fails if an icon is missing or redrawn, if a card gets another card's icon, if a letter comes back, if the icon is read
+    # aloud, if the page gains another drawing or an img, picture or canvas element, or if a rule that names the card's or the square's own class lays it
+    # out again. It does not see a rule under another selector, such as one on every .card of a section.
+    drawing = 'viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"'
+    icons = {
+        "Business registration": '<path d="M8 4h11l6 6v18H8z"/><path d="M19 4v6h6"/><path d="M12 15h8M12 19h5"/>',
+        "Contractor licenses": '<path d="M5 22h22"/><path d="M7 22v-3a9 9 0 0 1 18 0v3"/><path d="M13 10.5V7h6v3.5"/><path d="M16 7v8"/><path d="M4 25h24"/>',
+        "Federal tax liens": '<path d="M4 12l12-7 12 7z"/><path d="M8 15v9M13.3 15v9M18.7 15v9M24 15v9"/><path d="M5 27h22"/>',
+    }
+    home = next(state for state in preview_pages.page_states() if state.name == "01_home").html
+    checks = home[home.index('<section class="band tint" id="checks">'):home.index('<section class="band" id="how">')]
+    cards = re.findall(r'<div class="card kind">.*?</div></div>', checks, flags=re.DOTALL)
+    assert len(cards) == 3 and checks.count('class="card ') == 3
+    for card, (title, paths) in zip(cards, icons.items(), strict=True):
+        text = site_text.CHECKS[list(icons).index(title)][2].replace("'", "&#39;")   # as the page escapes an apostrophe
+        assert card == (f'<div class="card kind"><span class="chip" aria-hidden="true"><svg {drawing} focusable="false">{paths}</svg></span>'
+                        f'<div class="kind-text"><h3>{title}</h3><p>{text}</p></div></div>'), title   # the icon first, then the title and the sentence together
+    assert not re.search(r'<span class="chip"[^>]*>\s*[A-Za-z]', checks)                             # no letter stands in a square any more
+    assert home.count("<svg") == 5 and checks.count("<svg") == 3                                     # the three icons, the mark in the header and the one in "About": no other art
+    assert "<img" not in home and "<picture" not in home and "<canvas" not in home                  # and no picture of another kind
+    sheet = without_comments(CSS)
+    rules = [(match.start(), match.group(1).strip(), match.group(2).strip()) for match in re.finditer(r"([^{}]+)\{([^{}]*)\}", sheet)]
+    side_by_side = [(at, body) for at, selector, body in rules if selector == ".card.kind"]
+    assert len(side_by_side) == 1 and "grid-template-columns: 60px minmax(0, 1fr);" in side_by_side[0][1] and "align-items: center;" in side_by_side[0][1]
+    at = side_by_side[0][0]
+    assert sheet[:at].count("{") == sheet[:at].count("}")                                           # outside every @media block: it holds on a phone
+    assert sorted(selector for _, selector, body in rules if ".kind" in selector and "grid-template-columns" in body) == [".card.kind", ".cards.kinds"]   # no other rule lays a card out again: the second is the row of cards, not a card
+    assert all("display" not in body and "grid-template" not in body and "flex" not in body for _, selector, body in rules if ".chip" in selector and selector != ".chip")   # and none moves the square
+    chip = [body for _, selector, body in rules if selector == ".chip"]
+    assert len(chip) == 1 and "width: 60px;" in chip[0] and "height: 60px;" in chip[0] and "border-radius: 14px;" in chip[0]   # a rounded square about 60 pixels wide
 
 
 def test_on_a_phone_each_part_of_the_row_under_a_name_starts_its_own_line_with_no_dot_in_front():

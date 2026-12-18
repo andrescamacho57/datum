@@ -139,18 +139,28 @@ TYPING_EXAMPLES = ("acme roofing jacksonville", "acme plumbing saint augustine")
 CHECKS_EYEBROW = "What Datum checks"
 CHECKS_HEADING = "The public record, in one place"
 CHECKS_INTRO = "Before you send a crew, you should know the business on the other end is real and what is on the public record against it."
+# The first word of each entry names its line icon, which templates/index.html draws. It is never shown as text.
 CHECKS = (
-    ("R", "Business registration",
+    ("registration", "Business registration",
      "Whether the company is registered with the Florida Division of Corporations and whether it is still active. "
      "Datum also reads the trade names that companies register, so it can find a company by the name it trades under."),
     # The public page says "and the trade names it files under". Since leg J1 a report lists the trade names of registrations
     # owned only by companies that name it by document number, and keeps "Fictitious names" under "Not checked" (question Q128).
-    ("L", "Contractor licenses",
-     "A Florida contractor license that is tied to the company and inactive in the state's file, with its status. A report does not list an active license."),
+    ("licenses", "Contractor licenses",
+     "A Florida contractor license that names the company in the state's licensee file is listed with its number and expiration date "
+     "when it is current and active and that date has not passed, and is shown as a flag when it is inactive."),
     # The mockup and the public page say "Whether the company holds a Florida contractor license, and that license's
-    # status". A report shows a license only when DBPR's file gives it as inactive (the flag dbpr_license_inactive in
-    # pipeline/models/marts/company_flags.sql), and it has no line for a license that is active or not found.
-    ("T", "Federal tax liens", "Federal tax liens filed against the business with the State of Florida."),
+    # status". A report shows a license in two ways and says nothing of any other. Since leg K1 (Dec 18, 2026) its
+    # "Contractor licenses" section lists each license that names the company and is current and active in DBPR's
+    # file (the mart company_licenses, wording.LICENSE_LINE), when its expiration date has not passed on the day the
+    # report is built: a license whose date has passed, or that has none, is left out (report_builder.license_facts).
+    # A license that DBPR's file gives as inactive is a flag (dbpr_license_inactive in
+    # pipeline/models/marts/company_flags.sql). The sentence claims nothing about a license on probation or
+    # suspended. The list leaves one out (question Q141). The flag's rule reads only the file's second status, so
+    # it would flag one whose second status is inactive; on Dec 18, 2026 the 24 flags in the local database are the
+    # 24 licenses that question Q141 counts as current and inactive. "Names the company" and not "the company
+    # holds": a license is held by a person and names the business (ruling R11, question Q142).
+    ("liens", "Federal tax liens", "Federal tax liens filed against the business with the State of Florida."),
 )
 CHECKS_NOTE = ("Public business records only. Datum looks up businesses, never a person. "
                "County liens and judgments, court cases, and UCC (Uniform Commercial Code) filings are not shown today.")

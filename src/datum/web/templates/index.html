@@ -15,8 +15,15 @@
 <section class="band tint" id="checks">
 <div class="wrap wide">
 <div class="head"><p class="eyebrow">{{ s.CHECKS_EYEBROW }}</p><h2>{{ s.CHECKS_HEADING }}</h2><p>{{ s.CHECKS_INTRO }}</p></div>
-<div class="cards">
-{% for letter, title, text in s.CHECKS %}<div class="card"><span class="chip">{{ letter }}</span><h3>{{ title }}</h3><p>{{ text }}</p></div>
+<div class="cards kinds">
+{# Each card's line icon (Dec 18, 2026): a plain page, a hard hat, a building with columns. The page was
+   given with a small check mark at its foot, which Andres removed the same day (question Q144). It is decoration, hidden from a
+   screen reader, and it takes the link color through currentColor. The icon stands left of the title and the sentence at every width. #}
+{% for icon, title, text in s.CHECKS %}<div class="card kind"><span class="chip" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+{%- if icon == "registration" %}<path d="M8 4h11l6 6v18H8z"/><path d="M19 4v6h6"/><path d="M12 15h8M12 19h5"/>
+{%- elif icon == "licenses" %}<path d="M5 22h22"/><path d="M7 22v-3a9 9 0 0 1 18 0v3"/><path d="M13 10.5V7h6v3.5"/><path d="M16 7v8"/><path d="M4 25h24"/>
+{%- elif icon == "liens" %}<path d="M4 12l12-7 12 7z"/><path d="M8 15v9M13.3 15v9M18.7 15v9M24 15v9"/><path d="M5 27h22"/>
+{%- endif %}</svg></span><div class="kind-text"><h3>{{ title }}</h3><p>{{ text }}</p></div></div>
 {% endfor %}</div>
 <p class="fine">{{ s.CHECKS_NOTE }}</p>
 </div>

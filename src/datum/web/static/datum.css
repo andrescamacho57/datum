@@ -59,7 +59,7 @@
   --panel-muted: #c9cac3;                       /* quiet text and a link on the panel. Neither is in the mockup, which has no report */
   --panel-link: #a9d6d2;
   --band: #f4f3ed;                              /* every other section of the home page, a shade under the page */
-  --chip: #dde9e6;                              /* the square behind a letter, and the circle behind the mark */
+  --chip: #dde9e6;                              /* the square behind an icon, and the circle behind the mark */
   --heading-from: #4f9690;                      /* the hero heading's second half runs between these two teals */
   --heading-to: #2f7f8c;
   --land-mid: #d2e3e0;                          /* the landscape behind the search box: sky into water ... */
@@ -562,7 +562,12 @@ th[scope="row"] { width: 34%; padding-right: var(--space-4); font-weight: 600; }
 .card h3 { margin: 0; font-size: var(--text-lg); }
 .card p { margin: 0; color: var(--muted); font-size: var(--text-sm); }
 .card .go { margin-top: var(--space-2); }
-.chip { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 8px; background: var(--chip); color: var(--link); font-weight: 600; }
+.chip { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 14px; background: var(--chip); color: var(--link); }
+.chip svg { width: 34px; height: 34px; }
+/* "What Datum checks": the icon stands left of the title and the sentence, centered against them, on a phone as on a desk.
+   The rule is outside every @media block, so no width stacks the icon above the text. */
+.card.kind { grid-template-columns: 60px minmax(0, 1fr); align-items: center; align-content: center; column-gap: var(--space-4); }
+.kind-text { display: grid; gap: var(--space-2); }
 .steps { counter-reset: step; }
 .steps .card { counter-increment: step; }
 .steps .card::before { content: "0" counter(step); color: var(--link); font-family: var(--font-mono); font-size: var(--text-sm); }   /* 01 to 04 */
@@ -597,6 +602,7 @@ th[scope="row"] { width: 34%; padding-right: var(--space-4); font-weight: 600; }
   .land { padding-top: var(--space-7); }
   .band { padding-block: 4.5rem; }
   .cards { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+  .cards.kinds { grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); }   /* wider than a plain card: the icon takes 60px of each */
   .steps { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
   .offers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .about { grid-template-columns: auto minmax(0, 1fr); gap: var(--space-6); }
