@@ -1313,7 +1313,7 @@ def test_an_address_that_names_no_company_gets_a_plain_404_that_repeats_nothing(
     answer = browser.get(address)
     # Since leg E1 every page has the header (the link past it, the name, the link to a new search) and the footer (the disclaimer). Between them the 404 says what it did.
     # Since leg H1 the footer ends with the three lines of the public page's footer: the year, the place and Datum's own contact address.
-    assert answer.status_code == 404 and seen(answer.text) == ("Datum Skip to content Datum New search Not found Nothing was found at this address. Search again "
+    assert answer.status_code == 404 and seen(answer.text) == ("Datum Skip to content Datum Beta New search Not found Nothing was found at this address. Search again "
                                                                 "Sourced public-record facts, not advice. Verify on the official record before relying on them. "
                                                                 "© 2026 Datum Jacksonville, Florida hello@datumriskservices.com Terms Privacy")
     assert "script" not in answer.text.lower().replace('<meta name="robots"', "") and "nonsense" not in answer.text and "T26000000099" not in answer.text

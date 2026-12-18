@@ -332,6 +332,7 @@ def test_every_page_has_one_main_heading_headings_in_order_a_labelled_box_and_th
         for field in page.fields:
             assert field.get("id") in page.labels, (state.name, field)                              # every box has a label that names it
         assert '<a class="brand" href="/">' in state.html and f">{wording.APP_NAME}</a>" in state.html, state.name   # the name, and it leads back to the search
+        assert state.html.count('<span class="beta">Beta</span>') == 1 and f'{wording.APP_NAME}</a> <span class="beta">Beta</span></div>' in state.html, state.name   # the public beta's tag, once, right after the name (Dec 17, 2026)
         if state.name == "01_home":                                                                 # the home page's header links to its own sections, and its button leads to the search box in the hero
             assert ('<nav class="site-nav"><a class="section-link" href="#checks">What Datum checks</a><a class="section-link" href="#how">How it works</a>'
                     '<a class="section-link" href="#help">Help shape it</a><a class="section-link" href="#contact">Contact</a><a href="#search">Check a company</a></nav>') in state.html
