@@ -83,10 +83,14 @@ def show_shortlist(short: Shortlist, say: Callable[[str], None]) -> None:
     def reason_text(candidate: Candidate, reason: Fact) -> str:
         # A reason with the company's own source is covered by the source line under it. A
         # reason from another record, the line about a trade name (leg F2), has its own source
-        # and fetch date, and they are said right beside it (rule W1).
+        # and fetch date, and they are said right beside it (rule W1). Its address is the
+        # state's search page and not the registration's own page, and since Dec 18, 2026 the
+        # line names it so: the sentence no longer does. Only the registration's lines reach
+        # this today. A reason from a third record would need its address named for what IT
+        # opens, as a card already tells the two apart (Candidate.trade_source).
         if reason.citation == candidate.source.citation:
             return reason.text
-        return f"{reason.text} ({wording.LABEL_SOURCE}: {reason.citation} ({reason.source_url}) · {reason.fetched_text})"
+        return f"{reason.text} ({wording.LABEL_SOURCE}: {reason.citation} · {reason.fetched_text} · {wording.TRADE_NAME_SOURCE_LINK}: {reason.source_url})"
 
     def show(candidate: Candidate, lead: str) -> None:   # one company: its level and name, its place and reasons, its source
         say(f"{lead}[{candidate.level}] {candidate.name.text}  ({candidate.document_number})" + (f"  ·  {candidate.mark.text}" if candidate.mark else ""))   # rule S10: an inactive company says so beside its name

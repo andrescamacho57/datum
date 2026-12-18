@@ -118,8 +118,10 @@ def test_the_sentence_every_report_carries_and_the_banned_words_are_held_here_as
                                                     "and nothing confirms it is the company you mean.")   # leg F2: for a company only a trade name brought back
     assert (wording.possible_caution(True), wording.possible_caution(False)) == (wording.POSSIBLE_CAUTION, wording.POSSIBLE_CAUTION_NOT_BY_NAME)
     assert wording.EVIDENCE_NAME_NOT_FOUND == "not found by its registered name (similarity {similarity}/100)"
-    assert wording.EVIDENCE_TRADE_NAME == ("registered with the state to trade under the name {trade_name} "
-                                           "(fictitious name registration {registration_number}, which can be looked up at {source_url})")
+    assert wording.EVIDENCE_TRADE_NAME == "registered with the state to trade under the name {trade_name} (fictitious name registration {registration_number})"
+    assert (wording.LABEL_TRADE_NAME_SOURCE, wording.TRADE_NAME_SOURCE_LINK) == ("Trade name source", "the state's search page")
+    assert wording.TRADE_NAME_SOURCE_NOTE == ('The link opens the state\'s search page and not this registration. On Dec 3, 2026 that page listed a search named '
+                                              '"Fictitious Name: Detail by Registration Number".')   # Dec 18, 2026: the link says what it opens, and no more of that page than was read
     assert wording.TRADE_NAME_CITATION == "Florida Division of Corporations fictitious name registration {registration_number}"
     assert wording.IDENTIFIED_BY_NUMBER == "opened by its document number, so no match level applies."
     assert wording.NOTE_NOT_ON_COMMAND_LINE == ("What you typed after the command was not used. A shell usually keeps each command line in its history file, "

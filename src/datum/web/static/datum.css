@@ -408,6 +408,8 @@ article h2 a { display: inline-block; padding-block: 0.7rem; }      /* the compa
 .reasons { font-size: var(--text-sm); }
 .reasons li { margin-bottom: var(--space-1); }
 .source { margin: 0; padding-top: var(--space-2); border-top: 1px solid var(--rule); color: var(--muted); }
+.source.trade-source { padding-top: var(--space-1); border-top: 0; }   /* the second source line of a card: the same block as the first, so no second rule */
+.fold .trade-source { color: var(--muted); }
 
 /* --- A report ------------------------------------------------------------------------------------- */
 

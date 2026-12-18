@@ -173,6 +173,9 @@ def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool)
         # nested function would count as a sentence nobody reviewed.)
         if text not in (trade_name_line, trade_place_line):        # every other reason is about the company's own record, or worked out from it
             return fact(text)
+        return from_the_registration(text)
+
+    def from_the_registration(text: str) -> Fact:                  # a line with the fictitious-name registration's own address, citation and fetch time
         trade_name = candidate.trade_name
         return Fact(
             text=text, source_url=trade_name.source_url,
@@ -197,6 +200,7 @@ def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool)
         place=fact(place) if company.principal_city else None,   # no city on record: no place is shown, and none is made up
         level=level, evidence=reasons, matched=tuple(reason for reason in reasons if reason.text in agreeing),
         found_by_registered_name=candidate.found_by_registered_name,
+        trade_source=from_the_registration(wording.TRADE_NAME_SOURCE_NOTE) if trade_name_line else None,   # said once under the reasons, in place of a link after each trade-name line
         mark=fact(wording.INACTIVE_MARK) if company.status_code == "I" else None,   # rule S10: said beside the name, as a Fact with the company record's source,
                                                                                     # and so left out of the reasons above (status_marked)
     )

@@ -20,8 +20,15 @@
 {% endfor %}</ul>
 {% endfor %}
 {%- endmacro %}
-{% macro matched(facts, company_source=None) -%}
+{# The one source line for a company's trade-name lines (Dec 18, 2026). The registration's number stands as text, in the citation, and
+   the link says what it opens: the state's general search page, where the reader enters that number. A card and a fold's list each say
+   it once, where before every trade-name line ended in a link of its own that was worded as if it opened the registration. #}
+{% macro trade_source(fact) -%}
+<small>{{ w.LABEL_TRADE_NAME_SOURCE }}: {{ fact.citation }} · {{ fact.fetched_text }} · {{ record_link(fact, text=w.TRADE_NAME_SOURCE_LINK) }}. {{ fact.text }}</small>
+{%- endmacro %}
+{% macro matched(facts, company_source=None, trade=None) -%}
 <ul class="matched">
-{% for fact in facts %}<li><span class="agree" aria-hidden="true">{{ w.CHECK_MARK }}</span> {{ fact.text }}{% if company_source and fact.citation != company_source.citation %} <small>({{ w.LABEL_SOURCE }}: {{ record_link(fact) }} · {{ fact.fetched_text }})</small>{% endif %}</li>
-{% endfor %}</ul>
+{% for fact in facts %}<li><span class="agree" aria-hidden="true">{{ w.CHECK_MARK }}</span> {{ fact.text }}{% if company_source and fact.citation != company_source.citation and not (trade and fact.citation == trade.citation) %} <small>({{ w.LABEL_SOURCE }}: {{ record_link(fact) }} · {{ fact.fetched_text }})</small>{% endif %}</li>
+{% endfor %}{% if trade and facts | selectattr("citation", "equalto", trade.citation) | list %}<li class="trade-source">{{ trade_source(trade) }}</li>
+{% endif %}</ul>
 {%- endmacro %}
