@@ -554,14 +554,15 @@ estimate is Dec 18, 2026.
 2. Check five reports.
 3. Open the live app on an iPhone.
 4. Rank a trade name above an exact name, with a card sentence.
-5. Answer question Q125 on a shortlist of inactive exact names.
-6. Deploy the public beta on Railway with docs/deploy_railway.md.
-7. Say in the app design brief that a shortlist has a rule group.
-8. Read dotted legal endings such as P.A. and L.L.P. in a name search.
-9. Tag version 0.1.0 and refresh the README.
-10. Correct three untrue sentences on the public page under site/.
-11. Check the 11 new draft cases and grow the test set toward 50.
-12. Keep customer outreach running beside the build.
+5. Review the pull request that links a trade name directly.
+6. Answer question Q125 on a shortlist of inactive exact names.
+7. Deploy the public beta on Railway with docs/deploy_railway.md.
+8. Say in the app design brief that a shortlist has a rule group.
+9. Read dotted legal endings such as P.A. and L.L.P. in a name search.
+10. Tag version 0.1.0 and refresh the README.
+11. Correct three untrue sentences on the public page under site/.
+12. Check the 11 new draft cases and grow the test set toward 50.
+13. Keep customer outreach running beside the build.
 
 Later: a lawyer's review of the questions under "Needs a lawyer before launch", which is no longer a launch
 step because on Dec 10, 2026 Andres decided the MVP needs no paid legal review; dissolutions between
