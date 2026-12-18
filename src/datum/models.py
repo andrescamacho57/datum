@@ -113,6 +113,8 @@ class Candidate(Frozen):
     document_number: str
     name: Fact                              # the legal name as filed
     place: Fact | None                      # "BOYNTON BEACH, FL". None when the state has no principal city for the company
+    street: Fact | None = None              # the street line of the principal address, as the state has it, shown under the place so that namesakes in one
+                                            # city can be told apart (Dec 18, 2026). None when the state has none. It is the company's record, never a person's
     level: Level
     mark: Fact | None = None                # "Inactive with the state", shown beside the name of an inactive company (rule S10). None for any other company
     found_by_registered_name: bool = True   # False when only the trade-name step brought the company back and its registered name lacks a typed word (leg F2). It picks the caution a Possible card shows

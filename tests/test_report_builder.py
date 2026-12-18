@@ -384,8 +384,9 @@ def test_a_search_result_becomes_a_page_candidate_whose_name_and_place_are_facts
     found = SearchCandidate(company=companies[fx.LIEN_COMPANY], similarity=100, city_match=True, exact_name=True, every_word=True)
     candidate = candidate_for_page(found, "Strong", city_given=True)
     assert (candidate.name.text, candidate.place.text, candidate.level) == ("INVENTED AIR CONDITIONING, LLC", "BOYNTON BEACH, FL", "Strong")
+    assert candidate.street.text == "1 INVENTED WAY"                      # the street line of the principal address, as the state has it (Dec 18, 2026)
     assert [reason.text for reason in candidate.evidence] == ["name matches (ignoring capitals and legal endings such as LLC, INC or CORP, and reading anything that is not a letter A to Z or a digit as a space)", "principal city on record begins with the city you gave", "ACTIVE"]
-    for fact in (candidate.name, candidate.place) + candidate.evidence:   # rule W1: the status and the city are stated with their source, like the name
+    for fact in (candidate.name, candidate.place, candidate.street) + candidate.evidence:   # rule W1: the status, the city and the street are stated with their source, like the name
         assert fact.source_url == companies[fx.LIEN_COMPANY].source_url and fact.fetched_at_is_approximate is True
         assert fact.citation == "Florida Division of Corporations (Sunbiz) record, document number T26000000001"
     assert candidate.mark is None                                         # an active company carries no mark (rule S10)
@@ -395,6 +396,13 @@ def test_a_search_result_becomes_a_page_candidate_whose_name_and_place_are_facts
     assert [reason.text for reason in marked.evidence][-1].startswith("principal city on record is TAMPA")   # and the status is not said again among the reasons
     no_city = candidate_for_page(SearchCandidate(company=companies[fx.GAPS_COMPANY], similarity=90, city_match=False, exact_name=False, every_word=False), "Possible", city_given=True)
     assert no_city.place is None                                          # no city on record: no place is shown
+    # The same for the street: a record with none, or with spaces only, gives no line, and nothing is made up in its place.
+    for missing in (None, "", "   "):
+        bare = replace(companies[fx.LIEN_COMPANY], principal_address_1=missing)
+        assert candidate_for_page(replace(found, company=bare), "Strong", city_given=True).street is None
+    # And the line is the record's street and nothing else: no city, state or ZIP code is joined to it, and no person's name is read from anywhere.
+    spaced = replace(companies[fx.LIEN_COMPANY], principal_address_1=" 12  RACE TRACK RD STE 4 ")
+    assert candidate_for_page(replace(found, company=spaced), "Strong", city_given=True).street.text == "12  RACE TRACK RD STE 4"
     assert [reason.text for reason in no_city.evidence] == ["name is similar (90/100)", "no principal city on record for this company", "ACTIVE"]
 
 

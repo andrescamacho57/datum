@@ -429,6 +429,9 @@ def test_a_note_that_names_a_business_gives_a_shortlist_with_the_right_company_f
     assert "Which company do you mean?" in text
     assert 'I read that as: the business name "Invented Air Conditioning", the city "Boynton Beach"' in text
     assert "Strong · Document number T26000000001 · BOYNTON BEACH, FL" in text
+    # Dec 18, 2026: the street line of the principal address stands under the city, on its own line of the card (the style sheet gives .street a line to itself).
+    assert ('<span class="as-recorded">BOYNTON BEACH, FL</span></span> <span class="part street">Principal address <span class="as-recorded">1 INVENTED WAY</span></span></p>') in answer.text
+    assert answer.text.count('<span class="part street">Principal address ') == 4   # four of the five cards: the fifth company's record has no address, and its card says nothing of one
     assert "principal city on record begins with the city you gave" in text and "ACTIVE" in text
     # Rule W1: each company on the list is followed by where to check it and when it was fetched.
     assert text.count("Source: Florida Division of Corporations (Sunbiz) record, document number T") == 5 and text.count("fetched about 2026-10-22") == 5
@@ -2007,3 +2010,43 @@ def test_only_the_exact_word_yes_makes_the_app_public():
     assert web.public_mode("yes")
     for setting in (None, "", "Yes", "YES", "true", "1", " yes", "yes ", "on"):
         assert not web.public_mode(setting), setting
+
+
+
+# --- The principal address on a shortlist card and under a report's title (Dec 18, 2026) ---
+
+def test_a_shortlist_card_shows_the_street_as_the_state_has_it_and_nothing_when_the_state_has_none():
+    # Two companies of one name in one city are told apart by the street. One has none on record: its card says nothing
+    # about an address, and nothing stands in for it. Every value here is invented.
+    base = next(c for c in fx.load_companies() if c.document_number == fx.LIEN_COMPANY)
+    with_street = replace(base, principal_address_1="12  RACE TRACK RD <STE 4>")     # two spaces, and marks a page must escape
+    without = replace(base, document_number="T26000000901", principal_address_1=None)
+    spaces_only = replace(base, document_number="T26000000902", principal_address_1="   ")
+    app, _ = make(companies=[with_street, without, spaces_only])
+    answer = client_for(app).post("/search", data={"note": NOTE})
+    cards = re.findall(r"<article>.*?</article>", answer.text, flags=re.DOTALL)
+    assert len(cards) == 3
+    by_number = {re.search(r"/company/(T\d{11})", card).group(1): card for card in cards}
+    # The record's own spacing is kept (class as-recorded), and its marks are escaped and never read as HTML.
+    assert ' <span class="part street">Principal address <span class="as-recorded">12  RACE TRACK RD &lt;STE 4&gt;</span></span></p>' in by_number[fx.LIEN_COMPANY]
+    for number in ("T26000000901", "T26000000902"):
+        assert "Principal address" not in by_number[number] and 'class="part street"' not in by_number[number] and "Not on record" not in by_number[number]
+        assert "BOYNTON BEACH, FL" in by_number[number]                   # the card is otherwise whole
+    # The line is the street and nothing more: the city, the state and the ZIP code are not said a second time on the card.
+    assert by_number[fx.LIEN_COMPANY].count("BOYNTON BEACH") == by_number["T26000000901"].count("BOYNTON BEACH") and "33426" not in by_number[fx.LIEN_COMPANY]
+
+
+def test_a_report_page_says_the_principal_address_under_its_title_and_only_when_the_state_has_one(browser):
+    answer = browser.get("/company/" + fx.LIEN_COMPANY)
+    head = answer.text[answer.text.index("<h1>"):answer.text.index('<section class="summary">')]
+    assert '<p class="meta">Principal address <span class="as-recorded">1 INVENTED WAY, BOYNTON BEACH, FL 33426</span></p>' in head
+    # It is the same value as the row of the company's record further down, which carries the record's source and fetch date.
+    assert '<tr><th scope="row">Principal address</th><td class="as-recorded">1 INVENTED WAY, BOYNTON BEACH, FL 33426</td></tr>' in answer.text
+    assert answer.text.count("1 INVENTED WAY, BOYNTON BEACH, FL 33426") == 2
+    # The fixture company with no address on record: the row says so, and the head of the page says nothing.
+    gaps = browser.get("/company/" + fx.GAPS_COMPANY)
+    gaps_head = gaps.text[gaps.text.index("<h1>"):gaps.text.index('<section class="summary">')]
+    assert "Principal address" not in gaps_head and "Not on record" not in gaps_head
+    assert '<tr><th scope="row">Principal address</th><td class="as-recorded">Not on record</td></tr>' in gaps.text
+    sheet = (WEB / "static" / "datum.css").read_text()
+    assert ".meta .street { display: block; }" in sheet                   # the rule that puts a card's street on its own line under the city

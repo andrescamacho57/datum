@@ -92,9 +92,10 @@ def show_shortlist(short: Shortlist, say: Callable[[str], None]) -> None:
             return reason.text
         return f"{reason.text} ({wording.LABEL_SOURCE}: {reason.citation} · {reason.fetched_text} · {wording.TRADE_NAME_SOURCE_LINK}: {reason.source_url})"
 
-    def show(candidate: Candidate, lead: str) -> None:   # one company: its level and name, its place and reasons, its source
+    def show(candidate: Candidate, lead: str) -> None:   # one company: its level and name, its place, street and reasons, its source
         say(f"{lead}[{candidate.level}] {candidate.name.text}  ({candidate.document_number})" + (f"  ·  {candidate.mark.text}" if candidate.mark else ""))   # rule S10: an inactive company says so beside its name
         say("   " + "  ·  ".join(part for part in (candidate.place.text if candidate.place else "",
+                                                   f"{wording.LABEL_ADDRESS} {candidate.street.text}" if candidate.street else "",   # as a card shows it (Dec 18, 2026)
                                                    "; ".join(reason_text(candidate, reason) for reason in candidate.evidence)) if part))
         say("   " + source_line(candidate))
 

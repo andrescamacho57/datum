@@ -184,6 +184,7 @@ def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool)
         )
 
     place = ", ".join(part for part in (company.principal_city, company.principal_state) if part)
+    street = (company.principal_address_1 or "").strip()
     reasons = tuple(reason_fact(reason) for reason in evidence(candidate, city_given, status_marked=True, trade_name=True))
     # The reasons that say a typed part AGREES with a record, which a fold marks with a check (question Q129). A similar name is
     # not agreement, however close, so "name is similar (N/100)" gets no mark, and a trade name gets one only when it holds every
@@ -198,6 +199,7 @@ def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool)
     return Candidate(
         document_number=company.document_number, name=fact(company.entity_name),
         place=fact(place) if company.principal_city else None,   # no city on record: no place is shown, and none is made up
+        street=fact(street) if street else None,                 # the same for the street line: shown as the state has it, or not at all
         level=level, evidence=reasons, matched=tuple(reason for reason in reasons if reason.text in agreeing),
         found_by_registered_name=candidate.found_by_registered_name,
         trade_source=from_the_registration(wording.TRADE_NAME_SOURCE_NOTE) if trade_name_line else None,   # said once under the reasons, in place of a link after each trade-name line

@@ -403,6 +403,7 @@ article h2 a { display: inline-block; padding-block: 0.7rem; }      /* the compa
 .dot { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* the dot between a name and its mark is still read aloud and copied. On the screen the label's outline does its work */
 .meta { margin-bottom: var(--space-3); color: var(--muted); font-size: var(--text-sm); }
 .part { display: inline-block; }                /* a dot stays with the words after it, and is never left alone at the end of a line */
+.meta .street { display: block; }               /* the street line of a company's principal address: its own line under the city, at every width */
 .caution { padding-left: var(--space-3); border-left: 4px solid var(--edge); }
 .caution strong { font-size: var(--text-sm); }
 .reasons { font-size: var(--text-sm); }

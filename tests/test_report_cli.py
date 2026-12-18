@@ -121,7 +121,12 @@ def test_a_same_name_company_that_did_not_fit_on_the_list_is_named_and_counted(t
     path = run(talk, tmp_path, fields=fields, companies=exact)
     assert "2 more companies match at the level Strong and are not on this list." in talk.everything
     assert "   [Strong] INVENTED AIR LTD  (T26000000105)" in talk.said and "   [Strong] INVENTED AIR CORP  (T26000000103)" in talk.said   # each is named with its level and number
-    assert sum(1 for line in talk.said if line.strip().startswith("MIAMI, FL  ·  name matches (")) == 7   # all seven, on the list or under it, show their place and reasons
+    # All seven, on the list or under it, show their place, the street line of their principal address as the state has it (Dec 18, 2026) and their reasons.
+    assert sum(1 for line in talk.said if line.strip().startswith(f"MIAMI, FL  ·  Principal address {base.principal_address_1}  ·  name matches (")) == 7
+    # A company whose record has no street gets no such part, and nothing stands in for it: its line goes from the place straight to the reasons.
+    bare = Talk(["1"])
+    run(bare, tmp_path, fields=fields, companies=[replace(exact[0], principal_address_1=None)])
+    assert [line.strip()[:28] for line in bare.said if line.strip().startswith("MIAMI, FL")] == ["MIAMI, FL  ·  name matches ("]
     assert "6 other companies matched equally well." in path.read_text() # seven share the name: the one picked and six others, two of them off the list
     # Rule W1: every company the shortlist names, on the list or under it, is followed by where to check it and when it was fetched.
     sources = [line for line in talk.said if line.strip().startswith("Source: ")]
