@@ -122,6 +122,13 @@ def test_the_sentence_every_report_carries_and_the_banned_words_are_held_here_as
     assert (wording.LABEL_TRADE_NAME_SOURCE, wording.TRADE_NAME_SOURCE_LINK) == ("Trade name source", "the state's search page")
     assert wording.TRADE_NAME_SOURCE_NOTE == ('The link opens the state\'s search page and not this registration. On Dec 3, 2026 that page listed a search named '
                                               '"Fictitious Name: Detail by Registration Number".')   # Dec 18, 2026: the link says what it opens, and no more of that page than was read
+    # Question Q79 (Dec 18, 2026): the words for a link to the registration's own page. The sentence claims only that the link is built.
+    assert wording.TRADE_NAME_PAGE_ADDRESS == "https://dos.sunbiz.org/scripts/ficidet.exe?action=DETREG&docnum={registration_number}&rdocnum={registration_number}"
+    assert wording.TRADE_NAME_PAGE_LINK == "the state's page for this registration"
+    assert wording.TRADE_NAME_PAGE_NOTE == ("The link is built from this registration's number to open the state's own page for it. "
+                                            "The fetch date is the day Datum fetched the state's bulk file, which is where Datum takes this registration from. "
+                                            "Datum does not check what the state's page shows.")
+    assert "never" not in wording.TRADE_NAME_PAGE_NOTE                    # one such page was opened once, on Sept 15, 2026 (docs/access/sunbiz.md), so the sentence may not say none was
     assert wording.TRADE_NAME_CITATION == "Florida Division of Corporations fictitious name registration {registration_number}"
     assert wording.IDENTIFIED_BY_NUMBER == "opened by its document number, so no match level applies."
     assert wording.NOTE_NOT_ON_COMMAND_LINE == ("What you typed after the command was not used. A shell usually keeps each command line in its history file, "

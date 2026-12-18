@@ -23,7 +23,7 @@ from datum import wording
 from datum.models import Identification
 from datum.report_builder import (
     CompanyNotFound, FakeReportBackend, NoHouseNumber, NoSourceChecked, PostgresReportBackend, ReportBuilder, TradeNameRow, address_candidate_for_page, address_text, candidate_for_page,
-    address_counts, count_fact, looks_like_a_document_number, one_year_before, render_markdown, street_for_card,
+    address_counts, count_fact, looks_like_a_document_number, one_year_before, registration_page, render_markdown, street_for_card,
     LICENSE_COLUMNS, SHOWN_LICENSE_STATUS, LicenseRow, license_facts, with_licenses,
 )
 from datum.search import Candidate as SearchCandidate
@@ -466,6 +466,20 @@ def test_the_line_about_a_trade_name_is_a_fact_with_the_registrations_own_source
     # citation with the number, its fetch time). It fails if the card's one source line takes the company record's source or loses the number.
     assert candidate.trade_source == trade_line.model_copy(update={"text": wording.TRADE_NAME_SOURCE_NOTE})
     assert candidate_for_page(replace(found, trade_name=None, trade_every_word=False, trade_similarity=0), "Possible", city_given=False).trade_source is None
+    # Question Q79 (Dec 18, 2026). A number in the register's shape, G and eleven digits (this one is invented), gets the address of the
+    # registration's own page, typed out here. Only the card's one source line changes: its address and its sentence. The citation and the
+    # fetch time stay the registration's, and each reason line keeps the address the register's row carries.
+    invented = "G" + "00" + "999" + "123456"   # built from pieces and not written out: no file of the repo may hold a number of the real shape.
+                                               # Mixed digits, so a rule for zeros alone fails
+    page = "https://dos.sunbiz.org/scripts/ficidet.exe?action=DETREG&docnum=" + invented + "&rdocnum=" + invented
+    direct = candidate_for_page(replace(found, trade_name=replace(registered, registration_number=invented)), "Possible", city_given=False)
+    assert direct.trade_source == direct.evidence[1].model_copy(update={"text": wording.TRADE_NAME_PAGE_NOTE, "source_url": page})
+    assert direct.evidence[1].source_url == "https://dos.fl.gov/sunbiz/search/" and invented in direct.evidence[1].citation
+    assert registration_page(invented) == page
+    # Anything that is not exactly G and eleven digits builds no address, so no other text can reach the link.
+    for other in ("X26000900001", invented.lower(), invented[:-1], invented + "0", invented + "\n", " " + invented, invented[:-1] + "&", invented[:6] + " " + invented[7:],
+                  "G" + "\u0661" * 11, "G" + "\uff11" * 11, "", None):   # the two before the last: digits of another script, which \d would accept
+        assert registration_page(other) is None, other
     assert trade_line.source_url == "https://dos.fl.gov/sunbiz/search/"
     assert trade_line.citation == "Florida Division of Corporations fictitious name registration X26000900001"
     assert trade_line.fetched_at == registered.fetched_at and trade_line.fetched_at_is_approximate is False   # measured, where the company record's is an estimate

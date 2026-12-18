@@ -23,8 +23,10 @@
 {# The one source line for a company's trade-name lines (Dec 18, 2026). The registration's number stands as text, in the citation, and
    the link says what it opens: the state's general search page, where the reader enters that number. A card and a fold's list each say
    it once, where before every trade-name line ended in a link of its own that was worded as if it opened the registration. #}
+{# Question Q79 (Dec 18, 2026): when the fact carries the sentence about the registration's own page, the link is named as that page.
+   The link's words follow the sentence and never the address, so the two cannot disagree. #}
 {% macro trade_source(fact) -%}
-<small>{{ w.LABEL_TRADE_NAME_SOURCE }}: {{ fact.citation }} · {{ fact.fetched_text }} · {{ record_link(fact, text=w.TRADE_NAME_SOURCE_LINK) }}. {{ fact.text }}</small>
+<small>{{ w.LABEL_TRADE_NAME_SOURCE }}: {{ fact.citation }} · {{ fact.fetched_text }} · {{ record_link(fact, text=(w.TRADE_NAME_PAGE_LINK if fact.text == w.TRADE_NAME_PAGE_NOTE else w.TRADE_NAME_SOURCE_LINK)) }}. {{ fact.text }}</small>
 {%- endmacro %}
 {% macro matched(facts, company_source=None, trade=None) -%}
 <ul class="matched">

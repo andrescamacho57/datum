@@ -462,7 +462,7 @@ First real file pulled by Andres over SFTP: `doc/cor/20261009c.txt` (1.1 MB, 834
 
 A fictitious name is a name a business trades under that is not its registered name. Leg F1 fetched the state's fictitious-name files for the first time, on 2026-12-03 between 20:41 and 20:45 UTC, with `src/datum/sunbiz_fic.py`. Everything in this section was measured on those files. Counts only: no owner is named here, because an owner can be a person.
 
-**Where the files are.** All of them are on the bulk file server, `sftp.floridados.gov`, under the public login described above. Nothing in this section came from `dos.sunbiz.org`, the fictitious-name search site whose robots file disallows every agent, and no code in the repo points at it.
+**Where the files are.** All of them are on the bulk file server, `sftp.floridados.gov`, under the public login described above. Nothing in this section came from `dos.sunbiz.org`, the fictitious-name search site whose robots file disallows every agent, and no code in the repo fetches it. Since question Q79 was answered on Dec 18, 2026, a shortlist card holds a link to that site's page for one registration, for a person to tap: the address is built from the registration number in the form recorded above, and no program of Datum's requests it.
 
 | What | Path on the server | Found on 2026-12-03 |
 |---|---|---|
@@ -547,4 +547,4 @@ Action codes found, snapshot and dailies together: `REN` renewal 521,968, `CHF` 
 
 The files come through the same channel as the corporate files, under the same single statement quoted above ("free data downloads for informational purposes"). Nothing new was found, and the open point is unchanged: whether "for informational purposes" limits resale is for a lawyer before any paid use.
 
-The state's search landing page, `https://dos.fl.gov/sunbiz/search/` (fetched 2026-12-03, HTTP 200, no robots file on that host), lists the search "Fictitious Name: Detail by Registration Number", and its link leads to `http://dos.sunbiz.org/ficidoc.html`. Datum cites the landing page and the registration number (ruling R9), and it does not cite or fetch the page on `dos.sunbiz.org` 🟡 (that page was not opened, so only its address is known).
+The state's search landing page, `https://dos.fl.gov/sunbiz/search/` (fetched 2026-12-03, HTTP 200, no robots file on that host), lists the search "Fictitious Name: Detail by Registration Number", and its link leads to `http://dos.sunbiz.org/ficidoc.html`. Datum cites the landing page and the registration number (ruling R9), and it does not fetch the page on `dos.sunbiz.org` 🟡 (that page was not opened, so only its address is known). Since Dec 18, 2026 (question Q79) a shortlist card's one trade-name source line links to the registration's own page on that site, `/scripts/ficidet.exe` with the registration number, when the number is G and eleven digits. The reason lines, a report and the terminal still cite the landing page.
