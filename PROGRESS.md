@@ -552,7 +552,7 @@ estimate is Dec 18, 2026.
 
 1. Repeat the five dead-end lookups in the live app.
 2. Check five reports.
-3. Restart the app on main and open it on an iPhone.
+3. Open the live app on an iPhone.
 4. Rank an exact trade-name match near the top of the shortlist.
 5. Answer question Q125 on a shortlist of inactive exact names.
 6. Deploy the public beta on Railway with docs/deploy_railway.md.

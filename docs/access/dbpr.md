@@ -6,6 +6,8 @@
 
 **Verdict:** usable. Free, no login, published by the state for download under the public records law. The terms say nothing about automated download or commercial use, in either direction (see "Terms").
 
+**Update, Dec 18, 2026: the download host answered a plain program with a bot check.** `www2.myfloridalicense.com` answered three plain `curl` requests from the Mac with HTTP 403 and the header `cf-mitigated: challenge`, at 2026-12-18T04:04Z: its robots file twice, and `CONSTRUCTIONLICENSE_1.csv` once. That is a Cloudflare managed challenge, a bot check. `src/datum/dbpr.py` was not run, but it names itself as a program as `curl` does, so it is expected to be refused in the same way (assumed, not tested). The copy Datum holds was fetched on 2026-11-12. No program of Datum's passes a bot check (CLAUDE.md rule 2). The table of requests is in `docs/access/dbpr-hotels-restaurants.md`, and the decision it leaves is question Q138 in `docs/open_questions.md`. Everything below describes the files as they were fetched on 2026-11-12.
+
 ## Where the files are
 
 Download page: <https://www2.myfloridalicense.com/construction-industry/public-records/>
