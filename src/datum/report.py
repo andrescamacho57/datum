@@ -109,7 +109,7 @@ def show_shortlist(short: Shortlist, say: Callable[[str], None]) -> None:
     if short.not_shown:                     # Strong candidates that are counted in the tie and did not fit on the list
         say(wording.not_shown_text(short.tied_not_shown))
         for found in short.not_shown:       # each one is shown with its reasons and its source, so the count is never a statement with nothing behind it
-            show(candidate_for_page(found, "Strong", short.city_given), "   ")   # only a Strong candidate is ever in not_shown
+            show(candidate_for_page(found, "Strong", short.city_given, with_street=False), "   ")   # only a Strong candidate is ever in not_shown. No street, as on the page (Q140)
 
 
 def run(note: str, extract: Callable[[str], dict], search_backend: SearchBackend, report_backend: ReportBackend,

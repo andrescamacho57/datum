@@ -401,8 +401,17 @@ def test_a_search_result_becomes_a_page_candidate_whose_name_and_place_are_facts
         bare = replace(companies[fx.LIEN_COMPANY], principal_address_1=missing)
         assert candidate_for_page(replace(found, company=bare), "Strong", city_given=True).street is None
     # And the line is the record's street and nothing else: no city, state or ZIP code is joined to it, and no person's name is read from anywhere.
-    spaced = replace(companies[fx.LIEN_COMPANY], principal_address_1=" 12  RACE TRACK RD STE 4 ")
-    assert candidate_for_page(replace(found, company=spaced), "Strong", city_given=True).street.text == "12  RACE TRACK RD STE 4"
+    spaced = replace(companies[fx.LIEN_COMPANY], principal_address_1=" 12  INVENTED TRACK RD STE 4 ")
+    assert candidate_for_page(replace(found, company=spaced), "Strong", city_given=True).street.text == "12  INVENTED TRACK RD STE 4"
+    # A street never waits on a city: a record with a street and no city gives the street and no place.
+    street_only = candidate_for_page(replace(found, company=replace(spaced, principal_city=None)), "Possible", city_given=True)
+    assert street_only.place is None and street_only.street.text == "12  INVENTED TRACK RD STE 4"
+    # A company found through its trade name alone is a card that can be picked like any other, and carries its street.
+    by_trade_name = candidate_for_page(replace(found, found_by_registered_name=False), "Possible", city_given=True)
+    assert by_trade_name.street.text == "1 INVENTED WAY" and not by_trade_name.found_by_registered_name
+    # The companies listed under a shortlist cannot be picked from there, and carry none (question Q140). Everything else on them is the same.
+    under_the_list = candidate_for_page(found, "Strong", city_given=True, with_street=False)
+    assert under_the_list.street is None and candidate.model_copy(update={"street": None}) == under_the_list
     assert [reason.text for reason in no_city.evidence] == ["name is similar (90/100)", "no principal city on record for this company", "ACTIVE"]
 
 

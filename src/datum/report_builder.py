@@ -147,11 +147,17 @@ def in_utc(value: datetime) -> datetime:
     return value.astimezone(timezone.utc) if value.tzinfo is not None else value
 
 
-def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool) -> Candidate:
+def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool, with_street: bool = True) -> Candidate:
     """A search result as a page or the terminal shows it: the name, the place and every reason become Facts.
 
     Nothing about the company is handed on as bare text, so a shortlist cannot state a
     company's status or city without the address to check it on and the date it was fetched.
+
+    with_street is False for the companies listed UNDER a shortlist, the Strong matches that
+    did not fit on it. There can be as many of those as the search pool holds, up to 200, and
+    none of them can be picked from there. A street is on a card so that a reader can tell
+    which company to pick, so only the cards that can be picked carry one: five streets a
+    search at most, and never a page of 200 (question Q140).
     """
     company = candidate.company
 
@@ -199,7 +205,7 @@ def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool)
     return Candidate(
         document_number=company.document_number, name=fact(company.entity_name),
         place=fact(place) if company.principal_city else None,   # no city on record: no place is shown, and none is made up
-        street=fact(street) if street else None,                 # the same for the street line: shown as the state has it, or not at all
+        street=fact(street) if street and with_street else None,   # the same for the street line: shown as the state has it, or not at all
         level=level, evidence=reasons, matched=tuple(reason for reason in reasons if reason.text in agreeing),
         found_by_registered_name=candidate.found_by_registered_name,
         trade_source=from_the_registration(wording.TRADE_NAME_SOURCE_NOTE) if trade_name_line else None,   # said once under the reasons, in place of a link after each trade-name line
