@@ -1841,14 +1841,14 @@ def test_the_privacy_page_names_every_thing_the_app_keeps_and_for_how_long(brows
     assert text.index("Beta Privacy") < text.index("What you type")
     for sentence in ("sent to Anthropic's Claude API", "If that request fails, it is sent again, at most twice more.",
                      "Datum does not save what you typed, does not write it to a log and does not show it back on a page.",
-                     "at most the 200 most recent lists are kept", "Lists older than an hour are dropped the next time anyone uses the app",
+                     "at most the 200 most recent lists are kept", "Lists older than an hour are dropped the next time anyone gets a list of companies or opens a report from one",
                      "Once 10 minutes have passed since your last search, they are dropped the next time anyone searches", "The app sets no cookies"):
         assert sentence in text, sentence
     # The numbers the page states are the ones the code holds.
     assert web.Picks().keep == 200 and web.Picks().seconds == 3600
     assert limits.DEFAULT_SEARCH_WINDOW_MINUTES == 10
     import anthropic
-    assert anthropic.DEFAULT_MAX_RETRIES == 2                             # the library's default, which the real start keeps
+    assert anthropic.DEFAULT_MAX_RETRIES == 2                             # the library's default; create_app_from_environment passes no max_retries
 
 
 def test_the_footer_of_every_page_but_a_report_links_to_the_terms_and_the_privacy_page(browser):
