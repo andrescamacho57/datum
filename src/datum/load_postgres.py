@@ -795,7 +795,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"NOT LOADED: {error}")
             return 1
         print(f"{'table':<26}{'Snowflake exported':>20}{'Postgres loaded':>18}")
-        for name in result["loaded"]:                              # every exported table of a full load, or company_trade_names alone
+        for name in result["loaded"]:                              # every exported table of a full load, or the one table of a load of one alone
             print(f"{name:<26}{result['expected'][name]:>20,}{result['loaded'][name]:>18,}")
         if not args.only_trade_names and not args.only_licenses:   # the two narrow tables a load of one table alone does not build
             narrow = result["names"]
