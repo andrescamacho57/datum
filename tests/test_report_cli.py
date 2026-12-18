@@ -186,7 +186,7 @@ def test_the_terminal_gives_a_trade_name_line_its_own_source_and_keeps_it_out_of
     talk = Talk(["1", "y"])
     saved = run(talk, tmp_path, fields=fields, trade_names=[(owner, registered)], by_name=[c for c in companies if c is not owner]).read_text()
     printed = talk.everything
-    line = "registered with the state to trade under the name SUNNY SUBS BARTRAM PARK (fictitious name registration X26000900001, which can be looked up at https://dos.fl.gov/sunbiz/search/)"
+    line = "registered with the state to trade under the name SUNNY SUBS BARTRAM PARK (fictitious name registration X26000900001)"
     own_source = " (Source: Florida Division of Corporations fictitious name registration X26000900001 (https://dos.fl.gov/sunbiz/search/) · fetched 2026-12-03)"
     assert line + own_source in printed                                   # the registration's citation, address and fetch date, right beside its line
     assert printed.count("trade under the name") == 1                     # said once, on the list, and nowhere under the company's source

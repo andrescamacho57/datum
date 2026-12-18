@@ -1037,18 +1037,20 @@ def test_a_trade_name_moves_a_company_up_the_list_and_never_changes_its_level():
     assert match_level(replace(in_its_city, trade_name=None, trade_every_word=False, trade_similarity=0), True) == "Likely"
 
 
-def test_the_reasons_gain_one_line_about_a_trade_name_with_its_registration_number_and_its_link():
+def test_the_reasons_gain_one_line_about_a_trade_name_with_its_registration_number_and_no_address():
+    # Dec 18, 2026: the line gives the number and no longer prints the search page's address as text. A page gives that address
+    # once, as a link (tests/test_web.py). It fails if the address comes back into the sentence.
     backend = FakeBackend([HEAD_OFFICE], [trade_name(OPERATOR, "SUNNY SUBS BARTRAM PARK")])
     found = search_pool(backend, "Sunny Subs Bartram Park")[0]
-    line = ("registered with the state to trade under the name SUNNY SUBS BARTRAM PARK "
-            "(fictitious name registration X26000900001, which can be looked up at https://dos.fl.gov/sunbiz/search/)")
+    line = "registered with the state to trade under the name SUNNY SUBS BARTRAM PARK (fictitious name registration X26000900001)"
+    assert "http" not in line and TRADE_SOURCE not in trade_name_evidence(found)
     not_found = f"not found by its registered name (similarity {found.similarity}/100)"
     assert trade_name_evidence(found) == line
     assert evidence(found, city_given=False, trade_name=True) == [not_found, line, "ACTIVE"]   # right after the line about the registered name
     without = replace(found, trade_name=None, trade_every_word=False, trade_similarity=0)
     assert trade_name_evidence(without) is None
     assert evidence(without, city_given=False, trade_name=True) == [not_found, "ACTIVE"]   # and one line fewer when there is none
-    assert wording.EVIDENCE_TRADE_NAME.count("{") == 3                    # the name, the number and the link, and nothing else is filled in
+    assert wording.EVIDENCE_TRADE_NAME.count("{") == 2                    # the name and the number, and nothing else is filled in
 
 
 def test_the_trade_name_line_is_given_only_to_a_caller_that_asks_for_it():

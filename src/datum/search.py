@@ -1087,8 +1087,8 @@ def trade_name_evidence(candidate: Candidate) -> str | None:
     """The one line a page says about a company's trade name, or None when the search found none for it (leg F2).
 
     The line says what the state's register says: the company is registered to trade under
-    the name. It gives the registration number and the state's search page, so a reader can
-    look the registration up. It is a reason for the company's PLACE on the list and never
+    the name. It gives the registration number, so a reader can look the registration up, and
+    the page it is looked up on is the source of the line's Fact. It is a reason for the company's PLACE on the list and never
     for its level, like the line about a city in a name (rule S4). The words live in
     wording.py. A page turns this line into a Fact with the REGISTRATION's own source and
     fetch time, which are not the company record's (report_builder.candidate_for_page).
@@ -1097,7 +1097,7 @@ def trade_name_evidence(candidate: Candidate) -> str | None:
     if trade_name is None:
         return None
     return wording.EVIDENCE_TRADE_NAME.format(
-        trade_name=trade_name.trade_name, registration_number=trade_name.registration_number, source_url=trade_name.source_url,
+        trade_name=trade_name.trade_name, registration_number=trade_name.registration_number,
     )
 
 

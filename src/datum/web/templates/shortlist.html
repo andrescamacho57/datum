@@ -10,7 +10,7 @@
 {{ links.groups([(w.GROUP_YOU_TYPED, typed), matches_when] + ([(w.GROUP_LIST_ORDER, [search_order])] if search_order else []), 2) }}
 <h2 class="group">{{ w.GROUP_WHY_EACH }}</h2>
 {% for candidate in candidates + not_shown %}<p class="matched-name">{{ candidate.name.text }}</p>
-{{ links.matched(candidate.matched, candidate.source) }}
+{{ links.matched(candidate.matched, candidate.source, candidate.trade_source) }}
 {% endfor %}</details>
 {% if not_shown %}<p class="callout"><strong>{{ not_shown_line }}</strong></p>
 {% with token = "" %}{% for candidate in not_shown %}{% include "_candidate.html" %}

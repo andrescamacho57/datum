@@ -217,7 +217,7 @@ EVIDENCE_CITY_IN_NAME = "every word of the city you gave is in the company's nam
 # this line says why. It says exactly what was compared (search.city_in_name: whole words, in
 # any order, legal endings left out), and it is given BESIDE the line about the principal city,
 # never in its place. It does not say the company is in that city, and it changes no match level.
-EVIDENCE_TRADE_NAME = "registered with the state to trade under the name {trade_name} (fictitious name registration {registration_number}, which can be looked up at {source_url})"
+EVIDENCE_TRADE_NAME = "registered with the state to trade under the name {trade_name} (fictitious name registration {registration_number})"
 # Leg F2. A fictitious name is a name a business trades under that is not its registered name,
 # and the state keeps a register of them. A shop is often run by a company whose registered
 # name does not hold the name on the sign, and so the name search also looks for the typed
@@ -225,9 +225,10 @@ EVIDENCE_TRADE_NAME = "registered with the state to trade under the name {trade_
 # When it finds one for a company, this line says so beside that company. It says what the
 # register says and nothing more: the company is registered to trade under the name. It does
 # not say the company uses the name, runs a shop with that name, or is the business the
-# contractor means. It gives the registration number and the state's search page, so that a
-# reader can look the registration up, because no address leads to one registration (ruling
-# R9). Like EVIDENCE_CITY_IN_NAME it is a reason for the company's place on the list, and the
+# contractor means. It gives the registration number, so that a reader can look the
+# registration up. Until Dec 18, 2026 it also printed the address of the state's search page
+# as text. A card now gives that page once, as a link under the reasons (TRADE_NAME_SOURCE_LINK
+# below), and the terminal says it in the line's source. Like EVIDENCE_CITY_IN_NAME it is a reason for the company's place on the list, and the
 # level does not read it (rule S4). No owner of a trade name is a person here: the mart holds
 # only names whose owner is a registered company.
 EVIDENCE_TRADE_PLACE_COUNTY = "that registration names {county} as its county, which is the same name as the place you gave"
@@ -249,6 +250,21 @@ EVIDENCE_TRADE_PLACE_CITY = "that registration gives a mailing address in {city}
 # shown alone. A mailing address is where the state writes to the registration's owner. It is
 # not always where a shop stands, and this sentence does not say that it is.
 TRADE_NAME_CITATION = "Florida Division of Corporations fictitious name registration {registration_number}"
+LABEL_TRADE_NAME_SOURCE = "Trade name source"
+TRADE_NAME_SOURCE_LINK = "the state's Search Records page"
+TRADE_NAME_SOURCE_NOTE = ('The link opens the state\'s search page and not this registration: choose "Fictitious Name: Detail by Registration Number" '
+                          "there and enter the number.")
+# The one source line a shortlist card gives for its trade-name lines (Andres, Dec 18, 2026).
+# Before, each trade-name line on a card ended in a link of its own, so a card with a line
+# about the name and a line about the registration's place linked the same page twice, and
+# the link's words were TRADE_NAME_CITATION, which reads as if the link opened that one
+# registration. It does not: the address the register's rows carry is the state's general
+# Search Records page (ruling R9). So the link now says what it opens, the sentence after it
+# says what the reader still has to do. The number to enter stands right before the link, in
+# the citation. The name of the search to choose is the one the state's page gave on Dec 3,
+# 2026 (docs/access/sunbiz.md). The register's own page for one registration is on
+# dos.sunbiz.org, and question Q79 in docs/open_questions.md says why a card does not link
+# to it yet.
 # What a page writes as the source of the three lines above. Each is a statement of the
 # fictitious-name register, which is another record than the company's own, fetched at
 # another time, and so its Fact carries this citation and that register's fetch time.

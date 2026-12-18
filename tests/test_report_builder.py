@@ -411,8 +411,11 @@ def test_the_line_about_a_trade_name_is_a_fact_with_the_registrations_own_source
                             trade_name=registered, trade_every_word=True, trade_similarity=100)
     candidate = candidate_for_page(found, "Possible", city_given=False)
     name_line, trade_line, status_line = candidate.evidence
-    assert trade_line.text == ("registered with the state to trade under the name INVENTED SUNNY SUBS "
-                               "(fictitious name registration X26000900001, which can be looked up at https://dos.fl.gov/sunbiz/search/)")
+    assert trade_line.text == "registered with the state to trade under the name INVENTED SUNNY SUBS (fictitious name registration X26000900001)"
+    # Dec 18, 2026. What a card says once under its reasons: the sentence about the link, as a Fact of the REGISTRATION (its address, its
+    # citation with the number, its fetch time). It fails if the card's one source line takes the company record's source or loses the number.
+    assert candidate.trade_source == trade_line.model_copy(update={"text": wording.TRADE_NAME_SOURCE_NOTE})
+    assert candidate_for_page(replace(found, trade_name=None, trade_every_word=False, trade_similarity=0), "Possible", city_given=False).trade_source is None
     assert trade_line.source_url == "https://dos.fl.gov/sunbiz/search/"
     assert trade_line.citation == "Florida Division of Corporations fictitious name registration X26000900001"
     assert trade_line.fetched_at == registered.fetched_at and trade_line.fetched_at_is_approximate is False   # measured, where the company record's is an estimate

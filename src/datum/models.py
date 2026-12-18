@@ -118,6 +118,8 @@ class Candidate(Frozen):
     found_by_registered_name: bool = True   # False when only the trade-name step brought the company back and its registered name lacks a typed word (leg F2). It picks the caution a Possible card shows
     evidence: tuple[Fact, ...]              # the reasons behind the level, from search.evidence()
     matched: tuple[Fact, ...] = ()          # the reasons above that say a typed part agrees with the record: the fold's "why" group (Dec 17, 2026)
+    trade_source: Fact | None = None        # where the card's trade-name lines can be looked up: what to do on the state's page, with that register's address and
+                                            # fetch time. None when no reason is about a trade name. A card links it once, under the reasons (Dec 18, 2026)
     # The reasons are Facts too. "ACTIVE" and "principal city on record is TAMPA, ..." are
     # statements about the company, and "name is similar (93/100)" is worked out from its name,
     # so each carries the company record's source address and fetch time (rule W1, and CLAUDE.md
@@ -130,7 +132,8 @@ class Candidate(Frozen):
         The name, the place, the mark and every reason about the company have the same ones.
         One reason can be a statement of another record, the line about a trade name (leg
         F2), and it carries its own citation, address and fetch time. Whatever shows the
-        reasons must show that one's source beside it, as the card and the terminal do.
+        reasons must show that one's source too: the terminal says it beside the line, and a
+        card gives it once under the reasons, from trade_source.
         """
         return self.name
 
