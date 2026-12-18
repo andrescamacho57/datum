@@ -2,7 +2,7 @@
 
 Where this sits (decision d18: lookups read Postgres, builds run in Snowflake):
 
-    Snowflake marts ── snowflake/23_export_marts.sql and 28_export_report_trade_names.sql ──▶ data/export/*.csv.gz ── this module ──▶ Postgres
+    Snowflake marts ── snowflake/23_export_marts.sql, 28_export_report_trade_names.sql and 29_export_licenses.sql ──▶ data/export/*.csv.gz ── this module ──▶ Postgres
 
 (Until leg F3 the second script was 26_export_trade_names.sql, and until leg J1 it was
 27_export_trade_name_places.sql. Their files have nine and twelve columns for company_trade_names,
@@ -32,6 +32,9 @@ What it does, in order:
                  every ACTIVE registration that has an expiration date. Then check that it
                  holds exactly those registrations, and that every trade name belongs to a
                  company company_search holds. One difference stops the run here.
+       licenses  check that every row of company_licenses (leg K1) belongs to a company
+                 company_search holds. The table is loaded in step 2 like the others and has no
+                 narrow table. One license without its company stops the run here.
     7. index     build the indexes on the new tables, including the trigram indexes the search uses.
     8. swap      in ONE transaction: drop each old table and give the new one its name. A
                  transaction is all-or-nothing, so the app sees the old tables until the
@@ -233,8 +236,10 @@ TABLES = (
         ),
         primary_key="document_number, license_number",  # one row per company per license, the mart's grain. Its index also serves "the licenses of this company"
         check="license_status = 'current, active' and source = 'dbpr'",
-        # A license on probation or suspended must never reach a page (ruling R12), and the mart leaves those out. This
-        # is the second lock on that door: Postgres refuses any status but the one, whatever a file holds.
+        # A license on probation or suspended must never reach a page (ruling R12), and the mart's WHERE leaves those out.
+        # This is the second lock on that door. The mart writes the status words only for a record that is current and
+        # active in DBPR's file, so a record that got past its WHERE arrives here with an empty status, and NOT NULL
+        # refuses it. The CHECK refuses any other words, which only a file made by hand could hold.
     ),
 )
 

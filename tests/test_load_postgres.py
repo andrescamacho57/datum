@@ -677,7 +677,8 @@ def test_the_licenses_table_holds_twelve_columns_no_name_and_one_status():
     assert not [name for name in LICENSE_COLUMNS if "name" in name or "address" in name or "city" in name or "zip" in name]
     created = create_statement(table)
     assert "constraint company_licenses_new_pkey primary key (document_number, license_number)" in created   # the mart's grain
-    # Ruling R12: a license on probation or suspended never reaches a page. The mart leaves those out, and Postgres refuses any other status.
+    # Ruling R12: a license on probation or suspended never reaches a page. The mart leaves those out, and writes no status for a
+    # record that is not current and active, so NOT NULL (below) refuses a row that got past it. The CHECK refuses other words.
     assert "constraint company_licenses_new_check check (license_status = 'current, active' and source = 'dbpr')" in created
     definitions = dict(table.columns)
     assert definitions["license_type"] == "text" and definitions["expiration_date"] == "date"   # the two a record may lack: a code with no words, and a license with no date
@@ -793,3 +794,64 @@ def test_a_load_of_the_trade_names_alone_needs_no_count_for_the_licenses(tmp_pat
         load(conn, tmp_path)
     assert conn.log == []
 
+
+
+def test_a_failed_license_check_in_a_full_load_removes_every_temporary_copy(tmp_path):
+    a_full_export(tmp_path)
+    conn = FakeConnection(licenses_check=3)
+    with pytest.raises(ExportError):
+        load(conn, tmp_path)
+    after = conn.log[conn.log.index(LICENSES_CHECK_SQL) + 1:]             # everything the loader did after the check failed
+    assert after == [f"drop table if exists {table.name}_new" for table in TABLES + (NAMES, ADDRESSES, TRADE_NAMES)]   # the three narrow copies too, and no swap
+
+
+def test_a_load_of_the_licenses_alone_drops_a_left_over_copy_before_it_creates_the_table(tmp_path):
+    # A COPY that Postgres refused leaves company_licenses_new behind. Without this first drop, every later run would stop on "already exists".
+    a_licenses_export(tmp_path)
+    conn = FakeConnection()
+    load_licenses_only(conn, tmp_path)
+    created = " ".join(create_statement(BY_NAME["company_licenses"]).split())
+    assert conn.log.index("drop table if exists company_licenses_new") < conn.log.index(created)
+
+
+def test_more_rows_than_snowflake_counted_also_stop_a_load_of_the_licenses_alone(tmp_path):
+    a_licenses_export(tmp_path, counts=FULL_COUNTS | {"company_licenses": 1})   # two rows on disk, one counted: a file loaded twice looks like this
+    conn = FakeConnection()
+    with pytest.raises(ExportError, match="company_licenses: loaded 2, Snowflake exported 1"):
+        load_licenses_only(conn, tmp_path)
+    assert "BEGIN" not in conn.log
+
+
+def test_the_command_runs_a_load_of_the_licenses_alone_to_its_end_and_prints_that_table_only(tmp_path, monkeypatch, capsys):
+    # The other test of the flag stops the run early. This one lets main() finish, with a stand-in for the database, so the
+    # lines that print the result are run: a load of the licenses alone has no narrow table to print.
+    import sys
+    import types
+
+    from datum import load_postgres
+
+    a_licenses_export(tmp_path)
+    result = load_licenses_only(FakeConnection(), tmp_path)               # the real shape of what the one-table load returns
+
+    class Answer:
+        def fetchall(self):
+            return []
+
+        def fetchone(self):
+            return ("1 MB",)
+
+    class Connection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def execute(self, statement, params=None):
+            return Answer()
+
+    monkeypatch.setitem(sys.modules, "psycopg", types.SimpleNamespace(connect=lambda dsn, autocommit: Connection()))
+    monkeypatch.setattr(load_postgres, "load_licenses_only", lambda conn: result)
+    assert load_postgres.main(["--only-licenses"]) == 0
+    out = capsys.readouterr().out
+    assert "company_licenses" in out and "company_search_trade_names" not in out and "company_search_names" not in out
