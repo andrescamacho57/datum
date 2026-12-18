@@ -8,7 +8,7 @@
 
 **Investigated:** 2026-12-18, about 03:54–04:00 UTC (the evening of 2026-12-17 in Florida). The clock readings behind each time are in "How this run was timed" at the end.
 
-**Verdict:** **not usable yet. Nothing was found that forbids the download, but this run could not open the download pages, the files, the layout page, the ReadMe or the robots file of `www2.myfloridalicense.com`: every request to that host came back HTTP 403.** The questions that gate the build (terms, file layout, who the licensee is) are therefore not answered for these files. Do not build on this report. It needs one more run from the Mac, with the project's own identified client.
+**Verdict:** **not usable yet. Nothing was found that forbids the download, but this run could not open the download pages, the files, the layout page, the ReadMe or the robots file of `www2.myfloridalicense.com`: every request to that host came back HTTP 403.** The questions that gate the build (terms, file layout, who the licensee is) are therefore not answered for these files. Do not build on this report. When this verdict was written it asked for one more run from the Mac. The section \"Check from the Mac on Dec 18, 2026\" below is that run's first request, and it was refused: no program of Datum's requests that host while question Q138 is open.
 
 ## How to read the labels
 
@@ -133,7 +133,7 @@ The statute gives a right to inspect and copy. It says nothing about how a websi
 | What | Where | Observed or claimed |
 |---|---|---|
 | **HTTP 403 on every request** (4 requests, 3 paths: the food service download page once, the ReadMe once, and `robots.txt` twice) | `www2.myfloridalicense.com` | Observed. The response body was not returned, so the reason is unknown |
-| HTTP 500, twice, on `https://www.myfloridalicense.com/LicenseDetail.asp?id=CL1318018`, an address a search engine lists | `www.myfloridalicense.com` | Observed at about 03:58Z and 03:59Z. Cause unknown |
+| HTTP 500, twice, on one `LicenseDetail.asp?id=<identifier>` address of `www.myfloridalicense.com` (the identifier was removed before this report was committed), an address a search engine lists | `www.myfloridalicense.com` | Observed at about 03:58Z and 03:59Z. Cause unknown |
 | CAPTCHA | `www` search page and license pages | None seen |
 | Login | `www` search page and license pages | None needed. A "My account" link leads to a separate signed-in area that this run did not open |
 | Published rate limit | Either host | None seen. The earlier report found none on `www2` |
@@ -241,7 +241,7 @@ Removed before this report was committed. The excerpt was the fetch tool's markd
 
 ## Check from the Mac on Dec 18, 2026: the host challenges every program
 
-Added by the run that asked for this report, after the investigation above. The investigation's fetch tool runs in a data centre, so its HTTP 403 did not say whether the host refuses every program or only that tool. Three requests from Andres's Mac with plain `curl` (its own name as the client, no browser name, no cookie) answered that:
+Added by the run that asked for this report, after the investigation above. The investigation's fetch tool runs in a data centre, so its HTTP 403 did not say whether the host refuses every program or only that tool. Three requests from Andres's Mac with plain `curl` (its own name as the client, no browser name, no cookie) show that the refusal is not limited to that tool:
 
 | Time (UTC) | Request | Answer |
 |---|---|---|
@@ -249,14 +249,14 @@ Added by the run that asked for this report, after the investigation above. The 
 | 2026-12-18T04:04:34Z | `HEAD https://www2.myfloridalicense.com/sto/file_download/extracts//CONSTRUCTIONLICENSE_1.csv` | HTTP 403, with the headers `server: cloudflare` and `cf-mitigated: challenge` |
 | a few seconds later | `HEAD https://www2.myfloridalicense.com/robots.txt` | HTTP 403, with the same two headers |
 
-✅ Verified: the host `www2.myfloridalicense.com` now sits behind a Cloudflare managed challenge, which is a bot check: a page that makes the visitor's browser run a script before the real page is sent. It is in front of the robots file and of the download folder `/sto/`, and it met an honest program from a home connection, not only a data-centre tool. On 2026-11-12 the same host answered `src/datum/dbpr.py` with the files (`docs/access/dbpr.md`).
+✅ Verified: on those three requests the host `www2.myfloridalicense.com` answered with a Cloudflare managed challenge, which is a bot check: a page that makes the visitor's browser run a script before the real page is sent. It answered that way for the robots file and for a file in the download folder `/sto/`, to a program that named itself honestly from a home connection, not only to a data-centre tool. 🔴 Assumed, not tested: that every program is treated the same way. Only `curl` was tried. On 2026-11-12 the same host answered `src/datum/dbpr.py` with the files (`docs/access/dbpr.md`).
 
 What follows from it:
 
-- **No program of Datum's can fetch these files today.** Passing a bot check with a program, by sending a browser's name, running the script or going through another network, is getting around an access control. Datum does not do that (CLAUDE.md rule 2), and no request was made beyond the three above.
-- **The files are still published.** A bot check stops programs, not people. A person can still open the download page in a browser and save a file. Whether the page and its ReadMe read as they did on 2026-11-12 was not checked: no page of the host was opened.
+- **No program of Datum's should request these files today.** Passing a bot check with a program, by sending a browser's name, running the script or going through another network, is getting around an access control. Datum does not do that (CLAUDE.md rule 2), and no request was made beyond the three above.
+- **Whether a person still gets the files was not tried.** A bot check is built to let a person's browser through, so the download page is probably still open to a person. 🔴 Assumed: nobody opened it in a browser, and whether the page and its ReadMe read as they did on 2026-11-12 was not checked.
 - **The terms, the layout and who the licensee is stay unverified**, as the verdict above says. Nothing here could be built on.
-- **Datum's own refresh of the construction files is stopped by the same check.** The second request above is the file `src/datum/dbpr.py` downloads. The copy in `data/raw/dbpr/` was fetched on 2026-11-12.
+- **The construction files Datum already shows are behind the same check.** The second request above is for the file `src/datum/dbpr.py` downloads. 🔴 Assumed, not tested: that `src/datum/dbpr.py` is refused as `curl` was. It was not run. It names itself honestly as a program, as `curl` does, so the same answer is expected. The copy in `data/raw/dbpr/` was fetched on 2026-11-12.
 
 The decision this leaves is question Q138 in `docs/open_questions.md`.
 
@@ -264,7 +264,7 @@ The decision this leaves is question Q138 in `docs/open_questions.md`.
 
 Everything the builder asked about the files is still open. In the order that unblocks the most:
 
-1. **Does the host refuse the project's own client from the Mac?** One request for `https://www2.myfloridalicense.com/robots.txt` with the identified client answers it. If that is refused too, stop and record it.
+1. **Does the host refuse the project's own client from the Mac?** One request for `https://www2.myfloridalicense.com/robots.txt` with the identified client answers it. If that is refused too, stop and record it. **Answered on Dec 18, 2026 by the check from the Mac, in the section of that name above: plain `curl` from the Mac was challenged too. Do not make this request again.**
 2. **The robots file of `www2` today.** Quote its lines raw this time, with the fetch time.
 3. **The two download pages and the layout page:** each file's exact address, the date posted, the sentence on which statuses are left out, and the state's column names in order.
 4. **The ReadMe/Disclaimer today,** and whether the Hotels and Restaurants pages link to it or carry wording of their own. Is it still silent on automated download, redistribution and commercial use?
@@ -291,4 +291,4 @@ The first four requests (the three `www2` paths and the `www` robots file) were 
 
 ## Verdict
 
-**Not usable yet.** The reason is missing evidence and not a prohibition. The host that carries the Hotels and Restaurants files answered HTTP 403 to every request this run made, its robots file included, so this run verified none of the things the build depends on: the files' addresses and layout, the terms that cover them, the statuses they leave out, and above all whether a record's licensee is a company or a person. What was verified is encouraging but is not about the files: on 2026-11-12 the same host's ReadMe offered DBPR's files for "free download" under Chapter 119 with no clause on automated or commercial use and its robots file did not disallow the download folder; today the `www` host has no robots file, its Terms of Use hold no clause on automated access, and one license's own page opens from a plain, stable address keyed by DBPR's internal license ID. Rerun this recon from the Mac with the identified client, one request per page and one download per file. If that client is refused as well, the source is closed to programs and the step stops there. If it is served, the likely outcome is "usable with limits", the limits being silent terms, active licenses only, and license holders who are individuals.
+**Not usable yet.** The reason is missing evidence and not a prohibition. The host that carries the Hotels and Restaurants files answered HTTP 403 to every request this run made, its robots file included, so this run verified none of the things the build depends on: the files' addresses and layout, the terms that cover them, the statuses they leave out, and above all whether a record's licensee is a company or a person. What was verified is encouraging but is not about the files: on 2026-11-12 the same host's ReadMe offered DBPR's files for "free download" under Chapter 119 with no clause on automated or commercial use and its robots file did not disallow the download folder; today the `www` host has no robots file, its Terms of Use hold no clause on automated access, and one license's own page opens from a plain, stable address keyed by DBPR's internal license ID. This verdict first asked for a rerun from the Mac. The check from the Mac above was the start of that rerun and was refused, so no rerun is made by a program while question Q138 is open. If that client is refused as well, the source is closed to programs and the step stops there. If it is served, the likely outcome is "usable with limits", the limits being silent terms, active licenses only, and license holders who are individuals.
