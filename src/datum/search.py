@@ -796,8 +796,8 @@ def typed_trade_names_first(candidates: list[Candidate]) -> list[Candidate]:
       1. the companies whose REGISTERED name is the typed name (exact_name), in the order
          they had;
       2. the companies that trade under the typed name (trades_under_typed_name) and are
-         not in part 1, the active ones before the others where that puts no lower level
-         above a higher one (active_first_at_each_level), and otherwise in the order they had;
+         not in part 1, an active one ahead of an inactive one only past neighbours of
+         its own level (active_first_at_each_level), and otherwise in the order they had;
       3. everyone else, in the order they had.
 
     Why (Dec 18, 2026). A person types the name on the sign, which is often a trade name, and
@@ -866,22 +866,28 @@ def typed_trade_names_first(candidates: list[Candidate]) -> list[Candidate]:
 
 
 def active_first_at_each_level(trading: list[Candidate]) -> list[Candidate]:
-    """The companies of part 2, with the active ones moved ahead of the others, and never past a company of another level.
+    """The companies of part 2, with an active one moved ahead of an inactive one only past neighbours of its own level.
 
     Two companies of one group can still differ in what sets their level: one has its
     PRINCIPAL city in the place typed (city_match, which makes it Likely), the other is in
     the group because a trade name's registration names the place (which makes nothing: it
     stays Possible). Status must never put the lower level above the higher one, which is
-    the promise active_before_inactive() makes for its own pass. So the companies whose
-    principal city agrees keep the places they hold between them, and so do the others, and
-    inside each of the two sets the active ones come first, each set in the order it had.
+    the promise active_before_inactive() makes for its own pass, and it keeps it the same
+    way: it stops at the first company of another kind. So the list is read as stretches of
+    neighbours whose principal city agrees alike, and the active ones lead inside each
+    stretch. No company leaves its stretch, so none passes a company of another level, in
+    either direction. An inactive Likely, an active Possible and an active Likely, in that
+    order, stay in that order: the second review round's first answer moved the last one
+    to the front and so dropped the first one under the Possible.
     """
-    result = list(trading)
-    for agrees in (True, False):
-        places = [at for at, candidate in enumerate(trading) if candidate.city_match is agrees]
-        in_order = sorted((trading[at] for at in places), key=is_not_active)   # sorted() is stable: the active ones first, otherwise the order they had
-        for at, candidate in zip(places, in_order):
-            result[at] = candidate
+    result: list[Candidate] = []
+    start = 0
+    while start < len(trading):
+        end = start
+        while end < len(trading) and trading[end].city_match is trading[start].city_match:
+            end += 1
+        result += sorted(trading[start:end], key=is_not_active)    # sorted() is stable: the active ones first, otherwise the order they had
+        start = end
     return result
 
 

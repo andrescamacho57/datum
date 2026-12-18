@@ -2027,11 +2027,10 @@ def test_the_rule_runs_after_the_status_rule_and_not_before_it():
     assert numbers(ranked) == ["T00000000140", "T00000000141"] and ranked[0].trades_under_typed_name
     assert numbers(rank([idle, active], "Zephyr Lanes")) == ["T00000000141", "T00000000140"]   # with no trade name the status rule decides
 
-# The second review round planted faults that every test above let through. Each test below fails on one of them:
-# a company dropped from the list, a later group left unordered, a part re-sorted that must keep its order, a
-# company that stood above an exact name, and the flag read from the wrong name or the wrong constant.
-
-# ---- round 2 reviewer's scratch tests (never in the repository) ----
+# The second review round planted faults that every test above let through. Each test from here to the two that end this
+# stretch fails on one of them: a company dropped from the list, a later group left unordered, a part re-sorted that must
+# keep its order, a company that stood above an exact name, and the flag read from the wrong name or the wrong constant.
+# The last two of the stretch pin what that round found in the rule itself: status passing a level, and the city step crossed.
 
 def test_an_exact_name_that_also_trades_under_the_name_is_kept_and_leads_when_another_company_trades_under_it():
     exact = company("T00000000150", "ZEPHYR LANES LLC")
@@ -2124,12 +2123,15 @@ def test_a_company_found_by_its_own_name_passes_step_1_by_a_trade_name_one_lette
     assert ranked[0].found_by_registered_name and not ranked[0].every_word and not ranked[0].trade_every_word and ranked[0].trades_under_typed_name
 
 
-def test_a_company_with_a_longer_trade_name_stays_on_the_list_under_one_that_trades_under_the_typed_name():
+def test_a_company_with_a_longer_trade_name_is_not_dropped_when_another_company_trades_under_the_typed_name():
+    # What this pins is that the third part of a group is kept: the pass once returned the first two parts alone. The order
+    # of the two is the sort key's own, a trade name at 100 above a longer one, with or without the pass.
     longer_owner = company("T00000000230", "ALDER RIVER CORPORATION, INC.")
     owner = company("T00000000231", "INVENTED HOLDINGS LLC")
     names = [trade_name(longer_owner, "ZEPHYR LANES OF INVENTVILLE EAST", registration="X26000900230"), trade_name(owner, "ZEPHYR LANES", registration="X26000900231")]
     ranked = rank([], "Zephyr Lanes", trade_names=names)
     assert numbers(ranked) == ["T00000000231", "T00000000230"]
+    assert [c.trades_under_typed_name for c in ranked] == [True, False]
 
 
 def test_status_never_puts_a_lower_level_above_a_higher_one_among_the_companies_that_trade_under_the_name():
@@ -2167,3 +2169,150 @@ def test_a_trade_name_one_letter_off_takes_its_company_past_the_city_step_and_th
     assert [match_level(c, True) for c in ranked] == ["Possible", "Likely"]   # the level is still what the principal city earns (rule S4)
     assert numbers(sorted(ranked, key=lambda c: by_words_then_city(replace(c, trades_under_typed_name=False)))) == ["T00000000160", "T00000000161"]   # the order before the rule
 
+
+# The third review round found that the status step among the companies that trade under the typed name could still
+# put a Possible above a Likely when the two levels alternate, and that no test above failed with the step switched off.
+# The step now reads the part as stretches of neighbours of one level. Each test below states the order before the pass
+# and after it, so it fails when the step does nothing as well as when it does too much.
+
+def before_the_trade_name_pass(ranked):
+    return numbers(active_before_inactive(sorted(ranked, key=by_words_then_city)))
+
+
+def trade_name_in_place(owner, name, registration, mailing_city="INVENTVILLE"):
+    """A trade name whose registration's mailing city is the city typed (rule P6)."""
+    held_by, row = trade_name(owner, name, registration=registration)
+    return held_by, replace(row, mailing_city=mailing_city)
+
+
+def levels_with_a_city(ranked):
+    return [match_level(c, True) for c in ranked]
+
+
+def test_status_step_a_the_active_one_leads_among_companies_whose_principal_city_agrees():
+    # The status test above with a city typed: both companies are Likely, so it is the city_match-True set that is sorted.
+    idle_by_name = company("T00000000300", "ZEPHYR LANES SUPPLY LLC", city="INVENTVILLE", status="I")
+    active_owner = company("T00000000301", "INVENTED HOLDINGS LLC", city="INVENTVILLE")
+    names = [trade_name(idle_by_name, "ZEPHYR LANES", registration="X26000900300"), trade_name(active_owner, "ZEPHYR LANES", registration="X26000900301")]
+    ranked = rank([idle_by_name], "Zephyr Lanes", city="Inventville", trade_names=names)
+    assert before_the_trade_name_pass(ranked) == ["T00000000300", "T00000000301"]
+    assert numbers(ranked) == ["T00000000301", "T00000000300"] and levels_with_a_city(ranked) == ["Likely", "Likely"]
+
+
+def test_status_step_b_the_active_likely_one_leads_the_likely_ones_when_a_possible_one_is_in_the_part_too():
+    idle_by_name = company("T00000000310", "ZEPHYR LANES SUPPLY LLC", city="INVENTVILLE", status="I")
+    active_owner = company("T00000000311", "INVENTED HOLDINGS LLC", city="INVENTVILLE")
+    possible = company("T00000000312", "INVENTED GROUP INC", city="ELSEWHERE")
+    names = [trade_name(idle_by_name, "ZEPHYR LANES", registration="X26000900310"), trade_name(active_owner, "ZEPHYR LANES", registration="X26000900311"),
+             trade_name_in_place(possible, "ZEPHYR LANES", "X26000900312")]
+    ranked = rank([idle_by_name], "Zephyr Lanes", city="Inventville", trade_names=names)
+    assert before_the_trade_name_pass(ranked) == ["T00000000310", "T00000000311", "T00000000312"]
+    assert numbers(ranked) == ["T00000000311", "T00000000310", "T00000000312"] and levels_with_a_city(ranked) == ["Likely", "Likely", "Possible"]
+
+
+def test_status_step_c_the_active_possible_one_leads_the_possible_ones_when_a_likely_one_is_in_the_part_too():
+    likely = company("T00000000320", "ZEPHYR LANES SUPPLY LLC", city="INVENTVILLE")
+    idle_possible_by_name = company("T00000000321", "ZEPHYR LANES TRADING CO", city="ELSEWHERE", status="I")
+    active_possible = company("T00000000322", "INVENTED GROUP INC", city="ELSEWHERE")
+    names = [trade_name(likely, "ZEPHYR LANES", registration="X26000900320"), trade_name_in_place(idle_possible_by_name, "ZEPHYR LANES", "X26000900321"),
+             trade_name_in_place(active_possible, "ZEPHYR LANES", "X26000900322")]
+    ranked = rank([likely, idle_possible_by_name], "Zephyr Lanes", city="Inventville", trade_names=names)
+    assert before_the_trade_name_pass(ranked) == ["T00000000320", "T00000000321", "T00000000322"]
+    assert numbers(ranked) == ["T00000000320", "T00000000322", "T00000000321"] and levels_with_a_city(ranked) == ["Likely", "Possible", "Possible"]
+
+
+def test_status_step_d_a_registration_in_the_place_typed_does_not_make_two_levels_one():
+    # The second round's case, but the registration of the company IN the city names the city too, as such a company's
+    # usually does. Both companies then have trade_place_agrees True, and only the principal city tells the levels apart.
+    in_the_city = company("T00000000330", "ALDER RIVER HOLDINGS LLC", city="INVENTVILLE", status="I")
+    elsewhere = company("T00000000331", "INVENTED GROUP INC", city="ELSEWHERE")
+    names = [trade_name_in_place(in_the_city, "ZEPHYR LANES", "X26000900330"), trade_name_in_place(elsewhere, "ZEPHYR LANES", "X26000900331")]
+    ranked = rank([], "Zephyr Lanes", city="Inventville", trade_names=names)
+    assert all(c.trade_place_agrees for c in ranked)
+    assert numbers(ranked) == ["T00000000330", "T00000000331"] and levels_with_a_city(ranked) == ["Likely", "Possible"]
+
+
+def test_status_step_e_a_possible_one_that_stood_above_a_likely_one_of_the_same_status_stays_there():
+    possible = company("T00000000340", "INVENTED GROUP INC", city="ELSEWHERE")
+    likely = company("T00000000341", "INVENTED GROUP INC", city="INVENTVILLE")
+    names = [trade_name_in_place(possible, "ZEPHYR LANES", "X26000900340"), trade_name(likely, "ZEPHYR LANES", registration="X26000900341")]
+    ranked = rank([], "Zephyr Lanes", city="Inventville", trade_names=names)
+    assert before_the_trade_name_pass(ranked) == ["T00000000340", "T00000000341"]
+    assert numbers(ranked) == ["T00000000340", "T00000000341"] and levels_with_a_city(ranked) == ["Possible", "Likely"]
+
+
+def test_status_step_f_the_active_ones_come_first_when_the_group_holds_nobody_else():
+    idle_by_name = company("T00000000350", "ZEPHYR LANES SUPPLY LLC", status="I")
+    active_owner = company("T00000000351", "INVENTED HOLDINGS LLC")
+    names = [trade_name(idle_by_name, "ZEPHYR LANES", registration="X26000900350"), trade_name(active_owner, "ZEPHYR LANES", registration="X26000900351")]
+    ranked = rank([idle_by_name], "Zephyr Lanes", trade_names=names)
+    assert before_the_trade_name_pass(ranked) == ["T00000000350", "T00000000351"]
+    assert numbers(ranked) == ["T00000000351", "T00000000350"]
+
+
+def test_status_step_g_the_active_ones_come_first_under_an_exact_name_of_the_group():
+    exact = company("T00000000360", "ZEPHYR LANES LLC")
+    idle_by_name = company("T00000000361", "ZEPHYR LANES SUPPLY LLC", status="I")
+    active_owner = company("T00000000362", "INVENTED HOLDINGS LLC")
+    names = [trade_name(idle_by_name, "ZEPHYR LANES", registration="X26000900361"), trade_name(active_owner, "ZEPHYR LANES", registration="X26000900362")]
+    ranked = rank([exact, idle_by_name], "Zephyr Lanes", trade_names=names)
+    assert before_the_trade_name_pass(ranked) == ["T00000000360", "T00000000361", "T00000000362"]
+    assert numbers(ranked) == ["T00000000360", "T00000000362", "T00000000361"]
+
+
+def test_status_step_h_three_of_one_level_the_two_active_ones_pass_the_inactive_one_and_keep_their_order():
+    idle_by_name = company("T00000000370", "ZEPHYR LANES SUPPLY LLC", status="I")
+    first_owner = company("T00000000371", "INVENTED HOLDINGS LLC")
+    second_owner = company("T00000000372", "INVENTED HOLDINGS LLC")
+    names = [trade_name(idle_by_name, "ZEPHYR LANES", registration="X26000900370"), trade_name(first_owner, "ZEPHYR LANES", registration="X26000900371"),
+             trade_name(second_owner, "ZEPHYR LANES", registration="X26000900372")]
+    ranked = rank([idle_by_name], "Zephyr Lanes", trade_names=names)
+    assert before_the_trade_name_pass(ranked) == ["T00000000370", "T00000000371", "T00000000372"]
+    assert numbers(ranked) == ["T00000000371", "T00000000372", "T00000000370"]
+
+
+def test_status_step_i_status_never_puts_a_possible_one_above_a_likely_one_that_stood_above_it():
+    # The promise of the test named test_status_never_puts_a_lower_level_above_a_higher_one..., with the levels interleaved:
+    # an inactive Likely company, an active Possible one under it, and an active Likely one under both.
+    idle_likely = company("T00000000380", "ZEPHYR LANES SUPPLY LLC", city="INVENTVILLE", status="I")
+    active_possible = company("T00000000381", "INVENTED GROUP INC", city="ELSEWHERE")
+    active_likely = company("T00000000382", "INVENTED GROUP INC", city="INVENTVILLE")
+    names = [trade_name(idle_likely, "ZEPHYR LANES", registration="X26000900380"), trade_name_in_place(active_possible, "ZEPHYR LANES", "X26000900381"),
+             trade_name(active_likely, "ZEPHYR LANES", registration="X26000900382")]
+    ranked = rank([idle_likely], "Zephyr Lanes", city="Inventville", trade_names=names)
+    assert before_the_trade_name_pass(ranked) == ["T00000000380", "T00000000381", "T00000000382"]
+    # The Likely one still stands above the Possible one. The active Likely one does not pass the Possible one to get ahead of it:
+    # a company moves only past neighbours of its own level, so the three keep the order they had.
+    assert numbers(ranked) == ["T00000000380", "T00000000381", "T00000000382"] and levels_with_a_city(ranked) == ["Likely", "Possible", "Likely"]
+
+
+def test_status_step_j_status_never_lifts_a_possible_one_above_a_likely_one():
+    # The other way round: an inactive Possible company, an active Likely one under it, and an active Possible one under both.
+    idle_possible = company("T00000000390", "ZEPHYR LANES TRADING CO", city="ELSEWHERE", status="I")
+    active_likely = company("T00000000391", "INVENTED GROUP INC", city="INVENTVILLE")
+    active_possible = company("T00000000392", "INVENTED GROUP INC", city="ELSEWHERE")
+    names = [trade_name_in_place(idle_possible, "ZEPHYR LANES", "X26000900390"), trade_name(active_likely, "ZEPHYR LANES", registration="X26000900391"),
+             trade_name_in_place(active_possible, "ZEPHYR LANES", "X26000900392")]
+    ranked = rank([idle_possible], "Zephyr Lanes", city="Inventville", trade_names=names)
+    assert before_the_trade_name_pass(ranked) == ["T00000000390", "T00000000391", "T00000000392"]
+    assert numbers(ranked) == ["T00000000390", "T00000000391", "T00000000392"] and levels_with_a_city(ranked) == ["Possible", "Likely", "Possible"]
+
+
+def test_status_step_k_the_likely_ones_are_put_active_first_when_a_possible_one_leads_the_part():
+    possible_by_name = company("T00000000400", "ZEPHYR LANES SUPPLY LLC", city="ELSEWHERE")
+    idle_likely_by_name = company("T00000000401", "ZEPHYR LANES TRADING AND SUPPLY LLC", city="INVENTVILLE", status="I")
+    active_likely = company("T00000000402", "INVENTED GROUP INC", city="INVENTVILLE")
+    names = [trade_name_in_place(possible_by_name, "ZEPHYR LANES", "X26000900400"), trade_name(idle_likely_by_name, "ZEPHYR LANES", registration="X26000900401"),
+             trade_name(active_likely, "ZEPHYR LANES", registration="X26000900402")]
+    ranked = rank([possible_by_name, idle_likely_by_name], "Zephyr Lanes", city="Inventville", trade_names=names)
+    assert before_the_trade_name_pass(ranked) == ["T00000000400", "T00000000401", "T00000000402"]
+    assert numbers(ranked) == ["T00000000400", "T00000000402", "T00000000401"] and levels_with_a_city(ranked) == ["Possible", "Likely", "Likely"]
+
+
+def test_status_step_l_a_company_with_no_status_on_record_is_not_counted_as_active():
+    blank_by_name = company("T00000000410", "ZEPHYR LANES SUPPLY LLC", status="")
+    active_owner = company("T00000000411", "INVENTED HOLDINGS LLC")
+    names = [trade_name(blank_by_name, "ZEPHYR LANES", registration="X26000900410"), trade_name(active_owner, "ZEPHYR LANES", registration="X26000900411")]
+    ranked = rank([blank_by_name], "Zephyr Lanes", trade_names=names)
+    assert before_the_trade_name_pass(ranked) == ["T00000000410", "T00000000411"]
+    assert numbers(ranked) == ["T00000000411", "T00000000410"]
