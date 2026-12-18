@@ -1778,6 +1778,33 @@ def test_with_no_header_setting_a_visitor_sent_header_changes_nothing():
     assert len(handed) == 1
 
 
+def test_the_real_start_in_public_mode_opens_every_page_and_keeps_the_caps(monkeypatch):
+    # Fails if create_app_from_environment drops public= or caps= on its way to create_app (decision d37).
+    import sys
+    import types
+
+    import anthropic
+
+    def refuses(client, note):
+        raise RuntimeError("no model in tests")
+
+    # A stand-in for datum.extract, so the test never imports the real one, which reads the local secrets file.
+    monkeypatch.setitem(sys.modules, "datum.extract", types.SimpleNamespace(extract_fields=refuses))
+    monkeypatch.setattr(anthropic, "Anthropic", lambda **options: object())
+    monkeypatch.delenv("APP_ACCESS_CODE", raising=False)
+    for name, value in (("APP_PUBLIC", "yes"), ("APP_ALLOW_OTHER_MACHINES", "yes"), ("APP_SEARCHES_PER_VISITOR", "1")):
+        monkeypatch.setenv(name, value)
+    visitor = client_for(web.create_app_from_environment(), signed_in=False, address="203.0.113.5")
+    home = visitor.get("/")
+    assert home.status_code == 200 and "www-authenticate" not in home.headers
+    visitor.post("/search", data={"note": NOTE})
+    refused = visitor.post("/search", data={"note": NOTE})
+    assert refused.status_code == 429 and site_text.LIMIT_VISITOR in seen(refused.text)
+    monkeypatch.setenv("APP_PUBLIC", "Yes")                               # anything but exactly "yes" keeps the code, and there is none
+    with pytest.raises(RuntimeError, match="will not start"):
+        web.create_app_from_environment()
+
+
 def test_the_real_start_hands_its_cap_settings_to_the_app(monkeypatch):
     # Fails if create_app_from_environment builds its caps but does not hand them to the app.
     import sys
