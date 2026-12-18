@@ -85,7 +85,9 @@ def show_shortlist(short: Shortlist, say: Callable[[str], None]) -> None:
         # reason from another record, the line about a trade name (leg F2), has its own source
         # and fetch date, and they are said right beside it (rule W1). Its address is the
         # state's search page and not the registration's own page, and since Dec 18, 2026 the
-        # line names it so: the sentence no longer does.
+        # line names it so: the sentence no longer does. Only the registration's lines reach
+        # this today. A reason from a third record would need its address named for what IT
+        # opens, as a card already tells the two apart (Candidate.trade_source).
         if reason.citation == candidate.source.citation:
             return reason.text
         return f"{reason.text} ({wording.LABEL_SOURCE}: {reason.citation} · {reason.fetched_text} · {wording.TRADE_NAME_SOURCE_LINK}: {reason.source_url})"
