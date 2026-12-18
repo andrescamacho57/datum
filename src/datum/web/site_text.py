@@ -148,7 +148,7 @@ CHECKS = (
     # owned only by companies that name it by document number, and keeps "Fictitious names" under "Not checked" (question Q128).
     ("licenses", "Contractor licenses",
      "A Florida contractor license that names the company in the state's licensee file is listed with its number and expiration date "
-     "when it is current and active and that date has not passed, and is shown as a flag when it is inactive."),
+     "when it is current and active and that date has not passed, and is shown as a flag when it is current and inactive."),
     # The mockup and the public page say "Whether the company holds a Florida contractor license, and that license's
     # status". A report shows a license in two ways and says nothing of any other. Since leg K1 (Dec 18, 2026) its
     # "Contractor licenses" section lists each license that names the company and is current and active in DBPR's
@@ -156,9 +156,9 @@ CHECKS = (
     # report is built: a license whose date has passed, or that has none, is left out (report_builder.license_facts).
     # A license that DBPR's file gives as inactive is a flag (dbpr_license_inactive in
     # pipeline/models/marts/company_flags.sql). The sentence claims nothing about a license on probation or
-    # suspended. The list leaves one out (question Q141). The flag's rule reads only the file's second status, so
-    # it would flag one whose second status is inactive; on Dec 18, 2026 the 24 flags in the local database are the
-    # 24 licenses that question Q141 counts as current and inactive. "Names the company" and not "the company
+    # suspended. The list leaves one out (question Q141). Since Dec 18, 2026 the flag's rule leaves one out too,
+    # whatever its second status, which is why the sentence says "current and inactive"; on Dec 18, 2026 the 24
+    # flags in the local database are the 24 licenses that question Q141 counts as current and inactive. "Names the company" and not "the company
     # holds": a license is held by a person and names the business (ruling R11, question Q142).
     ("liens", "Federal tax liens", "Federal tax liens filed against the business with the State of Florida."),
 )
