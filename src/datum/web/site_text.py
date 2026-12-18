@@ -16,6 +16,11 @@ Three rules hold for every line in this file:
 The templates take this module as `s`, beside `w` for wording.py, and hold no sentence of their own.
 """
 
+# --- The header of every page -----------------------------------------------------------------
+BETA = "Beta"
+# The tag beside the name in the header of every page of the app, from Dec 17, 2026, when Andres decided to open Datum as a public beta.
+
+
 # --- The footer of every page -----------------------------------------------------------------
 COPYRIGHT = "© 2026 Datum"
 PLACE = "Jacksonville, Florida"
