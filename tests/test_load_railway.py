@@ -1,12 +1,13 @@
 """test_load_railway.py: offline tests for scripts/load_railway.sh, which loads the exported marts into Railway's Postgres.
 
-No database and no network: psql and the loader's Python are stand-ins written into a temporary
-folder, which record what they were handed. The address used is made up and holds a made-up password.
+No database and no network: the loader's Python is a stand-in written into a temporary folder,
+which records what it was handed. The addresses used are made up and hold made-up passwords.
 
 Run from ~/datum:  pytest
 """
 
 import subprocess                           # runs the script the way a terminal does
+import sys                                  # the Python running the tests, which has psycopg
 from pathlib import Path
 
 import pytest
@@ -17,55 +18,81 @@ TARGET = "postgresql://postgres:not-a-real-password@example.invalid:5432/railway
 
 @pytest.fixture
 def stand_ins(tmp_path):
-    """A psql and a python that record their arguments and DATUM_PG_DSN, and a folder of exported files."""
+    """A python that records its arguments and DATUM_PG_DSN, and a folder of exported files."""
     record = tmp_path / "record.txt"
-    for name in ("psql", "python"):
-        stub = tmp_path / name
-        stub.write_text(f'#!/usr/bin/env bash\necho "{name} $* DSN=${{DATUM_PG_DSN:-}}" >> "{record}"\nexit "${{FAIL_{name.upper()}:-0}}"\n')
-        stub.chmod(0o755)
+    stub = tmp_path / "python"
+    stub.write_text(f'#!/usr/bin/env bash\necho "python $(printf \'%s \' "$@" | tr \'\\n\' \' \') DSN=${{DATUM_PG_DSN:-}}" >> "{record}"\n'
+                    'case "$1" in -c) exit "${FAIL_EXTENSION:-0}" ;; *) exit "${FAIL_LOADER:-0}" ;; esac\n')
+    stub.chmod(0o755)
     export = tmp_path / "export" / "company_search"
     export.mkdir(parents=True)
     (export / "part_0.csv.gz").write_bytes(b"")
-    env = {"PATH": "/usr/bin:/bin", "DATUM_LOAD_PSQL": str(tmp_path / "psql"), "DATUM_LOAD_PYTHON": str(tmp_path / "python"),
-           "DATUM_LOAD_EXPORT_DIR": str(tmp_path / "export")}
+    env = {"PATH": "/usr/bin:/bin", "DATUM_LOAD_PYTHON": str(stub), "DATUM_LOAD_EXPORT_DIR": str(tmp_path / "export")}
     return env, record
 
 
-def run(env, *args):
-    return subprocess.run(["bash", str(SCRIPT), *args], env=env, capture_output=True, text=True, timeout=30)
+def run(env, *args, typed=None):
+    return subprocess.run(["bash", str(SCRIPT), *args], env=env, input=typed, capture_output=True, text=True, timeout=30)
 
 
-def test_it_turns_on_pg_trgm_then_runs_the_loader_against_the_address_given_and_never_prints_it(stand_ins):
+def calls_of(record):
+    return record.read_text().splitlines()
+
+
+@pytest.mark.parametrize("args, typed", [(("-",), TARGET + "\n"), ((TARGET,), None)])
+def test_it_turns_on_pg_trgm_then_runs_the_loader_with_the_address_only_in_the_environment(stand_ins, args, typed):
     env, record = stand_ins
-    done = run(env, TARGET)
+    done = run(env, *args, typed=typed)
     assert done.returncode == 0, done.stderr
-    calls = record.read_text().splitlines()
-    assert calls[0] == f"psql {TARGET} -v ON_ERROR_STOP=1 -q -c CREATE EXTENSION IF NOT EXISTS pg_trgm; DSN="   # the extension first
-    assert calls[1].startswith("python ") and calls[1].endswith("src/datum/load_postgres.py DSN=" + TARGET)   # the loader, pointed at the target
+    calls = calls_of(record)
     assert len(calls) == 2
+    assert calls[0].startswith("python -c ")                              # the extension first, through psycopg
+    assert calls[1].startswith("python ") and " " + str(SCRIPT.parent.parent / "src/datum/load_postgres.py") + " " in calls[1]
+    for call in calls:                                                    # never an argument: only the environment holds it
+        arguments, dsn = call.split(" DSN=")
+        assert "not-a-real-password" not in arguments and dsn == TARGET + "?sslmode=require"
     assert "not-a-real-password" not in done.stdout + done.stderr         # the address is never printed
 
 
-@pytest.mark.parametrize("args", [(), (TARGET, "extra"), ("dbname=datum_dev",), ("https://example.invalid",), ("",)])
-def test_anything_but_one_postgres_address_loads_nothing(stand_ins, args):
+def test_an_address_that_names_its_sslmode_keeps_it_and_one_with_options_gains_it(stand_ins):
     env, record = stand_ins
-    done = run(env, *args)
+    assert run(env, "-", typed=TARGET + "?sslmode=verify-full\n").returncode == 0
+    assert calls_of(record)[0].endswith("DSN=" + TARGET + "?sslmode=verify-full")
+    record.unlink()
+    assert run(env, "-", typed=TARGET + "?connect_timeout=5\n").returncode == 0
+    assert calls_of(record)[0].endswith("DSN=" + TARGET + "?connect_timeout=5&sslmode=require")
+
+
+@pytest.mark.parametrize("args, typed", [((), None), ((TARGET, "extra"), None), (("dbname=datum_dev",), None),
+                                         (("https://example.invalid",), None), (("",), None), (("-",), "dbname=datum_dev\n"), (("-",), "")])
+def test_anything_but_one_postgres_address_loads_nothing(stand_ins, args, typed):
+    env, record = stand_ins
+    done = run(env, *args, typed=typed)
     assert done.returncode == 2 and not record.exists()
-    for arg in args:
-        assert not arg or arg not in done.stderr                          # a wrong value is not repeated either
+    for value in (*args, (typed or "").strip()):
+        assert value in ("", "-") or value not in done.stderr             # a wrong value is not repeated either
+
+
+@pytest.mark.parametrize("malformed", ["postgresql://u:secretpw1@[::1/db", "postgresql://u:secret%ZZpw2@localhost/db"])
+def test_a_malformed_address_is_never_repeated_by_the_real_driver(stand_ins, malformed):
+    # The real psycopg parses the address and fails before any connection; its own message would repeat the password.
+    env, _ = stand_ins
+    done = run({**env, "DATUM_LOAD_PYTHON": sys.executable}, "-", typed=malformed + "\n")
+    assert done.returncode == 1 and "pg_trgm could not be turned on" in done.stderr
+    assert "secret" not in done.stdout + done.stderr
 
 
 def test_a_failed_extension_stops_before_the_loader_and_a_failed_load_says_so(stand_ins):
     env, record = stand_ins
-    done = run({**env, "FAIL_PSQL": "1"}, TARGET)
-    assert done.returncode == 1 and "pg_trgm could not be turned on" in done.stderr
-    assert [line.split()[0] for line in record.read_text().splitlines()] == ["psql"]   # the loader never ran
+    done = run({**env, "FAIL_EXTENSION": "1"}, "-", typed=TARGET)
+    assert done.returncode == 1 and "The name search cannot work without pg_trgm" in done.stderr
+    assert len(calls_of(record)) == 1                                     # the loader never ran
     record.unlink()
-    done = run({**env, "FAIL_PYTHON": "1"}, TARGET)
+    done = run({**env, "FAIL_LOADER": "1"}, "-", typed=TARGET)
     assert done.returncode == 1 and "The loader stopped." in done.stderr
 
 
 def test_no_exported_files_loads_nothing(stand_ins, tmp_path):
     env, record = stand_ins
-    done = run({**env, "DATUM_LOAD_EXPORT_DIR": str(tmp_path / "nowhere")}, TARGET)
+    done = run({**env, "DATUM_LOAD_EXPORT_DIR": str(tmp_path / "nowhere")}, "-", typed=TARGET)
     assert done.returncode == 1 and "No exported files" in done.stderr and not record.exists()
