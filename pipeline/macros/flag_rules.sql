@@ -218,9 +218,11 @@
       -- C = current and I = inactive in DBPR's file. A = active is not a flag.
       -- A license on probation (P) or suspended (S) is not flagged even when
       -- its second status is I (Dec 18, 2026): the line would say "inactive"
-      -- and leave out the probation or the suspension, and that is a
-      -- discipline matter, which ruling R12 keeps off a report. The mart
-      -- company_licenses leaves the same licenses out (question Q141). QB
+      -- and leave out the probation or the suspension. Question Q141 reads
+      -- those two statuses as discipline against the license's holder, which
+      -- it keeps off every page beside ruling R12, and the mart
+      -- company_licenses leaves the same licenses out for it. This condition
+      -- is fixed: the variable show_dbpr_discipline does not switch it. QB
       -- business records never reach here: the state gives them no
       -- active/inactive status that says "inactive".
 {% endmacro %}

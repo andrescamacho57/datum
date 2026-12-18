@@ -20,7 +20,7 @@
 -- already a flag. company_flags has its own test for holding only CONFIRMED
 -- links (assert_every_flag_traces_to_a_confirmed_link).
 --   liens      an AMBIGUOUS link whose lien is not one that ruling R7 leaves out
---   licenses   an AMBIGUOUS link whose license is an inactive contractor license
+--   licenses   an AMBIGUOUS link whose license is a current and inactive contractor license
 --   neither    when the same record is already a flag on the same company
 -- ---------------------------------------------------------------------------
 
@@ -50,6 +50,7 @@ with expected as (
         on  lic.alternate_license_number = ll.source_record_id
         and lic.record_kind = 'contractor_license'
     where ll.link_status = 'AMBIGUOUS'
+      and lic.primary_status = 'C'                   -- C = current: a license on probation or suspended is not a flag
       and lic.secondary_status = 'I'                 -- I = inactive in DBPR's file
 )
 

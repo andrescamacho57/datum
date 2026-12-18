@@ -344,8 +344,8 @@ unit_tests:
       first status is C (current) and whose second is I (inactive) is a flag.
       A license on probation (P) or suspended (S) whose second status is also
       I is NOT a flag: the line would say "inactive" and leave out the
-      probation or the suspension, and a suspension is a discipline matter,
-      which ruling R12 keeps off a report. A current and active license is
+      probation or the suspension, which question Q141 reads as discipline
+      against the license's holder and keeps off every page. A current and active license is
       not a flag either. Before Dec 18, 2026 the rule read only the second
       status, and the two middle licenses came out as "inactive". Every other
       input is empty, so no lien, complaint or county record adds a row. No
