@@ -470,7 +470,7 @@ def test_the_line_about_a_trade_name_is_a_fact_with_the_registrations_own_source
     # registration's own page, typed out here. Only the card's one source line changes: its address and its sentence. The citation and the
     # fetch time stay the registration's, and each reason line keeps the address the register's row carries.
     invented = "G" + "00" + "999" + "123456"   # built from pieces and not written out: no file of the repo may hold a number of the real shape.
-                                               # Mixed digits, so a rule for zeros alone fails, and a day of the year (999) that no real number has
+                                               # Mixed digits, so a rule for zeros alone fails
     page = "https://dos.sunbiz.org/scripts/ficidet.exe?action=DETREG&docnum=" + invented + "&rdocnum=" + invented
     direct = candidate_for_page(replace(found, trade_name=replace(registered, registration_number=invented)), "Possible", city_given=False)
     assert direct.trade_source == direct.evidence[1].model_copy(update={"text": wording.TRADE_NAME_PAGE_NOTE, "source_url": page})

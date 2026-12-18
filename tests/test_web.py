@@ -1745,8 +1745,7 @@ def test_the_shortlist_fold_marks_a_trade_name_that_holds_every_typed_word_and_c
 
 def test_a_registration_number_in_the_registers_shape_links_to_the_registrations_own_page_on_a_card_and_in_its_fold():
     # Question Q79, answered Dec 18, 2026: a person may tap a link to a registration's own page. The number here is invented, in the
-    # shape the state's register uses, with mixed digits so that a rule for zeros alone would fail, and a day of the year (999) that
-    # no real number has. The address is typed out and never read from the app. Nothing requests it.
+    # shape the state's register uses, with mixed digits so that a rule for zeros alone would fail. The address is typed out and never read from the app. Nothing requests it.
     # It fails if the link keeps the search page, if its words or its sentence still describe the search page, or if the card links twice.
     number = "G" + "00" + "999" + "123456"   # built from pieces and not written out: no file of the repo may hold a number of the real shape
     direct = f"https://dos.sunbiz.org/scripts/ficidet.exe?action=DETREG&amp;docnum={number}&amp;rdocnum={number}"
@@ -1761,7 +1760,7 @@ def test_a_registration_number_in_the_registers_shape_links_to_the_registrations
     source = ("<small>Trade name source: Florida Division of Corporations fictitious name registration " + number + " · fetched 2026-12-03 · "
               + f'<a href="{direct}" target="_blank" rel="noopener noreferrer">the state&#39;s page for this registration' + CUE + "</a>. "
               "The link is built from this registration&#39;s number to open the state&#39;s own page for it. "
-              "The fetch date is the date of the state&#39;s bulk file, which is where Datum takes this registration from. "
+              "The fetch date is the day Datum fetched the state&#39;s bulk file, which is where Datum takes this registration from. "
               "Datum does not check what the state&#39;s page shows.</small>")
     card = next(card.split("</article>")[0] for card in page.split("<article>")[1:] if fx.NO_FLAG_COMPANY in card)
     assert f'<p class="source trade-source">{source}</p>' in card

@@ -126,7 +126,7 @@ def test_the_sentence_every_report_carries_and_the_banned_words_are_held_here_as
     assert wording.TRADE_NAME_PAGE_ADDRESS == "https://dos.sunbiz.org/scripts/ficidet.exe?action=DETREG&docnum={registration_number}&rdocnum={registration_number}"
     assert wording.TRADE_NAME_PAGE_LINK == "the state's page for this registration"
     assert wording.TRADE_NAME_PAGE_NOTE == ("The link is built from this registration's number to open the state's own page for it. "
-                                            "The fetch date is the date of the state's bulk file, which is where Datum takes this registration from. "
+                                            "The fetch date is the day Datum fetched the state's bulk file, which is where Datum takes this registration from. "
                                             "Datum does not check what the state's page shows.")
     assert "never" not in wording.TRADE_NAME_PAGE_NOTE                    # one such page was opened once, on Sept 15, 2026 (docs/access/sunbiz.md), so the sentence may not say none was
     assert wording.TRADE_NAME_CITATION == "Florida Division of Corporations fictitious name registration {registration_number}"
