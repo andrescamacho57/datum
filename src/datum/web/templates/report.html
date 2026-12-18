@@ -3,9 +3,10 @@
 {% block content %}
 <h1>{{ w.REPORT_TITLE.format(name=report.name) }}</h1>
 <p class="built"><small>{{ w.BUILT_ON.format(day=day(report.built_on)) }}</small></p>
-{# The principal address under the title (Dec 18, 2026): the same Fact as the row of the company's record further down, which carries its source. Nothing when the record has no street line, or one a card would not show either (a care-of mark, or no digit). #}
-{% if report.head_address %}<p class="meta">{{ w.LABEL_ADDRESS }} <span class="as-recorded">{{ report.head_address.text }}</span></p>
-{% endif %}<section class="summary">
+{# The principal address under the title, laid out as a shortlist card lays it out (Dec 18, 2026): the same record as the row of the company's record
+   further down, which carries its source. No street line that a card would not show either (a care-of mark, or no digit); the city and state then stand alone. #}
+{{ links.address_row(report.head_street, report.head_place) }}
+<section class="summary">
 {% if report.caution %}<p class="caution"><strong>{{ report.caution }}</strong></p>{% endif %}
 <p><strong>{% for fact in report.headline %}{{ fact.text }} {% endfor %}{{ report.summary }}</strong></p>
 <p>{{ report.confirmed_only }}</p>

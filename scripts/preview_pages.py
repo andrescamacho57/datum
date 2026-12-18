@@ -208,6 +208,8 @@ TEXT_PAIRS = (                              # (what it is, the text's variable, 
     ("quiet text on a card", "--muted", "--surface"),
     ("a link on the page", "--link", "--paper"),
     ("a link on a card", "--link", "--surface"),
+    ("a trade name in its pill, and the tag of an active company", "--ink", "--chip"),   # the soft teal behind text (Dec 18, 2026)
+    ("the small label in the pill", "--chip-muted", "--chip"),
     ("the button's label", "--on-accent", "--accent"),
     ("text on the summary panel", "--panel-ink", "--panel"),
     ("quiet text on the summary panel", "--panel-muted", "--panel"),
@@ -237,7 +239,7 @@ MEASURE = """
     .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 0.5)
     .map((el) => el.tagName.toLowerCase() + (el.className ? '.' + el.className : '')).slice(0, 8);
   const look = (el) => { const s = getComputedStyle(el); return LOOK.map((name) => s[name]).join(' | '); };
-  const labels = [...document.querySelectorAll('.meta strong, .mark')].filter(visible).map(look);
+  const labels = [...document.querySelectorAll('.tag:not(.soft)')].filter(visible).map(look);
   return {scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth, height: document.documentElement.scrollHeight, small, wide,
           labels: labels.length, labelLooks: [...new Set(labels)]};
 }
@@ -354,7 +356,8 @@ def problems(measured: dict) -> list[str]:
     for name, page in measured["pages"].items():
         if page["scrollWidth"] > page["innerWidth"]:
             found.append(f"{name}: the page is {page['scrollWidth']} pixels wide on a {page['innerWidth']}-pixel screen, past the edge: {', '.join(page['wide'])}")
-        if len(page["labelLooks"]) > 1:     # a match level or "Inactive with the state" drawn differently from another label on the same page
+        if len(page["labelLooks"]) > 1:     # a match level or "Inactive with the state" drawn differently from another outlined tag on the same page.
+                                            # "Active with the state" is not read: it alone has the soft teal behind it (question Q146)
             found.append(f"{name}: the labels on this page are drawn in {len(page['labelLooks'])} different ways: {page['labelLooks']}")
         if "_390_" in name:                 # tap targets are a phone's concern. A mouse pointer needs no 44 pixels
             for item in page["small"]:

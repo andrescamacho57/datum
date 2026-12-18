@@ -125,6 +125,10 @@ class Candidate(Frozen):
     matched: tuple[Fact, ...] = ()          # the reasons above that say a typed part agrees with the record: the fold's "why" group (Dec 17, 2026)
     trade_source: Fact | None = None        # where the card's trade-name lines can be looked up: what to do on the state's page, with that register's address and
                                             # fetch time. None when no reason is about a trade name. A card links it once, under the reasons (Dec 18, 2026)
+    status: Fact | None = None              # the card's status tag (Dec 18, 2026): active, inactive, or that the record has no status, with the company record's source
+    trade_name: Fact | None = None          # the trade name the search matched for this company, as the registration writes it and with the registration's
+                                            # source: the card's "Trades as" pill. None when the search found none. A company's other trade names are not here
+    why: tuple[Fact, ...] = ()              # the reasons as whole sentences, for the card's fold (search.why_matched). No sentence states the status: the tag does
     licenses: tuple[Fact, ...] = ()         # leg K1: the DBPR contractor licenses that name the company and are current and active, each citing its license. () when none
     # The reasons are Facts too. "ACTIVE" and "principal city on record is TAMPA, ..." are
     # statements about the company, and "name is similar (93/100)" is worked out from its name,
@@ -226,8 +230,9 @@ class Report(Frozen):
     headline: tuple[Fact, Fact]             # the summary's first two sentences (rule S9): the status as of the published date, and the entity
                                             # type with the year on record. Each is a Fact, built from the same values as the rows below
     company: tuple[tuple[str, Fact], ...]   # the company's own record: (label, fact) rows in display order
-    head_address: Fact | None = None        # the principal address as the head of the page repeats it (Dec 18, 2026): the address row's own Fact, or None when
-    # the record has no address or its street line may not stand on a card either (report_builder.street_for_card). The row itself is unchanged.
+    head_street: Fact | None = None         # the street line under the title, as a shortlist card shows it (Dec 18, 2026): None when the record has no street line
+    # or one a card would not show either, a care-of mark or no digit (report_builder.street_for_card). The address row of the table below is unchanged.
+    head_place: Fact | None = None          # the city and state under it, shown also when the street is not (question Q140). None when the record has no principal city
     company_source: Fact                    # the line that cites the company record as a whole
     flags: tuple[Flag, ...]                 # the company-record flags first, then the linked records, newest first
     sources_checked: tuple[Fact, ...]       # one line per source whose flags may be shown (rule W5)

@@ -162,7 +162,7 @@ def test_no_class_selector_or_color_is_named_for_a_verdict():
     css = without_comments(CSS)
     selectors, values = selectors_and_values(css)
     names = [name for selector in selectors for name in re.findall(r"[.#]([A-Za-z_][\w-]*)", selector)]   # EVERY class and id of every selector, not the first one only
-    assert {"mark", "meta", "caution", "summary", "label", "dot"} <= set(names) and len(values) > 150   # the patterns really read the sheet, `.record .label` included
+    assert {"tag", "meta", "caution", "summary", "label", "dot"} <= set(names) and len(values) > 150   # the patterns really read the sheet, `.record .label` included
     assert selectors_and_values(".x { transition: background 0.2s; color: Background }")[1] == [("transition", "background 0.2s"), ("color", "Background")]
     assert colors_by_name(css) == []                                                                # no color by name in any property that could hold one: `red`, `darkred`, `ForestGreen` and the system's `ActiveText` alike
     for name in names + re.findall(r"(--[\w-]+)\s*:", css):
@@ -177,31 +177,38 @@ LOOK = ("color", "background", "border", "outline", "box-shadow", "text-decorati
 # The properties that change how a label LOOKS, by the start of their names: `border` also stands for border-left and border-top-color.
 
 
-def test_the_two_labels_are_styled_by_one_rule_and_by_no_other():
-    # "Strong", "Likely", "Possible" and "Inactive with the state" may differ by their word only. A level is a bare <strong> and the
-    # mark is a <small class="mark">. This test is a tripwire for the ordinary ways of styling one of them apart, and it is NOT a
-    # proof that no rule can. It reads four things, and nothing else:
-    #   1. the rules whose selector ENDS in strong, small or .mark. Exactly one may set a property of LOOK, the rule both labels
-    #      share. Four others exist for text that is not a label, and each is named here with the one property it sets;
+def test_a_cards_tags_are_styled_by_one_rule_and_only_the_active_tag_has_the_soft_teal_behind_it():
+    # A card's tags are the status with the state and the match level (the card of Dec 18, 2026). "Strong match", "Likely match",
+    # "Possible match", "Inactive with the state" and "Status not on record" may differ by their word only: each is a
+    # <span class="tag">, drawn by the one rule `.tag`. One tag is styled apart, because Andres asked for it on Dec 18, 2026
+    # (question Q146): "Active with the state" is a <span class="tag soft">, and `.tag.soft` puts the soft teal of --chip behind
+    # it and sets nothing else. This test is a tripwire for the ordinary ways of styling a tag apart, and it is NOT a proof that
+    # no rule can. It reads four things, and nothing else:
+    #   1. the rules whose selector ENDS in strong, small or a .tag. Only `.tag` and `.tag.soft` may set a property of LOOK on a
+    #      tag, and `.tag.soft` only its background and its border's color. Four others exist for text that is not a tag, and
+    #      each is named here with the one property it sets;
     #   2. those same selectors, for a part that could pick out one card or one level (:has, a sibling, a position, an attribute);
-    #   3. the whole sheet, for a variable set outside the :root blocks, which would change a label's border color for one place;
-    #   4. the rendered pages, for a level or a mark that carries a class of its own.
-    # A rule it does not read can still reach a label: one whose selector ends in `*`, `:first-child` or `:is(strong)`, or one that
+    #   3. the whole sheet, for a variable set outside the :root blocks, which would change a tag's border color for one place;
+    #   4. the rendered pages, for a tag that carries a class it should not: `soft` on anything but the active tag, or any third class.
+    # A rule it does not read can still reach a tag: one whose selector ends in `*`, `:first-child` or `:is(span)`, or one that
     # sets a property LOOK does not list, such as font-size. This test does not catch those. scripts/preview_pages.py catches some
-    # of them: it compares 31 computed properties of every label as the browser draws it, on every page state. A property that is
-    # not among the 31, such as font-variant or transform, gets past both. That script is run by hand.
+    # of them: it compares 31 computed properties of every outlined tag as the browser draws it, on every page state. A property
+    # that is not among the 31, such as font-variant or transform, gets past both. That script is run by hand.
     css = without_comments(CSS)
     rules = [(selector.strip(), body) for selector, body in re.findall(r"([^{};]+)\{([^{}]*)\}", css) if not selector.strip().startswith("@")]
 
     def ends_in_a_label(selector: str) -> bool:
         last = [part for part in re.split(r"[\s>+~]+", selector.strip()) if part][-1]
-        return bool(re.match(r"(strong|small)(?![\w-])", last, flags=re.IGNORECASE)) or ".mark" in last
+        return bool(re.match(r"(strong|small)(?![\w-])", last, flags=re.IGNORECASE)) or bool(re.search(r"\.tag(?![\w-])", last))
 
     reaching = [(part.strip(), body) for selector, body in rules for part in selector.split(",") if ends_in_a_label(part)]
-    shared = [body for selector, body in rules if selector == ".mark, .meta strong"]
-    assert len(shared) == 1 and "border: 1px solid var(--edge)" in shared[0] and "color: var(--ink)" in shared[0]
+    shared = [body for selector, body in rules if selector == ".tag"]
+    assert len(shared) == 1 and "border: 1px solid var(--edge)" in shared[0] and "color: var(--ink)" in shared[0] and "background" not in shared[0]
+    soft = [body for selector, body in rules if selector == ".tag.soft"]
+    assert len(soft) == 1 and soft[0].strip() == "border-color: var(--chip); background: var(--chip);"   # the soft teal, and nothing else: no other color, weight or mark
     allowed = {"strong": {"font-weight"}, ".callout strong": {"font-weight"}, "form small": {"color"}, ".identified strong": {"color"},
-               ".land form small": {"color"}}                                                       # the hint under the home page's search box, on the landscape (leg H1). It is no label
+               ".land form small": {"color"},                                                       # the hint under the home page's search box, on the landscape (leg H1). It is no label
+               ".tag.soft": {"border-color", "background"}}                                         # the one tag styled apart (question Q146)
     seen = set()
     for selector, body in reaching:
         looks = {name for name in re.findall(r"(?<![\w-])([a-z-]+)\s*:", body.lower()) if name.startswith(LOOK)}
@@ -210,14 +217,44 @@ def test_the_two_labels_are_styled_by_one_rule_and_by_no_other():
         assert looks <= allowed.get(selector, set()), (selector, sorted(looks))
         assert not re.findall(r":has\(|:nth-|:first-|:last-|:only-|:not\(|\[|[+~]", selector), selector   # nothing that could tell one card or one level from another
         seen.add(selector)
-    assert {".mark", ".caution strong", ".summary strong", "small"} <= seen                          # the pattern really finds the rules that end in a label
+    assert {".tag.soft", ".caution strong", ".summary strong", "small"} <= seen                      # the pattern really finds the rules that end in a label
+    assert sorted(selector for selector, _ in rules if re.search(r"\.(tag|soft)(?![\w-])", selector)) == [".tag", ".tag.soft"]   # no other rule names a tag, as a part of any selector
     assert ":has(" not in css                                                                       # and no rule anywhere looks at what a card holds
     outside_root = re.sub(r":root\s*\{.*?\}", " ", css, flags=re.DOTALL)
     assert not re.findall(r"(?<![\w-])--[\w-]+\s*:", outside_root)                                   # a variable is given its value in a :root block and nowhere else
+    tags_seen = set()
     for state in preview_pages.page_states():
-        levels = re.findall(r"<strong[^>]*>(Strong|Likely|Possible)</strong>", state.html)
-        assert levels == re.findall(r"<strong>(Strong|Likely|Possible)</strong>", state.html), state.name   # a level's tag has no class and no attribute
-        assert set(re.findall(r"<small class=\"([^\"]*)\">Inactive with the state</small>", state.html)) <= {"mark"}, state.name
+        assert not re.findall(r"<strong[^>]*>(Strong|Likely|Possible)( match)?</strong>", state.html), state.name   # a level is a tag, and no longer a bare <strong>
+        for classes, words in re.findall(r'<span class="([^"]*\btag\b[^"]*)">([^<]*)</span>', state.html):
+            assert classes == ("tag soft" if words == "Active with the state" else "tag"), (state.name, classes, words)   # only the active tag is soft, and no tag has a third class
+            assert words in ("Active with the state", "Inactive with the state", "Status not on record", "Strong match", "Likely match", "Possible match"), (state.name, words)
+            tags_seen.add(words)
+        assert len(re.findall(r"\bsoft\b", state.html)) == state.html.count('<span class="tag soft">Active with the state</span>'), state.name   # the class stands nowhere else on a page
+    assert {"Active with the state", "Inactive with the state", "Strong match", "Likely match", "Possible match"} <= tags_seen   # the pages really show the tags
+
+
+def test_a_card_reads_top_to_bottom_in_the_order_andres_gave_and_its_fold_is_closed():
+    # Dec 18, 2026: name, the trade-name pill, the address beside a pin, the tags, the document number, the license line, the fold
+    # "Why this matched", the source. It fails if a part of the card is moved, if the reasons stand open on the card again, or if
+    # the pin is drawn with a fill or a color of its own. The template is read, so the order holds for every card.
+    card = (WEB / "templates" / "_candidate.html").read_text()
+    parts = ["<h2>", '<p class="trades-as">', "links.address_row(candidate.street, candidate.place)", '<p class="tags">', '<p class="docnum">', '<p class="license">',
+             '<details class="fold why">', '<p class="source">', '<p class="source trade-source">']
+    places = [card.index(part) for part in parts]
+    assert places == sorted(places) and all(card.count(part) == 1 for part in parts)
+    assert card.count("<ul") == 1 and card.index('<details class="fold why">') < card.index('<ul class="reasons">') < card.index("</details>")   # every reason is inside the fold
+    assert "candidate.evidence" not in card and "candidate.mark" not in card  # the old bullets, with the status among them, and the mark beside the name are gone
+    row = re.search(r"\{% macro address_row\(street, place\) -%\}(.*?)\{%- endmacro %\}", (WEB / "templates" / "_links.html").read_text(), flags=re.DOTALL).group(1)
+    assert row.index("<svg") < row.index("street.text") < row.index("place.text") and 'aria-hidden="true"' in row   # the pin, the street, the city and state; the pin is not read aloud
+    assert "w.title_case(street.text)" in row and "w.place_title_case(place.text)" in row and "w.LABEL_ADDRESS" in row
+    screen = without_comments(CSS).split("@media print")[0]
+    rules = {selector.strip(): body for selector, body in re.findall(r"([^{}]+?)\s*\{([^{}]*)\}", screen)}
+    assert "fill: none" in rules[".pin"] and "stroke: var(--teal)" in rules[".pin"]                  # a line icon in the look's teal, which is for lines
+    assert "border-radius: var(--radius-pill)" in rules[".trade-name"] and "background: var(--chip)" in rules[".trade-name"] and "display: inline-flex" in rules[".trade-name"]   # as wide as its words, round ends, soft teal
+    assert "font-weight: 600" in rules[".trade-name"] and "font-size: var(--text-sm)" in rules[".trade-name"] and "--text-sm: 0.9375rem" in CSS and "--text-lg: 1.25rem" in CSS   # 15 pixels, under the name's 20
+    assert "text-transform: uppercase" in rules[".trade-label"] and "letter-spacing: 0.08em" in rules[".trade-label"] and "color: var(--chip-muted)" in rules[".trade-label"]
+    assert "font-weight: 500" in rules[".where .street"] and "color: var(--muted)" in rules[".where .place"]
+    assert "color: var(--muted)" in rules[".docnum"] and "font-size: var(--text-xs)" in rules[".docnum"]
 
 
 def test_no_color_in_the_style_sheet_is_green_or_red():
@@ -548,7 +585,7 @@ def test_on_a_phone_each_part_of_the_row_under_a_name_starts_its_own_line_with_n
     # that did not fit moved to a line of its own with its dot in front: the line began with a stray dot and its words stood to the right of the name above. A
     # browser decides where a line breaks, so this reads the two things the fix is made of. It fails when a card's dot is put
     # back outside the element the phone rule hides, or when that rule is dropped or moved out of the phone-only block.
-    for name in ("_candidate.html", "_address_candidate.html"):
+    for name in ("_address_candidate.html",):                              # a name search's card has no such row since Dec 18, 2026: its parts are lines of their own
         row = re.search(r'<p class="meta">.*?</p>', (WEB / "templates" / name).read_text(), flags=re.DOTALL).group(0)
         assert "·" in row, name                                            # the dot is still in the page, for a screen reader and for a copy
         assert "·" not in re.sub(r'<span class="sep">· </span>', "", row), name   # and every one of them is inside a .sep
@@ -571,9 +608,11 @@ def test_a_folds_summary_row_is_at_least_44_pixels_tall_and_every_fold_starts_cl
     assert re.search(r"--tap:\s*2\.75rem;", CSS)                          # 2.75 times the browser's 16-pixel text: 44 pixels
     folded = [path for path in TEMPLATES if 'class="fold"' in path.read_text()]
     assert sorted(path.name for path in folded) == ["address.html", "report.html", "shortlist.html"]
+    assert '<details class="fold why">' in (WEB / "templates" / "_candidate.html").read_text()   # a card's own fold has a second class, and is held to the same rules
+    folded.append(WEB / "templates" / "_candidate.html")
     for path in folded:
         text = path.read_text()
-        assert not re.search(r'<details class="fold"[^>]*\bopen\b', text), path.name   # closed until it is opened
+        assert not re.search(r'<details[^>]*\bopen\b', text), path.name   # closed until it is opened
         assert "<script" not in text and not re.search(r"\bon[a-z]+=", text), path.name   # the browser's own element, and no script
     paper = without_comments(CSS).split("@media print")[1]
     assert re.search(r"details::details-content\s*\{[^{}]*content-visibility: visible", paper)   # paper prints what a fold holds ...

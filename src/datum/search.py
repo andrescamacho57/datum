@@ -1083,6 +1083,43 @@ def evidence(candidate: Candidate, city_given: bool, status_marked: bool = False
     return reasons
 
 
+def why_matched(candidate: Candidate, city_given: bool) -> list[tuple[str, bool]]:
+    """The reasons of evidence() as whole sentences, for the fold of a shortlist card: (sentence, whether it is the trade-name registration's statement).
+
+    The same tests as evidence() in the same order, with two differences. The status is
+    left out whatever it is, because the card says it in a tag above the fold. And the
+    trade-name sentence is one of three, by how close the carried trade name is to the
+    typed name: equal (trade_similarity of 100), holding every typed word, or only close.
+    The second part of each pair is True for a sentence that states the fictitious-name
+    registration, which has its own source and fetch time, so the caller can give the
+    sentence that record's provenance and not the company's (CLAUDE.md rule 3).
+    """
+    if candidate.exact_name:
+        reasons = [(wording.WHY_EXACT_NAME, False)]
+    elif candidate.found_by_registered_name:
+        reasons = [(wording.WHY_SIMILAR_NAME.format(similarity=candidate.similarity), False)]
+    else:
+        reasons = [(wording.WHY_NAME_NOT_FOUND.format(similarity=candidate.similarity), False)]
+    trade_name = candidate.trade_name
+    if trade_name is not None:
+        sentence = (wording.WHY_TRADE_NAME_TYPED if candidate.trade_similarity == 100
+                    else wording.WHY_TRADE_NAME_EVERY_WORD if candidate.trade_every_word else wording.WHY_TRADE_NAME_CLOSE)
+        reasons.append((sentence.format(trade_name=trade_name.trade_name, registration_number=trade_name.registration_number), True))
+        if candidate.trade_place_agrees:
+            reasons.append((wording.WHY_TRADE_PLACE_COUNTY.format(county=trade_name.registration_county) if candidate.trade_place_by_county
+                            else wording.WHY_TRADE_PLACE_CITY.format(city=trade_name.mailing_city), True))
+    if city_given:
+        if candidate.city_match:
+            reasons.append((wording.WHY_CITY_MATCHES, False))
+        elif candidate.company.principal_city:
+            reasons.append((wording.WHY_OTHER_CITY.format(city=candidate.company.principal_city), False))
+        else:
+            reasons.append((wording.WHY_NO_CITY, False))
+        if candidate.city_in_name:
+            reasons.append((wording.WHY_CITY_IN_NAME, False))
+    return reasons
+
+
 def trade_name_evidence(candidate: Candidate) -> str | None:
     """The one line a page says about a company's trade name, or None when the search found none for it (leg F2).
 

@@ -31,7 +31,7 @@ from typing import Protocol                 # a Protocol describes an interface:
 
 from datum import wording                   # every fixed sentence and label
 from datum.models import AddressCandidate, Candidate, Fact, Flag, Identification, Report
-from datum.search import COMPANY_COLUMNS, AddressMatches, Company, company_from_row, evidence, street_parts, trade_name_evidence, trade_place_evidence
+from datum.search import COMPANY_COLUMNS, AddressMatches, Company, company_from_row, evidence, street_parts, trade_name_evidence, trade_place_evidence, why_matched
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
 DOCUMENT_NUMBER = re.compile(r"[A-Z0-9]{5,12}")
@@ -217,6 +217,14 @@ def street_for_card(line: str | None) -> str:
     return street
 
 
+def place_for_card(company: Company) -> str:
+    """The city and state of a principal address as a card and the head of a report show them, as the state has them, or "" when the record has no city."""
+    if not company.principal_city:          # no city on record: no place is shown, and a state alone is not one
+        return ""
+    return ", ".join(part for part in (company.principal_city, company.principal_state) if part)
+
+
+
 def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool, with_street: bool = True) -> Candidate:
     """A search result as a page or the terminal shows it: the name, the place and every reason become Facts.
 
@@ -271,8 +279,9 @@ def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool,
         return Fact(text=wording.TRADE_NAME_PAGE_NOTE, source_url=page, citation=searched.citation,
                     fetched_at=searched.fetched_at, fetched_at_is_approximate=searched.fetched_at_is_approximate)
 
-    place = ", ".join(part for part in (company.principal_city, company.principal_state) if part)
+    place = place_for_card(company)
     street = street_for_card(company.principal_address_1)
+    why = tuple(from_the_registration(sentence) if of_registration else fact(sentence) for sentence, of_registration in why_matched(candidate, city_given))
     reasons = tuple(reason_fact(reason) for reason in evidence(candidate, city_given, status_marked=True, trade_name=True))
     # The reasons that say a typed part AGREES with a record, which a fold marks with a check (question Q129). A similar name is
     # not agreement, however close, so "name is similar (N/100)" gets no mark, and a trade name gets one only when it holds every
@@ -291,6 +300,9 @@ def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool,
         level=level, evidence=reasons, matched=tuple(reason for reason in reasons if reason.text in agreeing),
         found_by_registered_name=candidate.found_by_registered_name,
         trade_source=trade_source_fact() if trade_name_line else None,   # said once under the reasons, in place of a link after each trade-name line
+        status=fact(wording.status_tag(company.status_code)),      # the card's tag: said for every company, a record with no status included
+        trade_name=from_the_registration(candidate.trade_name.trade_name) if trade_name_line else None,   # the pill: the matched name alone, with the registration's source
+        why=why,
         mark=fact(wording.INACTIVE_MARK) if company.status_code == "I" else None,   # rule S10: said beside the name, as a Fact with the company record's source,
                                                                                     # and so left out of the reasons above (status_marked)
     )
@@ -495,9 +507,11 @@ class ReportBuilder:
             sources_checked_more=tuple(row.data_through_note.strip() for row in sources if row.is_shown), identification_more=identified_more,
             identification_groups=identified_groups, identification_matched=identified_matched, trade_names=trade_names, licenses=licenses,
             caution=wording.possible_caution(identification.found_by_registered_name) if identification is not None and identification.level == "Possible" else "",
-            # The head of the page repeats the address row for a reader telling namesakes apart, under the rule of a card: a
-            # street line with a care-of mark or no digit is not repeated there. The row below still shows the record whole.
-            head_address=dict(rows)[wording.LABEL_ADDRESS] if street_for_card(company.principal_address_1) else None,
+            # The head of the page repeats the address for a reader telling namesakes apart, laid out as a card lays it out and
+            # under a card's rule: a street line with a care-of mark or no digit is not repeated, and the city and state then
+            # stand alone (question Q140). The row below still shows the record whole.
+            head_street=fact(street_for_card(company.principal_address_1)) if street_for_card(company.principal_address_1) else None,
+            head_place=fact(place_for_card(company)) if place_for_card(company) else None,
         )
 
     @staticmethod

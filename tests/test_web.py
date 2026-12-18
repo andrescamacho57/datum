@@ -107,6 +107,12 @@ def seen(html: str) -> str:
     return " ".join(" ".join(reader.parts).split())
 
 
+def page_fold(html: str) -> str:
+    """The shortlist page's own fold, "How we matched these". Each card has a fold too since Dec 18, 2026, with a class of its own, so this one is found by its exact tag."""
+    start = html.index('<details class="fold">')
+    return html[start:html.index("</details>", start)]
+
+
 def shown(html: str) -> str:
     """The text of a page as a browser lays it out: what stands between two tags is joined with nothing added, so "<a>X</a>: y" reads "X: y"."""
     reader = Text()
@@ -422,17 +428,19 @@ def test_every_answer_carries_the_headers_that_keep_a_page_out_of_caches_and_oth
 def test_a_note_that_names_a_business_gives_a_shortlist_with_the_right_company_first(browser):
     answer = browser.post("/search", data={"note": NOTE})
     assert answer.status_code == 200
-    names = re.findall(r'<h2><a href="/company/(T\d{11})\?from=([A-Za-z0-9_-]{16,})">([^<]+)</a>(?: <span class="dot">·</span> <small class="mark">Inactive with the state</small>)?</h2>', answer.text)
+    names = re.findall(r'<h2><a href="/company/(T\d{11})\?from=([A-Za-z0-9_-]{16,})">([^<]+)</a></h2>', answer.text)
     assert names[0][0] == fx.LIEN_COMPANY and names[0][2] == "INVENTED AIR CONDITIONING, LLC" and len(names) == 5
     assert len({token for _, token, _ in names}) == 1                     # one random token for the whole shortlist
     text = seen(answer.text)
     assert "Which company do you mean?" in text
     assert 'I read that as: the business name "Invented Air Conditioning", the city "Boynton Beach"' in text
-    assert "Strong · Document number T26000000001 · BOYNTON BEACH, FL" in text
-    # Dec 18, 2026: the street line of the principal address stands under the city, on its own line of the card (the style sheet gives .street a line to itself).
-    assert ('<span class="as-recorded">BOYNTON BEACH, FL</span></span> <span class="part street">Principal address <span class="as-recorded">1 INVENTED WAY</span></span></p>') in answer.text
-    assert answer.text.count('<span class="part street">Principal address ') == 4   # four of the five cards: the fifth company's record has no address, and its card says nothing of one
-    assert "principal city on record begins with the city you gave" in text and "ACTIVE" in text
+    # The card as redesigned on Dec 18, 2026: the address beside a pin, the street in title case over the city and state, then the two tags, then the number.
+    assert "INVENTED AIR CONDITIONING, LLC 1 Invented Way Boynton Beach, FL Active with the state · Strong match Document number T26000000001" in text
+    assert ('<span class="street as-recorded">1 Invented Way</span><span class="unseen">, </span><span class="place as-recorded">Boynton Beach, FL</span></span></p>') in answer.text
+    assert answer.text.count('<span class="street as-recorded">') == 4    # four of the five cards: the fifth company's record has no address, and its card says nothing of one
+    assert answer.text.count('<p class="where">') == 4 and answer.text.count('<svg class="pin"') == 4   # no pin without an address beside it
+    assert "Its principal city on record begins with the city you gave." in text
+    assert "ACTIVE" not in re.sub(r"INVENTED [A-Z ,]+", "", text)        # the status is a tag now, and no reason says it in capitals
     # Rule W1: each company on the list is followed by where to check it and when it was fetched.
     assert text.count("Source: Florida Division of Corporations (Sunbiz) record, document number T") == 5 and text.count("fetched about 2026-10-22") == 5
 
@@ -583,7 +591,7 @@ def test_a_possible_match_carries_a_caution_on_the_shortlist_and_on_its_report()
     browser = client_for(app)
     shortlist = browser.post("/search", data={"note": "invented air cooling"})
     cards = shortlist.text.split("<article>")[1:]
-    assert len(cards) == 5 and all("<strong>Possible</strong>" in card and caution in card for card in cards)   # every card on this list is Possible, and each says so
+    assert len(cards) == 5 and all('<span class="tag">Possible match</span>' in card and caution in card for card in cards)   # every card on this list is Possible, and each says so
     report = browser.get(re.search(r'href="(/company/[^"]+)"', shortlist.text).group(1))
     text = seen(report.text)
     assert "match level Possible" in text and text.count(caution) == 1 and text.index(caution) < text.index("found in")   # at the top, before the summary line
@@ -591,13 +599,13 @@ def test_a_possible_match_carries_a_caution_on_the_shortlist_and_on_its_report()
     browser = client_for(strong)
     shortlist = browser.post("/search", data={"note": NOTE})
     first_card = shortlist.text.split("<article>")[1]
-    assert "<strong>Strong</strong>" in first_card and caution not in first_card      # a Strong company carries none
+    assert '<span class="tag">Strong match</span>' in first_card and caution not in first_card      # a Strong company carries none
     assert caution not in browser.get(re.search(r'href="(/company/T26000000001[^"]+)"', shortlist.text).group(1)).text
     assert caution not in browser.get("/company/" + fx.LIEN_COMPANY).text             # and a report opened by its number claims no level at all
     # A Likely company has the same name, or is in the city given. "Nothing else confirms it" would be false there, so it carries no caution.
     mixed, _ = make(extract=lambda note: {**FIELDS, "city": "Tampa"})   # the air-conditioning company has the name and another city. The roofing company is in Tampa
     cards = {re.search(r"T\d{11}", card).group(0): card for card in client_for(mixed).post("/search", data={"note": NOTE}).text.split("<article>")[1:]}
-    levels = {number: re.search(r"<strong>(Strong|Likely|Possible)</strong>", card).group(1) for number, card in cards.items()}
+    levels = {number: re.search(r'<span class="tag">(Strong|Likely|Possible) match</span>', card).group(1) for number, card in cards.items()}
     assert levels[fx.LIEN_COMPANY] == "Likely" and levels[fx.INACTIVE_COMPANY] == "Likely" and list(levels.values()).count("Possible") == 3
     for number, card in cards.items():
         assert (caution in card) == (levels[number] == "Possible"), number   # on every Possible card, and on no other
@@ -620,19 +628,25 @@ def test_a_company_found_through_a_trade_name_says_so_on_its_card_with_the_regis
     shortlist = browser.post("/search", data={"note": "sunny subs bartram park"})
     first_card = shortlist.text.split("<article>")[1].split("</article>")[0]
     assert fx.NO_FLAG_COMPANY in first_card                               # the company registered under the typed name comes first ...
-    assert "<strong>Possible</strong>" in first_card                      # ... and its level is what its own name earns: the trade name raises none (rule S4)
-    assert f'Principal address <span class="as-recorded">{owner.principal_address_1}</span>' in first_card   # a card that can be picked: it carries its street (Dec 18, 2026)
-    line = "registered with the state to trade under the name SUNNY SUBS BARTRAM PARK (fictitious name registration X26000900001)"
-    assert f'<li class="as-recorded">{line}</li>' in first_card           # Dec 18, 2026: the line ends at the number. No link of its own, and no address printed as text
+    assert '<span class="tag">Possible match</span>' in first_card        # ... and its level is what its own name earns: the trade name raises none (rule S4)
+    assert f'<span class="street as-recorded">{wording.title_case(owner.principal_address_1)}</span>' in first_card   # a card that can be picked: it carries its street (Dec 18, 2026)
+    # The redesign of Dec 18, 2026: the matched trade name stands under the company's name in a pill, as the registration writes it, and no other trade name does.
+    assert '<p class="trades-as"><span class="trade-name"><span class="trade-label">Trades as</span> <span class="as-recorded">SUNNY SUBS BARTRAM PARK</span></span></p>' in first_card
+    assert first_card.index("</h2>") < first_card.index('<p class="trades-as">') < first_card.index('<p class="where">') < first_card.index('<p class="tags">')
+    line = "You typed SUNNY SUBS BARTRAM PARK, which is a trade name this company registered with the state (registration X26000900001)."
+    why = first_card.split('<details class="fold why">')[1].split("</details>")[0]
+    assert f'<li class="as-recorded">{line}</li>' in why                  # the reason is a sentence inside the card's closed fold, and ends at the number: no link of its own
+    assert "<summary>Why this matched</summary>" in why and line not in first_card.replace(why, "")
     assert "https://" not in seen(first_card)                             # no address stands as text anywhere on the card
     assert f'<p class="source trade-source">{trade_source_line("X26000900001")}</p>' in first_card   # the registration's citation, its OWN fetch date, and a link that says what it opens
     assert first_card.count('href="https://dos.fl.gov/sunbiz/search/"') == 1   # the state's search page is linked once
     assert seen(first_card).count("fetched") == 2 and seen(first_card).count("fetched 2026-12-03") == 1   # and the company record's, another date, on the line above it
-    assert "not found by its registered name (similarity" in seen(first_card) and "name is similar" not in seen(first_card)   # only the trade name brought it back, so its own name is not called similar,
+    assert "The search did not find this company by its registered name. Compared with the business name you typed, that name measures" in seen(why)
+    assert "is similar" not in seen(first_card) and "not found by its registered name" not in seen(first_card)   # only the trade name brought it back, so its own name is not called similar,
     assert wording.POSSIBLE_CAUTION_NOT_BY_NAME in seen(first_card)       # neither in its reasons nor in the caution above them
-    assert all(wording.POSSIBLE_CAUTION in seen(card) for card in shortlist.text.split("<article>")[2:] if "<strong>Possible</strong>" in card)   # a company found by its own name keeps the usual caution
+    assert all(wording.POSSIBLE_CAUTION in seen(card) for card in shortlist.text.split("<article>")[2:] if "Possible match" in card)   # a company found by its own name keeps the usual caution
     other_cards = [card.split("</article>")[0] for card in shortlist.text.split("<article>")[2:]]
-    assert other_cards and all("to trade under the name" not in card for card in other_cards)   # no other company gets the line
+    assert other_cards and all("trade name" not in card and "trades-as" not in card for card in other_cards)   # no other company gets the pill or the sentence
     assert app.state.search_backend.trade_name_calls == [("SUNNY SUBS BARTRAM PARK", 200)]
     report = seen(browser.get(re.search(r'href="(/company/' + fx.NO_FLAG_COMPANY + r'[^"]+)"', shortlist.text).group(1)).text)
     assert "match level Possible" in report and "not found by its registered name" in report
@@ -641,6 +655,7 @@ def test_a_company_found_through_a_trade_name_says_so_on_its_card_with_the_regis
                                                                           # so the registration, which has a source and a date of its own, is not stated there
     banned = re.compile(r"\b(" + "|".join(wording.BANNED_WORDS) + r")\b", re.IGNORECASE)
     assert not banned.search(seen(shortlist.text)) and not banned.search(wording.EVIDENCE_TRADE_NAME)   # rule W4 holds for the new line
+    assert not banned.search(seen(shortlist.text.replace("<details", "<details open")))   # and for what the closed folds hold
 
 
 def test_an_inactive_company_is_marked_beside_its_name_on_the_shortlist_and_the_words_are_said_once():
@@ -650,7 +665,8 @@ def test_an_inactive_company_is_marked_beside_its_name_on_the_shortlist_and_the_
     cards = {re.search(r"Document number (T\d{11})", card).group(1): card for card in answer.text.split("<article>")[1:]}
     assert len(cards) == 5
     inactive = cards[fx.INACTIVE_COMPANY]
-    assert re.search(r'<h2><a href="/company/T26000000003\?from=[^"]+">INVENTED ROOFING CORP</a> <span class="dot">·</span> <small class="mark">Inactive with the state</small></h2>', inactive)   # beside the name, as an outlined label (leg E1)
+    assert re.search(r'<h2><a href="/company/T26000000003\?from=[^"]+">INVENTED ROOFING CORP</a></h2>', inactive)
+    assert '<p class="tags"><span class="tag">Inactive with the state</span> <span class="dot">·</span> <span class="tag">' in inactive   # the first tag of the row, a plain outlined one (Dec 18, 2026)
     assert inactive.count("Inactive with the state") == 1 and "INACTIVE" not in inactive   # said once: the words are no longer among the reasons
     assert not re.findall(r"<li[^>]*>[^<]*nactive[^<]*</li>", inactive, flags=re.IGNORECASE)
     # The report of that company keeps every fact it had (the brief: "Keep every other fact the report shows today, in the same
@@ -661,17 +677,19 @@ def test_an_inactive_company_is_marked_beside_its_name_on_the_shortlist_and_the_
     assert "INACTIVE with the state) · chosen by the user from a shortlist." in identified
     for number, card in cards.items():
         if number != fx.INACTIVE_COMPANY:
-            assert "Inactive with the state" not in card and 'class="mark"' not in card and '<li class="as-recorded">ACTIVE</li>' in card, number   # an active company has no mark
+            assert "Inactive with the state" not in card and '<p class="tags"><span class="tag soft">Active with the state</span> <span class="dot">·</span> <span class="tag">' in card, number   # an active company's tag, on the soft teal
+            assert card.count("Active with the state") == 1 and not re.findall(r"<li[^>]*>[^<]*ACTIVE[^<]*</li>", card), number   # and the status is no longer a reason
     # A company with no status on record is not marked: no status is not "inactive" (CLAUDE.md rule 3).
     no_status = [replace(c, status_code=None) if c.document_number == fx.INACTIVE_COMPANY else c for c in fx.load_companies()]
     unknown = client_for(make(companies=no_status)[0]).post("/search", data={"note": NOTE}).text
-    assert "Inactive with the state" not in unknown and '<li class="as-recorded">status not on record</li>' in unknown
+    assert "Inactive with the state" not in unknown and '<span class="tag">Status not on record</span>' in unknown and unknown.count("Active with the state") == 4
     # A Strong company that did not fit on the list is shown under it with no link. It is marked the same way.
     base = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
     seven = [replace(base, document_number=f"T2600000010{n}", entity_name=f"INVENTED AIR {suffix}", name_key=f"INVENTED AIR {suffix}", status_code="I" if suffix == "LTD" else "A")
              for n, suffix in enumerate(("LLC", "INC", "CORP", "CO", "LTD", "LP", "PA"), start=1)]
     under = client_for(make(companies=seven, extract=lambda note: {"business_name": "Invented Air", "city": "", "street": "", "is_specific": True})[0]).post("/search", data={"note": "invented air"})
-    assert '<h2>INVENTED AIR LTD <span class="dot">·</span> <small class="mark">Inactive with the state</small></h2>' in under.text and under.text.count("Inactive with the state") == 1
+    marked = next(card for card in under.text.split("<article>")[1:] if "<h2>INVENTED AIR LTD</h2>" in card)
+    assert '<span class="tag">Inactive with the state</span>' in marked and under.text.count("Inactive with the state") == 1
 
 
 def test_a_value_is_shown_with_the_spaces_the_record_holds():
@@ -681,8 +699,8 @@ def test_a_value_is_shown_with_the_spaces_the_record_holds():
     base = next(c for c in fx.load_companies() if c.document_number == fx.LIEN_COMPANY)
     app, _ = make(companies=[replace(base, principal_city="FORT  LAUDERDALE")], extract=lambda note: {**FIELDS, "city": "Lauderdale"})
     answer = client_for(app).post("/search", data={"note": NOTE})
-    assert '<span class="as-recorded">FORT  LAUDERDALE, FL</span>' in answer.text
-    assert '<li class="as-recorded">principal city on record is FORT  LAUDERDALE, and that spelling does not begin with the city you gave</li>' in answer.text
+    assert '<span class="place as-recorded">Fort  Lauderdale, FL</span>' in answer.text   # in title case since Dec 18, 2026, and still with the record's two spaces
+    assert '<li class="as-recorded">Its principal city on record is FORT  LAUDERDALE, and that spelling does not begin with the city you gave.</li>' in answer.text
     assert re.search(r"\.as-recorded\s*\{\s*white-space:\s*pre-wrap;", (WEB / "static" / "datum.css").read_text())
     # The report repeats that reason in the line that says how the company was identified, so that line keeps the spacing too.
     report = client_for(app).get(re.search(r'href="(/company/[^"]+)"', client_for(app).post("/search", data={"note": NOTE}).text).group(1))
@@ -690,7 +708,7 @@ def test_a_value_is_shown_with_the_spaces_the_record_holds():
     assert line and "principal city on record is FORT  LAUDERDALE, and that spelling" in line.group(1)
     assert '<td class="as-recorded">1 INVENTED WAY, FORT  LAUDERDALE, FL 33426</td>' in report.text
     blank_city, _ = make(extract=lambda note: {**FIELDS, "city": "   "})  # a city of only spaces is no city: the exact-name company stays Strong
-    assert "<strong>Strong</strong>" in client_for(blank_city).post("/search", data={"note": NOTE}).text.split("<article>")[1]
+    assert '<span class="tag">Strong match</span>' in client_for(blank_city).post("/search", data={"note": NOTE}).text.split("<article>")[1]
 
 
 def test_what_a_page_says_beside_a_city_that_agrees_only_since_question_q41():
@@ -702,9 +720,9 @@ def test_what_a_page_says_beside_a_city_that_agrees_only_since_question_q41():
         app, _ = make(companies=[replace(base, principal_city=on_record)], extract=lambda note, typed=typed: {**FIELDS, "city": typed})
         answer = client_for(app).post("/search", data={"note": NOTE})
         card = answer.text.split("<article>")[1]
-        assert "<strong>Strong</strong>" in card, (typed, on_record)      # the same name and a city that agrees: Strong, where it was Likely
-        assert f'<span class="as-recorded">{on_record}, FL</span>' in card   # the record's spelling, as the state writes it
-        assert '<li class="as-recorded">principal city on record begins with the city you gave</li>' in card
+        assert '<span class="tag">Strong match</span>' in card, (typed, on_record)      # the same name and a city that agrees: Strong, where it was Likely
+        assert f'<span class="place as-recorded">{wording.title_case(on_record)}, FL</span>' in card   # the record's spelling, in title case, every space and full stop kept
+        assert '<li class="as-recorded">Its principal city on record begins with the city you gave.</li>' in card
         assert "does not begin with the city you gave" not in card
     # The search by address filters by the same comparison and says so in one sentence, on the list and in the report.
     by_address, _ = make(companies=[replace(base, principal_address_1="12 INVENTED WAY", principal_city="ST. AUGUSTINE")],
@@ -751,18 +769,18 @@ def test_strong_companies_that_did_not_fit_on_the_list_are_shown_under_it_with_t
     # The street (Dec 18, 2026) is on the five cards that can be picked and on neither of the two that cannot (question Q140):
     # a search can list up to 200 such companies under its shortlist, and a street is there to help pick one.
     cards = re.findall(r"<article>.*?</article>", answer.text, flags=re.DOTALL)
-    street = f'Principal address <span class="as-recorded">{base.principal_address_1}</span>'
+    street = f'<span class="street as-recorded">{wording.title_case(base.principal_address_1)}</span>'
     with_a_link, without = [c for c in cards if 'href="/company/' in c], [c for c in cards if 'href="/company/' not in c]
     assert len(with_a_link) == 5 and len(without) == 2
     assert all(street in card for card in with_a_link)
-    assert all("Principal address" not in card and base.principal_address_1 not in card and "MIAMI, FL" in card for card in without)
+    assert all('class="street' not in card and wording.title_case(base.principal_address_1) not in card and '<span class="place as-recorded">Miami, FL</span>' in card for card in without)
     # The rule reads neither what was typed nor how many stand under the list: the same with the city typed, and with one under it.
     typed_city, _ = make(extract=lambda note: {"business_name": "Invented Air", "city": "Miami", "street": "", "is_specific": True}, companies=seven)
     under = [c for c in re.findall(r"<article>.*?</article>", client_for(typed_city).post("/search", data={"note": "invented air"}).text, flags=re.DOTALL) if 'href="/company/' not in c]
-    assert len(under) == 2 and all("Principal address" not in card for card in under)
+    assert len(under) == 2 and all('class="street' not in card for card in under)
     six, _ = make(extract=lambda note: {"business_name": "Invented Air", "city": "", "street": "", "is_specific": True}, companies=seven[:6])
     one_under = [c for c in re.findall(r"<article>.*?</article>", client_for(six).post("/search", data={"note": "invented air"}).text, flags=re.DOTALL) if 'href="/company/' not in c]
-    assert len(one_under) == 1 and "Principal address" not in one_under[0]
+    assert len(one_under) == 1 and 'class="street' not in one_under[0]
     report = seen(browser.get(re.search(r'href="(/company/[^"]+)"', answer.text).group(1)).text)
     assert "6 other companies matched equally well." in report
 
@@ -787,7 +805,7 @@ def test_a_list_with_a_lower_level_above_a_higher_one_is_in_rank_order_and_says_
     acme = {"business_name": "Acme Roofing", "city": "Jacksonville", "street": "", "is_specific": True}
     answer = client_for(make(companies=five_out_of_level_order(), extract=lambda note: dict(acme))[0]).post("/search", data={"note": "acme roofing jacksonville"})
     cards = answer.text.split("<article>")[1:]
-    assert [re.search(r"<strong>(Strong|Likely|Possible)</strong>", card).group(1) for card in cards] == ["Possible", "Likely", "Likely", "Possible", "Possible"]
+    assert [re.search(r'<span class="tag">(Strong|Likely|Possible) match</span>', card).group(1) for card in cards] == ["Possible", "Likely", "Likely", "Possible", "Possible"]
     text = seen(answer.text)
     tie = "2 companies on this list match at the level Likely. Check which one you mean before you open a report."
     assert tie in text and "at the level Possible" not in text            # rule W7 reads the BEST level on the list, not the first card's
@@ -802,20 +820,20 @@ def test_a_list_with_a_lower_level_above_a_higher_one_is_in_rank_order_and_says_
     assert S12_SENTENCE not in all_possible.post("/search", data={"note": "invented air cooling"}).text
     in_order = [replace(c, entity_name=name, name_key=name) for c, name in zip(five_out_of_level_order()[1:3], ("ACME ROOFING LLC", "ACME ROOFERS INC"))]
     page = client_for(make(companies=in_order, extract=lambda note: dict(acme))[0]).post("/search", data={"note": "acme roofing jacksonville"}).text
-    assert [re.search(r"<strong>(Strong|Likely|Possible)</strong>", card).group(1) for card in page.split("<article>")[1:]] == ["Strong", "Likely"]
+    assert [re.search(r'<span class="tag">(Strong|Likely|Possible) match</span>', card).group(1) for card in page.split("<article>")[1:]] == ["Strong", "Likely"]
     assert S12_SENTENCE not in page
     # The first card can have the best level and the list still be out of order below it: Likely, Possible, Likely. The sentence shows then too.
     below = [replace(c, entity_name=name, name_key=name, principal_city=city) for c, (name, city) in zip(five_out_of_level_order()[:3], (
         ("ACME ROOFING OF JACKSONVILLE INC", "JACKSONVILLE"), ("ACME ROOFING AND SIDING INC", "TAMPA"), ("ACME ROOFER INC", "JACKSONVILLE")))]
     page = client_for(make(companies=below, extract=lambda note: dict(acme))[0]).post("/search", data={"note": "acme roofing jacksonville"}).text
-    assert [re.search(r"<strong>(Strong|Likely|Possible)</strong>", card).group(1) for card in page.split("<article>")[1:]] == ["Likely", "Possible", "Likely"]
+    assert [re.search(r'<span class="tag">(Strong|Likely|Possible) match</span>', card).group(1) for card in page.split("<article>")[1:]] == ["Likely", "Possible", "Likely"]
     assert seen(page).count(S12_SENTENCE) == 1
 
 
 def test_a_place_that_is_in_a_companys_name_puts_it_first_and_the_card_and_the_report_say_why():
     # Phase D rule S14 (leg D3), through the web app, on the shape of checked case 12 with invented companies. The extraction step
     # read the place as the city, and the company's principal city is Orlando. Before rule S14 the shorter namesake came first.
-    in_name = "every word of the city you gave is in the company's name"   # typed out, not read from wording.py
+    in_name = "Every word of the city you gave is in the company's name."   # typed out, not read from wording.py
     base = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
     rows = (("Q PIZZA WP LLC", "WINTER PARK"), ("Q PIZZA DURBIN, LLC", "SAINT JOHNS"), ("Q PIZZA LAKE BUENA VISTA LLC", "ORLANDO"))
     pizzas = [replace(base, document_number=f"T2600000030{n}", entity_name=name, name_key=name.replace(",", ""), principal_city=city) for n, (name, city) in enumerate(rows, start=1)]
@@ -824,10 +842,10 @@ def test_a_place_that_is_in_a_companys_name_puts_it_first_and_the_card_and_the_r
     cards = [seen(card.split("</article>")[0]) for card in answer.text.split("<article>")[1:]]
     assert [re.search(r"T\d{11}", card).group(0) for card in cards] == ["T26000000303", "T26000000301", "T26000000302"]   # the company with the place in its name is first
     assert in_name in cards[0] and in_name not in cards[1] and in_name not in cards[2]
-    assert "principal city on record is ORLANDO, and that spelling does not begin with the city you gave" in cards[0]   # the principal city is still said, beside it
-    assert cards[0].startswith("Q PIZZA LAKE BUENA VISTA LLC Possible ·") and "This is only a POSSIBLE match" in cards[0]   # rule S4: its level did not rise
+    assert "Its principal city on record is ORLANDO, and that spelling does not begin with the city you gave." in cards[0]   # the principal city is still said, beside it
+    assert cards[0].startswith("Q PIZZA LAKE BUENA VISTA LLC 5 Invented Way Orlando, FL Active with the state · Possible match") and "This is only a POSSIBLE match" in cards[0]   # rule S4: its level did not rise
     report = seen(browser.get(re.search(r'href="(/company/T26000000303\?from=[^"]+)"', answer.text).group(1)).text)
-    assert "match level Possible (" in report and f"; {in_name}; ACTIVE) · chosen by the user from a shortlist." in report   # the report's line gives the same reasons
+    assert "match level Possible (" in report and "; every word of the city you gave is in the company's name; ACTIVE) · chosen by the user from a shortlist." in report   # the report's line keeps its own words
 
 
 # --- The search by address (Phase D, leg D1; working rules S5 to S8) -----------------------------------
@@ -1499,19 +1517,19 @@ def test_a_card_says_when_a_registrations_county_is_the_place_typed_and_the_repo
     assert owner.document_number in first_card and other.document_number in second_card
     no_place = client_for(make(extract=lambda note: dict(fields, city=""), trade_names=names, by_name=[])[0]).post("/search", data={"note": "sunny subs"})
     assert other.document_number in no_place.text.split("<article>")[1]   # with no city given, and so no place to agree, the other company is first
-    line = "that registration names ST. JOHNS as its county, which is the same name as the place you gave"
+    line = "That registration names ST. JOHNS as its county, which is the same name as the place you gave."
     text = seen(first_card)
-    assert line in text and text.index("fictitious name registration X26000900002") < text.index(line)   # under the line that names the registration
+    assert line in text and text.index("(registration X26000900002)") < text.index(line)   # under the sentence that names the registration
     # Dec 18, 2026. The card has two lines from the registration, the one about the name and the one about its county, and each used to end in
     # the same link. The card now gives the registration's source once, under the reasons. It fails if a line gets its own link back.
     assert first_card.count('href="https://dos.fl.gov/sunbiz/search/"') == 1 and first_card.count(trade_source_line("X26000900002")) == 1
     assert "<small>(Source:" not in first_card.split('<ul class="reasons">')[1].split("</ul>")[0]
     assert second_card.count(trade_source_line("X26000900001")) == 1      # the other company's card names its own registration
-    assert "that registration" not in seen(second_card)                   # the other company's registration names no such place, so its card has no such line
+    assert "hat registration" not in seen(second_card)                    # the other company's registration names no such place, so its card has no such line
     assert "99990" not in shortlist.text                                  # rule P9: the zip code is carried and no page shows it
-    assert "<strong>Possible</strong>" in first_card                      # rule P8: the place moves the company and raises no level
+    assert '<span class="tag">Possible match</span>' in first_card                     # rule P8: the place moves the company and raises no level
     report = seen(browser.get(re.search(r'href="(/company/' + owner.document_number + r'[^"]+)"', shortlist.text).group(1)).text)
-    assert "that registration" not in report and "ST. JOHNS" not in report and "X26000900002" not in report   # the report's identification line stands under the COMPANY's source (question Q84)
+    assert "hat registration" not in report and "ST. JOHNS" not in report and "X26000900002" not in report   # the report's identification line stands under the COMPANY's source (question Q84)
     banned = re.compile(r"\b(" + "|".join(wording.BANNED_WORDS) + r")\b", re.IGNORECASE)
     assert not banned.search(seen(shortlist.text))
 
@@ -1673,14 +1691,14 @@ def test_the_shortlist_fold_says_what_was_typed_how_the_list_is_ordered_and_why_
     # or if a check mark stands beside a reason that says a typed part does NOT agree (another city, a status).
     acme = {"business_name": "Acme Roofing", "city": "Jacksonville", "street": "", "is_specific": True}
     page = client_for(make(companies=five_out_of_level_order(), extract=lambda note: dict(acme))[0]).post("/search", data={"note": "acme roofing jacksonville"}).text
-    fold = page[page.index('<details class="fold">'):page.index("</details>")]
+    fold = page_fold(page)
     assert re.findall(r'<h2 class="group">([^<]+)</h2>', fold) == ["You typed", "A company matches when", "How the list is ordered", "Why each company matched"]
     assert f"<li>{S12_SENTENCE}</li>" in fold
     checked = re.findall(r'<li><span class="agree" aria-hidden="true">✓</span> ([^<(]+)', fold)
     assert checked and all(not text.startswith(("principal city on record is", "ACTIVE", "INACTIVE", "status not on record", "not found by its registered name"))
                            for text in checked)
     plain = client_for(make()[0]).post("/search", data={"note": NOTE}).text          # levels in order: no S12 sentence, and so no heading for it
-    plain_fold = plain[plain.index('<details class="fold">'):plain.index("</details>")]
+    plain_fold = page_fold(plain)
     assert "How the list is ordered" not in plain_fold and S12_SENTENCE not in plain
     assert re.findall(r'<h2 class="group">([^<]+)</h2>', plain_fold) == ["You typed", "A company matches when", "Why each company matched"]
 
@@ -1736,7 +1754,7 @@ def test_the_shortlist_fold_marks_a_trade_name_that_holds_every_typed_word_and_c
     fields = {"business_name": "Sunny Subs Bartram Park", "city": "", "street": "", "is_specific": True}
     app, _ = make(extract=lambda note: dict(fields), trade_names=[(owner, registered)], by_name=[c for c in companies if c is not owner])
     page = client_for(app).post("/search", data={"note": "sunny subs bartram park"}).text
-    fold = page[page.index('<details class="fold">'):page.index("</details>")]
+    fold = page_fold(page)
     line = ('<li><span class="agree" aria-hidden="true">✓</span> registered with the state to trade under the name SUNNY SUBS BARTRAM PARK (fictitious name registration '
             'X26000900001)</li>\n<li class="trade-source">' + trade_source_line("X26000900001") + "</li>\n</ul>")
     assert line in fold and fold.count('href="https://dos.fl.gov/sunbiz/search/"') == 1
@@ -1766,7 +1784,7 @@ def test_a_registration_number_in_the_registers_shape_links_to_the_registrations
     assert f'<p class="source trade-source">{source}</p>' in card
     assert card.count("dos.sunbiz.org") == 1 and "dos.fl.gov" not in card   # one link, to the registration's page, and none to the search page beside it
     assert "search page" not in seen(card) and "https://" not in seen(card)   # nothing still describes the search page, and no address stands as text
-    fold = page[page.index('<details class="fold">'):page.index("</details>")]
+    fold = page_fold(page)
     assert f'<li class="trade-source">{source}</li>' in fold and fold.count("dos.sunbiz.org") == 1 and "dos.fl.gov" not in fold
     # A number in any other shape keeps the state's search page and the sentence about it: the fixture's X number, as every other test here shows.
     other = replace(registered, registration_number="X26000900001")
@@ -1788,9 +1806,10 @@ def test_a_fold_list_with_no_line_from_the_registration_gets_no_trade_name_sourc
     app, _ = make(extract=lambda note: dict(fields), trade_names=[(owner, registered)], by_name=[])   # the trade-name step alone brings a company back
     page = client_for(app).post("/search", data={"note": "sunny subs bartram parkway"}).text
     card = next(card.split("</article>")[0] for card in page.split("<article>")[1:] if fx.NO_FLAG_COMPANY in card)
-    assert "to trade under the name SUNNY SUBS BARTRAM PARK (fictitious name registration X26000900001)</li>" in card
+    assert ("This company registered the trade name SUNNY SUBS BARTRAM PARK with the state, and that name is close to the business name you typed "
+            "(registration X26000900001).</li>") in card                  # close, and not every typed word: the card's sentence claims no more than that
     assert card.count(trade_source_line("X26000900001")) == 1
-    fold = page[page.index('<details class="fold">'):page.index("</details>")]
+    fold = page_fold(page)
     assert owner.entity_name in seen(fold)                               # the company is named in the fold,
     assert "trade under the name" not in fold and 'class="trade-source"' not in fold and "Trade name source" not in fold   # with no line from the registration and so no source for one
 
@@ -1808,7 +1827,7 @@ def test_a_reason_from_a_third_record_keeps_its_own_source_beside_it_on_a_card_a
 
     own, trade, third = fact("ACTIVE", "company record 1"), fact("trades as INVENTED NAME", "registration 2"), fact("an invented line", "third record 3", "https://example.test/third")
     candidate = Candidate(document_number="T26000000001", name=fact("INVENTED LLC", "company record 1"), place=None, level="Likely",
-                          evidence=(own, trade, third), matched=(trade, third), trade_source=fact("an invented note", "registration 2"))
+                          evidence=(own, trade, third), why=(own, trade, third), matched=(trade, third), trade_source=fact("an invented note", "registration 2"))
     templates = Environment(loader=FileSystemLoader(Path(web.__file__).parent / "templates"), autoescape=True)
     context = {"w": wording, "sunbiz": "https://example.test/sunbiz", "candidate": candidate, "token": ""}
     card = templates.get_template("_candidate.html").render(context)
@@ -1825,7 +1844,7 @@ def test_the_shortlist_fold_lists_what_was_typed_and_the_strong_companies_it_lef
     many = [replace(c, document_number=f"T2600000040{n}", entity_name="INVENTED AIR CONDITIONING LLC", name_key="INVENTED AIR CONDITIONING LLC", principal_city="BOYNTON BEACH")
             for n, c in enumerate([next(c for c in fx.load_companies() if c.document_number == fx.LIEN_COMPANY)] * 7)]
     page = client_for(make(companies=many, extract=lambda note: {**FIELDS, "street": "1 invented way"})[0]).post("/search", data={"note": NOTE}).text
-    fold = page[page.index('<details class="fold">'):page.index("</details>")]
+    fold = page_fold(page)
     assert '<li>the street &#34;1 invented way&#34;</li>' in fold or '<li>the street "1 invented way"</li>' in fold
     assert fold.count('<p class="matched-name">INVENTED AIR CONDITIONING LLC</p>') == 7   # five on the list and the two Strong ones left off it
 
@@ -2094,7 +2113,7 @@ def test_a_shortlist_card_says_its_companys_license_once_with_dbprs_search_page_
     for number in ("T26000000910", "T26000000911"):
         card = cards[number]
         assert card.count("Licensed as:") == 1 and card.count(DBPR_SEARCH) == 1
-        assert card.index('<ul class="reasons">') < card.index('<p class="license">') < card.index('<p class="source">')   # under the reasons, above the company's own source
+        assert card.index('<p class="docnum">') < card.index('<p class="license">') < card.index('<details class="fold why">') < card.index('<p class="source">')   # under the number, above the fold and the company's own source (Dec 18, 2026)
     # No license in the data, only one whose status a page may not print, or only ones past their date or with none:
     # no line, and no sentence about licenses at all.
     for number in ("T26000000912", "T26000000913", "T26000000914"):
@@ -2256,47 +2275,49 @@ def test_a_shortlist_card_shows_the_street_as_the_state_has_it_and_nothing_when_
     assert len(cards) == 4 and "INVENTED PERSON" not in answer.text and "C/O" not in answer.text
     by_number = {re.search(r"/company/(T\d{11})", card).group(1): card for card in cards}
     # The record's own spacing is kept (class as-recorded), and its marks are escaped and never read as HTML.
-    assert ' <span class="part street">Principal address <span class="as-recorded">12  INVENTED TRACK RD &lt;STE 4&gt;</span></span></p>' in by_number[fx.LIEN_COMPANY]
+    # In title case since Dec 18, 2026: only the case of letters changes, so the two spaces and the marks are the record's still.
+    assert '<span class="street as-recorded">12  Invented Track Rd &lt;Ste 4&gt;</span><span class="unseen">, </span><span class="place as-recorded">Boynton Beach, FL</span>' in by_number[fx.LIEN_COMPANY]
     for number in ("T26000000901", "T26000000902", "T26000000903"):
-        assert "Principal address" not in by_number[number] and 'class="part street"' not in by_number[number] and "Not on record" not in by_number[number]
-        assert "BOYNTON BEACH, FL" in by_number[number]                   # the card is otherwise whole
+        assert 'class="street' not in by_number[number] and "Invented Track" not in by_number[number] and "Not on record" not in by_number[number]
+        # Question Q140: with no street line to show, the city and state stand alone beside the pin.
+        assert '<span class="lines"><span class="unseen">Principal address: </span><span class="place as-recorded">Boynton Beach, FL</span></span></p>' in by_number[number]
     # The line is the street and nothing more: the city, the state and the ZIP code are not said a second time on the card.
-    assert by_number[fx.LIEN_COMPANY].count("BOYNTON BEACH") == by_number["T26000000901"].count("BOYNTON BEACH") and "33426" not in by_number[fx.LIEN_COMPANY]
+    assert by_number[fx.LIEN_COMPANY].count("Boynton Beach") == by_number["T26000000901"].count("Boynton Beach") == 1 and "33426" not in by_number[fx.LIEN_COMPANY]
     # A record with a street and no city: the card says the street all the same. A street never waits on a city.
     no_city = replace(base, principal_city=None, principal_address_1="7 INVENTED TRACK RD")
     card = re.search(r"<article>.*?</article>", client_for(make(companies=[no_city])[0]).post("/search", data={"note": NOTE}).text, flags=re.DOTALL).group(0)
-    assert '<span class="part street">Principal address <span class="as-recorded">7 INVENTED TRACK RD</span></span>' in card and "BOYNTON BEACH" not in card
+    assert '<span class="unseen">Principal address: </span><span class="street as-recorded">7 Invented Track Rd</span></span></p>' in card
+    assert "BOYNTON BEACH" not in card.upper() and 'class="place' not in card
 
 
 def test_a_report_page_says_the_principal_address_under_its_title_and_only_when_the_state_has_one(browser):
     answer = browser.get("/company/" + fx.LIEN_COMPANY)
     head = answer.text[answer.text.index("<h1>"):answer.text.index('<section class="summary">')]
-    assert '<p class="meta">Principal address <span class="as-recorded">1 INVENTED WAY, BOYNTON BEACH, FL 33426</span></p>' in head
-    # It is the same value as the row of the company's record further down, which carries the record's source and fetch date.
+    # Laid out as a shortlist card lays it out (Dec 18, 2026): a pin, the street in title case, and the city and state under it.
+    assert ('<p class="where"><svg class="pin"' in head and '<span class="lines"><span class="unseen">Principal address: </span><span class="street as-recorded">1 Invented Way</span>'
+            '<span class="unseen">, </span><span class="place as-recorded">Boynton Beach, FL</span></span></p>' in head)
+    # It is the same record as the row further down, which shows it whole, as the state writes it, with the record's source and fetch date.
     assert '<tr><th scope="row">Principal address</th><td class="as-recorded">1 INVENTED WAY, BOYNTON BEACH, FL 33426</td></tr>' in answer.text
-    assert answer.text.count("1 INVENTED WAY, BOYNTON BEACH, FL 33426") == 2
-    # The fixture company with no address on record: the row says so, and the head of the page says nothing.
+    assert answer.text.count("1 INVENTED WAY, BOYNTON BEACH, FL 33426") == 1 and "33426" not in head
+    # The fixture company with no address on record: the row says so, and the head of the page says nothing, and draws no pin.
     gaps = browser.get("/company/" + fx.GAPS_COMPANY)
     gaps_head = gaps.text[gaps.text.index("<h1>"):gaps.text.index('<section class="summary">')]
-    assert "Principal address" not in gaps_head and "Not on record" not in gaps_head
+    assert "Principal address" not in gaps_head and "Not on record" not in gaps_head and "<svg" not in gaps_head
     assert '<tr><th scope="row">Principal address</th><td class="as-recorded">Not on record</td></tr>' in gaps.text
-    # A street line that says "in care of" somebody is not repeated at the head, as a card does not show it. The record's
-    # own row is as it was before this line existed: it still shows the record whole, once (question Q140).
+    # A street line that says "in care of" somebody, or holds no digit, is not repeated at the head, as a card does not show it,
+    # and the city and state then stand alone (question Q140). The record's own row still shows the record whole, once.
     base = next(company for company in fx.load_companies() if company.document_number == fx.LIEN_COMPANY)
     for line in ("C/O INVENTED PERSON 12 INVENTED WAY", "INVENTED PERSON"):
         held = client_for(make(companies=[replace(base, principal_address_1=line)])[0]).get("/company/" + fx.LIEN_COMPANY)
-        assert "Principal address" not in held.text[held.text.index("<h1>"):held.text.index('<section class="summary">')]
+        held_head = held.text[held.text.index("<h1>"):held.text.index('<section class="summary">')]
+        assert 'class="street' not in held_head and "PERSON" not in held_head.upper()
+        assert '<span class="unseen">Principal address: </span><span class="place as-recorded">Boynton Beach, FL</span></span></p>' in held_head
         assert held.text.count(line) == 1 and f'<td class="as-recorded">{line}, BOYNTON BEACH, FL 33426</td>' in held.text
-    # The rule that puts a card's street on its own line under the city. It must be the LAST word the sheet has on how a
-    # .street is displayed, and stand outside every @media block, or a later rule or a narrow screen would undo it.
+    # The rule that puts the street on its own line over the city, on a card and at the head of a report. It stands outside
+    # every @media block, so no width undoes it, and no other rule says how a street or a place is displayed.
     sheet = re.sub(r"/\*.*?\*/", " ", (WEB / "static" / "datum.css").read_text(), flags=re.DOTALL)   # without its comments: a rule inside one is no rule
     rules = [(match.start(), match.group(1).strip(), match.group(2).strip()) for match in re.finditer(r"([^{}]+)\{([^{}]*)\}", sheet)]
-    on_the_street = [(at, selector, body) for at, selector, body in rules if ".street" in selector]
-    assert [(selector, body) for _, selector, body in on_the_street] == [(".meta .street", "display: block;")]   # one rule names a street, with the card's own classes, and it does this alone
-    at = on_the_street[0][0]
-    assert sheet[:at].count("{") == sheet[:at].count("}")                 # every block opened before the rule is closed again: it is in no @media block
-    # The street's span is also a .part. No rule on a part may outrank the street's rule, and one that comes after it must agree with it.
-    on_a_part = [(where, body) for where, selector, body in rules if ".part" in selector and "display" in body]
-    assert on_a_part and all("!important" not in body for _, body in on_a_part)
-    assert all("display: block;" in body for where, body in on_a_part if where > at)
-    assert [selector for where, selector, body in rules if ".part" in selector and "display" in body and where < at] == [".part"]   # and none before it is more specific than it
+    on_the_lines = [(at, selector, body) for at, selector, body in rules if ".street" in selector or ".place" in selector]
+    assert [selector for _, selector, _ in on_the_lines] == [".where .street", ".where .place"] and all("display: block;" in body for _, _, body in on_the_lines)
+    for at, _, _ in on_the_lines:
+        assert sheet[:at].count("{") == sheet[:at].count("}")             # every block opened before the rule is closed again: it is in no @media block
