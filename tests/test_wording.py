@@ -372,7 +372,7 @@ def test_an_address_line_in_title_case_changes_the_case_of_letters_and_nothing_e
     for line, shown in cases.items():
         assert wording.title_case(line) == shown, line
         assert wording.title_case(line).upper() == line.upper() and len(wording.title_case(line)) == len(line)   # the same characters in the same places, case aside
-        assert all(a == b or a.lower() == b or a.upper() == b for a, b in zip(line, wording.title_case(line))), line   # character by character, each is the record's own in one case or the other
+        assert all(a == b or (a.lower() == b and b.upper() == a) or (a.upper() == b and b.lower() == a) for a, b in zip(line, wording.title_case(line))), line   # character by character, each is the record's own in its other case at most, and turns back into it
     places = {"JACKSONVILLE, FL": "Jacksonville, FL", "FORT  LAUDERDALE, FL": "Fort  Lauderdale, FL", "ST. AUGUSTINE, FL": "St. Augustine, FL",
               "PONTE VEDRA BEACH": "Ponte Vedra Beach", "N MIAMI BEACH, FL": "N Miami Beach, FL", "INVENTED CITY, ON": "Invented City, ON", "": ""}
     for place, shown in places.items():
