@@ -82,7 +82,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException   # wha
 
 from datum import wording
 from datum.models import Identification, read_extracted
-from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page
+from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, with_licenses
 from datum.search import SearchBackend, address_search, evidence, search_kind, search_pool, shortlist
 from datum.web import limits, site_text
 
@@ -328,8 +328,17 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         if kind == "address":               # no business, and a street with a house number: the companies whose principal address that is
             return by_address(request, street, city)
         try:
-            with open_backends() as (search_backend, _):
+            with open_backends() as (search_backend, report_backend):
                 short = shortlist(search_pool(search_backend, business_name, city), city_given=bool(city))
+                # Leg K1: the licenses of the companies ON the list, five at most. The companies named under it get none read.
+                # A read that fails costs the cards their license line and nothing else: a missing line is never a finding,
+                # and a search that worked must not turn into "unavailable" for it. Only the kind of error is logged.
+                on = today()
+                try:
+                    licenses = {found.company.document_number: report_backend.licenses(found.company.document_number, on) for found in short.candidates}
+                except Exception as error:
+                    log.warning("the license read failed: %s", type(error).__name__)
+                    licenses = {}
         except Exception as error:          # the database cannot be reached
             log.warning("the search failed: %s", type(error).__name__)
             return page(request, "message.html", status=503, heading=wording.SEARCH_HEADING, message=wording.SEARCH_UNAVAILABLE, form=True)
@@ -350,7 +359,8 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             )
         return page(
             request, "shortlist.html", read_as=read_as, token=picks.put(identifications),
-            candidates=[candidate_for_page(found, level, short.city_given) for level, found in zip(short.levels, short.candidates)],
+            candidates=[with_licenses(candidate_for_page(found, level, short.city_given), licenses.get(found.company.document_number, []), on)
+                        for level, found in zip(short.levels, short.candidates)],
             tie=wording.tie_text(short.tied_at_top, short.top_level),
             search_order=wording.search_order_text(short.lower_level_above_higher),   # rule S12: said once, under the list, when a lower level stands above a higher one
             typed=wording.name_typed(business_name, city, street),

@@ -45,7 +45,7 @@ sys.path.insert(0, str(REPO_ROOT / "src"))                 # so `import datum.se
 
 from datum import wording                                   # noqa: E402  (the path line above has to come first)
 from datum.models import Candidate, Fact, Identification, read_extracted   # noqa: E402
-from datum.report_builder import ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, render_markdown   # noqa: E402
+from datum.report_builder import LicenseRow, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, render_markdown, with_licenses   # noqa: E402
 from datum.search import AddressMatches, SearchBackend, Shortlist, address_search, evidence, search_kind, search_pool, shortlist   # noqa: E402
 
 REPORTS_DIR = REPO_ROOT / "data" / "reports"               # under data/, which git ignores
@@ -73,8 +73,13 @@ def source_line(candidate: Candidate) -> str:
     return f"{wording.LABEL_SOURCE}: {source.citation} ({source.source_url}) · {source.fetched_text}"
 
 
-def show_shortlist(short: Shortlist, say: Callable[[str], None]) -> None:
+def show_shortlist(short: Shortlist, say: Callable[[str], None], licenses: dict[str, list[LicenseRow]] | None = None, on: date | None = None) -> None:
     """Print the shortlist, and say so when the top answers tie or when a same-name company did not fit on it.
+
+    `licenses` maps a document number to the DBPR licenses that name that company (leg K1).
+    A company on the list that has one gets a line under its source, as its card on the page
+    does. A company named under the list gets none, there as here. `on` is the day the list
+    is shown: a license whose expiration date is before it is not printed.
 
     Each company is turned into a page Candidate first, whose name, place and reasons are
     Facts, and each line is followed by its source and fetch date (rule W1). The terminal
@@ -98,12 +103,16 @@ def show_shortlist(short: Shortlist, say: Callable[[str], None]) -> None:
                                                    f"{wording.LABEL_ADDRESS} {candidate.street.text}" if candidate.street else "",   # as a card shows it (Dec 18, 2026)
                                                    "; ".join(reason_text(candidate, reason) for reason in candidate.evidence)) if part))
         say("   " + source_line(candidate))
+        if candidate.licenses:              # leg K1: one license and how many more, with the license's own source and fetch date (rule W1)
+            first, more = candidate.licenses[0], wording.license_more_text(len(candidate.licenses) - 1)
+            say(f"   {wording.LICENSE_LABEL}: {first.text}{' ' + more if more else ''} "
+                f"({wording.LICENSE_CARD_NOTE} {wording.LABEL_SOURCE}: {first.citation} ({first.source_url}) · {first.fetched_text})")
 
     say("")
     if short.tied_at_top > 1:               # more than one company at the top level: said first, and it says which level and how many
         say(wording.tie_text(short.tied_at_top, short.top_level) + "\n")
     for number, (level, found) in enumerate(zip(short.levels, short.candidates), start=1):
-        show(candidate_for_page(found, level, short.city_given), f"{number}. ")
+        show(with_licenses(candidate_for_page(found, level, short.city_given), (licenses or {}).get(found.company.document_number, []), on or date.today()), f"{number}. ")
     if short.lower_level_above_higher:      # rule S12: the list is in rank order, so a lower level can stand above a higher one, and then the list says so once
         say(wording.search_order_text(True))
     if short.not_shown:                     # Strong candidates that are counted in the tie and did not fit on the list
@@ -161,7 +170,8 @@ def run(note: str, extract: Callable[[str], dict], search_backend: SearchBackend
         if not short.candidates:            # the page's own sentence for a name no company is close to (rule S18: the same sentences)
             say(wording.NO_COMPANY_FOUND)
         if short.candidates:
-            show_shortlist(short, say)
+            on = today()
+            show_shortlist(short, say, {found.company.document_number: report_backend.licenses(found.company.document_number, on) for found in short.candidates}, on)
             choice = pick(len(short.candidates), ask, say)
             if choice > 0:
                 chosen, level = short.candidates[choice - 1], short.levels[choice - 1]

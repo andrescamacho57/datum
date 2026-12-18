@@ -433,6 +433,12 @@ article h2 a { display: inline-block; padding-block: 0.7rem; }      /* the compa
 .trade-names li { padding-block: var(--space-2); border-bottom: 1px solid var(--rule); }
 .trade-names .registration { display: block; color: var(--muted); font-size: var(--text-sm); }   /* the registration it is on, under the name */
 .trade-names a { display: inline-block; padding-block: 0.6rem; }   /* a name is a link a thumb taps: with its line, 44 pixels tall */
+.licenses { margin-bottom: var(--space-6); }      /* leg K1: the licenses that name a company, under its flags, laid out as its trade names are */
+.licenses ul { padding: 0; list-style: none; }
+.licenses li { padding-block: var(--space-2); border-bottom: 1px solid var(--rule); }
+.licenses .registration { display: block; color: var(--muted); font-size: var(--text-sm); }   /* where to look the license up, under it */
+.licenses a, .license a { display: inline-block; padding-block: 0.6rem; }   /* a link a thumb taps: with its line, 44 pixels tall */
+.license { margin-block: var(--space-2); font-size: var(--text-sm); }   /* the one license line of a shortlist card, between its reasons and its source */
 .record { padding: 0; list-style: none; margin: 0; }
 .record li { padding-block: var(--space-2); border-top: 1px solid var(--rule); }
 .record li:first-child { border-top: 0; padding-top: 0; }

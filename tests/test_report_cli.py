@@ -14,13 +14,13 @@ import inspect                              # reads the source of the module und
 import re                                   # the search for the words rule W4 bans
 from pathlib import Path                    # the path of extract.py, which one test reads as text
 from dataclasses import replace             # a copy of a frozen dataclass with one field changed
-from datetime import datetime, timezone     # a fetch time in UTC, for a record with a date of its own
+from datetime import date, datetime, timezone   # a fetch time in UTC, for a record with a date of its own, and a license's expiration date
 
 import pytest                               # the test runner; parametrize runs one test body over several cases
 
 import report_fixtures as fx                # tests/report_fixtures.py: the fixture rows as objects
 from datum import report, wording
-from datum.report_builder import FakeReportBackend
+from datum.report_builder import FakeReportBackend, LicenseRow
 from datum.search import FakeBackend, TradeName
 
 NOTE = "invented air conditioning boynton beach, ask for the owner Jane Q Doe, cell 904-555-0100"
@@ -46,11 +46,11 @@ class Talk:
         return "\n".join(self.asked + self.said)
 
 
-def run(talk, tmp_path, note=NOTE, fields=FIELDS, companies=None, extract=None, trade_names=None, by_name=None):
+def run(talk, tmp_path, note=NOTE, fields=FIELDS, companies=None, extract=None, trade_names=None, by_name=None, licenses=None):
     companies = fx.load_companies() if companies is None else companies
     found_by_name = companies if by_name is None else by_name           # what the registered-name step brings back: every company, unless a test wants fewer
     return report.run(
-        note, extract or (lambda text: dict(fields)), FakeBackend(found_by_name, trade_names), FakeReportBackend(companies, fx.load_flags(), fx.load_sources()),
+        note, extract or (lambda text: dict(fields)), FakeBackend(found_by_name, trade_names), FakeReportBackend(companies, fx.load_flags(), fx.load_sources(), licenses=licenses),
         ask=talk.ask, say=talk.say, today=lambda: fx.BUILT_ON, reports_dir=tmp_path,
     )
 
@@ -771,3 +771,76 @@ def test_the_terminal_prints_a_registrations_place_with_the_registrations_source
     question = next(prompt for prompt in talk.asked if "That's only a POSSIBLE match" in prompt)
     assert "that registration" not in question and "INVENTVILLE" not in question
     assert "that registration" not in saved and "INVENTVILLE" not in saved and "99990" not in saved + printed
+
+
+# --- The license line (leg K1) --------------------------------------------------------------
+
+def test_the_terminals_shortlist_says_a_companys_license_under_its_source_and_nothing_for_a_company_without_one(tmp_path):
+    search = "https://www.myfloridalicense.com/portalsearches/VerifyLicensee"
+    fetched = datetime(2026, 11, 12, 6, 49, 42, tzinfo=timezone.utc)
+    rows = [LicenseRow(number, number[:3], kind, "current, active", date(2027, 8, 31), search, f"Florida DBPR license {number}", fetched, True)
+            for number, kind in (("CGC0000002", "Certified General Contractor"), ("CCC0000001", "Certified Roofing Contractor"))]
+    talk = Talk(["1"])
+    path = run(talk, tmp_path, licenses={fx.LIEN_COMPANY: rows, "T26000000099": rows})
+    lines = [line.strip() for line in talk.said if line.strip().startswith("Licensed as:")]
+    assert lines == ["Licensed as: certified roofing contractor (DBPR license CCC0000001, current, active, expiration date 2027-08-31) and 1 more license "
+                     f"(Each license here names this company and is held by a person. Source: Florida DBPR license CCC0000001 ({search}) · fetched about 2026-11-12)"]
+    assert "**Licensed as:**" in path.read_text() and path.read_text().count("Florida DBPR license C") == 2   # the saved report lists both
+    # With no license on file for any company on the list, the terminal says nothing about licenses.
+    quiet = Talk(["1"])
+    saved = run(quiet, tmp_path / "none")
+    assert "Licensed as" not in quiet.everything and "Licensed as" not in saved.read_text()
+    assert wording.LICENSE_CARD_NOTE not in quiet.everything and "held by a person" not in quiet.everything   # nor the card's sentence on its own
+    # A license whose date has passed on the day of the run is not printed, in the terminal or in the saved report.
+    past = [LicenseRow("CCC0000001", "CCC", "Certified Roofing Contractor", "current, active", date(2026, 8, 31), search, "Florida DBPR license CCC0000001", fetched, True)]
+    late = Talk(["1"])
+    late_saved = run(late, tmp_path / "past", licenses={fx.LIEN_COMPANY: past})
+    assert "Licensed as" not in late.everything and "Licensed as" not in late_saved.read_text()
+
+
+
+def a_terminal_license(number):
+    return LicenseRow(number, number[:3], "Certified Roofing Contractor", "current, active", date(2027, 8, 31), "https://www.myfloridalicense.com/portalsearches/VerifyLicensee",
+                      f"Florida DBPR license {number}", datetime(2026, 11, 12, 6, 49, 42, tzinfo=timezone.utc), True)
+
+
+def test_the_terminal_gives_no_license_line_to_a_company_under_the_list_and_reads_none_for_it(tmp_path):
+    base = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
+    seven = [replace(base, document_number=f"T2600000010{n}", entity_name=f"INVENTED AIR {suffix}", name_key=f"INVENTED AIR {suffix}")
+             for n, suffix in enumerate(("LLC", "INC", "CORP", "CO", "LTD", "LP", "PA"), start=1)]
+    asked, days = [], []
+
+    class Counting(FakeReportBackend):
+        def licenses(self, document_number, on):
+            asked.append(document_number)
+            days.append(on)
+            return super().licenses(document_number, on)
+
+    talk = Talk(["1"])
+    report.run("invented air", lambda text: {"business_name": "Invented Air", "city": "", "street": "", "is_specific": True}, FakeBackend(seven),
+               Counting(seven, [], fx.load_sources(), licenses={company.document_number: [a_terminal_license("CCC0000001")] for company in seven}),
+               ask=talk.ask, say=talk.say, today=lambda: fx.BUILT_ON, reports_dir=tmp_path)
+    assert sum(line.count("(T2600000010") for line in talk.said) == 7      # five on the list and two named under it
+    assert sum(line.strip().startswith("Licensed as:") for line in talk.said) == 5
+    assert len(set(asked)) == 5 and len(asked) == 6                       # five for the list, one for the report of the company picked
+    assert set(days) == {fx.BUILT_ON}                                     # each read asks for the day of the run
+
+
+def test_the_terminal_says_one_license_with_no_count_right_under_the_companys_source_and_counts_three(tmp_path):
+    talk = Talk(["1"])
+    run(talk, tmp_path, licenses={fx.LIEN_COMPANY: [a_terminal_license("CCC0000001")]})
+    said = [line.strip() for line in talk.said]
+    line = ("Licensed as: certified roofing contractor (DBPR license CCC0000001, current, active, expiration date 2027-08-31) "
+            "(Each license here names this company and is held by a person. Source: Florida DBPR license CCC0000001 (https://www.myfloridalicense.com/portalsearches/VerifyLicensee) · fetched about 2026-11-12)")
+    assert said.count(line) == 1 and "more license" not in talk.everything
+    assert said[said.index(line) - 1].startswith(f"Source: Florida Division of Corporations (Sunbiz) record, document number {fx.LIEN_COMPANY} (")   # under the company's own source
+    three = Talk(["1"])
+    run(three, tmp_path / "three", licenses={fx.LIEN_COMPANY: [a_terminal_license(number) for number in ("CCC0000003", "CCC0000001", "CCC0000002")]})
+    assert [line.strip().split(") ")[1] for line in three.said if line.strip().startswith("Licensed as:")] == [
+        "and 2 more licenses (Each license here names this company and is held by a person. Source: Florida DBPR license CCC0000001 (https://www.myfloridalicense.com/portalsearches/VerifyLicensee"]
+
+
+def test_the_terminal_counts_a_licenses_date_from_the_day_of_the_run_and_not_from_the_machines_clock(tmp_path):
+    talk = Talk(["1"])
+    run(talk, tmp_path, licenses={fx.LIEN_COMPANY: [replace(a_terminal_license("CCC0000001"), expiration_date=fx.BUILT_ON)]})   # the run's day is fx.BUILT_ON; every real day after it is past this date
+    assert sum(line.strip().startswith("Licensed as:") for line in talk.said) == 1

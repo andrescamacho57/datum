@@ -5,7 +5,8 @@
 <ul class="reasons">
 {% for reason in candidate.evidence %}<li class="as-recorded">{{ reason.text }}{% if reason.citation != candidate.source.citation and not (candidate.trade_source and reason.citation == candidate.trade_source.citation) %} <small>({{ w.LABEL_SOURCE }}: {{ links.record_link(reason) }} · {{ reason.fetched_text }})</small>{% endif %}</li>
 {% endfor %}</ul>
-<p class="source"><small>{{ w.LABEL_SOURCE }}: {{ links.record_link(candidate.source, candidate.document_number) }} · {{ candidate.source.fetched_text }}</small></p>
+{% if candidate.licenses %}{% with license = candidate.licenses[0] %}<p class="license"><strong>{{ w.LICENSE_LABEL }}:</strong> <span class="as-recorded">{{ license.text }}</span>{% if candidate.licenses|length > 1 %} {{ w.license_more_text(candidate.licenses|length - 1) }}{% endif %} <small>({{ w.LICENSE_CARD_NOTE }} {{ w.LABEL_SOURCE }}: {{ links.record_link(license, text=w.LICENSE_SEARCH_LINK) }} · {{ license.fetched_text }})</small></p>
+{% endwith %}{% endif %}<p class="source"><small>{{ w.LABEL_SOURCE }}: {{ links.record_link(candidate.source, candidate.document_number) }} · {{ candidate.source.fetched_text }}</small></p>
 {% if candidate.trade_source %}<p class="source trade-source">{{ links.trade_source(candidate.trade_source) }}</p>
 {% endif %}{{ links.sunbiz_form(candidate.source, candidate.document_number) }}
 </article>
