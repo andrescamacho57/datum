@@ -23,6 +23,7 @@ from datum.search import (
     search_kind, search_pool, shortlist, similarity_for_order, street_matches, street_parts, through_a_trade_name_alone, trade_name_evidence, trade_name_from_row, typed_words, without_office_units,
     city_agrees_for_order, place_key, trade_place_agreement, trade_place_evidence,
     ACTIVE_FIRST_WITHIN, active_before_inactive,
+    TRADE_NAME_FIRST_WITHIN, near_exact_trade_names, typed_trade_names_first,
 )
 from datum import wording
 
@@ -1155,32 +1156,38 @@ def test_the_city_still_comes_first_for_a_company_found_through_a_trade_name():
 def test_a_company_found_by_its_own_name_stands_before_one_found_through_a_trade_name_alone():
     # The live search of Dec 4, 2026 listed four operators of a brand above the brand's own company, the only Strong
     # match on the page: a trade name has no legal ending, so it measured 100, and the company's own name measured less.
-    # With no city to tell them apart, the companies whose REGISTERED name holds the typed words come first, in the
-    # order they had before leg F2, and a company that is there through a trade name alone comes after them.
+    # With no city to tell them apart, the company whose REGISTERED name is the typed name comes first. Since Dec 18, 2026
+    # the company that trades under exactly the typed name comes right after it, above the longer registered name: until
+    # then it stood under every company that is there by its own name (typed_trade_names_first).
     operator = company("T00000000000", "BLUE HERON FOODS INC", city="OCALA")     # the lowest number, so a tie on everything else would put it first
     backend = FakeBackend([HEAD_OFFICE, SUPPLY], [trade_name(operator, "SUNNY SUBS")])
     pool = search_pool(backend, "Sunny Subs")
-    assert [c.company.entity_name for c in pool] == ["SUNNY SUBS, INC.", "SUNNY SUBS SUPPLY, LLC", "BLUE HERON FOODS INC"]
-    head, supply, found = pool
+    assert [c.company.entity_name for c in pool] == ["SUNNY SUBS, INC.", "BLUE HERON FOODS INC", "SUNNY SUBS SUPPLY, LLC"]
+    head, found, supply = pool
     assert head.exact_name and head.similarity < 100 and found.trade_similarity == 100   # the measured numbers alone would put the operator first
-    assert [through_a_trade_name_alone(c) for c in pool] == [False, False, True]
+    assert [through_a_trade_name_alone(c) for c in pool] == [False, True, False]
     assert (similarity_for_order(head), similarity_for_order(supply), similarity_for_order(found)) == (head.similarity, supply.similarity, 100)
     assert [match_level(c, False) for c in pool] == ["Strong", "Possible", "Possible"]   # the levels are what they were: only the order reads the trade name
     before_f2 = search_pool(FakeBackend([HEAD_OFFICE, SUPPLY]), "Sunny Subs")
-    assert [c.company.document_number for c in pool[:2]] == [c.company.document_number for c in before_f2]   # the two found by their own names stand as they stood
+    assert [c.company.document_number for c in (head, supply)] == [c.company.document_number for c in before_f2]   # the two found by their own names stand as they stood, one before the other
 
 
-def test_a_trade_name_does_not_move_a_company_that_its_own_name_already_found():
-    # A company whose registered name holds the typed words keeps the place that name gives it, whatever it trades
-    # under. Only a company that is there through a trade name ALONE is ordered by the trade name.
+def test_a_trade_name_moves_a_company_its_own_name_already_found_only_when_it_is_the_typed_name():
+    # A company whose registered name holds the typed words keeps the place that name gives it when its trade name is a
+    # longer name. Until Dec 18, 2026 it kept that place whatever it traded under. Since then a company that trades
+    # under the typed name itself goes to the top of its group (typed_trade_names_first), found by its own name or not.
     nearer = company("T00000000005", "SUNNY SUBS OCALA LLC", city="OCALA")
     further = company("T00000000006", "SUNNY SUBS OF NORTH CENTRAL FLORIDA LLC", city="OCALA")
     plain = search_pool(FakeBackend([nearer, further]), "Sunny Subs")
+    assert [c.company.document_number for c in plain] == ["T00000000005", "T00000000006"]
+    longer = search_pool(FakeBackend([nearer, further], [trade_name(further, "SUNNY SUBS BARTRAM PARK")]), "Sunny Subs")   # a trade name that holds the words and is not the typed name
+    assert [c.company.document_number for c in longer] == ["T00000000005", "T00000000006"] and not longer[1].trades_under_typed_name
+    assert longer[1].trade_every_word and not through_a_trade_name_alone(longer[1])   # the trade name is on its card, and it did not move the company up
     with_one = search_pool(FakeBackend([nearer, further], [trade_name(further, "SUNNY SUBS")]), "Sunny Subs")   # the further one trades under exactly the typed name
-    assert [c.company.document_number for c in plain] == [c.company.document_number for c in with_one] == ["T00000000005", "T00000000006"]
-    assert with_one[1].trade_similarity == 100 and not through_a_trade_name_alone(with_one[1])   # the trade name is on its card, and it did not move the company up
+    assert [c.company.document_number for c in with_one] == ["T00000000006", "T00000000005"]
+    assert with_one[0].trade_similarity == 100 and with_one[0].trades_under_typed_name and not through_a_trade_name_alone(with_one[0])
     the_other = search_pool(FakeBackend([nearer, further], [trade_name(nearer, "SUNNY SUBS")]), "Sunny Subs")   # now the NEARER one has the trade name
-    assert [c.company.document_number for c in the_other] == ["T00000000005", "T00000000006"]   # and a trade name does not move a company down either
+    assert [c.company.document_number for c in the_other] == ["T00000000005", "T00000000006"]   # and a trade name does not move a company down
     assert the_other[0].trade_similarity == 100 and not through_a_trade_name_alone(the_other[0])
 
 
@@ -1253,20 +1260,25 @@ def test_a_company_whose_own_name_lacks_a_typed_word_moves_up_when_its_trade_nam
     assert through_a_trade_name_alone(lifted[0]) and lifted[0].found_by_registered_name   # its own name did not hold the words, and its trade name does
 
 
-def test_a_company_lifted_by_its_trade_name_stands_after_one_whose_own_name_holds_every_typed_word():
+def test_a_company_lifted_by_a_longer_trade_name_stands_after_one_whose_own_name_holds_every_typed_word():
     # Both companies were found by their own names. One holds every typed word in its registered name. The other lacks
-    # a typed word, its registered name is NEARER, and it trades under exactly the typed name. The trade name lifts it
-    # into the first group of step 1, and there it stands after the company whose own name holds the words: the order
-    # of Dec 4, 2026, which put operators above the brand's own company, must not come back for an operator whose own
-    # name is near enough to be found.
+    # a typed word, its registered name is NEARER, and it trades under a name that holds every typed word. The trade
+    # name lifts it into the first group of step 1, and there it stands after the company whose own name holds the
+    # words (step 3 of rule S2).
     holds_the_words = company("T00000000006", "SUNNY SUBS OF NORTH CENTRAL FLORIDA LLC", city="OCALA")
     lifted = company("T00000000002", "SUNNY SUB SHOP INC", city="OCALA")         # the lower number, so a tie on everything else would put it first
-    pool = search_pool(FakeBackend([holds_the_words, lifted], [trade_name(lifted, "SUNNY SUBS")]), "Sunny Subs")
+    pool = search_pool(FakeBackend([holds_the_words, lifted], [trade_name(lifted, "SUNNY SUBS BARTRAM PARK")]), "Sunny Subs")
     assert [c.company.document_number for c in pool] == ["T00000000006", "T00000000002"]
     first, second = pool
-    assert first.every_word and not second.every_word and second.trade_every_word
+    assert first.every_word and not second.every_word and second.trade_every_word and not second.trades_under_typed_name
     assert second.similarity > first.similarity and second.found_by_registered_name   # nearer by its own name and found by it: only the trade_every_word case keeps it second
     assert through_a_trade_name_alone(second) and not through_a_trade_name_alone(first)
+    # Since Dec 18, 2026 the same company goes first when the name it trades under is the typed name itself, and the brand's
+    # own company, whose REGISTERED name is the typed name, still leads: the order of Dec 4, 2026, which put operators
+    # above the brand's own company, has not come back.
+    exact = search_pool(FakeBackend([holds_the_words, lifted, HEAD_OFFICE], [trade_name(lifted, "SUNNY SUBS")]), "Sunny Subs")
+    assert [c.company.document_number for c in exact] == ["T00000000001", "T00000000002", "T00000000006"]
+    assert exact[0].exact_name and exact[1].trades_under_typed_name and not exact[1].exact_name
 
 
 def test_a_company_that_only_the_trade_step_returned_takes_the_place_its_own_name_gives_it():
@@ -1284,8 +1296,10 @@ def test_a_company_that_only_the_trade_step_returned_takes_the_place_its_own_nam
     assert first.trade_similarity == 100 and similarity_for_order(first) == first.similarity == 88   # its own name's number, which is higher than the other's
     assert second.similarity == 85
     nearer = company("T00000000013", "SUNNY SUBS OCALA LLC", city="OCALA")       # 90 of 100: found before, and nearer than the company that joins
-    kept = search_pool(FakeBackend([nearer], [trade_name(joins, "SUNNY SUBS")]), "Sunny Subs")
-    assert [c.company.document_number for c in kept] == ["T00000000013", "T00000000012"]   # so the trade name's 100 did not carry it past a nearer registered name
+    kept = search_pool(FakeBackend([nearer], [trade_name(joins, "SUNNY SUBS BARTRAM PARK")]), "Sunny Subs")
+    assert [c.company.document_number for c in kept] == ["T00000000013", "T00000000012"]   # a trade name that holds the words does not carry it past a nearer registered name
+    passed = search_pool(FakeBackend([nearer], [trade_name(joins, "SUNNY SUBS")]), "Sunny Subs")
+    assert [c.company.document_number for c in passed] == ["T00000000012", "T00000000013"]   # since Dec 18, 2026 the typed name itself, as a trade name, does (typed_trade_names_first)
 
 
 def test_companies_lifted_by_their_trade_names_are_ordered_among_themselves_by_the_trade_name():
@@ -1656,10 +1670,13 @@ def test_status_never_outranks_a_clearly_stronger_match():
     # 4. the exact name, above a longer name one point under it (95 and 94)
     ranked = first([company("T00000000001", "ZENTRIQ ROOFING, INC.", status="I"), company("T00000000002", "ZENTRIQ ROOFING II CO")])
     assert [c.exact_name for c in ranked] == [True, False] and [c.similarity for c in ranked] == [95, 94]
-    # 5. a company there by its own name, above one that is there through a trade name alone, whose trade name is the typed name itself
+    # 5. a company whose REGISTERED name is the typed name, above one that is there through a trade name alone, whose trade name is the typed name itself
     owner = company("T00000000002", "INVENTED HOLDINGS LLC")
-    ranked = first([company("T00000000001", "ZENTRIQ ROOFING SUPPLY LLC", status="I")], trade_names=[trade_name(owner, "ZENTRIQ ROOFING")])
-    assert [through_a_trade_name_alone(c) for c in ranked] == [False, True]
+    ranked = first([company("T00000000001", "ZENTRIQ ROOFING LLC", status="I")], trade_names=[trade_name(owner, "ZENTRIQ ROOFING")])
+    assert [through_a_trade_name_alone(c) for c in ranked] == [False, True] and ranked[0].exact_name and ranked[1].trades_under_typed_name
+    #    ... and a company there by a LONGER registered name, above one that is there through a trade name alone that is longer than the typed name too
+    ranked = first([company("T00000000001", "ZENTRIQ ROOFING SUPPLY LLC", status="I")], trade_names=[trade_name(owner, "ZENTRIQ ROOFING AND GUTTERS")])
+    assert [through_a_trade_name_alone(c) for c in ranked] == [False, True] and not ranked[1].trades_under_typed_name
     # And the exact-name line is not crossed the other way either: a longer inactive name (94) keeps its place above an active
     # exact name with a long ending (90), as the similarity put them.
     ranked = first([company("T00000000001", "ZENTRIQ ROOFING II CO", status="I"), company("T00000000002", "ZENTRIQ ROOFING INCORPORATED")])
@@ -1831,3 +1848,113 @@ def test_a_one_letter_miss_is_still_not_found_and_its_active_company_stands_befo
     # number used to put first, and the active companies of the family stand first within their bands.
     assert numbers(meant) == ["T00000000022", "T00000000021", "T00000000023"]
     assert numbers(pool)[6:11] == ["T00000000012", "T00000000015", "T00000000011", "T00000000013", "T00000000014"]   # 86 and 85, both active, then 87, 86 and 86, all inactive: one band led by 87
+
+
+# --- A company that trades under the typed name goes to the top of its group (Dec 18, 2026) ---
+# Every name here is invented. The shape of the first test is the search that led to the rule: a company whose legal
+# name is nothing like the name on the sign stood fourth, under three companies whose own names merely hold the words.
+
+LANES_OWNER = company("T00000000040", "ALDER RIVER CORPORATION, INC.", city="INVENTVILLE")   # trades as ZEPHYR LANES
+
+
+def lanes_in_the_city():
+    return [company("T00000000041", "ZEPHYR LANES SUPPLY LLC", city="INVENTVILLE"), company("T00000000042", "ZEPHYR LANES HOLDINGS INC", city="INVENTVILLE"),
+            company("T00000000043", "ZEPHYR LANES OF INVENTVILLE LLC", city="INVENTVILLE")]
+
+
+def test_a_company_that_trades_under_the_typed_name_stands_above_longer_registered_names():
+    names = [trade_name(LANES_OWNER, "ZEPHYR LANES")]
+    for city in ("Inventville", ""):                                      # with the city typed and without it
+        ranked = rank(lanes_in_the_city(), "Zephyr Lanes", city=city, trade_names=names)
+        assert numbers(ranked) == ["T00000000040", "T00000000041", "T00000000042", "T00000000043"]
+        owner = ranked[0]
+        assert owner.trades_under_typed_name and owner.trade_similarity == 100 and not owner.every_word and through_a_trade_name_alone(owner)
+        # What the sort key and the status rule alone give, which is the order until Dec 18, 2026: the owner last, under the
+        # three longer names. This line fails if a later change makes the lift unnecessary, and the one above if it is removed.
+        assert numbers(active_before_inactive(sorted(ranked, key=by_words_then_city))) == ["T00000000041", "T00000000042", "T00000000043", "T00000000040"]
+        # Rule S4: the trade name raises no level. The owner's level is what its principal city alone earns.
+        assert match_level(owner, bool(city)) == match_level(replace(owner, trades_under_typed_name=False), bool(city)) == ("Likely" if city else "Possible")
+
+
+def test_the_city_typed_still_comes_before_a_trade_name_held_elsewhere():
+    # The order Andres first asked for put the trade name before the city, and two checked cases then fell from first to
+    # sixth: a brand's shops are each registered to trade under exactly the brand's name. Here five companies elsewhere
+    # trade under the typed name and one company in the city typed has a longer registered name. It fails if the rule
+    # is moved before the city step.
+    in_the_city = company("T00000000050", "ZEPHYR LANES INVENTVILLE LLC", city="INVENTVILLE")
+    names = [trade_name(company(f"T0000000005{n}", f"INVENTED OPERATOR {n} LLC", city="ELSEWHERE"), "ZEPHYR LANES", registration=f"X2600090005{n}") for n in range(1, 6)]
+    ranked = rank([in_the_city], "Zephyr Lanes", city="Inventville", trade_names=names, limit=None)
+    assert numbers(ranked) == ["T00000000050"] + [f"T0000000005{n}" for n in range(1, 6)]
+    assert all(c.trades_under_typed_name for c in ranked[1:]) and not ranked[0].trades_under_typed_name
+    no_city = rank([in_the_city], "Zephyr Lanes", trade_names=names, limit=None)
+    assert numbers(no_city)[-1] == "T00000000050"                         # with no city typed nothing tells them apart, and the five that trade under the name lead
+
+
+def test_an_exact_registered_name_at_the_top_of_its_group_stays_above_a_company_that_only_trades_under_the_name():
+    # The only Strong match of such a list keeps its place (Dec 4, 2026), active or not. It fails if the lifted companies
+    # go to the very top of the group, which is the alternative question Q139 leaves to Andres.
+    for status in ("A", "I"):
+        exact = company("T00000000060", "ZEPHYR LANES, INC.", city="INVENTVILLE", status=status)
+        ranked = rank([exact] + lanes_in_the_city(), "Zephyr Lanes", city="Inventville", trade_names=[trade_name(LANES_OWNER, "ZEPHYR LANES")])
+        assert numbers(ranked) == ["T00000000060", "T00000000040", "T00000000041", "T00000000042", "T00000000043"]
+        assert ranked[0].exact_name and match_level(ranked[0], True) == "Strong"
+    # A company whose registered name IS the typed name and that also trades under it is not moved: it is where its own name put it.
+    both = rank([exact] + lanes_in_the_city(), "Zephyr Lanes", city="Inventville", trade_names=[trade_name(exact, "ZEPHYR LANES")])
+    assert numbers(both) == numbers(rank([exact] + lanes_in_the_city(), "Zephyr Lanes", city="Inventville"))
+
+
+def test_two_points_under_the_typed_name_count_and_four_do_not():
+    assert TRADE_NAME_FIRST_WITHIN == 2
+    names = [trade_name(LANES_OWNER, "ZEPHYR LANES")]
+    assert (jaro_winkler_similarity(name_key("Zephyr Lane"), "ZEPHYR LANES"), jaro_winkler_similarity(name_key("Zephyr Lanez"), "ZEPHYR LANES")) == (98, 96)
+    assert near_exact_trade_names(name_key("Zephyr Lanes"), names) == near_exact_trade_names(name_key("Zephyr Lane"), names) == {"T00000000040"}
+    assert near_exact_trade_names(name_key("Zephyr Lanez"), names) == set()
+    assert near_exact_trade_names(name_key("Zephyr Lanes"), [trade_name(LANES_OWNER, "ZEPHYR LANES BARTRAM PARK")]) == set()   # a longer name holds the words and is not the typed name
+    assert near_exact_trade_names(name_key("Zephyr Lanes"), [trade_name(LANES_OWNER, "ZEPHYR LANES", status="expired")]) == set()   # a name the company no longer trades under
+    # One letter short: the trade name does not hold the typed word, and the company still passes step 1 and is lifted.
+    holds = company("T00000000061", "ZEPHYR LANE SUPPLY LLC", city="INVENTVILLE")
+    short = rank([holds], "Zephyr Lane", trade_names=names)
+    assert numbers(short) == ["T00000000040", "T00000000061"] and not short[0].trade_every_word and short[0].trades_under_typed_name
+    # Four points off: not the typed name. The company is where it was before the rule, under the name that holds the words.
+    off = rank([company("T00000000062", "ZEPHYR LANEZ SUPPLY LLC", city="INVENTVILLE")], "Zephyr Lanez", trade_names=names)
+    assert numbers(off) == ["T00000000062", "T00000000040"] and not off[1].trades_under_typed_name
+
+
+def test_any_active_trade_name_counts_even_when_the_card_carries_another_one():
+    # A company with two registrations: the typed name, and a longer name registered in the place typed. The candidate
+    # carries the longer one, because its place is what puts the company in the city's group (rule P7), and the company
+    # still trades under the typed name. It fails if only the carried name is read.
+    elsewhere = company("T00000000070", "ALDER RIVER CORPORATION, INC.", city="ELSEWHERE")
+    plain = trade_name(elsewhere, "ZEPHYR LANES", registration="X26000900071")
+    owner, longer = trade_name(elsewhere, "ZEPHYR LANES BARTRAM PARK", registration="X26000900072")
+    in_the_place = (owner, replace(longer, mailing_city="INVENTVILLE"))
+    ranked = rank(lanes_in_the_city(), "Zephyr Lanes", city="Inventville", trade_names=[plain, in_the_place])
+    assert numbers(ranked)[0] == "T00000000070"
+    first = ranked[0]
+    assert first.trade_name.registration_number == "X26000900072" and first.trade_place_agrees and first.trades_under_typed_name and first.trade_similarity < 98
+
+
+def test_the_lift_keeps_every_other_order_and_never_crosses_a_group():
+    # typed_trade_names_first() moves the companies that trade under the typed name and nothing else.
+    exact_far = company("T00000000080", "ZEPHYR LANES LLC", city="ELSEWHERE")
+    far_owner = company("T00000000081", "INVENTED HOLDINGS LLC", city="ELSEWHERE")
+    idle_owner = company("T00000000039", "INVENTED GROUP INC", city="INVENTVILLE", status="I")   # a lower number than LANES_OWNER, and not active
+    names = [trade_name(LANES_OWNER, "ZEPHYR LANES"), trade_name(far_owner, "ZEPHYR LANES", registration="X26000900081"),
+             trade_name(idle_owner, "ZEPHYR LANES", registration="X26000900039")]
+    ranked = rank(lanes_in_the_city() + [exact_far], "Zephyr Lanes", city="Inventville", trade_names=names, limit=None)
+    # The city's group first: its two lifted companies at its top, the active one before the inactive one as the status rule
+    # left them, then the three longer names in their own order. Then the group elsewhere: its exact name, then its lifted company.
+    assert numbers(ranked) == ["T00000000040", "T00000000039", "T00000000041", "T00000000042", "T00000000043", "T00000000080", "T00000000081"]
+    assert typed_trade_names_first(ranked) == ranked                      # a second pass finds nothing to move
+    assert typed_trade_names_first([]) == []
+    without = [c for c in ranked if not c.trades_under_typed_name]
+    assert typed_trade_names_first(without) == without                    # no company trades under the typed name: nothing moves
+    # An exact name that does NOT lead its group gives no shelter: the sort key put a longer name above it (94 against 90),
+    # and the lifted company goes to the top of the group, above both. The rule reads the LEADING exact names only.
+    longer, long_ending = company("T00000000090", "ZENTRIQ ROOFING II CO", status="I"), company("T00000000091", "ZENTRIQ ROOFING COMPANY INCORPORATED")
+    scattered = rank([longer, long_ending], "Zentriq Roofing", trade_names=[trade_name(company("T00000000092", "INVENTED HOLDINGS LLC"), "ZENTRIQ ROOFING")])
+    assert numbers(scattered) == ["T00000000092", "T00000000090", "T00000000091"] and [c.exact_name for c in scattered] == [False, False, True]
+    # And an exact name is never one of the companies moved, even when it trades under the typed name too: it stays where its
+    # registered name put it, here under the longer name. It fails if the lift takes every company with the trade name.
+    own = rank([longer, long_ending], "Zentriq Roofing", trade_names=[trade_name(long_ending, "ZENTRIQ ROOFING")])
+    assert numbers(own) == ["T00000000090", "T00000000091"] and own[1].trades_under_typed_name and own[1].exact_name
