@@ -1149,6 +1149,11 @@ def test_the_head_of_a_report_says_the_status_tag_always_and_the_match_level_onl
     assert active.count('<p class="tags"><span class="tag soft">Active with the state</span></p>') == 1 and "match</span>" not in active
     assert inactive.count('<p class="tags"><span class="tag">Inactive with the state</span></p>') == 1 and "soft" not in inactive   # the soft teal is the active tag's alone (Q146)
     assert "trades-as" not in active and "trades-as" not in inactive      # no pill without a matched trade name
+    # A record with no status: the gap is said, as on a card, and is never filled in with a status. It fails if the head says Active or Inactive.
+    base = next(c for c in fx.load_companies() if c.document_number == fx.LIEN_COMPANY)
+    for code in (None, "", "X"):
+        unknown = report_head(client_for(make(companies=[replace(base, status_code=code)])[0]).get("/company/" + fx.LIEN_COMPANY).text)
+        assert unknown.count('<p class="tags"><span class="tag">Status not on record</span></p>') == 1 and "ctive with the state" not in unknown, code
     assert active.index("</h1>") < active.index('<p class="where">') < active.index('<p class="tags">')   # under the address, as on a card
     # Opened from a shortlist: the level its card showed, for each of the five cards, whatever the level.
     shortlist = browser.post("/search", data={"note": NOTE}).text
@@ -1196,7 +1201,8 @@ def test_the_head_of_a_report_shows_the_trade_name_pill_of_its_card_and_only_a_n
     assert head.index("</h1>") < head.index('<p class="trades-as">') < head.index('<p class="where">') < head.index('<p class="tags">')   # the card's order
     assert "X26000900001" in page[page.index('<section class="trade-names">'):]   # and the registration it is on, with its link, is on the page
     assert "trades-as" not in report_head(browser.get("/company/" + owner.document_number).text)   # the same report opened by its number: no search matched a name
-    # The registration is not among the report's names (expired since the search's table was loaded, or never listed): no pill, and nothing in its place.
+    # The registration is not among the report's names: another one is, it expired before the report was built, or the report lists none (as for a
+    # registration linked to the company by name and ZIP code, which a report leaves out). No pill, and nothing in its place.
     for report_names in ([listed[1]], [(listed[0][0], fx.BUILT_ON - timedelta(days=1)), listed[1]], []):
         head = report_head(opened(report_names)[1])
         assert "trades-as" not in head and "SUNNY" not in head and '<p class="tags">' in head

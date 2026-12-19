@@ -125,7 +125,8 @@ class Picks:
     address, where a browser history or a log would keep it. So the shortlist page carries a
     random token, and this object keeps what the token stands for, in memory only.
 
-    It holds EXTRACTED fields, never the note. It forgets an entry after an hour, and keeps
+    It holds EXTRACTED fields and the registration number of a matched trade name, which
+    is the state's, never the note. It forgets an entry after an hour, and keeps
     at most 200 shortlists. A report opened with no token, or with one that was forgotten,
     says it was opened by its document number.
 

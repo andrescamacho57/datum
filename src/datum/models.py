@@ -163,7 +163,7 @@ class AddressCandidate(Frozen):
 
 
 class Identification(Frozen):
-    """How a company was picked, from the EXTRACTED fields. There is no field for the typed note (rule W6).
+    """How a company was picked, from the EXTRACTED fields and one number of the state's register. There is no field for the typed note (rule W6).
 
     A company is found by its NAME (a business name, a match level and the evidence behind
     it) or by its ADDRESS (a street, and no level and no business name: the note named none).
@@ -236,7 +236,7 @@ class Report(Frozen):
     # or one a card would not show either, a care-of mark or no digit (report_builder.street_for_card). The address row of the table below is unchanged.
     head_place: Fact | None = None          # the city and state under it, shown also when the street is not (question Q140). None when the record has no principal city
     # The pill and the tags of a shortlist card, at the head of the page too (Dec 18, 2026). The pill is one of `trade_names` below, the one the
-    # search matched, so its source stands on the same page; None when the report was not opened from such a card or the name is no longer listed.
+    # search matched, so its source stands on the same page; None when the report was not opened from such a card or its own list does not hold that registration.
     head_trade_name: Fact | None = None
     head_status: Fact | None = None         # the status tag, as a card says it, with the company record's source
     head_level: Level | None = None         # the match level of the search the report was opened from. None when opened by its number or found by address
