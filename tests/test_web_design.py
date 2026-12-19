@@ -287,7 +287,7 @@ def test_a_card_reads_top_to_bottom_in_the_order_andres_gave_and_its_fold_is_clo
     link, road, arrow = rules[".map-link"], rules[".map-link .road"], rules[".out"]
     assert "color: inherit" in link and "text-decoration: none" in link and "min-height: var(--tap)" in link and "font" not in link
     assert "grid-column: 1 / -1" in link and "display: grid" in link and "grid-template-columns: auto minmax(0, 1fr)" in link   # the pin stays beside the two lines
-    assert not [selector for selector in rules if selector not in (".map-link", ".map-link .road", ".map-link:hover .road") and re.search(r"\.where\s+a\b|\.map-link", selector)]   # no other rule reaches the link
+    assert not [selector for selector in rules if selector not in (".map-link", ".map-link .road", ".map-link:hover .road") and re.search(r"\.where\s+a\b|\.map-link", selector)]   # no other rule names the link or a link beside the pin; the sheet's general rules for every link still apply
     # On paper the address is printed in words and nothing more: a source's address is printed beside its link, and a map is no source.
     paper = without_comments(CSS).split("@media print")[1]
     printed = {selector.strip(): body for selector, body in re.findall(r"([^{}]+?)\s*\{([^{}]*)\}", paper)}
