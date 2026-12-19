@@ -51,6 +51,7 @@ CUE_CLASSES = {"new-tab", "unseen"}       # the new-tab cue after a record link:
 SUNBIZ = "https://search.sunbiz.org/Inquiry/CorporationSearch/ByDocumentNumber"   # typed out, not read from the app
 CUE = '<span class="new-tab" aria-hidden="true">↗</span><span class="unseen"> (opens in a new tab)</span>'
 MAPS = "https://www.google.com/maps/search/?api=1&amp;query="   # typed out, not read from the app, and as a page writes it: the & of the address escaped
+MAP_CUE = '<span class="unseen"> (opens in Google Maps)</span>'   # read aloud at the end of an address that links to a map (question Q147)
 MAP_ARROW = '<svg class="out" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M3 9l6-6M4.25 3H9v4.75"/></svg>'
 
 
@@ -64,7 +65,7 @@ def trade_source_line(number: str, fetched: str = "fetched 2026-12-03") -> str:
 
 def map_link(query: str) -> str:
     """The opening tag of an address that links to a map (Dec 18, 2026), typed out. `query` is the address already URL-encoded."""
-    return f'<a class="map-link" href="{MAPS}{query}" target="_blank" rel="noopener noreferrer" aria-label="Open this address in Google Maps">'
+    return f'<a class="map-link" href="{MAPS}{query}" target="_blank" rel="noopener noreferrer">'
 
 
 def map_street(shown: str) -> str:
@@ -448,7 +449,7 @@ def test_a_note_that_names_a_business_gives_a_shortlist_with_the_right_company_f
     assert 'I read that as: the business name "Invented Air Conditioning", the city "Boynton Beach"' in text
     # The card as redesigned on Dec 18, 2026: the address beside a pin, the street in title case over the city and state, then the two tags, then the number.
     assert "INVENTED AIR CONDITIONING, LLC 1 Invented Way Boynton Beach, FL Active with the state · Strong match Document number T26000000001" in text
-    assert (map_street("1 Invented Way") + '<span class="unseen">, </span><span class="place as-recorded">Boynton Beach, FL</span></span></a></p>') in answer.text
+    assert (map_street("1 Invented Way") + '<span class="unseen">, </span><span class="place as-recorded">Boynton Beach, FL</span>' + MAP_CUE + '</span></a></p>') in answer.text
     assert answer.text.count('<span class="street as-recorded">') == 4    # four of the five cards: the fifth company's record has no address, and its card says nothing of one
     assert answer.text.count('<p class="where">') == 4 and answer.text.count('<svg class="pin"') == 4   # no pin without an address beside it
     assert "Its principal city on record begins with the city you gave." in text
@@ -1566,7 +1567,6 @@ def test_the_templates_hold_no_sentence_of_their_own():
         assert words == [], (path.name, words)
         # A sentence can also hide inside a tag, in an attribute a person reads or hears. None of the templates may have one.
         hidden = re.sub(r'<input type="hidden" name="\w+" value="[^"]*">', " ", path.read_text())   # a hidden field's value is sent and never shown or read aloud
-        hidden = re.sub(r'aria-label="\{\{ w\.[A-Z_]+ \}\}"', " ", hidden)   # a label that is one constant of wording.py and nothing else is no sentence of the template's (Dec 18, 2026)
         spoken = re.findall(r"\b(placeholder|title|alt|aria-label|aria-description|value|label)\s*=", hidden)
         assert spoken == [], (path.name, spoken)
 
@@ -2385,7 +2385,7 @@ def test_a_shortlist_card_shows_the_street_as_the_state_has_it_and_nothing_when_
     # A record with a street and no city: the card says the street all the same. A street never waits on a city.
     no_city = replace(base, principal_city=None, principal_address_1="7 INVENTED TRACK RD")
     card = re.search(r"<article>.*?</article>", client_for(make(companies=[no_city])[0]).post("/search", data={"note": NOTE}).text, flags=re.DOTALL).group(0)
-    assert '<span class="unseen">Principal address: </span>' + map_street("7 Invented Track Rd") + '</span></a></p>' in card
+    assert '<span class="unseen">Principal address: </span>' + map_street("7 Invented Track Rd") + MAP_CUE + '</span></a></p>' in card
     assert "BOYNTON BEACH" not in card.upper() and 'class="place' not in card
 
 
@@ -2395,7 +2395,7 @@ def test_a_report_page_says_the_principal_address_under_its_title_and_only_when_
     # Laid out as a shortlist card lays it out (Dec 18, 2026): a pin, the street in title case, and the city and state under it.
     assert ('<p class="where">' + map_link("1+INVENTED+WAY%2C+BOYNTON+BEACH%2C+FL") + '<svg class="pin"' in head
             and '<span class="lines"><span class="unseen">Principal address: </span>' + map_street("1 Invented Way")
-            + '<span class="unseen">, </span><span class="place as-recorded">Boynton Beach, FL</span></span></a></p>' in head)
+            + '<span class="unseen">, </span><span class="place as-recorded">Boynton Beach, FL</span>' + MAP_CUE + '</span></a></p>' in head)
     # It is the same record as the row further down, which shows it whole, as the state writes it, with the record's source and fetch date.
     assert '<tr><th scope="row">Principal address</th><td class="as-recorded">1 INVENTED WAY, BOYNTON BEACH, FL 33426</td></tr>' in answer.text
     assert answer.text.count("1 INVENTED WAY, BOYNTON BEACH, FL 33426") == 1 and "33426" not in head
@@ -2459,7 +2459,7 @@ def test_the_address_on_a_card_and_at_the_head_of_a_report_is_one_link_to_a_map_
     by_number = {re.search(r"/company/(T\d{11})", card).group(1): card for card in re.findall(r"<article>.*?</article>", answer.text, flags=re.DOTALL)}
     opening = map_link("12+INVENTED+TRACK+RD+%234+%26+%3C5%3E%2C+BOYNTON+BEACH%2C+FL")
     whole = (r'<p class="where">' + re.escape(opening) + r'<svg class="pin"[^>]*>.*?</svg><span class="lines"><span class="unseen">Principal address: </span>'
-             + re.escape(map_street("12 Invented Track Rd #4 &amp; &lt;5&gt;") + '<span class="unseen">, </span><span class="place as-recorded">Boynton Beach, FL</span></span></a></p>'))
+             + re.escape(map_street("12 Invented Track Rd #4 &amp; &lt;5&gt;") + '<span class="unseen">, </span><span class="place as-recorded">Boynton Beach, FL</span>' + MAP_CUE + '</span></a></p>'))
     report = browser.get("/company/" + fx.LIEN_COMPANY).text
     head = report[report.index("<h1>"):report.index('<section class="summary">')]
     for where in (by_number[fx.LIEN_COMPANY], head):

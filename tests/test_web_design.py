@@ -273,7 +273,8 @@ def test_a_card_reads_top_to_bottom_in_the_order_andres_gave_and_its_fold_is_clo
     assert row.index("<svg") < row.index("street.text") < row.index("place.text") and 'aria-hidden="true"' in row   # the pin, the street, the city and state; the pin is not read aloud
     # Dec 18, 2026: with a street, the pin and both lines stand inside one link to a map, which opens and closes on the same condition.
     assert row.index("{% if map %}<a ") < row.index("<svg") and row.index("place.text") < row.index("{% if map %}</a>{% endif %}</p>") and row.count("<a ") == row.count("</a>") == 1
-    assert 'target="_blank" rel="noopener noreferrer" aria-label="{{ w.MAPS_LINK_LABEL }}"' in row
+    assert 'target="_blank" rel="noopener noreferrer">{% endif %}<svg' in row and "aria-label" not in row   # no label of its own: a label would be read in place of the address (question Q147)
+    assert row.index("place.text") < row.index('{% if map %}<span class="unseen">{{ w.MAPS_LINK_NOTE }}</span>{% endif %}</span>{% if map %}</a>')   # the unseen words end the link
     assert "w.title_case(street.text)" in row and "w.place_title_case(place.text)" in row and "w.LABEL_ADDRESS" in row
     screen = without_comments(CSS).split("@media print")[0]
     rules = {selector.strip(): body for selector, body in re.findall(r"([^{}]+?)\s*\{([^{}]*)\}", screen)}
