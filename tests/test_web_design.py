@@ -269,7 +269,11 @@ def test_a_card_reads_top_to_bottom_in_the_order_andres_gave_and_its_fold_is_clo
                                             '<section class="summary">')]
     assert head == sorted(head) and report.count('<span class="tag') == 2 and "{{ w.LEVEL_TAG.format(level=report.head_level) }}" in report
     row = re.search(r"\{% macro address_row\(street, place\) -%\}(.*?)\{%- endmacro %\}", (WEB / "templates" / "_links.html").read_text(), flags=re.DOTALL).group(1)
+    row = row[row.index('<p class="where">'):]                                # the markup, after the line that builds the map link from the same two values
     assert row.index("<svg") < row.index("street.text") < row.index("place.text") and 'aria-hidden="true"' in row   # the pin, the street, the city and state; the pin is not read aloud
+    # Dec 18, 2026: with a street, the pin and both lines stand inside one link to a map, which opens and closes on the same condition.
+    assert row.index("{% if map %}<a ") < row.index("<svg") and row.index("place.text") < row.index("{% if map %}</a>{% endif %}</p>") and row.count("<a ") == row.count("</a>") == 1
+    assert 'target="_blank" rel="noopener noreferrer" aria-label="{{ w.MAPS_LINK_LABEL }}"' in row
     assert "w.title_case(street.text)" in row and "w.place_title_case(place.text)" in row and "w.LABEL_ADDRESS" in row
     screen = without_comments(CSS).split("@media print")[0]
     rules = {selector.strip(): body for selector, body in re.findall(r"([^{}]+?)\s*\{([^{}]*)\}", screen)}
@@ -278,6 +282,13 @@ def test_a_card_reads_top_to_bottom_in_the_order_andres_gave_and_its_fold_is_clo
     assert "font-weight: 600" in rules[".trade-name"] and "font-size: var(--text-sm)" in rules[".trade-name"] and "--text-sm: 0.9375rem" in CSS and "--text-lg: 1.25rem" in CSS   # 15 pixels, under the name's 20
     assert "text-transform: uppercase" in rules[".trade-label"] and "letter-spacing: 0.08em" in rules[".trade-label"] and "color: var(--chip-muted)" in rules[".trade-label"]
     assert "font-weight: 500" in rules[".where .street"] and "color: var(--muted)" in rules[".where .place"]
+    # The street says "link" by a faint line in the color of the card's edge and a small teal arrow, a line drawing like the pin. The link sets no color
+    # and no size of its own, so the street keeps its ink and the city its muted gray, and it is as tall as a thumb needs.
+    link, road, arrow = rules[".map-link"], rules[".map-link .road"], rules[".out"]
+    assert "color: inherit" in link and "text-decoration: none" in link and "min-height: var(--tap)" in link and "font" not in link
+    assert all(part in road for part in ("text-decoration: underline", "text-decoration-color: var(--rule)", "text-decoration-thickness: 1.5px", "text-underline-offset: 4px"))
+    assert re.search(r"\narticle \{[^}]*border: 1px solid var\(--rule\);", screen)   # the card's own line is that color
+    assert "fill: none" in arrow and "stroke: var(--teal)" in arrow and "text-decoration" not in rules[".where .place"]
     assert "color: var(--muted)" in rules[".docnum"] and "font-size: var(--text-xs)" in rules[".docnum"]
 
 

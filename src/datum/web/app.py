@@ -72,6 +72,7 @@ from collections.abc import Callable        # the types of the functions passed 
 from contextlib import AbstractContextManager   # the type of "something you open with `with`"
 from datetime import date                   # the day a report is built
 from pathlib import Path                    # where the templates and the style sheets are
+from urllib.parse import quote_plus         # writes an address into a link: a space as +, a comma as %2C
 
 from fastapi import FastAPI, Form, Request                    # the app, a form field, and the incoming request
 from fastapi.exceptions import RequestValidationError          # what the framework raises for a form it cannot read
@@ -107,7 +108,26 @@ SECURITY_HEADERS = {
     # number, because the search answers a document number only by POST (docs/access/sunbiz.md, tested 2026-09-15).
 }
 SUNBIZ_DOCUMENT_SEARCH = "https://search.sunbiz.org/Inquiry/CorporationSearch/ByDocumentNumber"   # the form's action; its host is the one form-action allows
+MAPS_SEARCH = "https://www.google.com/maps/search/?api=1&query="   # Google's documented Maps URLs search form; api=1 is required and 1 is its only value
+MAPS_URL_LIMIT = 2048                       # "URLs are limited to 2,048 characters for each request", the same page
 log = logging.getLogger("datum.web")
+
+
+def maps_search_url(street: str, place: str = "") -> str:
+    """The address a reader's browser opens to see a principal address on Google Maps, or "" when there is no street.
+
+    The form is the search action of Google's Maps URLs, read on Dec 18, 2026 at
+    https://developers.google.com/maps/documentation/urls/get-started: no key, the query
+    URL-encoded, a comma as %2C and a space as + (the page's own example is
+    City+Hall%2C+New+York%2C+NY). It is a link and nothing more. This app never asks Google
+    anything itself, so nothing of Google's is fetched, shown or stored, and Google learns
+    of an address only when a reader taps it. The query is the street line and the city and
+    state as the state's record holds them, the same text the page already shows.
+    """
+    if not street.strip():                  # a city alone is not an address worth a pin
+        return ""
+    url = MAPS_SEARCH + quote_plus(", ".join(part.strip() for part in (street, place) if part.strip()))
+    return url if len(url) <= MAPS_URL_LIMIT else ""   # no link at all before a link Google's own page says it will not take
 
 OpenBackends = Callable[[], AbstractContextManager[tuple[SearchBackend, ReportBackend]]]
 # "A function that, called with nothing, gives something to open with `with`, which then hands
@@ -200,7 +220,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
 
     def page(request: Request, name: str, status: int = 200, **context) -> Response:
         """Render one template. Every template gets the wording module as `w` and the site's own words as `s`, and holds no sentence of its own."""
-        return templates.TemplateResponse(request, name, {"w": wording, "s": site_text, "robots": NO_INDEX, "sunbiz": SUNBIZ_DOCUMENT_SEARCH, **context},
+        return templates.TemplateResponse(request, name, {"w": wording, "s": site_text, "robots": NO_INDEX, "sunbiz": SUNBIZ_DOCUMENT_SEARCH, "maps_url": maps_search_url, **context},
                                           status_code=status)
 
     async def answered(request: Request, call_next) -> Response:

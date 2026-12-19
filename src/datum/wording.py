@@ -148,6 +148,7 @@ MATCHED_CITY = "city {city}"
 CHECK_MARK = "✓"
 NEW_TAB_MARK = "↗"                          # drawn after a link to an official record; a screen reader is not read it
 NEW_TAB = " (opens in a new tab)"           # read aloud after that link, and not shown
+MAPS_LINK_LABEL = "Open this address in Google Maps"   # what a screen reader says for the address when it is a link to a map (Dec 18, 2026)
 
 # --- The license line (leg K1) -------------------------------------------------------------
 LICENSE_LABEL = "Licensed as"

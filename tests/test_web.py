@@ -50,6 +50,8 @@ WEB = Path(web.__file__).resolve().parent   # src/datum/web/
 CUE_CLASSES = {"new-tab", "unseen"}       # the new-tab cue after a record link: test_every_link_to_an_official_record_opens_in_a_new_tab checks it on its own
 SUNBIZ = "https://search.sunbiz.org/Inquiry/CorporationSearch/ByDocumentNumber"   # typed out, not read from the app
 CUE = '<span class="new-tab" aria-hidden="true">↗</span><span class="unseen"> (opens in a new tab)</span>'
+MAPS = "https://www.google.com/maps/search/?api=1&amp;query="   # typed out, not read from the app, and as a page writes it: the & of the address escaped
+MAP_ARROW = '<svg class="out" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M3 9l6-6M4.25 3H9v4.75"/></svg>'
 
 
 def trade_source_line(number: str, fetched: str = "fetched 2026-12-03") -> str:
@@ -58,6 +60,16 @@ def trade_source_line(number: str, fetched: str = "fetched 2026-12-03") -> str:
             + '<a href="https://dos.fl.gov/sunbiz/search/" target="_blank" rel="noopener noreferrer">the state&#39;s search page' + CUE + "</a>. "
             "The link opens the state&#39;s search page and not this registration. On Dec 3, 2026 that page listed a search named "
             "&#34;Fictitious Name: Detail by Registration Number&#34;.</small>")
+
+
+def map_link(query: str) -> str:
+    """The opening tag of an address that links to a map (Dec 18, 2026), typed out. `query` is the address already URL-encoded."""
+    return f'<a class="map-link" href="{MAPS}{query}" target="_blank" rel="noopener noreferrer" aria-label="Open this address in Google Maps">'
+
+
+def map_street(shown: str) -> str:
+    """The street line inside that link, typed out: the street, which is underlined, and the small arrow after it."""
+    return f'<span class="street as-recorded"><span class="road">{shown}</span>{MAP_ARROW}</span>'
 
 
 def record_link(url: str, text: str, document_number: str = "") -> str:
@@ -436,7 +448,7 @@ def test_a_note_that_names_a_business_gives_a_shortlist_with_the_right_company_f
     assert 'I read that as: the business name "Invented Air Conditioning", the city "Boynton Beach"' in text
     # The card as redesigned on Dec 18, 2026: the address beside a pin, the street in title case over the city and state, then the two tags, then the number.
     assert "INVENTED AIR CONDITIONING, LLC 1 Invented Way Boynton Beach, FL Active with the state · Strong match Document number T26000000001" in text
-    assert ('<span class="street as-recorded">1 Invented Way</span><span class="unseen">, </span><span class="place as-recorded">Boynton Beach, FL</span></span></p>') in answer.text
+    assert (map_street("1 Invented Way") + '<span class="unseen">, </span><span class="place as-recorded">Boynton Beach, FL</span></span></a></p>') in answer.text
     assert answer.text.count('<span class="street as-recorded">') == 4    # four of the five cards: the fifth company's record has no address, and its card says nothing of one
     assert answer.text.count('<p class="where">') == 4 and answer.text.count('<svg class="pin"') == 4   # no pin without an address beside it
     assert "Its principal city on record begins with the city you gave." in text
@@ -450,7 +462,12 @@ def test_the_typed_note_is_never_shown_back_and_never_part_of_an_address(browser
     for word in PRIVATE + (NOTE,):
         assert word not in answer.text, word                              # not in the page, visible or hidden
     links = re.findall(r'href="([^"]+)"', answer.text)
-    assert links and not [link for link in links if "invented" in link.lower() or "boynton" in link.lower()]   # no address carries even the extracted fields
+    maps = [link for link in links if link.startswith(MAPS)]
+    assert links and not [link for link in links if link not in maps and ("invented" in link.lower() or "boynton" in link.lower())]   # no address carries even the extracted fields
+    # A link to a map (Dec 18, 2026) does carry an address, and it is the company's own, from the state's record: each one is a fixture
+    # company's street, city and state and nothing more. It fails if a map link is built from anything that was typed.
+    on_record = {MAPS + f"{c.principal_address_1}, {c.principal_city}, {c.principal_state}".replace(",", "%2C").replace(" ", "+") for c in fx.load_companies() if c.principal_address_1}
+    assert len(maps) == 4 and set(maps) <= on_record
     assert str(answer.url).endswith("/search") and "?" not in str(answer.url)   # the note travelled in the body of the POST, not in the address
     assert 'autocomplete="off"' in answer.text                            # the browser is told not to keep what is typed in the box
 
@@ -629,7 +646,7 @@ def test_a_company_found_through_a_trade_name_says_so_on_its_card_with_the_regis
     first_card = shortlist.text.split("<article>")[1].split("</article>")[0]
     assert fx.NO_FLAG_COMPANY in first_card                               # the company registered under the typed name comes first ...
     assert '<span class="tag">Possible match</span>' in first_card        # ... and its level is what its own name earns: the trade name raises none (rule S4)
-    assert f'<span class="street as-recorded">{wording.title_case(owner.principal_address_1)}</span>' in first_card   # a card that can be picked: it carries its street (Dec 18, 2026)
+    assert map_street(wording.title_case(owner.principal_address_1)) in first_card   # a card that can be picked: it carries its street (Dec 18, 2026)
     # The redesign of Dec 18, 2026: the matched trade name stands under the company's name in a pill, as the registration writes it, and no other trade name does.
     assert '<p class="trades-as"><span class="trade-name"><span class="trade-label">Trades as</span> <span class="as-recorded">SUNNY SUBS BARTRAM PARK</span></span></p>' in first_card
     assert first_card.index("</h2>") < first_card.index('<p class="trades-as">') < first_card.index('<p class="where">') < first_card.index('<p class="tags">')
@@ -770,10 +787,11 @@ def test_strong_companies_that_did_not_fit_on_the_list_are_shown_under_it_with_t
     # The street (Dec 18, 2026) is on the five cards that can be picked and on neither of the two that cannot (question Q140):
     # a search can list up to 200 such companies under its shortlist, and a street is there to help pick one.
     cards = re.findall(r"<article>.*?</article>", answer.text, flags=re.DOTALL)
-    street = f'<span class="street as-recorded">{wording.title_case(base.principal_address_1)}</span>'
+    street = map_street(wording.title_case(base.principal_address_1))
     with_a_link, without = [c for c in cards if 'href="/company/' in c], [c for c in cards if 'href="/company/' not in c]
     assert len(with_a_link) == 5 and len(without) == 2
     assert all(street in card for card in with_a_link)
+    assert all(card.count('<a class="map-link"') == 1 for card in with_a_link) and all("map-link" not in card and "google." not in card for card in without)   # no street shown, no link to a map
     assert all('class="street' not in card and wording.title_case(base.principal_address_1) not in card and '<span class="place as-recorded">Miami, FL</span>' in card for card in without)
     # The rule reads neither what was typed nor how many stand under the list: the same with the city typed, and with one under it.
     typed_city, _ = make(extract=lambda note: {"business_name": "Invented Air", "city": "Miami", "street": "", "is_specific": True}, companies=seven)
@@ -1517,7 +1535,8 @@ def test_every_page_has_a_viewport_tag_and_loads_only_the_apps_own_style_sheets(
             assert outside == ["https://docs.google.com/forms/d/e/1FAIpQLSd7qHP60lcCptoag9YjJGJrNO9ff2u0FhBUi7Dl5fROVkF51A/viewform"]
             assert 'target="_blank" rel="noopener noreferrer"' in answer.text and not re.findall(r'src="https?://', answer.text)   # a link, which loads nothing
             outside = []
-        assert all(link.startswith(("https://search.sunbiz.org/", "https://dos.fl.gov/", "https://www.myfloridalicense.com/")) for link in outside)   # only links to the sources
+        assert all(link.startswith(("https://search.sunbiz.org/", "https://dos.fl.gov/", "https://www.myfloridalicense.com/", MAPS)) for link in outside)   # only links to the sources, and to a map of a principal address
+        assert answer.text.count(MAPS) == answer.text.count('<a class="map-link" href="' + MAPS) and not re.findall(r'src="https?://', answer.text)   # a map is a link a reader taps; nothing of Google's is loaded
 
 
 def test_nothing_of_datums_own_sets_a_width_wider_than_a_phone():
@@ -1543,6 +1562,7 @@ def test_the_templates_hold_no_sentence_of_their_own():
         assert words == [], (path.name, words)
         # A sentence can also hide inside a tag, in an attribute a person reads or hears. None of the templates may have one.
         hidden = re.sub(r'<input type="hidden" name="\w+" value="[^"]*">', " ", path.read_text())   # a hidden field's value is sent and never shown or read aloud
+        hidden = re.sub(r'aria-label="\{\{ w\.[A-Z_]+ \}\}"', " ", hidden)   # a label that is one constant of wording.py and nothing else is no sentence of the template's (Dec 18, 2026)
         spoken = re.findall(r"\b(placeholder|title|alt|aria-label|aria-description|value|label)\s*=", hidden)
         assert spoken == [], (path.name, spoken)
 
@@ -2351,7 +2371,7 @@ def test_a_shortlist_card_shows_the_street_as_the_state_has_it_and_nothing_when_
     by_number = {re.search(r"/company/(T\d{11})", card).group(1): card for card in cards}
     # The record's own spacing is kept (class as-recorded), and its marks are escaped and never read as HTML.
     # In title case since Dec 18, 2026: only the case of letters changes, so the two spaces and the marks are the record's still.
-    assert '<span class="street as-recorded">12  Invented Track Rd &lt;Ste 4&gt;</span><span class="unseen">, </span><span class="place as-recorded">Boynton Beach, FL</span>' in by_number[fx.LIEN_COMPANY]
+    assert map_street("12  Invented Track Rd &lt;Ste 4&gt;") + '<span class="unseen">, </span><span class="place as-recorded">Boynton Beach, FL</span>' in by_number[fx.LIEN_COMPANY]
     for number in ("T26000000901", "T26000000902", "T26000000903"):
         assert 'class="street' not in by_number[number] and "Invented Track" not in by_number[number] and "Not on record" not in by_number[number]
         # Question Q140: with no street line to show, the city and state stand alone beside the pin.
@@ -2361,7 +2381,7 @@ def test_a_shortlist_card_shows_the_street_as_the_state_has_it_and_nothing_when_
     # A record with a street and no city: the card says the street all the same. A street never waits on a city.
     no_city = replace(base, principal_city=None, principal_address_1="7 INVENTED TRACK RD")
     card = re.search(r"<article>.*?</article>", client_for(make(companies=[no_city])[0]).post("/search", data={"note": NOTE}).text, flags=re.DOTALL).group(0)
-    assert '<span class="unseen">Principal address: </span><span class="street as-recorded">7 Invented Track Rd</span></span></p>' in card
+    assert '<span class="unseen">Principal address: </span>' + map_street("7 Invented Track Rd") + '</span></a></p>' in card
     assert "BOYNTON BEACH" not in card.upper() and 'class="place' not in card
 
 
@@ -2369,8 +2389,9 @@ def test_a_report_page_says_the_principal_address_under_its_title_and_only_when_
     answer = browser.get("/company/" + fx.LIEN_COMPANY)
     head = answer.text[answer.text.index("<h1>"):answer.text.index('<section class="summary">')]
     # Laid out as a shortlist card lays it out (Dec 18, 2026): a pin, the street in title case, and the city and state under it.
-    assert ('<p class="where"><svg class="pin"' in head and '<span class="lines"><span class="unseen">Principal address: </span><span class="street as-recorded">1 Invented Way</span>'
-            '<span class="unseen">, </span><span class="place as-recorded">Boynton Beach, FL</span></span></p>' in head)
+    assert ('<p class="where">' + map_link("1+INVENTED+WAY%2C+BOYNTON+BEACH%2C+FL") + '<svg class="pin"' in head
+            and '<span class="lines"><span class="unseen">Principal address: </span>' + map_street("1 Invented Way")
+            + '<span class="unseen">, </span><span class="place as-recorded">Boynton Beach, FL</span></span></a></p>' in head)
     # It is the same record as the row further down, which shows it whole, as the state writes it, with the record's source and fetch date.
     assert '<tr><th scope="row">Principal address</th><td class="as-recorded">1 INVENTED WAY, BOYNTON BEACH, FL 33426</td></tr>' in answer.text
     assert answer.text.count("1 INVENTED WAY, BOYNTON BEACH, FL 33426") == 1 and "33426" not in head
@@ -2396,3 +2417,49 @@ def test_a_report_page_says_the_principal_address_under_its_title_and_only_when_
     assert [selector for _, selector, _ in on_the_lines] == [".where .street", ".where .place"] and all("display: block;" in body for _, _, body in on_the_lines)
     for at, _, _ in on_the_lines:
         assert sheet[:at].count("{") == sheet[:at].count("}")             # every block opened before the rule is closed again: it is in no @media block
+
+
+# --- The address is the link to a map (Dec 18, 2026) ---
+
+def test_a_map_link_is_googles_documented_search_address_with_the_address_url_encoded():
+    # https://developers.google.com/maps/documentation/urls/get-started, read Dec 18, 2026: /maps/search/ with api=1 and the query
+    # URL-encoded, a comma as %2C and a space as + (its own example: City+Hall%2C+New+York%2C+NY). It fails if a mark that would end
+    # or split the query (& # ? = / and a space) goes into the link as it is, or if the address is changed on the way.
+    url = web.maps_search_url
+    assert url("City Hall", "New York, NY") == "https://www.google.com/maps/search/?api=1&query=City+Hall%2C+New+York%2C+NY"
+    assert url("12 INVENTED RD #4 & 5/6?", "ST. INVENTED, FL") == "https://www.google.com/maps/search/?api=1&query=12+INVENTED+RD+%234+%26+5%2F6%3F%2C+ST.+INVENTED%2C+FL"
+    assert url("9 CALLE INVENTADA Ñ", "") == "https://www.google.com/maps/search/?api=1&query=9+CALLE+INVENTADA+%C3%91"   # no city on record: the street alone
+    assert url("  7 INVENTED WAY ", " TAMPA, FL ") == "https://www.google.com/maps/search/?api=1&query=7+INVENTED+WAY%2C+TAMPA%2C+FL"
+    assert url("", "TAMPA, FL") == "" and url("   ", "TAMPA, FL") == ""    # a city alone is no address: no link
+    # Google's page: "URLs are limited to 2,048 characters". A longer one is not written at all.
+    longest = "1 " + "A" * (2048 - len("https://www.google.com/maps/search/?api=1&query=1+"))
+    assert len(url(longest)) == 2048 and url(longest + "A") == ""
+
+
+def test_the_address_on_a_card_and_at_the_head_of_a_report_is_one_link_to_a_map_in_a_new_tab_and_only_when_the_street_is_shown():
+    # The pin and both lines stand inside one link, which opens in a new tab, tells Google nothing of this page (noreferrer) and is
+    # named for a screen reader. It fails if the link is missing, not encoded, opens in the same tab, or stands where the care-of rule
+    # hides the street line or the record has none. Every value here is invented.
+    base = next(c for c in fx.load_companies() if c.document_number == fx.LIEN_COMPANY)
+    with_street = replace(base, principal_address_1="12 INVENTED TRACK RD #4 & <5>")
+    without = replace(base, document_number="T26000000901", principal_address_1=None)
+    care_of = replace(base, document_number="T26000000903", principal_address_1="C/O INVENTED PERSON 12 INVENTED TRACK RD")
+    no_digit = replace(base, document_number="T26000000904", principal_address_1="INVENTED PERSON")
+    app, _ = make(companies=[with_street, without, care_of, no_digit])
+    browser = client_for(app)
+    answer = browser.post("/search", data={"note": NOTE})
+    by_number = {re.search(r"/company/(T\d{11})", card).group(1): card for card in re.findall(r"<article>.*?</article>", answer.text, flags=re.DOTALL)}
+    opening = map_link("12+INVENTED+TRACK+RD+%234+%26+%3C5%3E%2C+BOYNTON+BEACH%2C+FL")
+    whole = (r'<p class="where">' + re.escape(opening) + r'<svg class="pin"[^>]*>.*?</svg><span class="lines"><span class="unseen">Principal address: </span>'
+             + re.escape(map_street("12 Invented Track Rd #4 &amp; &lt;5&gt;") + '<span class="unseen">, </span><span class="place as-recorded">Boynton Beach, FL</span></span></a></p>'))
+    report = browser.get("/company/" + fx.LIEN_COMPANY).text
+    head = report[report.index("<h1>"):report.index('<section class="summary">')]
+    for where in (by_number[fx.LIEN_COMPANY], head):
+        assert len(re.findall(whole, where)) == 1 and where.count("<a class=\"map-link\"") == 1   # one link, and the pin, the street and the city inside it
+    assert report.count("google.") == 1                                   # the head's link and no other: the record's row further down is plain text
+    for number in ("T26000000901", "T26000000903", "T26000000904"):
+        assert "google." not in by_number[number] and "map-link" not in by_number[number] and 'class="out"' not in by_number[number] and '<p class="where"><svg class="pin"' in by_number[number]
+    assert answer.text.count("google.") == 1 and "INVENTED+PERSON" not in answer.text
+    for line in ("C/O INVENTED PERSON 12 INVENTED WAY", "INVENTED PERSON", None):   # and the head of a report follows the same rule
+        held = client_for(make(companies=[replace(base, principal_address_1=line)])[0]).get("/company/" + fx.LIEN_COMPANY).text
+        assert "google." not in held and "map-link" not in held and 'class="out"' not in held

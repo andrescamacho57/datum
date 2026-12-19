@@ -13,7 +13,8 @@
         color alone goes with a company's status (the exception below), and no rule draws a
         tick, a cross, a shield, a star or a gauge.
         Teal, the look's second color, marks the keyboard's focus, the top edge of every
-        report's summary, the left edge of every message box, the map pin beside an address
+        report's summary, the left edge of every message box, the map pin beside an address,
+        the small arrow after a street that links to a map
         and, on the home page, the line across the four steps. Each is the same wherever it
         appears, whatever the page says. A flag is a plain card, like any other record. A card's
         tags, the status with the state and the match level, are outlined labels styled by ONE
@@ -427,7 +428,11 @@ article h2 a { display: inline-block; padding-block: 0.7rem; }      /* the compa
 .trade-label { color: var(--chip-muted); font-size: 0.6875rem; letter-spacing: 0.08em; text-transform: uppercase; }   /* "TRADES AS": small quiet capitals, set apart */
 .where { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-2); margin-bottom: var(--space-3); }   /* a pin, and beside it the address on one or two lines */
 .pin { width: 18px; height: 18px; margin-top: 0.2rem; fill: none; stroke: var(--teal); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.map-link { grid-column: 1 / -1; justify-self: start; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-2); align-content: start; min-height: var(--tap); color: inherit; text-decoration: none; }   /* the pin and both lines are one link to a map: as wide as the address, tall enough for a thumb, and in the colors the address had */
 .where .street { display: block; font-weight: 500; }
+.map-link .road { text-decoration: underline; text-decoration-color: var(--rule); text-decoration-thickness: 1.5px; text-underline-offset: 4px; }   /* the street alone says "link": a faint line in the color of the card's own edge */
+.map-link:hover .road { text-decoration-color: var(--edge); }
+.out { width: 11px; height: 11px; margin-left: 5px; fill: none; stroke: var(--teal); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }   /* the small arrow after the street: a line drawing, like the pin */
 .where .place { display: block; color: var(--muted); font-size: var(--text-sm); }
 .docnum { margin-bottom: var(--space-2); color: var(--muted); font-size: var(--text-xs); }
 article > .fold { margin-bottom: var(--space-2); }   /* a card's own fold, "Why this matched": close above the source line */
@@ -720,6 +725,10 @@ th[scope="row"] { width: 34%; padding-right: var(--space-4); font-weight: 600; }
   a { padding: 0; text-decoration: none; }
   .motion .reveal { opacity: 1; transform: none; }   /* a piece of the home page that had not faded in yet is still printed */
   a[href^="http"]::after { content: " <" attr(href) ">"; }   /* paper cannot follow a link, so a source's address is printed beside it */
+  .map-link[href]::after { content: none; }     /* but not a map's: it is no source, and the address is already printed in words */
+  .map-link { min-height: 0; }
+  .map-link .road { text-decoration: none; }
+  .out { display: none; }
   details::details-content { content-visibility: visible; }   /* paper cannot open a fold, so what it holds is printed. Chrome 131 and Safari 18.4 read this */
   @supports selector(::details-content) { .fold > summary { display: none; } }   /* and the row that opens it is left off, where the text is printed */
 }
