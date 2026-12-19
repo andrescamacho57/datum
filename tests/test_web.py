@@ -468,6 +468,10 @@ def test_the_typed_note_is_never_shown_back_and_never_part_of_an_address(browser
     # company's street, city and state and nothing more. It fails if a map link is built from anything that was typed.
     on_record = {MAPS + f"{c.principal_address_1}, {c.principal_city}, {c.principal_state}".replace(",", "%2C").replace(" ", "+") for c in fx.load_companies() if c.principal_address_1}
     assert len(maps) == 4 and set(maps) <= on_record
+    # The same with a street typed: the note's street is on no link, a map's included, in either letter case.
+    typed = client_for(make(extract=lambda note: {**FIELDS, "street": "9 Typed Lane"})[0]).post("/search", data={"note": NOTE}).text
+    hrefs = re.findall(r'href="([^"]+)"', typed)
+    assert [link for link in hrefs if link.startswith(MAPS)] and not [link for link in hrefs if "typed" in link.lower()]
     assert str(answer.url).endswith("/search") and "?" not in str(answer.url)   # the note travelled in the body of the POST, not in the address
     assert 'autocomplete="off"' in answer.text                            # the browser is told not to keep what is typed in the box
 
@@ -2427,13 +2431,17 @@ def test_a_map_link_is_googles_documented_search_address_with_the_address_url_en
     # or split the query (& # ? = / and a space) goes into the link as it is, or if the address is changed on the way.
     url = web.maps_search_url
     assert url("City Hall", "New York, NY") == "https://www.google.com/maps/search/?api=1&query=City+Hall%2C+New+York%2C+NY"
-    assert url("12 INVENTED RD #4 & 5/6?", "ST. INVENTED, FL") == "https://www.google.com/maps/search/?api=1&query=12+INVENTED+RD+%234+%26+5%2F6%3F%2C+ST.+INVENTED%2C+FL"
+    assert url("12 INVENTED RD #4 & 5/6?=", "ST. INVENTED, FL") == "https://www.google.com/maps/search/?api=1&query=12+INVENTED+RD+%234+%26+5%2F6%3F%3D%2C+ST.+INVENTED%2C+FL"
     assert url("9 CALLE INVENTADA Ñ", "") == "https://www.google.com/maps/search/?api=1&query=9+CALLE+INVENTADA+%C3%91"   # no city on record: the street alone
     assert url("  7 INVENTED WAY ", " TAMPA, FL ") == "https://www.google.com/maps/search/?api=1&query=7+INVENTED+WAY%2C+TAMPA%2C+FL"
     assert url("", "TAMPA, FL") == "" and url("   ", "TAMPA, FL") == ""    # a city alone is no address: no link
     # Google's page: "URLs are limited to 2,048 characters". A longer one is not written at all.
     longest = "1 " + "A" * (2048 - len("https://www.google.com/maps/search/?api=1&query=1+"))
     assert len(url(longest)) == 2048 and url(longest + "A") == ""
+
+
+def report_head_of(html: str) -> str:
+    return html[html.index("<h1>"):html.index('<section class="summary">')]
 
 
 def test_the_address_on_a_card_and_at_the_head_of_a_report_is_one_link_to_a_map_in_a_new_tab_and_only_when_the_street_is_shown():
@@ -2460,6 +2468,13 @@ def test_the_address_on_a_card_and_at_the_head_of_a_report_is_one_link_to_a_map_
     for number in ("T26000000901", "T26000000903", "T26000000904"):
         assert "google." not in by_number[number] and "map-link" not in by_number[number] and 'class="out"' not in by_number[number] and '<p class="where"><svg class="pin"' in by_number[number]
     assert answer.text.count("google.") == 1 and "INVENTED+PERSON" not in answer.text
+    # A street too long for the 2,048 characters Google's page allows: the street is still shown, whole, and is no link.
+    long_street = "12 " + "INVENTED " * 230 + "RD"
+    long_one = client_for(make(companies=[replace(base, principal_address_1=long_street)])[0])
+    long_card = re.search(r"<article>.*?</article>", long_one.post("/search", data={"note": NOTE}).text, flags=re.DOTALL).group(0)
+    for where in (long_card, report_head_of(long_one.get("/company/" + fx.LIEN_COMPANY).text)):
+        assert '<span class="street as-recorded">' + wording.title_case(long_street) + "</span>" in where
+        assert "google." not in where and "map-link" not in where and 'class="road"' not in where and 'class="out"' not in where
     for line in ("C/O INVENTED PERSON 12 INVENTED WAY", "INVENTED PERSON", None):   # and the head of a report follows the same rule
         held = client_for(make(companies=[replace(base, principal_address_1=line)])[0]).get("/company/" + fx.LIEN_COMPANY).text
         assert "google." not in held and "map-link" not in held and 'class="out"' not in held

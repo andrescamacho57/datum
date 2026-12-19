@@ -286,6 +286,13 @@ def test_a_card_reads_top_to_bottom_in_the_order_andres_gave_and_its_fold_is_clo
     # and no size of its own, so the street keeps its ink and the city its muted gray, and it is as tall as a thumb needs.
     link, road, arrow = rules[".map-link"], rules[".map-link .road"], rules[".out"]
     assert "color: inherit" in link and "text-decoration: none" in link and "min-height: var(--tap)" in link and "font" not in link
+    assert "grid-column: 1 / -1" in link and "display: grid" in link and "grid-template-columns: auto minmax(0, 1fr)" in link   # the pin stays beside the two lines
+    assert not [selector for selector in rules if selector not in (".map-link", ".map-link .road", ".map-link:hover .road") and re.search(r"\.where\s+a\b|\.map-link", selector)]   # no other rule reaches the link
+    # On paper the address is printed in words and nothing more: a source's address is printed beside its link, and a map is no source.
+    paper = without_comments(CSS).split("@media print")[1]
+    printed = {selector.strip(): body for selector, body in re.findall(r"([^{}]+?)\s*\{([^{}]*)\}", paper)}
+    assert "content: none" in printed[".map-link[href]::after"] and "display: none" in printed[".out"] and "text-decoration: none" in printed[".map-link .road"]
+    assert paper.index('a[href^="http"]::after') < paper.index(".map-link[href]::after")
     assert all(part in road for part in ("text-decoration: underline", "text-decoration-color: var(--rule)", "text-decoration-thickness: 1.5px", "text-underline-offset: 4px"))
     assert re.search(r"\narticle \{[^}]*border: 1px solid var\(--rule\);", screen)   # the card's own line is that color
     assert "fill: none" in arrow and "stroke: var(--teal)" in arrow and "text-decoration" not in rules[".where .place"]

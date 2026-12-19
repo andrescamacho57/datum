@@ -15,8 +15,9 @@
 {%- endmacro %}
 {# A principal address beside a map pin (Dec 18, 2026): the street in the letter case of a street sign, and the city and state under it. Either
    can be missing: a card shows no street line that holds a care-of mark or no digit, and then the city and state stand alone (question Q140).
-   The pin is a line drawing and is not read aloud; the words "Principal address" are read in its place.
+   The pin is a line drawing and is not read aloud; where there is no link, the words "Principal address" are read in its place.
    When there is a street, the pin and both lines are one link that opens the address on Google Maps in a new tab (maps_url, in app.py).
+   A screen reader then says the link's label in place of everything inside it, the address included (question Q147).
    No street shown, no link: a city alone is not an address, and a line the care-of rule hides is not sent anywhere either. #}
 {% macro address_row(street, place) -%}
 {%- if street or place -%}
