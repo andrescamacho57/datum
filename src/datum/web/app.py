@@ -83,7 +83,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException   # wha
 from datum import wording
 from datum.models import Identification, read_extracted
 from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, with_licenses
-from datum.search import SearchBackend, address_search, evidence, search_kind, search_pool, shortlist
+from datum.search import SearchBackend, address_search, evidence, search_kind, search_pool, shortlist, trade_name_evidence
 from datum.web import limits, site_text
 
 HERE = Path(__file__).resolve().parent                     # src/datum/web/
@@ -125,7 +125,8 @@ class Picks:
     address, where a browser history or a log would keep it. So the shortlist page carries a
     random token, and this object keeps what the token stands for, in memory only.
 
-    It holds EXTRACTED fields, never the note. It forgets an entry after an hour, and keeps
+    It holds EXTRACTED fields and the registration number of a matched trade name, which
+    is the state's, never the note. It forgets an entry after an hour, and keeps
     at most 200 shortlists. A report opened with no token, or with one that was forgotten,
     says it was opened by its document number.
 
@@ -356,6 +357,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                 business_name=business_name, city=city, street=street, level=level,
                 evidence=tuple(evidence(found, short.city_given)), tied_others=same - 1,
                 found_by_registered_name=found.found_by_registered_name,
+                trade_registration=found.trade_name.registration_number if trade_name_evidence(found) else "",   # the same test that gives a card its pill
             )
         return page(
             request, "shortlist.html", read_as=read_as, token=picks.put(identifications),

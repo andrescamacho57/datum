@@ -1071,3 +1071,26 @@ def test_a_report_reads_its_licenses_for_the_day_it_is_built():
 
     ReportBuilder(Counting(fx.load_companies(), fx.load_flags(), fx.load_sources()), today=lambda: fx.BUILT_ON).build(fx.NO_FLAG_COMPANY, None)
     assert asked == [fx.BUILT_ON]                                         # the day handed to the backend, which is the day Postgres compares with
+
+
+def test_the_head_of_a_report_carries_the_matched_trade_name_with_its_registrations_source_and_the_status_with_the_companys():
+    # Dec 18, 2026. The pill is the very Fact of the report's own list, so its source and fetch time are the registration's and never the
+    # company record's (CLAUDE.md rule 3). The status tag is a Fact of the company record, and a record with no status says so.
+    fetched = datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc)
+    rows = [(TradeNameRow("X26000900002", "INVENTED A NAME", "https://dos.fl.gov/sunbiz/search/", fetched, False), date(2029, 12, 31)),
+            (TradeNameRow("X26000900001", "INVENTED SUBS", "https://example.test/registration", fetched, True), date(2029, 12, 31))]
+    companies = fx.load_companies()
+    company = next(c for c in companies if c.document_number == fx.NO_FLAG_COMPANY)
+    build = ReportBuilder(FakeReportBackend(companies, [], fx.load_sources(), trade_names={fx.NO_FLAG_COMPANY: rows}), today=lambda: fx.BUILT_ON).build
+    picked = Identification(business_name="Invented Subs", level="Possible", trade_registration="X26000900001")
+    report = build(fx.NO_FLAG_COMPANY, picked)
+    assert report.head_trade_name is not None and any(report.head_trade_name is name for name in report.trade_names)
+    assert (report.head_trade_name.text, report.head_trade_name.source_url, report.head_trade_name.fetched_at, report.head_trade_name.fetched_at_is_approximate) == (
+        "INVENTED SUBS", "https://example.test/registration", fetched, True)
+    assert report.head_trade_name.source_url != company.source_url and "X26000900001" in report.head_trade_name.citation
+    assert report.head_level == "Possible" and report.head_status.text == "Active with the state" and report.head_status.source_url == company.source_url
+    assert build(fx.NO_FLAG_COMPANY, None).head_trade_name is None and build(fx.NO_FLAG_COMPANY, None).head_level is None   # opened by its number
+    assert build(fx.NO_FLAG_COMPANY, Identification(business_name="Invented Subs", level="Possible", trade_registration="X26000900009")).head_trade_name is None
+    for code, said in ((None, "Status not on record"), ("", "Status not on record"), ("X", "Status not on record"), ("I", "Inactive with the state")):
+        other = ReportBuilder(FakeReportBackend([replace(company, status_code=code)], [], fx.load_sources()), today=lambda: fx.BUILT_ON).build(fx.NO_FLAG_COMPANY, None)
+        assert other.head_status.text == said and other.head_status.citation == other.company_source.citation, code

@@ -163,7 +163,7 @@ class AddressCandidate(Frozen):
 
 
 class Identification(Frozen):
-    """How a company was picked, from the EXTRACTED fields. There is no field for the typed note (rule W6).
+    """How a company was picked, from the EXTRACTED fields and one number of the state's register. There is no field for the typed note (rule W6).
 
     A company is found by its NAME (a business name, a match level and the evidence behind
     it) or by its ADDRESS (a street, and no level and no business name: the note named none).
@@ -179,6 +179,8 @@ class Identification(Frozen):
     evidence: tuple[str, ...] = ()
     tied_others: int = 0                    # how many OTHER companies matched equally well (rule W7)
     found_by_registered_name: bool = True   # False when only the trade-name step brought the company back and its registered name lacks a typed word (leg F2). It picks the caution a report shows at the level Possible
+    trade_registration: str = ""            # the registration number of the trade name the search matched for this company, the one in its card's pill. "" when
+                                            # none. A number of the state's register, never typed text: the report looks the name up among its own trade names
 
     @field_validator("tied_others")
     @classmethod
@@ -191,8 +193,8 @@ class Identification(Frozen):
     def one_kind_or_the_other(self) -> "Identification":
         if self.found_by == "name" and (not self.business_name or self.level is None):
             raise ValueError("a company found by its name needs the business name and a match level")
-        if self.found_by == "address" and (not self.street or self.business_name or self.level is not None or self.evidence):
-            raise ValueError("a company found by its address needs the street, and takes no business name, no match level and no evidence")
+        if self.found_by == "address" and (not self.street or self.business_name or self.level is not None or self.evidence or self.trade_registration):
+            raise ValueError("a company found by its address needs the street, and takes no business name, no match level, no evidence and no trade name")
         return self
 
 
@@ -233,6 +235,11 @@ class Report(Frozen):
     head_street: Fact | None = None         # the street line under the title, as a shortlist card shows it (Dec 18, 2026): None when the record has no street line
     # or one a card would not show either, a care-of mark or no digit (report_builder.street_for_card). The address row of the table below is unchanged.
     head_place: Fact | None = None          # the city and state under it, shown also when the street is not (question Q140). None when the record has no principal city
+    # The pill and the tags of a shortlist card, at the head of the page too (Dec 18, 2026). The pill is one of `trade_names` below, the one the
+    # search matched, so its source stands on the same page; None when the report was not opened from such a card or its own list does not hold that registration.
+    head_trade_name: Fact | None = None
+    head_status: Fact | None = None         # the status tag, as a card says it, with the company record's source
+    head_level: Level | None = None         # the match level of the search the report was opened from. None when opened by its number or found by address
     company_source: Fact                    # the line that cites the company record as a whole
     flags: tuple[Flag, ...]                 # the company-record flags first, then the linked records, newest first
     sources_checked: tuple[Fact, ...]       # one line per source whose flags may be shown (rule W5)
