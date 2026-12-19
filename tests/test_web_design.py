@@ -262,6 +262,12 @@ def test_a_card_reads_top_to_bottom_in_the_order_andres_gave_and_its_fold_is_clo
     assert places == sorted(places) and all(card.count(part) == 1 for part in parts)
     assert card.count("<ul") == 1 and card.index('<details class="fold why">') < card.index('<ul class="reasons">') < card.index("</details>")   # every reason is inside the fold
     assert "candidate.evidence" not in card and "candidate.mark" not in card  # the old bullets, with the status among them, and the mark beside the name are gone
+    # The head of a report lays the same three parts out in the same order, with the card's own classes, so one set of rules styles both (Dec 18, 2026).
+    report = (WEB / "templates" / "report.html").read_text()
+    head = [report.index(part) for part in ("<h1>", '<p class="trades-as"><span class="trade-name"><span class="trade-label">{{ w.LABEL_TRADES_AS }}</span>',
+                                            "links.address_row(report.head_street, report.head_place)", '<p class="tags"><span class="tag{% if report.head_status.text == w.ACTIVE_TAG %} soft{% endif %}">',
+                                            '<section class="summary">')]
+    assert head == sorted(head) and report.count('<span class="tag') == 2 and "{{ w.LEVEL_TAG.format(level=report.head_level) }}" in report
     row = re.search(r"\{% macro address_row\(street, place\) -%\}(.*?)\{%- endmacro %\}", (WEB / "templates" / "_links.html").read_text(), flags=re.DOTALL).group(1)
     assert row.index("<svg") < row.index("street.text") < row.index("place.text") and 'aria-hidden="true"' in row   # the pin, the street, the city and state; the pin is not read aloud
     assert "w.title_case(street.text)" in row and "w.place_title_case(place.text)" in row and "w.LABEL_ADDRESS" in row

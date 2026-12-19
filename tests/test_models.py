@@ -79,6 +79,10 @@ def test_an_identification_has_nowhere_to_put_the_typed_note():
         Identification(business_name="x", level="Strong", evidence=(), tied_others=-1)
     with pytest.raises(ValidationError, match="level"):
         Identification(business_name="x", level="Certain", evidence=())  # only the three levels exist
+    # The registration number of a matched trade name belongs to a name search (Dec 18, 2026): an address search matches no name.
+    assert good.trade_registration == "" and Identification(business_name="x", level="Possible", trade_registration="X26000900001").trade_registration == "X26000900001"
+    with pytest.raises(ValidationError, match="no trade name"):
+        Identification(found_by="address", street="1 invented way", trade_registration="X26000900001")
 
 
 def a_flag():

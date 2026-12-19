@@ -20,7 +20,7 @@ import logging                              # the level at which the logs are ca
 import re                                   # patterns for links, widths and banned words
 from contextlib import contextmanager       # turns a function with one `yield` into something to open with `with`
 from dataclasses import replace             # a copy of a frozen dataclass with one field changed
-from datetime import date, datetime, timezone   # a fetch time in UTC, and an expiration date
+from datetime import date, datetime, timedelta, timezone   # a fetch time in UTC, and an expiration date
 from html.parser import HTMLParser          # reads a page the way a browser would, to get the text a person sees
 from pathlib import Path                    # the app's templates and static files
 
@@ -1132,6 +1132,74 @@ def test_a_report_opened_by_its_number_alone_claims_no_match_level(browser):
     for address in ("/company/" + fx.LIEN_COMPANY, "/company/" + fx.LIEN_COMPANY + "?from=", "/company/" + fx.LIEN_COMPANY + "?from=not-a-real-token"):
         text = seen(browser.get(address).text)
         assert "How this company was identified: opened by its document number, so no match level applies." in text and "match level Strong" not in text
+
+
+# --- The head of a report carries the card's pill and tags (Dec 18, 2026) ---
+
+PILL = '<p class="trades-as"><span class="trade-name"><span class="trade-label">Trades as</span> <span class="as-recorded">{name}</span></span></p>'
+
+
+def report_head(html: str) -> str:
+    return html[html.index("<h1>"):html.index('<section class="summary">')]
+
+
+def test_the_head_of_a_report_says_the_status_tag_always_and_the_match_level_only_when_a_name_search_led_to_it(browser):
+    # Opened by its number: the status, as a card's tag says it, and no level, because no search rated the company.
+    active, inactive = report_head(browser.get("/company/" + fx.LIEN_COMPANY).text), report_head(browser.get("/company/" + fx.INACTIVE_COMPANY).text)
+    assert active.count('<p class="tags"><span class="tag soft">Active with the state</span></p>') == 1 and "match</span>" not in active
+    assert inactive.count('<p class="tags"><span class="tag">Inactive with the state</span></p>') == 1 and "soft" not in inactive   # the soft teal is the active tag's alone (Q146)
+    assert "trades-as" not in active and "trades-as" not in inactive      # no pill without a matched trade name
+    assert active.index("</h1>") < active.index('<p class="where">') < active.index('<p class="tags">')   # under the address, as on a card
+    # Opened from a shortlist: the level its card showed, for each of the five cards, whatever the level.
+    shortlist = browser.post("/search", data={"note": NOTE}).text
+    cards = re.findall(r"<article>.*?</article>", shortlist, flags=re.DOTALL)
+    levels = set()
+    for card in cards:
+        link = re.search(r'href="(/company/T\d{11}\?from=[^"]+)"', card).group(1)
+        tags = re.search(r'<p class="tags">.*?</p>', card).group(0)
+        assert report_head(browser.get(link).text).count(tags) == 1, link  # the very tags of the card: the same status, the same dot, the same level
+        levels.add(re.search(r"(Strong|Likely|Possible) match", tags).group(1))
+    assert len(cards) == 5 and len(levels) >= 2                           # more than one level was read
+    # Found by its address: rule S4 keeps a match level for names, so the head says the status alone.
+    by_address = client_for(make(extract=lambda note: dict(BY_ADDRESS), companies=at_palm_pkwy(active=2, inactive=0))[0])
+    link = re.search(r'href="(/company/T\d{11}\?from=[^"]+)"', by_address.post("/search", data={"note": "8586 palm pwwy"}).text).group(1)
+    assert '<p class="tags"><span class="tag soft">Active with the state</span></p>' in report_head(by_address.get(link).text)
+
+
+def test_the_head_of_a_report_shows_the_trade_name_pill_of_its_card_and_only_a_name_the_report_itself_lists():
+    # The company was found through a trade name, so its card has the pill. Its report has the same pill when the report's own list of
+    # trade names holds that registration, which is where the pill's source stands. It fails if the pill shows a name the page does
+    # not list, another of the company's trade names, or anything on a report opened without the card.
+    companies = fx.load_companies()
+    owner = next(c for c in companies if c.document_number == fx.NO_FLAG_COMPANY)
+    fetched = datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc)
+    matched = TradeName(document_number=owner.document_number, trade_name="SUNNY  SUBS <BARTRAM> PARK", registration_number="X26000900001", status="active",
+                        filed_date=fx.BUILT_ON, expiration_date=fx.BUILT_ON.replace(year=fx.BUILT_ON.year + 5), source_url="https://dos.fl.gov/sunbiz/search/",
+                        fetched_at=fetched, fetched_at_is_approximate=False)
+    listed = [(TradeNameRow("X26000900001", "SUNNY  SUBS <BARTRAM> PARK", "https://dos.fl.gov/sunbiz/search/", fetched, False), date(2029, 12, 31)),
+              (TradeNameRow("X26000900002", "INVENTED OTHER NAME", "https://dos.fl.gov/sunbiz/search/", fetched, False), date(2029, 12, 31))]
+    fields = {"business_name": "Sunny Subs Bartram Park", "city": "", "street": "", "is_specific": True}
+    others = [c for c in companies if c is not owner]
+    pill = PILL.format(name="SUNNY  SUBS &lt;BARTRAM&gt; PARK")           # as the registration writes it: its two spaces kept, its marks escaped
+
+    def opened(report_names):
+        browser = client_for(make(extract=lambda note: dict(fields), trade_names=[(owner, matched)], by_name=others,
+                                  report_trade_names={"trade_names": {owner.document_number: report_names}})[0])
+        card = browser.post("/search", data={"note": "sunny subs bartram park"}).text.split("<article>")[1].split("</article>")[0]
+        assert pill in card
+        link = re.search(r'href="(/company/T\d{11}\?from=[^"]+)"', card).group(1)
+        return browser, browser.get(link).text
+
+    browser, page = opened(listed)
+    head = report_head(page)
+    assert head.count(pill) == 1 and "INVENTED OTHER NAME" not in head    # the matched name, and not the company's other one
+    assert head.index("</h1>") < head.index('<p class="trades-as">') < head.index('<p class="where">') < head.index('<p class="tags">')   # the card's order
+    assert "X26000900001" in page[page.index('<section class="trade-names">'):]   # and the registration it is on, with its link, is on the page
+    assert "trades-as" not in report_head(browser.get("/company/" + owner.document_number).text)   # the same report opened by its number: no search matched a name
+    # The registration is not among the report's names (expired since the search's table was loaded, or never listed): no pill, and nothing in its place.
+    for report_names in ([listed[1]], [(listed[0][0], fx.BUILT_ON - timedelta(days=1)), listed[1]], []):
+        head = report_head(opened(report_names)[1])
+        assert "trades-as" not in head and "SUNNY" not in head and '<p class="tags">' in head
 
 
 @pytest.mark.parametrize("document_number", [fx.LIEN_COMPANY, fx.LICENSE_COMPANY, fx.INACTIVE_COMPANY, fx.NEW_COMPANY, fx.NO_FLAG_COMPANY, fx.GAPS_COMPANY])
