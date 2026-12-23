@@ -225,8 +225,8 @@ Next, in order:
    request 43 holds the brief).
 2. **The test set grows to 50 checked cases**, with the right company
    first in 90%. This is the goal after launch.
-3. **A lawyer's review** of the questions in `docs/open_questions.md`, which comes
-   after the launch (decision d33).
+3. **A lawyer's review** of the questions in `docs/open_questions.md`, the draft
+   terms and privacy pages included, which comes after the launch (decision d33).
 4. **Hosting.** Until a contractor needs it, the app is served from the laptop
    (`docs/hosting_cloudflare_tunnel.md`, `docs/hosting_options.md`).
 5. **Version 1.1:** county courts, UCC (Uniform Commercial Code) filings and federal
