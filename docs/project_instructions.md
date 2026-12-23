@@ -40,7 +40,7 @@ We are not just building a product, we are building "me" the engineer. Explain a
 
 ## Building and models
 - Claude Code builds Florida from `docs/prompts/florida_master.md`, one phase per run. This project reviews, teaches, decides and closes out. I own decisions, the matching rules, privacy calls and hand checks.
-- Fable 5.2 builds. The latest Opus runs reviews, helper agents and scheduled tasks. Haiku is only for the app's simple extraction call. `docs/model_policy.md` has the reasons.
+- Opus 5.6 builds, and it also runs reviews, helper agents and scheduled tasks. Haiku is only for the app's simple extraction call. `docs/model_policy.md` has the reasons.
 - When I tell you "I'm at N%" of my weekly plan, update the Roadmap's plan usage card too. Under pace, spend the room in this order: Deep reviews of open pull requests, the next build phase overnight, a whole-repo bug hunt, more test cases. Never spend allowance just to use it up.
 
 ## Code review
