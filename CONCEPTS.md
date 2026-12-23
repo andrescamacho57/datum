@@ -1133,3 +1133,38 @@ machine, checks its certificate, and only then asks for the page.
   browser warning, and that is what the app's address did on Dec 23, 2026 (`PROGRESS.md`, Day 15).
 - **The tradeoff.** Serving from the Mac through a tunnel adds no hosting bill, but the site stops when the Mac
   sleeps. A paid host stays on, and it costs money every month.
+
+---
+
+## HTML, CSS and JavaScript: What Each Does, and Where a Page Is Made (Dec 23)
+
+MDN compares a web page to a house. HTML is the foundations and the walls, and CSS is the paint
+([MDN](https://developer.mozilla.org/en-US/docs/Learn_web_development/Getting_started/Web_standards/The_web_standards_model)).
+JavaScript is then whatever works while somebody is inside, such as the doorbell.
+
+- **HTML (HyperText Markup Language):** the words of a page, and what each piece is, such as a heading, a link or a
+  form. Datum keeps its HTML in 11 template files under `src/datum/web/templates/`. A template is a page with
+  blanks to fill in.
+- **CSS (Cascading Style Sheets):** the look of a page, such as its colors, typefaces and spacing. Datum has one
+  style sheet, `src/datum/web/static/datum.css`. It names each color once at the top, so a color that changes there
+  changes on every page.
+- **JavaScript:** a program that the browser runs while the page is open. Datum has two short ones. One changes the
+  label on the Search button while a search runs, and the other moves the home page as it scrolls. Neither reads
+  what was typed, and every page works without them.
+- **Server-side rendering:** the server makes the finished HTML and sends it to the browser
+  ([MDN](https://developer.mozilla.org/en-US/docs/Glossary/SSR)). Datum works this way. The app is a Python program
+  built with FastAPI, a tool for answering web requests. It reads a report's facts from Postgres, and Jinja, the
+  template tool, fills the blanks with them.
+- **Client-side rendering:** the browser makes the HTML itself, with JavaScript
+  ([MDN](https://developer.mozilla.org/en-US/docs/Glossary/CSR)). "Client" means the browser. A page can then
+  change without loading again, which suits a page that keeps moving while it is open, such as a map or a chat.
+
+**Why Datum makes its pages on the server.** Decision d20 calls it the simplest correct option, one that puts the
+phone first and is all Python. A report does not change while somebody reads it, so JavaScript has little to do.
+
+- **The lesson.** Before you look for a fault on a page, ask where that part of the page was made. A wrong word or
+  a missing fact most likely comes from the server, in a template or in the data. A wrong color or a crooked layout
+  comes from the style sheet. Something that fails only after the page has opened points to a script.
+- **The tradeoff.** All the logic stays in one language, Python, and a page carries very little JavaScript. In
+  return, every search loads a whole new page, and a page cannot update by itself. Decision d20 says to look again
+  when the watchlist, a planned list of companies to keep an eye on, needs live updates.
