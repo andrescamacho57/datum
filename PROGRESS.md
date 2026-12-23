@@ -675,32 +675,35 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
 ## Next
 
 Dates are targets, not deadlines. When work slips, the dates move and the scope stays. The launch
-estimate is Dec 18, 2026.
+estimate is Dec 25, 2026.
 
-1. Check the live restart command automatically, tunnel setting too.
-2. Repeat the five dead-end lookups in the live app.
-3. Check five reports.
-4. Open the live app on an iPhone.
-5. Rank a trade name above an exact name, with a card sentence.
-6. Copy seven DBPR license type names into the seed by hand.
-7. Answer question Q125 on a shortlist of inactive exact names.
-8. Deploy the public beta on Railway with docs/deploy_railway.md.
-9. Say in the app design brief that a shortlist has a rule group.
-10. Read dotted legal endings such as P.A. and L.L.P. in a name search.
-11. Take each DBPR license from its newest file before weekly loads.
-12. Load a newer DBPR construction file before Aug 31, 2027.
-13. Tag version 0.1.0 and refresh the README.
-14. Correct three untrue sentences on the public page under site/.
-15. Check the 11 new draft cases and grow the test set toward 50.
-16. Keep customer outreach running beside the build.
-17. Decide whether a report or address card may print a care-of name.
-18. Revisit question Q145 with the lawyer review.
-19. Google Maps listing as a confirmation hint (after launch).
+1. Finish docs/deploy_railway.md: ten timed searches and steps 9 to 11.
+2. Correct docs/deploy_railway.md to match the real deploy.
+3. Fix the three searches that fell short in the live app on Dec 23.
+4. Compare five reports with their official pages by hand.
+5. Open the live app on an iPhone.
+6. Make the name search forgive a one-letter typo (question Q114).
+7. Test a model call that picks among the closest companies.
+8. Rank a trade name above an exact name, with a card sentence.
+9. Copy seven DBPR license type names into the seed by hand.
+10. Answer question Q125 on a shortlist of inactive exact names.
+11. Say in the app design brief that a shortlist has a rule group.
+12. Read dotted legal endings such as P.A. and L.L.P. in a name search.
+13. Take each DBPR license from its newest file before weekly loads.
+14. Load a newer DBPR construction file before Aug 31, 2027.
+15. Tag version 0.1.0; refresh README.md and docs/PROJECT_CONTEXT.md.
+16. Correct three untrue sentences on the public page under site/.
+17. Check the 11 new draft cases and grow the test set toward 50.
+18. Keep customer outreach running beside the build.
+19. Decide whether a report or address card may print a care-of name.
+20. Revisit question Q145 with the lawyer review.
+21. Google Maps listing as a confirmation hint (after launch).
 
 Later: a lawyer's review of the questions under "Needs a lawyer before launch", which is no longer a launch
 step because on Dec 10, 2026 Andres decided the MVP needs no paid legal review; dissolutions between
 quarterly snapshots through the corporate events file; moving the snapshot date into raw at COPY time
-before the January 2027 snapshot; and automated loads.
+before the January 2027 snapshot; an automatic check of the Mac's restart command, its tunnel setting
+included, if the Mac serves the app again; and automated loads.
 
 ---
 
