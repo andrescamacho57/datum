@@ -1,4 +1,4 @@
-# Which model does what, and what extra work comes first (Nov 18, 2026)
+# Which model does what, and how fast to spend the plan (Nov 18, 2026)
 
 ## Models
 
@@ -13,15 +13,16 @@
 
 A subagent with no `model:` line in its file runs on the same model as the session that calls it.
 
-## Extra work
+## Pace
 
-Nobody tracks the plan's usage in this project (Andres's decision, Dec 23, 2026), because the Claude app shows it. No chat, agent or dashboard asks him for a percentage.
+The plan's weekly allowance resets Thursday at 9:00 PM Eastern. Allowance that is unused at the reset is gone, so the target is to use it on work that saves Andres's attention.
 
-Reviews run at the depth `REVIEW.md` sets. When Andres says there is room for extra work, it is spent in this order:
+- Five working days in each week (Friday, Monday, Tuesday, Wednesday, Thursday): a pace of 20% a day.
+- **Under pace** (used less than 20% times the working days so far): spend the room, in this order:
+  1. Deep review (three reviewers and a verifier) on every High-tier pull request.
+  2. A nightly bug hunt over code already on `main`, one folder a night.
+  3. Growing the evals: draft test cases and link samples for Andres to check.
+- **On pace:** reviews run at the depth `REVIEW.md` sets. Nothing extra.
+- **More than 15 points over pace:** High stays Deep, Medium drops to one pass with no security pass unless `src/` changed, and the nightly bug hunt pauses. The builder stays on Fable 5.2.
 
-1. Deep reviews of open pull requests: three reviewers and a verifier.
-2. The next build phase, overnight.
-3. A whole-repo bug hunt over code already on `main`.
-4. More test cases and link samples for Andres to check.
-
-Allowance is never spent just to use it up. The builder stays on Fable 5.2, and no smaller model does judgment work to save allowance.
+Nothing reads the plan's usage automatically. Andres reads it in Claude Code with `/usage` and tells a Datum chat ("usage is 55%"); the chat updates the pace card on the Datum Roadmap dashboard.
