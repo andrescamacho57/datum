@@ -177,10 +177,10 @@ This puts the roadmap chat's [Agentic Engineering Playbook](https://claude.ai/ar
 
 **The three loops you'll run:**
 - **Inner loop (every task):** act, run the check, fix, repeat until green. A loop only works when a check exists.
-- **Eval loop (every search or linking change):** change one thing, run `python -m evals.run` and `python -m evals.synth_run`, compare with `evals/history.csv` and the last leg report, then keep or reject it by the gate of decision d31.
+- **Eval loop (every search or linking change):** change one thing, run `python -m evals.run` and `python -m evals.synth_run`, compare with `evals/history.csv` and the last leg report, then keep or reject it by its gate in the table below: decision d31 for a search or extraction change, and 0 wrong for a linking change.
 - **Unattended loop (Day 7 night):** headless `claude -p` on its own branch, with the eval as the goal, a turn cap and a dollar cap, ending in a PR you judge by its eval diff.
 
-**Evals (two sets, one command):**
+**Evals (two sets):**
 
 | Eval | Set | Metrics | Gate |
 |---|---|---|---|
