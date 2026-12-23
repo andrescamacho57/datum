@@ -7,7 +7,7 @@
     GET  /company/{document_number}  the report for one company
     GET  /terms, /privacy            the terms of use and what the app keeps about a visit, linked from the footer (Dec 17, 2026)
     GET  /healthz                    "ok", and nothing else
-    GET  /robots.txt                 tells search engines to stay out. Needs no code when the app is hosted
+    GET  /robots.txt                 tells search engines to stay out, or lets them in when the app is public. Needs no code when the app is hosted
     GET  /static/...                 the style sheet, the two scripts, the two font files and the small picture a browser shows on its tab
 
 The app is FastAPI (a Python web framework) with pages rendered on the server from Jinja
@@ -44,9 +44,14 @@ Four rules shape this file (docs/prompts/florida_master.md, section 6):
       tunnel guide does not call hosting (question Q103).
       Public mode (decision d37, Dec 17, 2026, the public beta): with APP_PUBLIC set to
       exactly "yes", no address asks for the access code and the app starts without one.
-      Everything else in this rule stays: the three no-index signals, and the refusal of other
-      machines unless APP_ALLOW_OTHER_MACHINES is "yes" too. Any other value, a typing mistake
-      included, keeps the code, so a slip closes the app and never opens it.
+      Other machines are still refused unless APP_ALLOW_OTHER_MACHINES is "yes" too. Any other
+      value, a typing mistake included, keeps the code, so a slip closes the app and never opens it.
+      Search engines may list three pages of a public app (LISTED_PAGES, questions Q92 and Q135,
+      Dec 23, 2026), which show no company's record. Every other answer still says "noindex" in its
+      header, and every other page in its meta tag too. /robots.txt lets crawlers in, because a
+      crawler that is kept out never reads "noindex" and can still list the bare address of a
+      report (question Q103). To take a listed page back out of search results, remove it from
+      LISTED_PAGES and leave /robots.txt open, so that crawlers can read the "noindex" that returns.
   W1  Everything a page states about a company is a Fact, with its source and fetch date.
 
 Two spending caps guard the extraction step, the one part of a search that is billed (Dec 17, 2026,
@@ -91,8 +96,9 @@ HERE = Path(__file__).resolve().parent                     # src/datum/web/
 MAX_NOTE = 500                                              # a note longer than this is not sent to the extraction step
 LOOPBACK = {"127.0.0.1", "::1"}                             # the two addresses that mean "this machine itself"
 NO_INDEX = "noindex, nofollow"                              # what search engines are told, in the header and in the meta tag
+LISTED_PAGES = frozenset({"/", "/terms", "/privacy"})       # the only pages a search engine may list, and only in public mode (question Q92). A page added later stays unlisted until it is named here
 SECURITY_HEADERS = {
-    "X-Robots-Tag": NO_INDEX,                               # rule W8: on EVERY answer, the 401 included, so a crawler that never signs in still sees it
+    "X-Robots-Tag": NO_INDEX,                               # rule W8: on every answer, the 401 included, so a crawler that never signs in still sees it. The gate takes it off a listed page of a public app
     "Cache-Control": "no-store",                            # a shortlist or a report is not kept by the browser or by anything between
     "Referrer-Policy": "no-referrer",                       # a link to a source's site does not tell that site which page it came from
     "X-Content-Type-Options": "nosniff",                    # the browser must not guess a file's type
@@ -108,6 +114,8 @@ SECURITY_HEADERS = {
     # number, because the search answers a document number only by POST (docs/access/sunbiz.md, tested 2026-09-15).
 }
 SUNBIZ_DOCUMENT_SEARCH = "https://search.sunbiz.org/Inquiry/CorporationSearch/ByDocumentNumber"   # the form's action; its host is the one form-action allows
+SITE_ADDRESS = "https://datumriskservices.com"   # the site's one address. A listed page gives it as its canonical address, so that a search engine does not list the same page again at app.datumriskservices.com
+# It is typed out here and never read from a request, because a request can name any host it likes.
 MAPS_SEARCH = "https://www.google.com/maps/search/?api=1&query="   # Google's documented Maps URLs search form; api=1 is required and 1 is its only value
 MAPS_URL_LIMIT = 2048                       # "URLs are limited to 2,048 characters for each request", the same page
 log = logging.getLogger("datum.web")
@@ -211,16 +219,22 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
     # The addresses that answer without the access code. /robots.txt joins /healthz once the app answers other machines, which
     # is the nearest thing the app has to "once the app is hosted" in Andres's answer to question Q43 (the word is used loosely: a
     # tunnel from this Mac sets it too, question Q103): a crawler has no code, and some crawlers read a robots
-    # file they cannot open as "no rules". The file still tells every crawler to stay out. On this Mac alone no crawler can
+    # file they cannot open as "no rules". A private app's file tells every crawler to stay out. On this Mac alone no crawler can
     # reach the app, so there the file stays behind the code like every other address.
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)   # no automatic pages that describe the app
     templates = Jinja2Templates(directory=str(HERE / "templates"))   # auto-escaping is ON for .html: a company name can never become markup
     picks = Picks()
     caps = caps or limits.caps_from(limits.Settings())   # the defaults: 20 searches in 10 minutes for one address, 2,000 model calls a day
 
+    def listed(request: Request) -> bool:
+        """True for a page a search engine may list: a plain GET of one of LISTED_PAGES, in public mode. The meta tag and the header both ask here, so they cannot disagree."""
+        return public and request.method == "GET" and request.scope["path"] in LISTED_PAGES
+
     def page(request: Request, name: str, status: int = 200, **context) -> Response:
         """Render one template. Every template gets the wording module as `w` and the site's own words as `s`, and holds no sentence of its own."""
-        return templates.TemplateResponse(request, name, {"w": wording, "s": site_text, "robots": NO_INDEX, "sunbiz": SUNBIZ_DOCUMENT_SEARCH, "maps_url": maps_search_url, **context},
+        canonical = SITE_ADDRESS + request.scope["path"] if listed(request) else ""   # a page with a canonical address carries no robots tag (templates/base.html)
+        return templates.TemplateResponse(request, name, {"w": wording, "s": site_text, "robots": NO_INDEX, "canonical": canonical, "site": SITE_ADDRESS,
+                                                          "sunbiz": SUNBIZ_DOCUMENT_SEARCH, "maps_url": maps_search_url, **context},
                                           status_code=status)
 
     async def answered(request: Request, call_next) -> Response:
@@ -256,6 +270,8 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                 answer = await answered(request, call_next)
         for name, value in SECURITY_HEADERS.items():
             answer.headers[name] = value
+        if listed(request) and answer.status_code == 200:          # the page itself. An error in its place still says noindex
+            del answer.headers["X-Robots-Tag"]
         return answer
 
     @app.exception_handler(StarletteHTTPException)
@@ -275,7 +291,9 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
 
     @app.get("/robots.txt")
     def robots():
-        return PlainTextResponse("User-agent: *\nDisallow: /\n")
+        # A public app lets every crawler in, because Google can act on "noindex" only on a page that the robots file does not block
+        # (https://developers.google.com/search/docs/crawling-indexing/block-indexing, read on Dec 23, 2026).
+        return PlainTextResponse("User-agent: *\nAllow: /\n" if public else "User-agent: *\nDisallow: /\n")
 
     @app.get("/")
     def index(request: Request):

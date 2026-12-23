@@ -21,6 +21,15 @@ BETA = "Beta"
 # The tag beside the name in the header of every page of the app, from Dec 17, 2026, when Andres decided to open Datum as a public beta.
 
 
+# --- What a search engine's result and a shared link show (Dec 23, 2026) -----------------------
+HOME_TITLE = "Datum | Public-records checks for trade contractors"
+HOME_DESCRIPTION = ("Datum checks public records on commercial clients so small trade and construction contractors can see what is on file "
+                    "about a client before committing labor and materials.")
+SHARE_DESCRIPTION = "Public-records checks on commercial clients, built for small trade and construction contractors."
+# The three lines are the head of the public page, site/index.html, word for word, so that Datum's result reads the same when the
+# app's home page takes that page's place.
+
+
 # --- The footer of every page -----------------------------------------------------------------
 COPYRIGHT = "© 2026 Datum"
 PLACE = "Jacksonville, Florida"

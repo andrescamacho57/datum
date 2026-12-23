@@ -1,4 +1,11 @@
 {% extends "base.html" %}
+{% block title %}{{ s.HOME_TITLE }}{% endblock %}
+{% block head %}<meta name="description" content="{{ s.HOME_DESCRIPTION }}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{ site }}/">
+<meta property="og:title" content="{{ w.APP_NAME }}">
+<meta property="og:description" content="{{ s.SHARE_DESCRIPTION }}">
+{% endblock %}
 {% block nav_links %}<a class="section-link" href="#checks">{{ s.NAV_CHECKS }}</a><a class="section-link" href="#how">{{ s.NAV_HOW }}</a><a class="section-link" href="#help">{{ s.NAV_HELP }}</a><a class="section-link" href="#contact">{{ s.NAV_CONTACT }}</a>{% endblock %}
 {% block nav_action %}<a href="#search">{{ s.NAV_SEARCH }}</a>{% endblock %}
 {% block content %}

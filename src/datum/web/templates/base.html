@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="{{ robots }}">
+{% if canonical %}<link rel="canonical" href="{{ canonical }}">{% else %}<meta name="robots" content="{{ robots }}">{% endif %}
 <meta name="theme-color" content="#fbfaf5" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1b1c1a" media="(prefers-color-scheme: dark)">
-<title>{{ w.APP_NAME }}</title>
-<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<title>{% block title %}{{ w.APP_NAME }}{% endblock %}</title>
+{% block head %}{% endblock %}<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/datum.css">
 </head>
 <body{% if home %} class="home"{% endif %}>

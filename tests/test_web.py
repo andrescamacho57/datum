@@ -23,6 +23,7 @@ from dataclasses import replace             # a copy of a frozen dataclass with 
 from datetime import date, datetime, timedelta, timezone   # a fetch time in UTC, and an expiration date
 from html.parser import HTMLParser          # reads a page the way a browser would, to get the text a person sees
 from pathlib import Path                    # the app's templates and static files
+from urllib.robotparser import RobotFileParser   # reads a robots file the way a crawler does
 
 import pytest                               # the test runner
 from fastapi.testclient import TestClient   # calls the app without a server
@@ -2152,16 +2153,80 @@ def test_the_terms_and_privacy_words_hold_no_banned_word_and_no_address_outside_
 
 # --- Public mode, the public beta (decision d37, Dec 17, 2026) --------------------------------
 
-def test_a_public_app_asks_no_visitor_for_the_code_and_still_says_noindex():
-    # Fails if public mode leaves any page behind the code, or if it drops a no-index signal.
+def test_a_public_app_asks_no_visitor_for_the_code():
+    # Fails if public mode leaves any page behind the code.
     app, handed = make(public=True, local_only=False)
     visitor = client_for(app, signed_in=False, address="203.0.113.9")
     for method, path in (("GET", "/"), ("POST", "/search"), ("GET", "/company/" + fx.LIEN_COMPANY), ("GET", "/robots.txt"), ("GET", "/healthz")):
         answer = visitor.request(method, path, data={"note": NOTE} if method == "POST" else None)
         assert answer.status_code == 200 and "www-authenticate" not in answer.headers, (method, path)
-        assert answer.headers["x-robots-tag"] == "noindex, nofollow", (method, path)
     assert handed == [NOTE]
-    assert '<meta name="robots" content="noindex, nofollow">' in visitor.get("/").text
+
+
+LISTED = {"/": "https://datumriskservices.com/", "/terms": "https://datumriskservices.com/terms", "/privacy": "https://datumriskservices.com/privacy"}
+# The three pages a search engine may list (question Q92), each with its one address. Typed out, not read from the app.
+KEPT_OUT = '<meta name="robots" content="noindex, nofollow">'
+
+
+def test_a_public_app_lets_search_engines_list_its_three_pages_that_show_no_companys_record():
+    # Fails if one of the three still says noindex, in the header or in the meta tag: either one alone keeps a page out of a list.
+    visitor = client_for(make(public=True, local_only=False)[0], signed_in=False, address="203.0.113.9")
+    for path, address in LISTED.items():
+        for asked in (path, path + "?utm_source=an-email", "https://app.datumriskservices.com" + path, "https://another-host.example" + path):
+            answer = visitor.get(asked)
+            assert answer.status_code == 200 and "x-robots-tag" not in answer.headers and 'name="robots"' not in answer.text, asked
+            assert re.findall(r'<link rel="canonical" href="([^"]*)">', answer.text) == [address], asked   # the same address whatever host or query was asked for
+
+
+@pytest.mark.parametrize("method, path", [(method, path) for method, path in EVERY_ADDRESS if not (method == "GET" and path in LISTED)]
+                         + [("GET", "/company/" + fx.LIEN_COMPANY), ("GET", "/company/" + fx.LIEN_COMPANY + "?from=a-token"), ("GET", "/healthz"),
+                            ("HEAD", "/"), ("POST", "/"), ("GET", "/terms/"), ("GET", "//terms"), ("GET", "/TERMS"), ("GET", "/terms%0A"), ("GET", "/privacy/extra")])
+def test_a_public_app_keeps_every_other_address_out_of_a_search_engines_list(method, path):
+    # Fails if a shortlist, a report, an error or any other spelling of the three pages loses its noindex, which is how a company's record would be listed.
+    visitor = client_for(make(public=True, local_only=False)[0], signed_in=False, address="203.0.113.9")
+    answer = visitor.request(method, "http://testserver" + path, data={"note": NOTE} if method == "POST" else None)   # with the host written out, "//terms" stays a path
+    assert answer.headers["x-robots-tag"] == "noindex, nofollow" and 'rel="canonical"' not in answer.text
+    assert KEPT_OUT in answer.text or not answer.text.startswith("<!doctype html>")   # every page that is sent. An answer to HEAD has no body
+    if (method, path) in (("POST", "/search"), ("GET", "/company/" + fx.LIEN_COMPANY)):   # a real shortlist and a real report, so the check is about what matters most
+        assert answer.status_code == 200 and "<title>Datum</title>" in answer.text and "INVENTED AIR" in answer.text   # and no company's name is in a title
+
+
+def test_an_error_in_place_of_a_listed_page_still_says_noindex(monkeypatch):
+    monkeypatch.delattr(site_text, "TERMS_SECTIONS")                      # the terms page can no longer be built
+    answer = client_for(make(public=True, local_only=False)[0], signed_in=False, address="203.0.113.9").get("/terms")
+    assert (answer.status_code, answer.text) == (500, "") and answer.headers["x-robots-tag"] == "noindex, nofollow"
+
+
+def test_a_public_apps_robots_file_lets_a_crawler_in_to_read_noindex_and_a_private_apps_does_not():
+    # Question Q103: a crawler that the file keeps out never reads "noindex", and it can still list the bare address of a report it found a link to.
+    for public, text, may_read in ((True, "User-agent: *\nAllow: /\n", True), (False, "User-agent: *\nDisallow: /\n", False)):
+        answer = client_for(make(public=public, local_only=False)[0], signed_in=False, address="203.0.113.9").get("/robots.txt")
+        assert (answer.status_code, answer.text) == (200, text)
+        rules = RobotFileParser()
+        rules.parse(answer.text.splitlines())                             # read the way a crawler reads it
+        for path in (*LISTED, "/search", "/company/" + fx.LIEN_COMPANY):
+            assert rules.can_fetch("Googlebot", "https://datumriskservices.com" + path) is may_read, (public, path)
+
+
+def test_a_private_app_lets_none_of_its_pages_be_listed(browser):
+    hosted = client_for(make(local_only=False)[0], address="203.0.113.9")
+    for visitor in (browser, hosted):
+        for path in LISTED:
+            answer = visitor.get(path)
+            assert answer.status_code == 200 and KEPT_OUT in answer.text and 'rel="canonical"' not in answer.text, path
+            assert answer.headers["x-robots-tag"] == "noindex, nofollow", path
+
+
+def test_a_search_result_and_a_shared_link_show_the_words_of_the_public_page(browser):
+    # Typed out from the head of site/index.html, the page that search engines list today, so that the result reads the same when the app takes its place.
+    home = browser.get("/").text
+    assert "<title>Datum | Public-records checks for trade contractors</title>" in home
+    assert ('<meta name="description" content="Datum checks public records on commercial clients so small trade and construction contractors can see '
+            'what is on file about a client before committing labor and materials.">') in home
+    assert re.findall(r'<meta property="og:([a-z]+)" content="([^"]*)">', home) == [
+        ("type", "website"), ("url", "https://datumriskservices.com/"), ("title", "Datum"),
+        ("description", "Public-records checks on commercial clients, built for small trade and construction contractors.")]
+    assert "<title>Terms of use | Datum</title>" in browser.get("/terms").text and "<title>Privacy | Datum</title>" in browser.get("/privacy").text
 
 
 def test_a_public_app_is_built_without_a_code_and_still_refuses_other_machines_unless_told():
