@@ -644,9 +644,9 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
   still opened, and a search and a report still worked, and so the Mac can be switched off without closing the
   app.
 - **What this changes.** A merge is now a release. Railway deploys every merge to `main` once GitHub's checks
-  pass. It did so by itself for pull requests 114, 118 and 119, each within two minutes of the merge. It uses
-  the settings it has stored, and so nobody types a restart command that could leave one out. Each deploy also
-  starts both search limits again from zero, because the app counts them in memory
+  pass. It did so by itself for pull requests 114, 115, 116, 118 and 119, each within two minutes of the
+  merge. It uses the settings it has stored, and so nobody types a restart command that could leave one out.
+  Each deploy also starts both search limits again from zero, because the app counts them in memory
   (`src/datum/web/limits.py`).
 - **What is left of the move.** Step 6 of the guide also asks for ten timed searches, and only one was timed,
   at 2.6 seconds with the model call included. Step 9 points datumriskservices.com at Railway, and until then
@@ -661,11 +661,11 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
   missed where the company is registered with "&". The right name did find the company, and the card showed
   only its headquarters. The fix for "and" is being built, and it will be a pull request of its own.
 - **The documents.** Pull request 113 shortened the project instructions, and pull request 114 brought older
-  documents in step with the launch rule (decisions d32 and d36). Pull requests 115 and 116 do the same for
-  the Florida brief, the file Claude Code builds from, and for the MVP plan, the plan for the first version.
-  Both wait for Andres to read them. Pull request 118 took out the tracking of plan usage, which is how much
-  of the weekly Claude plan is used, and pull request 119 brought it back a few minutes later, when Andres
-  decided to keep it.
+  documents in step with the launch rule (decisions d32 and d36). Pull requests 115 and 116 did the same for
+  the Florida brief, the file Claude Code builds from, and for the MVP plan, the plan for the first version,
+  and Andres merged both that afternoon. Pull request 118 took out the tracking of plan usage, which is how
+  much of the weekly Claude plan is used, and pull request 119 brought it back a few minutes later, when
+  Andres decided to keep it.
 - **The study notes.** `CONCEPTS.md` gains two sections, one on the basic website words and one on what HTML,
   CSS and JavaScript each do.
 - **The Next list.** The launch estimate is now Dec 25, 2026, and four steps were added. The automatic check
