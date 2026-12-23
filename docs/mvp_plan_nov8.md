@@ -70,7 +70,7 @@ The spec comes first, so Claude Code always has a target ("spec-driven developme
 | A7 | Flags attach only to **CONFIRMED** links. **AMBIGUOUS** ones show as "possible match: verify" and aren't counted | Linkage eval + unit test |
 | A8 | The report lists sources checked and sources **not** checked. When nothing turns up it says "No flags found in the sources checked" (never "clean") | Template test |
 | A9 | Private: an access code is required, and search engines are told not to index it | Manual check + `noindex` meta tag |
-| A10 | Lookup eval on 50 cases is at least as good as v1 (recall@5 ≥ 90%). Linkage eval: **0 wrong** among CONFIRMED on ≥ 30 hand-checked links | `python -m evals.run` |
+| A10 | Lookup eval is at least as good as v1. The launch is judged on today's numbers for the two measures of decision d32, and no higher number has to be reached first (decision d36). The goal after launch is 90% first place on 50 checked cases. Linkage eval: **0 wrong** among CONFIRMED on ≥ 30 hand-checked links | `python -m evals.run` |
 | A11 | Usable at iPhone width (390 px): no sideways scrolling, buttons easy to tap | Chrome device toolbar + your phone |
 | A12 | Spend is capped everywhere: Snowflake resource monitor, Railway usage limit, Anthropic Console spend limit | Screenshots in `docs/costs.md` |
 
@@ -184,7 +184,7 @@ This puts the roadmap chat's [Agentic Engineering Playbook](https://claude.ai/ar
 
 | Eval | Set | Metrics | Gate |
 |---|---|---|---|
-| Lookup | `pipeline/seeds/test_set.csv`, grown to 50 on Day 3 | top-1, recall@5, wrong_match, ask rate, $ per run | recall@5 ≥ 90%, wrong_match ≈ 0 |
+| Lookup | `pipeline/seeds/test_set.csv`, grown to 50 on Day 3 | top-1, recall@5, wrong_match, ask rate, $ per run | No higher number to reach before launch (decision d36), wrong_match ≈ 0. After launch: 90% first place |
 | Linkage | `evals/linkage_set.csv`, ≥ 30 hand-checked lien/license links | wrong among CONFIRMED, CONFIRMED coverage | **0 wrong** |
 
 **Charts:**
@@ -206,7 +206,7 @@ This puts the roadmap chat's [Agentic Engineering Playbook](https://claude.ai/ar
 - Agents work on branches, never `main`.
 - Every unattended run has a done condition, a cap, and a PR you approve.
 - Secrets stay unreadable to Claude.
-- Nothing reaches a contractor until you've verified it by hand. That rule holds until the eval clears 90%.
+- Nothing reaches a contractor until you've verified it by hand. The 90% goal no longer decides when this rule ends (changed Dec 23, 2026). Decision d36 judges the launch on today's numbers, and decision d32 says that the hand checks of links stay.
 - We review together before anything is customer-facing.
 
 **Cost hygiene:**
@@ -553,7 +553,7 @@ You can't stand at supply-house counters until Nov 10, so this week books the in
 | Postgres too big for the Railway plan | Low–medium | Slim columns; or Supabase Pro (8 GB) 🟡 |
 | A day takes 2× longer | High | Extend the dates; keep the scope (decided Nov 11) |
 | Wrong company flagged | Low with d19 | Linkage eval gate (0 wrong among CONFIRMED) + hand-verified demo reports |
-| Legal: showing Duval data or report wording | Medium | Pilot label, facts-only wording, hand verification; lawyer before any public launch (X2) |
+| Legal: showing Duval data or report wording | Medium | Pilot label, facts-only wording, hand verification; a lawyer's review after the launch, before Datum is offered to contractors beyond it (decision d33) |
 
 **When work slips (decided Nov 11):** extend the dates. Scope and order of work stay the same. The web app gets built because a tangible product gives contractors a taste of Datum and gives us a real starting point to iterate on. Order can still change for correctness, which isn't a cut: for example, the linking rule is fixed before lien flags appear in the report.
 
