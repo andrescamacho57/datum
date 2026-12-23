@@ -1121,14 +1121,15 @@ that tells a visitor where the building stands.
   domain ([Let's Encrypt](https://letsencrypt.org/docs/faq/)). The issuer does not check that the business is honest,
   so a scam site can have a valid certificate too.
 - **Tunnel:** a connection that a machine opens outward to Cloudflare, which then sends visitors back down it
-  ([Cloudflare](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/)). It lets
-  the Mac serve the app without opening the home router. A tunnel is not temporary by nature. Datum's is, because
-  the plan is for Railway to replace it (decision d37).
+  ([Cloudflare](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/)). It let
+  the Mac serve the app from Dec 12 to Dec 23, 2026, without opening the home router. A tunnel is not temporary by
+  nature. Datum's was, because Railway took over the app (decision d37), and the tunnel was deleted the same day.
 
 **The order of a visit.** The browser reads the domain name in the URL, asks DNS for the IP address, connects to that
 machine, checks its certificate, and only then asks for the page.
 
-- **The lesson.** Each step of a visit can fail alone. When a site does not open, ask which step broke: the name, the
-  machine, the certificate or the app. A correct DNS record with no certificate still gives a browser warning.
+- **The lesson.** Each step of a visit can fail alone. When a site does not open, ask which step broke: the name,
+  the machine, the certificate or the app. A correct DNS record with no certificate for that name still gives a
+  browser warning, and that is what the app's address did on Dec 23, 2026 (`PROGRESS.md`, Day 15).
 - **The tradeoff.** Serving from the Mac through a tunnel adds no hosting bill, but the site stops when the Mac
   sleeps. A paid host stays on, and it costs money every month.
