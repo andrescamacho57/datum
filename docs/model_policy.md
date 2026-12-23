@@ -5,13 +5,13 @@
 | Work | Model | Why |
 |---|---|---|
 | Building a leg in Claude Code | Opus 5.6 | The best model writes the code |
-| Reviewing a leg (`reviewer` subagent) | Opus 5.6 | The reviewer starts fresh. It has not seen the author's reasoning, so it judges the change from the diff |
+| Reviewing a leg (`reviewer` subagent) | Opus 5.6 | The reviewer starts fresh. It has not seen the conversation in which the change was written, so it judges the change from the diff |
 | Helper agents (the other subagents) | Opus 5.6 | No smaller model for judgment work. A subagent that names no model runs on the model of the session that calls it |
 | Scheduled tasks (roadmap refresh, outreach) | Opus 5.6 | Judgment-heavy and unattended |
 | Chats and threads in the Claude app | Opus 5.6 | The best model reviews, teaches and writes the documents |
 | Field extraction inside the app (`src/datum/extract.py`) | Haiku 5.5 | Paid per token through the API, not the plan. The smallest model that passes the eval |
 
-**The rule behind the table.** Andres set it on Dec 23, 2026: always use the best model, judged by artificial intelligence benchmarks and by cost. The app's extraction call is the one exception. The smallest model that passes the eval does it, and whether to move it to Sonnet is an open question.
+**The rule behind the table.** Andres set it on Dec 23, 2026: always use the best model, judged by artificial intelligence benchmarks and by cost. The one job in the table that does not follow it is the app's extraction call. The smallest model that passes the eval does it, and whether to move it to Sonnet is an open question.
 
 - **Benchmarks.** On the [Artificial Analysis Intelligence Index](https://artificialanalysis.ai/models/comparisons/claude-opus-5-6-vs-claude-fable-5-2), one score made from many tests, Opus 5.6 has 61 points and Fable 5.2 has 58, both at `high` effort. Effort is the setting for how much a model thinks before it answers.
 - **Cost.** At [Anthropic's list prices](https://platform.claude.com/docs/en/models/overview), a million tokens of new text read and a million written cost $4 and $20 on Opus 5.6, and $8 and $40 on Fable 5.2. Text read again from the cache, which is a short-term copy of earlier text, costs the same on both.
@@ -21,8 +21,8 @@
 **This file records the choice and does not make it.** Nothing reads this file to pick a model, so these settings have to agree with it:
 
 - **Claude Code on the Mac** uses the model saved there. `/status` shows it and `/model opus` changes it. Opus 5.6 needs Claude Code 2.1.354 or later.
-- **Effort is saved for each model separately**, and Opus 5.6 starts at `medium` ([Claude Code's model settings](https://code.claude.com/docs/en/model-config)). Andres said in the project chat on Dec 17, 2026 that Claude Code always ran on Fable 5.2 at `high`, and `/effort high` saves that level for Opus 5.6.
-- **The `reviewer` subagent** has `model: opus` in its file, which means the newest Opus, or the session's own version when the session already runs on an Opus ([how a subagent's model is chosen](https://code.claude.com/docs/en/sub-agents)). A subagent with no `model:` line in its file runs on the same model as the session that calls it. Two small helpers that come with Claude Code run on Haiku: the one that answers questions about Claude Code, and the one that reads a web page.
+- **Effort is saved for each model separately**, and Opus 5.6 starts at `medium` ([Claude Code's model settings](https://code.claude.com/docs/en/model-config)). `high` is the level Andres used with Fable 5.2 in Claude Code (project chat, Dec 17, 2026), and `/effort high` saves it for Opus 5.6.
+- **The `reviewer` subagent** has `model: opus` in its file, which means the newest Opus, or the session's own version when the session already runs on an Opus ([how a subagent's model is chosen](https://code.claude.com/docs/en/sub-agents)). A subagent with no `model:` line in its file runs on the same model as the session that calls it. Three small helpers that come with Claude Code name a smaller model themselves, and they stay as they are: one answers questions about Claude Code, one reads a web page and one sets up the status line.
 
 ## History: which model did which job
 
@@ -35,7 +35,7 @@ Each row is one stretch of time in which the choice for a job stayed the same. W
 | Reviewing | Opus 5.5 | Nov 18, 2026 | Dec 23, 2026 | A reviewer that is a different model from the author reads the change independently | Commit `c6ee605`. The reviewer's file says `opus`, and the reports of legs G1, G2 and G3 could not confirm the version 🟡 |
 | Reviewing | Opus 5.6 | Dec 23, 2026 | now | The newest Opus. The check now rests on the fresh start, not on a different model | Commit `9d73c39`, and Andres on Dec 23, 2026 |
 | Answering the quiz of a High-tier pull request (`blind-reviewer` subagent) | Opus 5.5 | Dec 2, 2026 | Dec 2, 2026 | The same reason as reviewing. The quiz was dropped the same day | Commits `6197375` and `dc265fe` |
-| Helper agents | Opus 5.5 | Nov 26, 2026 | Dec 23, 2026 | No smaller model for judgment work | Commit `58957d9`, the first copy of the project instructions that names them. No log shows which model each one ran on 🟡 |
+| Helper agents | Opus 5.5 | Nov 18, 2026 | Dec 23, 2026 | No smaller model for judgment work | The project instructions, under a heading dated Nov 18 (commit `58957d9`). No log shows which model each one ran on 🟡 |
 | Helper agents | Opus 5.6 | Dec 23, 2026 | now | The newest Opus | `docs/project_instructions.md`, Dec 23, 2026 |
 | Scheduled tasks | Opus 5.5 | Nov 13, 2026 | Dec 22, 2026 | Judgment-heavy and unattended. The exception, on Fable 5.2, was the task that checks whether outreach email lands in spam | The Datum Roadmap's usage log: all 44 scheduled runs it holds, from Nov 13 to Dec 7. For Dec 8 to Dec 22 and for the exception, the project's notes 🟡 |
 | Scheduled tasks | Opus 5.6 | Dec 22, 2026 | now | The newest Opus | For the date, the project's notes 🟡. The task list on Dec 23, 2026 shows it for six of eight Datum tasks. The outreach scorecard and the gift card replies show no model 🟡 |
