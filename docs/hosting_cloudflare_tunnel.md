@@ -243,4 +243,4 @@ After you stop the app, start it the normal way next time, without `APP_ALLOW_OT
 
 - It is not hosting. A contractor could not rely on it, because it stops when your Mac sleeps. `docs/hosting_options.md` covers a host.
 - Question Q43 has since been built: with the setting on, a crawler can read `/robots.txt` without the access code, and the file tells it to stay out. With Access in front, a crawler does not reach the app at all.
-- The app shows a real company's public record to whoever passes both locks. Today that is you. Before anyone else gets a code, the gates outside this leg still apply: the 90% bar on the hand-checked test set, the link hand checks and a lawyer's review.
+- The app shows a real company's public record to whoever passes both locks. Today that is you. Before anyone else gets a code, one gate outside this leg still applies, which is the link hand checks. The 90% bar and the lawyer's review were gates too, until decisions d36 and d33 removed them.
