@@ -5,9 +5,11 @@
 | Work | Model | Why |
 |---|---|---|
 | Building a leg in Claude Code | Fable 5.2 | The strongest model writes the code |
-| Reviewing a leg (`reviewer` subagent) | Opus 5.5 | A reviewer that is a different model from the author reads the change independently |
-| Scheduled tasks (roadmap refresh, outreach) | Opus 5.5 | Judgment-heavy and unattended |
+| Reviewing a leg (`reviewer` subagent) | The latest Opus | A reviewer that is a different model from the author reads the change independently |
+| Scheduled tasks (roadmap refresh, outreach) | The latest Opus | Judgment-heavy and unattended |
 | Field extraction inside the app (`src/datum/extract.py`) | Haiku 5.5 | Paid per token through the API, not the plan. The smallest model that passes the eval |
+
+"The latest Opus" is the newest Opus model available, which is Opus 5.6 on Dec 23, 2026. The table names no version, so it does not go out of date when a new one comes out (changed Dec 23, 2026; until then it said Opus 5.5).
 
 A subagent with no `model:` line in its file runs on the same model as the session that calls it.
 
