@@ -663,8 +663,9 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
 - **The documents.** Pull request 113 shortened the project instructions, and pull request 114 brought older
   documents in step with the launch rule (decisions d32 and d36). Pull requests 115 and 116 do the same for
   the Florida brief, the file Claude Code builds from, and for the MVP plan, the plan for the first version.
-  Both wait for Andres to read them. Pull request 118 took plan usage tracking out of the documents, and pull
-  request 119 brought it back a few minutes later, when Andres decided to keep it.
+  Both wait for Andres to read them. Pull request 118 took out the tracking of plan usage, which is how much
+  of the weekly Claude plan is used, and pull request 119 brought it back a few minutes later, when Andres
+  decided to keep it.
 - **The study notes.** `CONCEPTS.md` gains two sections, one on the basic website words and one on what HTML,
   CSS and JavaScript each do.
 - **The Next list.** The launch estimate is now Dec 25, 2026, and four steps were added. The automatic check
