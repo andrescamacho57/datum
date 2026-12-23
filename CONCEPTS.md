@@ -1093,3 +1093,43 @@ Source: Anthropic, "Building Effective Agents" (the evaluator-optimizer workflow
 - **The tradeoff.** A place record makes typing easy and adds a second thing that can be wrong. Datum states
   a record as a fact about a company only on a confirmed link, so a place can be offered as a candidate for the
   contractor to confirm, and it is never shown as a fact about a company.
+
+---
+
+## Website Vocabulary: From the Name to the Machine (Dec 23)
+
+Think of a website as a store. The domain is the store's name, the host is the building, and DNS is the directory
+that tells a visitor where the building stands.
+
+- **Domain:** the name, `datumriskservices.com`. Nobody buys a domain outright. You register it for a year or
+  more, and you keep it by renewing ([MDN](https://developer.mozilla.org/en-US/docs/Learn_web_development/Howto/Web_mechanics/What_is_a_domain_name)).
+- **Subdomain:** a name under the domain, such as `app.datumriskservices.com`. It can point to a different machine
+  than the domain does, and that is how one name can serve both a marketing page and an app.
+- **URL (Uniform Resource Locator):** the full web address of one page. In `https://app.datumriskservices.com/terms`,
+  `https` is the way the browser talks to the server, the middle is the domain name, and `/terms` is the path to the
+  page ([MDN](https://developer.mozilla.org/en-US/docs/Learn_web_development/Howto/Web_mechanics/What_is_a_URL)).
+- **IP address:** the number that locates a machine on the internet, such as `192.0.2.172`. "Address" alone can mean
+  this number or the URL, so say which one you mean.
+- **Host:** the always-on computer that runs the site, or the company that rents it out, such as Railway. In code and
+  settings, "host" often means the name in the URL instead (the hostname).
+- **DNS (Domain Name System):** the directory that turns a name into an IP address
+  ([MDN](https://developer.mozilla.org/en-US/docs/Learn_web_development/Getting_started/Web_standards/How_the_web_works)).
+  Cloudflare holds Datum's entries. An `A` record gives a name's IP address, and a `CNAME` record says "this name is
+  another name for that one", which is how a subdomain points to Railway.
+- **Certificate:** a file that lets the browser check that the server it reached really speaks for that domain, so
+  the two can set up an encrypted connection (HTTPS). The issuer checks who controls the domain
+  ([Let's Encrypt](https://letsencrypt.org/docs/faq/)). It does not check that the business is honest, so a scam site
+  can have a valid certificate too.
+- **Tunnel:** a connection that a machine opens outward to Cloudflare, which then sends visitors back down it
+  ([Cloudflare](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/)). It let
+  the Mac serve the app without opening the home router. A tunnel is not temporary by nature. Datum's is, because
+  Railway replaces it.
+
+**The order of a visit.** The browser reads the domain name in the URL, asks DNS for the IP address, connects to that
+machine, checks its certificate, and only then asks for the page.
+
+- **The lesson.** Each word is a separate step that can fail alone. When a site does not open, ask which step broke:
+  the name, the machine, the certificate or the app. A correct DNS record with no certificate still gives a browser
+  warning.
+- **The tradeoff.** Serving from the Mac through a tunnel adds no hosting bill, but the site stops when the Mac
+  sleeps. A paid host stays on, and it costs money every month.
