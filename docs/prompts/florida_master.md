@@ -266,7 +266,7 @@ Andres approves these rules by merging this brief, and he can overrule any of th
 | W9 | Hidden records never leave Snowflake. The export to Postgres carries only rows with `is_shown` true. | The app cannot show, leak or miscount a row it does not have. |
 | W10 | No test and no evaluation calls the Claude API (application programming interface, the paid service the extraction step calls). The extraction step sits behind an interface, tests use a fake, and the evaluation reads the `extracted_inputs` seed. The whole phase may make at most 10 live extraction calls, for the two live checks in leg C4. | CLAUDE.md rule 4, and cost: about $0.0004 a call 🟡 (the plan's figure), so at most about half a cent. |
 
-The app is built in this phase and shown to nobody. Whether it is ready for a contractor is Andres's call, and it depends on gates outside this phase: the 90% bar on the hand-checked test set, the link hand checks and a lawyer's review.
+The app is built in this phase and shown to nobody. Whether it is ready for a contractor is Andres's call, and it depends on one gate outside this phase, which is the link hand checks (changed Dec 23, 2026). Until then this line also named the 90% bar on the hand-checked test set and a lawyer's review. Decision d36 in `docs/decisions.json` judges the launch on today's numbers and keeps 90% as the goal after launch, and decision d33 moves the lawyer's review to later. No agent invents a number that the launch has to reach.
 
 ### Rules for every Phase C leg
 
