@@ -6,22 +6,23 @@
 |---|---|---|
 | Building a leg in Claude Code | Opus 5.6 | The best model writes the code |
 | Reviewing a leg (`reviewer` subagent) | Opus 5.6 | The reviewer starts fresh. It has not seen the author's reasoning, so it judges the change from the diff |
+| Helper agents (the other subagents) | Opus 5.6 | No smaller model for judgment work. A subagent that names no model runs on the model of the session that calls it |
 | Scheduled tasks (roadmap refresh, outreach) | Opus 5.6 | Judgment-heavy and unattended |
 | Chats and threads in the Claude app | Opus 5.6 | The best model reviews, teaches and writes the documents |
 | Field extraction inside the app (`src/datum/extract.py`) | Haiku 5.5 | Paid per token through the API, not the plan. The smallest model that passes the eval |
 
-**The rule behind the table.** Andres set it on Dec 23, 2026: always use the best model, judged by artificial intelligence benchmarks and by cost. The app's extraction call is the one exception, because it is paid by the call and a small model passes its eval.
+**The rule behind the table.** Andres set it on Dec 23, 2026: always use the best model, judged by artificial intelligence benchmarks and by cost. The app's extraction call is the one exception. The smallest model that passes the eval does it, and whether to move it to Sonnet is an open question.
 
 - **Benchmarks.** On the [Artificial Analysis Intelligence Index](https://artificialanalysis.ai/models/comparisons/claude-opus-5-6-vs-claude-fable-5-2), one score made from many tests, Opus 5.6 has 61 points and Fable 5.2 has 58, both at `high` effort. Effort is the setting for how much a model thinks before it answers.
-- **Cost.** At [Anthropic's list prices](https://platform.claude.com/docs/en/models/overview), a million tokens of new text read and a million written cost $4 and $20 on Opus 5.6, and $8 and $40 on Fable 5.2.
+- **Cost.** At [Anthropic's list prices](https://platform.claude.com/docs/en/models/overview), a million tokens of new text read and a million written cost $4 and $20 on Opus 5.6, and $8 and $40 on Fable 5.2. Text read again from the cache, which is a short-term copy of earlier text, costs the same on both.
 - **The tradeoff.** The builder and the reviewer are now the same model, and so a kind of mistake that one misses, the other may miss too. What still makes the review worth having is the fresh start: Anthropic's [best practices for Claude Code](https://code.claude.com/docs/en/best-practices) say that a fresh reviewer helps because it has not seen the author's reasoning.
 - **When to look again.** Look again when a new Claude model comes out, or when Opus 5.6 at `high` effort fails a leg. Anthropic still names Fable 5.2 for "demanding reasoning and long-horizon agentic work".
 
 **This file records the choice and does not make it.** Nothing reads this file to pick a model, so these settings have to agree with it:
 
 - **Claude Code on the Mac** uses the model saved there. `/status` shows it and `/model opus` changes it. Opus 5.6 needs Claude Code 2.1.354 or later.
-- **Effort is saved for each model separately**, and Opus 5.6 starts at `medium` ([Claude Code's model settings](https://code.claude.com/docs/en/model-config)). Andres ran Fable 5.2 at `high` (his words in the project chat on Dec 17, 2026), and `/effort high` saves that level for Opus 5.6.
-- **The `reviewer` subagent** has `model: opus` in its file, which means the newest Opus, or the session's own version when the session already runs on an Opus ([how a subagent's model is chosen](https://code.claude.com/docs/en/sub-agents)). A subagent with no `model:` line in its file runs on the same model as the session that calls it.
+- **Effort is saved for each model separately**, and Opus 5.6 starts at `medium` ([Claude Code's model settings](https://code.claude.com/docs/en/model-config)). Andres said in the project chat on Dec 17, 2026 that Claude Code always ran on Fable 5.2 at `high`, and `/effort high` saves that level for Opus 5.6.
+- **The `reviewer` subagent** has `model: opus` in its file, which means the newest Opus, or the session's own version when the session already runs on an Opus ([how a subagent's model is chosen](https://code.claude.com/docs/en/sub-agents)). A subagent with no `model:` line in its file runs on the same model as the session that calls it. Two small helpers that come with Claude Code run on Haiku: the one that answers questions about Claude Code, and the one that reads a web page.
 
 ## History: which model did which job
 
@@ -30,15 +31,17 @@ Each row is one stretch of time in which the choice for a job stayed the same. W
 | Job | Model | From | To | Why | Source |
 |---|---|---|---|---|---|
 | Building | Fable 5.2 | Nov 11, 2026 | Dec 23, 2026 | The strongest model writes the code | `PROGRESS.md`, Day 8, and this file from commit `c6ee605` |
-| Building | Opus 5.6 | Dec 23, 2026 | now | It scores higher than Fable 5.2, at half the list price | Andres's decision, Dec 23, 2026 |
+| Building | Opus 5.6 | Dec 23, 2026 | now | It scores higher than Fable 5.2, and it costs half as much for new text and for what it writes | Andres's decision, Dec 23, 2026 |
 | Reviewing | Opus 5.5 | Nov 18, 2026 | Dec 23, 2026 | A reviewer that is a different model from the author reads the change independently | Commit `c6ee605`. The reviewer's file says `opus`, and the reports of legs G1, G2 and G3 could not confirm the version 🟡 |
 | Reviewing | Opus 5.6 | Dec 23, 2026 | now | The newest Opus. The check now rests on the fresh start, not on a different model | Commit `9d73c39`, and Andres on Dec 23, 2026 |
 | Answering the quiz of a High-tier pull request (`blind-reviewer` subagent) | Opus 5.5 | Dec 2, 2026 | Dec 2, 2026 | The same reason as reviewing. The quiz was dropped the same day | Commits `6197375` and `dc265fe` |
+| Helper agents | Opus 5.5 | Nov 26, 2026 | Dec 23, 2026 | No smaller model for judgment work | Commit `58957d9`, the first copy of the project instructions that names them. No log shows which model each one ran on 🟡 |
+| Helper agents | Opus 5.6 | Dec 23, 2026 | now | The newest Opus | `docs/project_instructions.md`, Dec 23, 2026 |
 | Scheduled tasks | Opus 5.5 | Nov 13, 2026 | Dec 22, 2026 | Judgment-heavy and unattended. The exception, on Fable 5.2, was the task that checks whether outreach email lands in spam | The Datum Roadmap's usage log: all 44 scheduled runs it holds, from Nov 13 to Dec 7. For Dec 8 to Dec 22 and for the exception, the project's notes 🟡 |
 | Scheduled tasks | Opus 5.6 | Dec 22, 2026 | now | The newest Opus | For the date, the project's notes 🟡. The task list on Dec 23, 2026 shows it for six of eight Datum tasks. The outreach scorecard and the gift card replies show no model 🟡 |
-| Chats and threads | Fable 5.2 at `medium` effort, with the project's main chat on Opus 5.5 | Dec 17, 2026 | Dec 23, 2026 | Not recorded 🟡 | Andres in the project chat, Dec 17, 2026 |
+| Chats and threads | Fable 5.2 at `medium` effort, with the project's main chat on Opus 5.5 | Dec 17, 2026 | Dec 23, 2026 | To use the plan's weekly Fable allowance on the work that gains most from it, and Opus 5.5 for the steady work | Andres in the project chat, Dec 17, 2026 |
 | Chats and threads | Opus 5.6 at `max` effort until the plan's reset on Dec 24, then `high` | Dec 23, 2026 | now | The best model | Andres in the project chat, Dec 23, 2026 |
-| Field extraction | Haiku 5.5 | Oct 26, 2026 | now | Extraction is a simple task. Sonnet 5.5 was tested twice in December, and the second time the rule was that it had to beat Haiku on two measures. It led on one and tied on the other, and so Haiku stayed. Whether to switch is still an open question | `PROGRESS.md`, Day 5, and questions Q94 and Q100 in `docs/open_questions.md` |
+| Field extraction | Haiku 5.5 | Oct 26, 2026 | now | Extraction is a simple task. Sonnet 5.5 was tested twice in December, and the second time the rule was that it had to beat Haiku on two measures. It led on one and tied on the other, and so Haiku stayed. Whether to switch is still an open question | Commit `8371321`, `PROGRESS.md`, Day 5, and questions Q94 and Q100 in `docs/open_questions.md` |
 | Writing synthetic test notes | Sonnet 5.5 🟡 | Dec 10, 2026 | Dec 13, 2026 | A note should not be written by the model that reads it, which is Haiku | The reports of legs G1, G3 and F3. They say "sonnet", and no log confirms the version |
 
 ### What the commits show
@@ -52,7 +55,7 @@ git log origin/main --format='%(trailers:key=Co-Authored-By,valueonly)' | grep C
 On Dec 23, 2026, at commit `11662cb`, it counted 756 commits by Fable 5.2, 177 by Opus 5.5, 41 by Opus 5.6, one by Opus 5, one by Sonnet 5.5 and 37 that say only "Claude".
 
 - **Before Nov 11** no model was assigned to building. Five commits name one: Opus 5 on Sep 15, and Opus 5.5 and Sonnet 5.5 on Nov 6.
-- **Chats had no assigned model before Dec 17.** Their commits have `Claude` as the author, and up to that day they name Fable 5.2 (36 commits) and Opus 5.5 (27), or no version (11).
+- **Chats had no assigned model before Dec 17.** Andres said that day that most of them had run on Fable 5.2 at `medium`. Their commits have `Claude` as the author. Up to that day, with merges left out, they name Fable 5.2 (36 commits), Opus 5.5 (27) or no version (11).
 - **Phase A and leg C0** are among the 37 commits with no version. `PROGRESS.md` says that Fable 5.2 built Florida from Nov 11, and no commit confirms it for these two 🟡.
 - **Fifteen pull requests that Claude Code built on the Mac came mostly from Opus 5.5** while this file named Fable 5.2: 11, 30 (leg D4), 31, 65, 86 to 95 (leg J1 is 87) and 108. Commits made on the Mac have Andres as their author. No record says why the model differed 🟡.
 
