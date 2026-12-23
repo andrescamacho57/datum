@@ -2,7 +2,7 @@
 
 > **Read this first.** Single source of truth for what this project is, who I am, and where we are. Update it as decisions are made. Anyone (or any AI) joining this project reads this top-to-bottom before doing anything else.
 
-**Last updated:** 2026-10-12 for the body. On 2026-12-10 only the Status line and the line about approved decisions were brought up to date.
+**Last updated:** 2026-10-12 for the body. On 2026-12-10 only the Status line and the line about approved decisions were brought up to date. On 2026-12-23 the accuracy line in section 6 was changed to match decisions d32 and d36, and the line about a lawyer to match decision d33.
 **Owner:** Andres
 **Status (Dec 10, 2026):** Pre-launch. The search, the report and the web app of version one (Florida, commercial clients) work on the Mac. `README.md` says what is built, and `PROGRESS.md` is the build log. Outreach runs in parallel.
 **Approved decisions live in `docs/decisions.json` and `docs/phase_b_rulings.md`. The Agenda dashboard was retired on Nov 12, 2026. If this file disagrees with those two, they win.**
@@ -134,7 +134,7 @@ Every version of this product, at any price, for any trade, needs to match a loo
 - **Workflow first (approved 2026-10-11).** Plain code for every predictable step: download, parse, normalize, score candidates, deterministic joins. A single model call only for close name matches the scorer can't separate. An agent only for long-tail lookups, always behind human review.
 - **Move model judgment from runtime to build time** wherever the answer is stable. A model reads an unfamiliar county page layout *once*, in development, and emits a parser config that gets reviewed and committed. Production lookups then run deterministic code, and a layout change becomes a test failure instead of a silent wrong answer.
 - **Three-state output, not two:** `CONFIRMED` / `AMBIGUOUS` / `NO_MATCH`. `AMBIGUOUS` is a first-class success — it's the human checkpoint, implemented in the type system rather than bolted on.
-- **Accuracy is a measured number, not a vibe.** A 50-name hand-checked test set. Nothing is shown to a contractor as fact until matching scores 90% or better on it. `wrong_match` is the metric that matters most; a wrong confident match is the lawsuit, a wrong abstention is a mild annoyance.
+- **Accuracy is a measured number, not a vibe.** A 50-name hand-checked test set. The launch is judged on how often the right company is among the first five and on how many of 100 companies are found in five tries, and no higher number has to be reached first (decisions d32 and d36). The goal after launch is 90% first place on the test set. `wrong_match` is the metric that matters most; a wrong confident match is the lawsuit, a wrong abstention is a mild annoyance.
 - **Every report line links to its official record.**
 
 **Deferred:** MCP (Model Context Protocol) wrappers — indirection with one consumer. Multi-agent orchestration — single well-built agent first. Both revisit when there's evidence they beat the simpler thing.
@@ -198,7 +198,7 @@ Build and outreach run in parallel. There is no interview gate on writing code.
 - Per-report vs. subscription vs. workflow-attached
 - Is monitoring the real product, with pre-job as the demo?
 - Sub-$1M trade credit insurance — does anyone write it?
-- Legal exposure if an assessment is wrong (lawyer before launch; never frame as "advice")
+- Legal exposure if an assessment is wrong (a lawyer's review comes after launch, decision d33; never frame as "advice")
 
 **Closed:** Florida first (decided 2026-10-11). Trade first: not needed (decided 2026-10-12). The data describes the client, not the contractor's trade, so the build is the same for every trade. Record each interviewee's trade and watch for clusters.
 

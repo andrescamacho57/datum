@@ -17,8 +17,9 @@ dashboard was retired on Nov 12). This file is the build log: what got done, wha
 - **Simplest correct solution.** Add complexity only for a problem we actually have.
 - **Inspect before loading.** Look at every new file on the laptop before spending
   warehouse credits on it.
-- **Nothing shows to a contractor as fact below 90%** on the 50-name test set, and
-  every report line links to its official record.
+- **The launch is judged on today's numbers** (decisions d32 and d36): the right company
+  among the first five, and companies found in five tries. The goal after launch is 90%
+  first place on the 50-name test set. Every report line links to its official record.
 
 ---
 

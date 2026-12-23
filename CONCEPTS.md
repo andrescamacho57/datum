@@ -373,7 +373,8 @@ L26000514010) and confirm the pipeline returns it correctly. Proves the whole ch
 not just one step.
 
 **Evaluation set (the 50-name test set)** — hand-checked companies with the correct
-answer recorded. Matching must be right **≥ 90%** before results show as fact.
+answer recorded. The goal after launch is the right company in first place **≥ 90%** of the time.
+The launch itself is judged on the first five and on five tries (decisions d32 and d36).
 → *Reading list: Chip Huyen on evaluation — build the eval before the system, and
 measure on data that looks like real use.*
 
