@@ -11,7 +11,8 @@ contractor types a note the way they would text it (`ferguson ac boynton beach`)
 the app finds the company among Florida's 12,988,435 registered companies, and it
 shows a report in which every fact carries its source and the time it was fetched.
 The app is private, behind an access code, and has been shown to no contractor yet.
-A lawyer reviews it before launch.
+The launch goes ahead without a paid legal review, and a
+lawyer's review comes later (decision d33 in `docs/decisions.json`).
 
 **Scope (version one):** Florida, commercial clients only. Businesses only: no
 consumer data, and never an owner's personal credit. That keeps Datum outside the
@@ -35,9 +36,9 @@ FCRA (the Fair Credit Reporting Act).
 **How good is the search?** It is scored against a test set of notes whose right
 answer was checked by hand on the state's website. Today that set has 14 cases: the
 right company comes first in 11, it is among the first five in 13, and 2 put a wrong
-company first. The target is 50 cases with the right company found in 90% of them
-before anything is shown to a contractor as fact, so this number is published as it
-is, not as it should be. `python -m evals.run --backend postgres` prints it.
+company first. The goal after launch is 50 cases with the right company first in 90%
+of them, and the launch itself is judged on two other counts (decisions d32 and d36),
+so this number is published as it is, not as it should be. `python -m evals.run --backend postgres` prints it.
 
 ---
 
@@ -222,9 +223,10 @@ Next, in order:
 1. **A trade name's own county, city and zip code reach the search**, so that a
    county, city or zip code in a note can narrow a brand's many registrations (pull
    request 43 holds the brief).
-2. **The test set grows to 50 checked cases**, with the right company found in 90%.
-3. **A lawyer's review** of the questions in `docs/open_questions.md`, then terms of
-   use and a privacy policy.
+2. **The test set grows to 50 checked cases**, with the right company
+   first in 90%. This is the goal after launch.
+3. **A lawyer's review** of the questions in `docs/open_questions.md`, which comes
+   after the launch (decision d33).
 4. **Hosting.** Until a contractor needs it, the app is served from the laptop
    (`docs/hosting_cloudflare_tunnel.md`, `docs/hosting_options.md`).
 5. **Version 1.1:** county courts, UCC (Uniform Commercial Code) filings and federal

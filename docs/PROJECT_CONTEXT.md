@@ -2,7 +2,7 @@
 
 > **Read this first.** Single source of truth for what this project is, who I am, and where we are. Update it as decisions are made. Anyone (or any AI) joining this project reads this top-to-bottom before doing anything else.
 
-**Last updated:** 2026-10-12 for the body. On 2026-12-10 only the Status line and the line about approved decisions were brought up to date. On 2026-12-23 the accuracy line in section 6 was changed to match decisions d32 and d36.
+**Last updated:** 2026-10-12 for the body. On 2026-12-10 only the Status line and the line about approved decisions were brought up to date. On 2026-12-23 the accuracy line in section 6 was changed to match decisions d32 and d36, and the line about a lawyer to match decision d33.
 **Owner:** Andres
 **Status (Dec 10, 2026):** Pre-launch. The search, the report and the web app of version one (Florida, commercial clients) work on the Mac. `README.md` says what is built, and `PROGRESS.md` is the build log. Outreach runs in parallel.
 **Approved decisions live in `docs/decisions.json` and `docs/phase_b_rulings.md`. The Agenda dashboard was retired on Nov 12, 2026. If this file disagrees with those two, they win.**
@@ -198,7 +198,7 @@ Build and outreach run in parallel. There is no interview gate on writing code.
 - Per-report vs. subscription vs. workflow-attached
 - Is monitoring the real product, with pre-job as the demo?
 - Sub-$1M trade credit insurance — does anyone write it?
-- Legal exposure if an assessment is wrong (lawyer before launch; never frame as "advice")
+- Legal exposure if an assessment is wrong (a lawyer's review comes after launch, decision d33; never frame as "advice")
 
 **Closed:** Florida first (decided 2026-10-11). Trade first: not needed (decided 2026-10-12). The data describes the client, not the contractor's trade, so the build is the same for every trade. Record each interviewee's trade and watch for clusters.
 
