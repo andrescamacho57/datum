@@ -2,8 +2,8 @@
 
 **Owner:** Andres Camacho
 **Build started:** 2026-10-12
-**Current milestone:** the launch, estimated for Dec 18, 2026; the steps are under "## Next"
-**Status (Dec 16, 2026):** live, before the launch. The app is live at app.datumriskservices.com, through a Cloudflare Tunnel from the Mac, behind Cloudflare Access and the access code. It has run current `main` since the evening restart of Dec 16, 2026 (commit `fb2a02c`), and the link check of 30 passed
+**Current milestone:** getting version 0.1.0 ready to launch, estimated for Dec 25, 2026; the steps are under "## Next"
+**Status (Dec 23, 2026):** live as a public beta. The app runs on Railway, a hosting service, at app.datumriskservices.com. Anyone can open it, with a Beta tag on every page and limits on searches. datumriskservices.com still shows the older static page
 
 Approved decisions live in `docs/decisions.json` and `docs/phase_b_rulings.md` (the Agenda
 dashboard was retired on Nov 12). This file is the build log: what got done, what I learned, what's next.
@@ -497,6 +497,9 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
   Cloudflare Tunnel's process was not touched. Andres accepted question Q115 as it stands for the launch and
   will decide it later. No lookup in the live app was repeated after the restart, so this entry does not say
   that the five dead ends now give an answer.
+- **Added on Dec 23: both open checks passed late on Dec 16.** After this entry was written, Claude repeated
+  the five dead-end lookups in the live app, and each one gave a list of companies. It also compared five
+  reports with the state's raw files, and nothing disagreed.
 
 ### Day 13 — 2026-12-17: leg H1, the web app gets the approved home page and one look
 
@@ -543,6 +546,129 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
   "Not checked", wait for the lawyer's answer to question Q89 (question Q128).
 - **Before the app runs it.** Script 28 and a load of the trade names, or every report fails. Both ran
   on Dec 17, 2026, after the rebase on pull request 86: 477,635 rows, as Snowflake counts them.
+
+### Day 14 — 2026-12-18: trade names near the top, a license line, and an outage the health check missed
+
+- **The short version.** Sixteen pull requests merged, numbers 97 to 112. A search by a company's trade name
+  finds the company more often. A shortlist card and a report now say which contractor license names a
+  company, and both show its street address. Each pull request's description has the detail.
+- **Trade names (pull request 99).** The search first sorts the companies it finds into groups, by whether a
+  name holds every typed word and whether the city matches. A company registered to trade under the typed
+  name, or under a name within 2 of 100 similarity points of it, now stands near the top of its group. The
+  right company is among the first five for 783 of the 1,000 test notes, up from 764, and it is first for 654,
+  up from 645. Two other measures held. In a separate test, 99 of 100 companies are still found within five
+  tries, and the right company is still first in all 14 cases checked by hand.
+- **The license line (leg K1, pull requests 101 to 104).** Under the words "Licensed as", a card shows one
+  current, active contractor license that names the company, and a report lists every one. The licenses come
+  from DBPR (the Department of Business and Professional Regulation), and 41,313 companies gain the line. The
+  leg report is `docs/legs/k1-licensed-as.md`.
+- **The card and the head of a report (pull requests 98, 100, 106, 109, 111 and 112).** Both show the matched
+  trade name in a small label under the company's name, and both show a street address that opens in Google
+  Maps. On a card, the source line of a trade name now links to the registration's own page on the state's
+  site, and the reasons for the match are folded closed. An address line with a care-of mark such as C/O, or
+  with no digit, is not shown in those two places. A line that passes can still hold a name, and the report's
+  record row and an address-search card still print the line whole.
+- **The home page (pull request 105).** The three cards under "What Datum checks" carry line icons in place of
+  letters. The license card's old sentence said that a report does not list an active license, which leg K1
+  had just made false, and so the sentence was rewritten.
+- **The license flag (pull request 107).** The rule behind the inactive-license flag read only one of DBPR's
+  two status fields, and so a license on probation or suspended could come out as plain "inactive". The rule
+  now reads both. No report changed, because all 24 flagged licenses have "current" in the other field.
+- **The outage.** Visitors reached the Mac through a Cloudflare Tunnel, a connection the Mac opened outward.
+  After pull request 107 merged, the app was restarted with a command that left out one setting,
+  `APP_ALLOW_OTHER_MACHINES=yes`. The health check, which asks whether the app answers, and the smoke check,
+  which also tries the step that reads a note, both passed, because both ask from the Mac itself. Every
+  visitor who came through the tunnel got a 403, which is the answer for "not allowed". Andres found it by
+  opening the site, and a restart with the setting fixed it the same afternoon. Pull request 108 recorded it
+  and added a step to check the restart command automatically.
+- **What the outage taught.** A health check has to ask the way a visitor does. A plain request from the Mac
+  was let in while everyone else was shut out. A request that carries a visitor's address, as the tunnel's
+  requests did, shows the fault even when it is sent from the Mac.
+- **A source that refused (pull request 97).** The state's download host now answers programs with a bot
+  check. Nothing was built to get around it, and so the restaurant and alcohol licenses were not added. Andres
+  will download DBPR's files by hand (question Q138).
+- **An idea parked (pull request 110).** Question Q149 holds the idea of using a Google Maps listing as a hint
+  that a company is the right one. Andres decided to look at it again after the launch.
+- **The rehearsal for Railway.** Railway is the hosting service that decision d37 chose to run the app in
+  place of the Mac. A full load of the app's six tables into Postgres on the Mac took about 12 minutes, and
+  every row count matched Snowflake's.
+- **Late on Dec 17, after that day's entries.** Pull requests 91 to 96 merged. Four of them, 92 to 95,
+  prepared the public beta of decision d37: a Beta tag on every page, limits on searches, draft terms and
+  privacy pages, and a guide for deploying on Railway.
+- **Answers.** Andres's answers to questions Q79, Q138 to Q145 and Q147 are in `docs/open_questions.md`. One
+  part of Q147 stays open, which is whether a plain link to Google Maps is within Google's terms.
+
+### Day 14, later — 2026-12-19: the app's data loads on Railway
+
+- **What it is.** Andres began the guide, `docs/deploy_railway.md`, late on Dec 18, with a hard spending limit
+  first and then a Postgres database. Railway had put the database in Amsterdam, and it was moved to the
+  eastern United States while it was still empty, because moving it after the load would be slow.
+- **The first load stopped with "No space left on device".** The disk was fine. Postgres had split one large
+  check among helper processes, which pass data to each other through a small area of shared memory. The check
+  asked for 134 MB of it, and [Railway gives 64 MB](https://docs.railway.com/databases/postgresql) unless a
+  setting is changed.
+- **The fix.** Two settings now tell Postgres to use no helpers: `max_parallel_workers_per_gather = 0` for
+  queries and `max_parallel_maintenance_workers = 0` for building indexes
+  ([Postgres manual](https://www.postgresql.org/docs/current/runtime-config-resource.html)). Railway also has
+  a variable that raises the 64 MB, and it was left alone, because Railway warned that a database whose
+  variables are changed by hand loses its support.
+- **The tradeoff.** A very large query or an index build now runs in one process, and so it takes longer.
+- **The result.** The second load finished that evening, and every count matched Snowflake's, 12,988,435
+  companies included. The database's public address was then removed, and so the database can no longer be
+  reached from the internet.
+- **What it taught.** Read the whole error. It said "no space", and it also said which space had run out: a
+  "shared memory segment".
+- **What comes next for matching.** That evening Andres chose two next steps. The search will first learn to
+  forgive a one-letter typo (question Q114). After that, a model call that picks among the closest companies
+  will be tested, which the approved scope already allows for close name matches.
+
+### Day 15 — 2026-12-23: the app moves from the Mac to Railway, and the first survey comes in
+
+- **The short version.** The app at app.datumriskservices.com now runs on Railway and not on Andres's Mac, and
+  anyone can open it without an access code. That is the public beta of decision d37. The first contractor
+  survey came in the same day.
+- **The first run, about 1:26 AM Eastern.** Railway keeps a change "staged" until someone presses Deploy, and
+  these changes had never been deployed. Once Deploy was pressed, the app was built and then stopped itself,
+  because it had no access code and nothing told it to be public. Rule W8 asks for that: a forgotten setting
+  has to lock the app and not open it. With its settings in place the app answered the health check, opened
+  with no sign-in box, and put the right company first in both test searches. This was on a test address from
+  Railway, which was removed after the checks.
+- **The certificate.** Andres then pointed app.datumriskservices.com at Railway, and browsers showed a
+  certificate error until the afternoon, because Railway's first try to get the certificate had failed. The
+  DNS records were right. The likely cause, which nobody has proved, is that the try ran before the DNS change
+  had spread. Andres approved one retry, which got the certificate within a minute at about 2:55 PM, and the
+  same checks passed on the real address.
+- **The old road is closed.** Andres approved step 8 of `docs/deploy_railway.md`, and it was finished by about
+  4:00 PM. The Cloudflare Access lock, which was the sign-in page in front of the app, was deleted. The tunnel
+  and the Mac's own copy of the app were stopped, and the tunnel was then deleted in Cloudflare. The site
+  still opened, and a search and a report still worked, and so the Mac can be switched off without closing the
+  app.
+- **What this changes.** A merge is now a release. Railway deploys every merge to `main` once GitHub's checks
+  pass. It did so by itself for pull requests 114, 118 and 119, each within two minutes of the merge. It uses
+  the settings it has stored, and so nobody types a restart command that could leave one out. Each deploy also
+  starts both search limits again from zero, because the app counts them in memory
+  (`src/datum/web/limits.py`).
+- **What is left of the move.** Step 6 of the guide also asks for ten timed searches, and only one was timed,
+  at 2.6 seconds with the model call included. Step 9 points datumriskservices.com at Railway, and until then
+  that address shows the older static page. Steps 10 and 11 retire that page and check the cost after a day.
+  The guide still reads as a plan that nobody has run, and correcting it is on the Next list.
+- **The first survey.** A contractor answered all six questions of the 3-minute survey, and the $10 gift card
+  promised for it went out the same afternoon. The answers stay out of this file, because the repo is public.
+  No contractor has agreed to a research call yet.
+- **The first misses in the live beta.** Andres tried the app that afternoon, and three searches fell short. A
+  store typed by its shopping center's name and street address was not found. The records Datum holds do not
+  have that address, and so a search by address would not have found it either. A name typed with "and" was
+  missed where the company is registered with "&". The right name did find the company, and the card showed
+  only its headquarters. The fix for "and" is being built, and it will be a pull request of its own.
+- **The documents.** Pull request 113 shortened the project instructions, and pull request 114 brought older
+  documents in step with the launch rule (decisions d32 and d36). Pull requests 115 and 116 do the same for
+  the Florida brief, the file Claude Code builds from, and for the MVP plan, the plan for the first version.
+  Both wait for Andres to read them. Pull request 118 took plan usage tracking out of the documents, and pull
+  request 119 brought it back a few minutes later, when Andres decided to keep it.
+- **The study notes.** `CONCEPTS.md` gains two sections, one on the basic website words and one on what HTML,
+  CSS and JavaScript each do.
+- **The Next list.** The launch estimate is now Dec 25, 2026, and four steps were added. The automatic check
+  of the Mac's restart command moves to "Later", because the Mac no longer serves the app.
 
 ---
 
