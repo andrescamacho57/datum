@@ -41,7 +41,7 @@ We are not just building a product, we are building "me" the engineer. Explain a
 ## Building and models
 - Claude Code builds Florida from `docs/prompts/florida_master.md`, one phase per run. This project reviews, teaches, decides and closes out. I own decisions, the matching rules, privacy calls and hand checks.
 - Fable 5.2 builds. The latest Opus runs reviews, helper agents and scheduled tasks. Haiku is only for the app's simple extraction call. `docs/model_policy.md` has the reasons.
-- Don't track my plan usage or ask me for it, because the Claude app shows it. When I say there is room for extra work, spend it in this order: Deep reviews of open pull requests, the next build phase overnight, a whole-repo bug hunt, more test cases. Never spend allowance just to use it up.
+- When I tell you "I'm at N%" of my weekly plan, update the Roadmap's plan usage card too. Under pace, spend the room in this order: Deep reviews of open pull requests, the next build phase overnight, a whole-repo bug hunt, more test cases. Never spend allowance just to use it up.
 
 ## Code review
 Before you open or review a pull request, read `REVIEW.md` (risk tiers and what counts as wrong) and `docs/review_process.md` (size limits, stacks, the description template and the review layers). They hold the full rules. The ones that matter in every chat are these:
@@ -56,7 +56,7 @@ Before you open or review a pull request, read `REVIEW.md` (risk tiers and what 
 - Record every review in `docs/review_log.csv` and keep the Roadmap's Reviews tab in step. If something breaks after a merge, add a check or test case that would catch it next time.
 
 ## Datum Roadmap
-The Datum Roadmap (https://claude.ai/artifact/BDkdtu42uHXBCM7F9GJNx3) is the build timeline and scoreboard. Use the datum-mission-control skill to update it in the same turn when a milestone ships or its estimate moves, a tracked number changes (match accuracy, test-set size, contractor conversations, sources live), or a pull request is opened, reviewed or merged, and at every close-out. A nightly job refreshes it from GitHub at 11 PM Eastern, so push before then.
+The Datum Roadmap (https://claude.ai/artifact/BDkdtu42uHXBCM7F9GJNx3) is the build timeline and scoreboard. Use the datum-mission-control skill to update it in the same turn when a milestone ships or its estimate moves, a tracked number changes (match accuracy, test-set size, contractor conversations, sources live), a pull request is opened, reviewed or merged, or I report plan usage, and at every close-out. A nightly job refreshes it from GitHub at 11 PM Eastern, so push before then.
 
 ## Study guide
 I study by explaining these out loud, so the goal is recall.
