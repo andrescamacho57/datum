@@ -69,8 +69,8 @@ The spec comes first, so Claude Code always has a target ("spec-driven developme
 | A6 | **Every** fact has a source link and a fetched date. Building a fact without both raises an error | pytest on the `Fact` model (CLAUDE.md rule 3) + dbt `not_null` tests |
 | A7 | Flags attach only to **CONFIRMED** links. **AMBIGUOUS** ones show as "possible match: verify" and aren't counted | Linkage eval + unit test |
 | A8 | The report lists sources checked and sources **not** checked. When nothing turns up it says "No flags found in the sources checked" (never "clean") | Template test |
-| A9 | Private: an access code is required, and search engines are told not to index it | Manual check + `noindex` meta tag |
-| A10 | Lookup eval is at least as good as v1. The launch is judged on today's numbers for the two measures of decision d32, and no higher number has to be reached first (decision d36). The goal after launch is 90% first place on 50 checked cases. Linkage eval: **0 wrong** among CONFIRMED on ≥ 30 hand-checked links | `python -m evals.run` |
+| A9 | Until the public beta opens, the app is private: an access code is required, and search engines are told not to index it. The beta needs no code (decision d37) and has a per-visitor search limit, a daily cap on model calls and a Beta tag on every page | Manual check + `noindex` meta tag while private |
+| A10 | The launch is judged on the two measures of decision d32, at the numbers decision d36 accepted: the right company among the first five for 756 of 1,000 test notes, and 99 of 100 companies found in five tries. No higher number has to be reached first. The goal after launch is 90% first place on 50 checked cases. Links: **0 wrong** among CONFIRMED on ≥ 30 hand-checked links, which passed on Dec 15, 2026 (`PROGRESS.md`, Day 12) | `python -m evals.synth_run` on the Mac, which holds its git-ignored inputs, prints the first two. The accepted run is in `docs/legs/f3-trade-name-places.md` |
 | A11 | Usable at iPhone width (390 px): no sideways scrolling, buttons easy to tap | Chrome device toolbar + your phone |
 | A12 | Spend is capped everywhere: Snowflake resource monitor, Railway usage limit, Anthropic Console spend limit | Screenshots in `docs/costs.md` |
 
@@ -184,7 +184,7 @@ This puts the roadmap chat's [Agentic Engineering Playbook](https://claude.ai/ar
 
 | Eval | Set | Metrics | Gate |
 |---|---|---|---|
-| Lookup | `pipeline/seeds/test_set.csv`, grown to 50 on Day 3 | top-1, recall@5, wrong_match, ask rate, $ per run | No higher number to reach before launch (decision d36), wrong_match ≈ 0. After launch: 90% first place |
+| Lookup | `pipeline/seeds/test_set.csv`, grown to 50 on Day 3 | top-1, recall@5, wrong_match, ask rate, $ per run | For a change to the search or the extraction, the gate of decision d31. For the launch, the numbers of decision d36 (A10). After launch, 90% first place |
 | Linkage | `evals/linkage_set.csv`, ≥ 30 hand-checked lien/license links | wrong among CONFIRMED, CONFIRMED coverage | **0 wrong** |
 
 **Charts:**
@@ -206,7 +206,7 @@ This puts the roadmap chat's [Agentic Engineering Playbook](https://claude.ai/ar
 - Agents work on branches, never `main`.
 - Every unattended run has a done condition, a cap, and a PR you approve.
 - Secrets stay unreadable to Claude.
-- Nothing reaches a contractor until you've verified it by hand. The 90% goal no longer decides when this rule ends (changed Dec 23, 2026). Decision d36 judges the launch on today's numbers, and decision d32 says that the hand checks of links stay.
+- Nothing reaches a contractor until you've verified it by hand. That rule holds until the public beta opens, because the beta answers anyone and nobody can check each report first (decision d37). Demo reports and samples of links are still checked by hand after that. This is the working rule of question Q150.
 - We review together before anything is customer-facing.
 
 **Cost hygiene:**
@@ -467,7 +467,7 @@ This puts the roadmap chat's [Agentic Engineering Playbook](https://claude.ai/ar
 2. **[You + reviewer subagent]** Wording review against rule 2: facts, never conclusions.
 3. **[VS Code terminal, night] The unattended loop:**
    - In a worktree on branch `loop/search-tuning`, run `claude -p "<goal>" --max-turns 40` with a dollar cap. Check `claude --help` for the budget flag's exact name 🟡.
-   - Goal: raise recall@5 and top-1 on `python -m evals.run` without raising wrong_match; one change per commit; stop after 3 attempts that don't improve; open a PR with the eval diff.
+   - Goal: raise recall@5 and top-1, and keep a change only when it passes the gate of decision d31; one change per commit; stop after 3 attempts that don't improve; open a PR with the eval diff.
 
 **Done when:** 5 sample reports render with every applicable flag, every fact is clickable, and the loop has started with caps.
 **Cost:** loop capped at $5 🟡 (headless runs can bill the API key; check `/status`).
@@ -553,13 +553,13 @@ You can't stand at supply-house counters until Nov 10, so this week books the in
 | Postgres too big for the Railway plan | Low–medium | Slim columns; or Supabase Pro (8 GB) 🟡 |
 | A day takes 2× longer | High | Extend the dates; keep the scope (decided Nov 11) |
 | Wrong company flagged | Low with d19 | Linkage eval gate (0 wrong among CONFIRMED) + hand-verified demo reports |
-| Legal: showing Duval data or report wording | Medium | Pilot label, facts-only wording, hand verification; a lawyer's review after the launch, before Datum is offered to contractors beyond it (decision d33) |
+| Legal: showing Duval data or report wording | Medium | Pilot label, facts-only wording, hand verification; a lawyer's review after the launch, before Datum is offered to contractors beyond it or sooner if a working rule can no longer hold one of the lawyer questions (decision d33) |
 
 **When work slips (decided Nov 11):** extend the dates. Scope and order of work stay the same. The web app gets built because a tangible product gives contractors a taste of Datum and gives us a real starting point to iterate on. Order can still change for correctness, which isn't a cut: for example, the linking rule is fixed before lien flags appear in the report.
 
 **Always required, whatever the date:**
 - provenance on every fact
-- private access
+- private access until the public beta opens (decision d37)
 - hand-verified demo reports
 - the two evals
 - spend caps
