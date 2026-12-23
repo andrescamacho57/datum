@@ -1117,9 +1117,9 @@ that tells a visitor where the building stands.
   Cloudflare holds Datum's entries. An `A` record gives a name's IP address, and a `CNAME` record says "this name is
   another name for that one", which is how a subdomain can point to a host such as Railway.
 - **Certificate:** a file that lets the browser check that the server it reached really speaks for that domain, so
-  the two can set up an encrypted connection (HTTPS). The issuer checks who controls the domain
-  ([Let's Encrypt](https://letsencrypt.org/docs/faq/)). It does not check that the business is honest, so a scam site
-  can have a valid certificate too.
+  the two can set up an encrypted connection (HTTPS). Its issuer first checks that whoever asks for it controls the
+  domain ([Let's Encrypt](https://letsencrypt.org/docs/faq/)). The issuer does not check that the business is honest,
+  so a scam site can have a valid certificate too.
 - **Tunnel:** a connection that a machine opens outward to Cloudflare, which then sends visitors back down it
   ([Cloudflare](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/)). It lets
   the Mac serve the app without opening the home router. A tunnel is not temporary by nature. Datum's is, because
@@ -1128,8 +1128,7 @@ that tells a visitor where the building stands.
 **The order of a visit.** The browser reads the domain name in the URL, asks DNS for the IP address, connects to that
 machine, checks its certificate, and only then asks for the page.
 
-- **The lesson.** Each word is a separate step that can fail alone. When a site does not open, ask which step broke:
-  the name, the machine, the certificate or the app. A correct DNS record with no certificate still gives a browser
-  warning.
+- **The lesson.** Each step of a visit can fail alone. When a site does not open, ask which step broke: the name, the
+  machine, the certificate or the app. A correct DNS record with no certificate still gives a browser warning.
 - **The tradeoff.** Serving from the Mac through a tunnel adds no hosting bill, but the site stops when the Mac
   sleeps. A paid host stays on, and it costs money every month.
