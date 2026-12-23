@@ -74,4 +74,3 @@ Whenever 2 or more agents or scheduled tasks work together, show how they connec
 - Under the diagram, each agent gets a card with what it does, "Where it runs" and "Why there", and one plain sentence covers the main tradeoff.
 - When 5 or more agents depend on each other, give them short, memorable names (like Scout or Courier). Otherwise use a plain name that says what the task does (like "Weekly trips scan").
 - Keep it on the project's dashboard, and update every copy in the same turn whenever an agent is added, changed or removed.
-- Example to copy: "How the system runs" on my Job Search Dashboard, https://claude.ai/artifact/3UbUYrFvwP8ZEjgg7xGSnN
