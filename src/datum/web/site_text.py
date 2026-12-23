@@ -238,14 +238,15 @@ FAQ = (
     # A report's summary reads "in the sources checked", and every report ends with its two lists, Checked and Not checked.
 )
 
-# Help shape Datum: the two offers of decision d35, in the words of the public page.
+# Help shape Datum: the two offers of decision d35, in the words of the public page. Since decision d38, of Dec 23, 2026, both
+# cards are Home Depot cards and the survey card has no limit on the number of responses.
 HELP_EYEBROW = "Help shape Datum"
 HELP_HEADING = "Help shape Datum, and get a gift card"
 HELP_INTRO = ("We're building Datum around how contractors really check out new clients. "
               "If you run a licensed Florida trade or construction business, pick whichever works for you.")
 SURVEY_REWARD = "$10"
 SURVEY_HEADING = "Answer a 3-minute survey"
-SURVEY_TEXT = "Six short questions about how you check out new commercial customers. Answer all six and get a $10 Home Depot or Lowe's e-gift card."
+SURVEY_TEXT = "Six short questions about how you check out new commercial customers. Answer all six and get a $10 Home Depot e-gift card."
 SURVEY_BUTTON = "Take the survey"
 SURVEY_NEW_TAB = " (opens in a new tab)"       # read aloud after the button's label, and not shown
 SURVEY_URL = "https://docs.google.com/forms/d/e/1FAIpQLSd7qHP60lcCptoag9YjJGJrNO9ff2u0FhBUi7Dl5fROVkF51A/viewform"
@@ -253,10 +254,10 @@ SURVEY_URL = "https://docs.google.com/forms/d/e/1FAIpQLSd7qHP60lcCptoag9YjJGJrNO
 # address outside the app that the home page links to, and a link is all it is: the page loads nothing from it.
 CALL_REWARD = "$50"
 CALL_HEADING = "Talk with us for 15 minutes"
-CALL_TEXT = "A phone call about the same questions. It's research, not a sales call, and there's nothing to buy. Afterward we send a $50 Home Depot or Lowe's e-gift card."
+CALL_TEXT = "A phone call about the same questions. It's research, not a sales call, and there's nothing to buy. Afterward we send a $50 Home Depot e-gift card."
 CALL_BUTTON = "Email us to set up a call"
 CALL_MAILTO = CONTACT_MAILTO + "?subject=15-minute%20call"
-HELP_TERMS = "The survey card is one per business, for licensed Florida trade contractors, for the first 50 responses. The survey form lists its full terms."
+HELP_TERMS = "The survey card is one per business, for licensed Florida trade contractors. The survey form lists its full terms."
 
 # The closing call to action.
 CLOSING_HEADING = "See what is on file before you take the work."
