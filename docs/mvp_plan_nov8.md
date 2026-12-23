@@ -69,7 +69,7 @@ The spec comes first, so Claude Code always has a target ("spec-driven developme
 | A6 | **Every** fact has a source link and a fetched date. Building a fact without both raises an error | pytest on the `Fact` model (CLAUDE.md rule 3) + dbt `not_null` tests |
 | A7 | Flags attach only to **CONFIRMED** links. **AMBIGUOUS** ones show as "possible match: verify" and aren't counted | Linkage eval + unit test |
 | A8 | The report lists sources checked and sources **not** checked. When nothing turns up it says "No flags found in the sources checked" (never "clean") | Template test |
-| A9 | Until the public beta opens, the app is private: an access code is required, and search engines are told not to index it. The beta needs no code (decision d37) and has a per-visitor search limit, a daily cap on model calls and a Beta tag on every page | Manual check + `noindex` meta tag while private |
+| A9 | Until the public beta opens, the app is private and an access code is required. The beta needs no code (decision d37) and has a per-visitor search limit, a daily cap on model calls and a Beta tag on every page. Search engines are told not to index it, before the beta and in it, and question Q92 holds which pages may ever be listed | Manual check + `noindex` meta tag |
 | A10 | The launch is judged on the two measures of decision d32, at the numbers decision d36 accepted: the right company among the first five for 756 of 1,000 test notes, and 99 of 100 companies found in five tries. No higher number has to be reached first. The goal after launch is 90% first place on 50 checked cases. Links: **0 wrong** among CONFIRMED on ≥ 30 hand-checked links, which passed on Dec 15, 2026 (`PROGRESS.md`, Day 12) | `python -m evals.synth_run` on the Mac, which holds its git-ignored inputs, prints the first two. The accepted run is in `docs/legs/f3-trade-name-places.md` |
 | A11 | Usable at iPhone width (390 px): no sideways scrolling, buttons easy to tap | Chrome device toolbar + your phone |
 | A12 | Spend is capped everywhere: Snowflake resource monitor, Railway usage limit, Anthropic Console spend limit | Screenshots in `docs/costs.md` |
@@ -177,7 +177,7 @@ This puts the roadmap chat's [Agentic Engineering Playbook](https://claude.ai/ar
 
 **The three loops you'll run:**
 - **Inner loop (every task):** act, run the check, fix, repeat until green. A loop only works when a check exists.
-- **Eval loop (every search or linking change):** change one thing, run `python -m evals.run`, compare with `evals/history.csv`, then keep or reject it (the Day 6 v2 decision, now automated).
+- **Eval loop (every search or linking change):** change one thing, run `python -m evals.run` and `python -m evals.synth_run`, compare with `evals/history.csv` and the last leg report, then keep or reject it by the gate of decision d31.
 - **Unattended loop (Day 7 night):** headless `claude -p` on its own branch, with the eval as the goal, a turn cap and a dollar cap, ending in a PR you judge by its eval diff.
 
 **Evals (two sets, one command):**
@@ -467,7 +467,7 @@ This puts the roadmap chat's [Agentic Engineering Playbook](https://claude.ai/ar
 2. **[You + reviewer subagent]** Wording review against rule 2: facts, never conclusions.
 3. **[VS Code terminal, night] The unattended loop:**
    - In a worktree on branch `loop/search-tuning`, run `claude -p "<goal>" --max-turns 40` with a dollar cap. Check `claude --help` for the budget flag's exact name 🟡.
-   - Goal: raise recall@5 and top-1, and keep a change only when it passes the gate of decision d31; one change per commit; stop after 3 attempts that don't improve; open a PR with the eval diff.
+   - Goal: raise recall@5 and top-1, and keep a change only when it passes the gate of decision d31, scored with `python -m evals.synth_run` (copy its git-ignored inputs, `evals/synth_*`, into the worktree first); one change per commit; stop after 3 attempts that don't improve; open a PR with the eval diff.
 
 **Done when:** 5 sample reports render with every applicable flag, every fact is clickable, and the loop has started with caps.
 **Cost:** loop capped at $5 🟡 (headless runs can bill the API key; check `/status`).
