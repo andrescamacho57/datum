@@ -580,7 +580,7 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
   which also tries the step that reads a note, both passed, because both ask from the Mac itself. Every
   visitor who came through the tunnel got a 403, which is the answer for "not allowed". Andres found it by
   opening the site, and a restart with the setting fixed it the same afternoon. Pull request 108 recorded it
-  and added a step to check the restart command automatically.
+  and put an automatic check of the restart command on the Next list.
 - **What the outage taught.** A health check has to ask the way a visitor does. A plain request from the Mac
   was let in while everyone else was shut out. A request that carries a visitor's address, as the tunnel's
   requests did, shows the fault even when it is sent from the Mac.
