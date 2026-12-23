@@ -1115,15 +1115,15 @@ that tells a visitor where the building stands.
 - **DNS (Domain Name System):** the directory that turns a name into an IP address
   ([MDN](https://developer.mozilla.org/en-US/docs/Learn_web_development/Getting_started/Web_standards/How_the_web_works)).
   Cloudflare holds Datum's entries. An `A` record gives a name's IP address, and a `CNAME` record says "this name is
-  another name for that one", which is how a subdomain points to Railway.
+  another name for that one", which is how a subdomain can point to a host such as Railway.
 - **Certificate:** a file that lets the browser check that the server it reached really speaks for that domain, so
   the two can set up an encrypted connection (HTTPS). The issuer checks who controls the domain
   ([Let's Encrypt](https://letsencrypt.org/docs/faq/)). It does not check that the business is honest, so a scam site
   can have a valid certificate too.
 - **Tunnel:** a connection that a machine opens outward to Cloudflare, which then sends visitors back down it
-  ([Cloudflare](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/)). It let
+  ([Cloudflare](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/)). It lets
   the Mac serve the app without opening the home router. A tunnel is not temporary by nature. Datum's is, because
-  Railway replaces it.
+  the plan is for Railway to replace it (decision d37).
 
 **The order of a visit.** The browser reads the domain name in the URL, asks DNS for the IP address, connects to that
 machine, checks its certificate, and only then asks for the page.
