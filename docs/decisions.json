@@ -302,5 +302,13 @@
   "why": "Andres's decision of Dec 17, 2026, given in chat, which carries out decision d18 (Postgres on Railway). Railway Pro because the 6.4 GB database does not fit Hobby's 5 GB volume (docs/hosting_options.md). Public mode is the switch APP_PUBLIC=yes, so the access code of working rule W8 stays the default and a slip in the setting closes the app. The terms and privacy pages are drafts for a lawyer, questions Q132 and Q133, and do not block the launch.",
   "status": "Approved",
   "revisit": "When the daily cap on model calls is reached on more than one day, or when the bill passes the $40 hard usage limit set in docs/deploy_railway.md."
+ },
+ {
+  "id": "d38",
+  "date": "Dec 23, 2026",
+  "decision": "Both gift cards of decision d35, the $10 survey card and the $50 call card, are Home Depot e-gift cards, and the survey card is no longer limited to the first 50 responses. This changes those two points of d35 and none of its other conditions.",
+  "why": "Andres's decisions of Dec 23, 2026, given in chat. Andres did not want a contractor to think that a limit could cost them the card, and if more good answers arrive than Andres wants to pay for, the survey is closed. Home Depot was chosen because Andres wanted the store with more contractor customers: professional customers are about half of Home Depot's sales (its investor conference of Dec 9, 2025) and about 30 percent of Lowe's (its 2026 fact sheet).",
+  "status": "Approved",
+  "revisit": "When the reply rate shows which offer contractors take, or when more good answers arrive than Andres wants to pay for."
  }
 ]
