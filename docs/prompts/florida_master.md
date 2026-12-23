@@ -1,4 +1,4 @@
-# Florida master brief (for Fable 5.2 in Claude Code)
+# Florida master brief (for Claude Code; `docs/model_policy.md` names the model)
 
 Kickoff line Andres types: `Read docs/prompts/florida_master.md. Run Phase A only.`
 Later: `Read docs/prompts/florida_master.md. Run Phase B.` then `Run Phase C.` then `Run Phase D.`, and on Nov 26 `Run legs D3 and D4.` Never start a phase or leg you weren't told to run.
@@ -65,7 +65,7 @@ Datum checks a small trade contractor's commercial client before a job: is it a 
 
 **Review before the pull request** (see `REVIEW.md` and `docs/review_process.md`)
 - When the leg's checks pass, set the risk tier of each pull request in its stack from the table in `REVIEW.md`. The highest tier of any file a pull request touches wins.
-- Review each pull request's diff, against the branch below it, in a fresh context with the `reviewer` subagent, which runs on Opus so the reviewer is a different model from the author:
+- Review each pull request's diff, against the branch below it, in a fresh context with the `reviewer` subagent, so that the reviewer has not seen the author's reasoning:
   - Low: one pass.
   - Medium: one pass, plus `/security-review` when `src/` changed.
   - High: three `reviewer` subagents in parallel, each told to hunt one thing (a wrong link or wrong status; a person's data past staging; a test that cannot fail). Then a fourth checks every finding against the code and drops any it cannot confirm with a file and line.
