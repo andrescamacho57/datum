@@ -1093,3 +1093,82 @@ Source: Anthropic, "Building Effective Agents" (the evaluator-optimizer workflow
 - **The tradeoff.** A place record makes typing easy and adds a second thing that can be wrong. Datum states
   a record as a fact about a company only on a confirmed link, so a place can be offered as a candidate for the
   contractor to confirm, and it is never shown as a fact about a company.
+
+---
+
+## Website Vocabulary: From the Name to the Machine (Dec 23)
+
+Think of a website as a store. The domain is the store's name, the host is the building, and DNS is the directory
+that tells a visitor where the building stands.
+
+- **Domain:** the name, `datumriskservices.com`. Nobody buys a domain outright. You register it for a year or
+  more, and you keep it by renewing ([MDN](https://developer.mozilla.org/en-US/docs/Learn_web_development/Howto/Web_mechanics/What_is_a_domain_name)).
+- **Subdomain:** a name under the domain, such as `app.datumriskservices.com`. It can point to a different machine
+  than the domain does, and that is how one name can serve both a marketing page and an app.
+- **URL (Uniform Resource Locator):** the full web address of one page. In `https://app.datumriskservices.com/terms`,
+  `https` is the way the browser talks to the server, the middle is the domain name, and `/terms` is the path to the
+  page ([MDN](https://developer.mozilla.org/en-US/docs/Learn_web_development/Howto/Web_mechanics/What_is_a_URL)).
+- **IP address:** the number that locates a machine on the internet, such as `192.0.2.172`. "Address" alone can mean
+  this number or the URL, so say which one you mean.
+- **Host:** the always-on computer that runs the site, or the company that rents it out, such as Railway. In code and
+  settings, "host" often means the name in the URL instead (the hostname).
+- **DNS (Domain Name System):** the directory that turns a name into an IP address
+  ([MDN](https://developer.mozilla.org/en-US/docs/Learn_web_development/Getting_started/Web_standards/How_the_web_works)).
+  Cloudflare holds Datum's entries. An `A` record gives a name's IP address, and a `CNAME` record says "this name is
+  another name for that one", which is how a subdomain can point to a host such as Railway.
+- **Certificate:** a file that lets the browser check that the server it reached really speaks for that domain, so
+  the two can set up an encrypted connection (HTTPS). Its issuer first checks that whoever asks for it controls the
+  domain ([Let's Encrypt](https://letsencrypt.org/docs/faq/)). The issuer does not check that the business is honest,
+  so a scam site can have a valid certificate too.
+- **Tunnel:** a connection that a machine opens outward to Cloudflare, which then sends visitors back down it
+  ([Cloudflare](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/)). It let
+  the Mac serve the app from Dec 12 to Dec 23, 2026, without opening the home router. A tunnel is not temporary by
+  nature. Datum's was, because Railway took over the app (decision d37), and the tunnel was deleted the same day.
+
+**The order of a visit.** The browser reads the domain name in the URL, asks DNS for the IP address, connects to that
+machine, checks its certificate, and only then asks for the page.
+
+- **The lesson.** Each step of a visit can fail alone. When a site does not open, ask which step broke: the name,
+  the machine, the certificate or the app. A correct DNS record with no certificate for that name still gives a
+  browser warning, and that is what the app's address did on Dec 23, 2026 (`PROGRESS.md`, Day 15).
+- **The tradeoff.** Serving from the Mac through a tunnel adds no hosting bill, but the site stops when the Mac
+  sleeps. A paid host stays on, and it costs money every month.
+
+---
+
+## HTML, CSS and JavaScript: What Each Does, and Where a Page Is Made (Dec 23)
+
+MDN, Mozilla's reference site for web developers, compares a web page to a house. HTML is the foundations and the
+walls, and CSS is the paint
+([MDN](https://developer.mozilla.org/en-US/docs/Learn_web_development/Getting_started/Web_standards/The_web_standards_model)).
+JavaScript is then whatever works while somebody is inside, such as the doorbell.
+
+- **HTML (HyperText Markup Language):** the words of a page, and what each piece is, such as a heading, a link or a
+  form. The app keeps its HTML in 11 template files under `src/datum/web/templates/`. A template is a page with
+  blanks to fill in, and even the sentences are blanks there. Most sentences are kept in two Python files,
+  `src/datum/wording.py` and `src/datum/web/site_text.py`. The words that describe a lien or a license come with
+  the data.
+- **CSS (Cascading Style Sheets):** the look of a page, such as its colors, typefaces and spacing. The app has one
+  style sheet, `src/datum/web/static/datum.css`. It names each color once at the top, so a color that changes there
+  changes on every page of the app.
+- **JavaScript:** a program that the browser runs while the page is open. The app has two short ones. One changes
+  the label on the Search button while a search runs, and the other moves the home page as it scrolls. Neither
+  reads what was typed, and every page works without them.
+- **Server-side rendering:** the server makes the finished HTML and sends it to the browser
+  ([MDN](https://developer.mozilla.org/en-US/docs/Glossary/SSR)). The app works this way. It is a Python program
+  built with FastAPI, a tool for answering web requests. It reads a report's facts from Postgres, and Jinja, the
+  template tool, fills the blanks with the facts and the sentences.
+- **Client-side rendering:** the browser makes the HTML itself, with JavaScript
+  ([MDN](https://developer.mozilla.org/en-US/docs/Glossary/CSR)). "Client" means the browser. A page can then
+  change without loading again, which suits a page that keeps moving while it is open, such as a map or a chat.
+
+**Why the app makes its pages on the server.** Decision d20 calls it the simplest correct option, one that puts the
+phone first and is all Python. A report does not change while somebody reads it, so JavaScript has little to do.
+
+- **The lesson.** Before you look for a fault on a page, ask where that part of the page was made. A wrong word
+  most likely comes from one of those two Python files, and a missing fact from the data or from the code that
+  reads it. A wrong color or a crooked layout comes from the style sheet. Something that fails only after the page
+  has opened points to a script.
+- **The tradeoff.** All the code that builds a page stays in one language, Python, and a page carries very little
+  JavaScript. In return, every search loads a whole new page, and a page cannot update by itself. Decision d20 says
+  to look again when the watchlist, a planned list of companies to keep an eye on, needs live updates.
