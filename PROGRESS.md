@@ -653,15 +653,16 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
   7:25 PM datumriskservices.com was pointed at Railway. It was offline for about five minutes, until Railway had
   its certificate, and since then it opens the app. The older static page, which was kept under `site/`, was then
   taken out of the repo. www.datumriskservices.com had no DNS record, and so it showed an error. Andres approved
-  adding one, and since about 8:20 PM it opens the app too.
+  adding one, and since about 8:20 PM it opens the app too. Andres also approved deleting the static page's
+  project at Cloudflare, which was done at 8:37 PM and cannot be undone. That project held three versions of the
+  page. Each was compared with this repo first, and all three are in its history, byte for byte.
 - **Ten timed searches.** Step 6 of the guide asks for them. The notes came from the checked test set, and all ten
   put the right company first, in 1.3 to 4.7 seconds with the model call included. The guide says to give the
   database more memory when a search takes over a second. A note that never reaches the database took about 3
   seconds too, and so most of the wait seems to be the model reading the note. The memory was left as it is for
   now, and having the app log the time of each part is on the Next list.
-- **What is left of the move.** Step 10 still has to delete the static page's project at Cloudflare and to take
-  `site/` out of `REVIEW.md`, and step 11 checks the cost after a day. The guide still reads as a plan that nobody
-  has run, and correcting it is on the Next list.
+- **What is left of the move.** Step 10 still has to take `site/` out of `REVIEW.md`, and step 11 checks the cost
+  after a day. The guide still reads as a plan that nobody has run, and correcting it is on the Next list.
 - **The first survey.** A contractor answered all six questions of the 3-minute survey, and the $10 gift card
   promised for it went out the same afternoon. The answers stay out of this file, because the repo is public.
   No contractor has agreed to a research call yet.
@@ -688,7 +689,7 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
 Dates are targets, not deadlines. When work slips, the dates move and the scope stays. The launch
 estimate is Dec 25, 2026.
 
-1. Finish docs/deploy_railway.md: steps 10 and 11.
+1. Finish docs/deploy_railway.md: step 11, the check of the cost.
 2. Take site/ out of REVIEW.md, in a High-tier pull request.
 3. Correct docs/deploy_railway.md to match the real deploy.
 4. Fix the three searches that fell short in the live app on Dec 23.
