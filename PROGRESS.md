@@ -720,10 +720,10 @@ estimate is Dec 25, 2026.
 
 1. Finish docs/deploy_railway.md: step 11, the check of the cost.
 2. Correct docs/deploy_railway.md and the questions that name site/.
-3. Repeat the store searches of Dec 23 in the live app.
-4. Answer Q152 and Q153 on "and" and on trying a note's address.
-5. Bring in the addresses of stores (question Q154).
-6. Use a typed ZIP code in the search (question Q105).
+3. Use a typed ZIP code in the search (question Q105).
+4. Count "and" and "&" as one word in the order (question Q152).
+5. Try the typed address when a name finds nobody (question Q153).
+6. Bring in the addresses of stores (question Q154).
 7. Compare five reports with their official pages by hand.
 8. Open the live app on an iPhone.
 9. Make the name search forgive a one-letter typo (question Q114).
