@@ -394,6 +394,7 @@ def test_the_header_and_the_landscape_reach_both_edges_of_the_window():
     # gives the header, its row, the home page's main part, the hero and the landscape, in each rule whose selector ends in one of
     # those five names. They are typed out here, so a new one fails the test. It does not see a rule that reaches one of the five under
     # another name, such as `.home .wrap` or `body`, or another property that moves an edge, such as `align-self` or `transform`.
+    # scripts/preview_pages.py, which is run by hand, measures the edges themselves in Chrome.
     keeps_away = r"(?:min-|max-)?(?:width|inline-size)|(?:margin|padding)(?:-left|-right|-inline[a-z-]*)?|border-radius"
     assert declared(".site-header", keeps_away) == [] and declared(".hero", keeps_away) == []
     assert declared(".site-header .wrap", keeps_away) == [(".site-header .wrap", "max-width", "none")]   # which lifts the ceiling that .wrap gives every column

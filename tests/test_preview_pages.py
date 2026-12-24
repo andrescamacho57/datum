@@ -96,3 +96,22 @@ def test_the_contrast_ratio_is_the_one_wcag_defines():
     assert round(preview_pages.contrast("#000000", "#ffffff"), 2) == 21.0
     assert preview_pages.contrast("#1c2b36", "#1c2b36") == 1.0
     assert round(preview_pages.contrast("#767676", "#ffffff"), 2) == 4.54
+
+
+def test_a_cut_word_a_second_row_and_a_band_that_stops_short_are_problems_and_the_widths_where_they_showed_are_looked_at():
+    # Until Dec 23, 2026 the home page's header cut its words in two in a window 640 to 887 pixels wide, as in "Conta" over "ct". Nobody
+    # saw it, because the script looked at a phone's and a laptop's width only. The first repair kept every word whole and pushed a very
+    # narrow page sideways, so a width where each of the two went wrong is looked at now. The browser half measures the pages and no
+    # test runs it, so problems() is given a measurement here in the form that half returns.
+    page = {"scrollWidth": 768, "innerWidth": 768, "wide": [], "small": [], "labelLooks": [], "cut": [], "under": False, "short": []}
+
+    def found(**changed) -> list[str]:
+        return preview_pages.problems({"outside_requests": [], "pages": {"01_home.png": page | changed}, "search_button": {}, "sheets": {}})
+
+    assert found() == []
+    assert found(cut=["Contact"]) == ["01_home.png: the header cuts a word in two: Contact"]
+    assert found(under=True) == found(under=True, scrollWidth=390, innerWidth=390) == ["01_home.png: the header takes two rows"]
+    assert found(under=True, scrollWidth=240, innerWidth=240) == []         # on a zoomed phone the name and the button have no room on one row
+    assert found(short=[".land"]) == ["01_home.png: this stops short of an edge of the window: .land"]
+    widths = preview_pages.WIDTHS
+    assert min(widths) <= 240 and any(640 <= width < 888 for width in widths) and max(widths) > 1120   # the home page's header and landscape stood in a column 1,120 pixels wide
