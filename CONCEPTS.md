@@ -1208,8 +1208,8 @@ phone first and is all Python. A report does not change while somebody reads it,
   symbol. Then check each extra answer against what was typed, because the second question can bring back far more
   than the company it was meant to find.
 - **The tradeoff.** The database has to answer one more question for such a name. When 60 such names were timed on a
-  test machine, 95 of 100 searches finished within 1.4 seconds, where it was 0.7. A name with neither is looked up
-  once, as before. Over all kinds of names, 95 of 100 finish within 0.6 seconds, and the target is 1.
+  test machine, 95% of the searches finished within 1.4 seconds, where it was 0.7. A name with neither is looked up
+  once, as before. Over all kinds of names that time went from 0.4 to 0.6 seconds, and the target is 1.
 
 ---
 

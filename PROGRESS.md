@@ -696,7 +696,8 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
 
 - **Two merges.** Andres said yes to pull requests 127 and 128, and Railway had each one live within two minutes
   of its merge. The name typed with "and" on Dec 23, a bookstore chain's with an extra s, was then searched again
-  in the live app, and it listed five companies of the chain.
+  in the live app, and it listed five companies of the chain. The other two searches that fell short need the
+  addresses of stores first (question Q154), and so repeating them comes after that step.
 - **Pull request 127.** A name typed with "and" now also finds a company registered with "&", and the other way
   round. The launch numbers did not move: the right company is among the first five for 783 of the 1,000 test
   notes, and 99 of 100 companies are found in five tries. Names with either of the two are slower. On the test
@@ -723,7 +724,7 @@ estimate is Dec 25, 2026.
 3. Use a typed ZIP code in the search (question Q105).
 4. Count "and" and "&" as one word in the order (question Q152).
 5. Try the typed address when a name finds nobody (question Q153).
-6. Bring in the addresses of stores (question Q154).
+6. Bring in store addresses (Q154), then repeat the Dec 23 searches.
 7. Compare five reports with their official pages by hand.
 8. Open the live app on an iPhone.
 9. Make the name search forgive a one-letter typo (question Q114).
