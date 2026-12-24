@@ -277,7 +277,7 @@
   "decision": "The site/ folder, which holds the public marketing page for datumriskservices.com, is Medium tier in REVIEW.md.",
   "why": "Andres's decision of Dec 15, 2026, given in chat. The page is public wording, so a wrong claim reaches visitors once it is uploaded, but no pipeline or report reads it and it names no company. The review of the change added, and Andres has not yet confirmed, that a site/ change showing a sample report, quoting the wording of a flag or naming a real company is High under the existing High row.",
   "status": "Superseded",
-  "revisit": "Ended on Dec 23, 2026, when the app took the static page's place (decision d37) and pull request 125 removed site/. REVIEW.md now applies the review rule to the app's home page, and Andres confirmed its High part by merging the pull request that moved it."
+  "revisit": "Ended on Dec 23, 2026, when the app took the static page's place (decision d37) and pull request 125 removed site/. REVIEW.md now applies the review rule to the app's home page, and the High part that Andres had not confirmed moved with it unchanged in purpose."
  },
  {
   "id": "d35",
