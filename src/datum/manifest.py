@@ -6,8 +6,8 @@ we FETCHED it from the source. The manifest records the fetch itself: which file
 which exact address, at what moment, how big it was and its checksum.
 
 How it is used:
-    1. Each downloader calls record_fetch() right after a file lands on disk. One file = one row
-       appended to data/raw/fetch_manifest.csv.
+    1. Each downloader calls record_fetch() right after a file lands on disk, and dbpr_drop.py does
+       so for a file that a person downloaded. One file = one row appended to data/raw/fetch_manifest.csv.
     2. Files that were downloaded before the manifest existed are backfilled from their
        modification time, marked is_approximate = true. That includes the state's corporate
        files, which were pulled by hand and have no downloader (sunbiz_cor.py):
@@ -41,10 +41,10 @@ class FetchRecord:
     source: str                             # which source the file belongs to: one of SOURCES
     file_name: str                          # the file's name on disk, e.g. d2026110501id.16
     source_url: str                         # the exact address the file came from
-    fetched_at_utc: datetime                # when the download finished, in UTC
+    fetched_at_utc: datetime                # when the file was fetched, in UTC
     size_bytes: int                         # the file's size as fetched
     sha256: str                             # checksum of the bytes as fetched: proves later that the file hasn't changed
-    is_approximate: bool = False            # True when fetched_at_utc is the file's modification time, not a measured fetch time
+    is_approximate: bool = False            # True when fetched_at_utc was not measured but read from the file on disk: when it was changed, or created (dbpr_drop.py)
 
     def __post_init__(self) -> None:        # runs right after __init__: refuse a record that breaks rule 3
         if self.source not in SOURCES:                             # a typo here would split one source into two

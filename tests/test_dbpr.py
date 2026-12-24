@@ -15,7 +15,7 @@ import pytest                               # the test runner; pytest.raises che
 
 from datum import dbpr
 from datum.dbpr import (
-    DISCIPLINE_FILES, DISCIPLINE_HEADER, LICENSE_FILE, DbprFile, DbprValidationError, backfill_manifest, looks_like_header, main,
+    DISCIPLINE_FILES, DISCIPLINE_HEADER, LICENSE_FILE, DbprFile, DbprValidationError, backfill_manifest, discipline_file, looks_like_header, main,
 )
 from datum.manifest import read_manifest
 
@@ -84,6 +84,13 @@ def test_too_few_rows_is_rejected():
         replace(LICENSE_FILE, file_name="construction_license_20.csv").validate(FIXTURES)
 
 
+def test_a_short_discipline_file_is_rejected_unless_its_year_is_new():
+    # The five years that were on the state's page on 2026-11-12 have hundreds of cases each. A year that has just begun has few.
+    with pytest.raises(DbprValidationError, match="19 data rows, expected at least 100"):
+        replace(discipline_file("2526"), file_name="contractor_disc_lic_19.csv").validate(FIXTURES)
+    assert replace(discipline_file("2627"), file_name="contractor_disc_lic_19.csv").validate(FIXTURES).data_rows == 19
+
+
 def test_missing_file_is_rejected(tmp_path):
     # tmp_path is an empty temporary folder pytest creates for this one test.
     with pytest.raises(DbprValidationError, match="file not found"):
@@ -93,6 +100,13 @@ def test_missing_file_is_rejected(tmp_path):
 def test_empty_file_is_rejected(tmp_path):
     (tmp_path / LICENSE_FILE.file_name).write_bytes(b"")           # a zero-byte file with the right name
     with pytest.raises(DbprValidationError, match="file is empty"):
+        LICENSE_FILE.validate(tmp_path)
+
+
+def test_a_file_whose_rows_cannot_be_read_is_rejected(tmp_path):
+    # After a quote mark that never closes, the rest of the file is one field, and Python reads no field over 131,072 characters.
+    (tmp_path / LICENSE_FILE.file_name).write_bytes(b'"' + b"06,QB,ACME BUILDERS INC\n" * 10_000)
+    with pytest.raises(DbprValidationError, match="field larger than field limit"):
         LICENSE_FILE.validate(tmp_path)
 
 
@@ -108,7 +122,7 @@ def test_backfill_adds_an_approximate_row_for_each_file_on_disk(tmp_path):
 def test_the_program_cannot_ask_a_server_for_a_file():
     # No program of Datum's asks DBPR's server (question Q138). This only reads the program's text, so it sends nothing, also on the day it fails.
     imported = re.findall(r"^\s*(?:from|import) +(\S+)", Path(dbpr.__file__).read_text(encoding="utf-8"), re.MULTILINE)
-    assert set(imported) == {"csv", "sys", "dataclasses", "pathlib", "datum.manifest", "manifest"}   # none of them can open a connection
+    assert set(imported) == {"csv", "sys", "collections.abc", "dataclasses", "pathlib", "datum.manifest", "manifest"}   # none of them can open a connection
 
 
 def test_validate_reports_each_file_and_fails_when_one_is_broken(monkeypatch, capsys):
