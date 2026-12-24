@@ -7,16 +7,23 @@ test opens a connection: the download test talks to a stand-in that serves the f
 Run from ~/datum:  pytest
 """
 
+import base64
+import io
 import shutil                               # copies fixture files into a temporary folder
+import socket                               # socketpair: two ends of a line inside this process, no network
+import threading                            # the stand-in server answers while the client connects
 from datetime import date                   # calendar dates
 from pathlib import Path                    # file paths
 from types import SimpleNamespace           # a quick object with named fields, for the stand-in's folder listing
 
+import paramiko                             # the SSH library, which can play the server too
 import pytest                               # the test runner; pytest.raises checks that an error IS raised
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
 
 from datum.manifest import read_manifest
 from datum.sunbiz_flr import (
-    KINDS, SNAPSHOT_DATE, FlrDailyFile, FlrInspectionError, backfill_manifest, download_missing,
+    KINDS, SERVER_KEY, SNAPSHOT_DATE, FlrDailyFile, FlrInspectionError, backfill_manifest, connect, download_missing,
     inspect_all, inspect_file, last_dates_before_snapshot, local_files, missing_business_days,
 )
 
@@ -148,3 +155,50 @@ def test_backfill_covers_dailies_and_the_unzipped_snapshot(tmp_path):
     assert by_name["FLRF.TXT"].source_url == "sftp://sftp.floridados.gov/doc/quarterly/flr/flrf.zip"   # the snapshot's address is the zip
     assert all(r.is_approximate for r in by_name.values())
     assert backfill_manifest(tmp_path, manifest) == 0                     # nothing new the second time
+
+
+@pytest.fixture
+def ssh_server(monkeypatch):
+    """Lets connect() talk to an SSH server inside this process, which holds the key it is given. Returns the passwords the server got."""
+    def start(host_key: paramiko.PKey) -> list[str]:
+        passwords = []
+
+        class Door(paramiko.ServerInterface):
+            def check_auth_password(self, username, password):
+                passwords.append(password)
+                return paramiko.AUTH_SUCCESSFUL
+
+        ours, theirs = socket.socketpair()
+        transport = paramiko.Transport(theirs)
+        transport.add_server_key(host_key)
+        threading.Thread(target=transport.start_server, kwargs={"event": threading.Event(), "server": Door()}, daemon=True).start()
+        real = paramiko.SSHClient.connect
+        monkeypatch.setattr(paramiko.SSHClient, "connect", lambda self, *args, **settings: real(self, *args, sock=ours, **settings))
+        return passwords
+    return start
+
+
+def new_ed25519_key() -> paramiko.Ed25519Key:
+    private = Ed25519PrivateKey.generate().private_bytes(Encoding.PEM, PrivateFormat.OpenSSH, NoEncryption()).decode()
+    return paramiko.Ed25519Key(file_obj=io.StringIO(private))
+
+
+@pytest.mark.parametrize("make_key", [new_ed25519_key, lambda: paramiko.ECDSAKey.generate()], ids=["same type", "another type"])
+def test_a_server_with_another_key_never_gets_the_login(ssh_server, make_key):
+    passwords = ssh_server(make_key())
+    with pytest.raises(paramiko.SSHException, match="[Hh]ost key|not found in known_hosts"):
+        connect()
+    assert passwords == []
+
+
+def test_the_server_with_the_key_in_the_code_gets_the_login(ssh_server, monkeypatch):
+    key = new_ed25519_key()
+    monkeypatch.setattr("datum.sunbiz_flr.SERVER_KEY", key.get_base64())
+    passwords = ssh_server(key)
+    connect().close()
+    assert len(passwords) == 1
+
+
+def test_the_key_in_the_code_is_the_one_the_mac_met():
+    # The fingerprint as `ssh-keygen -lf` printed it on the Mac on Dec 24, 2026, from the file saved on Nov 18.
+    assert paramiko.Ed25519Key(data=base64.b64decode(SERVER_KEY)).fingerprint == "SHA256:xTpc6X81is5Nyh2QXR6hIRhS7ayx5/BMr162zB73xyQ"

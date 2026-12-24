@@ -17,6 +17,7 @@ Sunbiz is the strongest possible starting point for a Florida-first entity-resol
 - **Landing page:** `https://dos.fl.gov/sunbiz/other-services/data-downloads/` (fetched 2026-09-15T09:02Z)
 - **Host:** `https://sftp.floridados.gov` — a web-based file-transfer portal (HTTPS, returned HTTP 200, 12,563 bytes at 2026-09-15T09:03Z) that also answers SSH on tcp/22 (confirmed open from this machine at 2026-09-15T09:03Z).
 - **Credentials:** the Division publishes a shared public account openly on the page above: `Username: Public`, `Password: PubAccess1845!`. **I did not connect or authenticate** — the recon brief forbids using a credential found anywhere, so the file contents below are documented from the Division's own published record layouts, not from files I downloaded. Someone on the project should do one manual pull to confirm.
+- **Server key:** `connect()` in `src/datum/sunbiz_flr.py` accepts one key only, `SHA256:xTpc6X81is5Nyh2QXR6hIRhS7ayx5/BMr162zB73xyQ` (ssh-ed25519). It was saved on the first contact on 2026-11-18 and was the same on 2026-12-24. We have found no fingerprint published by the state, so the first contact is unverified.
 - **Cost:** free. Quoted verbatim below under Terms of use.
 - **Format:** fixed-length ASCII text, **no header row**, one record per line. Zipped for quarterly, plain `.txt` for daily.
 
