@@ -363,6 +363,11 @@ def test_a_corrected_list_does_not_replace_the_file_that_was_loaded(tmp_path, se
             download_quarterly(server, raw_dir, manifest)
     assert loaded.read_bytes() == content and read_manifest(manifest) == rows
     assert not list(raw_dir.rglob("*.part"))
+    # What the message says to do: with its row out of the manifest, the next run takes the corrected file and records it.
+    manifest.write_text("".join(line for line in manifest.read_text().splitlines(keepends=True) if loaded.name not in line))
+    assert download_quarterly(server, raw_dir, manifest) == (0, 2)          # both zips are on disk already
+    assert loaded.read_bytes() == content + content
+    assert sorted(r.file_name for r in read_manifest(manifest)) == ["20270103_FICEVT.TXT", "20270103_FICFILE.TXT"]
 
 
 def test_a_run_that_stopped_before_the_manifest_row_is_finished_by_the_next_one(tmp_path, server, monkeypatch):

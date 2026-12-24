@@ -289,7 +289,8 @@ def unpack(archive: Path, snapshot: date, recorded: dict[str, str]) -> list[tupl
             partial.unlink()                                       # the zip still holds it, so nothing is lost
             raise FicInspectionError(
                 f"{archive.name}: its {member} is dated {snapshot}, as {target.name} is, and holds something else. "
-                "The state may have corrected its list. Nothing was replaced: take the lines loaded under that name out of raw before this one goes in"
+                "The state may have corrected its list, and nothing was replaced. To take the corrected one: delete the lines loaded under that name "
+                "from raw, take its row out of the fetch manifest, run this again, and upload the file with OVERWRITE = TRUE"
             )
         partial.replace(target)                                    # rename only when the whole member arrived
         unpacked.append((target, size, digest.hexdigest()))
