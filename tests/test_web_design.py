@@ -16,6 +16,7 @@ Run from ~/datum:  pytest
 import colorsys                             # turns a color into hue, lightness and saturation
 import re                                   # patterns for colors, classes, addresses and widths
 import sys                                  # the import path
+from html import unescape                   # turns &#39; back into an apostrophe, as a browser does
 from html.parser import HTMLParser          # reads a rendered page's tags
 from pathlib import Path                    # the app's templates and static files
 
@@ -33,6 +34,8 @@ TEMPLATES = sorted((WEB / "templates").glob("*.html"))
 SHEET = WEB / "static" / "datum.css"
 CSS = SHEET.read_text()
 W4_WORDS = ("clean", "safe", "risky", "trustworthy", "reliable", "credit", "score", "recommend")   # typed out, not read from wording.py
+OFFERS = ((site_text.SURVEY_REWARD, site_text.SURVEY_HEADING, site_text.SURVEY_TEXT),
+          (site_text.CALL_REWARD, site_text.CALL_HEADING, site_text.CALL_TEXT))              # the two gift card offers: amount, heading and sentence
 
 # Words that would make a look into a judgment about a company. No class in a template, no selector in the style sheet and no
 # color keyword may be one of them, or be built from one (`flag-danger`, `is_safe`). The brief names the first six.
@@ -521,6 +524,11 @@ def test_the_sites_own_words_are_the_public_pages_footer_and_hold_no_banned_word
     public_page = (WEB.parents[2] / "site" / "index.html").read_text()
     assert "&copy; 2026 Datum" in public_page and site_text.PLACE in public_page and site_text.CONTACT_MAILTO in public_page
     assert public_page.count(f'href="{site_text.SURVEY_URL}"') == 1 and f'href="{site_text.CALL_MAILTO}"' in public_page   # the survey and the call are reached at the public page's own two addresses
+    one_line = " ".join(public_page.split())                                                        # the public page with its line breaks and indents folded into single spaces
+    for reward, heading, sentence in OFFERS:
+        assert one_line.count(f'<h3>{heading}</h3> <p class="reward">{reward}</p> <p>{sentence}</p>') == 1, heading   # each offer has the same heading, amount and sentence there as in the app
+    for shared in (site_text.HELP_INTRO, site_text.HELP_TERMS):
+        assert one_line.count(f">{shared}</p>") == 1, shared                                        # and so do the two lines that say who can take the offers and on what terms
     banned = re.compile(r"\b(" + "|".join(W4_WORDS) + ")", re.IGNORECASE)
     texts = every_text(site_text)
     assert len(texts) >= 60 and "Federal tax liens" in texts and "What does it cost?" in texts     # the texts held in a tuple are read too
@@ -553,6 +561,10 @@ def test_the_home_page_has_the_briefs_sections_in_order_the_real_search_form_and
         assert sample not in home.html, sample                                                      # nothing of the mockup's example shortlist or example report cards
     for unused in ("switch", "tablist", "bold", "classic", "Plus Jakarta", "Archivo"):
         assert unused not in home.html and unused not in without_comments(CSS), unused              # and nothing of its switcher bar or its two other looks
+    offers = unescape(home.html[order[6]:order[7]])                                                 # the section "Help shape Datum", as the app draws it
+    for reward, heading, sentence in OFFERS:
+        assert offers.count(f'<p class="reward">{reward}</p><h3>{heading}</h3><p>{sentence}</p>') == 1, heading   # each offer once, with its own amount
+    assert offers.count(f'<p>{site_text.HELP_INTRO}</p>') == 1 and offers.count(f'<p class="fine">{site_text.HELP_TERMS}</p>') == 1   # the intro above them, and the terms of the survey card under them
     assert home.html.count("<details") == 3 and home.html.count("<details open>") == 1              # three questions, each readable with no script
     assert home.html.count('<a href="/terms">Terms</a>') == 1 and home.html.count('<a href="/privacy">Privacy</a>') == 1   # the footer's two links, once each (Dec 17, 2026)
 
@@ -581,7 +593,15 @@ def test_what_the_home_page_claims_is_typed_out_here_so_a_change_to_a_claim_is_a
                                                            "and it looks up businesses only, never an owner's personal finances.")
     assert site_text.FAQ[1] == ("What does it cost?", "Looking up a company is free while Datum is in development.")   # a draft: question Q119
     assert site_text.ABOUT_PARAGRAPHS[1].endswith("Datum is built in Florida by Andres, an engineer who spent five years in small-business risk at American Express.")   # a draft: question Q118
-    assert (site_text.SURVEY_REWARD, site_text.CALL_REWARD) == ("$10", "$50") and "first 50 responses" in site_text.HELP_TERMS   # decision d35
+    # The two offers are decision d35. Decision d38, of Dec 23, 2026, made both cards Home Depot cards and took away the survey card's limit of 50 responses.
+    assert (site_text.SURVEY_REWARD, site_text.CALL_REWARD) == ("$10", "$50")
+    assert (site_text.SURVEY_HEADING, site_text.CALL_HEADING) == ("Answer a 3-minute survey", "Talk with us for 15 minutes")
+    assert site_text.HELP_INTRO == ("We're building Datum around how contractors really check out new clients. "
+                                    "If you run a licensed Florida trade or construction business, pick whichever works for you.")
+    assert site_text.SURVEY_TEXT == "Six short questions about how you check out new commercial customers. Answer all six and get a $10 Home Depot e-gift card."
+    assert site_text.CALL_TEXT == ("A phone call about the same questions. It's research, not a sales call, and there's nothing to buy. "
+                                   "Afterward we send a $50 Home Depot e-gift card.")
+    assert site_text.HELP_TERMS == "The survey card is one per business, for licensed Florida trade contractors. The survey form lists its full terms."
     everything = " ".join(every_text(site_text)).lower()
     assert not re.findall(r"\d\s?(%|percent)", everything)                                         # no share of anything
     for unsupported in ("customers trust", "users", "guarantee", "accurate", "instant", "real-time", "all 67", "every county", "court records are", "bankrupt"):

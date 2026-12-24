@@ -2,7 +2,7 @@
 
 **Purpose:** Week-one outreach targeting 20 messages → 3–5 conversations → first interviews logged in `research_log.md` section 6.
 
-> **Updated 2026-10-12.** The approach changed on 2026-10-11: lead with a **free report** on one client the contractor is unsure about, then ask for 15 minutes of feedback. The gift card is **$50** (Home Depot or Lowe's). The scripts below were written before the free-report approach; the free-report message is drafted separately. Record every interviewee's **trade**. There's no trade-first choice, but watch for clusters.
+> **Updated 2026-12-23.** Outreach offers two choices: a 15-minute research call for a **$50** gift card, or a 3-minute survey for a **$10** gift card (decision d35, which replaced the free report of 2026-10-11 with the survey). Both are Home Depot cards (decision d38). The scripts below were written before the survey and offer the call only. Record every interviewee's **trade**. There's no trade-first choice, but watch for clusters.
 
 ---
 
@@ -33,7 +33,7 @@ Goal: 3–5 yeses. Don't optimize for sends; optimize for "yes, let's talk."
 
 > Hi [Name] — I'm working on a tool to help small trade contractors check out new commercial customers *before* taking the job — court records, liens, payment history, that kind of thing. I spent 5 years inside Amex on SMB credit, so I have a sense of what signals matter, but I need to learn how contractors actually think about this.
 >
-> Could I get 15 minutes by phone in the next week or two? Just learning, not selling. $50 Home Depot or Lowe's card for your time.
+> Could I get 15 minutes by phone in the next week or two? Just learning, not selling. $50 Home Depot card for your time.
 >
 > If now's a bad time, no worries.
 
@@ -47,7 +47,7 @@ Goal: 3–5 yeses. Don't optimize for sends; optimize for "yes, let's talk."
 
 > Hi [Name] — saw we [both went to UF / share X / are in Y]. I'm working on a tool to help small trade contractors check out new commercial customers before taking the job. Came from 5 years at Amex on SMB credit; now trying to figure out if the same approach works at the size of a 5-person shop.
 >
-> 15 minutes by phone in the next two weeks? Happy to buy lunch or send a $50 Home Depot or Lowe's card. Not selling, just learning.
+> 15 minutes by phone in the next two weeks? Happy to buy lunch or send a $50 Home Depot card. Not selling, just learning.
 
 ---
 
@@ -69,7 +69,7 @@ For people you know who *are* contractors:
 
 **Script:**
 
-> "Hi, is this [Mike]? Mike, my name's Andres — I'm calling from Jacksonville. I know it's a cold call so I'll be quick. I'm not selling anything. I'm an engineer building a tool to help contractors check out new commercial customers before taking the job, and I'm trying to learn from people actually running shops. I spent 5 years at Amex on the credit side. Could I get 15 minutes of your time sometime this week or next? I'll send a $50 Home Depot or Lowe's card."
+> "Hi, is this [Mike]? Mike, my name's Andres — I'm calling from Jacksonville. I know it's a cold call so I'll be quick. I'm not selling anything. I'm an engineer building a tool to help contractors check out new commercial customers before taking the job, and I'm trying to learn from people actually running shops. I spent 5 years at Amex on the credit side. Could I get 15 minutes of your time sometime this week or next? I'll send a $50 Home Depot card."
 
 Then **shut up.** Resist filling silence. Let them respond.
 
@@ -92,7 +92,7 @@ Counter staff at Ferguson, Johnstone Supply, Winsupply talk to 50+ contractors a
 
 **What to say:**
 
-> "Hey — I'm working on a tool for small trade contractors around customer credit checks. Trying to learn from owners, not sell anything. Any of your regulars who'd be willing to talk to me for 15 minutes? I'd send a $50 Home Depot or Lowe's card for their time."
+> "Hey — I'm working on a tool for small trade contractors around customer credit checks. Trying to learn from owners, not sell anything. Any of your regulars who'd be willing to talk to me for 15 minutes? I'd send a $50 Home Depot card for their time."
 
 You'll get 2–4 names per visit. In your follow-up message:
 

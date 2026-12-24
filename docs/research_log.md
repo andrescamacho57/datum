@@ -295,7 +295,7 @@ Format: one entry per interview. Update within an hour of the call.
 
 ---
 
-(No interviews completed yet. Outreach now leads with a free report plus a $50 gift card for 15 minutes; see decision log 2026-10-12.)
+(No interviews completed yet. Outreach now offers a 15-minute research call for a $50 gift card or a 3-minute survey for a $10 gift card; see decision d35 in `decisions.json`. The free report it led with before is in the decision log, 2026-10-12.)
 
 ---
 
