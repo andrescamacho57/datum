@@ -214,19 +214,13 @@ def test_a_card_says_what_the_registration_says_when_its_name_is_only_similar():
 
 def test_a_company_whose_store_in_the_typed_place_has_another_name_says_so_and_is_not_called_similar():
     owner = elsewhere(entity_name="LEGAL HOLDINGS LLC", name_key="LEGAL HOLDINGS LLC")[0]
-    typed_one = replace(MIAMI, place_name="QUILL & FERN #4", name_key="QUILL FERN")
+    stores = [replace(MIAMI, place_name="QUILL & FERN #4", name_key="QUILL FERN"), replace(STORE, place_name="NAIL BAR", name_key="NAIL BAR")]
     note = {"business_name": "quill and fern", "city": "", "street": "", "is_specific": True, "zip_code": "33426"}
-
-    def pages(there):
-        browser = client_for(make(extract=lambda typed: dict(note), companies=[owner], places=FakePlaces([typed_one, there], [owner], MIDDLES))[0])
-        page = browser.post("/search", data={"note": "a note"}).text
-        return words(page), words(browser.get(re.search(r'href="(/company/[^"]+)"', page).group(1)).text)
-
-    page, report = pages(replace(STORE, place_name="NAIL BAR", name_key="NAIL BAR"))
+    browser = client_for(make(extract=lambda typed: dict(note), companies=[owner], places=FakePlaces(stores, [owner], MIDDLES))[0])
+    page = browser.post("/search", data={"note": "a note"}).text
+    report = words(browser.get(re.search(r'href="(/company/[^"]+)"', page).group(1)).text)
     assert "Which company do you mean?" in page and "Name and place match different locations" in page
-    assert "its location in or near the place you typed has another name" in report and f"{wording.LABEL_MATCHED_AT}: NAIL BAR" in report
-    page, report = pages(replace(ACCOUNT, place_name="LEGAL HOLDINGS LLC", name_key="LEGAL HOLDINGS"))        # a tax account under the legal name
-    assert "Is this the company you mean?" in page and "imilar name" not in page and "Check that this is" not in report
+    assert "its location in or near the place you typed is on record under another name" in report and f"{wording.LABEL_MATCHED_AT}: NAIL BAR" in report
 
 
 def test_the_companies_with_the_typed_name_that_did_not_fit_on_the_list_wait_in_the_fold_too():

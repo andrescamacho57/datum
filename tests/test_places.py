@@ -765,19 +765,18 @@ def test_a_company_known_by_the_name_of_one_store_does_not_get_the_place_of_its_
     typed_one, other = place("1", "QUILL & FERN #4", "F1", zip5=FAR, city="MIAMI", at=(25.77, -80.20)), place("2", "NAIL BAR", "F1", street="9 OTHER RD", zip5=HERE)
     assert fits_for("quill and fern", [owner], [typed_one, other], zip_code=HERE) == ("", {"F1": (True, UNDER_ANOTHER_NAME)})
     assert fits_for("quill and fern", [owner], [typed_one, other], zip_code="32399") == ("", {"F1": (True, ELSEWHERE)})      # no store of any name is there
-    # A tax account carries the legal name whatever the sign says, and it can be cut. It counts for the place, and so does any store at the typed address.
-    for listed in ("LEGAL NAME HOLDINGS INC", "LEGAL NAME HOLDINGS OF QUILLIX"):
-        legal = replace(owner, entity_name="LEGAL NAME HOLDINGS OF QUILLIX COUNTY INC", name_key="LEGAL NAME HOLDINGS OF QUILLIX COUNTY INC") if "OF" in listed else owner
-        account = place("tax-1", listed, "F1", street="661 INVENTED BLVD", zip5=HERE)
-        rival = company("F2", "OTHER VENTURES INC"), place("3", "QUILL & FERN #9", "F2", street="9 OTHER RD", zip5=HERE)
-        assert fits_for("quill and fern", [legal], [typed_one, account], zip_code=HERE) == ("F1", {"F1": (True, IN_THE_PLACE)}), listed
-        assert fits_for("quill and fern", [legal, rival[0]], [typed_one, account, rival[1]], zip_code=HERE, street="661 Invented Blvd")[0] == "F1", listed
-    permit, its_account = place("2", "NAIL BAR", "F1", zip5=HERE), place("tax-2", "LEGAL NAME HOLDINGS INC", "F1", zip5=HERE)      # one store on two records, and the permit gives its sign
-    assert fits_for("quill and fern", [owner], [typed_one, permit, its_account], zip_code=HERE) == ("", {"F1": (True, UNDER_ANOTHER_NAME)})
-    beginning = place("tax-1", "LEGAL NAME", "F1", zip5=HERE)                                                                # too short to be a name that was cut
-    assert fits_for("quill and fern", [owner], [typed_one, beginning], zip_code=HERE) == ("", {"F1": (True, UNDER_ANOTHER_NAME)})
-    assert fits_for("quill and fern", [owner], [typed_one, other], zip_code=HERE, street="9 Other Rd") == ("F1", {"F1": (True, AT_THE_ADDRESS)})
+    # Whatever name the other record has, the legal one or another sign, at the typed address or in the typed ZIP code: the name and the place stand on two records, so nobody stands alone.
+    for listed, typed_street in (("NAIL BAR", "9 Other Rd"), ("LEGAL NAME HOLDINGS INC", ""), ("LEGAL NAME HOLDINGS INC", "9 Other Rd")):
+        there = place("tax-1", listed, "F1", street="9 OTHER RD", zip5=HERE)
+        assert fits_for("quill and fern", [owner], [typed_one, there], zip_code=HERE, street=typed_street) == ("", {"F1": (True, UNDER_ANOTHER_NAME)}), listed
+        # It is a doubt too, so another company that fits both stands alone only when it comes closer to the typed place.
+        rival, beside, at_the_door = company("F2", "OTHER VENTURES INC"), place("3", "QUILL & FERN #9", "F2", street="5 SIDE ST", zip5=HERE), place("3", "QUILL & FERN #9", "F2", street="9 OTHER RD", unit="B", zip5=HERE)
+        assert fits_for("quill and fern", [owner, rival], [typed_one, there, beside], zip_code=HERE, street=typed_street)[0] == "", listed
+        assert fits_for("quill and fern", [owner, rival], [typed_one, replace(there, street="7 THIRD AVE", house_number="7"), at_the_door], zip_code=HERE, street="9 Other Rd")[0] == "F2", listed
     nearby = replace(typed_one, zip5=NEAR, city="JACKSONVILLE", latitude=30.20, longitude=-81.62)
+    also_near = replace(nearby, place_id="4", place_name="QUILL & FERN #9", document_number="F2", street="5 SIDE ST", house_number="5")
+    for pair in ([nearby, other, also_near], [nearby, also_near]):                                                              # and its own store with another name doesn't bring it any closer
+        assert fits_for("quill and fern", [owner, rival], pair, zip_code=HERE)[0] == "", len(pair)
     assert fits_for("quill and fern", [owner], [nearby, other], zip_code=HERE) == ("F1", {"F1": (True, NEAR_THE_PLACE)})      # as near as the store by that name, and no nearer
     assert fits_for("quill and fern", [replace(owner, principal_zip=HERE)], [typed_one, other], zip_code=HERE) == ("F1", {"F1": (True, IN_THE_PLACE)})   # its head office is there
     near_head_office = what_fits(found_for("quill and fern", [replace(owner, principal_zip=HERE)], [typed_one, other], zip_code=HERE), "quill and fern", zip_code=HERE)["F1"]
