@@ -144,7 +144,7 @@ def test_a_new_file_is_stored_uploaded_and_recorded_under_the_day_of_its_downloa
     assert sha256_of(stage(places, "dbpr_licenses_stage") / f"{DATED}.gz") == sha256_of(places.stored / DATED) == checksum
     taken_in, uploaded = places.log.read_text().splitlines()
     assert taken_in.endswith(f"DBPR file taken in. {LICENSES}: it has 19 rows and is stored as {DATED}.")
-    assert uploaded.endswith(f"DBPR file uploaded. {DATED}: the next refresh loads it.")
+    assert uploaded.endswith(f"DBPR file uploaded. {DATED}: it waits in Snowflake until it is loaded.")
 
 
 def test_a_discipline_file_of_a_new_year_goes_to_its_own_stage(places):
@@ -265,12 +265,13 @@ def test_a_second_version_is_refused_when_the_first_is_only_on_record(places):
     assert len(new_rows(places)) == 1 and names(places.not_taken_in) == [LICENSES]
 
 
-def browsers_note(monkeypatch, *addresses):
-    """Have the Mac's xattr program answer as it does for a file with these addresses, or for one with no note."""
+def browsers_note(monkeypatch, *addresses, download=f"0083;{int(JANUARY.timestamp()):x};Safari;11111111-2222"):
+    """Have the Mac's xattr program answer as it does for a file with these addresses and this download record. No address means no note."""
     asked = []
-    answer = plistlib.dumps(list(addresses), fmt=plistlib.FMT_BINARY).hex(" ").upper() + "\n" if addresses else ""
+    note = addresses[0] if addresses and not isinstance(addresses[0], str) else list(addresses)
+    answers = {"-px": plistlib.dumps(note, fmt=plistlib.FMT_BINARY).hex(" ").upper() + "\n" if addresses else "", "-p": download + "\n"}
     monkeypatch.setattr(dbpr_drop, "saved_from", saved_from)
-    monkeypatch.setattr(dbpr_drop.subprocess, "run", lambda words, **_: asked.append(words) or SimpleNamespace(stdout=answer))
+    monkeypatch.setattr(dbpr_drop.subprocess, "run", lambda words, **_: asked.append(words) or SimpleNamespace(stdout=answers[words[1]]))
     return asked
 
 
@@ -281,6 +282,7 @@ def browsers_note(monkeypatch, *addresses):
     ["https://www2.myfloridalicense.com@example.org/CONSTRUCTIONLICENSE_1.csv"],
     ["https://[www2.myfloridalicense.com/CONSTRUCTIONLICENSE_1.csv"],
     [LICENSE_FILE.url.replace("https", "http")],                   # anyone on the way could have changed it
+    [{"address": LICENSE_FILE.url}], [[7]],                        # a note of another shape
 ])
 def test_a_file_that_no_browser_got_from_dbpr_is_not_taken_in(places, monkeypatch, addresses):
     drop(places, lines=19)
@@ -289,14 +291,27 @@ def test_a_file_that_no_browser_got_from_dbpr_is_not_taken_in(places, monkeypatc
     assert_not_taken_in(places, LICENSES, "nothing shows that it came from www2.myfloridalicense.com")
 
 
+@pytest.mark.parametrize("download", [
+    "",                                                            # no record at all
+    f"0281;{int(JANUARY.timestamp()):x};;11111111-2222",           # a copy that lost the app, as one did on the Mac on Dec 24, 2026
+    f"0083;{int(JANUARY.timestamp()) - 86_401:x};Safari;11111111-2222",   # copied on a later day, so the file looks newer than it is
+    f"0083;{int(JANUARY.timestamp()) + 86_401:x};Safari;11111111-2222",   # unpacked from a zip, which brings its own older time
+])
+def test_a_copy_or_an_unpacked_file_is_not_taken_in(places, monkeypatch, download):
+    drop(places, lines=19)
+    browsers_note(monkeypatch, LICENSE_FILE.url, download=download)
+    assert run(places) == 0
+    assert_not_taken_in(places, LICENSES, "it looks like a copy or like a file from a zip")
+
+
 def test_the_address_on_record_is_the_one_the_browser_noted(places, monkeypatch):
-    moved = "https://www2.myfloridalicense.com/a-new-folder/CONSTRUCTIONLICENSE_1.csv"
+    moved = "https://www2.myfloridalicense.com/a-new%5Cfolder/CONSTRUCTIONLICENSE_1.csv"   # Snowflake reads a bare backslash as an escape
     path = drop(places, lines=19)
-    asked = browsers_note(monkeypatch, moved, "https://www2.myfloridalicense.com/")
+    asked = browsers_note(monkeypatch, moved.replace("%5C", "\\") + "?token=1#top", "https://www2.myfloridalicense.com/")   # a passing token stays out of the list
     take_in(places, path)
     row, = new_rows(places)
     assert row.source_url == moved
-    assert asked[0] == ["/usr/bin/xattr", "-px", "com.apple.metadata:kMDItemWhereFroms", str(path)]
+    assert asked[:2] == [["/usr/bin/xattr", "-px", "com.apple.metadata:kMDItemWhereFroms", str(path)], ["/usr/bin/xattr", "-p", "com.apple.quarantine", str(path)]]
 
 
 def test_two_refused_files_with_one_name_are_both_kept(places):
@@ -501,8 +516,11 @@ def test_the_job_never_moves_to_another_data_folder_by_itself(places, mac, capsy
     before, other = mac.settings.read_bytes(), places.home.parent / "another checkout"
     shutil.copytree(places.data, other)
     mac.asked.clear()
-    assert main(["dbpr_drop.py", "install", str(other)]) == 1
-    assert mac.asked == [] and mac.settings.read_bytes() == before and "run uninstall first" in capsys.readouterr().out
+    drop(places, lines=19)
+    for command in ("install", "run"):
+        assert main(["dbpr_drop.py", command, str(other)]) == 1
+        assert "run uninstall first" in capsys.readouterr().out
+    assert mac.asked == [] and calls(places) == [] and mac.settings.read_bytes() == before
     assert main(["dbpr_drop.py", "install", str(places.data)]) == 0   # the same folder is fine, so a changed program can be installed
 
 

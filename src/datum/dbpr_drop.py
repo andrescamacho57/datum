@@ -14,8 +14,8 @@ What happens to a file in "Drop here":
     1. Its name has to be one that DBPR uses. A browser's own ending, such as " (1)", is ignored.
     2. It has to be new: not a file Datum holds, not older than the newest one it holds, and not
        a second version from the same day.
-    3. The browser has to have noted that it came from DBPR's own site, and dbpr.py checks its shape:
-       the header, the columns of every row, enough rows, a whole last line.
+    3. The browser has to have noted that it came from DBPR's own site, and that it is no copy.
+       dbpr.py checks its shape: the header, the columns of every row, enough rows, a whole last line.
     4. It moves to data/raw/dbpr/to_upload/ under a name that starts with the day of the download,
        such as 20270105_CONSTRUCTIONLICENSE_1.csv, because DBPR never changes its names, and it gets
        its row in the fetch manifest.
@@ -48,7 +48,7 @@ from collections.abc import Callable        # the type of a function that is han
 from dataclasses import dataclass, replace  # a class of plain fields, and a copy of one with a field changed
 from datetime import datetime, timezone     # timestamps and the UTC time zone
 from pathlib import Path                    # file paths
-from urllib.parse import urlsplit           # takes an address apart. It opens none
+from urllib.parse import quote, urlsplit    # take an address apart and escape odd letters in it. They open none
 from zoneinfo import ZoneInfo               # Eastern time, for the day in a file's name
 
 try:                                        # imported as datum.dbpr_drop (pytest puts src/ on the import path)
@@ -65,6 +65,7 @@ MANIFEST_STAGE = "@datum.raw.fetch_manifest_stage"         # snowflake/18_fetch_
 STILL_ARRIVING = (".crdownload", ".download", ".part", ".tmp")   # how Chrome, Safari and Firefox name a download that is not finished
 SETTLE_SECONDS = 2                                         # a file whose size holds still this long is complete
 UPLOAD_TIMEOUT_SECONDS = 600
+ONE_DAY_SECONDS = 86_400
 LABEL = "com.datum.dbpr-drop"                              # the job's name in macOS
 CHECK_EVERY_SECONDS = 3600
 PROGRAM_FILES = ("dbpr_drop.py", "dbpr.py", "manifest.py")
@@ -142,12 +143,17 @@ def spec_for(file_name: str) -> tuple[DbprFile, str]:
 def downloaded_at(path: Path) -> datetime:
     """When the file was created on this computer, in UTC and whole seconds.
 
-    That is the start of the download, and moving the file keeps it. It is earlier when a browser
-    gives the file the server's own, older date, because macOS then moves this time back as well.
-    Linux does not say when a file was created, so there the time of its last change has to do.
+    That is the start of the download, and moving the file keeps it. A copy gets a new time or
+    keeps an old one, so saved_from() refuses it. Linux does not say when a file was created, so
+    there the time of its last change has to do.
     """
     facts = path.stat()
     return datetime.fromtimestamp(int(getattr(facts, "st_birthtime", facts.st_mtime)), tz=timezone.utc)
+
+
+def kept_beside(path: Path, name: str, form: str) -> str:
+    """One of the notes that macOS keeps beside a file, or nothing when it is not there."""
+    return subprocess.run(["/usr/bin/xattr", form, name, str(path)], capture_output=True, text=True).stdout
 
 
 def saved_from(path: Path, spec: DbprFile) -> str:
@@ -155,17 +161,25 @@ def saved_from(path: Path, spec: DbprFile) -> str:
 
     A name proves nothing, because any site can offer a file called CONSTRUCTIONLICENSE_1.csv. A
     browser on a Mac notes the address beside the file, and moving the file keeps the note. The
-    note is a list, with the file's own address first and the page that linked to it second.
+    note is a list, with the file's own address first and the page that linked to it second. What
+    follows a "?" is left out, because a site can put a passing token there.
+
+    A copy keeps the note, and a zip can bring one of its own (both measured on Dec 24, 2026). So
+    the second note counts too, which says what app downloaded the file and when: that has to be
+    within a day of the file's creation. One case still passes: a zip that was made on the day of
+    its download and holds a false note.
     """
-    note = subprocess.run(["/usr/bin/xattr", "-px", "com.apple.metadata:kMDItemWhereFroms", str(path)], capture_output=True, text=True).stdout
     try:
-        address = plistlib.loads(bytes.fromhex(note))[0]
-        site = urlsplit(address)[:2]        # https and the host
-    except (ValueError, IndexError):        # there is no note, or none that can be read
-        address, site = "", None
-    if site != urlsplit(spec.url)[:2]:
+        address = urlsplit(plistlib.loads(bytes.fromhex(kept_beside(path, "com.apple.metadata:kMDItemWhereFroms", "-px")))[0])
+        from_dbpr = address[:2] == urlsplit(spec.url)[:2]          # https and the host
+    except Exception:                       # there is no note, or none that can be read: it can hold anything
+        from_dbpr = False
+    if not from_dbpr:
         raise Refused(f"nothing shows that it came from {urlsplit(spec.url).netloc}. Download it there, in a normal browser window and not a private one")
-    return address
+    download = re.match(r"[0-9a-f]+;([0-9a-f]+);[^;]+;", kept_beside(path, "com.apple.quarantine", "-p"))   # flags, seconds since 1970, app, id. A copy can lose the app
+    if not download or abs(int(download[1], 16) - downloaded_at(path).timestamp()) > ONE_DAY_SECONDS:
+        raise Refused("it looks like a copy or like a file from a zip, so the day of its download is not known. Download it again, straight into this folder")
+    return address._replace(path=quote(address.path, safe="/%"), query="", fragment="").geturl()
 
 
 def day_text(moment: datetime) -> str:
@@ -257,7 +271,7 @@ def upload(places: Places, path: Path) -> None:
     put(places, places.manifest, MANIFEST_STAGE, overwrite=True)   # first, so the stage never holds a file whose row it lacks
     put(places, path, spec_for(undated(path.name))[1])
     path.rename(places.stored / path.name)
-    tell(places, "DBPR file uploaded", path.name, "the next refresh loads it")
+    tell(places, "DBPR file uploaded", path.name, "it waits in Snowflake until it is loaded")
 
 
 # --- A run ----------------------------------------------------------------------------
@@ -349,11 +363,6 @@ def install(places: Places) -> int:
     if snow is None:
         print("The snow program was not found, so nothing was installed.")
         return 1
-    if settings_file().exists():
-        used = plistlib.loads(settings_file().read_bytes())["ProgramArguments"][-1]
-        if used != str(places.data):        # a file that waits there would never be uploaded
-            print(f"The Mac already keeps DBPR's files in {used}, so nothing was installed. To change that, run uninstall first.")
-            return 1
     for folder in (places.drop, places.program, settings_file().parent):
         folder.mkdir(parents=True, exist_ok=True)
     for name in PROGRAM_FILES:
@@ -381,6 +390,11 @@ def main(argv: list[str]) -> int:
         return 2
     data = Path(argv[2]) if len(argv) == 3 else RAW_DIR.parent     # the copy that the Mac runs is told where the repo's data is
     places = Places(home=Path.home() / "DBPR files", data=data)
+    if argv[1] != "uninstall" and settings_file().exists():
+        used = plistlib.loads(settings_file().read_bytes())["ProgramArguments"][-1]
+        if used != str(places.data):        # two lists of files would overwrite each other in Snowflake
+            print(f"The Mac already keeps DBPR's files in {used}, so nothing was done. To change that, run uninstall first.")
+            return 1
     if argv[1] != "uninstall" and not places.manifest.is_file():   # another checkout has a data folder of its own. An empty one would make every file look new
         places.home.mkdir(exist_ok=True)
         tell(places, "DBPR folder cannot work", places.manifest.name, f"it is not in {places.data}, where Datum keeps its list of files")
