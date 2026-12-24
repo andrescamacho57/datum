@@ -176,7 +176,7 @@ def trade_names(raw_dir: Path = RAW_DIR, active_through: date = ACTIVE_THROUGH) 
     filings, events = KINDS
     fic_dir = raw_dir / "fic"
     snapshot = snapshot_date(fic_dir)                              # None when no snapshot is on disk: then every daily file counts
-    dailies = [(path, daily) for path, daily in local_files(fic_dir) if snapshot is None or daily.file_date >= snapshot]   # both kinds, oldest first. An older one is in the snapshot already. The dbt model starts a day or two earlier, after the snapshot's newest registration, so a change of those days is missed here
+    dailies = [(path, daily) for path, daily in local_files(fic_dir) if snapshot is None or daily.file_date >= snapshot]   # both kinds, oldest first. An older one is in the snapshot already. The dbt model starts on the day after the snapshot's newest registration, which can be earlier, and a change of those days is missed here
     kept: dict[str, tuple[str, list[tuple[str, str]]]] = {}
     for path in quarterly_files(filings, fic_dir) + [path for path, daily in dailies if daily.kind is filings]:
         with path.open(encoding="latin-1", newline="\n") as handle:   # latin-1 gives one character per byte, so the positions hold
