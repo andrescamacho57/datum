@@ -25,14 +25,14 @@ What the builder may and may not say:
 
 import re                                   # the shape of a document number
 from collections.abc import Callable        # the type of "a function that returns today's date"
-from dataclasses import dataclass           # writes __init__ and friends for a class of plain fields
+from dataclasses import dataclass, replace  # writes __init__ and friends for a class of plain fields, and copies one with a field changed
 from datetime import date, datetime, timezone   # dates on the record, fetch times, and the UTC zone
 from typing import Protocol                 # a Protocol describes an interface: "anything with these methods"
 
 from datum import wording                   # every fixed sentence and label
 from datum.models import AddressCandidate, Candidate, Fact, Flag, Identification, Report, SiteOnPage, SitesOnCard
 from datum.places import AtAddress, Place, Sign, Site
-from datum.search import COMPANY_COLUMNS, AddressMatches, Company, city_matches, company_from_row, evidence, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, why_matched, zip_code_agrees, zip_code_matches
+from datum.search import COMPANY_COLUMNS, AddressMatches, Company, city_matches, company_from_row, evidence, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, why_matched, zip_code_agrees, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
 DOCUMENT_NUMBER = re.compile(r"[A-Z0-9]{5,12}")
@@ -794,7 +794,7 @@ class PostgresReportBackend:
 
     def trade_names(self, document_number: str, on: date) -> list[TradeNameRow]:
         rows = self.conn.execute(self.TRADE_NAMES_SQL, {"document_number": document_number, "on": on}).fetchall()
-        return [TradeNameRow(*row) for row in rows]
+        return [replace(row, trade_name=signs_restored(row.trade_name)) for row in (TradeNameRow(*values) for values in rows)]
 
     def licenses(self, document_number: str, on: date) -> list[LicenseRow]:
         if self.has_licenses is None:       # asked once for each connection, and only by a page that shows licenses

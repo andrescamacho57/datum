@@ -829,6 +829,8 @@ def test_the_postgres_backend_reads_only_the_trade_names_a_report_may_show_and_s
     assert backend.trade_names("T1'; drop table company_trade_names; --", fx.BUILT_ON) == [a_trade_name("INVENTED ACORN", "Z26000000001")]   # columns map onto TradeNameRow in order
     assert conn.asked[-1][1] == {"document_number": "T1'; drop table company_trade_names; --", "on": fx.BUILT_ON}
     assert "drop table" not in conn.asked[-1][0]
+    garbled = PostgresReportBackend(RecordingConnection([("Z26000000001", "ZELMA\u00e2\u0080\u0099S ACORN", FIC_SEARCH, FIC_FETCHED, False)]))
+    assert [row.trade_name for row in garbled.trade_names("T1", fx.BUILT_ON)] == ["ZELMA\u2019S ACORN"]   # stored with a garbled apostrophe, shown with the real one
 
 
 # --- What a fold says each company matched on (Dec 17, 2026) ------------------------------------------------------------

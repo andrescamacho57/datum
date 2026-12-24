@@ -18,7 +18,7 @@ import pytest                               # the test runner; parametrize runs 
 import report_fixtures as fx                # tests/report_fixtures.py: the real cases' rows
 from datum.search import (
     ADDRESS_FETCH, CANDIDATE_POOL, COMPANY_COLUMNS, DIRECTIONS, HOME_UNIT_WORDS, IGNORED_STREET_WORDS, MOST_AT_AN_ADDRESS, OFFICE_UNIT_PATTERN, OFFICE_UNIT_WORDS, STREET_TYPES, SUFFIX_PATTERN,
-    TRADE_NAME_COLUMNS, Company, FakeBackend, fits_but_for_the_apostrophe, PostgresBackend, TradeName,
+    TRADE_NAME_COLUMNS, Company, FakeBackend, fits_but_for_the_apostrophe, PostgresBackend, signs_restored, TradeName,
     RANK_ORDER, address_search, best_trade_names, by_city_then_words, by_similarity_then_city, by_words_then_city, city_in_name, city_key, city_matches, company_from_row, evidence, fits_but_for_the_and, fits_the_typed_name, has_zip_code, holds_every_word, jaro_winkler_similarity, match_level, name_key, name_or_zip_code, name_similarity, rank, readings, same_name, search,
     search_kind, search_pool, shortlist, similarity_for_order, street_matches, street_parts, through_a_trade_name_alone, trade_name_evidence, trade_name_from_row, typed_words, without_office_units, city_agrees_for_order, place_for_order, place_key, trade_place_agreement, trade_place_evidence, trade_zip_evidence, why_matched,
     ACTIVE_FIRST_WITHIN, active_before_inactive,
@@ -1412,7 +1412,6 @@ def test_step_1_is_asked_for_a_name_with_and_without_its_apostrophe(typed, asked
     ("zelmas pizza", "ZELMA'S PIZZA, LLC"), ("Zelma's Pizza", "ZELMAS PIZZA INC"), ("Zelma\u2019s Pizza", "ZELMAS PIZZA"), ("zelmas pizza", "ZELMA\u2019S PIZZA"),
     ("zelma s pizza", "ZELMA'S PIZZA"),                                   # still the same name, as it was before
     ("zelmas and finch", "ZELMA'S & FINCH LLC"), ("zelma's & finch", "ZELMAS AND FINCH"),
-    ("zelmas pizza", "ZELMA\u00e2\u0080\u0099S PIZZA"), ("zelmas pizza", "ZELMA\u00c2\u00b4S PIZZA"),   # damaged signs, as the state's trade-name file holds them
     ("zelmas pizza", "ZELMA`S PIZZA"), ("zelmas pizza", "ZELMA\u2018S PIZZA"), ("zelmas pizza", "ZELMA\u00b4S PIZZA"), ("studio 5s", "STUDIO 5'S"), ("js pizza", "J'S PIZZA"),
 ])
 def test_a_name_with_and_without_its_apostrophe_is_one_name(typed, registered):
@@ -1478,7 +1477,7 @@ def test_a_number_beside_an_apostrophe_is_read_as_a_part_of_the_name():
 
 
 @pytest.mark.parametrize("typed,registered,joins", [
-    ("zelmas pizza", "ZELMA\u00e2\u0080\u0099S PIZZA", True), ("zelmas pizza", "ZELMA'S PIZZA", True), ("zelmmas pizza", "ZELMA'S PIZZA", True),   # with a slip too
+    ("zelmas pizza", "ZELMA'S PIZZA", True), ("zelmmas pizza", "ZELMA'S PIZZA", True),   # with a slip too
     ("zelma's pizza", "ZELMAS PIZZA OF INVENTVILLE", True),
     ("zelmas pizza", "ZELMA'S ROOFING", False),                           # a typed word is missing from it
     ("zelma pizza", "ZELMA'S PIZZA", False),                              # nothing typed ends in S, so no apostrophe was left out
@@ -1730,8 +1729,8 @@ def test_the_trade_name_query_is_pinned_word_for_word():
 class TradeNameConnection:
     """Stands in for a psycopg connection: it answers the trade-name query with one invented row of a company and its trade name."""
 
-    def __init__(self, fetched_at=TRADE_FETCHED):
-        self.asked, self.fetched_at = [], fetched_at
+    def __init__(self, fetched_at=TRADE_FETCHED, name="SUNNY SUBS BARTRAM PARK"):
+        self.asked, self.fetched_at, self.name = [], fetched_at, name
 
     def execute(self, sql, params=None):
         self.asked.append((sql, params))
@@ -1741,7 +1740,7 @@ class TradeNameConnection:
         c = OPERATOR
         return [(c.document_number, c.entity_name, c.name_key, c.status_code, c.filing_type, c.file_date, c.principal_address_1,
                  c.principal_city, c.principal_state, c.principal_zip, c.published_on, c.source_url, c.fetched_at, c.fetched_at_is_approximate,
-                 c.document_number, "SUNNY SUBS BARTRAM PARK", "X26000900001", "active", date(2026, 8, 31), date(2031, 12, 31),
+                 c.document_number, self.name, "X26000900001", "active", date(2026, 8, 31), date(2031, 12, 31),
                  TRADE_SOURCE, self.fetched_at, False)]
 
 
@@ -1752,6 +1751,25 @@ def test_the_postgres_backend_reads_a_trade_name_and_its_company_from_one_row():
     assert sql == PostgresBackend.TRADE_NAMES_SQL
     assert params == {"key": "SUNNY SUBS BARTRAM PARK", "limit": 200, "words": ["SUNNY", "SUBS", "BARTRAM", "PARK"], "suffixes": SUFFIX_PATTERN.pattern}
     assert pairs == [trade_name(OPERATOR, "SUNNY SUBS BARTRAM PARK")]     # the first 14 cells are the company, the other 9 the trade name
+
+
+@pytest.mark.parametrize("stored, shown", [
+    ("ZELMA\u00e2\u0080\u0099S PIZZA", "ZELMA\u2019S PIZZA"), ("ZELMA\u00c2\u00b4S PIZZA", "ZELMA\u00b4S PIZZA"),
+    ("QUIMBY CAF\u00c3\u00a9", "QUIMBY CAF\u00e9"), ("QUIMBY A\u00c3\u00a7\u00c3\u00a3I", "QUIMBY A\u00e7\u00e3I"),       # two signs in a row
+    ("ZELMA'\u0080\u0099S PIZZA", "ZELMA'S PIZZA"), ("ZELMA\u0092S PIZZA \u0096 QUIMBY", "ZELMA\u2019S PIZZA \u2013 QUIMBY"),
+    ("QUIMBY CAF\u00e9", "QUIMBY CAF\u00e9"), ("ZELMA\u2019S PIZZA", "ZELMA\u2019S PIZZA"), ("SAL\u00c3O", "SAL\u00c3O"), ("A\u00c7\u00c3O", "A\u00c7\u00c3O"),   # right already
+    ("ZELMA'S PIZZA", "ZELMA'S PIZZA"), ("", ""),
+])
+def test_a_name_that_was_stored_with_garbled_signs_is_read_with_its_real_ones(stored, shown):
+    assert signs_restored(stored) == shown and signs_restored(shown) == shown
+
+
+@pytest.mark.parametrize("stored, shown", [("ZELMA\u00e2\u0080\u0099S PIZZA", "ZELMA\u2019S PIZZA"), ("ZELMA\u00e2\u0080\u0098S PIZZA", "ZELMA\u2018S PIZZA")])
+def test_the_search_shows_and_compares_a_trade_name_with_its_real_signs(stored, shown):
+    conn = TradeNameConnection(name=stored)
+    [found] = rank([], "zelmas pizza", trade_names=PostgresBackend(conn).by_trade_name("ZELMA S PIZZA", 200))
+    assert found.trade_name.trade_name == shown and found.trade_similarity == 100   # JOES and JOE'S are one word (decision d41)
+    assert shown in trade_name_evidence(found)
 
 
 def test_a_trade_name_cannot_be_built_without_a_source_address_and_a_utc_fetch_time():
