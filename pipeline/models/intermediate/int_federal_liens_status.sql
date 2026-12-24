@@ -12,8 +12,8 @@
 -- and is not: a lien filed so close to the snapshot that the snapshot was cut
 -- before it arrived. The October 2026 list is dated Oct 3 and its newest lien
 -- was filed on Oct 1. So a lien from a daily file is closed this way only when
--- it was filed and published in days the snapshot covers (STEP 6, question
--- Q155).
+-- the state published it before the last day the snapshot covers (STEP 6,
+-- question Q155).
 --
 -- Where the status comes from (ruling R5): the FILINGS file only. The status
 -- letter repeated on debtor and secured-party rows is ignored.
@@ -227,21 +227,20 @@ reasons as (
             -- Ruling R5: the filings file says lapsed or terminated.
 
             when r.has_later_release                 then 'certificate_of_release'
-            -- A certificate of release was published after the lien (ruling
-            -- R6), whether or not its date could be read. A lien with no
+            -- A certificate of release is later than the file that lists the
+            -- lien (STEP 4a, ruling R6), whether or not its date could be read. A lien with no
             -- release at all has no row in releases, so this is NULL, which a
             -- case treats as "not true". It stands before the next line
             -- because a certificate says more than a gap in a list.
 
             when f.published_on < s.snapshot_date
-                 and (f.source_kind = 'quarterly' or (f.filing_date < s.covers_to and f.published_on <= s.covers_to))
+                 and (f.source_kind = 'quarterly' or f.published_on < s.covers_to)
                                                      then 'not_in_latest_snapshot'
             -- The newest row we hold for this lien is older than the latest
             -- snapshot, so that snapshot does not list it. A lien from a daily
-            -- file must also have been filed before the day of the snapshot's
-            -- newest lien, because that last day may be only partly in it, and
-            -- published by then, because the snapshot may not hold what the
-            -- state published later.
+            -- file must also have been published before the day of the
+            -- snapshot's newest lien, because that last day may be only partly
+            -- in it and nothing later is in it.
         end                                          as closed_reason
     from filing_rows as f
     cross join latest_snapshot as s
