@@ -1,4 +1,4 @@
-"""limits.py: the two spending caps of the public beta (Dec 17, 2026).
+"""limits.py: the two spending caps of the public beta (Dec 17, 2026), and the time one search may hold the database (Dec 24, 2026).
 
 Once the app is open to anyone, every search costs one call to Claude, the extraction step, and
 nobody is watching the bill in real time. Two caps keep a mistake or a script from running it up:
@@ -15,6 +15,9 @@ app runs as one copy. The daily cap therefore bounds a day's calls between resta
 
 A setting that is not a whole number above zero stops the start, like a missing access code: a
 typing mistake must not turn a cap off (rule W8, fail closed).
+
+The third limit is SEARCH_SECONDS, and it has no setting. It guards the database and not the bill:
+a 500-character note of single letters kept a copy of the register busy for 35 to 42 seconds.
 """
 
 import ipaddress                            # a header's value is believed only when it is a network address
@@ -28,6 +31,10 @@ from datetime import UTC, date, datetime
 DEFAULT_SEARCHES_PER_VISITOR = 20
 DEFAULT_SEARCH_WINDOW_MINUTES = 10
 DEFAULT_MODEL_CALLS_PER_DAY = 2000
+SEARCH_SECONDS = 20
+# Measured on Dec 24, 2026. The slowest real name found in the live app, two initials and SERVICES, took 11.4 seconds
+# there, of which the model call is about one, and it found the right companies. Ten seconds could refuse such a name.
+QUERY_CANCELED = "57014"                    # what Postgres calls a question it stopped (PostgreSQL documentation, appendix A, class 57)
 MOST_VISITORS_HELD = 10_000                 # past this many addresses in one window, the oldest is forgotten, so memory stays bounded
 
 
@@ -111,6 +118,42 @@ class ModelCallsPerDay:
                 return False
             self.used += 1
             return True
+
+
+class SearchTookTooLong(Exception):
+    """The database had no answer for one search within SEARCH_SECONDS."""
+
+
+class TimeLimited:
+    """A database connection whose questions share one allowance of time.
+
+    One search asks the database many questions. Postgres can stop a single question after a
+    set time (statement_timeout), and it knows nothing of the search they belong to. So before
+    each question this tells Postgres how much of the search's time is left. A question that
+    outlasts it is stopped by Postgres itself, which frees the database at once. An app that
+    only stopped waiting would leave the question running there.
+
+    The time runs from the moment the connection is handed over.
+    """
+
+    def __init__(self, conn, seconds: float = SEARCH_SECONDS, clock: Callable[[], float] = time.monotonic):
+        self.conn, self.clock, self.ends = conn, clock, clock() + seconds
+
+    def execute(self, sql, values=None):
+        milliseconds = int((self.ends - self.clock()) * 1000)
+        if milliseconds < 1:                # Postgres reads 0 as "no limit", so 0 must never be sent
+            raise SearchTookTooLong
+        self.conn.execute("select set_config('statement_timeout', %s, false)", (str(milliseconds),))
+        try:
+            return self.conn.execute(sql, values)
+        except Exception as error:
+            if getattr(error, "sqlstate", None) == QUERY_CANCELED:
+                raise SearchTookTooLong from None
+            raise
+
+    def __getattr__(self, name: str):
+        """Python calls this for whatever this class lacks: the connection's own answers."""
+        return getattr(self.conn, name)
 
 
 def visitor_address(client_host: str, headers: Mapping[str, str], header_name: str) -> str:
