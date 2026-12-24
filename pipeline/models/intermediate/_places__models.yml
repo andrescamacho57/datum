@@ -297,6 +297,7 @@ unit_tests:
           - {account_key: F40, owner_name: 'SORREL INTERNATIONAL FOODS INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # like F06, and an inactive company had the name as written too
           - {account_key: F41, owner_name: 'TANSY INTERNATIONAL FOODS INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # like F06, and two longer names have the address
           - {account_key: F42, owner_name: 'YARROW INTERNATIONAL FOODS INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # like F06, and the only company with the name as written is dissolved
+          - {account_key: F43, owner_name: 'ZINNIA INTERNATIONAL FOODS INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # and the company with the name as written has the address too, so nothing is unclear
       - input: ref('entity_lookup')
         rows:
           - {document_number: F01a, name_key: 'AMBER FARMS INC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
@@ -341,6 +342,8 @@ unit_tests:
           - {document_number: F41c, name_key: 'TANSY INTERNATIONAL FOODS INCOME FUND II LP', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
           - {document_number: F42a, name_key: 'YARROW INTERNATIONAL FOODS INC', status_code: I, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: 'Key West', principal_state: FL, principal_zip: '33040'}
           - {document_number: F42b, name_key: 'YARROW INTERNATIONAL FOODS INCOME FUND LP', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: F43a, name_key: 'ZINNIA INTERNATIONAL FOODS INC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: F43b, name_key: 'ZINNIA INTERNATIONAL FOODS INCOME FUND LP', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
     expect:
       rows:
           - {source_record_id: F01, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
@@ -381,6 +384,7 @@ unit_tests:
           - {source_record_id: F41, document_number: F41c, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies}
           - {source_record_id: F42, document_number: F42a, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies}
           - {source_record_id: F42, document_number: F42b, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies}
+          - {source_record_id: F43, document_number: F43a, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
 
   - name: tax_account_links_spellings_of_ruling_r31
     description: >
