@@ -727,24 +727,25 @@ estimate is Dec 25, 2026.
 6. Bring in store addresses (Q154), then repeat the Dec 23 searches.
 7. Compare five reports with their official pages by hand.
 8. Open the live app on an iPhone.
-9. Make the name search forgive a one-letter typo (question Q114).
-10. Test a model call that picks among the closest companies.
-11. Rank a trade name above an exact name, with a card sentence.
-12. Copy seven DBPR license type names into the seed by hand.
-13. Answer question Q125 on a shortlist of inactive exact names.
-14. Say in the app design brief that a shortlist has a rule group.
-15. Say in both app briefs and the MVP plan which pages may be listed.
-16. Read dotted legal endings such as P.A. and L.L.P. in a name search.
-17. Take each DBPR license from its newest file before weekly loads.
-18. Load a newer DBPR construction file before Aug 31, 2027.
-19. Tag version 0.1.0; refresh README.md and docs/PROJECT_CONTEXT.md.
-20. Log how long the model call and the database each take in a search.
-21. Check the 11 new draft cases and grow the test set toward 50.
-22. Keep customer outreach running beside the build.
-23. Decide whether a report or address card may print a care-of name.
-24. Revisit question Q145 with the lawyer review.
-25. Keep the secrets hook on in sessions started in a subfolder.
-26. Google Maps listing as a confirmation hint (after launch).
+9. Correct the home page claims listed in pull request 130.
+10. Make the name search forgive a one-letter typo (question Q114).
+11. Test a model call that picks among the closest companies.
+12. Rank a trade name above an exact name, with a card sentence.
+13. Copy seven DBPR license type names into the seed by hand.
+14. Answer question Q125 on a shortlist of inactive exact names.
+15. Say in the app design brief that a shortlist has a rule group.
+16. Say in both app briefs and the MVP plan which pages may be listed.
+17. Read dotted legal endings such as P.A. and L.L.P. in a name search.
+18. Take each DBPR license from its newest file before weekly loads.
+19. Load a newer DBPR construction file before Aug 31, 2027.
+20. Tag version 0.1.0; refresh README.md and docs/PROJECT_CONTEXT.md.
+21. Log how long the model call and the database each take in a search.
+22. Check the 11 new draft cases and grow the test set toward 50.
+23. Keep customer outreach running beside the build.
+24. Decide whether a report or address card may print a care-of name.
+25. Revisit question Q145 with the lawyer review.
+26. Keep the secrets hook on in sessions started in a subfolder.
+27. Google Maps listing as a confirmation hint (after launch).
 
 Later: a lawyer's review of the questions under "Needs a lawyer before launch", which is no longer a launch
 step because on Dec 10, 2026 Andres decided the MVP needs no paid legal review; dissolutions between
