@@ -360,14 +360,20 @@ def jaro_winkler_similarity(left: str, right: str) -> int:
     return int(score * 100)                                        # int() cuts a fraction down to the whole number below it
 
 
-POSSESSIVE = re.compile("(?<=[A-Z0-9])['\u2019\u2018`\u00b4]S(?![A-Z0-9])")
-# An 'S at the end of a word, in capitals: JOE'S, and not O'SHEA. A phone types the curly
-# apostrophe \u2019, and the other three signs are typed in its place.
+APOSTROPHE = "(?:['\u2019\u2018`\u00b4]|\u00c2\u0080\u0099|\u00c2\u00b4)"
+# The signs that stand for an apostrophe: the plain one, the curly \u2019 that a phone types,
+# and three signs typed in its place. The last two are how a curly apostrophe and an acute
+# accent look, in capitals, where a file was read in the wrong character set. The state's own
+# trade-name file holds them so: about 1 in 15 active trade names with an 'S has that one.
+POSSESSIVE = re.compile(f"(?<=[A-Z0-9]){APOSTROPHE}S(?![A-Z0-9])")
+# An 'S at the end of a word, in capitals: JOE'S, and not O'SHEA.
+LONGER_POSSESSIVE = re.compile(f"(?<=[A-Z0-9]{{2}}){APOSTROPHE}S(?![A-Z0-9])")
+# The same behind two letters or more: JOE'S, and not J'S. Only the lookup asks for this one (other_spellings).
 
 
-def possessives_closed_up(name: str) -> str:
+def possessives_closed_up(name: str, pattern: re.Pattern = POSSESSIVE) -> str:
     """The name in capitals with every 'S written as a plain S: "Joe's Pizza" becomes JOES PIZZA. Every other sign stays."""
-    return POSSESSIVE.sub("S", name.upper())
+    return pattern.sub("S", name.upper())
 
 
 def possessive_readings(typed_name: str, name: str) -> list[tuple[str, str]]:
@@ -1168,7 +1174,8 @@ def possessive_spelling(key: str) -> str:
 def can_hold_an_apostrophe(word: str) -> bool:
     """True for a word in S that a lookup splits, because it can be a name with its 'S closed up: JOES, and not GLASS or SERVICES.
 
-    A word of two letters is not split. J S SERVICES is the slowest kind of name there is:
+    A word of two letters is not split, and a typed J'S is not asked for closed up either
+    (LONGER_POSSESSIVE). J S SERVICES is the slowest kind of name there is:
     with that lookup "js services" took 8 seconds in place of 5 on a copy of the register. A
     J'S that the typed spelling finds still counts as JS. Of 110 such names typed without
     the apostrophe, 93 come first that way, 107 with the lookup, and 64 did before.
@@ -1188,7 +1195,7 @@ def near(typed_word: str, word: str) -> bool:
 
 def joined_by_and(name: str) -> list[tuple[str, str]]:
     """The two words that each "and" of a name joins, a "&" read as the word: MARLOW & FINCH, INC. gives [(MARLOW, FINCH)]."""
-    words = with_and_written_out(possessives_closed_up(name)).split()   # closed up, so that the word before the "and" of JOE'S & SONS is JOES and not S
+    words = with_and_written_out(name).split()
     return [(left, right) for left, middle, right in zip(words, words[1:], words[2:]) if middle == "AND"]
 
 
@@ -1200,14 +1207,14 @@ def fits_but_for_the_and(typed_name: str, registered_name: str) -> bool:
     And the registered name has every typed word, legal endings, AND and THE aside
     (typed_words). It may go on: IBIS & REED ROOFING, LLC fits a typed "Ibis and Reeds".
     """
-    typed_name, registered_name = possessives_closed_up(typed_name), possessives_closed_up(registered_name)
+    typed_name, registered_name = possessives_closed_up(typed_name), possessives_closed_up(registered_name)   # so that the word before the "and" of JOE'S & SONS is JOES and not S
     registered_words = name_key(registered_name).split()
     return (any(near(typed_left, left) and near(typed_right, right)
                 for typed_left, typed_right in joined_by_and(typed_name) for left, right in joined_by_and(registered_name))
             and all(any(near(typed_word, word) for word in registered_words) for typed_word in typed_words(name_key(typed_name))))
 
 
-POSSESSIVE_WORD = re.compile("[A-Z0-9]+['\u2019\u2018`\u00b4]S(?![A-Z0-9])")
+POSSESSIVE_WORD = re.compile(f"[A-Z0-9]+{APOSTROPHE}S(?![A-Z0-9])")
 
 
 def fits_but_for_the_apostrophe(typed_name: str, registered_name: str) -> bool:
@@ -1237,7 +1244,7 @@ def other_spellings(business_name: str) -> list[tuple[str, Callable[[str, str], 
     """
     typed, *by_and = and_spellings(business_name)
     if POSSESSIVE.search(business_name.upper()):
-        by_apostrophe, *by_both = and_spellings(possessives_closed_up(business_name))
+        by_apostrophe, *by_both = and_spellings(possessives_closed_up(business_name, LONGER_POSSESSIVE))
     else:
         by_apostrophe, *by_both = [possessive_spelling(key) for key in (typed, *by_and)]
     tests = [*((key, fits_but_for_the_and) for key in by_and), (by_apostrophe, fits_but_for_the_apostrophe), *((key, fits_but_for_both) for key in by_both)]

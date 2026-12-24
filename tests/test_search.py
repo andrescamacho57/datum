@@ -1399,7 +1399,7 @@ def test_step_1_is_asked_once_for_each_spelling_of_an_and(typed, asked):
     ("Zelma's & Finch", ["ZELMA S FINCH", "ZELMA S AND FINCH", "ZELMAS FINCH", "ZELMAS AND FINCH"]),
     ("Zephyr Services", ["ZEPHYR SERVICES"]),                             # a plain plural costs no lookup, and it is the slowest one
     ("Zephyr Glass", ["ZEPHYR GLASS"]), ("S Zephyr", ["S ZEPHYR"]),       # GLAS'S is no name, and a lone S has nothing before it
-    ("JS Zephyr", ["JS ZEPHYR"]), ("J's Zephyr", ["J S ZEPHYR", "JS ZEPHYR"]),   # two letters are not split: initials are the slowest lookup. Closing up is quick
+    ("JS Zephyr", ["JS ZEPHYR"]), ("J's Zephyr", ["J S ZEPHYR"]),   # nothing extra for two letters, either way: initials are the slowest lookup
     ("O'Shea Pizza", ["O SHEA PIZZA"]),                                   # only an 'S at the end of a word: Andres was asked about JOE'S
 ])
 def test_step_1_is_asked_for_a_name_with_and_without_its_apostrophe(typed, asked):
@@ -1412,6 +1412,8 @@ def test_step_1_is_asked_for_a_name_with_and_without_its_apostrophe(typed, asked
     ("zelmas pizza", "ZELMA'S PIZZA, LLC"), ("Zelma's Pizza", "ZELMAS PIZZA INC"), ("Zelma\u2019s Pizza", "ZELMAS PIZZA"), ("zelmas pizza", "ZELMA\u2019S PIZZA"),
     ("zelma s pizza", "ZELMA'S PIZZA"),                                   # still the same name, as it was before
     ("zelmas and finch", "ZELMA'S & FINCH LLC"), ("zelma's & finch", "ZELMAS AND FINCH"),
+    ("zelmas pizza", "ZELMA\u00e2\u0080\u0099S PIZZA"), ("zelmas pizza", "ZELMA\u00c2\u00b4S PIZZA"),   # damaged signs, as the state's trade-name file holds them
+    ("zelmas pizza", "ZELMA`S PIZZA"), ("zelmas pizza", "ZELMA\u2018S PIZZA"), ("zelmas pizza", "ZELMA\u00b4S PIZZA"), ("studio 5s", "STUDIO 5'S"), ("js pizza", "J'S PIZZA"),
 ])
 def test_a_name_with_and_without_its_apostrophe_is_one_name(typed, registered):
     # Andres's answer of Dec 24, 2026: "joes" and "joe's" are the same word. Before it, JOE'S was the two words JOE S.
@@ -1435,13 +1437,37 @@ def test_a_name_registered_with_its_apostrophe_is_found_and_takes_its_place_by_z
     assert set(numbers(search_pool(backend, "zelmas", zip_code="32259"))[:2]) == {"T00000000611", "T00000000613"}   # ahead of the name typed letter for letter in another place
 
 
+def test_a_name_with_an_apostrophe_that_only_its_trade_name_brought_in_counts_as_found_by_its_own_name():
+    # A card says "The search did not find this company by its registered name" from this field, and that would be untrue here.
+    [found] = rank([], "zelmas pizza", trade_names=[trade_name(company("T00000000641", "ZELMA'S PIZZA OF INVENTVILLE INC"), "ZELMA PIZZERIA")])
+    assert found.found_by_registered_name
+
+
+def test_the_zip_code_of_a_trade_name_with_an_apostrophe_counts():
+    # The typed Q'S is the one word QS there, and Q and QS are too far apart to be a typing slip.
+    owner = company("T00000000651", "INVENTED HOLDINGS LLC")
+    names = [placed(owner, "Q'S ZEPHYR", "X26000900651", zip_code="33130"), placed(owner, "Q'S ZEPHYR", "X26000900652", zip_code="32259")]
+    [found] = rank([], "qs zephyr", trade_names=names, zip_code="32259")
+    assert found.trade_name.registration_number == "X26000900652" and found.trade_zip_agrees and found.zip_comes_first
+
+
+def test_an_and_joins_the_word_with_its_apostrophe_closed_up():
+    assert fits_but_for_the_and("Marlows and Finch", "MARLOW'S & FINCH LLC") and fits_but_for_the_and("Marlow's & Finch", "MARLOWS AND FINCH")
+    assert not fits_but_for_the_and("Marlows and Finch", "QUIMBY'S & FINCH MARLOWS")   # the "and" joins another word
+
+
+def test_a_name_in_both_other_spellings_has_to_pass_both_tests():
+    backend = AnswersByKey({"ZELMA S FINCH": [company("T00000000661", "ZELMA'S & FINCH LLC"), company("T00000000662", "ZELMA'S FINCH FARM LLC")]})
+    assert numbers(search_pool(backend, "Zelmas and Finch")) == ["T00000000661"]
+
+
 def test_a_number_beside_an_apostrophe_is_read_as_a_part_of_the_name():
     backend = AnswersByKey({"ZELMA S 33109": [company("T00000000621", "ZELMA'S 33109 LLC")]})
     assert name_or_zip_code(backend, "zelmas", "33109", "zelmas 33109") == ("zelmas 33109", "")
 
 
 @pytest.mark.parametrize("typed,registered,joins", [
-    ("zelmas pizza", "ZELMA'S PIZZA", True), ("zelmmas pizza", "ZELMA'S PIZZA", True),   # with a slip too
+    ("zelmas pizza", "ZELMA\u00e2\u0080\u0099S PIZZA", True), ("zelmas pizza", "ZELMA'S PIZZA", True), ("zelmmas pizza", "ZELMA'S PIZZA", True),   # with a slip too
     ("zelma's pizza", "ZELMAS PIZZA OF INVENTVILLE", True),
     ("zelmas pizza", "ZELMA'S ROOFING", False),                           # a typed word is missing from it
     ("zelma pizza", "ZELMA'S PIZZA", False),                              # nothing typed ends in S, so no apostrophe was left out

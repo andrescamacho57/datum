@@ -367,7 +367,7 @@ def test_the_words_of_the_redesigned_card_are_held_here_as_literal_text_and_hold
         "WHY_SIMILAR_NAME": "Its registered name is similar to the business name you typed: {similarity} out of 100.",
         "WHY_NAME_NOT_FOUND": "The search did not find this company by its registered name. Compared with the business name you typed, that name measures {similarity} out of 100.",
         "WHY_TRADE_NAME_TYPED": "You typed {trade_name}, which is a trade name this company registered with the state (registration {registration_number}).",
-        "WHY_TRADE_NAME_EVERY_WORD": "Every word of the business name you typed, leaving out legal endings and the words AND and THE, is in {trade_name}, a trade name this company registered with the state (registration {registration_number}).",
+        "WHY_TRADE_NAME_EVERY_WORD": "Every word of the business name you typed, leaving out legal endings and the words AND and THE, and counting JOE'S and JOES as the same, is in {trade_name}, a trade name this company registered with the state (registration {registration_number}).",
         "WHY_TRADE_NAME_CLOSE": "This company registered the trade name {trade_name} with the state, and that name is close to the business name you typed (registration {registration_number}).",
         "WHY_TRADE_PLACE_COUNTY": "That registration names {county} as its county, which is the same name as the place you gave.",
         "WHY_TRADE_PLACE_CITY": "That registration gives a mailing address in {city}, which is the place you gave.",
