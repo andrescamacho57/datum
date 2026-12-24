@@ -659,24 +659,16 @@ def test_a_name_one_slip_away_is_only_similar_and_never_stands_alone():
     assert fits_for("quilix fern", [company("F1", "QUILLIX FERN INC")], [store], zip_code=HERE) == ("", {"F1": (False, IN_THE_PLACE)})
 
 
-def test_a_stores_number_is_left_out_of_every_kind_of_name():
-    here = company("F1", "QUILLIX LLC", zip_code=HERE)
-    for typed in ("quillix #1245", "Quillix Store 1245", "quillix"):
-        assert fits_for(typed, [here], zip_code=HERE) == ("F1", {"F1": (True, IN_THE_PLACE)}), typed
-    assert fits_for("quillix 1245", [here], zip_code=HERE)[1] == {"F1": (False, IN_THE_PLACE)}     # nothing says that this one is a store's number
-    assert fits_for("joe's #12", [company("F1", "JOES INC", zip_code=HERE)], zip_code=HERE)[0] == fits_for("joes #12", [company("F1", "JOE'S INC", zip_code=HERE)], zip_code=HERE)[0] == "F1"
-    assert fits_for("quillix #1245", [company("F1", "LEGAL HOLDINGS LLC")], [place("1", "QUILLIX #7", "F1", zip5=HERE)], zip_code=HERE) == ("F1", {"F1": (True, IN_THE_PLACE)})   # another store by that name
-    supply = company("F2", "QUILLIX SUPPLY LLC", zip_code=HERE)
-    assert fits_for("quillix #1245", [replace(here, status_code="I"), supply], zip_code=HERE)[0] == ""     # closed, with the very name typed but for the number
-
-
-def test_a_number_inside_a_name_belongs_to_it():
-    # Cut in front of its number, each of these would be A, E.M. or nothing, and fit companies that have nothing to do with it.
-    for typed, other, own in (("a #1 roofing", "A QUILLIX SUPPLY INC", "A #1 ROOFING LLC"), ("e.m.#1 construction", "M & E QUILLIX MASONRY INC", "E.M.#1 CONSTRUCTION L.L.C"),
-                              ("the unit 5 bar", "THE QUILLIX LLC", "THE UNIT 5 BAR LLC"), ("a #1", "A QUILLIX SUPPLY INC", "A #1 LLC"), ("quillix #1 roofing", "QUILLIX HAIR LLC", "QUILLIX #1 ROOFING LLC")):
+def test_every_typed_word_has_to_be_in_the_name_a_number_too():
+    # Each of these, cut in front of its number, would fit a company that has nothing to do with it.
+    for typed, other, own in (("a #1 roofing", "A QUILLIX SUPPLY INC", "A #1 ROOFING LLC"), ("the store 305", "THE QUILLIX LLC", "THE STORE 305 LLC"),
+                              ("the unit 5", "THE QUILLIX LLC", "THE UNIT 5 LLC"), ("quillix #1 roofing", "QUILLIX HAIR LLC", "QUILLIX #1 ROOFING LLC")):
         alone, fits = fits_for(typed, [company("F1", other, zip_code=HERE), company("F2", own, zip_code=HERE)], zip_code=HERE)
         assert alone == "F2" and not fits["F1"][0], typed
-    assert fits_for("quillix #1 roofing", [company("F1", "QUILLIX ROOFING LLC", zip_code=HERE)], zip_code=HERE) == ("", {"F1": (False, IN_THE_PLACE)})
+    owner, store = company("F1", "LEGAL HOLDINGS LLC"), place("1", "QUILLIX #7", "F1", zip5=HERE)
+    assert fits_for("quillix #7", [owner], [store], zip_code=HERE) == ("F1", {"F1": (True, IN_THE_PLACE)})
+    assert fits_for("quillix #1245", [owner], [store], zip_code=HERE) == ("", {"F1": (False, IN_THE_PLACE)})      # another store: the page shows the list and says that the name is similar
+    assert fits_for("osheas market", [owner], [place("1", "O'SHEA'S MARKET #4", "F1", zip5=HERE, key="OSHEAS MARKET")], zip_code=HERE)[0] == "F1"
 
 
 def registered(owner, name, **place):
@@ -693,7 +685,7 @@ def registered(owner, name, **place):
 def test_the_place_of_a_registration_is_judged_apart_from_its_name():
     fit = registered(company("F1", "LEGAL HOLDINGS LLC"), "ZENTRIQ PLUMBING", mailing_zip=HERE, mailing_city="JACKSONVILLE", registration_county="DUVAL")
     in_zip, in_city = f"The registration of the trade name ZENTRIQ PLUMBING gives a mailing address in ZIP code {HERE}.", "The registration of the trade name ZENTRIQ PLUMBING gives a mailing address in JACKSONVILLE."
-    for typed, named in (("zentriq plumbing", True), ("zentriq plumbing #12", True), ("zentriq plumbng", False)):
+    for typed, named in (("zentriq plumbing", True), ("zentriq plumbing #12", False), ("zentriq plumbng", False)):
         assert fit(typed, zip_code=HERE) == (named, IN_THE_PLACE, in_zip), typed
         assert fit(typed, city="Jacksonville") == (named, IN_THE_PLACE, in_city), typed
         assert fit(typed, city="Duval County") == (named, IN_THE_PLACE, "The registration of the trade name ZENTRIQ PLUMBING names DUVAL as its county."), typed
@@ -764,7 +756,11 @@ def test_a_company_the_list_does_not_show_never_stands_alone_and_still_counts_as
 def test_a_company_known_by_the_name_of_one_store_does_not_get_the_place_of_its_other_stores():
     owner = company("F1", "LEGAL NAME HOLDINGS INC")
     typed_one, other = place("1", "QUILL & FERN #4", "F1", zip5=FAR, city="MIAMI", at=(25.77, -80.20)), place("2", "NAIL BAR", "F1", street="9 OTHER RD", zip5=HERE)
-    assert fits_for("quill and fern", [owner], [typed_one, other], zip_code=HERE) == ("", {"F1": (True, ELSEWHERE)})
+    assert fits_for("quill and fern", [owner], [typed_one, other], zip_code=HERE) == ("", {"F1": (False, IN_THE_PLACE)})      # the store there has another name, so the name is not said to match and the place is not denied
+    nearby = replace(typed_one, zip5=NEAR, city="JACKSONVILLE", latitude=30.20, longitude=-81.62)
+    assert fits_for("quill and fern", [owner], [nearby, other], zip_code=HERE) == ("F1", {"F1": (True, NEAR_THE_PLACE)})      # as near as the store by that name, and no nearer
+    assert fits_for("quill and fern", [replace(owner, principal_zip=HERE)], [typed_one, other], zip_code=HERE) == ("F1", {"F1": (True, IN_THE_PLACE)})   # its head office is there
+    assert fits_for("!!", [owner], [other], zip_code=HERE)[1] == {"F1": (False, IN_THE_PLACE)}                                # a name of signs only is in no name
     named = replace(owner, entity_name="QUILL AND FERN INC", name_key="QUILL AND FERN INC")
     assert fits_for("quill and fern", [named], [typed_one, other], zip_code=HERE) == ("F1", {"F1": (True, IN_THE_PLACE)})   # its own name: every site is its place
 

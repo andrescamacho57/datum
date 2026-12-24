@@ -447,19 +447,19 @@ MATCHED_BY_CITY = "The registration of the trade name {trade_name} gives a maili
 MATCHED_BY_COUNTY = "The registration of the trade name {trade_name} names {county} as its county."
 LABEL_MATCHED_AT = "Location on record that matched"      # on a report that a card's label led to, when a location decided it: the claim stands beside its record
 MATCH_CAUTIONS = {
-    (True, False): "Only the name matches what you typed, not the place. Check that this is the company you mean.",
+    (True, False): "The name matches what you typed, but nothing Datum compared puts this company in the place you typed. Check that this is the company you mean.",
     (True, None): "The name matches, and you gave no house number, city or ZIP code to compare. Check that this is the company you mean.",
     (False, True): "The place matches, and the name is only similar to the one you typed. Check that this is the company you mean.",
-    (False, False): "The name is only similar to the one you typed, and the place does not match. Check that this is the company you mean.",
+    (False, False): "The name is only similar to the one you typed, and nothing Datum compared puts this company in the place you typed. Check that this is the company you mean.",
     (False, None): "The name is only similar to the one you typed, and you gave no house number, city or ZIP code to compare. Check that this is the company you mean.",
 }
 GROUP_LABELS = "What the labels mean"
 LABEL_NAME = ("The name matches when a registered name, a trade name or the name of a location on record holds every word you typed, "
-              "apart from a legal ending, \"the\", \"and\" and a store's number at the end. "
+              "apart from a legal ending, \"the\" and \"and\". "
               "Otherwise it is only similar.")
-LABEL_PLACE = "The place matches when a principal address, a trade name's registration or a location on record is at the street address or in the city you typed, or when such a registration names it as its county. When you typed a city, the same street address in another one does not count."
-LABEL_PLACE_ZIP = ("The place matches when a principal address, a trade name's registration or a location on record is at the street address, in the ZIP code or in the city you typed, "
-                   "when such a registration names that city as its county, or when a location is within 25 miles of that ZIP code. "
+LABEL_PLACE = "The place matches when a principal address, the registration of the trade name that was found or a location on record is at the street address or in the city you typed, or when that registration names it as its county. When you typed a city, the same street address in another one does not count."
+LABEL_PLACE_ZIP = ("The place matches when a principal address, the registration of the trade name that was found or a location on record is at the street address, in the ZIP code or in the city you typed, "
+                   "when that registration names that city as its county, or when a location is within 25 miles of that ZIP code. "
                    "The same street address elsewhere counts only within those 25 miles, or when its ZIP code begins with the same three digits.")      # places.NEAR_MILES
 FOLD_WHY_MATCHED = "Why this matched, and the sources"
 FOLD_SOURCES = "Sources"                        # the fold of a card that gives no reasons: a business at a typed address, or a location with no company named

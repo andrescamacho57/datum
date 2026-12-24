@@ -113,8 +113,8 @@ NAME_RULE_WITH_A_CITY = NAME_RULE_WITH_NO_CITY.replace(
     " that trade name's registration names a county with the same name as the city you gave, or gives a mailing address in that city "
     "its principal city on record begins with the city you gave every word of the city you gave is in its registered name Each check mark below")
 LABEL_RULE = ("What the labels mean The name matches when a registered name, a trade name or the name of a location on record holds every word you typed, "
-              "apart from a legal ending, \"the\", \"and\" and a store's number at the end. Otherwise it is only similar.")
-LABEL_RULE_WITH_A_CITY = LABEL_RULE + (" The place matches when a principal address, a trade name's registration or a location on record is at the street address or in the city you typed, or when such a registration names it as its county. When you typed a city, the same street address in another one does not count.")
+              "apart from a legal ending, \"the\" and \"and\". Otherwise it is only similar.")
+LABEL_RULE_WITH_A_CITY = LABEL_RULE + (" The place matches when a principal address, the registration of the trade name that was found or a location on record is at the street address or in the city you typed, or when that registration names it as its county. When you typed a city, the same street address in another one does not count.")
 assert NAME_RULE_WITH_A_CITY != NAME_RULE_WITH_NO_CITY   # the replace above really found its place
 
 
@@ -637,10 +637,10 @@ def test_a_possible_match_carries_a_caution_on_the_shortlist_and_on_its_report()
     page = browser.post("/search", data={"note": NOTE}).text
     labels = {re.search(r"T\d{11}", card).group(0): re.search(r'<span class="tag">([^<]*(?:name|match)[^<]*)</span>', card).group(1) for card in page.split("<article>")[1:]}
     assert labels[fx.LIEN_COMPANY] == "Only the name matches" and labels[fx.INACTIVE_COMPANY] == "Similar name, place matches" and list(labels.values()).count("Similar name only") == 3
-    said = {fx.LIEN_COMPANY: "Only the name matches what you typed, not the place.", fx.INACTIVE_COMPANY: "The place matches, and the name is only similar to the one you typed."}
+    said = {fx.LIEN_COMPANY: "The name matches what you typed, but nothing Datum compared puts this company in the place you typed.", fx.INACTIVE_COMPANY: "The place matches, and the name is only similar to the one you typed."}
     for number in labels:
         report = seen(browser.get(re.search(rf'href="(/company/{number}[^"]+)"', page).group(1)).text)
-        assert said.get(number, "The name is only similar to the one you typed, and the place does not match.") + " Check that this is the company you mean." in report, number
+        assert said.get(number, "The name is only similar to the one you typed, and nothing Datum compared puts this company in the place you typed.") + " Check that this is the company you mean." in report, number
     # The very name, typed with no place: nothing was left out of what could be compared, so the report has no caution, as before.
     bare = client_for(make(extract=lambda note: {**FIELDS, "city": ""})[0])
     page = bare.post("/search", data={"note": NOTE}).text
@@ -2819,7 +2819,7 @@ def test_a_tie_a_label_and_a_caution_count_the_zip_code():
     elsewhere = browser.post("/search", data={"note": "a note"}).text
     assert "Only the name matches" in seen(elsewhere) and "ZIP code agrees" not in seen(elsewhere)
     for page in (browser.get(re.search(r'href="(/company/T26000000333[^"]+)"', elsewhere).group(1)).text,):
-        assert "Only the name matches what you typed, not the place." in seen(page)
+        assert "The name matches what you typed, but nothing Datum compared puts this company in the place you typed." in seen(page)
     far = client_for(make(extract=lambda note: dict(BY_ZIP), companies=[zentriq("34", "ZENTRIQ LLC", "32259")])[0]).post("/search", data={"note": "a note"}).text
     assert "Similar name, place matches" in seen(far) and "Which company do you mean?" in far   # it lacks a typed word, so it does not stand alone, and its label still may not deny its ZIP code
 

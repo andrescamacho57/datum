@@ -35,7 +35,7 @@ from typing import Protocol
 from datum import wording
 from datum.search import (
     COMPANY_COLUMNS, ORDINAL, SHORTLIST_SIZE, Candidate, Company, TradeName, city_key, city_matches, company_from_row,
-    holds_every_word_for_order, name_holds_every_word, name_key, place_for_order, rank, same_name, trade_place_agreement, typed_words, zip_code_matches,
+    holds_every_word_for_order, name_holds_every_word, name_key, place_for_order, rank, trade_place_agreement, typed_words, zip_code_matches,
 )
 
 NEAR_MILES = 25                                            # a site this close to the middle of the typed ZIP code counts as being there: about the reach of one job
@@ -473,20 +473,10 @@ class Fit:
     place: int                              # how close it comes to the typed place: one of the four above. ELSEWHERE too when no place was typed
     site: Site | None = None                # the site that decided the place, or the name when only a site has it. A report shows its record (CLAUDE.md rule 3). None when the company's own records decided both
     by_registration: str = ""               # what a trade name's registration says of its place, when that place is the one that decided. A report cites the registration for the same reason
-    very_name: bool = False                 # True when the registered name is the typed one and no more
 
     @property
     def both(self) -> bool:
         return self.name and self.place < ELSEWHERE
-
-
-NUMBER_AT_THE_END = re.compile(r"\s*(?:#|\b(?:STORE\b|STR\b|NO[.]|UNIT\b))\s*#?\s*[A-Z]{0,3}-?[0-9]+\s*$", re.IGNORECASE)
-
-
-def as_typed(business_name: str) -> tuple[str, ...]:
-    """The typed name, and again without a store's number at its end. Only there: the 1 of A #1 ROOFING belongs to the name, and a name cut in front of it would fit half the register."""
-    rest = NUMBER_AT_THE_END.sub("", business_name)
-    return (business_name, rest) if rest != business_name and any(len(word) > 1 for word in typed_words(name_key(rest))) else (business_name,)
 
 
 def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = "", street: str = "") -> dict[str, Fit]:
@@ -495,12 +485,14 @@ def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = 
     It is worked out apart from with_sites(), so that it still answers when the table of
     sites cannot be read: then the principal addresses and the trade names decide.
     """
-    typed, names, typed_road = Typed(city, zip_code, street), as_typed(business_name), road(split_unit(street)[0])
+    typed, typed_road = Typed(city, zip_code, street), road(split_unit(street)[0])
     in_city = NEAR_THE_PLACE if zip_code else IN_THE_PLACE     # the ZIP code is the more exact of the two
     from_the_zip = found.measured_from == zip_code             # with nothing on record in the typed ZIP code, distances run from the city, and "near" then says nothing about the ZIP code
 
-    def holds_it(name: str) -> bool:           # the one test of a name, for a registered name, a trade name and the name of a site
-        return any(name_holds_every_word(one, name) for one in names)
+    closed_up = set(typed_words(name_key(re.sub("['\u2019]", "", business_name))))    # as the mart writes a site's name: OREILLY for O'REILLY
+
+    def site_holds_it(site: Site) -> bool:
+        return any(name_holds_every_word(business_name, record.place_name) or bool(closed_up) and closed_up <= set(record.name_key.split()) for record in site.records)
 
     def at_the_street(agrees: bool, zips: Iterable[str | None], near: bool = False) -> int:
         """The step of a record at the typed house number and street. The same line stands in many towns, so the town has to agree. A ZIP code alone names no town, and people get it wrong by a
@@ -526,11 +518,8 @@ def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = 
 
     def fit(candidate: Candidate) -> Fit:
         company, number = candidate.company, candidate.company.document_number
-        named = holds_it(company.entity_name) or candidate.trade_name is not None and holds_it(candidate.trade_name.trade_name)
-        very_name = any(same_name(one, company.entity_name) for one in names)
-        by_name = tuple(site for site in found.by_name.get(number, ()) + found.sites.get(number, ()) if any(holds_it(record.place_name) for record in site.records))
-        # A company known here only by the name of one store does not get the place of its other stores, which have other names.
-        sites = by_name if by_name and not named else by_name + found.sites.get(number, ())
+        named = name_holds_every_word(business_name, company.entity_name) or candidate.trade_name is not None and name_holds_every_word(business_name, candidate.trade_name.trade_name)
+        by_name = tuple(site for site in found.by_name.get(number, ()) + found.sites.get(number, ()) if site_holds_it(site))
         steps = [ELSEWHERE]
         if at_typed_address([split_unit(company.principal_address_1 or "")[0]], typed_road):
             steps.append(at_the_street(zip_code_matches(zip_code, company.principal_zip) or candidate.city_match, [company.principal_zip]))
@@ -539,10 +528,15 @@ def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = 
         if candidate.city_match:
             steps.append(in_city)
         own, (registered, sentence) = min(steps), registered_place(candidate.trade_name) if candidate.trade_name else (ELSEWHERE, "")
-        closest = min(sites, key=of_site, default=None)
+        # A company known here only by the name of one store: when none of the stores by that name is in the place and another one is, the store there has another name.
+        closest, by_that_name = min(by_name + found.sites.get(number, ()), key=of_site, default=None), min(by_name, key=of_site, default=None)
+        if by_that_name and not named:
+            if min(of_site(by_that_name), own, registered) == ELSEWHERE and of_site(closest) < ELSEWHERE:
+                return Fit(False, of_site(closest), closest)
+            closest = by_that_name
         if closest and of_site(closest) < min(own, registered):
-            return Fit(named or bool(by_name), of_site(closest), closest, very_name=very_name)
-        return Fit(named or bool(by_name), min(own, registered), by_name[0] if by_name and not named else None, sentence if registered < own else "", very_name)
+            return Fit(named or bool(by_name), of_site(closest), closest)
+        return Fit(named or bool(by_name), min(own, registered), by_that_name if not named else None, sentence if registered < own else "")
 
     return {candidate.company.document_number: fit(candidate) for candidate in found.pool}
 
@@ -563,9 +557,8 @@ def only_fit(pool: list[Candidate], fits: dict[str, Fit]) -> str:
     closest = [candidate for candidate in active if fits[candidate.company.document_number].place == best]
     if len(closest) != 1 or closest[0] not in pool[:SHORTLIST_SIZE]:
         return ""
-    winner = closest[0].company.document_number
-    closed = [fits[candidate.company.document_number] for candidate in pool if candidate.company.status_code != "A"]
-    return "" if any(fit.very_name and fit.both for fit in closed) and not fits[winner].very_name else winner
+    closed_namesake = any(candidate.exact_name and candidate.company.status_code != "A" and fits[candidate.company.document_number].both for candidate in pool)
+    return "" if closed_namesake and not closest[0].exact_name else closest[0].company.document_number
 
 
 def group_of(candidate: Candidate, by_company: dict[str, list[Site]], typed: Typed) -> tuple[bool, int]:

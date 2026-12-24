@@ -148,7 +148,7 @@ def test_a_company_found_through_its_store_says_why_it_is_on_the_list_and_cites_
 @pytest.mark.parametrize("sign, zip_code, label, caution", [
     ("QUILL & FERN #4", "33426", "Name and place match", ""),              # the location's name holds every typed word
     ("QUILL SUPPLIES", "33426", "Similar name, place matches", "The place matches, and the name is only similar"),              # another name, in the typed ZIP code
-    ("QUILL SUPPLIES", "32399", "Similar name only", "The name is only similar to the one you typed, and the place does not match."),   # another name in another town: nothing on the card agrees
+    ("QUILL SUPPLIES", "32399", "Similar name only", "The name is only similar to the one you typed, and nothing Datum compared puts this company in the place you typed."),   # another name in another town: nothing on the card agrees
 ])
 def test_neither_the_card_nor_its_report_denies_a_location_that_agrees(sign, zip_code, label, caution):
     owner = replace(next(c for c in fx.load_companies() if c.document_number == CHAIN), entity_name="QUILL FARMS HOLDINGS LLC", name_key="QUILL FARMS HOLDINGS LLC", principal_zip="10001")
