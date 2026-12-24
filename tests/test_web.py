@@ -112,9 +112,9 @@ NAME_RULE_WITH_A_CITY = NAME_RULE_WITH_NO_CITY.replace(
     " Each check mark below",
     " that trade name's registration names a county with the same name as the city you gave, or gives a mailing address in that city "
     "its principal city on record begins with the city you gave every word of the city you gave is in its registered name Each check mark below")
-LABEL_RULE = ("What the labels mean The name matches when a registered name, a trade name or the name of a location on record holds every word you typed, or differs from it by a typing slip. "
+LABEL_RULE = ("What the labels mean The name matches when a registered name, a trade name or the name of a location on record holds every word of the business name you typed, apart from a location's number and what stands behind it, a legal ending, \"the\" and \"and\", or differs from it by a typing slip. "
               "Otherwise it is only similar.")
-LABEL_RULE_WITH_A_CITY = LABEL_RULE + (" The place matches when a principal address, a trade name's registration or a location on record is at the street address or in the city you typed. The same street address in another town does not count.")
+LABEL_RULE_WITH_A_CITY = LABEL_RULE + (" The place matches when a principal address, a trade name's registration or a location on record is at the street address or in the city you typed. When you typed a city, the same street address in another one does not count.")
 assert NAME_RULE_WITH_A_CITY != NAME_RULE_WITH_NO_CITY   # the replace above really found its place
 
 
@@ -1689,7 +1689,7 @@ def test_the_style_sheet_and_the_fonts_are_served_and_each_font_is_the_file_the_
     assert not (WEB / "static" / "pico.min.css").exists() and browser.get("/static/pico.min.css").status_code == 404
 
 
-def test_a_card_says_when_a_registrations_county_is_the_place_typed_and_the_report_does_not():
+def test_a_card_says_when_a_registrations_county_is_the_place_typed_and_the_report_says_it_with_the_registration_as_its_source():
     # Leg F3, rules P6 and P10. Two companies trade under the typed name. The one whose registration names the county typed
     # comes first, and its card says so under the trade-name line, with the registration's own source. Without the place
     # the OTHER company would come first, because its registered name is a little more like what was typed (the first
@@ -1727,7 +1727,9 @@ def test_a_card_says_when_a_registrations_county_is_the_place_typed_and_the_repo
     assert "99990" not in shortlist.text                                  # no ZIP code was typed, so the registration's is not shown (question Q105)
     assert '<span class="tag">Name and place match</span>' in first_card and '<span class="tag">Only the name matches</span>' in second_card   # the registration has the name, and its county is the place
     report = seen(browser.get(re.search(r'href="(/company/' + owner.document_number + r'[^"]+)"', shortlist.text).group(1)).text)
-    assert "hat registration" not in report and "ST. JOHNS" not in report and "X26000900002" not in report   # the report's identification line stands under the COMPANY's source (question Q84)
+    identified, by_registration = report.split(wording.LABEL_MATCHED_BY)
+    assert "hat registration" not in identified and "ST. JOHNS" not in identified and "X26000900002" not in identified   # the identification line stands under the COMPANY's source (question Q84)
+    assert line in by_registration and "X26000900002" in by_registration.split(line)[1] and "2026-12-03" in by_registration   # the county that decided the label stands apart, with its own
     banned = re.compile(r"\b(" + "|".join(wording.BANNED_WORDS) + r")\b", re.IGNORECASE)
     assert not banned.search(seen(shortlist.text))
 

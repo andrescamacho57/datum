@@ -661,6 +661,23 @@ def test_the_typed_street_in_another_town_is_not_the_typed_place():
     store = place("1", "QUILLIX #1", "F1", street="100 MAIN ST", zip5=FAR, city="MIAMI", at=(25.77, -80.20))
     assert fits_for("quillix", [same_street], [store], **typed)[1] == {"F1": (True, ELSEWHERE)}
     assert fits_for("quillix", [same_street], street="100 Main St")[1] == {"F1": (True, AT_THE_ADDRESS)}   # with no town typed, the street is all there is
+    # A neighboring town is near and no more, by a store or by a principal address: the company in the typed town comes first.
+    next_town = place("1", "QUILLIX #1", "F1", street="100 MAIN ST", zip5=NEAR, city="ORANGE PARK", at=(30.20, -81.62))
+    here = {"city": "Jacksonville", "zip_code": HERE, "street": "100 Main St"}
+    assert fits_for("quillix", [same_street, replace(in_town, principal_city="JACKSONVILLE")], [next_town], **here) == ("F2", {"F1": (True, NEAR_THE_PLACE), "F2": (True, IN_THE_PLACE)})
+    assert fits_for("quillix", [replace(same_street, principal_zip=NEAR)], **here)[1] == {"F1": (True, NEAR_THE_PLACE)}
+
+
+def test_the_typed_street_with_a_neighboring_zip_code_and_no_city_is_the_typed_address():
+    at_it = replace(company("F1", "QUILLIX LLC", city="JACKSONVILLE", zip_code=NEAR), principal_address_1="100 MAIN ST")
+    supply = company("F2", "QUILLIX SUPPLY LLC", zip_code=HERE)
+    typed = {"zip_code": HERE, "street": "100 Main St"}
+    assert fits_for("quillix", [at_it, supply], **typed) == ("F1", {"F1": (True, AT_THE_ADDRESS), "F2": (True, IN_THE_PLACE)})
+    assert fits_for("quillix", [replace(at_it, status_code="I"), supply], **typed)[0] == ""    # closed, with the very name typed: the reader has to see it
+    store = place("1", "QUILLIX #1", "F1", street="100 MAIN ST", zip5=NEAR)
+    assert fits_for("quillix", [replace(at_it, principal_address_1="9 FAR RD", principal_zip=FAR), supply], [store], **typed)[1]["F1"] == (True, AT_THE_ADDRESS)
+    over_the_line = place("1", "QUILLIX #1", "F1", street="100 MAIN ST", zip5="32065", city="ORANGE PARK", at=(30.20, -81.62))      # other first digits, and a few miles away
+    assert fits_for("quillix", [company("F1", "QUILLIX LLC")], [over_the_line], **typed)[1] == {"F1": (True, AT_THE_ADDRESS)}
 
 
 def test_a_zip_code_with_nothing_on_record_in_it_makes_nobody_near():

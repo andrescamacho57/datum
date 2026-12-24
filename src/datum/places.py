@@ -470,6 +470,7 @@ class Fit:
     name: bool                              # a name of the company fits the typed one: its registered name, the trade name the search found, or the name of a site
     place: int                              # how close it comes to the typed place: one of the four above. ELSEWHERE too when no place was typed
     site: Site | None = None                # the site that decided the place, or the name when only a site has it. A report shows its record (CLAUDE.md rule 3). None when the company's own records decided both
+    by_registration: bool = False           # True when the place is only the one on a trade name's registration, which a report then cites for the same reason
 
     @property
     def both(self) -> bool:
@@ -486,13 +487,18 @@ def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = 
     in_city = NEAR_THE_PLACE if zip_code else IN_THE_PLACE     # the ZIP code is the more exact of the two
     from_the_zip = found.measured_from == zip_code             # with nothing on record in the typed ZIP code, distances run from the city, and "near" then says nothing about the ZIP code
 
+    def at_the_street(agrees: bool, zips: Iterable[str | None], near: bool = False) -> int:
+        """The step of a record at the typed house number and street. The same line stands in many towns, so the town has to agree. A ZIP code alone names no town, and people get it wrong by a
+        neighbor's, so one with the same first three digits, which is the post office's area, or a site near it will do. Beside a city that differs it is only near."""
+        near = near or bool(zip_code) and any((one or "")[:3] == zip_code[:3] for one in zips)
+        return AT_THE_ADDRESS if agrees or not typed.is_given or near and not city.strip() else NEAR_THE_PLACE if near else ELSEWHERE
+
     def of_site(site: Site) -> int:
         if any(zip_code and record.zip5 == zip_code for record in site.records):
             step = IN_THE_PLACE
         else:
             step = in_city if typed.holds(site) else NEAR_THE_PLACE if site.near and from_the_zip else ELSEWHERE
-        # The same street line stands in many towns, so a typed town has to agree before the address counts.
-        return AT_THE_ADDRESS if site.here and (step < ELSEWHERE or not typed.is_given) else step
+        return min(step, at_the_street(typed.holds(site), (record.zip5 for record in site.records), step < ELSEWHERE)) if site.here else step
 
     def fit(candidate: Candidate) -> Fit:
         company, number = candidate.company, candidate.company.document_number
@@ -501,17 +507,17 @@ def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = 
         # A company known here only by the name of one store does not get the place of its other stores, which have other names.
         sites = by_name if by_name and not named else by_name + found.sites.get(number, ())
         steps = [ELSEWHERE]
-        in_town = zip_code_matches(zip_code, company.principal_zip) or candidate.city_match
-        if (in_town or not typed.is_given) and at_typed_address([split_unit(company.principal_address_1 or "")[0]], typed_road):
-            steps.append(AT_THE_ADDRESS)
-        if candidate.zip_match or candidate.trade_zip_agrees:
+        if at_typed_address([split_unit(company.principal_address_1 or "")[0]], typed_road):
+            steps.append(at_the_street(zip_code_matches(zip_code, company.principal_zip) or candidate.city_match, [company.principal_zip]))
+        if candidate.zip_match:
             steps.append(IN_THE_PLACE)
-        if candidate.city_match or candidate.trade_place_agrees:
+        if candidate.city_match:
             steps.append(in_city)
-        own, closest = min(steps), min(sites, key=of_site, default=None)
-        if closest and of_site(closest) < own:
+        own, registered = min(steps), IN_THE_PLACE if candidate.trade_zip_agrees else in_city if candidate.trade_place_agrees else ELSEWHERE
+        closest = min(sites, key=of_site, default=None)
+        if closest and of_site(closest) < min(own, registered):
             return Fit(named or bool(by_name), of_site(closest), closest)
-        return Fit(named or bool(by_name), own, by_name[0] if by_name and not named else None)
+        return Fit(named or bool(by_name), min(own, registered), by_name[0] if by_name and not named else None, registered < own)
 
     return {candidate.company.document_number: fit(candidate) for candidate in found.pool}
 

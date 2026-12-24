@@ -166,7 +166,7 @@ def test_a_location_at_the_typed_street_address_agrees_though_its_name_does_not_
     store = replace(MIAMI, place_name="QUILL SUPPLIES", name_key="QUILL SUPPLIES")
     for zip_code, label in (("33101", "Similar name, place matches"), ("33426", "Similar name only")):      # 7 Invented Ave stands in many towns
         text = words(page_for([store], companies=[owner], business_name="quill and fern", street="7 invented ave", zip_code=zip_code).text)
-        assert wording.SITE_HERE in text and label in text and "The same street address in another town does not count." in text
+        assert wording.SITE_HERE in text and label in text and "The same street address elsewhere counts only when its ZIP code begins with the same three digits." in text
 
 
 def test_a_report_shows_the_location_that_decided_what_the_card_said():
@@ -185,6 +185,24 @@ def test_a_report_shows_the_location_that_decided_what_the_card_said():
     assert wording.LABEL_MATCHED_AT not in report_for(home, [STORE])                      # its own record has the ZIP code, and that record is on the report already
 
 
+@pytest.mark.parametrize("typed, said", [({"zip_code": "33426"}, "mailing address in ZIP code 33426"), ({"city": "Boynton Beach"}, "mailing address in BOYNTON BEACH"),
+                                         ({"city": "Palm Beach"}, "PALM BEACH as its county")])
+def test_a_report_shows_the_registration_whose_place_decided_what_the_card_said(typed, said):
+    owner = elsewhere(entity_name="LEGAL HOLDINGS LLC", name_key="LEGAL HOLDINGS LLC")[0]
+    trade = TradeName(document_number=CHAIN, trade_name="QUILLIX", registration_number="X26000900009", status="active", filed_date=fx.BUILT_ON, expiration_date=fx.BUILT_ON.replace(year=2031),
+                      source_url="https://dos.sunbiz.org/ficinam.html", fetched_at=owner.fetched_at, fetched_at_is_approximate=False,
+                      mailing_zip="33426", mailing_city="BOYNTON BEACH", registration_county="PALM BEACH")
+    note = {"business_name": "quillix", "city": "", "street": "", "is_specific": True, "zip_code": "", **typed}
+    app, _ = make(extract=lambda note_text: dict(note), companies=[owner], by_name=[], trade_names=[(owner, trade)], places=FakePlaces([], [owner], MIDDLES))
+    browser = client_for(app)
+    page = browser.post("/search", data={"note": "a note"}).text
+    report = words(browser.get(re.search(r'href="(/company/[^"]+)"', page).group(1)).text)
+    assert "Name and place match" in report
+    shown = report[report.index(wording.LABEL_MATCHED_BY):]
+    assert said in shown and "X26000900009" in shown and "fetched" in shown
+    assert "did not find this company" not in shown                      # that sentence is about the company's record, and this line cites the registration's
+
+
 def test_the_companies_with_the_typed_name_that_did_not_fit_on_the_list_wait_in_the_fold_too():
     chain = elsewhere(entity_name="QUILLIX LLC", name_key="QUILLIX LLC")[0]
     companies = [chain] + [replace(chain, document_number=f"T2700000000{n}", status_code="I") for n in range(8)]
@@ -200,6 +218,8 @@ def test_a_page_that_moved_the_one_company_up_does_not_call_its_list_search_orde
     chain = elsewhere(entity_name="QUILLIX LLC", name_key="QUILLIX LLC")[0]
     there = replace(chain, document_number="T27000000001", entity_name="QUILLIX ZULU PARTNERS LLC", name_key="QUILLIX ZULU PARTNERS LLC", principal_address_1="100 INVENTED ST")
     text = words(page_for([], companies=[chain, there], business_name="quillix", street="100 invented st").text)
+    in_the_zip = words(page_for([], companies=[replace(chain, principal_zip="33426"), replace(there, principal_zip="33426")], business_name="quillix", street="100 invented st", zip_code="33426").text)
+    assert in_the_zip.count("Name and place match") == 2 and wording.PAGE_FIT_FIRST in in_the_zip and "The one company that fits" not in in_the_zip   # both fit, and one is closest
     assert text.index("QUILLIX ZULU PARTNERS LLC") < text.index("QUILLIX LLC") and wording.PAGE_FIT_FIRST in text and wording.PAGE_SEARCH_ORDER not in text
 
 
