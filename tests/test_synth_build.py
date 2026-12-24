@@ -29,6 +29,13 @@ HOLDINGS = "T26000000001"                   # the one company of the fixtures th
 ROOFERS = {f"T260000000{number}": word for number, word in zip(range(10, 14), ("ALDER", "BIRCH", "CEDAR", "DOVE"))}   # four of the sixteen invented roofers
 
 
+def fic_zip(folder: Path, written: date) -> None:
+    """The stand-in for ficdata.zip. The module finds the snapshot's file by the zip's member name and by the day the state wrote it."""
+    with zipfile.ZipFile(folder / "ficdata.zip", "w") as bundle:
+        info = zipfile.ZipInfo("FICFILE.TXT", date_time=(written.year, written.month, written.day, 0, 0, 0))
+        bundle.writestr(info, (FIXTURES / "sunbiz_fic" / "20261104f.txt").read_bytes())
+
+
 @pytest.fixture
 def raw_dir(tmp_path):
     """The fixtures laid out as data/raw/sunbiz is: the corporate snapshot inside its zip, and the fictitious-name snapshot unpacked beside its own."""
@@ -38,8 +45,7 @@ def raw_dir(tmp_path):
     with zipfile.ZipFile(tmp_path / "quarterly" / "cordata.zip", "w") as bundle:
         bundle.write(cor / "cordata0.txt", "cordata0.txt")
     shutil.copy(cor / "20261009c.txt", tmp_path)
-    with zipfile.ZipFile(tmp_path / "fic" / "quarterly" / "ficdata.zip", "w") as bundle:   # the module finds the snapshot's file by the zip's member name
-        bundle.write(fic / "20261104f.txt", "FICFILE.TXT")
+    fic_zip(tmp_path / "fic" / "quarterly", date(2026, 10, 3))
     shutil.copy(fic / "20261104f.txt", tmp_path / "fic" / "quarterly" / "FICFILE.TXT")
     shutil.copy(fic / "20261104fe.txt", tmp_path / "fic")
     return tmp_path
@@ -74,6 +80,17 @@ def test_only_an_active_registration_owned_by_companies_alone_is_read(raw_dir):
     assert trade_names(raw_dir) == {HOLDINGS: [("X26000900001", "INVENTED COFFEE HOUSE", "INVENTED HOLDINGS LLC")]}
     (raw_dir / "fic" / "20261104fe.txt").unlink()                  # without the events, the two registrations they act on come back
     assert set(trade_names(raw_dir)) == {HOLDINGS, "T26000000003", "T26000000004", "T26000000005"}
+
+
+def test_a_daily_file_older_than_the_snapshot_is_not_read(raw_dir):
+    # The next snapshot already holds what came before it. An older daily file would bring back a registration that has
+    # left the list, and an older event would take away one that is on it.
+    fic = raw_dir / "fic"
+    fic_zip(fic / "quarterly", date(2027, 1, 3))
+    first, *others = (fic / "quarterly" / "FICFILE.TXT").read_bytes().splitlines(keepends=True)
+    (fic / "quarterly" / "20270103_FICFILE.TXT").write_bytes(b"".join(others))   # the registration of HOLDINGS has left the list
+    (fic / "20261104f.txt").write_bytes(first)                     # and a daily file from November still holds it, beside November's events
+    assert set(trade_names(raw_dir)) == {"T26000000003", "T26000000004", "T26000000005"}
 
 
 def test_a_registration_that_expires_too_soon_or_is_cancelled_by_a_later_file_is_left_out(raw_dir):
