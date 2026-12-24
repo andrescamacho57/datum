@@ -479,6 +479,26 @@ def test_each_case_goes_down_the_path_the_app_would_send_its_note():
     assert (nobody_there.searched, nobody_there.answered, place_text(nobody_there), nobody_there.wrong_match) == ("address", (), "no candidates", False)
 
 
+def test_a_case_whose_name_finds_nobody_goes_on_to_the_address_in_its_note_as_in_the_app():
+    class NobodyByName(FakeBackend):
+        def nearest(self, search_key, limit):
+            return []
+
+    backend = NobodyByName([company("T1", "ACME ROOFING LLC", address="77 Quartz Parkway"), company("T3", "BEST POOLS INC", address="78 QUARTZ PKWY", status="I")])
+    named = {"is_specific": True, "name": "Claire Plaza Center"}
+    found, inactive, no_street = run_cases([a_case("T1", street="77 quartz pwwy", case_id=1, **named), a_case("T3", street="78 quartz pkwy", case_id=2, **named),
+                                            a_case("T1", street="", case_id=3, **named)], backend, address_backend=backend)
+    assert (found.searched, found.answered, found.place, found.candidates) == ("address", ("T1",), 1, 1)
+    assert [(r.searched, r.answered, r.candidates) for r in (inactive, no_street)] == [("name", (), 0)] * 2
+    both = NobodyByName([company("T1", "ACME ROOFING LLC", address="77 QUARTZ PKWY"), company("T3", "BEST POOLS INC", address="77 QUARTZ PKWY", status="I")])
+    at_one_address = a_case("T1", street="77 quartz pkwy", **named)
+    same_city, other_city = run_cases([replace(at_one_address, city="Jacksonville"), replace(at_one_address, city="Tampa")], both, address_backend=both)
+    assert (same_city.searched, same_city.answered, same_city.candidates) == ("address", ("T1",), 1)   # the inactive company there is not scored: the page does not list it
+    assert (other_city.searched, other_city.answered) == ("name", ())
+    (without,) = run_cases([a_case("T1", street="77 quartz pwwy", **named)], backend)       # no address backend, so no search by address
+    assert (without.searched, without.answered) == ("name", ())
+
+
 def test_a_note_that_should_be_asked_about_and_gets_a_company_from_the_address_search_is_a_wrong_match():
     # Working rule S3's third test. The extraction calls this note not specific, and its street has a house number, so the address search answers.
     backend = FakeBackend([company("T1", "ACME ROOFING LLC", address="12 RACE TRACK RD")])

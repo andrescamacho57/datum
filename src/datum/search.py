@@ -71,6 +71,8 @@ When a note names no business and its street begins with a house number, the app
 the companies whose PRINCIPAL address has that house number and that street. It lists only
 the active ones, and it says how many inactive ones it left out. search_kind() decides
 which of the two searches a note gets, in one place, for the app and the evaluation alike.
+Since Dec 24, 2026 a note whose name search finds nobody goes on to the address it gives
+(address_after_no_name, question Q153).
 
 No names of people are involved: every name here is a registered business name.
 """
@@ -1834,6 +1836,7 @@ def search_kind(business_name: str, street: str, is_specific: bool) -> str:
     """Which search a note gets, from what the extraction step returned: "name", "address" or "ask" (working rules S5 and S7).
 
       "name"     the note names a business. The name search runs, also when its street has a house number.
+                 When it finds nobody, the caller goes on to that address (address_after_no_name).
       "address"  the note names no business, and its street begins with a house number and has
                  at least one word to compare after it.
       "ask"      the note names no business, and it has no street, a street with no house number,
@@ -1848,6 +1851,11 @@ def search_kind(business_name: str, street: str, is_specific: bool) -> str:
         return "name"
     house_number, typed_words = street_parts(street)
     return "address" if house_number and typed_words else "ask"   # with no word to compare, a search would look nothing up, and a page could only say "none found" about nothing
+
+
+def names_an_address(street: str) -> bool:
+    """True when a note's street is enough for a search by address: the rule search_kind() sends a note that names no business by."""
+    return search_kind("", street, is_specific=False) == "address"
 
 
 @dataclass(frozen=True)
@@ -1907,3 +1915,15 @@ def address_search(backend: AddressBackend, street: str, city: str = "") -> Addr
 
     other = tuple(company for company in matched if company.status_code not in ("A", "I"))   # no status on record, or a code this module does not know
     return AddressMatches(house_number, typed_words, with_status("A"), with_status("I"), other, too_many=False)
+
+
+def address_after_no_name(backend: AddressBackend, street: str, city: str = "") -> AddressMatches | None:
+    """What the address search finds for a note whose NAME search found nobody, or None when the note gives no address to look for (question Q153).
+
+    The extraction step can read a shopping center as the business, and a store can trade
+    under a name no record holds. The note may still give the street address. The app, the
+    terminal and the evaluation all ask here, so one note gets one answer. A page lists the
+    active companies and says that the name found nobody. With no active company it says so
+    in one sentence more, and lists and counts nobody: an address can be somebody's home.
+    """
+    return address_search(backend, street, city) if names_an_address(street) else None

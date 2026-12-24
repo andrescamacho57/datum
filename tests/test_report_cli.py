@@ -46,11 +46,18 @@ class Talk:
         return "\n".join(self.asked + self.said)
 
 
-def run(talk, tmp_path, note=NOTE, fields=FIELDS, companies=None, extract=None, trade_names=None, by_name=None, licenses=None):
+class NobodyByName(FakeBackend):
+    """The name search finds nobody, whatever is typed, and the address search works."""
+
+    def nearest(self, search_key, limit):
+        return []
+
+
+def run(talk, tmp_path, note=NOTE, fields=FIELDS, companies=None, extract=None, trade_names=None, by_name=None, licenses=None, backend=FakeBackend):
     companies = fx.load_companies() if companies is None else companies
     found_by_name = companies if by_name is None else by_name           # what the registered-name step brings back: every company, unless a test wants fewer
     return report.run(
-        note, extract or (lambda text: dict(fields)), FakeBackend(found_by_name, trade_names), FakeReportBackend(companies, fx.load_flags(), fx.load_sources(), licenses=licenses),
+        note, extract or (lambda text: dict(fields)), backend(found_by_name, trade_names), FakeReportBackend(companies, fx.load_flags(), fx.load_sources(), licenses=licenses),
         ask=talk.ask, say=talk.say, today=lambda: fx.BUILT_ON, reports_dir=tmp_path,
     )
 
@@ -604,6 +611,52 @@ def test_an_address_with_only_inactive_companies_in_the_terminal_asks_for_the_na
     assert said.index("No active company matches.") < next(i for i, line in enumerate(said) if line.startswith("2 inactive companies"))
     assert said.count("Type the business's name to look for it with the name search, which lists inactive companies too.") == 1   # rule S16
     assert talk.asked == ["Add the business's full name or its city (press Enter if you don't know): "] and "TILE" not in talk.everything
+
+
+NAME_AND_ADDRESS = {"business_name": "Claire Plaza Center", "city": "", "street": "8586 palm pwwy", "is_specific": True}
+
+
+def test_a_name_that_finds_nobody_goes_on_to_the_address_in_the_terminal_and_a_report_of_the_company_picked(tmp_path):
+    # Question Q153, as on the page.
+    talk = Talk(["1"])
+    path = run(talk, tmp_path, fields=NAME_AND_ADDRESS, companies=palm_pkwy(), backend=NobodyByName)
+    said = [line.strip() for line in talk.said]
+    lead = "No company with a name close to that was found, so Datum looked for the street address you gave."
+    assert said.index(lead) < said.index("1 active company matches.") < said.index("1. INVENTED PIZZA 0 LLC  (T26000000200)")
+    assert path == tmp_path / "T26000000200_20261124.md"
+    assert 'from the street "8586 palm pwwy" · found by its principal address on record' in path.read_text() and "Claire" not in path.read_text()
+
+
+def test_the_fallback_in_the_terminal_compares_the_city_and_says_that_it_did_not_compare_the_zip_code(tmp_path):
+    fields = {**NAME_AND_ADDRESS, "city": "Orlando", "zip_code": "33109"}
+    talk = Talk(["1"])
+    path = run(talk, tmp_path, note="claire plaza center 8586 palm pwwy orlando 33109", fields=fields, companies=palm_pkwy(), backend=NobodyByName)
+    assert ("No company with a name close to that was found, so Datum looked for the street address you gave. "
+            "This search doesn't compare the ZIP code you typed, so check the one in each address below.") in talk.said
+    assert "Its principal city on record also begins with the city you gave." in talk.everything and "1 active company matches." in talk.said
+    assert 'from the street "8586 palm pwwy", the city "Orlando" · found by its principal address on record' in path.read_text()
+    other_city = Talk([""])
+    assert run(other_city, tmp_path, fields={**fields, "city": "Tampa"}, companies=palm_pkwy(), backend=NobodyByName) is None
+    assert ("No company with a name close to that was found. Check the spelling of the business's name. "
+            "No active company matches the street address and the city you gave either.") in other_city.said
+
+
+def test_picking_nobody_at_the_address_asks_for_more_as_after_any_list(tmp_path):
+    talk = Talk(["0", ""])
+    assert run(talk, tmp_path, fields=NAME_AND_ADDRESS, companies=palm_pkwy(), backend=NobodyByName) is None
+    assert talk.asked[1].startswith("Add the business's full name or its city") and list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("companies,street,sentence", [
+    (lambda: palm_pkwy(active=0, inactive=2), "8586 palm pwwy", " No active company matches the street address you gave either."),
+    (lambda: palm_pkwy(active=40, inactive=11), "8586 palm pwwy", " The street address you gave is on the records of too many companies to list them."),
+    (palm_pkwy, "Palm Pkwy", ""),
+])
+def test_a_name_and_an_address_that_both_list_nobody_say_so_in_the_terminal(tmp_path, companies, street, sentence):
+    talk = Talk([""])
+    assert run(talk, tmp_path, fields={**NAME_AND_ADDRESS, "street": street}, companies=companies(), backend=NobodyByName) is None
+    assert talk.said.count("No company with a name close to that was found. Check the spelling of the business's name." + sentence) == 1
+    assert "INVENTED" not in talk.everything and "inactive" not in talk.everything
 
 
 def web_answer(fields, companies):

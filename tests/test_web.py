@@ -1051,6 +1051,86 @@ def test_an_address_with_only_inactive_companies_asks_for_the_business_name_afte
     assert S16_SENTENCE not in nobody                                     # no company matched at all: there is no inactive company to look for
 
 
+BY_NAME_AND_ADDRESS = {"business_name": "Claire Plaza Center", "city": "", "street": "8586 palm pwwy", "is_specific": True}
+# The shape of the note that failed Andres on Dec 23, 2026, with an invented center: the name of a shopping center, which no company has, and a store's address.
+
+
+def nobody_by_name(**settings):
+    """An app whose name search finds nobody, whatever is typed, and whose address search works."""
+    app, _ = make(**settings)
+    app.state.search_backend.nearest = lambda search_key, limit: []        # the stand-in for the database, which the app asks through this one object
+    return app
+
+
+def test_a_name_that_finds_nobody_goes_on_to_the_address_in_the_note_and_the_page_says_so():
+    # Question Q153, answered by Andres on Dec 24, 2026. Until then the page stopped at "No company with a name close to that was found".
+    browser = client_for(nobody_by_name(extract=lambda note: dict(BY_NAME_AND_ADDRESS), companies=at_palm_pkwy()))
+    answer = browser.post("/search", data={"note": "claire plaza center 8586 palm pwwy"})
+    text = seen(answer.text)
+    assert answer.status_code == 200 and "Companies by principal address" in text
+    assert 'I read that as: the business name "Claire Plaza Center", the street "8586 palm pwwy"' in text
+    lead = "No company with a name close to that was found, so Datum looked for the street address you gave."
+    assert text.count(lead) == 1 and text.index(lead) < text.index("1 active company matches.") < text.index("Document number T26000000200")
+    links = re.findall(r'<h2><a href="(/company/(T\d{11})\?from=[^"]+)">', answer.text)
+    assert [number for _, number in links] == ["T26000000200"]             # the active company, and it alone
+    assert "2 inactive companies also match and are not listed." in text and "TILE" not in answer.text and "T260000003" not in answer.text
+    assert "Strong" not in text and "Likely" not in text and "Possible" not in text and BANNED.findall(text) == []   # no match level: the name matched nobody
+    assert text.count(S8_SENTENCE) == 1 and S16_SENTENCE not in text
+    report = seen(browser.get(links[0][0]).text)
+    assert ('How this company was identified: from the street "8586 palm pwwy" · found by its principal address on record') in report
+    assert "Claire Plaza" not in report and "match level" not in report    # the report says how it was found, and that was not by the name
+
+
+ZIP_NOT_COMPARED = "This search doesn't compare the ZIP code you typed, so check the one in each address below."
+
+
+def test_the_fallback_compares_the_city_and_says_that_it_did_not_compare_the_zip_code():
+    # The page prints the typed ZIP code among the things it read, so a list from another ZIP code would otherwise look like its answer.
+    fields = {**BY_NAME_AND_ADDRESS, "city": "Orlando", "zip_code": "33109"}
+    browser = client_for(nobody_by_name(extract=lambda note: dict(fields), companies=at_palm_pkwy()))
+    answer = browser.post("/search", data={"note": "claire plaza center 8586 palm pwwy orlando 33109"})
+    text = seen(answer.text)
+    assert 'the city "Orlando"' in text and 'the ZIP code "33109"' in text and "1 active company matches." in text
+    assert f"so Datum looked for the street address you gave. {ZIP_NOT_COMPARED}" in text
+    assert 'You typed the business name "Claire Plaza Center" the city "Orlando" the ZIP code "33109" the street "8586 palm pwwy" A company matches when' in text   # the fold lists all that was typed
+    assert "Its principal city on record also begins with the city you gave." in text and "You gave no city" not in text
+    report = seen(browser.get(re.search(r'<h2><a href="(/company/[^"]+)">', answer.text)[1]).text)
+    assert 'How this company was identified: from the street "8586 palm pwwy", the city "Orlando" · found by its principal address on record' in report
+    fields["zip_code"] = ""
+    without = seen(browser.post("/search", data={"note": "claire plaza center 8586 palm pwwy orlando"}).text)
+    assert "so Datum looked for the street address you gave." in without and "ZIP code" not in without
+
+
+def test_an_address_search_with_no_name_does_not_say_that_a_name_was_searched():
+    text = seen(client_for(make(extract=lambda note: dict(BY_ADDRESS), companies=at_palm_pkwy())[0]).post("/search", data={"note": "8586 palm pwwy"}).text)
+    assert "1 active company matches." in text and "so Datum looked for" not in text
+
+
+@pytest.mark.parametrize("fields,companies,sentence", [
+    ({}, "only inactive", "No active company matches the street address you gave either."),
+    ({"street": "12 made up rd"}, "only inactive", "No active company matches the street address you gave either."),
+    ({"city": "Tampa"}, "active", "No active company matches the street address and the city you gave either."),   # a company is at that address in another city, so the sentence names the city too
+    ({}, "crowded", "The street address you gave is on the records of too many companies to list them."),
+    ({"street": ""}, "active", ""),                                        # no address to look for: the sentence of before, and no other
+    ({"street": "Palm Pkwy"}, "active", ""),                               # nor with no house number
+    ({"street": "8586 pkwy"}, "active", ""),                               # nor with nothing to compare after it
+])
+def test_a_name_and_an_address_that_both_list_nobody_say_so_and_count_nobody(fields, companies, sentence):
+    companies = {"active": at_palm_pkwy(), "only inactive": at_palm_pkwy(active=0, inactive=2), "crowded": at_palm_pkwy(active=40, inactive=11)}[companies]
+    answer = client_for(nobody_by_name(extract=lambda note: {**BY_NAME_AND_ADDRESS, **fields}, companies=companies)).post("/search", data={"note": "a note"})
+    text = seen(answer.text)
+    assert " ".join(["No company with a name close to that was found. Check the spelling of the business's name.", sentence]).strip() in text
+    assert ("No active company" in text or "too many companies" in text) is bool(sentence)
+    assert "/company/" not in answer.text and "inactive compan" not in text and "INVENTED" not in answer.text   # nobody is listed or counted, and a home stays unremarked
+
+
+def test_a_name_that_finds_somebody_never_asks_for_the_address():
+    app, _ = make(extract=lambda note: {**BY_NAME_AND_ADDRESS, "business_name": "Invented Air Conditioning"}, companies=at_palm_pkwy())
+    text = seen(client_for(app).post("/search", data={"note": "a note"}).text)
+    assert "Which company do you mean?" in text and "Companies by principal address" not in text
+    assert app.state.search_backend.address_calls == []
+
+
 def test_a_street_with_nothing_left_to_compare_matches_nothing_and_the_page_says_so_without_denying_it():
     # Round 2 of leg D4's review. Since rule S15, SOUTH is a direction, so a stored 12 SOUTH ST (an invented record) keeps no word to
     # compare, and it matches nothing. A note with a mistyped street type, "12 south stt", keeps STT and gets the address search. The
