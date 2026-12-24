@@ -204,6 +204,27 @@ grep -rl ANTHROPIC_API_KEY ~/.zshrc ~/.zprofile ~/.zshenv ~/.oh-my-zsh/custom 2>
 - Closing a VS Code window does not stop VS Code. Cmd+Q quits it, and only a fresh start copies a fresh
   environment
 
+## Added Dec 23: which model a session runs on
+
+```bash
+claude --model claude-fable-5-2 --effort medium
+claude update
+git log origin/main --format='%(trailers:key=Co-Authored-By,valueonly)' | grep Claude | sort | uniq -c
+```
+
+- `claude` starts Claude Code. Start it in `~/datum` or in the top folder of a worktree, because it reads the repo's
+  model, hooks and deny rules from the folder it starts in (`CONCEPTS.md`, "The Claude Code Harness")
+- `--model` names the model, and `--effort` says how much it thinks before it answers. Both count for this one session
+  and save nothing. Without them a session follows `.claude/settings.json`, which names Opus 5.6 at `high` ([Claude
+  Code docs, CLI reference](https://code.claude.com/docs/en/cli-reference))
+- `/status`, typed inside a session, shows the model that runs
+- `claude update` installs the newest Claude Code. Opus 5.6 needs version 2.1.354 or later, and `claude --version`
+  shows yours
+- The last command counts how many commits on `main` each model wrote. `git log origin/main` lists the commits, and
+  `--format=` prints one thing from each: the `Co-Authored-By` line, where Claude names its model. `grep Claude` keeps
+  the lines with that word. `sort` puts equal lines next to each other, because `uniq -c` joins and counts only
+  neighbors
+
 ## Habits Worth Keeping
 
 - Look before you load: count, peek, measure, checksum
@@ -215,5 +236,6 @@ grep -rl ANTHROPIC_API_KEY ~/.zshrc ~/.zprofile ~/.zshenv ~/.oh-my-zsh/custom 2>
 - A check that can't fail proves nothing: ask what input would make it fail
 - Don't move a folder that holds a `.venv`; if you must, leave a symbolic link at the old path
 - Before a session on the Mac: `git switch main`, then `git pull`
+- Start Claude Code in `~/datum` and not in a subfolder, or it runs without the hooks and the repo's model
 - While an agent works in a folder, only read with git there (`status`, `log`, `diff`)
 - A program's environment is a copy made when it started: after changing a startup file, restart the program

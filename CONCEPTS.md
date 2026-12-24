@@ -579,9 +579,16 @@ Think of Claude Code as a new hire:
 - **Stop** runs when Claude is about to *finish its turn*. Exit code 2 = "not done yet": Claude gets the
   error and must fix it. A loop guard (`stop_hook_active`) stops it from forcing Claude forever.
 
-**Rules vs hooks:** CLAUDE.md is a *request* (usually followed). Hooks and deny rules are *code* (always run).
-Anything that must never fail (secrets, checks) belongs in code. Building Effective Agents: give the agent
-ground truth from its environment at each step instead of letting it grade its own work.
+**Rules vs hooks:** CLAUDE.md is a *request* (usually followed). Hooks and deny rules are *code*, and they run every
+time in a session that has loaded them. Anything that must never fail (secrets, checks) belongs in code. Building
+Effective Agents: give the agent ground truth from its environment at each step instead of letting it grade its own
+work.
+
+**A lock guards only the door it hangs on (corrected Dec 23).** The hooks and the deny rules are in
+`.claude/settings.json`, and Claude Code reads that file from the folder where the session starts
+([docs](https://code.claude.com/docs/en/settings#where-claude-code-keeps-the-local-file-in-a-git-repository)). So a
+session started in `~/datum` has them, and one started in `~/datum/pipeline` has none. A cloud thread of a project in
+the Claude app has none either ([docs](https://code.claude.com/docs/en/settings#settings-in-cloud-sessions)).
 
 **Guardrail vs boundary:** the secrets hook matches text, so `cat .e*` slips through. It's a guardrail
 (catches ordinary mistakes), not a boundary (stops a determined attacker). Real boundaries are OS-level
@@ -1174,3 +1181,121 @@ phone first and is all Python. A report does not change while somebody reads it,
 - **The tradeoff.** All the code that builds a page stays in one language, Python, and a page carries very little
   JavaScript. In return, every search loads a whole new page, and a page cannot update by itself. Decision d20 says
   to look again when the watchlist, a planned list of companies to keep an eye on, needs live updates.
+
+---
+
+## Look a Name Up in Both Spellings, Then Check What the Second One Brings (Dec 23)
+
+- This is the "&" of the Nov 26 section again, one step earlier in the search. Datum searches a copy of each name
+  without its punctuation, called its key, and so the invented company IBIS & REED ROOFING, LLC has the key IBIS REED
+  ROOFING LLC. The fix of Nov 26 taught one test, whether a name holds every typed word, to leave out a typed "and".
+  The cut-off of step 1, the lookup, still compared every letter.
+- **Why the lookup missed it.** Step 1 compares trigrams, which are three characters in a row. Postgres first adds two
+  spaces before each word and one after it, and so the word AND alone gives four. The typed "Ibis and Reed" gives 14
+  different ones, and the key holds only the 10 that do not come from AND. That is 10 out of 14, or 0.71, and step 1
+  asks for at least 0.75. So the company never reached the ranking, and no ranking rule could have brought it back.
+- **How many it hid.** Of the 242,991 active companies registered with an "&" between two words, 16,708 could not be
+  found by typing the full name with "and". Longer names mostly passed, because four trigrams weigh less among many.
+- **The fix (pull request 127).** A name with "and" or "&" is now looked up in both spellings, and the two answers are
+  joined.
+- **Why the second answer is checked.** The second question can be much broader than the first. "Marlow and Company"
+  is also looked up as MARLOW COMPANY. The lookup leaves out a legal ending such as COMPANY, and so that question
+  brings back every kind of Marlow. The first version of the fix kept them all, and companies registered under the
+  very name that was typed left the page. Now two rules hold the second answer back. A company joins only when its
+  name has the typed words, each exact or nearly so, with an "and" or an "&" between the same two. And it never takes
+  the place of a company that is already on the page under the typed name.
+- **The lesson.** When a stored key has dropped a symbol, look the name up in every way that a person can type that
+  symbol. Then check each extra answer against what was typed, because the second question can bring back far more
+  than the company it was meant to find.
+- **The tradeoff.** The database has to answer one more question for such a name. When 60 such names were timed on a
+  test machine, 95% of the searches finished within 1.4 seconds, where it was 0.7. A name with neither is looked up
+  once, as before. Over all kinds of names that time went from 0.4 to 0.6 seconds, and the target is 1.
+
+---
+
+## A Saved Test Set Shows Only the Harm It Holds (Dec 23)
+
+- Pull request 127 changed how names with "and" are looked up. It was scored on 1,714 saved test notes, each stored
+  with the company that it means, and none of them lost that company from the first five.
+- That says little by itself. Only 99 of the 1,714 notes hold "and" or "&". For the other 1,615 the new code changes
+  nothing, and so they could not have shown any harm.
+- **There had been some.** Two earlier versions of the change pushed companies off the page although their exact name
+  had been typed, and no saved note showed it. The reviewers found it by taking names from the real register, typing
+  them in several ways, and comparing the old page with the new one.
+- **The check that could show it.** The last version was run on 12,043 such searches, all with names that hold "and"
+  or "&". In one of them the right company left the first five.
+- Chip Huyen's *AI Engineering* advises slicing the test data, which means scoring each kind of case by itself,
+  because an average over everything can hide a group that got worse ([notes on chapter
+  4](https://alexstrick.com/posts/2025-01-22-notes-on-ai-engineering-chip-huyen-chapter-4.html)). Names with "and" are
+  such a slice.
+- **The lesson.** Before you trust "no score changed", count how many test cases the change can touch at all. When
+  they are few, draw new cases from the real data, and aim them at the names that the change puts most at risk.
+- **The tradeoff.** A script typed these names. The check shows whether the change harms such names, and it does not
+  show how often a contractor would type one.
+
+---
+
+## Mutation Testing: Plant a Fault and See Whether a Test Fails (Dec 23)
+
+- Green tests say that the code passes them. They do not say that the tests would notice a mistake. Mutation testing
+  finds out. You put one fault into a copy of the code on purpose, run the tests, and see whether one fails. The
+  planted fault is called a mutant. A mutant that makes a test fail is "killed", and one that no test notices has
+  "survived" ([Stryker](https://stryker-mutator.io/docs/), a tool that plants the faults by itself).
+- For pull request 127, 218 faults were planted one at a time, and the tests caught 209. One of them was "every answer
+  of the other spelling is kept", which is the fault that the first version of the change really had.
+- **The 9 that survived were read one by one.** Two change nothing that the code does, and so no test could catch
+  them. Three move the similarity from which two words count as the same, which is 80 out of 100, to 77, 78 or 79, and
+  no pair of words in the tests scores in that gap. Four are small gaps, such as a name that begins with "&", and the
+  pull request lists them.
+- An earlier section, "A Check That Can't Fail Proves Nothing", says to ask what input would make a check fail. This
+  turns the question around: the fault goes into the code, and the tests have to answer.
+- **The lesson.** A fault that survives is a question. Either it changes nothing, or a test is missing, or the gap is
+  small enough to accept and write down.
+- **The tradeoff.** It takes one run of the tests for each fault. And it tries the tests only against the faults that
+  were planted. When the rule itself is wrong, the tests guard the wrong rule just as firmly.
+
+---
+
+## Slowly Changing Dimensions: Overwrite the Old Value or Keep It (Dec 23)
+
+- A dimension is a table that describes things, such as companies or jobs. Its values change now and then, and the
+  table needs a rule for what happens to the old one ([Microsoft
+  Learn](https://learn.microsoft.com/en-gb/training/modules/design-dimensional-models-fabric/5-implement-slowly-changing-dimensions)).
+- **Type 1 overwrites the old value**, and so the table keeps no history. Datum's `entity_lookup` answers like a type
+  1 table. It holds one row for each company, the one the state published last, and so it can say that a company is
+  inactive but not what it was before. The older files stay in the raw tables.
+- **Type 2 keeps every value.** A change writes an end date into the old row and adds a new row, and so each row says
+  from when to when it was true. The model history in `docs/model_policy.md` has this shape:
+
+| Job | Model | From | To |
+|---|---|---|---|
+| Building | Fable 5.2 | Nov 11, 2026 | Dec 23, 2026 |
+| Building | Opus 5.6 at `high` effort | Dec 23, 2026 | now |
+
+- dbt can keep such a table by itself. It calls the table a snapshot and names the two dates `dbt_valid_from` and
+  `dbt_valid_to` ([dbt docs](https://docs.getdbt.com/docs/build/snapshots)). Datum has none yet. The word has a second
+  meaning in these notes: a snapshot file is the state's list as it stood on one day.
+- **The lesson.** Choose before the first change comes. An overwritten value is gone from the table, and only an older
+  copy can bring it back.
+- **The tradeoff.** A type 2 table grows with every change, and every query has to say which date it asks about. A
+  query that forgets the dates counts the same job twice.
+
+---
+
+## To Keep a Page Out of Google, Let Google Read It: `robots.txt` and `noindex` (Dec 23)
+
+- A search engine reads websites with a crawler, a program that opens a page and follows its links. A site can tell a
+  crawler two things, and they are easy to mix up.
+- **`robots.txt`** is one file for the whole site that says which pages a crawler may read. It does not keep a page
+  out of the results. Google says that a blocked page can still be listed, without a description, when another site
+  links to it ([Google](https://developers.google.com/search/docs/crawling-indexing/robots/intro)).
+- **`noindex`** is a note on one page, in its HTML or in the header of the server's answer, that asks search engines
+  not to list it. A crawler has to read the page to see the note, and so Google says that the page must not be blocked
+  in `robots.txt` ([Google](https://developers.google.com/search/docs/crawling-indexing/block-indexing)).
+- Until Dec 23, 2026 the app used both on every page, and so the file kept crawlers from ever reading the note. Pull
+  request 120 opened the file, took the note off three pages (the home page, the terms and the privacy page), and left
+  it on everything else, reports included.
+- **The lesson.** Reading a page and listing it are two permissions. To keep a page out of the results, allow the
+  reading and refuse the listing.
+- **The tradeoff.** Both are requests and not locks. Well-behaved crawlers follow them, and anyone with the address
+  can still open the page. A page that must stay private needs a password.
