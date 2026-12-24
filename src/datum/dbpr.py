@@ -24,6 +24,7 @@ import ssl                                  # builds the settings for a verified
 import sys                                  # command-line arguments and the exit code
 import time                                 # a short pause between downloads, to be polite to the server
 import urllib.request                       # Python's built-in HTTP client: no extra package to install
+from collections.abc import Iterator        # the type of a function that hands over its results one at a time
 from dataclasses import dataclass           # a decorator that writes __init__ and friends for a class of plain fields
 from pathlib import Path                    # file paths that work on any operating system
 
@@ -99,6 +100,13 @@ class DbprFile:
         record_fetch(SOURCE, target, self.url, manifest_path=manifest_path)   # one manifest row: address, UTC time now, size, checksum
         return target                                              # hand back the path for the next step
 
+    def rows(self, text: str) -> Iterator[list[str]]:
+        """The rows of the file. One that cannot be read as rows, such as a file with a quote mark that never closes, is broken too."""
+        try:
+            yield from csv.reader(text.splitlines(keepends=True))  # parse quote/comma rows; keepends lets a quoted field span lines
+        except csv.Error as error:
+            raise DbprValidationError(f"{self.file_name}: {error}") from error
+
     def validate(self, raw_dir: Path = RAW_DIR) -> ValidationReport:
         """Check the file's shape. Returns a report if healthy, raises DbprValidationError if not."""
         target = self.path(raw_dir)                                # the file to check
@@ -112,9 +120,8 @@ class DbprFile:
 
         file_lines = raw_bytes.count(b"\n")                        # physical lines, the same number `wc -l` prints
         text = raw_bytes.decode(ENCODING)                          # bytes → text; latin-1 never fails
-        reader = csv.reader(text.splitlines(keepends=True))        # parse quote/comma rows; keepends lets a quoted field span lines
         data_rows = 0                                              # count of data rows seen so far
-        for row_number, row in enumerate(reader, start=1):         # row_number starts at 1, like a text editor
+        for row_number, row in enumerate(self.rows(text), start=1):   # row_number starts at 1, like a text editor
             if row_number == 1 and self.expected_header is not None:   # the first row of a file that should have a header
                 found = tuple(cell.strip() for cell in row)        # trim padding so "Name " equals "Name"
                 if found != self.expected_header:                  # the state changed, added or dropped a column

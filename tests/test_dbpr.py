@@ -114,6 +114,13 @@ def test_download_writes_one_fetch_manifest_row(tmp_path):
     assert (record.size_bytes, record.sha256, record.is_approximate) == (source.stat().st_size, sha256_of(source), False)
 
 
+def test_a_file_whose_rows_cannot_be_read_is_rejected(tmp_path):
+    # After a quote mark that never closes, the rest of the file is one field, and Python reads no field over 131,072 characters.
+    (tmp_path / LICENSE_FILE.file_name).write_bytes(b'"' + b"06,QB,ACME BUILDERS INC\n" * 10_000)
+    with pytest.raises(DbprValidationError, match="field larger than field limit"):
+        LICENSE_FILE.validate(tmp_path)
+
+
 def test_backfill_adds_an_approximate_row_for_each_file_on_disk(tmp_path):
     # Only the license file is "on disk" here; the five discipline files are absent and get no row.
     (tmp_path / LICENSE_FILE.file_name).write_bytes((FIXTURES / "construction_license_20.csv").read_bytes())
