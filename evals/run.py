@@ -37,7 +37,9 @@ note: datum.search.search_kind() reads the extracted fields and answers "name" (
 search), "address" (the search by address, when the note names no business and its street
 begins with a house number) or "ask" (no company is shown). An address search answers with
 the active companies at the address in document-number order, so its first five are scored
-the way the name search's best five are.
+the way the name search's best five are. One thing is left out: a case has no field for a
+typed ZIP code, so the rule that an exact ZIP code ranks first (question Q105) is not
+scored here, and a note that holds one is searched without it.
 
 Two options score every case twice and compare the two runs:
     --before          the search with NO search by address, against the search as it is. Before
@@ -50,7 +52,8 @@ Two options score every case twice and compare the two runs:
                       name search's candidates. v1 is search version 1's order (similarity,
                       then the city), which the app used until leg D3. s2-city-first is the
                       one variant rule S3 allowed of rule S2. s2 is rule S2 itself (every
-                      typed word, then the city, then similarity), which IS the app's order
+                      typed word, then a typed ZIP code, which no case has, then the city,
+                      then similarity), which IS the app's order
                       since leg D3 (rule S13), so trying it moves nothing.
 Each says, case by case for the checked cases and by count for the drafts, whether the
 expected company moved up, moved down or stayed. A checked case that moved down is the one

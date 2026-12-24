@@ -220,16 +220,13 @@ report, the web app, search by address, and trade names.
 
 Next, in order:
 
-1. **A trade name's own county, city and zip code reach the search**, so that a
-   county, city or zip code in a note can narrow a brand's many registrations (pull
-   request 43 holds the brief).
-2. **The test set grows to 50 checked cases**, with the right company
+1. **The test set grows to 50 checked cases**, with the right company
    first in 90%. This is the goal after launch.
-3. **A lawyer's review** of the questions in `docs/open_questions.md`, the draft
+2. **A lawyer's review** of the questions in `docs/open_questions.md`, the draft
    terms and privacy pages included, which comes after the launch (decision d33).
-4. **Hosting.** Until a contractor needs it, the app is served from the laptop
+3. **Hosting.** Until a contractor needs it, the app is served from the laptop
    (`docs/hosting_cloudflare_tunnel.md`, `docs/hosting_options.md`).
-5. **Version 1.1:** county courts, UCC (Uniform Commercial Code) filings and federal
+4. **Version 1.1:** county courts, UCC (Uniform Commercial Code) filings and federal
    bankruptcy.
 
 ---
