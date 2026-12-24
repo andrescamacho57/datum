@@ -379,6 +379,31 @@ def test_nothing_sets_a_width_wider_than_a_phone_also_not_through_a_variable():
     assert set(breakpoints) == {"40rem"} and "100vw" not in css                                     # one breakpoint, and nothing as wide as the window plus its scroll bar
 
 
+def declared(name: str, properties: str) -> list[tuple[str, str, str]]:
+    # Every declaration of these properties, as (selector, property, value), in each rule whose selector ends in this name. The rules
+    # inside an @media block count too. Only those for paper do not, because paper has a layout of its own.
+    screen = without_comments(CSS).split("@media print")[0]
+    rules = [(selector.strip(), body) for group, body in re.findall(r"([^{};]+)\{([^{}]*)\}", screen) for selector in group.split(",")]
+    return [(selector, prop, value.strip()) for selector, body in rules if selector.endswith(name)
+            for prop, value in re.findall(rf"(?<![\w-])({properties})\s*:\s*([^;]+)", body)]
+
+
+def test_the_header_and_the_landscape_reach_both_edges_of_the_window():
+    # Dec 23, 2026 (Andres). Both stood in a centered column, and on a laptop the page looked cut off. A browser decides how wide a
+    # thing is drawn, so this test measures nothing. It reads the widths, side margins, side padding and round corners that the sheet
+    # gives the header, its row, the home page's main part, the hero and the landscape, in each rule whose selector ends in one of
+    # those five names. They are typed out here, so a new one fails the test. It does not see a rule that reaches one of the five under
+    # another name, such as `.home .wrap` or `body`, or another property that moves an edge, such as `align-self` or `transform`.
+    keeps_away = r"(?:min-|max-)?(?:width|inline-size)|(?:margin|padding)(?:-left|-right|-inline[a-z-]*)?|border-radius"
+    assert declared(".site-header", keeps_away) == [] and declared(".hero", keeps_away) == []
+    assert declared(".site-header .wrap", keeps_away) == [(".site-header .wrap", "max-width", "none")]   # which lifts the ceiling that .wrap gives every column
+    assert declared(".home main", keeps_away) == [(".home main", "max-width", "none"), (".home main", "padding", "0")]
+    assert declared(".land", keeps_away) == [(".land", "padding", "var(--space-6) var(--gutter) 5.5rem")]   # this holds the search box away from the edges, and not the color behind it
+    home = next(state for state in preview_pages.page_states() if state.name == "01_home").html
+    hero = home[home.index('<section class="hero" id="search">'):home.index('<section class="band tint" id="checks">')]
+    assert re.match(r'<section class="hero" id="search">\s*<div class="wrap wide">(?:(?!</?div).)*</div>\s*<div class="land" ', hero, flags=re.DOTALL)   # the hero's one column is closed before the landscape opens
+
+
 class Outline(HTMLParser):
     """Reads a rendered page for its headings, its main part, its labels and its form fields."""
 
