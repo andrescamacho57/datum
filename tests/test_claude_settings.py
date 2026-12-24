@@ -21,8 +21,8 @@ in it switches a guardrail off without any error. This test reads the file and c
    which is why there is no Write rule to check. Path rules use gitignore patterns
    (https://code.claude.com/docs/en/permissions).
 4. Claude Code starts on the model and the effort level that docs/model_policy.md names for building.
-   Fifteen pull requests were built mostly on another model than the policy named, and nothing showed it
-   until the commits were counted on Dec 23, 2026. The level is also checked against the four that a
+   Fifteen pull requests were built mostly on another model than the policy named, and no record says why
+   (docs/model_policy.md, "What the commits show"). The level is also checked against the four that a
    settings file may hold (https://code.claude.com/docs/en/settings-reference, "effortLevel").
 5. The file holds no key beyond the four that this test reads. Some other keys would undo the checks above
    while each of them still passed: "modelSettings", "maxEffortLevel" and "env" can change the model or the
