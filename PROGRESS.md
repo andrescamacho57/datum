@@ -672,6 +672,15 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
   have that address, and so a search by address would not have found it either. A name typed with "and" was
   missed where the company is registered with "&". The right name did find the company, and the card showed
   only its headquarters. The fix for "and" is being built, and it will be a pull request of its own.
+- **The gift cards.** Andres decided that both cards are from Home Depot, the $10 one for the survey and the $50
+  one for a call. The survey card is also no longer limited to the first 50 answers (decision d38). Pull request
+  121 changed the app's page, the outreach scripts and the tests that evening.
+- **Which model builds.** Andres decided that Opus 5.6 builds Datum in place of Fable 5.2. The rule behind it is
+  always to use the best model, and to let benchmarks decide when that is not clear. Pull requests 122 and 126
+  wrote the rule and a dated history of each choice into `docs/model_policy.md`. Pull request 123 took the
+  model's name out of the Florida brief. Pull request 124 put the model and its effort level, which is how much
+  it thinks before it answers, into `.claude/settings.json`. So a new Claude Code session that starts in the
+  repo's top folder uses them.
 - **The documents.** Pull request 113 shortened the project instructions, and pull request 114 brought older
   documents in step with the launch rule (decisions d32 and d36). Pull requests 115 and 116 did the same for
   the Florida brief, the file Claude Code builds from, and for the MVP plan, the plan for the first version,
