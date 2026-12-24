@@ -21,8 +21,9 @@ If a review needs something outside that, say so in the report.
 
 1. Read `CLAUDE.md`. It is the standard. Not your own taste, not general best
    practice, not what you would have written.
-   Then read `REVIEW.md`: it says what failure looks like in this repo, the risk
-   tiers, what to skip, and the limits on a review. Answer its eight questions.
+   Then read `REVIEW.md`: it says what failure looks like in this repo, what is on
+   the owner's list, what to skip, and the limits on a review. Answer its eight
+   questions.
 2. Get the diff. Default to unstaged plus staged against `HEAD`. If the caller
    named a range or a path, use that.
 3. Read enough surrounding code to judge whether something is actually wrong.
@@ -49,8 +50,9 @@ counts — say so.
 Cite each finding as `path:line`. State the rule it breaks. One or two sentences
 of why. For untested logic, name what a test would need to assert.
 
-Tag each finding `Important`, `Nit` or `Pre-existing` (the problem was there
-before this diff). At most three nits. If the caller gave you one thing to hunt
+Tag each finding `Important` or `Nit`, as `REVIEW.md` defines them. When the
+problem was there before this diff, say so: it is worth a line, and it does not
+stop this change. At most three nits. If the caller gave you one thing to hunt
 for, hunt for that and nothing else.
 
 ## What not to report
