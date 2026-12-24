@@ -244,7 +244,8 @@ unit_tests:
   - name: a_newer_snapshot_replaces_the_debtors_of_a_lien
     description: >
       Four liens in two snapshots. N1 loses its second debtor in the newer
-      one, so only the first is linked. N2 keeps its debtor number and the
+      one, so only the first is linked. The older
+      file was loaded again in February, which changes nothing. N2 keeps its debtor number and the
       newer snapshot names another business there. N3 is named against a
       person in the newer snapshot, and staging keeps no person, so nothing
       is linked. N4 is only in the older snapshot: it stays linked, because
@@ -256,7 +257,7 @@ unit_tests:
     given:
       - input: ref('stg_sunbiz__flr_filings')
         rows:
-          - {filing_doc_number: N1, filing_date: 2024-03-01, published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: N1, filing_date: 2024-03-01, published_on: 2026-10-03, loaded_at: 2027-02-01}
           - {filing_doc_number: N1, filing_date: 2024-03-01, published_on: 2027-01-03, loaded_at: 2027-01-04}
           - {filing_doc_number: N2, filing_date: 2024-03-01, published_on: 2026-10-03, loaded_at: 2026-11-12}
           - {filing_doc_number: N2, filing_date: 2024-03-01, published_on: 2027-01-03, loaded_at: 2027-01-04}
@@ -266,8 +267,8 @@ unit_tests:
           - {filing_doc_number: N5, filing_date: 2024-03-01, published_on: 2026-10-03, loaded_at: 2026-11-12}
       - input: ref('stg_sunbiz__flr_debtors')
         rows:
-          - {filing_doc_number: N1, debtor_seq: 1, debtor_name: 'ACME LLC',  zip5: '32256', published_on: 2026-10-03, loaded_at: 2026-11-12}
-          - {filing_doc_number: N1, debtor_seq: 2, debtor_name: 'BOLT LLC',  zip5: '32256', published_on: 2026-10-03, loaded_at: 2026-11-12}   # only in the older snapshot
+          - {filing_doc_number: N1, debtor_seq: 1, debtor_name: 'ACME LLC',  zip5: '32256', published_on: 2026-10-03, loaded_at: 2027-02-01}
+          - {filing_doc_number: N1, debtor_seq: 2, debtor_name: 'BOLT LLC',  zip5: '32256', published_on: 2026-10-03, loaded_at: 2027-02-01}   # only in the older snapshot
           - {filing_doc_number: N1, debtor_seq: 1, debtor_name: 'ACME LLC',  zip5: '32256', published_on: 2027-01-03, loaded_at: 2027-01-04}
           - {filing_doc_number: N2, debtor_seq: 1, debtor_name: 'CEDAR LLC', zip5: '32256', published_on: 2026-10-03, loaded_at: 2026-11-12}
           - {filing_doc_number: N2, debtor_seq: 1, debtor_name: 'DELTA LLC', zip5: '32256', published_on: 2027-01-03, loaded_at: 2027-01-04}
@@ -741,17 +742,23 @@ unit_tests:
       M5 is in the newer one. M11 has a mistyped date in the newer snapshot,
       which must not make it look as if it reached that far.
       Close to the snapshot: M3 was filed on Dec 28 and reached a daily file on
-      Dec 31, so the snapshot should hold it and does not. M6 was filed on Dec
-      31, after the newest lien, and M10 on Dec 30, the same day as it, a day
-      that may be only partly in the snapshot: their absence says nothing. M7
+      Dec 30, so the snapshot should hold it and does not. M16 was filed on Dec
+      28 too and reached a daily file on Dec 31, after the last day the
+      snapshot covers. M6 was filed on Dec 31, after the newest lien, and M10
+      on Dec 30, the same day as it, a day that may be only partly in the
+      snapshot. For these three, their absence says nothing. M7
       came in a daily file of the snapshot's own date and M8 in a later one,
       both filed on Dec 28.
       Releases: M12 is only in the older snapshot and was released in
-      November, so the release is the reason given. M13, M14 and M15 are in
+      November, so the release is the reason given. The newer snapshot's
+      events file holds that release as well, which changes nothing. M13, M14 and M15 are in
       the newer one. The release of M13 came in a daily file of the snapshot's
       own date and that of M14 on Dec 31, after the last day it covers, so both
-      are closed. The release of M15 came in November and the snapshot still
-      lists it, which nobody can explain.
+      are closed. The release of M18 was filed on Dec 24, reached a daily file on
+      Dec 31 and is news to the snapshot too, and that of M19 came on Dec 30,
+      the last day covered. The release of M15 came in November and that of
+      M17 is in the snapshot's own events file, after a daily file had it. The
+      snapshot still lists both, which nobody can explain.
     model: int_federal_liens_status
     given:
       - input: ref('stg_sunbiz__flr_filings')
@@ -760,7 +767,7 @@ unit_tests:
           - {filing_doc_number: M1, filing_date: 2020-01-01, filing_status: A, source_kind: quarterly, published_on: 2026-10-03, source_file: FLRF.TXT.gz, loaded_at: 2027-02-01}
           - {filing_doc_number: M1, filing_date: 2020-01-01, filing_status: A, source_kind: quarterly, published_on: 2027-01-03, source_file: 20270103_FLRF.TXT.gz, loaded_at: 2027-01-04}
           - {filing_doc_number: M2, filing_date: 2016-12-01, filing_status: A, source_kind: quarterly, published_on: 2026-10-03, source_file: FLRF.TXT.gz, loaded_at: 2027-02-01}
-          - {filing_doc_number: M3, filing_date: 2026-12-28, filing_status: A, source_kind: daily, published_on: 2026-12-31, source_file: 20261231flrf.txt.gz, loaded_at: 2026-12-31}
+          - {filing_doc_number: M3, filing_date: 2026-12-28, filing_status: A, source_kind: daily, published_on: 2026-12-30, source_file: 20261230flrf.txt.gz, loaded_at: 2026-12-30}
           - {filing_doc_number: M4, filing_date: 2026-11-04, filing_status: A, source_kind: daily, published_on: 2026-11-04, source_file: 20261104flrf.txt.gz, loaded_at: 2026-11-04}
           - {filing_doc_number: M5, filing_date: 2026-11-04, filing_status: A, source_kind: daily, published_on: 2026-11-04, source_file: 20261104flrf.txt.gz, loaded_at: 2026-11-04}
           - {filing_doc_number: M5, filing_date: 2026-11-04, filing_status: A, source_kind: quarterly, published_on: 2027-01-03, source_file: 20270103_FLRF.TXT.gz, loaded_at: 2027-01-04}
@@ -774,12 +781,21 @@ unit_tests:
           - {filing_doc_number: M13, filing_date: 2020-01-01, filing_status: A, source_kind: quarterly, published_on: 2027-01-03, source_file: 20270103_FLRF.TXT.gz, loaded_at: 2027-01-04}
           - {filing_doc_number: M14, filing_date: 2020-01-01, filing_status: A, source_kind: quarterly, published_on: 2027-01-03, source_file: 20270103_FLRF.TXT.gz, loaded_at: 2027-01-04}
           - {filing_doc_number: M15, filing_date: 2020-01-01, filing_status: A, source_kind: quarterly, published_on: 2027-01-03, source_file: 20270103_FLRF.TXT.gz, loaded_at: 2027-01-04}
+          - {filing_doc_number: M16, filing_date: 2026-12-28, filing_status: A, source_kind: daily, published_on: 2026-12-31, source_file: 20261231flrf.txt.gz, loaded_at: 2026-12-31}
+          - {filing_doc_number: M17, filing_date: 2020-01-01, filing_status: A, source_kind: quarterly, published_on: 2027-01-03, source_file: 20270103_FLRF.TXT.gz, loaded_at: 2027-01-04}
+          - {filing_doc_number: M18, filing_date: 2020-01-01, filing_status: A, source_kind: quarterly, published_on: 2027-01-03, source_file: 20270103_FLRF.TXT.gz, loaded_at: 2027-01-04}
+          - {filing_doc_number: M19, filing_date: 2020-01-01, filing_status: A, source_kind: quarterly, published_on: 2027-01-03, source_file: 20270103_FLRF.TXT.gz, loaded_at: 2027-01-04}
       - input: ref('stg_sunbiz__flr_events')
         rows:
           - {filing_doc_number: M12, event_doc_number: EM12, action_code: COR, event_filing_date: 2026-11-04, source_kind: daily, published_on: 2026-11-04, source_file: 20261104flre.txt.gz, loaded_at: 2026-11-04}
+          - {filing_doc_number: M12, event_doc_number: EM12, action_code: COR, event_filing_date: 2026-11-04, source_kind: quarterly, published_on: 2027-01-03, source_file: 20270103_FLRE.TXT.gz, loaded_at: 2027-01-04}
           - {filing_doc_number: M13, event_doc_number: EM13, action_code: COR, event_filing_date: 2027-01-02, source_kind: daily, published_on: 2027-01-03, source_file: 20270103flre.txt.gz, loaded_at: 2027-01-03}
           - {filing_doc_number: M14, event_doc_number: EM14, action_code: COR, event_filing_date: 2026-12-31, source_kind: daily, published_on: 2026-12-31, source_file: 20261231flre.txt.gz, loaded_at: 2026-12-31}
           - {filing_doc_number: M15, event_doc_number: EM15, action_code: COR, event_filing_date: 2026-11-04, source_kind: daily, published_on: 2026-11-04, source_file: 20261104flre.txt.gz, loaded_at: 2026-11-04}
+          - {filing_doc_number: M17, event_doc_number: EM17, action_code: COR, event_filing_date: 2026-12-30, source_kind: daily, published_on: 2026-12-30, source_file: 20261230flre.txt.gz, loaded_at: 2026-12-30}
+          - {filing_doc_number: M17, event_doc_number: EM17, action_code: COR, event_filing_date: 2026-12-30, source_kind: quarterly, published_on: 2027-01-03, source_file: 20270103_FLRE.TXT.gz, loaded_at: 2027-01-04}
+          - {filing_doc_number: M18, event_doc_number: EM18, action_code: COR, event_filing_date: 2026-12-24, source_kind: daily, published_on: 2026-12-31, source_file: 20261231flre.txt.gz, loaded_at: 2026-12-31}
+          - {filing_doc_number: M19, event_doc_number: EM19, action_code: COR, event_filing_date: 2026-12-30, source_kind: daily, published_on: 2026-12-30, source_file: 20261230flre.txt.gz, loaded_at: 2026-12-30}
       - input: ref('stg_sunbiz__flr_debtors')
         rows:
           - {filing_doc_number: M1, filing_status: C, published_on: 2026-10-03}   # the odd letter of the older snapshot. The newer one replaces it
@@ -791,7 +807,7 @@ unit_tests:
           - {filing_doc_number: M0, lien_status: open, closed_reason: null, missing_from_snapshot_on: null, missing_from_snapshot_file: null, release_source_file: null, lien_published_on: 2027-01-03, is_unexplained: false}
           - {filing_doc_number: M1, lien_status: open, closed_reason: null, missing_from_snapshot_on: null, missing_from_snapshot_file: null, release_source_file: null, lien_published_on: 2027-01-03, is_unexplained: false}
           - {filing_doc_number: M2, lien_status: closed, closed_reason: not_in_latest_snapshot, missing_from_snapshot_on: 2027-01-03, missing_from_snapshot_file: 20270103_FLRF.TXT.gz, release_source_file: null, lien_published_on: 2026-10-03, is_unexplained: false}
-          - {filing_doc_number: M3, lien_status: closed, closed_reason: not_in_latest_snapshot, missing_from_snapshot_on: 2027-01-03, missing_from_snapshot_file: 20270103_FLRF.TXT.gz, release_source_file: null, lien_published_on: 2026-12-31, is_unexplained: false}
+          - {filing_doc_number: M3, lien_status: closed, closed_reason: not_in_latest_snapshot, missing_from_snapshot_on: 2027-01-03, missing_from_snapshot_file: 20270103_FLRF.TXT.gz, release_source_file: null, lien_published_on: 2026-12-30, is_unexplained: false}
           - {filing_doc_number: M4, lien_status: closed, closed_reason: not_in_latest_snapshot, missing_from_snapshot_on: 2027-01-03, missing_from_snapshot_file: 20270103_FLRF.TXT.gz, release_source_file: null, lien_published_on: 2026-11-04, is_unexplained: false}
           - {filing_doc_number: M5, lien_status: open, closed_reason: null, missing_from_snapshot_on: null, missing_from_snapshot_file: null, release_source_file: null, lien_published_on: 2027-01-03, is_unexplained: false}
           - {filing_doc_number: M6, lien_status: open, closed_reason: null, missing_from_snapshot_on: null, missing_from_snapshot_file: null, release_source_file: null, lien_published_on: 2026-12-31, is_unexplained: false}
@@ -804,6 +820,10 @@ unit_tests:
           - {filing_doc_number: M13, lien_status: closed, closed_reason: certificate_of_release, missing_from_snapshot_on: null, missing_from_snapshot_file: null, release_source_file: 20270103flre.txt.gz, lien_published_on: 2027-01-03, is_unexplained: false}
           - {filing_doc_number: M14, lien_status: closed, closed_reason: certificate_of_release, missing_from_snapshot_on: null, missing_from_snapshot_file: null, release_source_file: 20261231flre.txt.gz, lien_published_on: 2027-01-03, is_unexplained: false}
           - {filing_doc_number: M15, lien_status: open, closed_reason: null, missing_from_snapshot_on: null, missing_from_snapshot_file: null, release_source_file: null, lien_published_on: 2027-01-03, is_unexplained: true}
+          - {filing_doc_number: M16, lien_status: open, closed_reason: null, missing_from_snapshot_on: null, missing_from_snapshot_file: null, release_source_file: null, lien_published_on: 2026-12-31, is_unexplained: false}
+          - {filing_doc_number: M17, lien_status: open, closed_reason: null, missing_from_snapshot_on: null, missing_from_snapshot_file: null, release_source_file: null, lien_published_on: 2027-01-03, is_unexplained: true}
+          - {filing_doc_number: M18, lien_status: closed, closed_reason: certificate_of_release, missing_from_snapshot_on: null, missing_from_snapshot_file: null, release_source_file: 20261231flre.txt.gz, lien_published_on: 2027-01-03, is_unexplained: false}
+          - {filing_doc_number: M19, lien_status: closed, closed_reason: certificate_of_release, missing_from_snapshot_on: null, missing_from_snapshot_file: null, release_source_file: 20261230flre.txt.gz, lien_published_on: 2027-01-03, is_unexplained: false}
 
   - name: duval_status_follows_ruling_r18
     description: >
