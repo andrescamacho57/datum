@@ -353,6 +353,13 @@ def test_when_the_stores_name_more_companies_than_can_join_the_one_in_the_typed_
     local, big = company("T9", "MERIDIAN WEST LLC", city="JACKSONVILLE"), company("T4", "OSPREY SOUTH LLC")
     found = found_for("quill and fern", [BRAND], stores(5, "T4", city="TAMPA") + stores(1, "T9") + [place("far", "QUILL & FERN", "T9", street="90 OAK ST", city="TAMPA")], city="Jacksonville", more=[local, big])
     assert order(found) == ["T9", "T1"] and found.pool[0].city_match
+    # In the typed ZIP code comes before near it, and at the typed address before both. Otherwise a second company there is never seen, and the first one seems to be the only one.
+    near_by = [replace(record, zip5="32259") for record in stores(5, "T4")]
+    in_the_zip = [place("in", "QUILL & FERN", "T9", street="90 OAK ST", zip5=HERE), place("in2", "QUILL & FERN", "T9", street="91 OAK ST", zip5=HERE)]
+    joined = found_for("quill and fern", [BRAND], near_by + in_the_zip, zip_code=HERE, more=[local, big])
+    assert "T9" in order(joined) and "T4" not in order(joined)
+    at_the_door = found_for("quill and fern", [BRAND], in_the_zip + [place("door", "QUILL & FERN", "T4", street="7 THIRD AVE", zip5=HERE)], zip_code=HERE, street="7 Third Ave", more=[local, big])
+    assert "T4" in order(at_the_door) and "T9" not in order(at_the_door)
 
 
 def test_an_inactive_company_is_shown_last_with_its_store_and_passes_nobody():
@@ -702,6 +709,10 @@ def test_a_store_of_a_company_below_fifth_place_is_a_doubt_too():
         found = found_for("quill and fern", namesakes, [one_by_name, theirs], more=[chain], **typed)
         assert [candidate.company.document_number for candidate in found.pool].index("F9") >= 5
         assert only_fit(found.pool, what_fits(found, "quill and fern", **typed)) == alone, theirs.street
+    # The last of the six has the typed name itself, and its store in the ZIP code is no more than a doubt: PUBLIX has STARBUCKS registered as a trade name, and may not hide STARBUCKS.
+    found = found_for("quill and fern", namesakes, [place("2", "NAIL BAR", "F5", street="7 THIRD AVE", zip5=HERE)], **typed)
+    fits = what_fits(found, "quill and fern", **typed)
+    assert order(found)[5] == "F5" and fits["F5"].agrees is None and only_fit(found.pool, fits) == "F0"
 
 
 def test_a_registration_in_the_typed_place_counts_before_a_store_there_that_has_another_name():

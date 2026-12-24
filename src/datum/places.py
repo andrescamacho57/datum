@@ -441,8 +441,9 @@ def with_sites(backend: PlacesBackend, pool: list[Candidate], business_name: str
             by_company.setdefault(site.document_number, []).append(site)
 
     in_pool = {candidate.company.document_number for candidate in pool}
-    most_sites_first = sorted(by_company, key=lambda number: (not any(site.near for site in by_company[number]), -len(by_company[number]), number))
-    missing = [number for number in most_sites_first if number not in in_pool][:MOST_ADDED]
+    # The ones in the typed place come before the ones near it, so that a common word such as SALON, which hundreds of companies hold, cuts none of them off.
+    closest_first = sorted(by_company, key=lambda number: (not any(site.here for site in by_company[number]), min(map(typed.step, by_company[number])), -len(by_company[number]), number))
+    missing = [number for number in closest_first if number not in in_pool][:MOST_ADDED]
     added = [candidate if candidate.every_word else replace(candidate, found_by_registered_name=False)   # its card may not say that its registered name was found
              for candidate in rank(backend.companies(missing), business_name, city, limit=None, zip_code=zip_code)] if missing else []
 

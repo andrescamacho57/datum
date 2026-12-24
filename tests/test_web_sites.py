@@ -219,7 +219,7 @@ def test_a_company_whose_store_in_the_typed_place_has_another_name_says_so_and_i
     browser = client_for(make(extract=lambda typed: dict(note), companies=[owner], places=FakePlaces(stores, [owner], MIDDLES))[0])
     page = browser.post("/search", data={"note": "a note"}).text
     report = words(browser.get(re.search(r'href="(/company/[^"]+)"', page).group(1)).text)
-    assert "Which company do you mean?" in page and "Name and place match different locations" in page
+    assert "Which company do you mean?" in page and "Name and place match different records" in page
     assert "its location in or near the place you typed is on record under another name" in report and f"{wording.LABEL_MATCHED_AT}: NAIL BAR" in report
 
 

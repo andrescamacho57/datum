@@ -360,7 +360,7 @@ def test_the_words_of_the_redesigned_card_are_held_here_as_literal_text_and_hold
     assert (wording.ACTIVE_TAG, wording.INACTIVE_MARK, wording.NO_STATUS_TAG) == ("Active with the state", "Inactive with the state", "Status not on record")
     assert [wording.status_tag(code) for code in ("A", "I", None, "", "X")] == [
         "Active with the state", "Inactive with the state", "Status not on record", "Status not on record", "Status not on record"]   # a code that is neither is a gap, never "inactive"
-    assert list(wording.MATCH_LABELS.values()) == ["Name and place match", "Name and place match different locations", "Only the name matches", "Name matches", "Similar name, place matches", "Similar name only", "Similar name"]   # decision d42
+    assert list(wording.MATCH_LABELS.values()) == ["Name and place match", "Name and place match different records", "Only the name matches", "Name matches", "Similar name, place matches", "Similar name only", "Similar name"]   # decision d42
     assert (wording.LABEL_TRADES_AS, wording.FOLD_WHY_MATCHED) == ("Trades as", "Why this matched, and the sources")
     sentences = {
         "WHY_EXACT_NAME": "Its registered name is the business name you typed, ignoring capitals and legal endings such as LLC, INC or CORP, counting the word AND and the sign & as the same, and JOE'S and JOES too, and reading anything else that is not a letter A to Z or a digit as a space.",

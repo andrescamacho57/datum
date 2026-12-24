@@ -438,7 +438,7 @@ LABEL_TRADES_AS = "Trades as"                                  # the style sheet
 # stood above "Strong match" on a closed one in Dallas, because a level never counted a ZIP code or a store. A label says what agrees and gives no grade.
 # They stand from the most that agrees to the least, and the tie line and the line about the order read that. The keys are places.Fit: does a name fit, and does a place fit (None when no place was typed, "apart" when the place is that of another location).
 MATCH_LABELS = {
-    (True, True): "Name and place match", (True, "apart"): "Name and place match different locations", (True, False): "Only the name matches", (True, None): "Name matches",
+    (True, True): "Name and place match", (True, "apart"): "Name and place match different records", (True, False): "Only the name matches", (True, None): "Name matches",
     (False, True): "Similar name, place matches", (False, False): "Similar name only", (False, None): "Similar name",
 }
 LABEL_MATCHED_BY = "Trade name registration that matched"
@@ -447,7 +447,7 @@ MATCHED_BY_CITY = "The registration of the trade name {trade_name} gives a maili
 MATCHED_BY_COUNTY = "The registration of the trade name {trade_name} names {county} as its county."
 LABEL_MATCHED_AT = "Location on record behind this match"      # on a report that a card's label led to, when a location decided the name, the place or both: the claim stands beside its record
 MATCH_CAUTIONS = {
-    (True, "apart"): "The name you typed is on record for at least one location of this company, and its location in or near the place you typed is on record under another name. Check that this is the company you mean.",
+    (True, "apart"): "The name you typed is on record for this company, and its location in or near the place you typed is on record under another name. Check that this is the company you mean.",
     (True, False): "The name matches what you typed, but nothing Datum compared puts this company in the place you typed. Check that this is the company you mean.",
     (True, None): "The name matches, and you gave no house number, city or ZIP code to compare. Check that this is the company you mean.",
     (False, True): "The place matches, and the name is only similar to the one you typed. Check that this is the company you mean.",
