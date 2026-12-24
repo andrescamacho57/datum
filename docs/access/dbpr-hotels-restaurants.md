@@ -256,7 +256,7 @@ What follows from it:
 - **No program of Datum's should request these files today.** Passing a bot check with a program, by sending a browser's name, running the script or going through another network, is getting around an access control. Datum does not do that (CLAUDE.md rule 2), and no request was made beyond the three above.
 - **Whether a person still gets the files was not tried.** A bot check is built to let a person's browser through, so the download page is probably still open to a person. 🔴 Assumed: nobody opened it in a browser, and whether the page and its ReadMe read as they did on 2026-11-12 was not checked.
 - **The terms, the layout and who the licensee is stay unverified**, as the verdict above says. Nothing here could be built on.
-- **The construction files Datum already shows are behind the same check.** The second request above is for the file `src/datum/dbpr.py` downloads. 🔴 Assumed, not tested: that `src/datum/dbpr.py` is refused as `curl` was. It was not run. It names itself honestly as a program, as `curl` does, so the same answer is expected. The copy in `data/raw/dbpr/` was fetched on 2026-11-12.
+- **The construction files Datum already shows are behind the same check.** The second request above is for the file that `src/datum/dbpr.py` downloaded on 2026-11-12. 🔴 Assumed, not tested: that `src/datum/dbpr.py` is refused as `curl` was. It was not run. It names itself honestly as a program, as `curl` does, so the same answer is expected. The copy in `data/raw/dbpr/` was fetched on 2026-11-12.
 
 The decision this leaves is question Q138 in `docs/open_questions.md`.
 
