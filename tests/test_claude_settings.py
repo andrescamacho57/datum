@@ -1,7 +1,8 @@
-"""test_claude_settings.py: the two guardrails in .claude/settings.json still cover what they are meant to cover.
+"""test_claude_settings.py: the two guardrails in .claude/settings.json still cover what they are meant to cover,
+and the model it names is the one the model policy names.
 
 .claude/settings.json is strict JSON, so it cannot explain itself in comments, and one wrong character
-in it switches a guardrail off without any error. This test reads the file and checks three things:
+in it switches a guardrail off without any error. This test reads the file and checks five things:
 
 1. The secrets hook runs exactly block-secrets.sh, and that script exists and may be run. Claude Code
    treats a hook that cannot start as a non-blocking error and lets the tool call go ahead
@@ -19,11 +20,21 @@ in it switches a guardrail off without any error. This test reads the file and c
    Claude Code checks only Read and Edit path rules, and the Edit rules also cover the Write tool,
    which is why there is no Write rule to check. Path rules use gitignore patterns
    (https://code.claude.com/docs/en/permissions).
+4. Claude Code starts on the model and the effort level that docs/model_policy.md names for building.
+   Fifteen pull requests were built mostly on another model than the policy named, and no record says why
+   (docs/model_policy.md, "What the commits show"). The level is also checked against the four that a
+   settings file may hold (https://code.claude.com/docs/en/settings-reference, "effortLevel").
+5. The file holds no key beyond the four that this test reads. Some other keys would undo the checks above
+   while each of them still passed: "modelSettings", "maxEffortLevel" and "env" can change the model or the
+   level, and "disableAllHooks" stops the secrets hook.
 
 It checks the settings as written. It cannot prove how Claude Code applies them: that is Claude Code's
-own behaviour, and the two pages above are the source for it. One thing was observed and not just
-read: on Nov 19, 2026, on this Mac, Claude Code refused to write a file whose name ended in capitals
-(.P8) under the lower-case rule for private keys, so the path rules ignored letter case that day.
+own behaviour, and the pages above are the source for it. Two things were observed and not just read.
+On Nov 19, 2026, on this Mac, Claude Code refused to write a file whose name ended in capitals (.P8)
+under the lower-case rule for private keys, so the path rules ignored letter case that day. On Dec 23,
+2026, in a cloud container, an unattended run of Claude Code 2.1.357 took "max", or a mistyped level, in a
+repo's settings file for no level at all. It printed nothing about it, and it used the level saved on the
+computer instead.
 
 Run from the repo root:  pytest tests/test_claude_settings.py
 """
@@ -97,3 +108,23 @@ def test_file_tools_are_denied_the_dotenv_file_and_its_variants(tool):
     assert f"{tool}(~/.dbt/profiles.yml)" in deny          # dbt's credentials file
     assert f"{tool}(~/.snowflake/**)" in deny              # the Snowflake config folder
     assert f"{tool}(**/*.p8)" in deny                      # private-key files
+
+
+# The first row of the table in docs/model_policy.md, which says in words what the settings say as an ID and a level.
+BUILDING_ROW = re.compile(r"^\| Building a leg in Claude Code \| (?P<name>\w+ [\d.]+) at `(?P<level>\w+)` effort \|", re.MULTILINE)
+
+
+def test_a_session_starts_on_the_model_and_effort_the_policy_names_for_building():
+    row = BUILDING_ROW.search((REPO_ROOT / "docs" / "model_policy.md").read_text(encoding="utf-8"))
+    assert row, "docs/model_policy.md has no row '| Building a leg in Claude Code | <model> at `<level>` effort |'"
+    model_id = "claude-" + re.sub(r"[ .]", "-", row["name"].lower())                # "Opus 5.6" -> "claude-opus-5-6"
+    assert (SETTINGS["model"], SETTINGS["effortLevel"]) == (model_id, row["level"])
+
+
+def test_the_effort_level_is_one_that_a_settings_file_may_hold():
+    assert SETTINGS["effortLevel"] in ("low", "medium", "high", "xhigh")
+
+
+def test_no_other_key_can_undo_these_checks():
+    known = {"model", "effortLevel", "permissions", "hooks"}
+    assert set(SETTINGS) == known, "a new key can undo the checks above: make sure that this one cannot, then add it here"

@@ -212,7 +212,7 @@ This puts the roadmap chat's [Agentic Engineering Playbook](https://claude.ai/ar
 **Cost hygiene:**
 - Run `/clear` between tasks; the whole conversation is re-sent every turn.
 - Run `/usage` at the end of the day.
-- Keep effort at medium for routine models, and raise it for linking logic.
+- Effort is `high` for every leg, and `.claude/settings.json` sets it. `docs/model_policy.md` says how to use another level for one session. (Until Dec 23, 2026 this line said to keep effort at medium for routine models and to raise it for linking logic.)
 - Before every headless run, check `/status` shows the billing you expect. If `ANTHROPIC_API_KEY` is set in your shell, Claude Code can bill per token instead of your plan 🟡.
 
 ---
