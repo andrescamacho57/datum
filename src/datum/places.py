@@ -441,9 +441,8 @@ def with_sites(backend: PlacesBackend, pool: list[Candidate], business_name: str
             by_company.setdefault(site.document_number, []).append(site)
 
     in_pool = {candidate.company.document_number for candidate in pool}
-    # The ones in the typed place come before the ones near it, so that a common word such as SALON, which hundreds of companies hold, cuts none of them off.
-    closest_first = sorted(by_company, key=lambda number: (not any(site.here for site in by_company[number]), min(map(typed.step, by_company[number])), -len(by_company[number]), number))
-    missing = [number for number in closest_first if number not in in_pool][:MOST_ADDED]
+    most_sites_first = sorted(by_company, key=lambda number: (not any(site.near for site in by_company[number]), -len(by_company[number]), number))
+    missing = [number for number in most_sites_first if number not in in_pool][:MOST_ADDED]
     added = [candidate if candidate.every_word else replace(candidate, found_by_registered_name=False)   # its card may not say that its registered name was found
              for candidate in rank(backend.companies(missing), business_name, city, limit=None, zip_code=zip_code)] if missing else []
 
@@ -495,7 +494,7 @@ class Fit:
 
 
 def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = "", street: str = "") -> dict[str, Fit]:
-    """The Fit of every company the name search found, by document number.
+    """The Fit of every company the name search found, and of every company that has the typed name on a site, by document number.
 
     It is worked out apart from with_sites(), so that it still answers when the table of
     sites cannot be read: then the principal addresses and the trade names decide.
@@ -555,7 +554,10 @@ def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = 
             return Fit(named or bool(by_name), place, reach, closest, named)
         return Fit(named or bool(by_name), place, reach, closest if by_name and not named else None, named, sentence if registered < own else "")
 
-    return {candidate.company.document_number: fit(candidate) for candidate in found.pool}
+    fits = {candidate.company.document_number: fit(candidate) for candidate in found.pool}
+    # A common word such as SALON stands on the stores of hundreds of companies, and MOST_ADDED of them join the list. The others fit all the same, so only_fit() has to know of them.
+    cut_off = {number: min(by_name, key=of_site) for number, by_name in found.by_name.items() if number not in fits}
+    return fits | {number: Fit(True, of_site(site), of_site(site), site) for number, site in cut_off.items()}
 
 
 def only_fit(pool: list[Candidate], fits: dict[str, Fit]) -> str:
@@ -576,8 +578,9 @@ def only_fit(pool: list[Candidate], fits: dict[str, Fit]) -> str:
     closest = min(active, key=lambda candidate: fits[candidate.company.document_number].place, default=None)
     if closest is None or not fits[closest.company.document_number].both or closest not in pool[:SHORTLIST_SIZE]:
         return ""
-    winner = fits[closest.company.document_number]
-    if any(fit.place <= winner.place or fit.reach < winner.place or fit.reach == winner.place and not winner.own_name for fit in (fits[other.company.document_number] for other in active if other is not closest)):
+    winner, in_pool = fits[closest.company.document_number], {candidate.company.document_number for candidate in pool}
+    others = [fits[other.company.document_number] for other in active if other is not closest] + [fit for number, fit in fits.items() if number not in in_pool]   # no status is read for the last ones, so each is a doubt
+    if any(fit.place <= winner.place or fit.reach < winner.place or fit.reach == winner.place and not winner.own_name for fit in others):
         return ""
     closed_namesake = any(candidate.exact_name and candidate.company.status_code != "A" and fits[candidate.company.document_number].both for candidate in pool)
     return "" if closed_namesake and not closest.exact_name else closest.company.document_number

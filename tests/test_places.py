@@ -353,13 +353,12 @@ def test_when_the_stores_name_more_companies_than_can_join_the_one_in_the_typed_
     local, big = company("T9", "MERIDIAN WEST LLC", city="JACKSONVILLE"), company("T4", "OSPREY SOUTH LLC")
     found = found_for("quill and fern", [BRAND], stores(5, "T4", city="TAMPA") + stores(1, "T9") + [place("far", "QUILL & FERN", "T9", street="90 OAK ST", city="TAMPA")], city="Jacksonville", more=[local, big])
     assert order(found) == ["T9", "T1"] and found.pool[0].city_match
-    # In the typed ZIP code comes before near it, and at the typed address before both. Otherwise a second company there is never seen, and the first one seems to be the only one.
-    near_by = [replace(record, zip5="32259") for record in stores(5, "T4")]
-    in_the_zip = [place("in", "QUILL & FERN", "T9", street="90 OAK ST", zip5=HERE), place("in2", "QUILL & FERN", "T9", street="91 OAK ST", zip5=HERE)]
-    joined = found_for("quill and fern", [BRAND], near_by + in_the_zip, zip_code=HERE, more=[local, big])
-    assert "T9" in order(joined) and "T4" not in order(joined)
-    at_the_door = found_for("quill and fern", [BRAND], in_the_zip + [place("door", "QUILL & FERN", "T4", street="7 THIRD AVE", zip5=HERE)], zip_code=HERE, street="7 Third Ave", more=[local, big])
-    assert "T4" in order(at_the_door) and "T9" not in order(at_the_door)
+    # The ones that could not join are no less there. T4 joins with its two stores in the ZIP code, and T9 is cut off with one: so T4 may not seem to be the only one.
+    theirs = [replace(record, zip5=HERE) for record in stores(2, "T4")]
+    for its_zip, alone in ((HERE, ""), (NEAR, "T4")):
+        found = found_for("quill and fern", [BRAND], [*theirs, place("one", "QUILL & FERN", "T9", street="90 OAK ST", zip5=its_zip)], zip_code=HERE, more=[local, big])
+        assert "T4" in order(found) and "T9" not in order(found)
+        assert only_fit(found.pool, what_fits(found, "quill and fern", zip_code=HERE)) == alone, its_zip
 
 
 def test_an_inactive_company_is_shown_last_with_its_store_and_passes_nobody():
@@ -779,7 +778,7 @@ def test_a_company_the_list_does_not_show_never_stands_alone_and_still_counts_as
     assert fits["F6"].both and only_fit(pool, fits) == "" and only_fit(pool[1:], fits) == "F6"
     on_the_list = rank([company("F0", "QUILLIX INC", zip_code=HERE)], "quillix", "", limit=None, zip_code=HERE)
     fits = what_fits(Found(on_the_list + pool), "quillix", zip_code=HERE)
-    assert only_fit(on_the_list + pool, fits) == "" and only_fit(on_the_list + pool[:5], fits) == "F0"
+    assert only_fit(on_the_list + pool, fits) == "" and only_fit(on_the_list + pool[:5], {number: fit for number, fit in fits.items() if number != "F6"}) == "F0"
 
 
 def test_a_company_known_by_the_name_of_one_store_does_not_get_the_place_of_its_other_stores():
