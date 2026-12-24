@@ -34,7 +34,7 @@ from datum.http_fetch import fetch
 EASTERN = ZoneInfo("America/New_York")
 COMPANY_EVENTS = "doc/cor/events"           # closings and other changes to existing companies (docs/access/sunbiz.md)
 COMPANY_EVENTS_NAME = re.compile(r"\d{8}ce\.txt")
-LONGEST_VISIT = 300                         # seconds for one publisher. paramiko waits for ever when a server takes the login and then says nothing
+LONGEST_VISIT = 300                         # seconds for one publisher. paramiko can wait for an hour or for ever when a server takes the login and then says nothing
 LAST_FILES = 5                              # of a daily folder: enough to see whether the state posts at a steady hour
 
 Ask = Callable[[str], bytes]
@@ -79,7 +79,7 @@ def attempt_in_time(what: str, visit: Callable[[], None], say: Say) -> bool:
     def too_long(signal_number, frame):
         raise TooLong
 
-    signal.signal(signal.SIGALRM, too_long)     # the operating system's alarm clock. It interrupts any wait
+    signal.signal(signal.SIGALRM, too_long)     # the operating system's alarm clock. It interrupts paramiko's waits, which have no limit of their own
     signal.alarm(LONGEST_VISIT)
     try:
         return attempt(what, visit, say)

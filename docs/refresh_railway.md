@@ -28,7 +28,7 @@ In the Railway project that holds the app, on https://railway.com/dashboard:
 
 Let it run for a week, five nights, and then remove the schedule. By then the hours are known, and the publishers are not asked for nothing.
 
-Railway skips a run when the one before it is still going ✅, so the program has to end by itself. It gives each publisher five minutes at most, which makes 20 minutes the longest run.
+Railway skips a run when the one before it is still going ✅, so the program has to end by itself. It gives each publisher five minutes at most, which makes about 20 minutes the longest run.
 
 ## What it costs
 

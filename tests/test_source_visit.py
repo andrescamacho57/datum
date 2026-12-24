@@ -7,10 +7,12 @@ the state's own file names: what a listing holds is a name, a size and a time.
 Run from ~/datum:  pytest tests/test_source_visit.py
 """
 
+import runpy
 import signal
+import sys
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -19,7 +21,7 @@ import pytest
 
 from datum import fdacs, tax_roll
 from datum.http_fetch import TooManyRequests
-from datum.source_visit import folders, visit
+from datum.source_visit import LONGEST_VISIT, folders, visit
 
 FIXTURES = Path(__file__).parent / "fixtures"
 NOW = datetime(2026, 12, 24, 18, 0, tzinfo=timezone.utc)
@@ -206,3 +208,24 @@ def test_the_visit_leaves_out_the_publishers_no_program_may_ask():
     run(FileServer(listing()), lambda url: (asked.append(url), web(url))[1])
     assert {url.split("/")[2] for url in asked} == {"floridarevenue.com", "www.jacksonville.gov", "gis.fdacs.gov"}
     assert all(folder.startswith("doc/") for _, folder, _ in folders())
+
+
+def refuse() -> None:
+    raise OSError("refused")
+
+
+@pytest.mark.parametrize("connect, code", [(lambda: FileServer(listing()), 0), (refuse, 1)])
+def test_the_command_prints_the_visit_and_its_exit_code_says_whether_all_answered(monkeypatch, capsys, connect, code):
+    monkeypatch.setattr("datum.sunbiz_flr.connect", connect)
+    monkeypatch.setattr("datum.http_fetch.fetch", web)
+    monkeypatch.setattr(tax_roll, "DUVAL_MAX_AGE", timedelta.max)         # the command goes by today's date, and the page is of December 2026
+    monkeypatch.delitem(sys.modules, "datum.source_visit")                # or Python warns that the module is loaded already
+    with pytest.raises(SystemExit) as ended:
+        runpy.run_module("datum.source_visit", run_name="__main__")
+    said = capsys.readouterr().out.splitlines()
+    assert ended.value.code == code and said[0].startswith("Visit of ")
+    assert said[-1] == ("Every publisher answered." if code == 0 else "At least one publisher did not answer.")
+
+
+def test_four_publishers_take_twenty_minutes_at_most():
+    assert LONGEST_VISIT * 4 == 20 * 60                                   # what docs/refresh_railway.md says
