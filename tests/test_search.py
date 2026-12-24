@@ -1453,7 +1453,18 @@ def test_the_zip_code_of_a_trade_name_with_an_apostrophe_counts():
 
 def test_an_and_joins_the_word_with_its_apostrophe_closed_up():
     assert fits_but_for_the_and("Marlows and Finch", "MARLOW'S & FINCH LLC") and fits_but_for_the_and("Marlow's & Finch", "MARLOWS AND FINCH")
+    assert fits_but_for_the_and("Marlow s and Finch", "MARLOW'S & FINCH LLC") and fits_but_for_the_and("Marlow's and Finch", "MARLOW S & FINCH")   # a lone S, typed or registered
     assert not fits_but_for_the_and("Marlows and Finch", "QUIMBY'S & FINCH MARLOWS")   # the "and" joins another word
+
+
+def test_a_name_that_the_other_spelling_brings_in_has_to_fit_the_typed_one():
+    backend = AnswersByKey({"ZELMA S PIZZA": [company("T00000000671", "ZELMA'S PIZZA LLC"), company("T00000000672", "ZELMA'S ROOFING LLC")]})
+    assert numbers(search_pool(backend, "Zelmas Pizza")) == ["T00000000671"]
+
+
+def test_the_zip_code_of_a_registered_name_with_an_apostrophe_counts():
+    [found] = rank([replace(company("T00000000681", "Q'S ZEPHYR LLC"), principal_zip="32259")], "qs zephyr", zip_code="32259")
+    assert found.zip_comes_first
 
 
 def test_a_name_in_both_other_spellings_has_to_pass_both_tests():

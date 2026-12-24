@@ -1206,8 +1206,14 @@ def fits_but_for_the_and(typed_name: str, registered_name: str) -> bool:
     registered name joins the same two words as one of the typed name, in the same order.
     And the registered name has every typed word, legal endings, AND and THE aside
     (typed_words). It may go on: IBIS & REED ROOFING, LLC fits a typed "Ibis and Reeds".
+    One reading of an 'S is enough (possessive_readings): closed up, the "and" of JOE'S & SONS
+    joins JOES and SONS, and as written it joins S and SONS, which a typed "joe s and sons" needs.
     """
-    typed_name, registered_name = possessives_closed_up(typed_name), possessives_closed_up(registered_name)   # so that the word before the "and" of JOE'S & SONS is JOES and not S
+    return any(joins_the_same_words(typed, registered) for typed, registered in possessive_readings(typed_name, registered_name))
+
+
+def joins_the_same_words(typed_name: str, registered_name: str) -> bool:
+    """The test of fits_but_for_the_and() for two names in one reading."""
     registered_words = name_key(registered_name).split()
     return (any(near(typed_left, left) and near(typed_right, right)
                 for typed_left, typed_right in joined_by_and(typed_name) for left, right in joined_by_and(registered_name))
