@@ -4,3 +4,4 @@ dbpr,R27,https://www.myfloridalicense.com/portalsearches/VerifyLicensee,license 
 duval,R21,https://or.duvalclerk.com/,instrument number or book and page
 sunbiz_cor,R9,https://search.sunbiz.org/Inquiry/CorporationSearch/ByDocumentNumber,document number
 sunbiz_fic,R9,https://dos.fl.gov/sunbiz/search/,registration number
+tax_roll,R34,https://floridarevenue.com/property/Pages/DataPortal_RequestAssessmentRollGISData.aspx,county and account number
