@@ -387,9 +387,17 @@ def place_typed(backend: PlacesBackend, places: list[Place], city: str, zip_code
     return Typed(city, zip_code, street, backend.middles(zip_codes, city))
 
 
+def streets_as_typed(places: list[Place], typed: Typed, typed_road: Road) -> set[str]:
+    """at_typed_address() of the records in the typed ZIP code or city and within NEAR_MILES, and of all only when none of those agrees. So 10 BEACH BLVD PLAZA in Miami does not hide 10 BEACH BLVD in Jacksonville, for a note about a plaza there."""
+    def in_reach(place: Place) -> bool:
+        miles = typed.miles(place)
+        return typed.holds(Site((place,))) or miles is not None and miles <= NEAR_MILES
+    return at_typed_address((place.street for place in places if in_reach(place)), typed_road) or at_typed_address((place.street for place in places), typed_road)
+
+
 def nearest_first(places: list[Place], typed: Typed, sign: Sign = Sign(())) -> list[Site]:
     """The sites of these records: one at the typed address first, then the ones by the typed name when a `sign` is given, then the ones in the typed ZIP code or city, then the nearest. With no place typed, by city and street."""
-    here = at_typed_address((place.street for place in places), road(split_unit(typed.street)[0]))
+    here = streets_as_typed(places, typed, road(split_unit(typed.street)[0]))
 
     def seen(site: Site) -> Site:                          # the site with what the typed place says about it
         placed = [record for record in site.records if record.latitude is not None and record.longitude is not None]
@@ -525,10 +533,10 @@ def sites_at(backend: PlacesBackend, street: str, city: str = "", zip_code: str 
     if not typed_road.number:
         return AtAddress(unit)
     places = [place for place in backend.at_house_number(typed_road.number, words_on_record(line)) if road_on_record(place.street).is_on(typed_road)]
-    exactly = at_typed_address((place.street for place in places), typed_road)
+    typed = place_typed(backend, places, city, zip_code)
+    exactly = streets_as_typed(places, typed, typed_road)
     places = ([place for place in places if place.street in exactly]
               or [place for place in places if road_on_record(place.street).fits(typed_road)] or places)
-    typed = place_typed(backend, places, city, zip_code)
     sites = nearest_first(places, typed)
     if typed.is_given:
         there = [site for site in sites if typed.holds(site)]

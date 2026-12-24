@@ -472,6 +472,22 @@ def test_a_street_whose_name_begins_with_anothers_is_not_the_other_while_a_recor
     assert [site.records[0].place_id for site in sites_at(FakePlaces(places[1:]), typed).others] == ["part"]
 
 
+def test_a_longer_street_name_in_another_part_of_the_state_does_not_hide_the_typed_street():
+    # A note can name a plaza that no record names. Miami has a street that is really called so.
+    typed = "10 Beach Blvd Plaza"
+    here = place("here", "QUILL FERN", "T1", street="10 BEACH BLVD")
+    far = place("far", "QUILL FERN", "T1", street="10 BEACH BLVD PLAZA", city="MIAMI", zip5="33101")
+    near = place("near", "QUILL FERN", "T1", street="10 BEACH BLVD PLAZA", city="SAINT JOHNS", zip5="32259")
+    def listed(places, city="", zip_code=""):
+        return [site.records[0].place_id for site in sites_at(FakePlaces(places, middles=MIDDLES), typed, city, zip_code).others]
+    assert listed([here, far], "Jacksonville") == listed([here, far], "", "32223") == ["here"]
+    assert listed([replace(here, zip5=None, zip_from=None), far], "Jacksonville") == ["here"]   # by its town alone, with no distance
+    assert listed([here, near], "Jacksonville") == ["near"]                               # 17 miles away, and the whole of what was typed
+    assert listed([here, far]) == ["far"]                                                 # no place typed: the whole of what was typed wins
+    assert listed([far], "Jacksonville") == []
+    assert [(site.records[0].place_id, site.here) for site in nearest_first([here, far], typed_place("Jacksonville", street=typed))] == [("here", True), ("far", False)]
+
+
 def test_with_no_exact_line_the_typed_direction_still_counts():
     north, south = place("n", "QUILL", street="10 OAK BLVD N"), place("s", "FERN", street="10 OAK BLVD S")
     assert [site.records[0].place_id for site in sites_at(FakePlaces([north, south]), "10 Oak Grove Blvd N").others] == ["n"]
