@@ -15,7 +15,8 @@ The search has two steps, and the split is the point of this module:
                   either, and the companies registered with the other one join the pool
                   (and_spellings and search_pool say how).
     2. RERANK     put that small pool in order, in plain Python, by Phase D rule S2: first
-                  the companies whose name holds every typed word, then the ones whose
+                  the companies whose name holds every typed word, then the ones with the
+                  typed ZIP code on record (question Q105), then the ones whose
                   principal city agrees with the city given or whose name holds that
                   city's words (rule S14), then the higher Jaro-Winkler similarity, then
                   the document number as a fixed tie-break. Since leg F2 a trade name
@@ -190,7 +191,7 @@ class TradeName:
     fetched_at_is_approximate: bool         # True when that time is an estimate
     registration_county: str | None = None  # leg F3: the county the registration names, as the state's file writes it. MULTIPLE is one of its values
     mailing_city: str | None = None         # leg F3: the city of the MAILING address the registration gave, which is not always where a shop stands. None when that address is not in Florida
-    mailing_zip: str | None = None          # leg F3: the first five digits of that address's zip code. Carried, and compared by nothing: the extraction step returns no zip code (rule P9)
+    mailing_zip: str | None = None          # leg F3: the first five digits of that address's zip code. Compared with a typed ZIP code since Dec 24, 2026 (question Q105)
     # The three are statements of the registration's record, like the name itself. None of them is a street line or an owner's
     # name: the mart behind this row holds neither (rule P1 of docs/prompts/trade_name_places.md).
 
@@ -221,6 +222,10 @@ class Candidate:
     trade_place_agrees: bool = False        # leg F3, rule P6: True when a city was given, that trade name holds every typed word, and the place given is that registration's county or mailing city
     trade_place_by_county: bool = False     # True when it is the COUNTY that agrees. False beside trade_place_agrees True means only the mailing city does. It decides which sentence a card shows
     trades_under_typed_name: bool = False   # True when the trade name this candidate CARRIES is the typed name, or within TRADE_NAME_FIRST_WITHIN points of it
+    zip_match: bool = False                 # True when a ZIP code was typed and the company's PRINCIPAL ZIP code is that one (question Q105)
+    trade_zip_agrees: bool = False          # True when a ZIP code was typed, that trade name fits the typed one (fits_the_typed_name), and its registration's mailing ZIP code is that one
+    zip_comes_first: bool = False           # True when one of the two agrees and a name of the company fits the typed one: the ZIP code then decides its place
+    # No match level reads the three ZIP fields. They count for the order, for the lines that say a ZIP code agrees and for the caution.
     # The seven trade-name fields count for the ORDER only, as city_in_name does. The match
     # level never reads them (rule S4): a level is a claim about how much of the company's own
     # record agrees with what was typed, and a trade name is another record, which the page
@@ -501,6 +506,41 @@ def city_agrees_for_order(candidate: Candidate) -> bool:
     return candidate.city_match or candidate.city_in_name or candidate.trade_place_agrees
 
 
+def zip_code_matches(typed_zip: str, zip_on_record: str | None) -> bool:
+    """True when a ZIP code was typed and the first five digits on record are that one. The state writes some with four more digits, with a hyphen or without."""
+    return bool(typed_zip) and (zip_on_record or "")[:5] == typed_zip
+
+
+TYPING_SLIP = 90
+# From this Jaro-Winkler similarity on, a word counts as the typed one with a slip in it: POOL for POOLS is 96, POOLS for
+# POOLZ 92 and PAINTING for PAINTNG 97, where HEALTH for HEATNG is under it.
+
+
+def fits_the_typed_name(search_key: str, key: str) -> bool:
+    """True when every typed word is among the words of a name, or is one of them but for a typing slip. Legal suffixes, AND and THE are left out of what was typed.
+
+    It is asked about a name whose record has the typed ZIP code, and about a name that holds
+    the typed number (name_or_zip_code). The every-word test alone would be too strict there:
+    "zentriq pools" is ZENTRIQ POOL'S but for a letter. With no test at all, a ZIP code would put any name before the one meant.
+    """
+    words = key.split()
+    return all(any(jaro_winkler_similarity(typed, word) >= TYPING_SLIP for word in words) for typed in typed_words(search_key))
+
+
+def place_for_order(candidate: Candidate) -> int:
+    """Step (2) of rule S2 as question Q105 amended it: 0 when the typed ZIP code agrees, 1 when the city does, 2 when neither does.
+
+    Andres chose on Dec 24, 2026 that an exact ZIP code ranks first. It is the most exact
+    place a person can type. It counts only for a company with a name that fits the typed one
+    (fits_the_typed_name), registered or a trade name. Two ZIP codes agree when they are EQUAL. Counting the ones that
+    share their first three digits as near was measured the day before: more companies lost
+    first place with it, so it is not done, and nothing here knows how far one ZIP code is from another.
+    """
+    if candidate.zip_comes_first:
+        return 0
+    return 1 if city_agrees_for_order(candidate) else 2
+
+
 def holds_every_word_for_order(candidate: Candidate) -> bool:
     """Step (1) of rule S2, as leg F2 amended it: the company's registered name holds every typed word, OR one of its active trade names does.
 
@@ -593,7 +633,9 @@ def by_words_then_city(candidate: Candidate) -> tuple:
       1. a company whose name holds every typed word comes first, and since leg F2 so does a
          company with an active TRADE name that holds every typed word
          (holds_every_word_for_order above; "not ..." is False for both);
-      2. then a company whose principal city agrees with the city given, or whose name holds
+      2. then a company with the typed ZIP code, as its principal ZIP code or as the mailing
+         ZIP code of a trade name, when a name of the company fits the typed one (question
+         Q105; place_for_order above), and then a company whose principal city agrees with the city given, or whose name holds
          every word of that city (Phase D rule S14), or, since leg F3, whose trade name
          holds every typed word on a registration whose county or mailing city is the
          place given (rule P6; city_agrees_for_order above);
@@ -626,10 +668,9 @@ def by_words_then_city(candidate: Candidate) -> tuple:
     Status is not in the key. Until Dec 17, 2026 it was nowhere in the order, so that a
     dissolved client was never hidden behind an active namesake. It now breaks a tie: rank() passes the list this key sorted to active_before_inactive() below,
     which moves an active company above an inactive one among companies that match the typed
-    name equally or nearly equally (question Q113). The extraction step returns no ZIP code,
-    so none is compared.
+    name equally or nearly equally (question Q113).
     """
-    return (not holds_every_word_for_order(candidate), not city_agrees_for_order(candidate), through_a_trade_name_alone(candidate),
+    return (not holds_every_word_for_order(candidate), place_for_order(candidate), through_a_trade_name_alone(candidate),
             -similarity_for_order(candidate), -candidate.similarity, candidate.company.document_number)
 
 
@@ -913,12 +954,13 @@ RANK_ORDER = by_words_then_city
 # the page then showed its five companies by match level, and rule S12 removed that cause.
 
 
-def best_trade_names(search_key: str, trade_names: list[tuple[Company, TradeName]], city: str = "") -> dict[str, tuple[TradeName, bool, int]]:
+def best_trade_names(search_key: str, trade_names: list[tuple[Company, TradeName]], city: str = "", zip_code: str = "") -> dict[str, tuple[TradeName, bool, int]]:
     """For each company, the one ACTIVE trade name that fits the typed name best, with its two scores.
 
     The answer maps a document number to (trade name, holds every typed word, similarity).
     A company can be registered under many names, and a candidate carries one: first a name
-    that holds every typed word, then (leg F3, rule P7) among those a name whose
+    that holds every typed word, then among those a name whose registration's mailing ZIP
+    code is the one typed (question Q105), then (leg F3, rule P7) one whose
     registration's county or mailing city is the place given, then the higher similarity,
     then the registration number, a fixed order, so a rerun can never pick another. A trade name that is not
     active is skipped here, whatever the backend handed over: the database's query already
@@ -943,7 +985,8 @@ def best_trade_names(search_key: str, trade_names: list[tuple[Company, TradeName
         every_word = holds_every_word(search_key, key)
         similarity = jaro_winkler_similarity(search_key, key)
         place_agrees = every_word and trade_place_agreement(city, trade_name) is not None   # rule P7: False for every name when no city was given, and for a name that lacks a typed word
-        sort_key = (not every_word, not place_agrees, -similarity, trade_name.registration_number)
+        zip_agrees = zip_code_matches(zip_code, trade_name.mailing_zip) and fits_the_typed_name(search_key, key)
+        sort_key = (not every_word, not zip_agrees, not place_agrees, -similarity, trade_name.registration_number)
         held = best.get(company.document_number)
         if held is None or sort_key < held[0]:                     # tuples compare left to right, so the smaller key is the better fit
             best[company.document_number] = (sort_key, trade_name, every_word, similarity)
@@ -952,7 +995,7 @@ def best_trade_names(search_key: str, trade_names: list[tuple[Company, TradeName
 
 def rank(companies: list[Company], business_name: str, city: str = "", limit: int | None = SHORTLIST_SIZE,
          order: Callable[[Candidate], tuple] = RANK_ORDER,
-         trade_names: list[tuple[Company, TradeName]] | None = None) -> list[Candidate]:
+         trade_names: list[tuple[Company, TradeName]] | None = None, zip_code: str = "") -> list[Candidate]:
     """Step 2: score a pool of companies against the typed name and keep the best `limit` (all of them when limit is None).
 
     The order is RANK_ORDER, rule S2's, and then active_before_inactive(), which puts an
@@ -966,7 +1009,7 @@ def rank(companies: list[Company], business_name: str, city: str = "", limit: in
     and a company found both ways is in the pool once, with its trade name beside it.
     """
     search_key = name_key(business_name)
-    found = best_trade_names(search_key, trade_names or [], city)
+    found = best_trade_names(search_key, trade_names or [], city, zip_code)
     pool = {company.document_number: company for company in companies}   # a dict keeps the order things were put in, and each document number once
     by_registered_name = set(pool)                                 # the companies the registered-name step brought back, before the trade-name step adds any
     for company, _ in trade_names or []:
@@ -976,6 +1019,8 @@ def rank(companies: list[Company], business_name: str, city: str = "", limit: in
     for company in pool.values():
         trade_name, trade_every_word, trade_similarity = found.get(company.document_number, (None, False, 0))
         agreement = trade_place_agreement(city, trade_name) if trade_every_word else None   # rule P6: a place on a registration whose name lacks a typed word says nothing about the name typed
+        zip_match = zip_code_matches(zip_code, company.principal_zip)
+        trade_zip_agrees = trade_name is not None and zip_code_matches(zip_code, trade_name.mailing_zip) and fits_the_typed_name(search_key, name_key(trade_name.trade_name))
         candidates.append(Candidate(
             company=company,
             similarity=jaro_winkler_similarity(search_key, company.name_key),
@@ -985,6 +1030,8 @@ def rank(companies: list[Company], business_name: str, city: str = "", limit: in
             city_in_name=city_in_name(city, company.name_key),
             trade_name=trade_name, trade_every_word=trade_every_word, trade_similarity=trade_similarity,
             trade_place_agrees=agreement is not None, trade_place_by_county=agreement == "county",
+            zip_match=zip_match, trade_zip_agrees=trade_zip_agrees,
+            zip_comes_first=trade_zip_agrees or zip_match and any(fits_the_typed_name(search_key, key) for key in (company.name_key, name_key(trade_name.trade_name) if trade_name else "")),
             trades_under_typed_name=trade_name is not None and trade_similarity >= 100 - TRADE_NAME_FIRST_WITHIN,   # the carried name, which is the one the card shows
             found_by_registered_name=company.document_number in by_registered_name or holds_every_word(search_key, company.name_key),   # a name that holds every typed word is never said to be "not found": the registered-name step can leave such a company out, when its limit is full or the name falls under its word-similarity cut-off
         ))
@@ -1069,18 +1116,24 @@ def typed_names_keep_their_places(typed: str, found: list[Candidate], everyone: 
     Reed" and a city, five IBIS & REED companies in that city, all with longer names, would
     take the page from IBIS AND REED, INC. of another city.
 
+    One thing does come before them: a company with the typed ZIP code whose name fits the
+    typed one, because an exact ZIP code ranks first (question Q105).
+
     A company that keeps its place keeps its card, with one correction. When the other
     spelling finds it by its registered name, the card may not say that no search did.
     """
+    in_the_zip = [candidate for candidate in everyone if candidate.zip_comes_first]
     places = [place for place, candidate in enumerate(found[:SHORTLIST_SIZE], start=1) if under_the_typed_name(typed, candidate)]
     by_name = {candidate.company.document_number for candidate in everyone if candidate.found_by_registered_name}
     first = [replace(candidate, found_by_registered_name=candidate.company.document_number in by_name) for candidate in found[:max(places, default=0)]]
+    numbers = {candidate.company.document_number for candidate in in_the_zip}
+    first = in_the_zip + [candidate for candidate in first if candidate.company.document_number not in numbers]
     numbers = {candidate.company.document_number for candidate in first}
     return first + [candidate for candidate in everyone if candidate.company.document_number not in numbers]
 
 
 def search_pool(backend: SearchBackend, business_name: str, city: str = "", pool: int = CANDIDATE_POOL,
-                order: Callable[[Candidate], tuple] = RANK_ORDER) -> list[Candidate]:
+                order: Callable[[Candidate], tuple] = RANK_ORDER, zip_code: str = "") -> list[Candidate]:
     """Both steps, keeping the WHOLE reranked pool. The shortlist is built from this, so that it can see every tie.
 
     Step 1 is asked once for each spelling of an "and" (and_spellings), up to `pool` names a
@@ -1105,14 +1158,43 @@ def search_pool(backend: SearchBackend, business_name: str, city: str = "", pool
     typed, *other_spellings = and_spellings(business_name)
     companies = backend.nearest(typed, pool)                       # step 1: the registered names near the typed name
     trade_names = by_trade_name(typed, pool) if by_trade_name else []   # and the active trade names near it, each with its company
-    found = rank(companies, business_name, city, limit=None, order=order, trade_names=trade_names)
+    found = rank(companies, business_name, city, limit=None, order=order, trade_names=trade_names, zip_code=zip_code)
     added = [company for spelling in other_spellings for company in backend.nearest(spelling, pool) if fits_but_for_the_and(business_name, company.entity_name)]
     added_trade_names = [(company, trade_name) for spelling in other_spellings if by_trade_name
                          for company, trade_name in by_trade_name(spelling, pool) if fits_but_for_the_and(business_name, trade_name.trade_name)]
     if not added and not added_trade_names:                        # no other spelling, or nothing under it
         return found
-    everyone = rank(companies + added, business_name, city, limit=None, order=order, trade_names=trade_names + added_trade_names)   # rank() lists a company once, however many questions found it
+    everyone = rank(companies + added, business_name, city, limit=None, order=order, trade_names=trade_names + added_trade_names, zip_code=zip_code)   # rank() lists a company once, however many questions found it
     return typed_names_keep_their_places(typed, found, everyone)
+
+
+def name_or_zip_code(backend: SearchBackend, business_name: str, zip_code: str, name_with_zip: str) -> tuple[str, str]:
+    """The business name and the ZIP code to search with, once it is settled what a number in a typed name is (question Q105).
+
+    "zentriq 33109" can mean Zentriq in that ZIP code, or a business registered as ZENTRIQ
+    33109: a chain numbers its stores, and some names hold a ZIP code. The register can
+    tell. When a registered name or an active trade name holds that very number and every
+    other typed word, but for a typing slip, the number is a part of the name, and the search
+    is the one from before ZIP codes were read. Otherwise it is a ZIP code. Without the slip,
+    a misspelled "33109 investmnts" was searched as INVESTMNTS, and 33109 INVESTMENTS LLC
+    left the page: of 552 such names typed with one letter missing, 159 were among the first
+    five, where 383 had been before ZIP codes were read (the check of Dec 24, 2026).
+    `name_with_zip` is the name as the model read it, with the number in it, and "" when the
+    number stood somewhere else. Then the register is not asked.
+
+    Of a company with several trade names, only the one the search carries is looked at, and
+    with a slip that is the one most like the typed name (best_trade_names).
+
+    A closed company's name counts too, because Datum shows inactive companies. So a name
+    that holds the number by chance keeps the ZIP code from counting, as before.
+    """
+    search_key = name_key(name_with_zip)
+    for found in search_pool(backend, name_with_zip) if name_with_zip else ():
+        names = [found.company.name_key, *([name_key(found.trade_name.trade_name)] if found.trade_name else [])]
+        # The number is compared whole: one digit away is another store, or another ZIP code.
+        if any(zip_code in key.split() and fits_the_typed_name(search_key, key) for key in names):
+            return name_with_zip, ""
+    return business_name, zip_code
 
 
 def search(backend: SearchBackend, business_name: str, city: str = "", limit: int = SHORTLIST_SIZE, pool: int = CANDIDATE_POOL) -> list[Candidate]:
@@ -1184,6 +1266,11 @@ def evidence(candidate: Candidate, city_given: bool, status_marked: bool = False
         trade_place_line = trade_place_evidence(candidate)     # leg F3, rule P10: directly under the trade-name line, and left out wherever that line is left out
         if trade_place_line:
             reasons.append(trade_place_line)
+        trade_zip_line = trade_zip_evidence(candidate)
+        if trade_zip_line:
+            reasons.append(trade_zip_line)
+    if candidate.zip_match:                 # said only when it agrees: with no ZIP code typed, or another one on record, there is no line
+        reasons.append(wording.EVIDENCE_ZIP_MATCHES)
     if city_given:
         if candidate.city_match:
             reasons.append(wording.EVIDENCE_CITY_MATCHES)
@@ -1224,6 +1311,10 @@ def why_matched(candidate: Candidate, city_given: bool) -> list[tuple[str, bool]
         if candidate.trade_place_agrees:
             reasons.append((wording.WHY_TRADE_PLACE_COUNTY.format(county=trade_name.registration_county) if candidate.trade_place_by_county
                             else wording.WHY_TRADE_PLACE_CITY.format(city=trade_name.mailing_city), True))
+        if candidate.trade_zip_agrees:
+            reasons.append((wording.WHY_TRADE_ZIP.format(zip_code=trade_name.mailing_zip), True))
+    if candidate.zip_match:
+        reasons.append((wording.WHY_ZIP_MATCHES, False))
     if city_given:
         if candidate.city_match:
             reasons.append((wording.WHY_CITY_MATCHES, False))
@@ -1273,6 +1364,27 @@ def trade_place_evidence(candidate: Candidate) -> str | None:
     if candidate.trade_place_by_county:
         return wording.EVIDENCE_TRADE_PLACE_COUNTY.format(county=trade_name.registration_county)
     return wording.EVIDENCE_TRADE_PLACE_CITY.format(city=trade_name.mailing_city)
+
+
+def trade_zip_evidence(candidate: Candidate) -> str | None:
+    """The one line a page says when a trade-name registration gives a mailing address in the typed ZIP code, or None (question Q105).
+
+    A statement of the registration's record, as trade_place_evidence() above is, with the
+    same limit: a mailing address is not always where a shop stands.
+    """
+    if candidate.trade_name is None or not candidate.trade_zip_agrees:
+        return None
+    return wording.EVIDENCE_TRADE_ZIP.format(zip_code=candidate.trade_name.mailing_zip)
+
+
+def zip_code_agrees(candidate: Candidate) -> bool:
+    """True when a line on the card says that the typed ZIP code agrees: the company's principal one, or the mailing one of a trade name that fits. It picks the caution, which may not say then that nothing agrees."""
+    return candidate.zip_match or candidate.trade_zip_agrees
+
+
+def has_zip_code(candidate: Candidate, zip_code: str) -> bool:
+    """True when a record a card shows has the ZIP code: the company's principal address, or the mailing address of the trade name on the card, however close that name is."""
+    return candidate.zip_match or candidate.trade_name is not None and zip_code_matches(zip_code, candidate.trade_name.mailing_zip)
 
 
 def shortlist(pool: list[Candidate], city_given: bool, limit: int = SHORTLIST_SIZE) -> Shortlist:

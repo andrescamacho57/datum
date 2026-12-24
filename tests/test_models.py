@@ -194,9 +194,11 @@ def test_the_extraction_steps_reply_is_checked_and_trimmed_before_anything_uses_
     for missing in good:
         with pytest.raises(KeyError):
             read_extracted({name: value for name, value in good.items() if name != missing})
-    for field, wrong in (("business_name", None), ("business_name", 7), ("city", 7), ("street", ["Bay St"]), ("is_specific", "true"), ("is_specific", None), ("is_specific", 1)):
+    for field, wrong in (("business_name", None), ("business_name", 7), ("city", 7), ("street", ["Bay St"]), ("is_specific", "true"), ("is_specific", None), ("is_specific", 1),
+                         ("zip_code", 32259), ("zip_code", None), ("name_with_zip", True), ("name_with_zip", None)):
         with pytest.raises((ValidationError, AttributeError, TypeError)):
             read_extracted({**good, field: wrong})                        # a wrong kind of value never becomes a search
+    assert read_extracted({**good, "zip_code": "32259"}).zip_code == "32259" and (read_extracted(good).zip_code, read_extracted(good).name_with_zip) == ("", "")   # a reply without one has none (question Q105)
     assert "note" not in Extracted.model_fields                           # and the checked reply has no place for the note either
 
 
