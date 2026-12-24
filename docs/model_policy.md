@@ -32,7 +32,7 @@
 
 ## History: which model did which job
 
-Each row is one stretch of time in which the choice for a job stayed the same. When a model or its effort level changes, write the date in the old row's "To" column, add a new row, and change the table above in the same pull request. When it is the builder's, three more places have to match in that pull request: `.claude/settings.json`, the effort line under "Cost hygiene" in `docs/mvp_plan_nov8.md`, and the sentence on who builds in `docs/project_instructions.md`. The helper agents run on the builder's model and level, and so does the `reviewer` when both are an Opus, so change their rows with it. Never delete an old row, and change nothing else in it. In data engineering this shape is called a type 2 slowly changing dimension, which is a table that keeps every past value with the dates it held.
+Each row is one stretch of time in which the choice for a job stayed the same. When a model or its effort level changes, write the date in the old row's "To" column, add a new row, and change the table above in the same pull request. When it is the builder's, three more places have to match in that pull request: `.claude/settings.json`, the effort line under "Cost hygiene" in `docs/mvp_plan_nov8.md`, and the sentence on who builds in `docs/project_instructions.md`. The helper agents run on the builder's model and level. The `reviewer` takes its level from the settings file whatever model builds, and it takes the builder's model too when both are an Opus. So change their rows with it. Never delete an old row, and change nothing else in it. In data engineering this shape is called a type 2 slowly changing dimension, which is a table that keeps every past value with the dates it held.
 
 | Job | Model | From | To | Why | Source |
 |---|---|---|---|---|---|
@@ -63,7 +63,7 @@ On Dec 23, 2026, at commit `11662cb`, it counted 756 commits by Fable 5.2, 177 b
 - **Before Nov 11** no model was assigned to building. Five commits name one: Opus 5 on Sep 15, and Opus 5.5 and Sonnet 5.5 on Nov 6.
 - **Chats had no assigned model before Dec 17.** Andres said that day that most of them had run on Fable 5.2 at `medium`. Their commits have `Claude` as the author. Up to that day, with merges left out, they name Fable 5.2 (36 commits), Opus 5.5 (27) or no version (11).
 - **Phase A and leg C0** are among the 37 commits with no version. `PROGRESS.md` says that Fable 5.2 built Florida from Nov 11, and no commit confirms it for these two 🟡.
-- **Fifteen pull requests that Claude Code built on the Mac came mostly from Opus 5.5** while this file named Fable 5.2: 11, 30 (leg D4), 31, 65, 86 to 95 (leg J1 is 87) and 108. Commits made on the Mac have Andres as their author. No record says why the model differed 🟡. Since Dec 23, 2026 `.claude/settings.json` names the model, which rules out one way for this to happen: a model that the computer had saved.
+- **Fifteen pull requests that Claude Code built on the Mac came mostly from Opus 5.5** while this file named Fable 5.2: 11, 30 (leg D4), 31, 65, 86 to 95 (leg J1 is 87) and 108. Commits made on the Mac have Andres as their author. No record says why the model differed 🟡. Since Dec 23, 2026 `.claude/settings.json` names the model, which closes one way for this to happen in a session started in the top folder: a model that the computer had saved.
 
 ## Pace
 
