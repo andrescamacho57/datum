@@ -71,10 +71,10 @@ The plan's weekly allowance resets Thursday at 9:00 PM Eastern. Allowance that i
 
 - Five working days in each week (Friday, Monday, Tuesday, Wednesday, Thursday): a pace of 20% a day.
 - **Under pace** (used less than 20% times the working days so far): spend the room, in this order:
-  1. Deep review (three reviewers and a verifier) on every High-tier pull request.
-  2. A nightly bug hunt over code already on `main`, one folder a night.
-  3. Growing the evals: draft test cases and link samples for Andres to check.
+  1. The weekly bug hunt over code already on `main`.
+  2. The next goal, overnight.
+  3. More test cases for Andres to check.
 - **On pace:** reviews run at the depth `REVIEW.md` sets. Nothing extra.
-- **More than 15 points over pace:** High stays Deep, Medium drops to one pass with no security pass unless `src/` changed, and the nightly bug hunt pauses. The builder's model does not change.
+- **More than 15 points over pace:** the bug hunt pauses and no new goal starts. Reviews and the builder's model do not change.
 
 Nothing reads the plan's usage automatically. Andres reads it in Claude Code with `/usage` and tells a Datum chat ("usage is 55%"); the chat updates the pace card on the Datum Roadmap dashboard.
