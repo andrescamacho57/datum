@@ -91,6 +91,8 @@ def test_a_daily_file_older_than_the_snapshot_is_not_read(raw_dir):
     (fic / "quarterly" / "20270103_FICFILE.TXT").write_bytes(b"".join(others))   # the registration of HOLDINGS has left the list
     (fic / "20261104f.txt").write_bytes(first)                     # and a daily file from November still holds it, beside November's events
     assert set(trade_names(raw_dir)) == {"T26000000003", "T26000000004", "T26000000005"}
+    (fic / "20270103f.txt").write_bytes(first)                     # a daily file of the snapshot's own day is newer than the snapshot
+    assert set(trade_names(raw_dir)) == {HOLDINGS, "T26000000003", "T26000000004", "T26000000005"}
 
 
 def test_a_registration_that_expires_too_soon_or_is_cancelled_by_a_later_file_is_left_out(raw_dir):
