@@ -1,0 +1,176 @@
+# ---------------------------------------------------------------------------
+# _tax_roll__models.yml: TESTS for the two staging models of the business
+# property tax roll.
+#
+# Each test is a SQL query that looks for BAD rows: zero bad rows = PASS.
+# Three more tests live in pipeline/tests/ as .sql files of their own:
+#   - assert_tax_roll_covers_every_county.sql
+#   - assert_tax_roll_marks_every_cut_name.sql
+#   - assert_store_records_are_not_empty.sql
+# ---------------------------------------------------------------------------
+
+version: 2
+
+models:
+
+  - name: stg_tax_roll__duval_names
+    description: One row per account in Jacksonville's own file, with the owner's full name and the name on the store.
+
+    columns:
+
+      - name: account_number
+        data_tests: [not_null, unique]
+
+      - name: owner_name_may_be_cut
+        data_tests: [not_null]
+
+      - name: as_of
+        data_tests: [not_null]
+        # Read from the file's name. NULL would mean the name changed shape.
+
+  - name: stg_tax_roll__accounts
+    description: One row per account, which is one business at one site, from the newest tax roll of each of Florida's 67 counties.
+
+    columns:
+
+      - name: account_key
+        data_tests: [not_null, unique]
+
+      - name: county_number
+        data_tests: [not_null]
+
+      - name: roll_date
+        data_tests: [not_null]
+
+      - name: owner_as_of
+        data_tests: [not_null]
+        # Ruling R2 compares this date with the day a company was filed.
+
+      - name: owner_name_may_be_cut
+        data_tests: [not_null]
+
+
+unit_tests:
+
+  - name: tax_roll_completes_the_states_copy_with_jacksonvilles
+    description: >
+      Duval's owner and store name come from Jacksonville's file and the street
+      from the state's. An account that Jacksonville's model does not give, one
+      for which it gives no owner, and one of another county with the same number
+      all keep the state's owner and the roll's date. Only the roll from the zip
+      that changed last answers for a county, whatever its number is, and an
+      older roll is still the newest of its own county. A ZIP code of zeros or
+      nines is none, and a foreign one stays as sent.
+    model: stg_tax_roll__accounts
+    given:
+      - input: source('tax_roll', 'tax_roll_state')
+        rows:
+          - {co_no: '26', acct_id: A1, asmnt_yr: '2025', own_nam: OWNER OF LAST YEAR INC,   phy_addr: 1 OLD ST, source_file: NAP26F202502VAB_20251104T120000Z.csv.gz}
+          - {co_no: '26', acct_id: A1, asmnt_yr: '2026', own_nam: OWNER BEFORE A CHANGE INC, phy_addr: 1 OLD ST, source_file: NAP26F202602_20260928T175042Z.csv.gz}
+          - {co_no: '26', acct_id: A1, asmnt_yr: '2026', own_nam: BARNES & NOBLE BOOKSELLE, own_addr: C/O TAX  ADVISORS, own_city: SAN  ANTONIO, own_state: TX, own_zipcd: 78205-1287, phy_addr: 11112  SAN JOSE BLVD 8, phy_city: JACKSONVILLE  BEACH, phy_zipcd: '32223', source_file: NAP26F202601_20270105T090000Z.csv.gz}
+          - {co_no: '26', acct_id: A2, asmnt_yr: '2026', own_nam: ONLY THE  STATE HAS IT,   own_zipcd: H2V 2R8, phy_addr: 2 MAIN ST, phy_zipcd: '00000', source_file: NAP26F202601_20270105T090000Z.csv.gz}
+          - {co_no: '26', acct_id: A3, asmnt_yr: '2026', own_nam: NO OWNER IN THE CITY'S,   own_zipcd: '00000', phy_addr: 3 MAIN ST, phy_zipcd: '-', source_file: NAP26F202601_20270105T090000Z.csv.gz}
+          - {co_no: '26', acct_id: A4, asmnt_yr: '2026', own_nam: NINES INC,                own_zipcd: '99999', phy_addr: 5 MAIN ST, phy_zipcd: '99999', source_file: NAP26F202601_20270105T090000Z.csv.gz}
+          - {co_no: '65', acct_id: A1, asmnt_yr: '2025', own_nam: SAME NUMBER ELSEWHERE,    phy_addr: 4 MAIN ST, phy_zipcd: '3225', source_file: NAP65F202501_20251007T140008Z.csv.gz}
+      - input: ref('stg_tax_roll__duval_names')
+        rows:
+          - {account_number: A1, owner_name: BARNES & NOBLE BOOKSELLERS INC, owner_name_may_be_cut: false, store_name: 'BARNES & NOBLE #2683', as_of: 2026-12-01, source_file: dcpao_tangible_2026-12-01.csv.gz}
+          - {account_number: A3, owner_name: null, owner_name_may_be_cut: false, store_name: SIGN ONLY, as_of: 2026-12-01, source_file: dcpao_tangible_2026-12-01.csv.gz}
+    expect:
+      rows:
+        - {account_key: 26-A1, owner_name: BARNES & NOBLE BOOKSELLERS INC, owner_as_of: 2026-12-01, store_name: 'BARNES & NOBLE #2683', street: 11112 SAN JOSE BLVD 8, city: JACKSONVILLE BEACH, zip: '32223', zip5: '32223', mail_street: C/O TAX ADVISORS, mail_city: SAN ANTONIO, mail_state: TX, mail_zip: 78205-1287, mail_zip5: '78205', source_file: NAP26F202601_20270105T090000Z.csv.gz, names_source_file: dcpao_tangible_2026-12-01.csv.gz}
+        - {account_key: 26-A2, owner_name: ONLY THE STATE HAS IT,  owner_as_of: 2026-01-01, store_name: null,      street: 2 MAIN ST, city: null, zip: null,   zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip: H2V 2R8, mail_zip5: null, source_file: NAP26F202601_20270105T090000Z.csv.gz, names_source_file: null}
+        - {account_key: 26-A3, owner_name: NO OWNER IN THE CITY'S, owner_as_of: 2026-01-01, store_name: SIGN ONLY, street: 3 MAIN ST, city: null, zip: null,   zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip: null,    mail_zip5: null, source_file: NAP26F202601_20270105T090000Z.csv.gz, names_source_file: dcpao_tangible_2026-12-01.csv.gz}
+        - {account_key: 26-A4, owner_name: NINES INC,              owner_as_of: 2026-01-01, store_name: null,      street: 5 MAIN ST, city: null, zip: null,   zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip: null,    mail_zip5: null, source_file: NAP26F202601_20270105T090000Z.csv.gz, names_source_file: null}
+        - {account_key: 65-A1, owner_name: SAME NUMBER ELSEWHERE,  owner_as_of: 2025-01-01, store_name: null,      street: 4 MAIN ST, city: null, zip: '3225', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip: null,    mail_zip5: null, source_file: NAP65F202501_20251007T140008Z.csv.gz, names_source_file: null}
+
+  - name: an_older_file_of_jacksonvilles_does_not_name_the_owners_of_a_newer_roll
+    description: >
+      The state has posted the roll of January 1, 2027, and Jacksonville's
+      newest file is still of December 1, 2026. The state's owner stands.
+    model: stg_tax_roll__accounts
+    given:
+      - input: source('tax_roll', 'tax_roll_state')
+        rows:
+          - {co_no: '26', acct_id: A1, asmnt_yr: '2027', own_nam: BUYER OF THE STORE LLC, source_file: NAP26F202701_20271001T120000Z.csv.gz}
+      - input: ref('stg_tax_roll__duval_names')
+        rows:
+          - {account_number: A1, owner_name: SELLER OF THE STORE INC, owner_name_may_be_cut: false, store_name: OLD SIGN, as_of: 2026-12-01, source_file: dcpao_tangible_2026-12-01.csv.gz}
+    expect:
+      rows:
+        - {account_key: 26-A1, owner_name: BUYER OF THE STORE LLC, owner_as_of: 2027-01-01, store_name: null, names_source_file: null}
+
+  - name: tax_roll_marks_the_names_a_county_may_have_cut
+    description: >
+      The longest names of county 65 have 30 letters, so those of 30 and 29 are
+      marked, and one of 28 is not. One that has 30 letters only with its double
+      spaces is marked too. In county 11 the longest have 28. In Duval the mark
+      follows the copy that gave the name: a full name of Jacksonville's is not
+      marked, one that Jacksonville may have cut is, and where Jacksonville
+      gives no owner the state's cut name is.
+    model: stg_tax_roll__accounts
+    given:
+      - input: source('tax_roll', 'tax_roll_state')
+        rows:
+          - {co_no: '65', acct_id: A1, asmnt_yr: '2026', own_nam: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA, source_file: NAP65F202601_20261008T120000Z.csv.gz}
+          - {co_no: '65', acct_id: A2, asmnt_yr: '2026', own_nam: AAAAAAAAAAAAAAAAAAAAAAAAAAAAA, source_file: NAP65F202601_20261008T120000Z.csv.gz}
+          - {co_no: '65', acct_id: A3, asmnt_yr: '2026', own_nam: AAAAAAAAAAAAAAAAAAAAAAAAAAAA, source_file: NAP65F202601_20261008T120000Z.csv.gz}
+          - {co_no: '65', acct_id: A4, asmnt_yr: '2026', own_nam: AAAAAAAAAA  AAAAAAAA  AAAAAAAA, source_file: NAP65F202601_20261008T120000Z.csv.gz}
+          - {co_no: '65', acct_id: A5, asmnt_yr: '2026', own_nam: null, source_file: NAP65F202601_20261008T120000Z.csv.gz}
+          - {co_no: '11', acct_id: A1, asmnt_yr: '2026', own_nam: BBBBBBBBBBBBBBBBBBBBBBBBBBBB, source_file: NAP11F202601_20261008T120000Z.csv.gz}
+          - {co_no: '11', acct_id: A2, asmnt_yr: '2026', own_nam: BBBBBBBBBB, source_file: NAP11F202601_20261008T120000Z.csv.gz}
+          - {co_no: '26', acct_id: A1, asmnt_yr: '2026', own_nam: DDDDDDDDDDDDDDDDDDDDDDDDDDDDDD, source_file: NAP26F202601_20261008T120000Z.csv.gz}
+          - {co_no: '26', acct_id: A2, asmnt_yr: '2026', own_nam: DDDDDDDDDDDDDDDDDDDDDDDDDDDDDD, source_file: NAP26F202601_20261008T120000Z.csv.gz}
+          - {co_no: '26', acct_id: A3, asmnt_yr: '2026', own_nam: DDDDDDDDDDDDDDDDDDDDDDDDDDDDDD, source_file: NAP26F202601_20261008T120000Z.csv.gz}
+      - input: ref('stg_tax_roll__duval_names')
+        rows:
+          - {account_number: A1, owner_name: THE FULL NAME INC,       owner_name_may_be_cut: false, as_of: 2026-12-01}
+          - {account_number: A2, owner_name: A NAME JACKSONVILLE CUT, owner_name_may_be_cut: true,  as_of: 2026-12-01}
+          - {account_number: A3, owner_name: null,                    owner_name_may_be_cut: false, as_of: 2026-12-01}
+    expect:
+      rows:
+        - {account_key: 65-A1, owner_name_may_be_cut: true}
+        - {account_key: 65-A2, owner_name_may_be_cut: true}
+        - {account_key: 65-A3, owner_name_may_be_cut: false}
+        - {account_key: 65-A4, owner_name_may_be_cut: true}
+        - {account_key: 65-A5, owner_name_may_be_cut: false}
+        - {account_key: 11-A1, owner_name_may_be_cut: true}
+        - {account_key: 11-A2, owner_name_may_be_cut: false}
+        - {account_key: 26-A1, owner_name_may_be_cut: false}
+        - {account_key: 26-A2, owner_name_may_be_cut: true}
+        - {account_key: 26-A3, owner_name_may_be_cut: true}
+
+  - name: jacksonvilles_names_come_from_its_newest_file
+    description: >
+      Two files: the newer one answers. An account with two different owners or
+      two different store names is left out. One that stands there twice with
+      the same names, because the file was loaded twice, is kept once. A name
+      of 50 letters may be cut, also when it has them only with its double
+      space, and one of 49 or 51 is not marked.
+    model: stg_tax_roll__duval_names
+    given:
+      - input: source('tax_roll', 'tax_roll_duval')
+        rows:
+          - {acct_id: A1, own_nam: SELLER INC,     dba_nam: OLD SIGN,   loaded_at: 2026-11-03, source_file: dcpao_tangible_2026-11-02.csv.gz}
+          - {acct_id: A9, own_nam: CLOSED INC,     dba_nam: '',         loaded_at: 2026-11-03, source_file: dcpao_tangible_2026-11-02.csv.gz}
+          - {acct_id: A1, own_nam: 'BUYER  LLC ',  dba_nam: '',         loaded_at: 2026-12-24, source_file: dcpao_tangible_2026-12-01.csv.gz}
+          - {acct_id: A2, own_nam: ONE INC,        dba_nam: SIGN,       loaded_at: 2026-12-24, source_file: dcpao_tangible_2026-12-01.csv.gz}
+          - {acct_id: A2, own_nam: TWO INC,        dba_nam: SIGN,       loaded_at: 2026-12-24, source_file: dcpao_tangible_2026-12-01.csv.gz}
+          - {acct_id: A6, own_nam: ONE OWNER INC,  dba_nam: SIGN ONE,   loaded_at: 2026-12-24, source_file: dcpao_tangible_2026-12-01.csv.gz}
+          - {acct_id: A6, own_nam: ONE OWNER INC,  dba_nam: SIGN TWO,   loaded_at: 2026-12-24, source_file: dcpao_tangible_2026-12-01.csv.gz}
+          - {acct_id: A3, own_nam: LOADED TWICE CO, dba_nam: 'SAME  SIGN', loaded_at: 2026-12-24, source_file: dcpao_tangible_2026-12-01.csv.gz}
+          - {acct_id: A3, own_nam: LOADED TWICE CO, dba_nam: 'SAME  SIGN', loaded_at: 2026-12-25, source_file: dcpao_tangible_2026-12-01.csv.gz}
+          - {acct_id: A7, own_nam: EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE, dba_nam: '', loaded_at: 2026-12-24, source_file: dcpao_tangible_2026-12-01.csv.gz}
+          - {acct_id: A8, own_nam: EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE, dba_nam: '', loaded_at: 2026-12-24, source_file: dcpao_tangible_2026-12-01.csv.gz}
+          - {acct_id: A4, own_nam: EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE, dba_nam: '', loaded_at: 2026-12-24, source_file: dcpao_tangible_2026-12-01.csv.gz}
+          - {acct_id: A0, own_nam: EEEEEEEEEEEEEEEEEEEEEEEE  EEEEEEEEEEEEEEEEEEEEEEEE, dba_nam: '', loaded_at: 2026-12-24, source_file: dcpao_tangible_2026-12-01.csv.gz}
+          - {acct_id: A5, own_nam: '', dba_nam: NO OWNER, loaded_at: 2026-12-24, source_file: dcpao_tangible_2026-12-01.csv.gz}
+    expect:
+      rows:
+        - {account_number: A1, owner_name: BUYER LLC, owner_name_may_be_cut: false, store_name: null, as_of: 2026-12-01, source_file: dcpao_tangible_2026-12-01.csv.gz, loaded_at: 2026-12-24}
+        - {account_number: A3, owner_name: LOADED TWICE CO, owner_name_may_be_cut: false, store_name: SAME SIGN, as_of: 2026-12-01, source_file: dcpao_tangible_2026-12-01.csv.gz, loaded_at: 2026-12-25}
+        - {account_number: A4, owner_name: EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE, owner_name_may_be_cut: true, store_name: null, as_of: 2026-12-01, source_file: dcpao_tangible_2026-12-01.csv.gz, loaded_at: 2026-12-24}
+        - {account_number: A0, owner_name: EEEEEEEEEEEEEEEEEEEEEEEE EEEEEEEEEEEEEEEEEEEEEEEE, owner_name_may_be_cut: true, store_name: null, as_of: 2026-12-01, source_file: dcpao_tangible_2026-12-01.csv.gz, loaded_at: 2026-12-24}
+        - {account_number: A5, owner_name: null, owner_name_may_be_cut: false, store_name: NO OWNER, as_of: 2026-12-01, source_file: dcpao_tangible_2026-12-01.csv.gz, loaded_at: 2026-12-24}
+        - {account_number: A7, owner_name: EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE, owner_name_may_be_cut: false, store_name: null, as_of: 2026-12-01, source_file: dcpao_tangible_2026-12-01.csv.gz, loaded_at: 2026-12-24}
+        - {account_number: A8, owner_name: EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE, owner_name_may_be_cut: false, store_name: null, as_of: 2026-12-01, source_file: dcpao_tangible_2026-12-01.csv.gz, loaded_at: 2026-12-24}
