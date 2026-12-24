@@ -168,7 +168,7 @@ snow sql -c datum -f snowflake/01_cost_guardrails.sql
 # 3. Build and test the dbt models
 cd pipeline && dbt build
 
-# 4. Copy the marts to Postgres (after the export scripts, snowflake/23 and 26)
+# 4. Copy the marts to Postgres (after the export scripts, snowflake/23, 28, 29 and 31)
 createdb datum_dev && psql datum_dev -c "CREATE EXTENSION IF NOT EXISTS pg_trgm;"
 python src/datum/load_postgres.py
 
