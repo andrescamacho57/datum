@@ -121,25 +121,25 @@ unit_tests:
 
   - name: licenses_come_from_the_newest_dbpr_file_only
     description: >
-      Two files hold four invented records. 0099991 is active in the older
+      Two files hold four invented records. 9900001 is active in the older
       file and inactive in the newer, and only the newer row may come out.
-      0099992 is only in the older file, so the state no longer lists it.
-      0099993 is only in the newer one. The fourth is a QB record, a kind that
+      9900002 is only in the older file, so the state no longer lists it.
+      9900003 is only in the newer one. The fourth is a QB record, a kind that
       has no number, and both files hold it: it comes out once.
     model: stg_dbpr__licenses
     given:
       - input: source('dbpr', 'dbpr_licenses')
         rows:
-          - {occupation_code: CGC, licensee_name: 'INVENTED, ONE',   license_number: '0099991', primary_status: C, secondary_status: A,    source_file: CONSTRUCTIONLICENSE_1.csv.gz}
-          - {occupation_code: CGC, licensee_name: 'INVENTED, TWO',   license_number: '0099992', primary_status: C, secondary_status: A,    source_file: CONSTRUCTIONLICENSE_1.csv.gz}
+          - {occupation_code: CGC, licensee_name: 'INVENTED, ONE',   license_number: '9900001', primary_status: C, secondary_status: A,    source_file: CONSTRUCTIONLICENSE_1.csv.gz}
+          - {occupation_code: CGC, licensee_name: 'INVENTED, TWO',   license_number: '9900002', primary_status: C, secondary_status: A,    source_file: CONSTRUCTIONLICENSE_1.csv.gz}
           - {occupation_code: QB,  licensee_name: 'INVENTED FOUR LLC', license_number: null,    primary_status: null, secondary_status: null, source_file: CONSTRUCTIONLICENSE_1.csv.gz}
-          - {occupation_code: CGC, licensee_name: 'INVENTED, ONE',   license_number: '0099991', primary_status: C, secondary_status: I,    source_file: 20270105_CONSTRUCTIONLICENSE_1.csv.gz}
-          - {occupation_code: CGC, licensee_name: 'INVENTED, THREE', license_number: '0099993', primary_status: C, secondary_status: A,    source_file: 20270105_CONSTRUCTIONLICENSE_1.csv.gz}
+          - {occupation_code: CGC, licensee_name: 'INVENTED, ONE',   license_number: '9900001', primary_status: C, secondary_status: I,    source_file: 20270105_CONSTRUCTIONLICENSE_1.csv.gz}
+          - {occupation_code: CGC, licensee_name: 'INVENTED, THREE', license_number: '9900003', primary_status: C, secondary_status: A,    source_file: 20270105_CONSTRUCTIONLICENSE_1.csv.gz}
           - {occupation_code: QB,  licensee_name: 'INVENTED FOUR LLC', license_number: null,    primary_status: null, secondary_status: null, source_file: 20270105_CONSTRUCTIONLICENSE_1.csv.gz}
     expect:
       rows:
-          - {occupation_code: CGC, license_number: '0099991', secondary_status: I,    file_date: 2027-01-05, source_file: 20270105_CONSTRUCTIONLICENSE_1.csv.gz}
-          - {occupation_code: CGC, license_number: '0099993', secondary_status: A,    file_date: 2027-01-05, source_file: 20270105_CONSTRUCTIONLICENSE_1.csv.gz}
+          - {occupation_code: CGC, license_number: '9900001', secondary_status: I,    file_date: 2027-01-05, source_file: 20270105_CONSTRUCTIONLICENSE_1.csv.gz}
+          - {occupation_code: CGC, license_number: '9900003', secondary_status: A,    file_date: 2027-01-05, source_file: 20270105_CONSTRUCTIONLICENSE_1.csv.gz}
           - {occupation_code: QB,  license_number: null,      secondary_status: null, file_date: 2027-01-05, source_file: 20270105_CONSTRUCTIONLICENSE_1.csv.gz}
 
   - name: a_dbpr_file_with_an_unknown_name_is_not_passed_over
@@ -152,27 +152,32 @@ unit_tests:
     given:
       - input: source('dbpr', 'dbpr_licenses')
         rows:
-          - {occupation_code: CGC, license_number: '0099991', source_file: CONSTRUCTIONLICENSE_1.csv.gz}
-          - {occupation_code: CGC, license_number: '0099991', source_file: 'CONSTRUCTIONLICENSE_1 (1).csv.gz'}
+          - {occupation_code: CGC, license_number: '9900001', source_file: CONSTRUCTIONLICENSE_1.csv.gz}
+          - {occupation_code: CGC, license_number: '9900001', source_file: 'CONSTRUCTIONLICENSE_1 (1).csv.gz'}
     expect:
       rows:
-          - {license_number: '0099991', file_date: null, source_file: 'CONSTRUCTIONLICENSE_1 (1).csv.gz'}
+          - {license_number: '9900001', file_date: null, source_file: 'CONSTRUCTIONLICENSE_1 (1).csv.gz'}
 
   - name: discipline_comes_from_each_years_newest_dbpr_file
     description: >
-      Two fiscal years. Only the year 25/26 was downloaded again, so its newer
-      file replaces its older one and the year 24/25 stays as it is. The
+      Three fiscal years. The year 25/26 was downloaded again, so its newer
+      file replaces its older one and the year 24/25 stays as it is. The year
+      23/24 came a second time under a name with no date: that file comes out
+      with no date, so that the not_null test on file_date stops the build. The
       year's code is the one after "lic_", never the first digits of a date.
     model: stg_dbpr__discipline
     given:
       - input: source('dbpr', 'dbpr_discipline')
         rows:
-          - {license_nbr: '99991', complaint_nbr: '2024900001', source_file: contractor_disc_lic_2425.csv.gz}
-          - {license_nbr: '99992', complaint_nbr: '2025900001', source_file: contractor_disc_lic_2526.csv.gz}
-          - {license_nbr: '99992', complaint_nbr: '2025900001', source_file: 20270105_contractor_disc_lic_2526.csv.gz}
-          - {license_nbr: '99993', complaint_nbr: '2025900002', source_file: 20270105_contractor_disc_lic_2526.csv.gz}
+          - {license_nbr: '9900001', complaint_nbr: '2024900001', source_file: contractor_disc_lic_2425.csv.gz}
+          - {license_nbr: '9900002', complaint_nbr: '2025900001', source_file: contractor_disc_lic_2526.csv.gz}
+          - {license_nbr: '9900002', complaint_nbr: '2025900001', source_file: 20270105_contractor_disc_lic_2526.csv.gz}
+          - {license_nbr: '9900003', complaint_nbr: '2025900002', source_file: 20270105_contractor_disc_lic_2526.csv.gz}
+          - {license_nbr: '9900004', complaint_nbr: '2023900001', source_file: contractor_disc_lic_2324.csv.gz}
+          - {license_nbr: '9900004', complaint_nbr: '2023900001', source_file: 'contractor_disc_lic_2324 (1).csv.gz'}
     expect:
       rows:
+          - {complaint_number: '2023900001', fiscal_year_code: '2324', file_date: null,       source_file: 'contractor_disc_lic_2324 (1).csv.gz'}
           - {complaint_number: '2024900001', fiscal_year_code: '2425', file_date: 2026-11-12, source_file: contractor_disc_lic_2425.csv.gz}
           - {complaint_number: '2025900001', fiscal_year_code: '2526', file_date: 2027-01-05, source_file: 20270105_contractor_disc_lic_2526.csv.gz}
           - {complaint_number: '2025900002', fiscal_year_code: '2526', file_date: 2027-01-05, source_file: 20270105_contractor_disc_lic_2526.csv.gz}
