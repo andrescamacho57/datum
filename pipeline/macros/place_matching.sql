@@ -159,22 +159,22 @@
                                          names too: ACME CORPORATION OF AMERICA INC
           JANE DOE & ACME FOODS LLC      NULL, and so are DOE, JANE & ACME FOODS LLC and
                                          DOE J & ACME FOODS LLC. JANE DOE & SONS INC
-                                         is the whole line -#}
+                                         is the whole line, because SONS is no second
+                                         party. JANE DOE & ACME & SONS LLC is NULL -#}
     {%- set key = name_key(column) -%}
     {%- set shorter = name_before_tail(column) -%}
-    {#- What stands before the first legal word, split at its last separator. -#}
+    {#- What stands before the first legal word, without an ending such as & SONS, split at
+        its last separator. -#}
     {%- set parties = "regexp_replace(upper(" ~ column ~ "), ' AND | -|- |[,/%;+|]', '&')" -%}
     {%- set legal = clear_legal_words() | trim | replace(' ', '[ .]+') -%}
     {%- set named = "regexp_replace(split_part(regexp_replace(" ~ parties ~ " || ' ', '[^A-Z0-9](" ~ legal ~ ")[^A-Z0-9]', '|'), '|', 1), '[& ]+$', '')" -%}
+    {%- set named = "regexp_replace(" ~ named ~ ", '(& *(ASSOC|ASSOCIATES|SON|SONS|CO|PARTNERS)([ .#]+(ASSOC|ASSOCIATES|SON|SONS|CO|PARTNERS|[0-9]+))*[ .&]*)+$', '')" -%}
     {%- set front = "iff(contains(" ~ named ~ ", '&'), regexp_replace(" ~ named ~ ", '&[^&]*$', ''), '')" -%}
-    {%- set back = "regexp_replace(" ~ named ~ ", '^.*&', '')" -%}
     {%- set enders = "L L C|L L P|INCORPORATED|LLLP|PLLC|LLC|LLP|INC|CORP|LTD|PLC" -%}
     case
         when {{ points_to_someone(column) }} then null
         when ((array_size({{ folded_words(front) }}) >= 2 and {{ may_be_a_person(front, given_names) }})
-              or {{ may_be_a_surname_with_initials(front) }})
-         and not regexp_like({{ name_key(back) }}, '((ASSOC|ASSOCIATES|SON|SONS|CO|PARTNERS) ?)+( [0-9]+)?')
-            then null
+              or {{ may_be_a_surname_with_initials(front) }}) then null
         when regexp_like({{ key }}, '.+ ({{ enders }}) .*[A-Z]{3}.* ({{ clear_legal_words() }})')
             then split_part(regexp_replace({{ key }}, '( ({{ enders }})) ', '\\1|'), '|', 1)
         when regexp_like({{ key }}, '.+ ({{ clear_legal_words() }})(( STORE| STR| NO| UNIT)? [A-Z]{0,2} ?[0-9]+[A-Z]?)*') then {{ column }}
