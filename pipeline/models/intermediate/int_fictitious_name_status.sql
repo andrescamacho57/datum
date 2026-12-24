@@ -1,11 +1,12 @@
 -- ---------------------------------------------------------------------------
 -- int_fictitious_name_status.sql: one row per fictitious-name registration
--- that has at least one COMPANY among its owners and whose owners have not
--- changed since the row we hold was published, with its status today.
+-- that has at least one COMPANY among its owners, that is still on the
+-- state's register, and whose owners have not changed since the row we hold
+-- was published, with its status today.
 --
 -- A fictitious name is a name a business trades under that is not its
--- registered name. This model answers two questions the registration's own
--- row cannot answer alone, because later events arrive in other files:
+-- registered name. This model answers three questions the registration's own
+-- row cannot answer alone, because the answer arrives in other files:
 --
 --   1. Is the registration still active? The state's status letter says so
 --      as of the file the row came from. A cancellation filed AFTER that
@@ -21,13 +22,19 @@
 --      (STEP 3): an owner list we know to be out of date could name a
 --      company that no longer trades under the name, and the owners left
 --      could all be people (review of leg F1, round 2; question Q78).
+--   3. Is the registration still on the register? A snapshot is the state's
+--      whole list of active registrations. One that the newest snapshot
+--      leaves out, and that no daily file has sent since, was cancelled or
+--      ran out before that snapshot was written, and nothing says which. So
+--      it has NO row here either (STEP 1). Its row would still say active.
 --
--- "After" means: an event in a daily file, when the registration's row is
--- from the quarterly snapshot (every daily we load was published after the
--- snapshot was written; docs/access/sunbiz.md has the check), or an event in
--- a daily file of the same day or a later day, when the row is itself from
--- a daily file. The same day counts as after, which is the cautious side:
--- nothing in the files says which of the two came first that day.
+-- "After" means: an event in a daily file of the same day as the file the
+-- registration's row came from, or of a later day. That holds for a row from
+-- a snapshot too: a snapshot is the register as it stood the evening before
+-- its date (docs/access/sunbiz.md has the check), so the events of an older
+-- daily file are already in its rows. The same day counts as after, which is
+-- the cautious side: nothing in the files says which of the two came first
+-- that day.
 --
 -- Dates: a filed date before 1900 or after the row's own file, and an
 -- expiration date outside 1990 to 2100, are a typing error in the source and
@@ -56,10 +63,20 @@ with owned_by_a_company as (
     where is_company
 ),
 
+latest_snapshot as (
+    -- STEP 1b: the date of the newest snapshot loaded, read from its file's
+    -- name (macros/state_files.sql). tests/assert_every_state_list_is_whole.sql
+    -- stops the build when a snapshot arrives cut short, because the names
+    -- it lost would drop out here.
+    select max(published_on) as snapshot_date
+    from {{ ref('stg_sunbiz__fic_filings') }}
+    where source_kind = 'quarterly'
+),
+
 registrations as (
-    -- STEP 1b: those registrations, one row each (staging guarantees one
-    -- row per registration). The inner join is what keeps a registration
-    -- owned only by people out of this table.
+    -- STEP 1c: those registrations, one row each (staging guarantees one
+    -- row per registration, from the newest file that holds it). The inner
+    -- join is what keeps a registration owned only by people out of this table.
     select
         f.registration_number,
         f.status_code,                               -- the state's letter: A active, C cancelled, E expired
@@ -67,11 +84,15 @@ registrations as (
         f.cancellation_date,
         f.expiration_date,
         f.published_on,                              -- the date the state published the file the row came from
-        f.source_kind,                               -- 'quarterly' or 'daily'
         f.source_file                                -- that file's name in raw: the mart finds the fetch time with it
     from {{ ref('stg_sunbiz__fic_filings') }} as f
     inner join owned_by_a_company as c
         on c.registration_number = f.registration_number
+    cross join latest_snapshot as s
+    -- cross join = attach the single snapshot date to every registration.
+    where f.published_on >= s.snapshot_date
+    -- A row older than the newest snapshot is a registration that snapshot
+    -- leaves out: had it been there, the snapshot's row would be the newer.
 ),
 
 later_events as (
@@ -94,11 +115,10 @@ later_events as (
     inner join {{ ref('stg_sunbiz__fic_events') }} as e
         on e.registration_number = r.registration_number
     where e.source_kind = 'daily'
-      -- Only a daily event can be later: the snapshot's events were already
+      -- Only a daily event can be later: a snapshot's events were already
       -- applied to the snapshot's own rows when the state wrote it.
-      and (r.source_kind = 'quarterly' or e.published_on >= r.published_on)
-      -- A snapshot row is older than every daily file. A daily row is older
-      -- than an event of the same day or a later one.
+      and e.published_on >= r.published_on
+      -- The events of an older daily file are in the row already.
     group by r.registration_number
 )
 
