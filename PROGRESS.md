@@ -726,35 +726,34 @@ estimate is Dec 25, 2026.
 5. Try the typed address when a name finds nobody (question Q153).
 6. Bring in store addresses (Q154), then repeat the Dec 23 searches.
 7. Load the newest tax liens and trade names beside the stores.
-8. Store files under dated names and read list dates from them (R26).
-9. Take each DBPR license from its newest file before a second load.
-10. Compare five reports with their official pages by hand.
-11. Open the live app on an iPhone.
-12. Correct the home page claims listed in pull request 130.
-13. Upload DBPR's files from one watched folder on the Mac.
-14. See which state servers answer a program on Railway.
-15. Give the nightly refresh its own tables and its own login.
-16. Build the program that refreshes every source (decision d39).
-17. Publish the finished tables from Railway, in one swap.
-18. Switch on the nightly refresh and its alarm, after a second yes.
-19. Show a closed company as closed within days (the events file).
-20. Make the name search forgive a one-letter typo (question Q114).
-21. Test a model call that picks among the closest companies.
-22. Rank a trade name above an exact name, with a card sentence.
-23. Copy seven DBPR license type names into the seed by hand.
-24. Answer question Q125 on a shortlist of inactive exact names.
-25. Say in the app design brief that a shortlist has a rule group.
-26. Say in both app briefs and the MVP plan which pages may be listed.
-27. Read dotted legal endings such as P.A. and L.L.P. in a name search.
-28. Load a newer DBPR construction file before Aug 31, 2027.
-29. Tag version 0.1.0; refresh README.md and docs/PROJECT_CONTEXT.md.
-30. Log how long the model call and the database each take in a search.
-31. Check the 11 new draft cases and grow the test set toward 50.
-32. Keep customer outreach running beside the build.
-33. Decide whether a report or address card may print a care-of name.
-34. Revisit question Q145 with the lawyer review.
-35. Keep the secrets hook on in sessions started in a subfolder.
-36. Google Maps listing as a confirmation hint (after launch).
+8. Settle a dropped lien in the count before January's list (Q101).
+9. Compare five reports with their official pages by hand.
+10. Open the live app on an iPhone.
+11. Correct the home page claims listed in pull request 130.
+12. Upload DBPR's files from one watched folder on the Mac.
+13. See which state servers answer a program on Railway.
+14. Give the nightly refresh its own tables and its own login.
+15. Build the program that refreshes every source (decision d39).
+16. Publish the finished tables from Railway, in one swap.
+17. Switch on the nightly refresh and its alarm, after a second yes.
+18. Show a closed company as closed within days (the events file).
+19. Make the name search forgive a one-letter typo (question Q114).
+20. Test a model call that picks among the closest companies.
+21. Rank a trade name above an exact name, with a card sentence.
+22. Copy seven DBPR license type names into the seed by hand.
+23. Answer question Q125 on a shortlist of inactive exact names.
+24. Say in the app design brief that a shortlist has a rule group.
+25. Say in both app briefs and the MVP plan which pages may be listed.
+26. Read dotted legal endings such as P.A. and L.L.P. in a name search.
+27. Load a newer DBPR construction file before Aug 31, 2027.
+28. Tag version 0.1.0; refresh README.md and docs/PROJECT_CONTEXT.md.
+29. Log how long the model call and the database each take in a search.
+30. Check the 11 new draft cases and grow the test set toward 50.
+31. Keep customer outreach running beside the build.
+32. Decide whether a report or address card may print a care-of name.
+33. Revisit question Q145 with the lawyer review.
+34. Keep the secrets hook on in sessions started in a subfolder.
+35. Google Maps listing as a confirmation hint (after launch).
 
 Later: a lawyer's review of the questions under "Needs a lawyer before launch", which is no longer a launch
 step because on Dec 10, 2026 Andres decided the MVP needs no paid legal review; and an automatic check of
