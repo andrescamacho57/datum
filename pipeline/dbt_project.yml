@@ -65,6 +65,15 @@ seeds:
       +column_types:
         county_number: varchar          # the Department of Revenue's number for the county, 11 to 77, as the tax roll writes it
         county_name: varchar            # the county as the state's food store permits spell it
+    store_words:                        # settings for seeds/store_words.csv (ruling R33)
+      +schema: reference                # DEV_REFERENCE
+      +column_types:
+        word: varchar                   # a word that shows a sign is a store's, in capitals
+        can_be_a_name: boolean          # TRUE when the word is also a surname or a given name
+    given_names:                        # settings for seeds/given_names.csv (ruling R33)
+      +schema: reference                # DEV_REFERENCE
+      +column_types:
+        given_name: varchar             # a common given name, in capitals
     possible_match_reasons:             # settings for seeds/possible_match_reasons.csv (Phase C working rule W3)
       +schema: reference                # DEV_REFERENCE
       +column_types:
