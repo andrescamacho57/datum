@@ -290,7 +290,8 @@ def unpack(archive: Path, snapshot: date, recorded: dict[str, str]) -> list[tupl
             raise FicInspectionError(
                 f"{archive.name}: its {member} is dated {snapshot}, as {target.name} is, and holds something else. "
                 "The state may have corrected its list, and nothing was replaced. To take the corrected one: delete the lines loaded under that name "
-                "from raw, take its row out of the fetch manifest, run this again, and upload the file with OVERWRITE = TRUE"
+                "(raw adds .gz to it), take its row out of the fetch manifest, run this again, upload the file with OVERWRITE = TRUE, "
+                "and run snowflake/24 and then snowflake/25, which loads the manifest again"
             )
         partial.replace(target)                                    # rename only when the whole member arrived
         unpacked.append((target, size, digest.hexdigest()))
