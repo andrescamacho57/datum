@@ -501,7 +501,7 @@ def possible_caution(found_by_registered_name: bool, zip_agrees: bool = False, r
 
 
 NO_ZIP_ON_LIST = ("No company on this list has the ZIP code {zip_code} in its principal address, or in the mailing address of the trade name listed with it. "
-                  "A store's own address is often on neither.")
+                  "A store's own address can be on neither.")
 # Question Q105. Shown ABOVE the list when a ZIP code was typed and it agrees with no company there, so that nobody reads a
 # list of companies elsewhere as companies near that ZIP code. It speaks of the list and of the two addresses each company on
 # it was compared by, because a company can hold a second trade name that is not listed, and it never says that no such company exists.

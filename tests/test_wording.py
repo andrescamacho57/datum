@@ -297,7 +297,7 @@ def test_the_sentences_about_a_typed_zip_code_are_held_here_as_literal_text():
     assert with_zip == without[:2] + (test,) + without[2:] and test in wording.name_rule_group(True, True)[1]
     assert wording.no_zip_text("32259", False) == (
         "No company on this list has the ZIP code 32259 in its principal address, or in the mailing address of the trade name listed with it. "
-        "A store's own address is often on neither.")
+        "A store's own address can be on neither.")
     assert wording.no_zip_text("32259", True) == wording.no_zip_text("", False) == ""
     assert wording.name_typed("Acme Roofing", "Tampa", "Bay St", "33602") == (
         'the business name "Acme Roofing"', 'the city "Tampa"', 'the ZIP code "33602"', 'the street "Bay St"')
