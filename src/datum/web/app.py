@@ -91,7 +91,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException   # wha
 from datum import wording
 from datum.models import Fact, Identification, SiteOnPage, read_extracted
 from datum.places import ELSEWHERE, AtAddress, Found, PlacesBackend, Site, companies_of, only_fit, sites_at, what_fits, with_sites, without_inactive
-from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, site_for_page, with_licenses, with_locations
+from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, registration_fact, site_for_page, with_licenses, with_locations
 from datum.search import AddressMatches, SearchBackend, address_after_no_name, address_search, evidence, has_zip_code, name_or_zip_code, search_kind, search_pool, shortlist, street_parts, trade_name_evidence
 from datum.web import limits, site_text
 
@@ -473,7 +473,13 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         def card(level, found):
             number = found.company.document_number
             made = labelled(with_licenses(candidate_for_page(found, level, short.city_given), licenses.get(number, []), on))
+            if (reason := by_registration(found)) and not (found.trade_zip_agrees or found.trade_place_agrees):   # with either, the card has a sentence for it
+                made = made.model_copy(update={"why": made.why + (reason,)})
             return or_else(lambda: with_locations(made, sites[number], business_name, zip_code, place_given, found_sites.measured_from, found_sites.all_read, found.zip_match), made)
+
+        def by_registration(found):         # the registration whose place decided a label, as a Fact
+            sentence = fits[found.company.document_number].by_registration
+            return registration_fact(found.trade_name, sentence) if sentence else None
 
         fits = what_fits(found_sites, business_name, city, zip_code, street)
         # The label says that a place agrees only when one was typed: a street with its house number, a city or a ZIP code.
@@ -487,10 +493,10 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         in_zip = any(shown.sites and shown.sites.in_zip for shown in cards) or bool(without_a_company) and any(has_zip(site, zip_code) for site in no_company)
         near_by = found_sites.measured_from == zip_code and any(site.near for site in (*(found[0] for found in sites.values() if found), *no_company))   # near the ZIP code itself, not near a city typed with it
         identifications = {}
-        for (level, found), label, shown in zip(in_order, labels, cards):
+        for (level, found), label in zip(in_order, labels):
             identifications[found.company.document_number] = Identification(
                 business_name=business_name, city=city, zip_code=zip_code, registration_zip_agrees=found.trade_zip_agrees, street=street, level=level,
-                name_fits=label[0], place_fits=label[1], matched_by=shown.registration_reasons if fits[found.company.document_number].by_registration else (),
+                name_fits=label[0], place_fits=label[1], matched_by=by_registration(found),
                 matched_at=or_else(lambda: site_for_page(site, typed_zip=zip_code), None) if (site := fits[found.company.document_number].site) else None,
                 evidence=tuple(evidence(found, short.city_given)), tied_others=labels.count(label) - 1,
                 found_by_registered_name=found.found_by_registered_name,

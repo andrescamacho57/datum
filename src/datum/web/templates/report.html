@@ -70,7 +70,7 @@
 </section>
 <section class="identified">
 <p class="as-recorded"><strong>{{ w.LABEL_IDENTIFIED }}:</strong> {{ report.identification_line }}</p>
-{% if report.matched_by %}<p><strong>{{ w.LABEL_MATCHED_BY }}:</strong> {% for fact in report.matched_by %}<span class="as-recorded">{{ fact.text }}</span> {% endfor %}<small>{{ w.LABEL_SOURCE }}: {{ links.record_link(report.matched_by[0]) }} · {{ report.matched_by[0].fetched_text }}</small></p>
+{% if report.matched_by %}<p><strong>{{ w.LABEL_MATCHED_BY }}:</strong> <span class="as-recorded">{{ report.matched_by.text }}</span> <small>{{ w.LABEL_SOURCE }}: {{ links.record_link(report.matched_by) }} · {{ report.matched_by.fetched_text }}</small></p>
 {% endif %}{% if report.matched_at %}<p><strong>{{ w.LABEL_MATCHED_AT }}:</strong></p>
 {% with site = report.matched_at, sources_below = false %}{% include "_site.html" %}{% endwith %}{% endif %}
 {% if report.identification_more %}<details class="fold"><summary>{{ w.FOLD_HOW_MATCHED }}</summary>

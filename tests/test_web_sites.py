@@ -200,7 +200,16 @@ def test_a_report_shows_the_registration_whose_place_decided_what_the_card_said(
     assert "Name and place match" in report
     shown = report[report.index(wording.LABEL_MATCHED_BY):]
     assert said in shown and "X26000900009" in shown and "fetched" in shown
-    assert "did not find this company" not in shown                      # that sentence is about the company's record, and this line cites the registration's
+
+
+def test_a_card_says_what_the_registration_says_when_its_name_is_only_similar():
+    owner = elsewhere(entity_name="LEGAL HOLDINGS LLC", name_key="LEGAL HOLDINGS LLC")[0]
+    trade = TradeName(document_number=CHAIN, trade_name="ZENTRIQ PLUMBING", registration_number="X26000900009", status="active", filed_date=fx.BUILT_ON, expiration_date=fx.BUILT_ON.replace(year=2031),
+                      source_url="https://dos.sunbiz.org/ficinam.html", fetched_at=owner.fetched_at, fetched_at_is_approximate=False, mailing_zip="33426", mailing_city="BOYNTON BEACH", registration_county="PALM BEACH")
+    note = {"business_name": "Zentriq Plumbng", "city": "Palm Beach", "street": "", "is_specific": True}
+    page = client_for(make(extract=lambda typed: dict(note), companies=[owner], by_name=[], trade_names=[(owner, trade)], places=FakePlaces([], [owner], MIDDLES))[0]).post("/search", data={"note": "a note"}).text
+    card = words(cards(page)[0])
+    assert "Similar name, place matches" in card and "The registration of the trade name ZENTRIQ PLUMBING names PALM BEACH as its county." in card
 
 
 def test_the_companies_with_the_typed_name_that_did_not_fit_on_the_list_wait_in_the_fold_too():

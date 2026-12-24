@@ -32,7 +32,7 @@ from typing import Protocol                 # a Protocol describes an interface:
 from datum import wording                   # every fixed sentence and label
 from datum.models import AddressCandidate, Candidate, Fact, Flag, Identification, Report, SiteOnPage, SitesOnCard
 from datum.places import AtAddress, Place, Sign, Site
-from datum.search import COMPANY_COLUMNS, AddressMatches, Company, city_matches, company_from_row, evidence, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, why_matched, zip_code_matches
+from datum.search import COMPANY_COLUMNS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, why_matched, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
 DOCUMENT_NUMBER = re.compile(r"[A-Z0-9]{5,12}")
@@ -226,6 +226,15 @@ def place_for_card(company: Company) -> str:
 
 
 
+def registration_fact(trade_name: TradeName, text: str) -> Fact:
+    """A statement of a trade name's registration, with that registration as its source."""
+    return Fact(
+        text=text, source_url=trade_name.source_url,
+        citation=wording.TRADE_NAME_CITATION.format(registration_number=trade_name.registration_number),
+        fetched_at=in_utc(trade_name.fetched_at), fetched_at_is_approximate=trade_name.fetched_at_is_approximate,
+    )
+
+
 def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool, with_street: bool = True) -> Candidate:
     """A search result as a page or the terminal shows it: the name, the place and every reason become Facts.
 
@@ -264,12 +273,7 @@ def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool,
         return from_the_registration(text)
 
     def from_the_registration(text: str) -> Fact:                  # a line with the fictitious-name registration's own address, citation and fetch time
-        trade_name = candidate.trade_name
-        return Fact(
-            text=text, source_url=trade_name.source_url,
-            citation=wording.TRADE_NAME_CITATION.format(registration_number=trade_name.registration_number),
-            fetched_at=in_utc(trade_name.fetched_at), fetched_at_is_approximate=trade_name.fetched_at_is_approximate,
-        )
+        return registration_fact(candidate.trade_name, text)
 
     def trade_source_fact() -> Fact:                               # the one source line under a card's reasons
         # Question Q79: the link opens the registration's own page when its number has the
@@ -648,7 +652,7 @@ class ReportBuilder:
             sources_checked=checked, sources_not_checked=not_checked, identification=identified,
             sources_checked_more=tuple(row.data_through_note.strip() for row in sources if row.is_shown), identification_more=identified_more,
             identification_groups=identified_groups, identification_matched=identified_matched, matched_at=identification.matched_at if identification else None,
-            matched_by=identification.matched_by if identification else (), trade_names=trade_names, licenses=licenses,
+            matched_by=identification.matched_by if identification else None, trade_names=trade_names, licenses=licenses,
             caution=caution,
             # The head of the page repeats the address for a reader telling namesakes apart, laid out as a card lays it out and
             # under a card's rule: a street line with a care-of mark or no digit is not repeated, and the city and state then

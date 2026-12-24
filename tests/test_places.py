@@ -9,7 +9,7 @@ Run from ~/datum:  pytest
 import re
 from contextlib import contextmanager
 from dataclasses import replace
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from itertools import permutations
 from time import perf_counter
 
@@ -23,7 +23,7 @@ from datum.places import (
     nearest_first, only_fit, place_from_row, place_typed, road, road_on_record, sites_at, split_unit, what_fits,
     with_sites, without_inactive,
 )
-from datum.search import COMPANY_COLUMNS, Company, rank
+from datum.search import COMPANY_COLUMNS, Company, TradeName, rank
 
 PIPELINE_TESTS = REPO_ROOT / "pipeline" / "tests"
 FETCHED = datetime(2026, 12, 24, 4, 3, tzinfo=timezone.utc)
@@ -665,8 +665,39 @@ def test_a_stores_number_is_left_out_of_every_kind_of_name():
         assert fits_for(typed, [here], zip_code=HERE) == ("F1", {"F1": (True, IN_THE_PLACE)}), typed
     assert fits_for("quillix 1245", [here], zip_code=HERE)[1] == {"F1": (False, IN_THE_PLACE)}     # nothing says that this one is a store's number
     assert fits_for("joe's #12", [company("F1", "JOES INC", zip_code=HERE)], zip_code=HERE)[0] == fits_for("joes #12", [company("F1", "JOE'S INC", zip_code=HERE)], zip_code=HERE)[0] == "F1"
+    assert fits_for("quillix #1245", [company("F1", "LEGAL HOLDINGS LLC")], [place("1", "QUILLIX #7", "F1", zip5=HERE)], zip_code=HERE) == ("F1", {"F1": (True, IN_THE_PLACE)})   # another store by that name
     supply = company("F2", "QUILLIX SUPPLY LLC", zip_code=HERE)
     assert fits_for("quillix #1245", [replace(here, status_code="I"), supply], zip_code=HERE)[0] == ""     # closed, with the very name typed but for the number
+
+
+def test_a_number_inside_a_name_belongs_to_it():
+    # Cut in front of its number, each of these would be A, E.M. or nothing, and fit companies that have nothing to do with it.
+    for typed, other, own in (("a #1 roofing", "A QUILLIX SUPPLY INC", "A #1 ROOFING LLC"), ("e.m.#1 construction", "M & E QUILLIX MASONRY INC", "E.M.#1 CONSTRUCTION L.L.C"),
+                              ("the unit 5 bar", "THE QUILLIX LLC", "THE UNIT 5 BAR LLC"), ("a #1", "A QUILLIX SUPPLY INC", "A #1 LLC"), ("quillix #1 roofing", "QUILLIX HAIR LLC", "QUILLIX #1 ROOFING LLC")):
+        alone, fits = fits_for(typed, [company("F1", other, zip_code=HERE), company("F2", own, zip_code=HERE)], zip_code=HERE)
+        assert alone == "F2" and not fits["F1"][0], typed
+    assert fits_for("quillix #1 roofing", [company("F1", "QUILLIX ROOFING LLC", zip_code=HERE)], zip_code=HERE) == ("", {"F1": (False, IN_THE_PLACE)})
+
+
+def registered(owner, name, **place):
+    """The fit of a company that the search found by this trade name alone."""
+    trade = TradeName(document_number=owner.document_number, trade_name=name, registration_number="X26000900009", status="active", filed_date=date(2024, 1, 1), expiration_date=date(2031, 1, 1),
+                      source_url="https://dos.sunbiz.org/ficinam.html", fetched_at=owner.fetched_at, fetched_at_is_approximate=False, **place)
+
+    def fit(typed_name, city="", zip_code=""):
+        found = what_fits(Found(rank([], typed_name, city, limit=None, zip_code=zip_code, trade_names=[(owner, trade)])), typed_name, city, zip_code)[owner.document_number]
+        return found.name, found.place, found.by_registration
+    return fit
+
+
+def test_the_place_of_a_registration_is_judged_apart_from_its_name():
+    fit = registered(company("F1", "LEGAL HOLDINGS LLC"), "ZENTRIQ PLUMBING", mailing_zip=HERE, mailing_city="JACKSONVILLE", registration_county="DUVAL")
+    in_zip, in_city = f"The registration of the trade name ZENTRIQ PLUMBING gives a mailing address in ZIP code {HERE}.", "The registration of the trade name ZENTRIQ PLUMBING gives a mailing address in JACKSONVILLE."
+    for typed, named in (("zentriq plumbing", True), ("zentriq plumbing #12", True), ("zentriq plumbng", False)):
+        assert fit(typed, zip_code=HERE) == (named, IN_THE_PLACE, in_zip), typed
+        assert fit(typed, city="Jacksonville") == (named, IN_THE_PLACE, in_city), typed
+        assert fit(typed, city="Duval County") == (named, IN_THE_PLACE, "The registration of the trade name ZENTRIQ PLUMBING names DUVAL as its county."), typed
+        assert fit(typed, city="Jacksonville", zip_code=FAR) == (named, NEAR_THE_PLACE, in_city), typed      # beside a ZIP code that is another, the city is only near
 
 
 def test_the_typed_street_in_another_town_is_not_the_typed_place():

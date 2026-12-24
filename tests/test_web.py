@@ -112,8 +112,8 @@ NAME_RULE_WITH_A_CITY = NAME_RULE_WITH_NO_CITY.replace(
     " Each check mark below",
     " that trade name's registration names a county with the same name as the city you gave, or gives a mailing address in that city "
     "its principal city on record begins with the city you gave every word of the city you gave is in its registered name Each check mark below")
-LABEL_RULE = ("What the labels mean The name matches when a registered name, a trade name or the name of a location on record holds every word of the business name you typed, apart from a location's number and what stands behind it, a legal ending, \"the\" and \"and\". "
-              "Otherwise it is only similar.")
+LABEL_RULE = ("What the labels mean The name matches when a registered name, a trade name or the name of a location on record holds every word you typed, "
+              "apart from a legal ending, \"the\", \"and\" and a store's number at the end. Otherwise it is only similar.")
 LABEL_RULE_WITH_A_CITY = LABEL_RULE + (" The place matches when a principal address, a trade name's registration or a location on record is at the street address or in the city you typed, or when such a registration names it as its county. When you typed a city, the same street address in another one does not count.")
 assert NAME_RULE_WITH_A_CITY != NAME_RULE_WITH_NO_CITY   # the replace above really found its place
 
@@ -1729,7 +1729,7 @@ def test_a_card_says_when_a_registrations_county_is_the_place_typed_and_the_repo
     report = seen(browser.get(re.search(r'href="(/company/' + owner.document_number + r'[^"]+)"', shortlist.text).group(1)).text)
     identified, by_registration = report.split(wording.LABEL_MATCHED_BY)
     assert "hat registration" not in identified and "ST. JOHNS" not in identified and "X26000900002" not in identified   # the identification line stands under the COMPANY's source (question Q84)
-    assert line in by_registration and "X26000900002" in by_registration.split(line)[1] and "2026-12-03" in by_registration   # the county that decided the label stands apart, with its own
+    assert "The registration of the trade name SUNNY SUBS names ST. JOHNS as its county." in by_registration and "X26000900002" in by_registration and "2026-12-03" in by_registration   # the county that decided the label stands apart, with its own
     banned = re.compile(r"\b(" + "|".join(wording.BANNED_WORDS) + r")\b", re.IGNORECASE)
     assert not banned.search(seen(shortlist.text))
 

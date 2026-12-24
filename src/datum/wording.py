@@ -442,6 +442,9 @@ MATCH_LABELS = {
     (False, True): "Similar name, place matches", (False, False): "Similar name only", (False, None): "Similar name",
 }
 LABEL_MATCHED_BY = "Trade name registration that matched"
+MATCHED_BY_ZIP = "The registration of the trade name {trade_name} gives a mailing address in ZIP code {zip_code}."
+MATCHED_BY_CITY = "The registration of the trade name {trade_name} gives a mailing address in {city}."
+MATCHED_BY_COUNTY = "The registration of the trade name {trade_name} names {county} as its county."
 LABEL_MATCHED_AT = "Location on record that matched"      # on a report that a card's label led to, when a location decided it: the claim stands beside its record
 MATCH_CAUTIONS = {
     (True, False): "Only the name matches what you typed, not the place. Check that this is the company you mean.",
@@ -450,9 +453,9 @@ MATCH_CAUTIONS = {
     (False, False): "The name is only similar to the one you typed, and the place does not match. Check that this is the company you mean.",
     (False, None): "The name is only similar to the one you typed, and you gave no house number, city or ZIP code to compare. Check that this is the company you mean.",
 }
-EVERY_WORD_BUT = "every word of the business name you typed, apart from a location's number and what stands behind it, a legal ending, \"the\" and \"and\""
 GROUP_LABELS = "What the labels mean"
-LABEL_NAME = (f"The name matches when a registered name, a trade name or the name of a location on record holds {EVERY_WORD_BUT}. "
+LABEL_NAME = ("The name matches when a registered name, a trade name or the name of a location on record holds every word you typed, "
+              "apart from a legal ending, \"the\", \"and\" and a store's number at the end. "
               "Otherwise it is only similar.")
 LABEL_PLACE = "The place matches when a principal address, a trade name's registration or a location on record is at the street address or in the city you typed, or when such a registration names it as its county. When you typed a city, the same street address in another one does not count."
 LABEL_PLACE_ZIP = ("The place matches when a principal address, a trade name's registration or a location on record is at the street address, in the ZIP code or in the city you typed, "
@@ -828,6 +831,7 @@ SITE_WITHOUT_A_COMPANY = "The record does not settle which company runs this loc
 SITES_WITHOUT_A_COMPANY = "The records do not settle which company runs these locations, so Datum names none."
 HEADING_SITES_WITHOUT_A_COMPANY = "Locations under this name with no company named"
 HEADING_SITE_WITHOUT_A_COMPANY = "A location under this name with no company named"
+EVERY_WORD_BUT = "every word of the business name you typed, apart from a location's number and what stands behind it, a legal ending, \"the\" and \"and\""
 NO_COMPANY_FOUND_BUT_LOCATION = f"No company with a name close to that was found. This location is on record under a name that holds {EVERY_WORD_BUT}."
 NO_COMPANY_FOUND_BUT_LOCATIONS = f"No company with a name close to that was found. These locations are on record under names that hold {EVERY_WORD_BUT}."
 WHY_SITE = f"The name {{name}} holds {EVERY_WORD_BUT}. It is the name on record for one of this company's locations."
