@@ -8,8 +8,9 @@
 -- Why: the mart company_licenses and the inactive-license flag both read
 -- staging. One license can be active in an older DBPR file and inactive in a
 -- newer one. If staging held both, one report would say "current, active" from
--- the old file and "inactive" from the new. So staging keeps the newest file
--- only, and this test proves it on every build.
+-- the old file and "inactive" from the new. So staging keeps one file
+-- only, and this test proves that on every build. Which file, the newest, is
+-- proven by the unit tests in models/staging/_dbpr__models.yml.
 --
 -- It counts rows and not file names, because a second file can also arrive
 -- under the first one's name. A license with no number is left out: there is

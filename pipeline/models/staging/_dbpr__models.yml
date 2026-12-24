@@ -128,6 +128,8 @@ unit_tests:
       has no number, and both files hold it: it comes out once.
     model: stg_dbpr__licenses
     given:
+      - input: ref('stg_datum__state_lists')     # read by no line of the model: it only makes dbt wait for the tests on the lists
+        rows: []
       - input: source('dbpr', 'dbpr_licenses')
         rows:
           - {occupation_code: CGC, licensee_name: 'INVENTED, ONE',   license_number: '9900001', primary_status: C, secondary_status: A,    source_file: CONSTRUCTIONLICENSE_1.csv.gz}
@@ -150,6 +152,8 @@ unit_tests:
       nobody would know.
     model: stg_dbpr__licenses
     given:
+      - input: ref('stg_datum__state_lists')     # read by no line of the model: it only makes dbt wait for the tests on the lists
+        rows: []
       - input: source('dbpr', 'dbpr_licenses')
         rows:
           - {occupation_code: CGC, license_number: '9900001', source_file: CONSTRUCTIONLICENSE_1.csv.gz}

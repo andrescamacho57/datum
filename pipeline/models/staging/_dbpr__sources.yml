@@ -28,20 +28,11 @@ sources:
         # datum.raw.dbpr_licenses.
         description: >
           One row per line of DBPR's construction licensee file, one text
-          column per field, untouched. Every download is kept, under a name
-          that starts with its date (20270105_CONSTRUCTIONLICENSE_1.csv), and
-          staging reads the newest.
+          column per field, untouched. Every download is kept, and staging
+          reads the newest. From the second on, a name starts with the day of
+          the download (20270105_CONSTRUCTIONLICENSE_1.csv).
           The state leaves out null-and-void, delinquent and involuntarily
           inactive licenses, so "not in this table" does not mean "never licensed".
-        # A license that is missing from the newest file leaves the report, so
-        # a file cut short must stop here (macros/state_lists.sql).
-        data_tests:
-          - whole_state_list:
-              name: dbpr_licenses_lists_are_whole
-              arguments:
-                name_pattern: 'CONSTRUCTIONLICENSE_1[.]csv[.]gz'
-          - state_list_date_fits_its_fetch:
-              name: dbpr_licenses_list_dates_fit_their_fetch
 
       - name: dbpr_discipline
         # datum.raw.dbpr_discipline.

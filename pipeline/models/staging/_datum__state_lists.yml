@@ -71,3 +71,11 @@ models:
       - same_state_lists:
           name: sunbiz_fic_events_has_the_lists_of_sunbiz_fic_filings
           arguments: {raw_table: sunbiz_fic_events, other: sunbiz_fic_filings}
+
+      # DBPR's license file is a full list too: a license that is missing from
+      # the newest one leaves the report.
+      - whole_state_list:
+          name: dbpr_licenses_lists_are_whole
+          arguments:
+            raw_table: dbpr_licenses
+            name_pattern: 'CONSTRUCTIONLICENSE_1[.]csv[.]gz'

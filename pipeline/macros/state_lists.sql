@@ -111,8 +111,9 @@
 
 {% macro list_date_is_wrong(list_date, fetched_on) -%}
     {#- TRUE when a list is dated after the day we fetched it, or more than
-        180 days before. The state replaces a list every quarter, so it is
-        about three months old at most when we fetch it. Last year's number in
+        180 days before. The state replaces a Sunbiz list every quarter, so it
+        is about three months old at most when we fetch it, and a DBPR file
+        carries the day we fetched it. Last year's number in
         a January name would put the newest list behind the old one, and every
         new lien would count as closed. TRUE as well when no fetch day is
         known, because the date is then checked against nothing. -#}

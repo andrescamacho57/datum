@@ -33,6 +33,10 @@
 -- Becomes the view DATUM.DEV_STAGING.STG_DBPR__LICENSES.
 -- ---------------------------------------------------------------------------
 
+-- depends_on: {{ ref('stg_datum__state_lists') }}
+-- A comment to SQL and an instruction to dbt: when a full list did not arrive
+-- whole, a test on that table fails and dbt skips this model.
+
 
 with source as (
     -- STEP 1: read the raw table as it is, with the date of each row's file.

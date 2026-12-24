@@ -6,7 +6,7 @@
 -- themselves. It reads no table, so it covers names that no load has brought
 -- yet, such as the lists of January 2027.
 --
--- A NULL date is a right answer for the last five names. The staging models
+-- A NULL date is a right answer for the names at the end. The staging models
 -- then hold a row with no date, and the build stops.
 -- ---------------------------------------------------------------------------
 
