@@ -89,12 +89,16 @@ from fastapi.templating import Jinja2Templates                 # renders the HTM
 from starlette.exceptions import HTTPException as StarletteHTTPException   # what the framework raises for an unknown address
 
 from datum import wording
-from datum.models import Identification, read_extracted
-from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, with_licenses
+from datum.models import Fact, Identification, SiteOnPage, read_extracted
+from datum.places import AtAddress, Found, PlacesBackend, Site, companies_of, sites_at, with_sites, without_inactive
+from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, site_for_page, with_licenses, with_locations
 from datum.search import AddressMatches, SearchBackend, address_after_no_name, address_search, evidence, has_zip_code, name_or_zip_code, search_kind, search_pool, shortlist, trade_name_evidence
 from datum.web import limits, site_text
 
 HERE = Path(__file__).resolve().parent                     # src/datum/web/
+MOST_AT_ADDRESS = 50                                        # how many locations one section of an address page lists: a mall can have over two hundred
+MOST_ON_COMPANY = 5                                         # how many locations at the address the card of a company there lists
+MOST_WITHOUT_A_COMPANY = 5                                  # how many locations a name search lists that no record ties to a company
 MAX_NOTE = 500                                              # a note longer than this is not sent to the extraction step
 LOOPBACK = {"127.0.0.1", "::1"}                             # the two addresses that mean "this machine itself"
 NO_INDEX = "noindex, nofollow"                              # what search engines are told, in the header and in the meta tag
@@ -139,10 +143,10 @@ def maps_search_url(street: str, place: str = "") -> str:
     url = MAPS_SEARCH + quote_plus(", ".join(part.strip() for part in (street, place) if part.strip()))
     return url if len(url) <= MAPS_URL_LIMIT else ""   # no link at all before a link Google's own page says it will not take
 
-OpenBackends = Callable[[], AbstractContextManager[tuple[SearchBackend, ReportBackend]]]
+OpenBackends = Callable[[], AbstractContextManager[tuple[SearchBackend, ReportBackend, PlacesBackend]]]
 # "A function that, called with nothing, gives something to open with `with`, which then hands
-# over the search backend and the report backend." The real one opens a Postgres connection
-# for one request and closes it afterwards. A test's one hands over two fakes.
+# over the search backend, the report backend and the backend of the stores." The real one opens a Postgres connection
+# for one request and closes it afterwards. A test's one hands over three fakes.
 # The search backend answers both searches: by name (nearest) and by address (at_house_number).
 
 
@@ -309,8 +313,49 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
     def privacy(request: Request):
         return page(request, "legal.html", title=site_text.PRIVACY_TITLE, intro=site_text.PRIVACY_INTRO, updated=site_text.PRIVACY_UPDATED, sections=site_text.PRIVACY_SECTIONS)
 
-    def address_page(request: Request, found: AddressMatches, street: str, city: str, read_as: str, name_found_nobody: str = "", typed: tuple[str, ...] = ()) -> Response:
-        """The page that lists the active companies an address search found, and counts the others. `name_found_nobody` is the sentence for a note whose name was searched first, and `typed` is all that such a note gave."""
+    def or_else(read: Callable, otherwise):
+        """What `read` gives, or `otherwise` when it fails. For the locations, which a page can do without, their Facts included: one bad row must not cost the page.
+
+        A merge reaches the live app before the stores table is loaded there, and a search
+        that worked must not turn into "unavailable" for it. The page then shows what it
+        showed before. Only the kind of error is logged, because its message can quote what was typed.
+        """
+        try:
+            return read()
+        except Exception as error:
+            log.warning("the read of the locations failed: %s", type(error).__name__)
+            return otherwise
+
+    def locations_at(places_backend: PlacesBackend, street: str, city: str, zip_code: str) -> tuple[AtAddress, dict[Site, SiteOnPage], list[Fact]]:
+        """The locations on record that match an address, each one as a page shows it, and the sentences that count those of a company that is not active (rule S6)."""
+        def read():
+            at = sites_at(places_backend, street, city, zip_code)
+            companies = companies_of(places_backend, at.in_unit + at.others)
+            at = without_inactive(at, companies)
+            return at, {site: site_for_page(site, companies.get(site.document_number), zip_code) for site in at.in_unit + at.others}, left_out_counts(at, companies)
+        return or_else(read, (AtAddress(), {}, []))
+
+    def address_page(request: Request, found: AddressMatches, at: AtAddress, shown: dict[Site, SiteOnPage], left_out: list[Fact], street: str, city: str, zip_code: str, read_as: str,
+                     name_found_nobody: str = "", typed: tuple[str, ...] = ()) -> Response:
+        """The page that lists the active companies an address search found and the locations on record there, and counts the others. `name_found_nobody` is the sentence for a note whose name was searched first, and `typed` is all that the note gave.
+
+        The typed unit's locations stand first, then the companies with that principal
+        address, then the other locations. A location whose company is on the page already
+        is said on that company's card. That order put the right company first most often on
+        the saved test notes (docs/legs/n2-stores-to-companies.md).
+        """
+        listed = {company.document_number for company in found.active}
+        elsewhere = [shown[site] for site in at.others if site.document_number not in listed]
+
+        def not_listed_text(count: int) -> str:
+            return wording.SITES_NOT_LISTED.format(count=count) if count > 0 else ""
+
+        def here(document_number: str) -> tuple[tuple[SiteOnPage, ...], str]:
+            """The locations of a company that stands on the page by its principal address, and the line for those its card leaves out."""
+            own = tuple(shown[site] for site in at.others if site.document_number == document_number)
+            return own[:MOST_ON_COMPANY], not_listed_text(len(own) - MOST_ON_COMPANY)
+
+        locations = bool(at.in_unit or at.others)
         identifications = {
             company.document_number: Identification(found_by="address", street=street, city=city, tied_others=len(found.active) - 1)
             for company in found.active     # only a listed company can be opened from this page
@@ -318,13 +363,20 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         not_listed = address_counts(found)  # each count is a Fact, so it cites the records it was made from. The terminal takes its counts from the same function
         return page(
             request, "address.html", read_as=read_as, name_found_nobody=name_found_nobody, token=picks.put(identifications),
+            heading=wording.address_heading(locations), locations=locations, unit=at.unit,
+            in_unit=[shown[site] for site in at.in_unit[:MOST_AT_ADDRESS]], more_in_unit=not_listed_text(len(at.in_unit) - MOST_AT_ADDRESS),
+            elsewhere=elsewhere[:MOST_AT_ADDRESS], more_elsewhere=not_listed_text(len(elsewhere) - MOST_AT_ADDRESS),
+            nothing_in_unit=(wording.NOTHING_LISTED_IN_UNIT if at.left_out_in_unit else wording.NOTHING_IN_UNIT).format(unit=at.unit), left_out=left_out,
+            zip_note=wording.ADDRESS_ZIP_NOT_COMPARED if zip_code and found.active and not name_found_nobody else "",   # after a name search, name_found_nobody says it
             groups=wording.address_rule_groups(street, city, found.house_number, typed),
-            active_line=wording.count_text(len(found.active), wording.ADDRESS_ACTIVE_ONE, wording.ADDRESS_ACTIVE_MANY) or wording.ADDRESS_NO_ACTIVE,
-            candidates=[address_candidate_for_page(company, found.house_number, city_given=bool(city)) for company in found.active], not_listed=not_listed,
+            active_line=wording.count_text(len(found.active), wording.ADDRESS_ACTIVE_ONE, wording.ADDRESS_ACTIVE_MANY)
+            or (" ".join((wording.TOO_MANY_PRINCIPAL_HERE, *(() if name_found_nobody else (wording.TOO_MANY_PRINCIPAL_ADD_A_NAME,)))) if found.too_many else wording.NO_ACTIVE_PRINCIPAL_HERE if locations else wording.ADDRESS_NO_ACTIVE),
+            candidates=[address_candidate_for_page(company, found.house_number, city_given=bool(city), here=here(company.document_number))
+                        for company in found.active], not_listed=not_listed,
             only_inactive=wording.only_inactive_text(len(found.active), len(found.inactive)),   # rule S16: no active company and at least one inactive one
         )
 
-    def by_address(request: Request, street: str, city: str) -> Response:
+    def by_address(request: Request, street: str, city: str, zip_code: str) -> Response:
         """The page for a note that names no business and gives a street with a house number (working rules S5, S6 and S8).
 
         It lists the ACTIVE companies whose principal address matches, says how many inactive
@@ -335,18 +387,22 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         note named no business.
         """
         try:
-            with open_backends() as (search_backend, _):
+            with open_backends() as (search_backend, _, places_backend):
                 found = address_search(search_backend, street, city)
+                at, shown, left_out = locations_at(places_backend, street, city, zip_code)
         except Exception as error:          # the database cannot be reached
             log.warning("the search failed: %s", type(error).__name__)
             return page(request, "message.html", status=503, heading=wording.SEARCH_HEADING, message=wording.SEARCH_UNAVAILABLE, form=True)
-        read_as = wording.READ_AS.format(fields=", ".join(
-            part for part in (wording.FIELD_STREET.format(value=street), wording.FIELD_CITY.format(value=city) if city else "") if part))
+        typed = tuple(part for part in (wording.FIELD_STREET.format(value=street), wording.FIELD_CITY.format(value=city) if city else "",
+                                        wording.FIELD_ZIP_CODE.format(value=zip_code) if zip_code else "") if part)
+        read_as = wording.READ_AS.format(fields=", ".join(typed))
+        if at.in_unit or at.others:
+            return address_page(request, found, at, shown, left_out, street, city, zip_code, read_as, typed=typed)
         if found.too_many:                  # an office tower, a mail drop or an agent's office: no list of fifty would help
-            return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.ADDRESS_TOO_MANY, read_as=read_as, form=True)
+            return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.ADDRESS_TOO_MANY, read_as=read_as, form=True, counts=left_out)
         if not (found.active or found.inactive or found.no_status):
-            return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.address_not_found_text(found.house_number, city_given=bool(city)), read_as=read_as, form=True)
-        return address_page(request, found, street, city, read_as)
+            return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.address_not_found_text(found.house_number, city_given=bool(city)), read_as=read_as, form=True, counts=left_out)
+        return address_page(request, found, at, shown, left_out, street, city, zip_code, read_as, typed=typed)
 
     @app.post("/search")
     def search(request: Request, note: str = Form("")):
@@ -371,12 +427,15 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         if kind == "ask":                   # no business, and no street that begins with a house number: ask, and show no company at all (acceptance test A2)
             return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.ASK_FOR_A_BUSINESS_ON_A_PAGE, form=True)
         if kind == "address":               # no business, and a street with a house number: the companies whose principal address that is
-            return by_address(request, street, city)
+            return by_address(request, street, city, zip_code)
         try:
-            with open_backends() as (search_backend, report_backend):
+            with open_backends() as (search_backend, report_backend, places_backend):
                 business_name, zip_code = name_or_zip_code(search_backend, business_name, zip_code, extracted.name_with_zip)
-                short = shortlist(search_pool(search_backend, business_name, city, zip_code=zip_code), city_given=bool(city))
+                pool = search_pool(search_backend, business_name, city, zip_code=zip_code)
+                found_sites = or_else(lambda: with_sites(places_backend, pool, business_name, city, zip_code, street), Found(pool))   # leg N2
+                short = shortlist(found_sites.pool, city_given=bool(city))
                 at_address = None if short.candidates else address_after_no_name(search_backend, street, city)   # question Q153: the name found nobody, so the address in the note is tried
+                at, shown, left_out = locations_at(places_backend, street, city, zip_code) if at_address is not None else (AtAddress(), {}, [])
                 # Leg K1: the licenses of the companies ON the list, five at most. The companies named under it get none read.
                 # A read that fails costs the cards their license line and nothing else: a missing line is never a finding,
                 # and a search that worked must not turn into "unavailable" for it. Only the kind of error is logged.
@@ -392,27 +451,47 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             return page(request, "message.html", status=503, heading=wording.SEARCH_HEADING, message=message, form=True)
         typed = wording.name_typed(business_name, city, street, zip_code)
         read_as = wording.READ_AS.format(fields=", ".join(typed))
+        no_company = found_sites.without_a_company[:MOST_WITHOUT_A_COMPANY]
+        without_a_company = or_else(lambda: [site_for_page(site, typed_zip=zip_code) for site in no_company], [])
+        more_without = len(found_sites.without_a_company) - len(no_company)
+        more_without_a_company = "" if not more_without else wording.SITES_NOT_LISTED.format(count=more_without) if found_sites.all_named else wording.SITES_NOT_LISTED_SOME
         if not short.candidates:
-            if at_address is not None and at_address.active:
-                return address_page(request, at_address, street, city, read_as, name_found_nobody=wording.address_tried_text(bool(zip_code)), typed=typed)
+            if at_address is not None and (at_address.active or at.in_unit or at.others):
+                return address_page(request, at_address, at, shown, left_out, street, city, zip_code, read_as, name_found_nobody=wording.address_tried_text(bool(zip_code)), typed=typed)
+            if without_a_company:
+                return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.NO_COMPANY_FOUND_BUT_LOCATIONS if len(found_sites.without_a_company) > 1 else wording.NO_COMPANY_FOUND_BUT_LOCATION, read_as=read_as, form=True, without_a_company=without_a_company,
+                            more_without_a_company=more_without_a_company, counts=left_out)
             message = wording.nobody_found_text(at_address is not None, at_address is not None and at_address.too_many, bool(city))
-            return page(request, "message.html", heading=wording.SEARCH_HEADING, message=message, read_as=read_as, form=True)
+            return page(request, "message.html", heading=wording.SEARCH_HEADING, message=message, read_as=read_as, form=True, counts=left_out)
 
+        sites = {found.company.document_number: found_sites.sites.get(found.company.document_number, ()) for found in short.candidates}
+        place_given = bool(city or zip_code)
+
+        def card(level, found):
+            number = found.company.document_number
+            made = with_licenses(candidate_for_page(found, level, short.city_given), licenses.get(number, []), on)
+            return or_else(lambda: with_locations(made, sites[number], business_name, zip_code, place_given, found_sites.measured_from, found_sites.all_read), made)
+
+        cards = [card(level, found) for level, found in zip(short.levels, short.candidates)]
+        any_sites = any(shown.sites for shown in cards) or bool(without_a_company)
+        in_zip = any(shown.sites and shown.sites.in_zip for shown in cards) or bool(without_a_company) and any(has_zip(site, zip_code) for site in no_company)
         identifications = {}
-        for level, found in zip(short.levels, short.candidates):
+        for level, found, shown in zip(short.levels, short.candidates, cards):
             same = short.tied_at_top if level == short.top_level else short.levels.count(level)   # the rule of report.others_at_the_same_level
             identifications[found.company.document_number] = Identification(
                 business_name=business_name, city=city, zip_code=zip_code, registration_zip_agrees=found.trade_zip_agrees, street=street, level=level,
+                location_agrees=bool(shown.sites and shown.sites.agrees),
                 evidence=tuple(evidence(found, short.city_given)), tied_others=same - 1,
                 found_by_registered_name=found.found_by_registered_name,
                 trade_registration=found.trade_name.registration_number if trade_name_evidence(found) else "",   # the same test that gives a card its pill
             )
         return page(
             request, "shortlist.html", read_as=read_as, token=picks.put(identifications),
-            candidates=[with_licenses(candidate_for_page(found, level, short.city_given), licenses.get(found.company.document_number, []), on)
-                        for level, found in zip(short.levels, short.candidates)],
+            candidates=cards, any_sites=any_sites, without_a_company=without_a_company, more_without_a_company=more_without_a_company,
+            sites_hint=wording.SITES_HINT if not place_given and any(shown.sites and shown.sites.others for shown in cards) else "",
             tie=wording.tie_text(short.tied_at_top, short.top_level),
-            no_zip=wording.no_zip_text(zip_code, any(has_zip_code(found, zip_code) for found in short.candidates)),   # question Q105: a typed ZIP code that nobody on the list has
+            no_zip=wording.no_zip_text(zip_code, in_zip or any(has_zip_code(found, zip_code) for found in short.candidates), any_sites,
+                                       any(shown.sites for shown in cards) and all(shown.sites.nearest for shown in cards if shown.sites)),   # question Q105: a typed ZIP code that nobody on the list has
             search_order=wording.search_order_text(short.lower_level_above_higher, bool(zip_code)),   # rule S12: said once, under the list, when a lower level stands above a higher one
             typed=typed,
             matches_when=wording.name_rule_group(short.city_given, bool(zip_code)),   # question Q136: the rule the fold's check marks stand under, above them
@@ -425,7 +504,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         """The report for one company. The `from` part of the address is a random token from a shortlist, or absent."""
         identification = picks.get(request.query_params.get("from"), document_number)
         try:
-            with open_backends() as (_, report_backend):
+            with open_backends() as (_, report_backend, _):
                 report = ReportBuilder(report_backend, today).build(document_number, identification)
         except CompanyNotFound:             # not the shape of a document number, or no such company: a plain 404
             return page(request, "message.html", status=404, heading=wording.NOT_FOUND_HEADING, message=wording.NOT_FOUND, form=False)
@@ -449,7 +528,7 @@ def public_mode(setting: str | None) -> bool:
 
 
 def create_app_from_environment() -> FastAPI:
-    """The real app: the Claude API for the extraction step, Postgres for the two backends, the access code from the environment.
+    """The real app: the Claude API for the extraction step, Postgres for the three backends, the access code from the environment.
 
     One more setting, for the day Andres opens the app on his phone: APP_ALLOW_OTHER_MACHINES.
     Unset, the app answers this Mac only. Set to exactly "yes", it also answers other machines,
@@ -464,6 +543,7 @@ def create_app_from_environment() -> FastAPI:
     import psycopg                          # the Postgres driver
 
     from datum.extract import extract_fields   # importing it loads the local secrets file into the environment, so it comes BEFORE the code is read
+    from datum.places import PostgresPlaces
     from datum.report_builder import PostgresReportBackend
     from datum.search import PostgresBackend
 
@@ -475,7 +555,7 @@ def create_app_from_environment() -> FastAPI:
     def open_backends():
         with psycopg.connect(dsn) as conn:  # one connection per request, closed when the request is answered
             conn = limits.TimeLimited(conn)
-            yield PostgresBackend(conn), PostgresReportBackend(conn)
+            yield PostgresBackend(conn), PostgresReportBackend(conn), PostgresPlaces(conn)
 
     local_only = not other_machines_allowed(os.environ.get("APP_ALLOW_OTHER_MACHINES"))
     caps = limits.caps_from(limits.settings_from_environment(os.environ))   # read before the app is built, so a bad setting stops the start

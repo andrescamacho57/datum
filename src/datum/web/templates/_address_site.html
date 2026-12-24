@@ -1,0 +1,11 @@
+{% import "_links.html" as links with context %}<article>
+{# A business at a typed address (leg N2). Its name links to the report of the company that runs it, opened by document number:
+   the report's line about an address search speaks of principal addresses, and this company was not found by one. #}
+<h{{ level }} class="as-recorded">{{ site.name.text }}</h{{ level }}>
+{{ links.address_row(site.street, site.place, w.SITE_ANYWHERE) }}
+{% if site.zip_note %}<p class="note">{{ site.zip_note }}</p>
+{% endif %}{% if site.company %}<p class="site-company"><span class="label">{{ w.LABEL_COMPANY }}:</span> <a href="/company/{{ site.document_number }}">{{ site.company.text }}</a> <span class="tag soft">{{ site.status.text }}</span></p>
+{% else %}<p class="note">{{ w.SITE_WITHOUT_A_COMPANY }}</p>
+{% endif %}<p class="source"><small>{{ links.site_records(site) }}{% if site.company %}<span class="record-line">{{ links.record_link(site.company, site.document_number, form=form_key) }} · {{ site.company.fetched_text }}</span>{% endif %}</small></p>
+{% if site.company %}{{ links.sunbiz_form(site.company, site.document_number, form_key) }}{% endif %}
+</article>

@@ -371,8 +371,8 @@ button.as-link {                                /* a company record link: a form
   cursor: pointer;
 }
 button.as-link:hover { text-decoration-thickness: 2px; }
-.count a, .source a, td a, .checked a, .source .as-link, td .as-link, .checked .as-link, .flags .source .as-link { padding-block: 0.85rem; text-decoration-color: var(--edge); }
-.count a:focus-visible, .source a:focus-visible, td a:focus-visible, .checked a:focus-visible, .as-link:focus-visible { outline-offset: calc(2px - 0.85rem); }   /* the ring hugs the words, and does not cross the lines above and below */   /* a link inside a line keeps its place in the line, and this makes the part a thumb can hit 44 pixels tall */
+.count a, .source a, .site-records a, .site-company small a, .reasons a, td a, .checked a, .source .as-link, td .as-link, .checked .as-link, .flags .source .as-link { padding-block: 0.85rem; text-decoration-color: var(--edge); }
+.count a:focus-visible, .source a:focus-visible, .site-records a:focus-visible, .site-company small a:focus-visible, td a:focus-visible, .checked a:focus-visible, .as-link:focus-visible { outline-offset: calc(2px - 0.85rem); }   /* the ring hugs the words, and does not cross the lines above and below */   /* a link inside a line keeps its place in the line, and this makes the part a thumb can hit 44 pixels tall */
 .action a {
   display: inline-flex;
   align-items: center;
@@ -396,7 +396,7 @@ article {
 }
 article h2 { margin-bottom: var(--space-1); font-size: var(--text-lg); font-weight: 600; letter-spacing: -0.01em; }   /* a company's name, at the size and weight of a card's heading on the home page */
 article h3 { font-size: var(--text-lg); letter-spacing: -0.01em; }
-article h2 a { display: inline-block; padding-block: 0.7rem; }      /* the company's name is the thing to tap, and it is 44 pixels tall */
+article h2 a, article h3 a, .site-company > a { display: inline-block; padding-block: 0.7rem; }      /* the company's name is the thing to tap, and it is 44 pixels tall */
 .tag {                                          /* a card's tags: the status with the state and a match level. One neutral style for all of them */
   display: inline-block;
   padding: 0.05rem 0.5rem;
@@ -435,6 +435,14 @@ article h2 a { display: inline-block; padding-block: 0.7rem; }      /* the compa
 .map-link:hover .road { text-decoration-color: var(--edge); }
 .out { width: 11px; height: 11px; margin-left: 5px; fill: none; stroke: var(--teal); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }   /* the small arrow after the street: a line drawing, like the pin */
 .where .place { display: block; color: var(--muted); font-size: var(--text-sm); }
+.where-label { margin: 0 0 var(--space-1); color: var(--muted); font-size: var(--text-xs); }   /* what the address under it is: the principal address, or a location on record (leg N2) */
+.site { margin-block: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--rule); }   /* one location on record, on a company's card */
+.site-name { margin-bottom: var(--space-1); font-weight: 600; }
+.site-records { margin: 0; color: var(--muted); }
+.record-line { display: block; padding-block: var(--space-2); }                 /* each record that lists a location, on a line of its own */
+.site-company { margin-bottom: var(--space-2); font-size: var(--text-sm); }
+.site-company .label { color: var(--muted); }
+.section { margin-top: var(--space-6); }
 .docnum { margin-bottom: var(--space-2); color: var(--muted); font-size: var(--text-xs); }
 article > .fold { margin-bottom: var(--space-2); }   /* a card's own fold, "Why this matched": close above the source line */
 .dot { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* the dot between a name and its mark is still read aloud and copied. On the screen the label's outline does its work */

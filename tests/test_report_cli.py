@@ -20,6 +20,7 @@ import pytest                               # the test runner; parametrize runs 
 
 import report_fixtures as fx                # tests/report_fixtures.py: the fixture rows as objects
 from datum import report, wording
+from datum.places import FakePlaces
 from datum.report_builder import FakeReportBackend, LicenseRow
 from datum.search import FakeBackend, TradeName
 
@@ -632,7 +633,7 @@ def test_the_fallback_in_the_terminal_compares_the_city_and_says_that_it_did_not
     talk = Talk(["1"])
     path = run(talk, tmp_path, note="claire plaza center 8586 palm pwwy orlando 33109", fields=fields, companies=palm_pkwy(), backend=NobodyByName)
     assert ("No company with a name close to that was found, so Datum looked for the street address you gave. "
-            "This search doesn't compare the ZIP code you typed, so check the one in each address below.") in talk.said
+            "This search doesn't compare the ZIP code you typed with a company's principal address, so check the one in each address below.") in talk.said
     assert "Its principal city on record also begins with the city you gave." in talk.everything and "1 active company matches." in talk.said
     assert 'from the street "8586 palm pwwy", the city "Orlando" · found by its principal address on record' in path.read_text()
     other_city = Talk([""])
@@ -667,7 +668,7 @@ def web_answer(fields, companies):
 
     @contextmanager
     def open_backends():
-        yield FakeBackend(companies), FakeReportBackend(companies, fx.load_flags(), fx.load_sources())
+        yield FakeBackend(companies), FakeReportBackend(companies, fx.load_flags(), fx.load_sources()), FakePlaces()
 
     code = "a-throwaway-code-for-tests"                                # not a secret: it exists only inside this test
     browser = TestClient(create_app(code, lambda note: dict(fields), open_backends, today=lambda: fx.BUILT_ON), client=("127.0.0.1", 50000))
