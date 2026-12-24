@@ -40,7 +40,7 @@ class FetchRecord:
 
     source: str                             # which source the file belongs to: one of SOURCES
     file_name: str                          # the file's name on disk, e.g. d2026110501id.16
-    source_url: str                         # the exact address the file came from
+    source_url: str                         # the exact address the file came from. DBPR: the published one when the browser noted none
     fetched_at_utc: datetime                # when the file was fetched, in UTC
     size_bytes: int                         # the file's size as fetched
     sha256: str                             # checksum of the bytes as fetched: proves later that the file hasn't changed

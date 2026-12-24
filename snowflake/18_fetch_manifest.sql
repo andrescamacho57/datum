@@ -46,7 +46,7 @@ LIST @datum.raw.fetch_manifest_stage;                      -- after PUT: expect 
 CREATE TABLE IF NOT EXISTS datum.raw.fetch_manifest (      -- one row per line of the manifest: one fetched file
   source          VARCHAR,                                 -- field 1: which source the file belongs to: dbpr, duval or sunbiz_flr
   file_name       VARCHAR,                                 -- field 2: the fetched file's name on disk, e.g. d2026110501id.16
-  source_url      VARCHAR,                                 -- field 3: the exact address it came from
+  source_url      VARCHAR,                                 -- field 3: the exact address it came from (dbpr: the published one when the browser noted none)
   fetched_at_utc  VARCHAR,                                 -- field 4: when the file was fetched, UTC, as text: 2026-11-18T07:10:39Z
   size_bytes      VARCHAR,                                 -- field 5: the file's size as fetched
   sha256          VARCHAR,                                 -- field 6: checksum of the bytes as fetched

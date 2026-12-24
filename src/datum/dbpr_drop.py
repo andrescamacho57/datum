@@ -143,8 +143,8 @@ def spec_for(file_name: str) -> tuple[DbprFile, str]:
 def downloaded_at(path: Path) -> datetime:
     """When the file was created on this computer, in UTC and whole seconds.
 
-    That is the start of the download, and moving the file keeps it. A copy gets a new time or
-    keeps an old one, so saved_from() refuses it. Linux does not say when a file was created, so
+    That is the start of the download, and moving the file keeps it. A copy can get a new
+    time, and saved_from() compares it with the time of the download. Linux does not say when a file was created, so
     there the time of its last change has to do.
     """
     facts = path.stat()
@@ -165,7 +165,7 @@ def saved_from(path: Path, spec: DbprFile) -> str:
 
     No note is normal: Chrome left none on any file it saved on the Mac in December 2026, and the
     first real files were refused for it. Such a file rests on the word of the person who saved it here,
-    and on its name and shape, and the address on record is the one DBPR's download page links to.
+    and on its name and shape, and the address on record is the one DBPR publishes such a file under.
 
     The second note is always needed. It says what app downloaded the file and when, and that has to be
     within a day of the file's creation, or the day of the download is not known. A copy made in the
