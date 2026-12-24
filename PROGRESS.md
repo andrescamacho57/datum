@@ -692,27 +692,30 @@ estimate is Dec 25, 2026.
 1. Finish docs/deploy_railway.md: step 11, the check of the cost.
 2. Take site/ out of REVIEW.md, in a High-tier pull request.
 3. Correct docs/deploy_railway.md to match the real deploy.
-4. Fix the three searches that fell short in the live app on Dec 23.
-5. Compare five reports with their official pages by hand.
-6. Open the live app on an iPhone.
-7. Make the name search forgive a one-letter typo (question Q114).
-8. Test a model call that picks among the closest companies.
-9. Rank a trade name above an exact name, with a card sentence.
-10. Copy seven DBPR license type names into the seed by hand.
-11. Answer question Q125 on a shortlist of inactive exact names.
-12. Say in the app design brief that a shortlist has a rule group.
-13. Say in both app briefs and the MVP plan which pages may be listed.
-14. Read dotted legal endings such as P.A. and L.L.P. in a name search.
-15. Take each DBPR license from its newest file before weekly loads.
-16. Load a newer DBPR construction file before Aug 31, 2027.
-17. Tag version 0.1.0; refresh README.md and docs/PROJECT_CONTEXT.md.
-18. Log how long the model call and the database each take in a search.
-19. Check the 11 new draft cases and grow the test set toward 50.
-20. Keep customer outreach running beside the build.
-21. Decide whether a report or address card may print a care-of name.
-22. Revisit question Q145 with the lawyer review.
-23. Keep the secrets hook on in sessions started in a subfolder.
-24. Google Maps listing as a confirmation hint (after launch).
+4. Repeat the store searches of Dec 23 in the live app.
+5. Answer Q152 and Q153 on "and" and on trying a note's address.
+6. Bring in the addresses of stores (question Q154).
+7. Use a typed ZIP code in the search (question Q105).
+8. Compare five reports with their official pages by hand.
+9. Open the live app on an iPhone.
+10. Make the name search forgive a one-letter typo (question Q114).
+11. Test a model call that picks among the closest companies.
+12. Rank a trade name above an exact name, with a card sentence.
+13. Copy seven DBPR license type names into the seed by hand.
+14. Answer question Q125 on a shortlist of inactive exact names.
+15. Say in the app design brief that a shortlist has a rule group.
+16. Say in both app briefs and the MVP plan which pages may be listed.
+17. Read dotted legal endings such as P.A. and L.L.P. in a name search.
+18. Take each DBPR license from its newest file before weekly loads.
+19. Load a newer DBPR construction file before Aug 31, 2027.
+20. Tag version 0.1.0; refresh README.md and docs/PROJECT_CONTEXT.md.
+21. Log how long the model call and the database each take in a search.
+22. Check the 11 new draft cases and grow the test set toward 50.
+23. Keep customer outreach running beside the build.
+24. Decide whether a report or address card may print a care-of name.
+25. Revisit question Q145 with the lawyer review.
+26. Keep the secrets hook on in sessions started in a subfolder.
+27. Google Maps listing as a confirmation hint (after launch).
 
 Later: a lawyer's review of the questions under "Needs a lawyer before launch", which is no longer a launch
 step because on Dec 10, 2026 Andres decided the MVP needs no paid legal review; dissolutions between
