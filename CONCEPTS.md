@@ -579,9 +579,16 @@ Think of Claude Code as a new hire:
 - **Stop** runs when Claude is about to *finish its turn*. Exit code 2 = "not done yet": Claude gets the
   error and must fix it. A loop guard (`stop_hook_active`) stops it from forcing Claude forever.
 
-**Rules vs hooks:** CLAUDE.md is a *request* (usually followed). Hooks and deny rules are *code* (always run).
-Anything that must never fail (secrets, checks) belongs in code. Building Effective Agents: give the agent
-ground truth from its environment at each step instead of letting it grade its own work.
+**Rules vs hooks:** CLAUDE.md is a *request* (usually followed). Hooks and deny rules are *code*, and they run every
+time in a session that has loaded them. Anything that must never fail (secrets, checks) belongs in code. Building
+Effective Agents: give the agent ground truth from its environment at each step instead of letting it grade its own
+work.
+
+**A lock guards only the door it hangs on (corrected Dec 23).** The hooks and the deny rules are in
+`.claude/settings.json`, and Claude Code reads that file from the folder where the session starts
+([docs](https://code.claude.com/docs/en/settings#where-claude-code-keeps-the-local-file-in-a-git-repository)). So a
+session started in `~/datum` has them, and one started in `~/datum/pipeline` has none. A cloud thread of a project in
+the Claude app has none either ([docs](https://code.claude.com/docs/en/settings#settings-in-cloud-sessions)).
 
 **Guardrail vs boundary:** the secrets hook matches text, so `cat .e*` slips through. It's a guardrail
 (catches ordinary mistakes), not a boundary (stops a determined attacker). Real boundaries are OS-level
