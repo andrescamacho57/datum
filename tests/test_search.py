@@ -19,9 +19,8 @@ import report_fixtures as fx                # tests/report_fixtures.py: the real
 from datum.search import (
     ADDRESS_FETCH, CANDIDATE_POOL, COMPANY_COLUMNS, DIRECTIONS, HOME_UNIT_WORDS, IGNORED_STREET_WORDS, MOST_AT_AN_ADDRESS, OFFICE_UNIT_PATTERN, OFFICE_UNIT_WORDS, STREET_TYPES, SUFFIX_PATTERN,
     TRADE_NAME_COLUMNS, Company, FakeBackend, PostgresBackend, TradeName,
-    RANK_ORDER, address_search, best_trade_names, by_city_then_words, by_similarity_then_city, by_words_then_city, city_in_name, city_key, city_matches, company_from_row, evidence, fits_but_for_the_and, holds_every_word, jaro_winkler_similarity, match_level, name_key, rank, search,
-    search_kind, search_pool, shortlist, similarity_for_order, street_matches, street_parts, through_a_trade_name_alone, trade_name_evidence, trade_name_from_row, typed_words, without_office_units,
-    city_agrees_for_order, place_key, trade_place_agreement, trade_place_evidence,
+    RANK_ORDER, address_search, best_trade_names, by_city_then_words, by_similarity_then_city, by_words_then_city, city_in_name, city_key, city_matches, company_from_row, evidence, fits_but_for_the_and, fits_the_typed_name, has_zip_code, holds_every_word, jaro_winkler_similarity, match_level, name_key, name_or_zip_code, name_similarity, rank, readings, same_name, search,
+    search_kind, search_pool, shortlist, similarity_for_order, street_matches, street_parts, through_a_trade_name_alone, trade_name_evidence, trade_name_from_row, typed_words, without_office_units, city_agrees_for_order, place_for_order, place_key, trade_place_agreement, trade_place_evidence, trade_zip_evidence, why_matched,
     ACTIVE_FIRST_WITHIN, active_before_inactive,
     TRADE_NAME_FIRST_WITHIN, typed_trade_names_first,
 )
@@ -184,8 +183,8 @@ def test_a_city_is_found_in_a_name_by_whole_words_and_legal_endings_are_not_a_pl
         company("T00000000003", "ACME ROOFING AND SIDING INC", city="TAMPA"), company("T00000000004", "ACME ROOFING AND SIDING LLC", city="MIAMI"),
     ], "acme roofing", city="tampa", limit=None)
     assert [(c.city_match, c.city_in_name) for c in (both, name_only, city_only, neither)] == [(True, True), (False, True), (True, False), (False, False)]
-    assert by_words_then_city(name_only)[:2] == by_words_then_city(city_only)[:2] == by_words_then_city(both)[:2] == (False, False)
-    assert by_words_then_city(neither)[:2] == (False, True)
+    assert by_words_then_city(name_only)[:2] == by_words_then_city(city_only)[:2] == by_words_then_city(both)[:2] == (False, 1)
+    assert by_words_then_city(neither)[:2] == (False, 2)
     # Rule S14 amends step (2) of rule S2 and nothing else. The variant leg D1 measured and search version 1's order read the principal city alone.
     assert by_city_then_words(name_only)[:2] == (True, False) and by_city_then_words(city_only)[:2] == (False, False)
     assert by_similarity_then_city(name_only)[1] is True and by_similarity_then_city(city_only)[1] is False
@@ -235,7 +234,7 @@ def test_every_word_compares_whole_words_and_leaves_legal_suffixes_out_of_both_n
     assert holds_every_word("LLC", "ACME ROOFING LLC") is False and holds_every_word("LLC", "LLC") is True   # a name that is only a suffix keeps its word
     assert holds_every_word("", "ACME ROOFING LLC") is False              # nothing typed holds nothing
     one = rank([company("T00000000001", "ACME ROOFING LLC")], "acme roofing")[0]
-    assert by_words_then_city(one) == (False, True, False, -95, -95, "T00000000001") and by_city_then_words(one) == (True, False, -95, "T00000000001")   # the two sort keys themselves. Since leg F2 rule S2's key has two more parts: whether the company is there through a trade name alone, and the registered name's own similarity a second time
+    assert by_words_then_city(one) == (False, 2, False, -95, -95, "T00000000001") and by_city_then_words(one) == (True, False, -95, "T00000000001")   # the two sort keys themselves. Since leg F2 rule S2's key has two more parts: whether the company is there through a trade name alone, and the registered name's own similarity a second time
     assert by_similarity_then_city(one) == (-95, True, "T00000000001")     # search version 1's key, kept for the evaluation
     assert RANK_ORDER is by_words_then_city                               # Phase D rule S13: the app's order is rule S2
 
@@ -268,7 +267,8 @@ def test_a_typed_the_or_and_no_longer_keeps_an_exact_name_above_a_near_name_that
     # The cost of question Q63, found by the High-tier review of its fix on Nov 26, 2026, with invented companies. With AND and THE
     # left out of the every-word test, a near name that lacks the typed word joins the exact name in the first group, and with no city
     # the similarity decides, which counts the legal ending. This pins what the code does today, so that a change is a decision:
-    # Andres answered question Q64 on Nov 27, 2026: keep this order until a checked case shows the problem.
+    # Andres answered question Q64 on Nov 27, 2026: keep this order until a checked case shows the problem. On Dec 24, 2026 he answered
+    # Q152 for AND: it is the same word as "&", so the second pair below is two companies of one name. THE stays as it was.
     pool = [
         company("T00000000005", "LORDS OF THE LAWN L.L.C."),                # the exact name, legal ending aside
         company("T00000000006", "LORDS OF LAWN"),                           # a near name that lacks the typed THE
@@ -279,11 +279,11 @@ def test_a_typed_the_or_and_no_longer_keeps_an_exact_name_above_a_near_name_that
     assert ranked[0].similarity > ranked[1].similarity                      # the near name is first by similarity alone
     and_pool = [
         company("T00000000007", "GATOR HEATING AND AIR CORPORATION"),       # the exact name, legal ending aside
-        company("T00000000008", "GATOR HEATING & AIR INC"),                 # a near name that writes "&" for the typed AND
+        company("T00000000008", "GATOR HEATING & AIR INC"),                 # the same name with "&", and a shorter legal ending
     ]
     ranked = rank(and_pool, "Gator Heating and Air")
     assert [c.company.document_number for c in ranked] == ["T00000000008", "T00000000007"]
-    assert [(c.every_word, c.exact_name, match_level(c, city_given=False)) for c in ranked] == [(True, False, "Possible"), (True, True, "Strong")]
+    assert [(c.every_word, c.exact_name, match_level(c, city_given=False)) for c in ranked] == [(True, True, "Strong"), (True, True, "Strong")]
 
 
 def test_city_is_a_tie_break_and_never_a_filter():
@@ -464,7 +464,7 @@ def test_evidence_says_what_the_level_rests_on():
         company("T00000000001", "ACME ROOFING LLC", city="JACKSONVILLE"),
         company("T00000000002", "ACME ROOFING AND SIDING INC", city="TAMPA"),
     ], "acme roofing", city="jacksonville")
-    assert evidence(exact, city_given=True) == ["name matches (ignoring capitals and legal endings such as LLC, INC or CORP, and reading anything that is not a letter A to Z or a digit as a space)", "principal city on record begins with the city you gave", "ACTIVE"]
+    assert evidence(exact, city_given=True) == ["name matches (ignoring capitals and legal endings such as LLC, INC or CORP, counting the word AND and the sign & as the same, and reading anything that is not a letter A to Z or a digit as a space)", "principal city on record begins with the city you gave", "ACTIVE"]
     assert evidence(similar, city_given=True) == ["name is similar (88/100)", "principal city on record is TAMPA, and that spelling does not begin with the city you gave", "ACTIVE"]
     assert evidence(similar, city_given=False) == ["name is similar (88/100)", "ACTIVE"]   # no city given: the city is not mentioned
 
@@ -1471,7 +1471,7 @@ def test_a_company_under_the_typed_name_keeps_its_place_on_the_page():
     ("Ibis & Reed", "IBIS REED", "IBIS AND REED", "&", "AND"),
 ])
 def test_places_are_held_down_to_the_last_typed_name_of_the_page_and_no_further(typed, key, other_spelling, sign, other_sign):
-    added = company("T00000000002", f"IBIS {other_sign} REED, INC.", city="ORLANDO")     # the nearest name in the typed city: it leads the list when no place is held
+    added = company("T00000000002", f"IBIS {other_sign} REED AIR", city="ORLANDO")       # a longer name, and the nearest in the typed city: it leads the list when no place is held
 
     def found(above, name=f"IBIS {sign} REED, INC.", city="TALLAHASSEE", status="A", ending=""):    # so many longer names of the typed city stand above the company meant
         meant = company("T00000000001", name, city=city, status=status)
@@ -1486,7 +1486,7 @@ def test_places_are_held_down_to_the_last_typed_name_of_the_page_and_no_further(
     assert found(above=4, city="ORLANDO")[:2] == ["T00000000001", "T00000000002"]        # nothing below the typed name is held
     florists = trade_name(company("T00000000003", "SHOPKEEPER ONE LLC", city="TALLAHASSEE"), f"IBIS {sign} REED FLORISTS")     # nor is a place by a longer trade name
     assert numbers(search_pool(AnswersByKey({other_spelling: [added]}, {key: [florists]}), typed, "Orlando")) == ["T00000000002", "T00000000003"]
-    no_city = AnswersByKey({key: [company("T00000000001", f"IBIS {sign} REED INCORPORATED")], other_spelling: [company("T00000000002", f"IBIS {other_sign} REED")]})
+    no_city = AnswersByKey({key: [company("T00000000001", f"IBIS {sign} REED INCORPORATED")], other_spelling: [company("T00000000002", f"IBIS {other_sign} REED AIR")]})
     assert numbers(search_pool(no_city, typed)) == ["T00000000001", "T00000000002"]      # held with no city typed as well, although its legal ending costs it points
 
 
@@ -1498,23 +1498,105 @@ def test_what_the_other_spelling_adds_is_ranked_among_what_was_found_and_in_the_
     assert numbers(search_pool(backend, "Ibis and Reed", "Orlando", order=by_similarity_then_city)) == ["T00000000002", "T00000000001"]
 
 
-def test_a_company_that_keeps_its_place_keeps_its_card_and_is_not_said_to_be_missed_by_a_name_that_found_it():
+def test_a_company_that_keeps_its_place_is_not_said_to_be_missed_by_a_name_that_found_it():
     # The typed spelling finds the shop by its trade name alone. Its registered name lacks the typed word REED, so its card says that the search did
-    # not find the company by that name. When the other spelling did, that sentence would be untrue.
+    # not find the company by that name. When the other spelling did, that sentence would be untrue. The card carries the trade name whose
+    # registration is in the typed city, whichever spelling it has, because both are the name typed.
     shop = company("T00000000001", "IBIS & REEDS, INC.", city="TALLAHASSEE")
     brand, registered_here = trade_name(shop, "IBIS AND REED"), trade_name_in_place(shop, "IBIS & REED", "X26000900002", mailing_city="ORLANDO")
     for by_registered_name, found_so in (([shop], True), ([company("T00000000002", "IBIS & REED ROOFING, LLC")], False)):
         card = search_pool(AnswersByKey({"IBIS REED": by_registered_name}, {"IBIS AND REED": [brand], "IBIS REED": [registered_here]}), "Ibis and Reed", "Orlando")[0]
-        assert (card.company, card.trade_name, card.found_by_registered_name) == (shop, brand[1], found_so)
+        assert (card.company, card.trade_name, card.found_by_registered_name) == (shop, registered_here[1], found_so)
 
 
-def test_a_company_found_by_both_spellings_is_listed_once_at_the_place_and_the_level_of_the_name_as_typed():
-    # Both questions hand back both companies here. Whether "and" and "&" should count as one word for the order and the level is
-    # question Q152, and Andres decides it. Until he does, the name with the "&" stays a Possible for a typed "and".
+@pytest.mark.parametrize("typed,name,similarity,same", [
+    ("Ibis and Reed", "IBIS & REED", 100, True),                          # question Q152: one word, so the same name in both directions
+    ("Ibis & Reed", "IBIS AND REED", 100, True),
+    ("Ibis&Reed", "IBIS AND REED", 100, True),                            # with no space beside the sign as well
+    ("Ibis and Reed", "IBIS & REED, LLC", 95, True),                      # the number counts a legal ending, as it always has. The exact-name test does not
+    ("Ibis and Reed & Sons", "IBIS & REED AND SONS", 100, True),
+    ("Ibis Reed", "IBIS & REED", 100, True),                              # "&" is still read as a space too, so leaving it out costs nothing, as before
+    ("Ibis & Reed", "IBIS REED", 100, True),
+    ("Ibis Reed", "IBIS AND REED", 91, False),                            # the word itself is not left out: this pair has no "&", and nothing changes for it
+    ("Ibis and Reed", "IBIS REED", 91, False),
+    ("Ibis and Reed", "IBIS OR REED", 90, False),
+    ("Sandy Reed", "S & Y REED", 89, False),                              # the letters AND inside a word are not the word
+])
+def test_and_and_the_sign_are_one_word_when_two_names_are_compared(typed, name, similarity, same):
+    assert (name_similarity(typed, name), same_name(typed, name)) == (similarity, same)
+
+
+@pytest.mark.parametrize("typed,name", [("Ibis Reed Roofing", "IBIS AND REED ROOFING LLC"), ("Ibis and Reeds", "IBIS AND REED"), ("Marlow", "MARLOW LAND LLC")])
+def test_a_pair_with_no_sign_is_compared_once_and_as_before(typed, name):
+    assert readings(typed, name) == [(name_key(typed), name_key(name))]
+    assert name_similarity(typed, name) == jaro_winkler_similarity(name_key(typed), name_key(name))
+
+
+@pytest.mark.parametrize("typed", ["Ibis and Reed", "Ibis & Reed"])
+@pytest.mark.parametrize("in_the_city,elsewhere", [("IBIS & REED INC", "IBIS AND REED INC"), ("IBIS AND REED INC", "IBIS & REED INC")])
+def test_the_typed_city_decides_between_two_namesakes_whichever_way_each_is_written(typed, in_the_city, elsewhere):
+    # Until question Q152 was answered, the one under the spelling typed kept its place before its namesake in the typed city.
+    here, there = company("T00000000002", in_the_city, city="ORLANDO"), company("T00000000001", elsewhere, city="TAMPA")
+    backend = AnswersByKey({"IBIS AND REED": [here if "AND" in in_the_city else there], "IBIS REED": [there if "AND" in in_the_city else here]})
+    pool = search_pool(backend, typed, "Orlando")
+    assert numbers(pool) == ["T00000000002", "T00000000001"]
+    assert [match_level(c, city_given=True) for c in pool] == ["Strong", "Likely"]
+
+
+def test_a_name_a_letter_away_does_not_stand_before_the_company_meant_in_the_typed_city():
+    near, meant = company("T00000000001", "MARLOWE AND FINCH LLC", city="TAMPA"), company("T00000000002", "MARLOW & FINCH LLC", city="ORLANDO")
+    assert numbers(search_pool(AnswersByKey({"MARLOW AND FINCH": [near], "MARLOW FINCH": [meant]}), "Marlow and Finch", "Orlando")) == ["T00000000002", "T00000000001"]
+
+
+def test_a_namesake_in_the_typed_city_stands_with_the_ones_under_the_typed_name_and_before_the_longer_names():
+    # A place is held here, for the typed name elsewhere. The namesakes the other spelling adds in the typed city, one registered and one
+    # trading under the name there, come before the longer names of the same city.
+    held = company("T00000000001", "IBIS AND REED, INC.", city="TAMPA")
+    namesake = company("T00000000002", "IBIS & REED LLC", city="ORLANDO")
+    trading = trade_name_in_place(company("T00000000003", "SHOPKEEPER ONE LLC", city="TAMPA"), "IBIS & REED", "X26000900003", mailing_city="ORLANDO")
+    longer = [company(f"T0000000010{n}", f"IBIS & REED {word} LLC", city="ORLANDO") for n, word in enumerate(["ROOFING", "TILING", "FARMS", "TOWING", "DAIRY"])]
+    pool = search_pool(AnswersByKey({"IBIS AND REED": [held], "IBIS REED": [*longer, namesake]}, {"IBIS REED": [trading]}), "Ibis and Reed", "Orlando")
+    assert set(numbers(pool)[:3]) == {"T00000000001", "T00000000002", "T00000000003"} and numbers(pool)[2] == "T00000000001"
+    assert set(numbers(pool)[3:]) == {c.document_number for c in longer}
+
+
+def test_namesakes_elsewhere_do_not_push_the_company_of_the_typed_city_off_the_page():
+    # Found by the first review on the real register, for "Smith and Sons" and a town: the namesakes the other spelling added, in other cities
+    # and most of them inactive, took the places of the company with a longer name in that town.
+    held = company("T00000000001", "IBIS AND REED, INC.", city="TAMPA")
+    elsewhere = [company(f"T0000000020{n}", "IBIS & REED LLC", city="NAPLES", status="I") for n in range(5)]
+    meant = company("T00000000002", "IBIS & REED FENCING LLC", city="ORLANDO")
+    pool = search_pool(AnswersByKey({"IBIS AND REED": [held], "IBIS REED": [*elsewhere, meant]}), "Ibis and Reed", "Orlando")
+    assert numbers(pool)[:2] == ["T00000000001", "T00000000002"]
+
+
+def test_the_order_of_registered_names_reads_and_and_the_sign_as_one_word():
+    farms, bay = company("T00000000001", "IBIS & REED FARMS LLC"), company("T00000000002", "IBIS AND REED OF TAMPA BAY LLC")
+    ranked = rank([bay, farms], "Ibis and Reed")
+    assert [(c.company.document_number, c.similarity) for c in ranked] == [("T00000000001", 91), ("T00000000002", 88)]   # letter by letter the first is 83, and second
+
+
+@pytest.mark.parametrize("typed,registered", [("Ibis and Reed", "IBIS & REED 33109 LLC"), ("Ibis & Reed", "IBIS AND REED 33109 LLC")])
+def test_a_number_is_a_part_of_a_name_registered_with_the_other_spelling_too(typed, registered):
+    meant = company("T00000000001", registered)
+    other = "IBIS REED 33109" if "and" in typed else "IBIS AND REED 33109"
+    assert name_or_zip_code(AnswersByKey({other: [meant]}), typed, "33109", f"{typed} 33109") == (f"{typed} 33109", "")
+
+
+def test_with_no_place_to_hold_the_order_is_the_ranks_alone():
+    longer = company("T00000000001", "IBIS AND REED FLORISTS LLC", city="ORLANDO")
+    namesake = company("T00000000002", "IBIS & REED LLC", city="TAMPA")
+    backend = AnswersByKey({"IBIS AND REED": [longer], "IBIS REED": [namesake]})
+    assert numbers(search_pool(backend, "Ibis and Reed", "Orlando")) == ["T00000000001", "T00000000002"]   # the typed city before the nearer name, as for two names with one spelling
+
+
+def test_a_company_found_by_both_spellings_is_listed_once():
     found = [company("T00000000001", "IBIS & REED INC"), company("T00000000002", "IBIS AND REED INCORPORATED")]
     pool = search_pool(FakeBackend(found), "Ibis and Reed")
     assert pool == rank(found, "Ibis and Reed", limit=None)
-    assert {c.company.document_number: match_level(c, city_given=False) for c in pool} == {"T00000000001": "Possible", "T00000000002": "Strong"}
+    assert {c.company.document_number: match_level(c, city_given=False) for c in pool} == {"T00000000001": "Strong", "T00000000002": "Strong"}
+    short = shortlist(pool, city_given=False)
+    assert (short.top_level, short.tied_at_top) == ("Strong", 2)          # so the page says that two companies match equally well
 
 
 def test_the_trade_name_query_is_pinned_word_for_word():
@@ -1797,7 +1879,7 @@ def test_a_trade_name_row_carries_the_three_place_columns_and_no_other():
     row = ("T00000000013", "SUNNY SUBS", "X26000900013", "active", date(2026, 8, 31), date(2031, 12, 31), TRADE_SOURCE, TRADE_FETCHED, False, "INVENTIA", None, "99990")
     registered = trade_name_from_row(row)
     assert (registered.registration_county, registered.mailing_city, registered.mailing_zip) == ("INVENTIA", None, "99990")
-    assert trade_place_agreement("99990", registered) is None             # rule P9: the zip code is carried and compared by nothing
+    assert trade_place_agreement("99990", registered) is None             # a ZIP code in the city field is not a place's name. It has a field of its own (question Q105)
 
 
 # --- An active company before an inactive one, among near-equal matches (question Q113, Dec 17, 2026) -----------------
@@ -2500,3 +2582,186 @@ def test_status_step_l_a_company_with_no_status_on_record_is_not_counted_as_acti
     ranked = rank([blank_by_name], "Zephyr Lanes", trade_names=names)
     assert before_the_trade_name_pass(ranked) == ["T00000000410", "T00000000411"]
     assert numbers(ranked) == ["T00000000411", "T00000000410"]
+
+
+# --- A typed ZIP code (question Q105, Dec 24, 2026) ------------------------------------------------------------------
+# Andres's choice: "an exact ZIP code ranks first". The three things it may not do are rise above a name that holds every
+# typed word, change a match level, and count a ZIP code that is only near.
+
+def zipped(document_number, entity_name, zip_code, city="JACKSONVILLE", status="A"):
+    return replace(company(document_number, entity_name, city=city, status=status), principal_zip=zip_code)
+
+
+def test_an_exact_zip_code_ranks_before_the_city_and_before_a_nearer_name():
+    pool = [zipped("T00000000501", "ZEPHYR ROOFING LLC", "33130", city="MIAMI"), zipped("T00000000502", "ZEPHYR ROOFING OF INVENTVILLE LLC", "32003", city="INVENTVILLE"),
+            zipped("T00000000503", "ZEPHYR ROOFING AND SIDING LLC", "32259", city="SAINT JOHNS"), zipped("T00000000504", "ZEPHYR SIDING LLC", "32259", city="INVENTVILLE")]
+    assert numbers(rank(pool, "Zephyr Roofing", "Inventville", limit=None)) == ["T00000000502", "T00000000501", "T00000000503", "T00000000504"]
+    ranked = rank(pool, "Zephyr Roofing", "Inventville", limit=None, zip_code="32259")
+    assert numbers(ranked) == ["T00000000503", "T00000000502", "T00000000501", "T00000000504"]   # the last one has the ZIP code and the city, and lacks a typed word, so its ZIP code counts for nothing
+    assert [place_for_order(c) for c in ranked] == [0, 1, 2, 1] and [c.zip_match for c in ranked] == [True, False, False, True]
+
+
+@pytest.mark.parametrize("on_record, agrees", [
+    ("32259", True), ("32259-1234", True), ("322591234", True),            # the state writes some with four more digits
+    ("32258", False), ("32250", False), ("3225", False), ("", False), (None, False), ("132259", False),
+])
+def test_a_zip_code_agrees_when_its_five_digits_are_equal_and_never_when_it_is_near(on_record, agrees):
+    found = rank([zipped("T00000000505", "ZEPHYR ROOFING LLC", on_record)], "Zephyr Roofing", zip_code="32259")[0]
+    assert found.zip_match is agrees
+    assert not rank([zipped("T00000000505", "ZEPHYR ROOFING LLC", on_record)], "Zephyr Roofing")[0].zip_match   # nothing typed agrees with nothing, a blank record included
+
+
+def test_the_zip_code_of_a_trade_names_registration_counts_and_chooses_the_name_a_company_carries():
+    owner, other = company("T00000000506", "INVENTED HOLDINGS LLC", city="ORLANDO"), company("T00000000507", "ALDER LANE FOODS INC", city="ORLANDO")
+    names = [placed(owner, "SUNNY SUBS", "X26000900501", "INVENTIA", "INVENTVILLE", "33130"), placed(owner, "SUNNY SUBS OAKLEAF", "X26000900502", "OTHERLAND", "ELSEWHERE", "32259"),
+             placed(other, "SUNNY SUBS", "X26000900503", "INVENTIA", "INVENTVILLE", "33131")]
+    first, second = search_pool(FakeBackend([], names), "Sunny Subs", "Inventville", zip_code="32259")
+    assert first.company is owner and first.trade_name.registration_number == "X26000900502"   # the registration that moved it is the one its card shows
+    assert first.trade_zip_agrees and not first.zip_match and not first.trade_place_agrees and not second.trade_zip_agrees
+    assert match_level(first, True) == match_level(second, True) == "Possible"                 # rule S4: no level changes
+    line = "that registration gives a mailing address in ZIP code 32259, which is the one you gave"
+    assert trade_zip_evidence(first) == line and trade_zip_evidence(second) is None
+    reasons = evidence(first, city_given=True, trade_name=True)
+    assert reasons[reasons.index(line) - 1] == trade_name_evidence(first) and line not in evidence(first, city_given=True)   # another record's statement: only a caller that cites it gets it
+    assert (wording.WHY_TRADE_ZIP.format(zip_code="32259"), True) in why_matched(first, True)
+    # A registration whose trade name does not fit the typed one says nothing about it. SUBZ is 88 to SUBS, under TYPING_SLIP.
+    near = search_pool(FakeBackend([], [placed(owner, "SUNNY SUBZ", "X26000900504", zip_code="32259")]), "Sunny Subs", zip_code="32259")[0]
+    assert not near.trade_every_word and not near.trade_zip_agrees and trade_zip_evidence(near) is None
+
+
+def test_a_companys_own_zip_code_is_said_as_its_own_records_statement_and_only_when_it_agrees():
+    here = rank([zipped("T00000000508", "ZEPHYR ROOFING LLC", "32259")], "Zephyr Roofing", zip_code="32259")[0]
+    there = rank([zipped("T00000000508", "ZEPHYR ROOFING LLC", "33130")], "Zephyr Roofing", zip_code="32259")[0]
+    assert "principal ZIP code on record is the one you gave" in evidence(here, city_given=False)
+    assert (wording.WHY_ZIP_MATCHES, False) in why_matched(here, False)
+    assert not [text for text in evidence(there, city_given=False) + [text for text, _ in why_matched(there, False)] if "ZIP" in text]
+    assert match_level(here, False) == match_level(there, False) == "Strong"
+
+
+def test_an_exact_zip_code_also_comes_before_a_company_that_the_other_spelling_of_and_may_not_move():
+    # typed_names_keep_their_places() holds a company under the typed spelling where it was. The ZIP code is the one thing that passes it.
+    kept, longer = zipped("T00000000509", "IBIS AND REED, INC.", "33130"), zipped("T00000000510", "IBIS & REED ROOFING, LLC", "32259")
+
+    class OneSpelling(FakeBackend):
+        def nearest(self, search_key, limit):
+            return [c for c in self.companies if ("AND" in c.name_key.split()) == ("AND" in search_key.split())]
+
+    backend = OneSpelling([kept, longer])
+    assert numbers(search_pool(backend, "Ibis and Reed")) == ["T00000000509", "T00000000510"]
+    assert numbers(search_pool(backend, "Ibis and Reed", zip_code="32259")) == ["T00000000510", "T00000000509"]
+    assert numbers(search_pool(backend, "Ibis and Reed", zip_code="33130")) == ["T00000000509", "T00000000510"]
+
+
+def test_an_active_company_leads_an_inactive_one_in_the_same_zip_code_and_never_passes_it_from_outside():
+    pool = [zipped("T00000000511", "ZEPHYR ROOFING LLC", "32259", status="I"), zipped("T00000000512", "ZEPHYR ROOFING INC", "32259"), zipped("T00000000513", "ZEPHYR ROOFING CORP", "33130")]
+    assert numbers(rank(pool, "Zephyr Roofing", zip_code="32259")) == ["T00000000512", "T00000000511", "T00000000513"]
+
+
+@pytest.mark.parametrize("typed,name,fits", [
+    ("Zentriq Pools", "ZENTRIQ POOL'S COMPANY", True),                    # POOL S on record, and one letter more in what was typed
+    ("Zephyr Poolz", "ZEPHYR POOLS SERVICE LLC", True), ("Zephyr Paintng", "ZEPHYR PAINTING INC", True),
+    ("The Zephyr and Sons, LLC", "ZEPHYR SONS INC", True),                # THE, AND and a legal ending are not looked for
+    ("Zephyr Heatng", "ZEPHYR HEALTH LLC", False), ("Ibis and Reed", "IBIS AND ROAD LLC", False), ("Zephyr Roofing", "ZEPHYR LLC", False),
+])
+def test_a_name_fits_the_typed_one_when_it_holds_every_typed_word_but_for_a_slip(typed, name, fits):
+    assert fits_the_typed_name(name_key(typed), name_key(name)) is fits
+
+
+def test_a_typed_zip_code_never_puts_a_name_that_does_not_fit_above_one_that_does():
+    # Found by the first review: with a misspelled name no company holds every typed word, and the ZIP code then lifted a far name to the top.
+    near, far = zipped("T00000000521", "ZEPHYR HEATING LLC", "33130"), zipped("T00000000522", "SENIOR HEALTH - ZEPHYR LLC", "32259")
+    assert numbers(rank([far, near], "Zephyr Heatng", zip_code="32259")) == ["T00000000521", "T00000000522"]
+    here = zipped("T00000000523", "ZEPHYR HEATING AND COOLING LLC", "32259")      # the same slip, and this name fits
+    assert numbers(rank([far, near, here], "Zephyr Heatng", zip_code="32259")) == ["T00000000523", "T00000000521", "T00000000522"]
+    word = zipped("T00000000526", "ZEPHYR HEATNG OF OCALA LLC", "33130")          # a name that holds the misspelled word itself still comes before them
+    assert numbers(rank([near, here, word], "Zephyr Heatng", zip_code="32259")) == ["T00000000526", "T00000000523", "T00000000521"]
+
+
+def test_a_companys_own_zip_code_counts_by_a_trade_name_that_fits():
+    owner, exact = zipped("T00000000524", "INVENTED HOLDINGS LLC", "32259"), zipped("T00000000527", "SUNNY SUBS LLC", "33130")
+    names = [placed(owner, "SUNNY SUBS OAKLEAF", "X26000900521", zip_code="33131")]
+    assert numbers(rank([exact], "Sunny Subs", trade_names=names)) == ["T00000000527", "T00000000524"]
+    found = rank([exact], "Sunny Subs", trade_names=names, zip_code="32259")
+    assert numbers(found) == ["T00000000524", "T00000000527"] and found[0].zip_match and not found[0].trade_zip_agrees
+
+
+def test_the_registration_with_the_zip_code_is_carried_only_when_its_name_fits():
+    owner = company("T00000000525", "INVENTED HOLDINGS LLC")
+    names = [placed(owner, "SUNNYSIDE CAFE", "X26000900525", zip_code="32259"), placed(owner, "SUNNY SUBZ", "X26000900526", zip_code="33130")]
+    (found,) = rank([], "Sunny Subs", trade_names=names, zip_code="32259")
+    assert found.trade_name.trade_name == "SUNNY SUBZ" and not found.trade_zip_agrees
+    slip = [placed(owner, "SUNNY SUBS MARKETS", "X26000900527", zip_code="33130"), placed(owner, "SUNNY SUBS MARKET", "X26000900528", zip_code="32259")]
+    (found,) = rank([], "Suny Subs Market", trade_names=slip, zip_code="32259")   # SUNY for SUNNY: no name holds every typed word, and the ZIP code still counts
+    assert found.trade_name.registration_number == "X26000900528" and found.trade_zip_agrees and place_for_order(found) == 0
+
+
+@pytest.mark.parametrize("registered,trade_name,status", [
+    ("ZEPHYR 33109 LLC", None, "A"), ("ZEPHYR 33109 TRANSPORT LLC", None, "A"), ("33109 ZEPHYR INC", None, "A"),   # the number at the end of the name, in the middle and at the front
+    ("ZEPHYR 33109 LLC", None, "I"),                                      # an inactive company is shown too
+    ("INVENTED HOLDINGS LLC", "ZEPHYR 33109", "A"), ("INVENTED HOLDINGS LLC", "ZEPHYR #33109 OAKLEAF", "A"),   # a chain's store number
+])
+def test_a_number_that_a_name_holds_with_every_typed_word_is_a_part_of_the_name(registered, trade_name, status):
+    # Both reviews found this on the real register: read as a ZIP code, the number left the name, and the company typed letter for letter left the page.
+    meant, others = company("T00000000532", registered, city="MIAMI", status=status), [zipped("T00000000531", "ZEPHYR LLC", "33109"), zipped("T00000000533", "ZEPHYR SERVICES INC", "33109")]
+    names = [placed(meant, trade_name, "X26000900532", zip_code="33130")] if trade_name else []
+    backend = FakeBackend(others if trade_name else [*others, meant], names)
+    assert name_or_zip_code(backend, "Zephyr", "33109", "Zephyr 33109") == ("Zephyr 33109", "")
+    assert numbers(search_pool(backend, "Zephyr 33109"))[0] == "T00000000532"
+    assert name_or_zip_code(backend, "Zephyr", "33131", "Zephyr 33131") == ("Zephyr", "33131")              # another number is no part of it
+    assert name_or_zip_code(backend, "Zephyr Roofing", "33109", "Zephyr Roofing 33109") == ("Zephyr Roofing", "33109")   # a typed word is missing from it
+
+
+def test_a_store_number_one_digit_away_is_not_the_typed_one_and_the_whole_pool_is_looked_at():
+    near = [placed(company(f"T0000000054{n}", "INVENTED HOLDINGS LLC"), f"SUNNY SUBS SANDWICHES 3225{n}", f"X2600090054{n}") for n in range(5)]
+    assert name_or_zip_code(FakeBackend([], near), "Sunny Subs Sandwiches", "32259", "Sunny Subs Sandwiches 32259") == ("Sunny Subs Sandwiches", "32259")
+    far = company("T00000000549", "SUNNY SUBS SANDWICHES OF OAKLEAF 32259 LLC")
+    many = [company(f"T0000000055{n}", f"SUNNY SUBS SANDWICHES 3225{n} LLC") for n in range(8)]
+    assert name_or_zip_code(FakeBackend([*many, far], near), "Sunny Subs Sandwiches", "32259", "Sunny Subs Sandwiches 32259") == ("Sunny Subs Sandwiches 32259", "")
+
+
+@pytest.mark.parametrize("registered,trade_name,typed", [
+    ("33109 ZEPHYR INVESTMENTS LLC", None, "33109 Zephyr Investmnts"), ("ZEPHYR INVESTMENTS 33109 LLC", None, "Zephir Investments 33109"),
+    ("ZEPHYR 33109 INVESTMENTS LLC", None, "Zephyr 33109 Investment"),
+    ("INVENTED HOLDINGS LLC", "ZEPHYR INVESTMENTS 33109", "Zephyr Investmnts 33109"),
+])
+def test_a_typing_slip_in_another_word_does_not_make_a_number_of_the_name_a_zip_code(registered, trade_name, typed):
+    # The fix-only check of Dec 24, 2026 found it: one letter off, and the company typed left the page.
+    meant = company("T00000000536", registered, city="MIAMI")
+    names = [placed(meant, trade_name, "X26000900536", zip_code="33130")] if trade_name else []
+    backend = FakeBackend([zipped("T00000000537", "ZEPHYR INVESTMENTS OF MIAMI LLC", "33109"), *([] if trade_name else [meant])], names)
+    without = " ".join(typed.replace("33109", " ").split())
+    assert name_or_zip_code(backend, without, "33109", typed) == (typed, "")
+    assert name_or_zip_code(backend, without, "33108", typed.replace("33109", "33108")) == (without, "33108")   # the number itself gets no slip
+    assert name_or_zip_code(backend, f"{without} Roofing", "33109", f"{typed} Roofing") == (f"{without} Roofing", "33109")   # a word the name lacks is no slip
+
+
+def test_a_number_is_a_zip_code_when_no_name_holds_it_and_the_register_is_asked_only_when_it_stood_in_the_name():
+    backend = FakeBackend([zipped("T00000000531", "ZEPHYR LLC", "33109"), company("T00000000534", "33109 HOLDINGS LLC"), company("T00000000535", "ZEPHYR 33109 LLC")])
+    assert name_or_zip_code(backend, "Zephyr", "33109", "") == ("Zephyr", "33109") and backend.calls == []   # it stood behind a city or a street
+    assert name_or_zip_code(backend, "Zephyr", "", "") == ("Zephyr", "") and backend.calls == []
+    assert name_or_zip_code(FakeBackend(backend.companies[:2]), "Zephyr", "33109", "Zephyr 33109") == ("Zephyr", "33109")
+
+
+def test_only_a_company_whose_name_fits_passes_the_ones_under_the_typed_name_by_its_zip_code():
+    class OneSpelling(FakeBackend):
+        def nearest(self, search_key, limit):
+            return [c for c in self.companies if ("AND" in c.name_key.split()) == ("AND" in search_key.split())]
+
+    kept, road = zipped("T00000000541", "IBIS AND REED, INC.", "33130"), zipped("T00000000542", "IBIS AND ROAD LLC", "32259")
+    added = zipped("T00000000543", "IBIS & REED ROOFING LLC", "33130")
+    assert numbers(search_pool(OneSpelling([kept, road, added]), "Ibis and Reed", zip_code="32259")) == ["T00000000541", "T00000000543", "T00000000542"]
+
+
+def test_every_reason_for_a_place_is_said_the_zip_code_beside_the_city_and_the_trade_name():
+    owner = zipped("T00000000544", "INVENTED HOLDINGS LLC", "32259", city="ELSEWHERE")
+    (found,) = rank([], "Sunny Subs", "Inventville", trade_names=[placed(owner, "SUNNY SUBS", "X26000900544", "OTHERLAND", "INVENTVILLE", "32259")], zip_code="32259")
+    said, why = evidence(found, city_given=True, trade_name=True), [text for text, _ in why_matched(found, True)]
+    assert trade_place_evidence(found) in said and trade_zip_evidence(found) in said and wording.EVIDENCE_ZIP_MATCHES in said
+    assert wording.WHY_TRADE_PLACE_CITY.format(city="INVENTVILLE") in why and wording.WHY_TRADE_ZIP.format(zip_code="32259") in why and wording.WHY_ZIP_MATCHES in why
+
+
+def test_a_card_has_the_zip_code_when_either_of_its_two_records_does_however_close_the_trade_name_is():
+    owner = zipped("T00000000545", "INVENTED HOLDINGS LLC", "33130")
+    (found,) = rank([], "Sunny Subs", trade_names=[placed(owner, "SUNNY SUBZ", "X26000900545", zip_code="32259")], zip_code="32259")
+    assert not found.trade_zip_agrees and has_zip_code(found, "32259") and not has_zip_code(found, "33131")
+    assert not has_zip_code(rank([zipped("T00000000546", "SUNNY SUBS LLC", "33130")], "Sunny Subs", zip_code="32259")[0], "32259")

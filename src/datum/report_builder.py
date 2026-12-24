@@ -31,7 +31,7 @@ from typing import Protocol                 # a Protocol describes an interface:
 
 from datum import wording                   # every fixed sentence and label
 from datum.models import AddressCandidate, Candidate, Fact, Flag, Identification, Report
-from datum.search import COMPANY_COLUMNS, AddressMatches, Company, company_from_row, evidence, street_parts, trade_name_evidence, trade_place_evidence, why_matched
+from datum.search import COMPANY_COLUMNS, AddressMatches, Company, company_from_row, evidence, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, why_matched, zip_code_agrees, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
 DOCUMENT_NUMBER = re.compile(r"[A-Z0-9]{5,12}")
@@ -250,6 +250,7 @@ def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool,
 
     trade_name_line = trade_name_evidence(candidate)               # leg F2: None unless the search found an active trade name for this company
     trade_place_line = trade_place_evidence(candidate)             # leg F3: None unless that registration's county or mailing city is the place given
+    trade_zip_line = trade_zip_evidence(candidate)                 # question Q105: None unless that registration's mailing ZIP code is the one typed
 
     def reason_fact(text: str) -> Fact:
         # A reason as a Fact. The line about a trade name, and the line about that registration's
@@ -257,7 +258,7 @@ def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool,
         # record's source and fetch time. (A comment and not a
         # docstring: a test reads every text inside this function, and a docstring of a
         # nested function would count as a sentence nobody reviewed.)
-        if text not in (trade_name_line, trade_place_line):        # every other reason is about the company's own record, or worked out from it
+        if text not in (trade_name_line, trade_place_line, trade_zip_line):        # every other reason is about the company's own record, or worked out from it
             return fact(text)
         return from_the_registration(text)
 
@@ -287,9 +288,12 @@ def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool,
     # The reasons that say a typed part AGREES with a record, which a fold marks with a check (question Q129). A similar name is
     # not agreement, however close, so "name is similar (N/100)" gets no mark, and a trade name gets one only when it holds every
     # typed word, which is also when its registration's place may count (rule P6).
-    agreeing = {trade_name_line, trade_place_line} if candidate.trade_every_word else set()
+    # A ZIP code is asked for a name that fits, a typing slip included (question Q105), so its line is agreement wherever it is said.
+    agreeing = {trade_name_line, trade_place_line, trade_zip_line} if candidate.trade_every_word else {trade_zip_line}
     if candidate.exact_name:
         agreeing.add(wording.EVIDENCE_EXACT_NAME)
+    if candidate.zip_match:
+        agreeing.add(wording.EVIDENCE_ZIP_MATCHES)
     if city_given and candidate.city_match:
         agreeing.add(wording.EVIDENCE_CITY_MATCHES)
     if city_given and candidate.city_in_name:
@@ -299,7 +303,7 @@ def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool,
         place=fact(place) if company.principal_city else None,   # no city on record: no place is shown, and none is made up
         street=fact(street) if street and with_street else None,   # the same for the street line: shown as the state has it, or not at all
         level=level, evidence=reasons, matched=tuple(reason for reason in reasons if reason.text in agreeing),
-        found_by_registered_name=candidate.found_by_registered_name,
+        found_by_registered_name=candidate.found_by_registered_name, zip_agrees=zip_code_agrees(candidate),
         trade_source=trade_source_fact() if trade_name_line else None,   # said once under the reasons, in place of a link after each trade-name line
         status=fact(wording.status_tag(company.status_code)),      # the card's tag: said for every company, a record with no status included
         trade_name=from_the_registration(candidate.trade_name.trade_name) if trade_name_line else None,   # the pill: the matched name alone, with the registration's source
@@ -499,7 +503,7 @@ class ReportBuilder:
         else:
             identified = fact(wording.identified_text(
                 identification.business_name, identification.city, identification.street,
-                identification.level, identification.evidence, identification.tied_others,
+                identification.level, identification.evidence, identification.tied_others, identification.zip_code,
             ))
         return Report(
             document_number=company.document_number, built_on=built_on, name=company.entity_name,
@@ -507,7 +511,7 @@ class ReportBuilder:
             sources_checked=checked, sources_not_checked=not_checked, identification=identified,
             sources_checked_more=tuple(row.data_through_note.strip() for row in sources if row.is_shown), identification_more=identified_more,
             identification_groups=identified_groups, identification_matched=identified_matched, trade_names=trade_names, licenses=licenses,
-            caution=wording.possible_caution(identification.found_by_registered_name) if identification is not None and identification.level == "Possible" else "",
+            caution=wording.possible_caution(identification.found_by_registered_name, zip_code_matches(identification.zip_code, company.principal_zip), identification.registration_zip_agrees) if identification is not None and identification.level == "Possible" else "",
             # The head of the page repeats the address for a reader telling namesakes apart, laid out as a card lays it out and
             # under a card's rule: a street line with a care-of mark or no digit is not repeated, and the city and state then
             # stand alone (question Q140). The row below still shows the record whole.

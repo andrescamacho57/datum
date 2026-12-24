@@ -4,6 +4,7 @@
     POST /search                     the note ─▶ extract fields ─▶ a business is named: the shortlist of the name search
                                                               ├▶ no business, and a street with a house number: the companies at that address
                                                               └▶ neither: ask for a business name or an address, and show no company
+                                     A name search that finds nobody goes on to the companies at the address, when the note gives one (question Q153).
     GET  /company/{document_number}  the report for one company
     GET  /terms, /privacy            the terms of use and what the app keeps about a visit, linked from the footer (Dec 17, 2026)
     GET  /healthz                    "ok", and nothing else
@@ -89,7 +90,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException   # wha
 from datum import wording
 from datum.models import Identification, read_extracted
 from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, with_licenses
-from datum.search import SearchBackend, address_search, evidence, search_kind, search_pool, shortlist, trade_name_evidence
+from datum.search import AddressMatches, SearchBackend, address_after_no_name, address_search, evidence, has_zip_code, name_or_zip_code, search_kind, search_pool, shortlist, trade_name_evidence
 from datum.web import limits, site_text
 
 HERE = Path(__file__).resolve().parent                     # src/datum/web/
@@ -301,11 +302,26 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
 
     @app.get("/terms")
     def terms(request: Request):
-        return page(request, "legal.html", title=site_text.TERMS_TITLE, intro=site_text.TERMS_INTRO, sections=site_text.TERMS_SECTIONS)
+        return page(request, "legal.html", title=site_text.TERMS_TITLE, intro=site_text.TERMS_INTRO, updated=site_text.TERMS_UPDATED, sections=site_text.TERMS_SECTIONS)
 
     @app.get("/privacy")
     def privacy(request: Request):
-        return page(request, "legal.html", title=site_text.PRIVACY_TITLE, intro=site_text.PRIVACY_INTRO, sections=site_text.PRIVACY_SECTIONS)
+        return page(request, "legal.html", title=site_text.PRIVACY_TITLE, intro=site_text.PRIVACY_INTRO, updated=site_text.PRIVACY_UPDATED, sections=site_text.PRIVACY_SECTIONS)
+
+    def address_page(request: Request, found: AddressMatches, street: str, city: str, read_as: str, name_found_nobody: str = "", typed: tuple[str, ...] = ()) -> Response:
+        """The page that lists the active companies an address search found, and counts the others. `name_found_nobody` is the sentence for a note whose name was searched first, and `typed` is all that such a note gave."""
+        identifications = {
+            company.document_number: Identification(found_by="address", street=street, city=city, tied_others=len(found.active) - 1)
+            for company in found.active     # only a listed company can be opened from this page
+        }
+        not_listed = address_counts(found)  # each count is a Fact, so it cites the records it was made from. The terminal takes its counts from the same function
+        return page(
+            request, "address.html", read_as=read_as, name_found_nobody=name_found_nobody, token=picks.put(identifications),
+            groups=wording.address_rule_groups(street, city, found.house_number, typed),
+            active_line=wording.count_text(len(found.active), wording.ADDRESS_ACTIVE_ONE, wording.ADDRESS_ACTIVE_MANY) or wording.ADDRESS_NO_ACTIVE,
+            candidates=[address_candidate_for_page(company, found.house_number, city_given=bool(city)) for company in found.active], not_listed=not_listed,
+            only_inactive=wording.only_inactive_text(len(found.active), len(found.inactive)),   # rule S16: no active company and at least one inactive one
+        )
 
     def by_address(request: Request, street: str, city: str) -> Response:
         """The page for a note that names no business and gives a street with a house number (working rules S5, S6 and S8).
@@ -329,18 +345,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.ADDRESS_TOO_MANY, read_as=read_as, form=True)
         if not (found.active or found.inactive or found.no_status):
             return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.address_not_found_text(found.house_number, city_given=bool(city)), read_as=read_as, form=True)
-        identifications = {
-            company.document_number: Identification(found_by="address", street=street, city=city, tied_others=len(found.active) - 1)
-            for company in found.active     # only a listed company can be opened from this page
-        }
-        not_listed = address_counts(found)  # each count is a Fact, so it cites the records it was made from. The terminal takes its counts from the same function
-        return page(
-            request, "address.html", read_as=read_as, token=picks.put(identifications),
-            groups=wording.address_rule_groups(street, city, found.house_number),
-            active_line=wording.count_text(len(found.active), wording.ADDRESS_ACTIVE_ONE, wording.ADDRESS_ACTIVE_MANY) or wording.ADDRESS_NO_ACTIVE,
-            candidates=[address_candidate_for_page(company, found.house_number, city_given=bool(city)) for company in found.active], not_listed=not_listed,
-            only_inactive=wording.only_inactive_text(len(found.active), len(found.inactive)),   # rule S16: no active company and at least one inactive one
-        )
+        return address_page(request, found, street, city, read_as)
 
     @app.post("/search")
     def search(request: Request, note: str = Form("")):
@@ -357,7 +362,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             return page(request, "message.html", status=429, heading=wording.SEARCH_HEADING, message=site_text.LIMIT_TODAY, form=False)
         try:
             extracted = read_extracted(extract(note))   # the ONLY use of the note. The reply is checked here, inside the try
-            business_name, city, street = extracted.business_name, extracted.city, extracted.street
+            business_name, city, street, zip_code = extracted.business_name, extracted.city, extracted.street, extracted.zip_code
             kind = search_kind(business_name, street, extracted.is_specific)   # "name", "address" or "ask" (working rules S5 and S7)
         except Exception as error:          # the API is down, the key is wrong, the reply is malformed
             log.warning("the extraction step failed: %s", type(error).__name__)   # the class name only. The message could quote the note
@@ -368,7 +373,9 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             return by_address(request, street, city)
         try:
             with open_backends() as (search_backend, report_backend):
-                short = shortlist(search_pool(search_backend, business_name, city), city_given=bool(city))
+                business_name, zip_code = name_or_zip_code(search_backend, business_name, zip_code, extracted.name_with_zip)
+                short = shortlist(search_pool(search_backend, business_name, city, zip_code=zip_code), city_given=bool(city))
+                at_address = None if short.candidates else address_after_no_name(search_backend, street, city)   # question Q153: the name found nobody, so the address in the note is tried
                 # Leg K1: the licenses of the companies ON the list, five at most. The companies named under it get none read.
                 # A read that fails costs the cards their license line and nothing else: a missing line is never a finding,
                 # and a search that worked must not turn into "unavailable" for it. Only the kind of error is logged.
@@ -381,18 +388,19 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         except Exception as error:          # the database cannot be reached
             log.warning("the search failed: %s", type(error).__name__)
             return page(request, "message.html", status=503, heading=wording.SEARCH_HEADING, message=wording.SEARCH_UNAVAILABLE, form=True)
-        read_as = wording.READ_AS.format(fields=", ".join(
-            part for part in (wording.FIELD_BUSINESS_NAME.format(value=business_name),
-                              wording.FIELD_CITY.format(value=city) if city else "",
-                              wording.FIELD_STREET.format(value=street) if street else "") if part))
+        typed = wording.name_typed(business_name, city, street, zip_code)
+        read_as = wording.READ_AS.format(fields=", ".join(typed))
         if not short.candidates:
-            return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.NO_COMPANY_FOUND, read_as=read_as, form=True)
+            if at_address is not None and at_address.active:
+                return address_page(request, at_address, street, city, read_as, name_found_nobody=wording.address_tried_text(bool(zip_code)), typed=typed)
+            message = wording.nobody_found_text(at_address is not None, at_address is not None and at_address.too_many, bool(city))
+            return page(request, "message.html", heading=wording.SEARCH_HEADING, message=message, read_as=read_as, form=True)
 
         identifications = {}
         for level, found in zip(short.levels, short.candidates):
             same = short.tied_at_top if level == short.top_level else short.levels.count(level)   # the rule of report.others_at_the_same_level
             identifications[found.company.document_number] = Identification(
-                business_name=business_name, city=city, street=street, level=level,
+                business_name=business_name, city=city, zip_code=zip_code, registration_zip_agrees=found.trade_zip_agrees, street=street, level=level,
                 evidence=tuple(evidence(found, short.city_given)), tied_others=same - 1,
                 found_by_registered_name=found.found_by_registered_name,
                 trade_registration=found.trade_name.registration_number if trade_name_evidence(found) else "",   # the same test that gives a card its pill
@@ -402,9 +410,10 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             candidates=[with_licenses(candidate_for_page(found, level, short.city_given), licenses.get(found.company.document_number, []), on)
                         for level, found in zip(short.levels, short.candidates)],
             tie=wording.tie_text(short.tied_at_top, short.top_level),
-            search_order=wording.search_order_text(short.lower_level_above_higher),   # rule S12: said once, under the list, when a lower level stands above a higher one
-            typed=wording.name_typed(business_name, city, street),
-            matches_when=wording.name_rule_group(short.city_given),   # question Q136: the rule the fold's check marks stand under, above them
+            no_zip=wording.no_zip_text(zip_code, any(has_zip_code(found, zip_code) for found in short.candidates)),   # question Q105: a typed ZIP code that nobody on the list has
+            search_order=wording.search_order_text(short.lower_level_above_higher, bool(zip_code)),   # rule S12: said once, under the list, when a lower level stands above a higher one
+            typed=typed,
+            matches_when=wording.name_rule_group(short.city_given, bool(zip_code)),   # question Q136: the rule the fold's check marks stand under, above them
             not_shown_line=wording.not_shown_text(short.tied_not_shown),
             not_shown=[candidate_for_page(found, "Strong", short.city_given, with_street=False) for found in short.not_shown],   # only a Strong candidate is ever in not_shown. No street: these cannot be picked (Q140)
         )

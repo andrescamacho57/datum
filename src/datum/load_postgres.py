@@ -205,7 +205,7 @@ TABLES = (
             ("fetched_at_is_approximate", "boolean not null"),
             ("registration_county", "text"),            # leg F3: the county the registration names, as the state's file writes it. MULTIPLE is one of its values
             ("mailing_city", "text"),                   # leg F3: the city of the mailing address the registration gave. Empty (NULL) when that address is not in Florida
-            ("mailing_zip", "text"),                    # leg F3: the first five digits of that address's zip code, or NULL. Carried, and compared by nothing yet
+            ("mailing_zip", "text"),                    # leg F3: the first five digits of that address's zip code, or NULL. Compared with a typed ZIP code (question Q105)
             ("linked_by_document_number", "boolean not null"),   # leg J1: the registration names the company by its document number. A report shows only these
             # These three may be NULL, and a NULL is how a missing value arrives: the export writes it as nothing at all, and
             # COPY reads an unquoted empty field as NULL. No street line and no owner's name is among them (rule P1).

@@ -35,9 +35,12 @@ checked cases are scored. Every pass or fail decision is taken from the checked 
 The evaluation follows the app. Each case goes down the path the web app would send its
 note: datum.search.search_kind() reads the extracted fields and answers "name" (the name
 search), "address" (the search by address, when the note names no business and its street
-begins with a house number) or "ask" (no company is shown). An address search answers with
+begins with a house number) or "ask" (no company is shown). A name search that finds nobody
+goes on to the address in the note, as the app's does (question Q153). An address search answers with
 the active companies at the address in document-number order, so its first five are scored
-the way the name search's best five are.
+the way the name search's best five are. One thing is left out: a case has no field for a
+typed ZIP code, so the rule that an exact ZIP code ranks first (question Q105) is not
+scored here, and a note that holds one is searched without it.
 
 Two options score every case twice and compare the two runs:
     --before          the search with NO search by address, against the search as it is. Before
@@ -50,7 +53,8 @@ Two options score every case twice and compare the two runs:
                       name search's candidates. v1 is search version 1's order (similarity,
                       then the city), which the app used until leg D3. s2-city-first is the
                       one variant rule S3 allowed of rule S2. s2 is rule S2 itself (every
-                      typed word, then the city, then similarity), which IS the app's order
+                      typed word, then a typed ZIP code, which no case has, then the city,
+                      then similarity), which IS the app's order
                       since leg D3 (rule S13), so trying it moves nothing.
 Each says, case by case for the checked cases and by count for the drafts, whether the
 expected company moved up, moved down or stayed. A checked case that moved down is the one
@@ -109,7 +113,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]            # this file is evals/
 sys.path.insert(0, str(REPO_ROOT / "src"))                 # so `import datum.search` works when this is run as python -m evals.run
 
 from datum.search import (  # noqa: E402  (the path line above has to come first)
-    COMPANY_COLUMNS, CANDIDATE_POOL, RANK_ORDER, SHORTLIST_SIZE, AddressBackend, Candidate, Company, PostgresBackend, SearchBackend, address_search,
+    COMPANY_COLUMNS, CANDIDATE_POOL, RANK_ORDER, SHORTLIST_SIZE, AddressBackend, Candidate, Company, PostgresBackend, SearchBackend, address_after_no_name, address_search,
     by_city_then_words, by_similarity_then_city, by_words_then_city, company_from_row, search, search_kind, search_pool, shortlist,
 )
 
@@ -228,6 +232,9 @@ def run_cases(cases: list[Case], backend: SearchBackend, order: Callable[[Candid
       "address"  the search by address. It answers with the active companies at the address
                  in document-number order, and the first five of those are scored.
       "ask"      no search runs and no company is shown.
+    A name search that finds nobody goes on to the address in the note, as in the app
+    (search.address_after_no_name, question Q153). When a company is active there, the case
+    is scored as the address search it became.
     `order` is the app's own order (rule S2 since leg D3) unless --try-order asks for another. With no
     address_backend there is no search by address, and a note that names no business is
     asked about, as every such note was before Phase D.
@@ -251,7 +258,10 @@ def run_cases(cases: list[Case], backend: SearchBackend, order: Callable[[Candid
         else:
             pool = search_pool(backend, case.business_name, case.city, order=order)
             numbers = [c.company.document_number for c in pool]
-            on_page = [c.company.document_number for c in shortlist(pool, city_given=bool(case.city)).candidates]   # exactly what the app's page shows, top to bottom: the best five by rank, in rank order
+            at_address = address_after_no_name(address_backend, case.street, case.city) if not pool and address_backend is not None else None
+            if at_address is not None and at_address.active:
+                kind, numbers = "address", [company.document_number for company in at_address.active]
+            on_page = numbers if kind == "address" else [c.company.document_number for c in shortlist(pool, city_given=bool(case.city)).candidates]   # exactly what the app's page shows, top to bottom: the best five by rank, in rank order
         expected = case.expected_document_number
         place = numbers.index(expected) + 1 if expected in numbers else None
         page_place = on_page.index(expected) + 1 if expected in on_page else None

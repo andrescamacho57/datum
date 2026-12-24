@@ -104,7 +104,7 @@ class Text(HTMLParser):
 
 NAME_RULE_WITH_NO_CITY = (   # the rule a shortlist's check marks stand under (question Q136), typed out: a changed word fails
     "A company matches when its registered name is the business name you typed, ignoring capitals and legal endings such as LLC, INC or CORP, "
-    "and reading anything that is not a letter A to Z or a digit as a space "
+    "counting the word AND and the sign & as the same, and reading anything that is not a letter A to Z or a digit as a space "
     "a name it is registered with the state to trade under holds every word of the business name you typed, leaving out legal endings and the words AND and THE "
     "Each check mark below stands for one of these. A company can be on the list with none of them.")
 NAME_RULE_WITH_A_CITY = NAME_RULE_WITH_NO_CITY.replace(
@@ -1051,6 +1051,86 @@ def test_an_address_with_only_inactive_companies_asks_for_the_business_name_afte
     assert S16_SENTENCE not in nobody                                     # no company matched at all: there is no inactive company to look for
 
 
+BY_NAME_AND_ADDRESS = {"business_name": "Claire Plaza Center", "city": "", "street": "8586 palm pwwy", "is_specific": True}
+# The shape of the note that failed Andres on Dec 23, 2026, with an invented center: the name of a shopping center, which no company has, and a store's address.
+
+
+def nobody_by_name(**settings):
+    """An app whose name search finds nobody, whatever is typed, and whose address search works."""
+    app, _ = make(**settings)
+    app.state.search_backend.nearest = lambda search_key, limit: []        # the stand-in for the database, which the app asks through this one object
+    return app
+
+
+def test_a_name_that_finds_nobody_goes_on_to_the_address_in_the_note_and_the_page_says_so():
+    # Question Q153, answered by Andres on Dec 24, 2026. Until then the page stopped at "No company with a name close to that was found".
+    browser = client_for(nobody_by_name(extract=lambda note: dict(BY_NAME_AND_ADDRESS), companies=at_palm_pkwy()))
+    answer = browser.post("/search", data={"note": "claire plaza center 8586 palm pwwy"})
+    text = seen(answer.text)
+    assert answer.status_code == 200 and "Companies by principal address" in text
+    assert 'I read that as: the business name "Claire Plaza Center", the street "8586 palm pwwy"' in text
+    lead = "No company with a name close to that was found, so Datum looked for the street address you gave."
+    assert text.count(lead) == 1 and text.index(lead) < text.index("1 active company matches.") < text.index("Document number T26000000200")
+    links = re.findall(r'<h2><a href="(/company/(T\d{11})\?from=[^"]+)">', answer.text)
+    assert [number for _, number in links] == ["T26000000200"]             # the active company, and it alone
+    assert "2 inactive companies also match and are not listed." in text and "TILE" not in answer.text and "T260000003" not in answer.text
+    assert "Strong" not in text and "Likely" not in text and "Possible" not in text and BANNED.findall(text) == []   # no match level: the name matched nobody
+    assert text.count(S8_SENTENCE) == 1 and S16_SENTENCE not in text
+    report = seen(browser.get(links[0][0]).text)
+    assert ('How this company was identified: from the street "8586 palm pwwy" · found by its principal address on record') in report
+    assert "Claire Plaza" not in report and "match level" not in report    # the report says how it was found, and that was not by the name
+
+
+ZIP_NOT_COMPARED = "This search doesn't compare the ZIP code you typed, so check the one in each address below."
+
+
+def test_the_fallback_compares_the_city_and_says_that_it_did_not_compare_the_zip_code():
+    # The page prints the typed ZIP code among the things it read, so a list from another ZIP code would otherwise look like its answer.
+    fields = {**BY_NAME_AND_ADDRESS, "city": "Orlando", "zip_code": "33109"}
+    browser = client_for(nobody_by_name(extract=lambda note: dict(fields), companies=at_palm_pkwy()))
+    answer = browser.post("/search", data={"note": "claire plaza center 8586 palm pwwy orlando 33109"})
+    text = seen(answer.text)
+    assert 'the city "Orlando"' in text and 'the ZIP code "33109"' in text and "1 active company matches." in text
+    assert f"so Datum looked for the street address you gave. {ZIP_NOT_COMPARED}" in text
+    assert 'You typed the business name "Claire Plaza Center" the city "Orlando" the ZIP code "33109" the street "8586 palm pwwy" A company matches when' in text   # the fold lists all that was typed
+    assert "Its principal city on record also begins with the city you gave." in text and "You gave no city" not in text
+    report = seen(browser.get(re.search(r'<h2><a href="(/company/[^"]+)">', answer.text)[1]).text)
+    assert 'How this company was identified: from the street "8586 palm pwwy", the city "Orlando" · found by its principal address on record' in report
+    fields["zip_code"] = ""
+    without = seen(browser.post("/search", data={"note": "claire plaza center 8586 palm pwwy orlando"}).text)
+    assert "so Datum looked for the street address you gave." in without and "ZIP code" not in without
+
+
+def test_an_address_search_with_no_name_does_not_say_that_a_name_was_searched():
+    text = seen(client_for(make(extract=lambda note: dict(BY_ADDRESS), companies=at_palm_pkwy())[0]).post("/search", data={"note": "8586 palm pwwy"}).text)
+    assert "1 active company matches." in text and "so Datum looked for" not in text
+
+
+@pytest.mark.parametrize("fields,companies,sentence", [
+    ({}, "only inactive", "No active company matches the street address you gave either."),
+    ({"street": "12 made up rd"}, "only inactive", "No active company matches the street address you gave either."),
+    ({"city": "Tampa"}, "active", "No active company matches the street address and the city you gave either."),   # a company is at that address in another city, so the sentence names the city too
+    ({}, "crowded", "The street address you gave is on the records of too many companies to list them."),
+    ({"street": ""}, "active", ""),                                        # no address to look for: the sentence of before, and no other
+    ({"street": "Palm Pkwy"}, "active", ""),                               # nor with no house number
+    ({"street": "8586 pkwy"}, "active", ""),                               # nor with nothing to compare after it
+])
+def test_a_name_and_an_address_that_both_list_nobody_say_so_and_count_nobody(fields, companies, sentence):
+    companies = {"active": at_palm_pkwy(), "only inactive": at_palm_pkwy(active=0, inactive=2), "crowded": at_palm_pkwy(active=40, inactive=11)}[companies]
+    answer = client_for(nobody_by_name(extract=lambda note: {**BY_NAME_AND_ADDRESS, **fields}, companies=companies)).post("/search", data={"note": "a note"})
+    text = seen(answer.text)
+    assert " ".join(["No company with a name close to that was found. Check the spelling of the business's name.", sentence]).strip() in text
+    assert ("No active company" in text or "too many companies" in text) is bool(sentence)
+    assert "/company/" not in answer.text and "inactive compan" not in text and "INVENTED" not in answer.text   # nobody is listed or counted, and a home stays unremarked
+
+
+def test_a_name_that_finds_somebody_never_asks_for_the_address():
+    app, _ = make(extract=lambda note: {**BY_NAME_AND_ADDRESS, "business_name": "Invented Air Conditioning"}, companies=at_palm_pkwy())
+    text = seen(client_for(app).post("/search", data={"note": "a note"}).text)
+    assert "Which company do you mean?" in text and "Companies by principal address" not in text
+    assert app.state.search_backend.address_calls == []
+
+
 def test_a_street_with_nothing_left_to_compare_matches_nothing_and_the_page_says_so_without_denying_it():
     # Round 2 of leg D4's review. Since rule S15, SOUTH is a direction, so a stored 12 SOUTH ST (an invented record) keeps no word to
     # compare, and it matches nothing. A note with a mistyped street type, "12 south stt", keeps STT and gets the address search. The
@@ -1626,7 +1706,7 @@ def test_a_card_says_when_a_registrations_county_is_the_place_typed_and_the_repo
     assert "<small>(Source:" not in first_card.split('<ul class="reasons">')[1].split("</ul>")[0]
     assert second_card.count(trade_source_line("X26000900001")) == 1      # the other company's card names its own registration
     assert "hat registration" not in seen(second_card)                    # the other company's registration names no such place, so its card has no such line
-    assert "99990" not in shortlist.text                                  # rule P9: the zip code is carried and no page shows it
+    assert "99990" not in shortlist.text                                  # no ZIP code was typed, so the registration's is not shown (question Q105)
     assert '<span class="tag">Possible match</span>' in first_card                     # rule P8: the place moves the company and raises no level
     report = seen(browser.get(re.search(r'href="(/company/' + owner.document_number + r'[^"]+)"', shortlist.text).group(1)).text)
     assert "hat registration" not in report and "ST. JOHNS" not in report and "X26000900002" not in report   # the report's identification line stands under the COMPANY's source (question Q84)
@@ -2124,7 +2204,8 @@ def test_the_terms_say_what_andres_asked_for_with_beta_at_the_top(browser):
 def test_the_privacy_page_names_every_thing_the_app_keeps_and_for_how_long(browser):
     text = seen(browser.get("/privacy").text)
     assert text.index("Beta Privacy") < text.index("What you type")
-    for sentence in ("sent to Anthropic's Claude API", "If that request fails, it is sent again, at most twice more.",
+    for sentence in ("sent to Anthropic's Claude API", "A ZIP code is read by Datum's own code.",
+                     "The business name, city, ZIP code and street read from your search are kept in the app's memory", "If that request fails, it is sent again, at most twice more.",
                      "Datum does not save what you typed, does not write it to a log and does not show it back on a page.",
                      "at most the 200 most recent lists are kept", "Lists older than an hour are dropped the next time anyone gets a list of companies or opens a report from one",
                      "Once 10 minutes have passed since your last search, they are dropped the next time anyone searches", "The app sets no cookies"):
@@ -2543,3 +2624,111 @@ def test_the_address_on_a_card_and_at_the_head_of_a_report_is_one_link_to_a_map_
     for line in ("C/O INVENTED PERSON 12 INVENTED WAY", "INVENTED PERSON", None):   # and the head of a report follows the same rule
         held = client_for(make(companies=[replace(base, principal_address_1=line)])[0]).get("/company/" + fx.LIEN_COMPANY).text
         assert "google." not in held and "map-link" not in held and 'class="out"' not in held
+
+
+def test_a_typed_zip_code_puts_its_company_first_and_the_page_and_the_report_say_why():
+    # Question Q105. Two companies with one name. It fails if the ZIP code stops deciding, if a card or the fold does not say so
+    # with the right record behind it, or if a list where nobody has the ZIP code does not say that.
+    base = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
+    first, second = (replace(base, document_number=f"T2600000030{n}", entity_name="ZENTRIQ PLUMBING LLC", name_key="ZENTRIQ PLUMBING LLC", principal_zip=code)
+                     for n, code in ((1, "33130"), (2, "32259")))
+    trade = TradeName(document_number="T26000000303", trade_name="ZENTRIQ PLUMBING", registration_number="X26000900001", status="active",
+                      filed_date=date(2020, 1, 1), expiration_date=date(2029, 12, 31), source_url="https://dos.fl.gov/sunbiz/search/",
+                      fetched_at=datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc), fetched_at_is_approximate=False, mailing_zip="32259")
+    third = replace(base, document_number="T26000000303", entity_name="INVENTED HOLDINGS LLC", name_key="INVENTED HOLDINGS LLC", principal_zip="33130")
+    fields = {"business_name": "Zentriq Plumbing", "city": "", "street": "", "is_specific": True, "zip_code": "32259"}
+    browser = client_for(make(extract=lambda note: dict(fields), companies=[first, second, third], by_name=[first, second], trade_names=[(third, trade)])[0])
+    page = browser.post("/search", data={"note": "zentriq plumbing 32259"}).text
+    cards = [card.split("</article>")[0] for card in page.split("<article>")[1:]]
+    assert [re.search(r"T2600000030\d", card).group() for card in cards] == ["T26000000302", "T26000000303", "T26000000301"]
+    assert 'the business name "Zentriq Plumbing", the ZIP code "32259"' in seen(page) and "No company on this list has the ZIP code" not in seen(page)
+    own, registered = "Its principal ZIP code on record is the one you gave.", "That registration gives a mailing address in ZIP code 32259, which is the one you gave."
+    assert [(own in seen(card), registered in seen(card)) for card in cards] == [(True, False), (False, True), (False, False)]
+    assert cards[1].count(trade_source_line("X26000900001")) == 1 and "<small>(Source:" not in cards[1].split('<ul class="reasons">')[1].split("</ul>")[0]
+    fold = seen(page_fold(page))
+    assert "✓ principal ZIP code on record is the one you gave" in fold and "✓ that registration gives a mailing address in ZIP code 32259" in fold
+    assert fold.index("its principal ZIP code on record is the one you gave, or that trade name's registration") < fold.index("✓")   # the rule stands above its marks (Q136)
+    report = seen(browser.get(re.search(r'href="(/company/T26000000302[^"]+)"', page).group(1)).text)
+    assert 'the business name "Zentriq Plumbing", the ZIP code "32259"' in report and "principal ZIP code on record is the one you gave" in report
+
+    nobody = client_for(make(extract=lambda note: dict(fields), companies=[first])[0]).post("/search", data={"note": "zentriq plumbing 32259"}).text
+    line = "No company on this list has the ZIP code 32259 in its principal address"
+    assert line in seen(nobody) and nobody.index("No company on this list") < nobody.index("<article>")
+    assert "ZIP" not in client_for(make()[0]).post("/search", data={"note": NOTE}).text   # none was typed, so no page speaks of one
+
+
+def zentriq(number, name="ZENTRIQ PLUMBING LLC", zip_code="33130", **changed):
+    base = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
+    return replace(base, document_number=f"T260000003{number}", entity_name=name, name_key=name.replace(",", ""), principal_zip=zip_code, **changed)
+
+
+def zentriq_trade_name(owner, name="ZENTRIQ PLUMBING", zip_code="32259"):
+    return owner, TradeName(document_number=owner.document_number, trade_name=name, registration_number="X26000900001", status="active",
+                            filed_date=date(2020, 1, 1), expiration_date=date(2029, 12, 31), source_url="https://dos.fl.gov/sunbiz/search/",
+                            fetched_at=datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc), fetched_at_is_approximate=False, mailing_zip=zip_code)
+
+
+BY_ZIP = {"business_name": "Zentriq Plumbing", "city": "", "street": "", "is_specific": True, "zip_code": "32259"}
+
+
+@pytest.mark.parametrize("trade_name", ["ZENTRIQ PLUMBING", "ZENTRIQ PLUMMING SUPPLY", "ZENTRIC PLUMBERS"])
+def test_a_list_never_denies_a_zip_code_that_a_record_on_a_card_holds(trade_name):
+    # The only record with the ZIP code is a trade-name registration's, and it is on the last card. The name can be one the ZIP code lifts nothing by.
+    owner = zentriq("21", "INVENTED HOLDINGS LLC")
+    exact = [zentriq("22"), zentriq("23", "ZENTRIQ PLUMBING INC")]
+    app, _ = make(extract=lambda note: dict(BY_ZIP), companies=[owner, *exact], by_name=exact, trade_names=[zentriq_trade_name(owner, trade_name)])
+    text = seen(client_for(app).post("/search", data={"note": "a note"}).text)
+    assert "T26000000321" in text and "No company on this list has the ZIP code" not in text
+    assert 'You typed the business name "Zentriq Plumbing" the ZIP code "32259"' in text   # the fold's group says it was typed
+
+
+def test_a_tie_a_caution_and_the_order_do_not_speak_as_if_no_zip_code_agreed():
+    here, there = zentriq("31", zip_code="32259"), zentriq("32")
+    browser = client_for(make(extract=lambda note: dict(BY_ZIP), companies=[here, there])[0])
+    page = browser.post("/search", data={"note": "a note"}).text
+    report = seen(browser.get(re.search(r'href="(/company/T26000000331[^"]+)"', page).group(1)).text)
+    assert "1 other company is at the same match level, which does not count the ZIP code." in report and "equally well" not in report
+
+    similar = zentriq("33", "ZENTRIQ PLUMBING SUPPLY OF INVENTVILLE LLC", "32259")
+    browser = client_for(make(extract=lambda note: dict(BY_ZIP), companies=[similar, there])[0])
+    page = browser.post("/search", data={"note": "a note"}).text
+    caution = "the name is similar and the ZIP code agrees, and nothing else confirms it"
+    assert caution in seen(page) and "The level beside each company says how much of the record agrees with what you typed. A level does not count the ZIP code." in seen(page)
+    assert caution in seen(browser.get(re.search(r'href="(/company/T26000000333[^"]+)"', page).group(1)).text)
+    browser = client_for(make(extract=lambda note: dict(BY_ZIP), companies=[replace(similar, principal_zip="33130")])[0])
+    elsewhere = browser.post("/search", data={"note": "a note"}).text
+    for page in (elsewhere, browser.get(re.search(r'href="(/company/T26000000333[^"]+)"', elsewhere).group(1)).text):   # the card, and the report opened from it
+        assert "the name is similar, and nothing else confirms it" in seen(page) and "ZIP code agrees" not in seen(page)
+    far = client_for(make(extract=lambda note: dict(BY_ZIP), companies=[zentriq("34", "ZENTRIQ LLC", "32259")])[0]).post("/search", data={"note": "a note"}).text
+    assert caution in seen(far)                                           # it lacks a typed word, so its ZIP code gives it no place, and the card still may not deny it
+
+
+def test_a_trade_name_a_slip_away_gets_its_check_mark_and_a_caution_that_does_not_deny_its_zip_code():
+    owner = zentriq("35", "INVENTED HOLDINGS LLC")
+    app = make(extract=lambda note: {**BY_ZIP, "business_name": "Zentriq Plumbng"}, companies=[owner], by_name=[], trade_names=[zentriq_trade_name(owner)])[0]
+    browser = client_for(app)
+    page = browser.post("/search", data={"note": "a note"}).text
+    assert "The ZIP code agrees, and nothing else confirms it is the company you mean." in seen(page) and "nothing confirms it" not in seen(page)
+    report = seen(browser.get(re.search(r'href="(/company/T26000000335[^"]+)"', page).group(1)).text)
+    assert "This is only a POSSIBLE match: the search did not find this company by its registered name." in report and "confirms it" not in report
+    assert "✓ that registration gives a mailing address in ZIP code 32259" in seen(page_fold(page))
+
+
+def test_a_number_that_belongs_to_a_name_is_read_back_as_a_part_of_it_and_no_page_speaks_of_a_zip_code():
+    meant, other = zentriq("36", "ZENTRIQ PLUMBING 32259 LLC"), zentriq("37", zip_code="32259")
+    in_name = {**BY_ZIP, "name_with_zip": "Zentriq Plumbing 32259"}
+    browser = client_for(make(extract=lambda note: dict(in_name), companies=[other, meant])[0])
+    page = browser.post("/search", data={"note": "a note"}).text
+    assert 'I read that as: the business name "Zentriq Plumbing 32259"' in seen(page) and "ZIP" not in page
+    assert page.index("T26000000336") < page.index("T26000000337")
+    report = seen(browser.get(re.search(r'href="(/company/T26000000336[^"]+)"', page).group(1)).text)
+    assert 'from the business name "Zentriq Plumbing 32259"' in report and "ZIP code" not in report.split("How this company was identified")[1].split("Source")[0]
+    for reply, companies in ((in_name, [other]), (BY_ZIP, [other, meant])):   # no name holds the number, or it was typed somewhere else than in the name
+        read = client_for(make(extract=lambda note, reply=reply: dict(reply), companies=companies)[0]).post("/search", data={"note": "a note"}).text
+        assert 'the business name "Zentriq Plumbing", the ZIP code "32259"' in seen(read) and re.findall(r"T2600000033\d", read)[0] == "T26000000337"
+
+
+def test_the_privacy_page_gives_the_day_its_words_last_changed_and_the_terms_page_its_own():
+    browser = client_for(make()[0])
+    assert "Last updated December 24, 2026." in seen(browser.get("/privacy").text)     # the day it began to name a typed ZIP code
+    assert "Last updated December 17, 2026." in seen(browser.get("/terms").text)

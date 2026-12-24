@@ -46,11 +46,18 @@ class Talk:
         return "\n".join(self.asked + self.said)
 
 
-def run(talk, tmp_path, note=NOTE, fields=FIELDS, companies=None, extract=None, trade_names=None, by_name=None, licenses=None):
+class NobodyByName(FakeBackend):
+    """The name search finds nobody, whatever is typed, and the address search works."""
+
+    def nearest(self, search_key, limit):
+        return []
+
+
+def run(talk, tmp_path, note=NOTE, fields=FIELDS, companies=None, extract=None, trade_names=None, by_name=None, licenses=None, backend=FakeBackend):
     companies = fx.load_companies() if companies is None else companies
     found_by_name = companies if by_name is None else by_name           # what the registered-name step brings back: every company, unless a test wants fewer
     return report.run(
-        note, extract or (lambda text: dict(fields)), FakeBackend(found_by_name, trade_names), FakeReportBackend(companies, fx.load_flags(), fx.load_sources(), licenses=licenses),
+        note, extract or (lambda text: dict(fields)), backend(found_by_name, trade_names), FakeReportBackend(companies, fx.load_flags(), fx.load_sources(), licenses=licenses),
         ask=talk.ask, say=talk.say, today=lambda: fx.BUILT_ON, reports_dir=tmp_path,
     )
 
@@ -391,7 +398,8 @@ def test_no_error_raised_by_the_extraction_step_is_built_from_the_note():
     # the note in it. The extraction step calls neither with_note_fallback() nor usable() (question Q99). They are still followed
     # here, because they take a note whoever calls them.
     # Since Dec 16, 2026 there is a sixth, place_out_of_name(), which is handed the fields of the reply. It raises nothing.
-    assert set(note_holders(source)) == {"extract_fields", "ask_model", "with_note_fallback", "usable", "read_reply", "place_out_of_name"}
+    # Since Dec 24 there are two more, which read a ZIP code from the note and take it off the reply's fields. They raise nothing either.
+    assert set(note_holders(source)) == {"extract_fields", "ask_model", "with_note_fallback", "usable", "read_reply", "place_out_of_name", "typed_zip_code", "zip_code_off_the_end", "name_without_zip_code"}
     for body in ('raise ValueError(f"x {note!r}")', 'raise ValueError("x " + note)', 'raise ValueError("x {}".format(note))',
                  'text = note\n    raise ValueError(f"x {text!r}")', 'text = note\n    copy = text[:80]\n    raise ValueError(copy)',
                  'for word in note.split():\n        raise ValueError(word)',                          # a name bound by a loop
@@ -603,6 +611,52 @@ def test_an_address_with_only_inactive_companies_in_the_terminal_asks_for_the_na
     assert said.index("No active company matches.") < next(i for i, line in enumerate(said) if line.startswith("2 inactive companies"))
     assert said.count("Type the business's name to look for it with the name search, which lists inactive companies too.") == 1   # rule S16
     assert talk.asked == ["Add the business's full name or its city (press Enter if you don't know): "] and "TILE" not in talk.everything
+
+
+NAME_AND_ADDRESS = {"business_name": "Claire Plaza Center", "city": "", "street": "8586 palm pwwy", "is_specific": True}
+
+
+def test_a_name_that_finds_nobody_goes_on_to_the_address_in_the_terminal_and_a_report_of_the_company_picked(tmp_path):
+    # Question Q153, as on the page.
+    talk = Talk(["1"])
+    path = run(talk, tmp_path, fields=NAME_AND_ADDRESS, companies=palm_pkwy(), backend=NobodyByName)
+    said = [line.strip() for line in talk.said]
+    lead = "No company with a name close to that was found, so Datum looked for the street address you gave."
+    assert said.index(lead) < said.index("1 active company matches.") < said.index("1. INVENTED PIZZA 0 LLC  (T26000000200)")
+    assert path == tmp_path / "T26000000200_20261124.md"
+    assert 'from the street "8586 palm pwwy" · found by its principal address on record' in path.read_text() and "Claire" not in path.read_text()
+
+
+def test_the_fallback_in_the_terminal_compares_the_city_and_says_that_it_did_not_compare_the_zip_code(tmp_path):
+    fields = {**NAME_AND_ADDRESS, "city": "Orlando", "zip_code": "33109"}
+    talk = Talk(["1"])
+    path = run(talk, tmp_path, note="claire plaza center 8586 palm pwwy orlando 33109", fields=fields, companies=palm_pkwy(), backend=NobodyByName)
+    assert ("No company with a name close to that was found, so Datum looked for the street address you gave. "
+            "This search doesn't compare the ZIP code you typed, so check the one in each address below.") in talk.said
+    assert "Its principal city on record also begins with the city you gave." in talk.everything and "1 active company matches." in talk.said
+    assert 'from the street "8586 palm pwwy", the city "Orlando" · found by its principal address on record' in path.read_text()
+    other_city = Talk([""])
+    assert run(other_city, tmp_path, fields={**fields, "city": "Tampa"}, companies=palm_pkwy(), backend=NobodyByName) is None
+    assert ("No company with a name close to that was found. Check the spelling of the business's name. "
+            "No active company matches the street address and the city you gave either.") in other_city.said
+
+
+def test_picking_nobody_at_the_address_asks_for_more_as_after_any_list(tmp_path):
+    talk = Talk(["0", ""])
+    assert run(talk, tmp_path, fields=NAME_AND_ADDRESS, companies=palm_pkwy(), backend=NobodyByName) is None
+    assert talk.asked[1].startswith("Add the business's full name or its city") and list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("companies,street,sentence", [
+    (lambda: palm_pkwy(active=0, inactive=2), "8586 palm pwwy", " No active company matches the street address you gave either."),
+    (lambda: palm_pkwy(active=40, inactive=11), "8586 palm pwwy", " The street address you gave is on the records of too many companies to list them."),
+    (palm_pkwy, "Palm Pkwy", ""),
+])
+def test_a_name_and_an_address_that_both_list_nobody_say_so_in_the_terminal(tmp_path, companies, street, sentence):
+    talk = Talk([""])
+    assert run(talk, tmp_path, fields={**NAME_AND_ADDRESS, "street": street}, companies=companies(), backend=NobodyByName) is None
+    assert talk.said.count("No company with a name close to that was found. Check the spelling of the business's name." + sentence) == 1
+    assert "INVENTED" not in talk.everything and "inactive" not in talk.everything
 
 
 def web_answer(fields, companies):
@@ -844,3 +898,41 @@ def test_the_terminal_counts_a_licenses_date_from_the_day_of_the_run_and_not_fro
     talk = Talk(["1"])
     run(talk, tmp_path, licenses={fx.LIEN_COMPANY: [replace(a_terminal_license("CCC0000001"), expiration_date=fx.BUILT_ON)]})   # the run's day is fx.BUILT_ON; every real day after it is past this date
     assert sum(line.strip().startswith("Licensed as:") for line in talk.said) == 1
+
+
+def test_the_terminal_ranks_by_a_typed_zip_code_and_says_when_nobody_listed_has_it(tmp_path):
+    # Question Q105 and rule S18: the terminal and the page make the same search and say the same sentences.
+    base = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
+    first, second = (replace(base, document_number=f"T2600000020{n}", entity_name="ZENTRIQ PLUMBING LLC", name_key="ZENTRIQ PLUMBING LLC", principal_zip=code)
+                     for n, code in ((1, "33130"), (2, "32259")))
+    fields = {"business_name": "Zentriq Plumbing", "city": "", "street": "", "is_specific": True, "zip_code": "32259"}
+    talk = Talk(["1"])
+    saved = run(talk, tmp_path, fields=fields, companies=[first, second]).read_text()
+    assert "T26000000202" in saved and 'the business name "Zentriq Plumbing", the ZIP code "32259"' in saved
+    assert "principal ZIP code on record is the one you gave" in saved and "No company on this list has the ZIP code" not in talk.everything
+    named = replace(second, document_number="T26000000203", entity_name="ZENTRIQ PLUMBING 32259 LLC", name_key="ZENTRIQ PLUMBING 32259 LLC")
+    in_name = Talk(["1"])                   # the number is a part of a registered name (search.name_or_zip_code), as on the page
+    saved = run(in_name, tmp_path, fields={**fields, "name_with_zip": "Zentriq Plumbing 32259"}, companies=[first, second, named]).read_text()
+    assert "T26000000203" in saved and 'the business name "Zentriq Plumbing 32259"' in saved and "ZIP code" not in in_name.everything
+    behind = Talk(["1"])                    # the same companies, and the number typed somewhere else than in the name
+    assert "T26000000202" in run(behind, tmp_path, fields=fields, companies=[first, second, named]).read_text() and 'the ZIP code "32259"' in behind.everything
+    alone = Talk(["1"])
+    saved = run(alone, tmp_path, fields=fields, companies=[first]).read_text()
+    assert "\n" + wording.no_zip_text("32259", False) in alone.said and "the one you gave" not in saved
+
+
+def test_the_terminal_reads_back_a_zip_code_and_never_denies_one_that_a_trade_name_on_the_list_has(tmp_path):
+    base = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
+    owner = replace(base, document_number="T26000000211", entity_name="INVENTED HOLDINGS LLC", name_key="INVENTED HOLDINGS LLC", principal_zip="33130")
+    exact = replace(owner, document_number="T26000000212", entity_name="ZENTRIQ PLUMBING LLC", name_key="ZENTRIQ PLUMBING LLC")
+    trade = TradeName(document_number="T26000000211", trade_name="ZENTRIQ PLUMBING", registration_number="X26000900001", status="active",
+                      filed_date=date(2020, 1, 1), expiration_date=date(2029, 12, 31), source_url="https://dos.fl.gov/sunbiz/search/",
+                      fetched_at=datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc), fetched_at_is_approximate=False, mailing_zip="32259")
+    fields = {"business_name": "Zentriq Plumbing", "city": "", "street": "", "is_specific": True, "zip_code": "32259"}
+    talk = Talk(["0", ""])
+    assert run(talk, tmp_path, fields=fields, companies=[owner, exact], by_name=[exact], trade_names=[(owner, trade)]) is None
+    said = talk.everything
+    assert 'I read that as: the business name "Zentriq Plumbing", the ZIP code "32259"' in said and "No company on this list has the ZIP code" not in said
+    assert "The level beside each company says how much of the record agrees with what you typed. A level does not count the ZIP code." in said
+    (line,) = [line for line in talk.said if "gives a mailing address in ZIP code 32259" in line]
+    assert "X26000900001" in line.split("gives a mailing address in ZIP code 32259")[1]      # the registration's own source, right after its statement (CLAUDE.md rule 3)

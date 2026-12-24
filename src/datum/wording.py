@@ -217,21 +217,27 @@ IDENTIFIED_BY_NUMBER = "opened by its document number, so no match level applies
 # was handed no identification.
 FIELD_BUSINESS_NAME = 'the business name "{value}"'
 FIELD_CITY = 'the city "{value}"'
+FIELD_ZIP_CODE = 'the ZIP code "{value}"'
 FIELD_STREET = 'the street "{value}"'
 TIED_ONE = "1 other company matched equally well."
 TIED_MANY = "{count} other companies matched equally well."
 TIED_ON_LIST_ONE = "1 other company on the shortlist matched equally well."
 TIED_ON_LIST_MANY = "{count} other companies on the shortlist matched equally well."
+TIED_WITH_ZIP_ONE = "1 other company{on_list} is at the same match level, which does not count the ZIP code."
+TIED_WITH_ZIP_MANY = "{count} other companies{on_list} are at the same match level, which does not count the ZIP code."
+# With a ZIP code typed (question Q105), "equally well" could be untrue: two companies at one level can differ in it.
 # Two wordings, because the count behind them differs. At the level Strong (the same name, and
 # the city agrees when one was given) every candidate the search brought back is counted. At
 # the levels Likely and Possible only the companies on the shortlist are counted, and so the
 # sentence says "on the shortlist". A sentence must not claim more than its count covers.
 
 # --- The search and the shortlist (the terminal command now, the web app in leg C4) -------
-NAME_IGNORING = "ignoring capitals and legal endings such as LLC, INC or CORP, and reading anything that is not a letter A to Z or a digit as a space"
+NAME_IGNORING = "ignoring capitals and legal endings such as LLC, INC or CORP, counting the word AND and the sign & as the same, and reading anything that is not a letter A to Z or a digit as a space"
 # Exactly what the name comparison in search.py does before it calls two names the same. It
 # puts both in capitals, turns every run of characters that are not A to Z or 0 to 9 into one
 # space (search.name_key), and removes the legal endings at the end (search.without_suffixes).
+# Since Dec 24, 2026 (question Q152) it also tries both names with every "&" written out as the
+# word (search.readings), and one of the two readings has to agree.
 # The list of endings is longer than three (CO, LTD, LP, PA and others are on it), which is
 # why the phrase says "such as". It does NOT say "ignoring punctuation": A.B.C becomes A B C,
 # which is not ABC.
@@ -300,6 +306,12 @@ EVIDENCE_TRADE_PLACE_CITY = "that registration gives a mailing address in {city}
 # whole. It is used when the county does not agree. When both agree, the county's sentence is
 # shown alone. A mailing address is where the state writes to the registration's owner. It is
 # not always where a shop stands, and this sentence does not say that it is.
+EVIDENCE_ZIP_MATCHES = "principal ZIP code on record is the one you gave"
+EVIDENCE_TRADE_ZIP = "that registration gives a mailing address in ZIP code {zip_code}, which is the one you gave"
+# Question Q105 (Dec 24, 2026). What was compared: the five digits typed in the note, and the first five digits of the
+# company's principal ZIP code or of the mailing ZIP code its trade-name registration gave (search.zip_code_matches). Both
+# lines are reasons for the company's place on the list and change no match level. Like EVIDENCE_TRADE_PLACE_CITY, the second
+# says where the registration's mail goes and not that a shop stands there.
 TRADE_NAME_CITATION = "Florida Division of Corporations fictitious name registration {registration_number}"
 LABEL_TRADE_NAME_SOURCE = "Trade name source"
 TRADE_NAME_SOURCE_LINK = "the state's search page"
@@ -379,6 +391,8 @@ NAME_MATCH_CITY_IN_NAME = "every word of the city you gave is in its registered 
 NAME_MATCH_TRADE_PLACE = ("that trade name's registration names a county with the same name as the city you gave, "
                           "or gives a mailing address in that city")
 NAME_MATCH_EACH_ALONE = "Each check mark below stands for one of these. A company can be on the list with none of them."
+NAME_MATCH_ZIP = "its principal ZIP code on record is the one you gave, or that trade name's registration gives a mailing address in that ZIP code"
+# Shown only when a ZIP code was typed (question Q105): the test of EVIDENCE_ZIP_MATCHES and of EVIDENCE_TRADE_ZIP.
 INACTIVE_MARK = "Inactive with the state"
 # Working rule S10 (leg D2): the shortlist says this BESIDE an inactive company's name. Until
 # then the only sign was the last of its reasons, EVIDENCE_INACTIVE above, which Andres did not
@@ -403,10 +417,10 @@ INACTIVE_MARK = "Inactive with the state"
 #                                  as search.evidence(). The terminal and a report's line keep the EVIDENCE_ lines.
 # Three sentences are about a trade name, by how close it is to the typed name (search.Candidate):
 #   WHY_TRADE_NAME_TYPED       trade_similarity is 100, which the measure reaches only for two equal texts: the two
-#                              names are the same once search.name_key() has read both, so up to capitals and
-#                              punctuation. A legal ending is NOT left out here: a typed "Sunny Subs LLC" is not the
+#                              names are the same once search.name_key() has read both, so up to capitals,
+#                              punctuation and "and" for "&" (search.readings). A legal ending is NOT left out here: a typed "Sunny Subs LLC" is not the
 #                              trade name SUNNY SUBS, and gets the next sentence. The sentence prints the name in
-#                              the REGISTRATION's spelling, so "You typed" is true up to those two things only.
+#                              the REGISTRATION's spelling, so "You typed" is true up to those three things only.
 #   WHY_TRADE_NAME_EVERY_WORD  the trade name holds every typed word (search.holds_every_word, which leaves legal
 #                              endings, AND and THE out of what was typed, and the sentence says so, as
 #                              NAME_MATCH_TRADE does).
@@ -429,6 +443,8 @@ WHY_TRADE_NAME_CLOSE = ("This company registered the trade name {trade_name} wit
                         "and that name is close to the business name you typed (registration {registration_number}).")
 WHY_TRADE_PLACE_COUNTY = "That registration names {county} as its county, which is the same name as the place you gave."
 WHY_TRADE_PLACE_CITY = "That registration gives a mailing address in {city}, which is the place you gave."
+WHY_ZIP_MATCHES = "Its principal ZIP code on record is the one you gave."
+WHY_TRADE_ZIP = "That registration gives a mailing address in ZIP code {zip_code}, which is the one you gave."
 WHY_CITY_MATCHES = "Its principal city on record begins with the city you gave."
 WHY_OTHER_CITY = "Its principal city on record is {city}, and that spelling does not begin with the city you gave."
 WHY_NO_CITY = "No principal city is on record for this company."
@@ -442,6 +458,7 @@ TIE_ON_LIST = "{count} companies on this list match at the level {level}. Check 
 # tell them apart": it stood under the whole list, so "these" took in companies that were not
 # tied, and it asked for a city when one had been given and for a street the search never uses.
 SHORTLIST_SEARCH_ORDER = "The list is in search order. The level beside each company says how much of the record agrees with what you typed."
+LEVEL_WITHOUT_ZIP = "A level does not count the ZIP code."     # follows that line when a ZIP code was typed (question Q105)
 # Phase D rule S12 (leg D3), word for word. A shortlist shows its companies in the order the
 # search ranked them, and no longer best level first. The sentence is shown once, UNDER the
 # list, and only when a company with a lower level stands above one with a higher level,
@@ -463,9 +480,38 @@ POSSIBLE_CAUTION_NOT_BY_NAME = "This is only a POSSIBLE match: the search did no
 # Q83 asks Andres whether this is the sentence he wants.
 
 
-def possible_caution(found_by_registered_name: bool) -> str:
-    """The caution for a company rated Possible: the usual one, or the one for a company that only a trade name brought back and whose registered name lacks a typed word."""
+POSSIBLE_CAUTION_ZIP = "This is only a POSSIBLE match: the name is similar and the ZIP code agrees, and nothing else confirms it is the company you mean."
+POSSIBLE_CAUTION_ZIP_NOT_BY_NAME = "This is only a POSSIBLE match: the search did not find this company by its registered name. The ZIP code agrees, and nothing else confirms it is the company you mean."
+# Question Q105: the same two, for a company with the typed ZIP code, which the reasons beside them say. A card counts the principal one
+# and the one of the trade name's registration. A report counts the principal one alone, because it does not give the registration's line.
+
+
+POSSIBLE_CAUTION_SHORT = "This is only a POSSIBLE match: the name is similar."
+POSSIBLE_CAUTION_SHORT_NOT_BY_NAME = "This is only a POSSIBLE match: the search did not find this company by its registered name."
+
+
+def possible_caution(found_by_registered_name: bool, zip_agrees: bool = False, registration_agrees: bool = False) -> str:
+    """The caution for a company rated Possible: the usual one, or the one for a company that only a trade name brought back and whose registered name lacks a typed word. Each has a second form for a company with the typed ZIP code.
+
+    `registration_agrees` is for a report: the typed ZIP code is only on the trade name's registration. The report does not print that line,
+    so its caution stops before the words that nothing confirms the company, which the card beside it would contradict."""
+    if zip_agrees:
+        return POSSIBLE_CAUTION_ZIP if found_by_registered_name else POSSIBLE_CAUTION_ZIP_NOT_BY_NAME
+    if registration_agrees:
+        return POSSIBLE_CAUTION_SHORT if found_by_registered_name else POSSIBLE_CAUTION_SHORT_NOT_BY_NAME
     return POSSIBLE_CAUTION if found_by_registered_name else POSSIBLE_CAUTION_NOT_BY_NAME
+
+
+NO_ZIP_ON_LIST = ("No company on this list has the ZIP code {zip_code} in its principal address, or in the mailing address of the trade name listed with it. "
+                  "A store's own address can be on neither.")
+# Question Q105. Shown ABOVE the list when a ZIP code was typed and it agrees with no company there, so that nobody reads a
+# list of companies elsewhere as companies near that ZIP code. It speaks of the list and of the two addresses each company on
+# it was compared by, because a company can hold a second trade name that is not listed, and it never says that no such company exists.
+
+
+def no_zip_text(zip_code: str, agrees: bool) -> str:
+    """NO_ZIP_ON_LIST when a ZIP code was typed and no company on the list has it. Empty otherwise."""
+    return NO_ZIP_ON_LIST.format(zip_code=zip_code) if zip_code and not agrees else ""
 
 
 SHORTLIST_NOT_SHOWN_ONE = "1 more company matches at the level Strong and is not on this list."
@@ -480,7 +526,7 @@ ASK_FOR_MORE = "Add the business's full name or its city"
 # city narrows the companies, which helps only when there were too many to list: after an address
 # search that found nobody, a city cannot help (round 1 of leg D4's review), and the sentence
 # printed just above it advises checking the address instead. A street does not help here: once
-# the note names a business, the name search runs and the street is not used (rule S5). Until leg D4 this asked for "a street or a city". The terminal's question for a note
+# the note names a business, the name search runs, and the street is used only when that search finds nobody (rule S5, question Q153). Until leg D4 this asked for "a street or a city". The terminal's question for a note
 # that names no business is the web page's own, ASK_FOR_A_BUSINESS_ON_A_PAGE below (rule S18), and
 # the terminal's old version of it, ASK_FOR_A_BUSINESS, was removed in leg D4 because nothing used it.
 POSSIBLE_ONLY = (
@@ -530,6 +576,17 @@ ASK_FOR_A_BUSINESS_ON_A_PAGE = "That describes a business but doesn't name one. 
 # Acceptance test A2. Since leg D4 the terminal asks this very sentence too (rule S18), because it
 # has the search by address now, so the page and the terminal cannot drift apart.
 NO_COMPANY_FOUND = "No company with a name close to that was found. Check the spelling of the business's name."
+NO_COMPANY_FOUND_SO_ADDRESS = "No company with a name close to that was found, so Datum looked for the street address you gave."
+ADDRESS_ZIP_NOT_COMPARED = "This search doesn't compare the ZIP code you typed, so check the one in each address below."
+NO_ACTIVE_AT_ADDRESS_EITHER = "No active company matches the street address you gave either."
+NO_ACTIVE_AT_ADDRESS_IN_CITY_EITHER = "No active company matches the street address and the city you gave either."
+TOO_MANY_AT_ADDRESS_EITHER = "The street address you gave is on the records of too many companies to list them."
+# Question Q153, answered by Andres on Dec 24, 2026: a name search that finds nobody goes on to the address in the note.
+# The first line stands above the companies the address search lists, so that nobody reads them as companies with a name
+# close to the one typed. The second follows it when a ZIP code was typed, because the page prints that ZIP code among the
+# things it read, and a list from another town would look like its answer. One of the others follows NO_COMPANY_FOUND when the address lists nobody. Neither gives a
+# count or says that a company is there without being active: the reader asked for a name, and an address can be a home.
+# "Matches" is the address search's word, because its comparison leaves parts of a street out (ADDRESS_COMPARED).
 REPORT_UNAVAILABLE = "The report is unavailable right now."
 REQUEST_NOT_READ = "That could not be read as a search. Type the business's name in the box."   # a form that was not sent by the search box
 
@@ -779,7 +836,7 @@ def fetched_text(fetched_at: datetime, is_approximate: bool) -> str:
     return (FETCHED_ABOUT if is_approximate else FETCHED).format(day=day_text(fetched_at))
 
 
-def tied_text(others: int, level: str) -> str:
+def tied_text(others: int, level: str, zip_given: bool = False) -> str:
     """How many other companies matched equally well (rule W7). Empty when there is no tie.
 
     The level decides the wording, because it decides what was counted: at Strong the whole
@@ -787,6 +844,8 @@ def tied_text(others: int, level: str) -> str:
     """
     if others <= 0:
         return ""
+    if zip_given:
+        return (TIED_WITH_ZIP_ONE if others == 1 else TIED_WITH_ZIP_MANY).format(count=others, on_list="" if level == "Strong" else " on the shortlist")
     if level == "Strong":
         return TIED_ONE if others == 1 else TIED_MANY.format(count=others)
     return TIED_ON_LIST_ONE if others == 1 else TIED_ON_LIST_MANY.format(count=others)
@@ -799,9 +858,11 @@ def tie_text(count: int, level: str | None) -> str:
     return TIE_STRONG.format(count=count) if level == "Strong" else TIE_ON_LIST.format(count=count, level=level)
 
 
-def search_order_text(lower_level_above_higher: bool) -> str:
+def search_order_text(lower_level_above_higher: bool, zip_given: bool = False) -> str:
     """The line under a shortlist that says its order is the search's (rule S12). Empty when the levels already go from best to worst."""
-    return SHORTLIST_SEARCH_ORDER if lower_level_above_higher else ""
+    if not lower_level_above_higher:
+        return ""
+    return f"{SHORTLIST_SEARCH_ORDER} {LEVEL_WITHOUT_ZIP}" if zip_given else SHORTLIST_SEARCH_ORDER
 
 
 def not_shown_text(count: int) -> str:
@@ -818,10 +879,11 @@ def count_text(count: int, one: str, many: str) -> str:
     return one if count == 1 else many.format(count=count)
 
 
-def address_rule_groups(street: str, city: str, house_number: str) -> tuple[tuple[str, tuple[str, ...]], ...]:
+def address_rule_groups(street: str, city: str, house_number: str, typed: tuple[str, ...] = ()) -> tuple[tuple[str, tuple[str, ...]], ...]:
     """The rule of an address search as (heading, bullets) groups, the first four of a fold: every clause of
-    address_compared_text(), word for word, and what was typed. GROUP_WHY, the fifth, is per company and comes from the page."""
-    typed = (FIELD_STREET.format(value=street),) + ((FIELD_CITY.format(value=city),) if city else ())
+    address_compared_text(), word for word, and what was typed. GROUP_WHY, the fifth, is per company and comes from the page.
+    `typed` is what a note gave whose name was searched first. The street and the city are all that an address search reads."""
+    typed = typed or (FIELD_STREET.format(value=street),) + ((FIELD_CITY.format(value=city),) if city else ())
     return (
         (GROUP_YOU_TYPED, typed),
         (GROUP_MATCHES_WHEN, (ADDRESS_MATCH_HOUSE.format(house_number=house_number), ADDRESS_MATCH_STREET,
@@ -831,20 +893,39 @@ def address_rule_groups(street: str, city: str, house_number: str) -> tuple[tupl
     )
 
 
-def name_rule_group(city_given: bool) -> tuple[str, tuple[str, ...]]:
+def name_rule_group(city_given: bool, zip_given: bool = False) -> tuple[str, tuple[str, ...]]:
     """The rule of a name search's check marks as one (heading, bullets) group of its fold (question Q136).
 
     One bullet for each test a marked line of the shortlist uses, in the order search.evidence() puts the lines under
-    a company. The three about a city are left out when no city was given, because no line about a city can be marked then.
+    a company. The three about a city are left out when no city was given, because no line about a city can be marked then, and so is the one about a ZIP code.
     """
+    about_the_zip = (NAME_MATCH_ZIP,) if zip_given else ()
     about_the_city = (NAME_MATCH_TRADE_PLACE, NAME_MATCH_CITY, NAME_MATCH_CITY_IN_NAME) if city_given else ()
-    return GROUP_MATCHES_WHEN, (NAME_MATCH_EXACT, NAME_MATCH_TRADE) + about_the_city + (NAME_MATCH_EACH_ALONE,)
+    return GROUP_MATCHES_WHEN, (NAME_MATCH_EXACT, NAME_MATCH_TRADE) + about_the_zip + about_the_city + (NAME_MATCH_EACH_ALONE,)
 
 
-def name_typed(business_name: str, city: str, street: str) -> tuple[str, ...]:
-    """What a name search read from the note, for the GROUP_YOU_TYPED group of its fold."""
+def name_typed(business_name: str, city: str, street: str, zip_code: str = "") -> tuple[str, ...]:
+    """What a name search read from the note, for the line above its list and the GROUP_YOU_TYPED group of its fold."""
     return tuple(part for part in (FIELD_BUSINESS_NAME.format(value=business_name), FIELD_CITY.format(value=city) if city else "",
+                                   FIELD_ZIP_CODE.format(value=zip_code) if zip_code else "",
                                    FIELD_STREET.format(value=street) if street else "") if part)
+
+
+def address_tried_text(zip_given: bool) -> str:
+    """What stands above the companies at the address, when a name search listed nobody and the address in the note was tried."""
+    return f"{NO_COMPANY_FOUND_SO_ADDRESS} {ADDRESS_ZIP_NOT_COMPARED}" if zip_given else NO_COMPANY_FOUND_SO_ADDRESS
+
+
+def nobody_found_text(address_tried: bool, too_many_there: bool = False, city_given: bool = False) -> str:
+    """What a page says when a name search lists nobody, and the address in the note, if one was tried, lists nobody either.
+
+    With a city, the search left out a company at the same street address in another city, so the sentence names the city too.
+    """
+    if not address_tried:
+        return NO_COMPANY_FOUND
+    if too_many_there:
+        return f"{NO_COMPANY_FOUND} {TOO_MANY_AT_ADDRESS_EITHER}"
+    return f"{NO_COMPANY_FOUND} {NO_ACTIVE_AT_ADDRESS_IN_CITY_EITHER if city_given else NO_ACTIVE_AT_ADDRESS_EITHER}"
 
 
 def address_compared_text(house_number: str, city_given: bool) -> str:
@@ -872,13 +953,9 @@ def identified_by_address_text(street: str, city: str, others_listed: int, house
     return " ".join(part for part in (line, others, address_compared_text(house_number, city_given=bool(city))) if part)
 
 
-def identified_text(business_name: str, city: str, street: str, level: str, evidence: tuple[str, ...], tied_others: int) -> str:
+def identified_text(business_name: str, city: str, street: str, level: str, evidence: tuple[str, ...], tied_others: int, zip_code: str = "") -> str:
     """The identification line, built from the EXTRACTED fields only. The typed note is not an input (rule W6)."""
-    fields = [FIELD_BUSINESS_NAME.format(value=business_name)]
-    if city:
-        fields.append(FIELD_CITY.format(value=city))
-    if street:
-        fields.append(FIELD_STREET.format(value=street))
+    fields = name_typed(business_name, city, street, zip_code)
     line = IDENTIFIED_BY_SEARCH.format(fields=", ".join(fields), level=level, evidence="; ".join(evidence))
-    tied = tied_text(tied_others, level)
+    tied = tied_text(tied_others, level, bool(zip_code))
     return f"{line} {tied}" if tied else line

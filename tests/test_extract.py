@@ -329,7 +329,7 @@ def test_the_extraction_step_is_the_call_alone_and_the_notes_words_never_become_
     from datum.search import search_kind
     client = Client(Reply(reply))
     out = extract.extract_fields(client, note)
-    assert out == json.loads(reply)                                       # the model's reply as it came: no word of the note was added
+    assert out == {**json.loads(reply), "zip_code": "", "name_with_zip": ""}                   # the model's reply as it came: no word of the note was added
     assert extract.with_note_fallback(note, out) != out                   # and the fallback would have changed it, so the line above can fail
     assert search_kind(out["business_name"], out["street"], out["is_specific"]) == "ask"   # the app asks for more details, as it does on main
     assert len(client.asked) == 1
@@ -382,7 +382,7 @@ def test_only_the_last_words_of_a_long_name_are_compared(extract, monkeypatch):
 
 def test_the_extraction_step_takes_a_repeated_place_off_the_name(extract):
     client = Client(Reply('{"business_name": "Brightnook Super Markets Lakeland", "city": "Lakeland", "street": "", "is_specific": true}'))
-    assert extract.extract_fields(client, "brightnook super markets lakeland") == fields("Brightnook Super Markets", "Lakeland", is_specific=True)
+    assert extract.extract_fields(client, "brightnook super markets lakeland") == {**fields("Brightnook Super Markets", "Lakeland", is_specific=True), "zip_code": "", "name_with_zip": ""}
     assert len(client.asked) == 1
 
 
@@ -426,7 +426,7 @@ def test_five_dead_ends_of_dec_16_are_read_with_the_place_out_of_the_name_and_th
     assert saved["prompt_sha256"] == hashlib.sha256(extract.SYSTEM_PROMPT.encode()).hexdigest()   # the replies are this prompt's: a prompt change captures them again
     for row, name, place, company_name in replies:
         out = extract.extract_fields(Client(Reply(row["reply_text"], stop_reason=row["stop_reason"])), row["note"])
-        assert out == fields(name, place, is_specific=True), row["note"]
+        assert out == {**fields(name, place, is_specific=True), "zip_code": "", "name_with_zip": ""}, row["note"]
         place_words = set(name_key(place).split()) | {"COUNTY", "IN"}
         assert not place_words & set(name_key(out["business_name"]).split()), row["note"]      # no word of the place, and no joining word, is left in the name
         assert search_kind(out["business_name"], out["street"], out["is_specific"]) == "name"
@@ -438,3 +438,85 @@ def test_five_dead_ends_of_dec_16_are_read_with_the_place_out_of_the_name_and_th
     assert len(meant) == 1 and not meant[0].every_word and pool.index(meant[0]) > 0         # in the pool, and not first: question Q114
     # The same search on the reading the live app made on Dec 16 finds no name that holds every typed word: that is the dead end.
     assert not any(found.every_word for found in search_pool(backend, "Zentriq Roofing Duval County", ""))
+
+
+# --- Dec 24, 2026: a typed ZIP code (question Q105) -----------------------------------------------------------------
+
+@pytest.mark.parametrize("note, street, zip_code", [
+    ("zentriq roofing 32259", "", "32259"),
+    ("32259 zentriq roofing", "", "32259"),
+    ("Zentriq Roofing, 12 Invented Way, Jacksonville, FL 32223-1234.", "12 Invented Way", "32223"),    # the four more digits of a ZIP+4 are not kept
+    ("zentriq roofing jax,32223", "", "32223"),
+    ("zentriq roofing 32000 34999", "", ""),                              # two codes: no guess about which one is meant
+    ("zentriq roofing 32259, zip 32259", "", "32259"),                    # one code, typed twice
+    ("33101 invented rd miami", "33101 invented rd", ""),                 # the house number of the street the model read
+    ("33101 invented rd miami 33130", "33101 Invented Rd", "33130"),
+    ("33101 invented rd miami 33101", "33101 invented rd", "33101"),      # the house number is passed over once, and the ZIP code after it counts
+    ("zentriq roofing 31999", "", ""), ("zentriq roofing 35000", "", ""), # the two numbers beside the range
+    ("zentriq roofing 10011", "", ""),                                    # another state's
+    ("zentriq roofing 3225", "", ""), ("zentriq roofing 322590", "", ""),
+    ("zentriq roofing 904-32259", "", ""), ("zentriq roofing 32259-12", "", ""), ("zentriq roofing 32259-12345", "", ""),
+    ("zentriq roofing #32259", "", ""), ("zentriq roofing $32259", "", ""), ("zentriq roofing A32259", "", ""), ("zentriq roofing 32259B", "", ""),
+    ("zentriq roofing # 32259", "", ""), ("zentriq roofing owes $ 33000", "", ""), ("zentriq roofing owes 33000.50", "", ""), ("zentriq roofing owes 33000,50", "", ""),
+    ("zentriq roofing 32259.", "", "32259"), ("zentriq roofing 32259, miami", "", "32259"),              # a full stop or a comma ends a sentence, not a number
+    ("zentriq roofing PO Box 33101 miami", "", ""), ("zentriq roofing P.O. Box 33101, Miami FL 33131", "", "33131"),     # a box is numbered, and does not hide the ZIP code
+    ("zentriq roofing suite 33101", "", ""), ("zentriq roofing ste 33101", "", ""), ("zentriq roofing unit 33101", "", ""),
+    ("zentriq roofing apt 33101", "", ""), ("zentriq roofing lot 33101", "", ""), 
+    ("zentriq roofing apartment 33101", "", ""), ("zentriq roofing apt. 33101", "", ""), ("zentriq roofing ste. #33101", "", ""), ("zentriq roofing suite   33101", "", ""),
+    ("zentriq parking lot, 33101", "", "33101"), ("zentriq roofing box 33101, miami 33101", "Box 33101", "33101"),   # a comma ends the lot, and a box is no house number
+    ("zentriq mailbox 33101", "", "33101"), ("zentriq waste 33101", "", "33101"), ("zentriq ensuite 33101", "", "33101"),               # none of these is one of those words
+    ("zentriq preunit 33101", "", "33101"), ("zentriq rapt 33101", "", "33101"), ("zentriq pilot 33101", "", "33101"), ("zentriq units 33101", "", "33101"),
+    ("zentriq roofing 12 invented rd 33101", "12 invented rd 33101", "33101"),                          # a ZIP code at the end of the street the model read is no house number
+    ("33101b invented rd", "33101 invented rd", ""),                      # the street begins with a number that the note holds only inside a longer one
+    ("zentriq roofing", "", ""), ("", "", ""),
+])
+def test_a_typed_florida_zip_code_is_read_by_plain_code(extract, note, street, zip_code):
+    assert extract.typed_zip_code(note, street) == zip_code
+
+
+@pytest.mark.parametrize("text, kept", [
+    ("Zentriq Roofing 32259", "Zentriq Roofing"), ("Jacksonville, FL 32259", "Jacksonville, FL"), ("Zentriq Roofing, 32259-1234 ", "Zentriq Roofing"),
+    ("32259", "32259"), ("The 32259", "The 32259"),                       # never cut down to nothing the search can use
+    ("Zentriq 32259 Roofing", "Zentriq 32259 Roofing"), ("Zentriq 132259", "Zentriq 132259"), ("Zentriq Roofing 32258", "Zentriq Roofing 32258"), ("", ""),
+])
+def test_the_typed_zip_code_leaves_the_end_of_a_field_and_nothing_else(extract, text, kept):
+    assert extract.zip_code_off_the_end(text, "32259") == kept
+    assert extract.zip_code_off_the_end(text, "") == text                 # no ZIP code was typed: nothing changes
+
+
+def test_the_extraction_step_hands_on_the_zip_code_and_takes_it_out_of_the_other_fields(extract):
+    from datum.models import read_extracted
+    client = Client(Reply('{"business_name": "Zentriq Roofing Ocala 34470", "city": "Ocala 34470", "street": "", "is_specific": true}'))
+    out = extract.extract_fields(client, "zentriq roofing ocala 34470")
+    assert out == {**fields("Zentriq Roofing", "Ocala", is_specific=True), "zip_code": "34470", "name_with_zip": "Zentriq Roofing Ocala 34470"}   # the ZIP code goes first, so the place behind it is found too
+    assert (read_extracted(out).zip_code, read_extracted(out).name_with_zip) == ("34470", "Zentriq Roofing Ocala 34470") and len(client.asked) == 1
+
+
+def test_the_extraction_step_passes_over_the_house_number_of_the_street_and_cleans_the_street(extract):
+    client = Client(Reply('{"business_name": "Zentriq Roofing", "city": "Miami", "street": "33101 Invented Rd", "is_specific": true}'))
+    assert extract.extract_fields(client, "zentriq roofing 33101 invented rd miami")["zip_code"] == ""
+    client = Client(Reply('{"business_name": "Zentriq Roofing", "city": "", "street": "12 Invented Rd 33101", "is_specific": true}'))
+    out = extract.extract_fields(client, "zentriq roofing 12 invented rd 33101")
+    assert (out["street"], out["zip_code"], out["name_with_zip"]) == ("12 Invented Rd", "33101", "")   # the number was not in the name
+
+
+@pytest.mark.parametrize("name, city, searched, with_the_number", [
+    ("Zentriq Roofing 34470", "", "Zentriq Roofing", "Zentriq Roofing 34470"),
+    ("Zentriq 34470 Ocala", "Ocala", "Zentriq", "Zentriq 34470"),         # the place behind it, which the model gave twice: it leaves both
+    ("Zentriq Roofing, 34470, Inc.", "", "Zentriq Roofing, Inc.", "Zentriq Roofing, 34470, Inc."),
+    ("34470 Zentriq", "", "Zentriq", "34470 Zentriq"), ("Zentriq (34470)", "", "Zentriq", "Zentriq (34470)"), ("Zentriq 34470-1234 Roofing", "", "Zentriq Roofing", "Zentriq 34470-1234 Roofing"),
+    ("Zentriq Roofing in 34470", "", "Zentriq Roofing", "Zentriq Roofing in 34470"),
+    ("Zentriq #34470", "", "Zentriq #34470", ""), ("Zentriq 134470", "", "Zentriq 134470", ""), ("Zentriq", "Ocala 34470", "Zentriq", ""), ("Zentriq, ", "", "Zentriq, ", ""),
+])
+def test_a_zip_code_leaves_the_name_wherever_it_stands_and_the_name_with_it_is_kept_beside(extract, name, city, searched, with_the_number):
+    client = Client(Reply(json.dumps({"business_name": name, "city": city, "street": "", "is_specific": True})))
+    out = extract.extract_fields(client, f"{name} {city} 34470")
+    assert (out["business_name"], out["zip_code"], out["name_with_zip"]) == (searched, "34470", with_the_number)
+
+
+@pytest.mark.parametrize("name", ["34470, Inc.", "34470", "The 34470 LLC"])
+def test_a_number_that_is_all_the_name_there_is_is_no_zip_code(extract, name):
+    # Found by the third review on the real register: a business registered as nothing but such a number left the page.
+    client = Client(Reply(json.dumps({"business_name": name, "city": "", "street": "", "is_specific": True})))
+    out = extract.extract_fields(client, name)
+    assert (out["business_name"], out["zip_code"], out["name_with_zip"]) == (name, "", "")

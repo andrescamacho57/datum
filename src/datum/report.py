@@ -4,6 +4,7 @@
                                                      ├▶ no business, and a street with a house number:              ├▶ the user picks ─▶ ReportBuilder ─▶ a Markdown file
                                                      │                            the companies at that address ────┘
                                                      └▶ neither: ask for a business name or an address, and show no company
+    A name search that finds nobody goes on to the companies at the address, when the note gives one (question Q153).
 
 Since leg D4 (Phase D rule S18) the terminal makes the same choice as the web app, with the
 same function, search_kind(), and an address search here uses the same search and prints
@@ -46,7 +47,7 @@ sys.path.insert(0, str(REPO_ROOT / "src"))                 # so `import datum.se
 from datum import wording                                   # noqa: E402  (the path line above has to come first)
 from datum.models import Candidate, Fact, Identification, read_extracted   # noqa: E402
 from datum.report_builder import LicenseRow, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, render_markdown, with_licenses   # noqa: E402
-from datum.search import AddressMatches, SearchBackend, Shortlist, address_search, evidence, search_kind, search_pool, shortlist   # noqa: E402
+from datum.search import AddressMatches, SearchBackend, Shortlist, address_after_no_name, address_search, evidence, has_zip_code, name_or_zip_code, search_kind, search_pool, shortlist   # noqa: E402
 
 REPORTS_DIR = REPO_ROOT / "data" / "reports"               # under data/, which git ignores
 GIVE_UP = {"", "idk", "i dont know", "i don't know", "dont know", "don't know", "na", "n/a", "no", "none"}
@@ -73,7 +74,7 @@ def source_line(candidate: Candidate) -> str:
     return f"{wording.LABEL_SOURCE}: {source.citation} ({source.source_url}) · {source.fetched_text}"
 
 
-def show_shortlist(short: Shortlist, say: Callable[[str], None], licenses: dict[str, list[LicenseRow]] | None = None, on: date | None = None) -> None:
+def show_shortlist(short: Shortlist, say: Callable[[str], None], licenses: dict[str, list[LicenseRow]] | None = None, on: date | None = None, zip_given: bool = False) -> None:
     """Print the shortlist, and say so when the top answers tie or when a same-name company did not fit on it.
 
     `licenses` maps a document number to the DBPR licenses that name that company (leg K1).
@@ -114,7 +115,7 @@ def show_shortlist(short: Shortlist, say: Callable[[str], None], licenses: dict[
     for number, (level, found) in enumerate(zip(short.levels, short.candidates), start=1):
         show(with_licenses(candidate_for_page(found, level, short.city_given), (licenses or {}).get(found.company.document_number, []), on or date.today()), f"{number}. ")
     if short.lower_level_above_higher:      # rule S12: the list is in rank order, so a lower level can stand above a higher one, and then the list says so once
-        say(wording.search_order_text(True))
+        say(wording.search_order_text(True, zip_given))
     if short.not_shown:                     # Strong candidates that are counted in the tie and did not fit on the list
         say(wording.not_shown_text(short.tied_not_shown))
         for found in short.not_shown:       # each one is shown with its reasons and its source, so the count is never a statement with nothing behind it
@@ -137,7 +138,7 @@ def run(note: str, extract: Callable[[str], dict], search_backend: SearchBackend
     for _ in range(MAX_ROUNDS):             # at most 3 rounds of "tell me more"
         try:
             extracted = read_extracted(extract(note))   # the ONLY use of the note. From here on, the code works with the extracted fields
-            business_name, city, street = extracted.business_name, extracted.city, extracted.street
+            business_name, city, street, zip_code = extracted.business_name, extracted.city, extracted.street, extracted.zip_code
             kind = search_kind(business_name, street, extracted.is_specific)   # "name", "address" or "ask": the very choice the web app makes (rule S18)
             # read_extracted is inside the try, so a reply with a field missing or of the wrong kind is handled here too.
             # search_kind() also treats a reply that calls the note specific and gives no name as naming no business.
@@ -162,16 +163,24 @@ def run(note: str, extract: Callable[[str], dict], search_backend: SearchBackend
                 break
             note += " " + extra
             continue
-        say("\n" + wording.READ_AS.format(fields=", ".join(
-            part for part in (wording.FIELD_BUSINESS_NAME.format(value=business_name),
-                              wording.FIELD_CITY.format(value=city) if city else "",
-                              wording.FIELD_STREET.format(value=street) if street else "") if part)))
-        short = shortlist(search_pool(search_backend, business_name, city), city_given=bool(city))
+        business_name, zip_code = name_or_zip_code(search_backend, business_name, zip_code, extracted.name_with_zip)
+        say("\n" + wording.READ_AS.format(fields=", ".join(wording.name_typed(business_name, city, street, zip_code))))
+        short = shortlist(search_pool(search_backend, business_name, city, zip_code=zip_code), city_given=bool(city))
         if not short.candidates:            # the page's own sentence for a name no company is close to (rule S18: the same sentences)
-            say(wording.NO_COMPANY_FOUND)
+            at_address = address_after_no_name(search_backend, street, city)   # question Q153: the address in the note is tried next, as on the page
+            if at_address is not None and at_address.active:
+                say(wording.address_tried_text(bool(zip_code)))
+                path = by_address(street, city, search_backend, report_backend, ask, say, today, reports_dir, found=at_address)
+                if path is not None:
+                    return path             # done: a report was written
+            else:
+                say(wording.nobody_found_text(at_address is not None, at_address is not None and at_address.too_many, bool(city)))
         if short.candidates:
             on = today()
-            show_shortlist(short, say, {found.company.document_number: report_backend.licenses(found.company.document_number, on) for found in short.candidates}, on)
+            no_zip = wording.no_zip_text(zip_code, any(has_zip_code(found, zip_code) for found in short.candidates))
+            if no_zip:                      # the page's own sentence
+                say("\n" + no_zip)
+            show_shortlist(short, say, {found.company.document_number: report_backend.licenses(found.company.document_number, on) for found in short.candidates}, on, bool(zip_code))
             choice = pick(len(short.candidates), ask, say)
             if choice > 0:
                 chosen, level = short.candidates[choice - 1], short.levels[choice - 1]
@@ -180,7 +189,7 @@ def run(note: str, extract: Callable[[str], dict], search_backend: SearchBackend
                 # (y/N) convention: capital N = the default if you just press Enter
                 if confirmed:
                     identification = Identification(
-                        business_name=business_name, city=city, street=street, level=level, evidence=tuple(reasons),
+                        business_name=business_name, city=city, zip_code=zip_code, registration_zip_agrees=chosen.trade_zip_agrees, street=street, level=level, evidence=tuple(reasons),
                         tied_others=others_at_the_same_level(short, choice - 1),
                         found_by_registered_name=chosen.found_by_registered_name,
                     )
@@ -229,7 +238,7 @@ def show_address_results(found: AddressMatches, street: str, city: str, say: Cal
 
 
 def by_address(street: str, city: str, search_backend: SearchBackend, report_backend: ReportBackend, ask: Callable[[str], str],
-               say: Callable[[str], None], today: Callable[[], date], reports_dir: Path) -> Path | None:
+               say: Callable[[str], None], today: Callable[[], date], reports_dir: Path, found: AddressMatches | None = None) -> Path | None:
     """The address search, from the extracted street and city: print the results, let the user pick an active company, and report on it.
 
     Returns the saved report's path, or None when nothing could be picked or the user typed 0.
@@ -237,7 +246,8 @@ def by_address(street: str, city: str, search_backend: SearchBackend, report_bac
     question to answer before the report. The report says how the company was found and how
     many other active companies were listed with it, as on the web page.
     """
-    found = address_search(search_backend, street, city)   # the search backend answers both searches: by name and by address
+    if found is None:                       # not searched yet: a note whose name found nobody was
+        found = address_search(search_backend, street, city)   # the search backend answers both searches: by name and by address
     listed = show_address_results(found, street, city, say)
     if not listed:
         return None

@@ -30,7 +30,7 @@ FCRA (the Fair Credit Reporting Act).
 | Contractor licenses (DBPR, the Department of Business and Professional Regulation) | Loaded and linked. An inactive license is shown. Discipline cases are loaded and hidden |
 | Duval County recorded documents (liens, judgments, tax warrants) | Loaded and linked. Hidden until the Clerk answers on its terms of use |
 | Search by name | Works, typos and trade names included. 95 of every 100 searches finish within 666 milliseconds |
-| Search by address | Works for a note that gives only a street address |
+| Search by address | Works for a note that gives only a street address, or whose business name finds nobody |
 | Report and web app | Works on the laptop, sized for a phone. Not hosted yet |
 
 **How good is the search?** It is scored against a test set of notes whose right
@@ -220,16 +220,13 @@ report, the web app, search by address, and trade names.
 
 Next, in order:
 
-1. **A trade name's own county, city and zip code reach the search**, so that a
-   county, city or zip code in a note can narrow a brand's many registrations (pull
-   request 43 holds the brief).
-2. **The test set grows to 50 checked cases**, with the right company
+1. **The test set grows to 50 checked cases**, with the right company
    first in 90%. This is the goal after launch.
-3. **A lawyer's review** of the questions in `docs/open_questions.md`, the draft
+2. **A lawyer's review** of the questions in `docs/open_questions.md`, the draft
    terms and privacy pages included, which comes after the launch (decision d33).
-4. **Hosting.** Until a contractor needs it, the app is served from the laptop
+3. **Hosting.** Until a contractor needs it, the app is served from the laptop
    (`docs/hosting_cloudflare_tunnel.md`, `docs/hosting_options.md`).
-5. **Version 1.1:** county courts, UCC (Uniform Commercial Code) filings and federal
+4. **Version 1.1:** county courts, UCC (Uniform Commercial Code) filings and federal
    bankruptcy.
 
 ---
