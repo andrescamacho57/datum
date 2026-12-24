@@ -1244,3 +1244,49 @@ phone first and is all Python. A report does not change while somebody reads it,
   small enough to accept and write down.
 - **The tradeoff.** It takes one run of the tests for each fault. And it tries the tests only against faults that
   somebody thought of. When the rule itself is wrong, the tests guard the wrong rule just as firmly.
+
+---
+
+## Slowly Changing Dimensions: Overwrite the Old Value or Keep It (Dec 23)
+
+- A dimension is a table that describes things, such as companies or jobs. Its values change now and then, and the
+  table needs a rule for what happens to the old one ([Microsoft
+  Learn](https://learn.microsoft.com/en-gb/training/modules/design-dimensional-models-fabric/5-implement-slowly-changing-dimensions)).
+- **Type 1 overwrites the old value**, and so the table keeps no history. Datum's `entity_lookup` answers like a type
+  1 table. It holds one row for each company, the one the state published last, and so it can say that a company is
+  inactive but not what it was before. The older files stay in the raw tables.
+- **Type 2 keeps every value.** A change writes an end date into the old row and adds a new row, and so each row says
+  from when to when it was true. The model history in `docs/model_policy.md` has this shape:
+
+| Job | Model | From | To |
+|---|---|---|---|
+| Building | Fable 5.2 | Nov 11, 2026 | Dec 23, 2026 |
+| Building | Opus 5.6 at `high` effort | Dec 23, 2026 | now |
+
+- dbt can keep such a table by itself. It calls the table a snapshot and names the two dates `dbt_valid_from` and
+  `dbt_valid_to` ([dbt docs](https://docs.getdbt.com/docs/build/snapshots)). Datum has none yet. The word has a second
+  meaning in these notes: a snapshot file is the state's full list on one day.
+- **The lesson.** Choose before the first change comes. An overwritten value is gone from the table, and only an older
+  copy can bring it back.
+- **The tradeoff.** A type 2 table grows with every change, and every query has to say which date it asks about. A
+  query that forgets the dates counts the same job twice.
+
+---
+
+## To Keep a Page Out of Google, Let Google Read It: `robots.txt` and `noindex` (Dec 23)
+
+- A search engine reads websites with a crawler, a program that opens a page and follows its links. A site can tell a
+  crawler two things, and they are easy to mix up.
+- **`robots.txt`** is one file for the whole site that says which pages a crawler may read. It does not keep a page
+  out of the results. Google says that a blocked page can still be listed, without a description, when another site
+  links to it ([Google](https://developers.google.com/search/docs/crawling-indexing/robots/intro)).
+- **`noindex`** is a note on one page, in its HTML or in the header of the server's answer, that asks search engines
+  not to list it. A crawler has to read the page to see the note, and so Google says that the page must not be blocked
+  in `robots.txt` ([Google](https://developers.google.com/search/docs/crawling-indexing/block-indexing)).
+- Until Dec 23, 2026 the app used both on every page, and so the file kept crawlers from ever reading the note. Pull
+  request 120 opened the file, took the note off three pages (the home page, the terms and the privacy page), and left
+  it on everything else, reports included.
+- **The lesson.** Reading a page and listing it are two permissions. To keep a page out of the results, allow the
+  reading and refuse the listing.
+- **The tradeoff.** Both are requests and not locks. Well-behaved crawlers follow them, and anyone with the address
+  can still open the page. A page that must stay private needs a password.
