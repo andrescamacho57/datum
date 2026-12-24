@@ -17,8 +17,9 @@ ignores. Which owners are companies is decided later, in dbt staging.
 
 What this module does, in order:
     1. download: ONE connection to the state's public file server. The two quarterly zips
-       are fetched and unpacked into data/raw/sunbiz/fic/quarterly/, each file under a
-       name that starts with the snapshot's date (20270103_FICFILE.TXT). Then the two daily
+       are fetched and unpacked into data/raw/sunbiz/fic/quarterly/. A file of a later
+       snapshot gets the snapshot's date in front of its name (20270103_FICFILE.TXT), and
+       the first snapshot keeps the state's own names (stored_name). Then the two daily
        folders are listed once each, and every daily file dated on or after the first
        snapshot is fetched, one after another with a short pause, into data/raw/sunbiz/fic/.
        A file already on disk at the same size is skipped. Every file that will be
@@ -215,8 +216,9 @@ def snapshot_date(raw_dir: Path = RAW_DIR) -> date | None:
 def stored_name(member: str, snapshot: date) -> str:
     """The name a snapshot file gets on disk, and so in raw: the snapshot's date in front of the state's own name.
 
-    Snowflake skips a file whose name it has loaded before, and the fetch manifest keeps one
-    row per name. Under the state's own name, the next snapshot would be passed over by both.
+    PUT, the upload to Snowflake, skips a name that is already on the stage, and this module
+    writes one manifest row per name. Under the state's own name, the next snapshot would be
+    passed over by both.
     """
     if snapshot == SNAPSHOT_DATE:                                  # the first snapshot was loaded under the state's bare names, and raw still holds it so
         return member
@@ -249,8 +251,13 @@ def zip_members(archive: Path) -> dict[str, int]:
     return members
 
 
-def unpack(archive: Path, snapshot: date) -> list[tuple[Path, int, str]]:
+def unpack(archive: Path, snapshot: date, recorded: dict[str, str]) -> list[tuple[Path, int, str]]:
     """Unpack every member of a snapshot zip next to it, under its stored_name(). Returns (path, size, checksum) per member, in name order.
+
+    recorded holds the checksum of every file that has a manifest row, by name. Raises when
+    a member would take the name of a recorded file and holds something else: the state sent
+    a list again, corrected, with the date it had. The file on disk is what raw was loaded
+    from, and overwriting it would leave a manifest row and raw lines that no file explains.
 
     The unpacking is done by the `unzip` program, not by Python's zipfile module. The state
     packs its snapshot zips with a method called Deflate64, which zipfile can list and cannot
@@ -277,6 +284,12 @@ def unpack(archive: Path, snapshot: date) -> list[tuple[Path, int, str]]:
                 f"{archive.name}: could not unpack {member} whole "
                 f"(unzip exit code {unpacking.returncode}, {size} of {expected_size} bytes)"
             )
+        if recorded.get(target.name, digest.hexdigest()) != digest.hexdigest():   # get() falls back to the same checksum when the name has no row
+            partial.unlink()                                       # the zip still holds it, so nothing is lost
+            raise FicInspectionError(
+                f"{archive.name}: its {member} is dated {snapshot}, as {target.name} is, and holds something else. "
+                "The state may have corrected its list. Nothing was replaced: take the lines loaded under that name out of raw before this one goes in"
+            )
         partial.replace(target)                                    # rename only when the whole member arrived
         unpacked.append((target, size, digest.hexdigest()))
     return unpacked
@@ -292,12 +305,12 @@ def record_snapshot(kind: FicKind, archive: Path, snapshot: date, fetched_at_utc
     ruling R23 does for every file fetched without a measured time. A file that already has
     a row gets no second one.
     """
-    recorded = {r.file_name for r in read_manifest(manifest_path) if r.source == SOURCE}
+    recorded = {r.file_name: r.sha256 for r in read_manifest(manifest_path) if r.source == SOURCE}   # name → checksum
     approximate = fetched_at_utc is None                           # no measured time was handed in
     if approximate:
         fetched_at_utc = datetime.fromtimestamp(archive.stat().st_mtime, tz=timezone.utc).replace(microsecond=0)   # seconds since 1970 are already UTC
     added = 0
-    for path, size, checksum in unpack(archive, snapshot):
+    for path, size, checksum in unpack(archive, snapshot, recorded):
         if path.name in recorded:                                  # unpacked again, already recorded
             continue
         append_record(FetchRecord(
@@ -309,7 +322,12 @@ def record_snapshot(kind: FicKind, archive: Path, snapshot: date, fetched_at_utc
 
 
 def download_quarterly(sftp, raw_dir: Path = RAW_DIR, manifest_path: Path = MANIFEST_PATH) -> tuple[int, int]:
-    """Fetch the two snapshot zips that are not already on disk at the same size, and unpack them. Returns (downloaded, skipped)."""
+    """Fetch the two snapshot zips that are not already on disk at the same size, and unpack them. Returns (downloaded, skipped).
+
+    Both zips are unpacked on every run, about 2.6 GB of text. That finishes a
+    run that stopped before its files had a manifest row, and it stops again, every time, on
+    a corrected list that unpack() refused.
+    """
     folder = raw_dir / QUARTERLY
     folder.mkdir(parents=True, exist_ok=True)                      # create data/raw/sunbiz/fic/quarterly/ if needed
     sizes = {entry.filename: entry.st_size or 0 for entry in sftp.listdir_attr(QUARTERLY_DIR)}   # one request: every name and size in the folder
@@ -328,8 +346,7 @@ def download_quarterly(sftp, raw_dir: Path = RAW_DIR, manifest_path: Path = MANI
         time.sleep(PAUSE_SECONDS)                                  # a short pause before the next file
     snapshot = snapshot_date(raw_dir)                              # only now: the date needs both zips
     for kind, fetched_at_utc in fetched.items():
-        if fetched_at_utc is not None or any(not path.exists() for path in quarterly_files(kind, raw_dir)):   # just fetched, or fetched before and never unpacked whole
-            record_snapshot(kind, folder / kind.quarterly_zip, snapshot, fetched_at_utc, manifest_path)
+        record_snapshot(kind, folder / kind.quarterly_zip, snapshot, fetched_at_utc, manifest_path)
     downloaded = sum(moment is not None for moment in fetched.values())
     return downloaded, len(fetched) - downloaded
 
@@ -346,7 +363,7 @@ def list_all(sftp) -> list[tuple[FicDailyFile, int]]:
 
 
 def list_remote(sftp) -> list[tuple[FicDailyFile, int]]:
-    """The files from list_all() that are in scope: dated on or after the snapshot."""
+    """The files from list_all() that are in scope: dated on or after the first snapshot."""
     return [(daily_file, size) for daily_file, size in list_all(sftp) if daily_file.file_date >= SNAPSHOT_DATE]
 
 
