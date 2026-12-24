@@ -227,12 +227,10 @@ def test_the_public_beta_starts_without_a_code_and_only_on_the_exact_word_yes():
         assert started_with({"APP_PUBLIC": setting}) == (1, []), setting
 
 
-def test_railway_builds_the_existing_dockerfile_and_checks_healthz():
-    import json
-    config = json.loads((ROOT / "railway.json").read_text())
-    assert config["build"] == {"builder": "DOCKERFILE", "dockerfilePath": "Dockerfile"} and (ROOT / "Dockerfile").is_file()
-    assert config["deploy"]["healthcheckPath"] == "/healthz"              # the one address that answers without a code in every mode
-    assert config["deploy"]["restartPolicyType"] == "ON_FAILURE"
+def test_no_railway_file_names_one_recipe_for_both_services():
+    """A railway.json at the root wins over each service's own settings: on Dec 24, 2026 it put the web app into the refresh service (Q134)."""
+    assert not [name for name in ("railway.json", "railway.toml") if (ROOT / name).exists()]
+    assert (ROOT / "Dockerfile").is_file()                                # the name Railway looks for when a service names no recipe: the app
 
 
 # --- The refresh programs' image (decision d39) ---------------------------------------------------------

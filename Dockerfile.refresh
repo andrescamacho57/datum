@@ -2,8 +2,8 @@
 #
 # The web app has its own recipe, `Dockerfile`. This image is apart from it for two reasons: the app
 # never needs the file-transfer library, and a change to the refresh must not touch what the public sees.
-# On Railway the service that uses it has the variable RAILWAY_DOCKERFILE_PATH=Dockerfile.refresh and the
-# rest of its settings from docs/refresh_railway.md, because railway.json describes the app.
+# On Railway the service that uses it names this file under Settings > Build > Dockerfile Path. The rest of
+# its settings are in docs/refresh_railway.md.
 #
 # No secret is in the image and today's program needs none. .dockerignore keeps data/ and secrets out.
 FROM python:3.12-slim

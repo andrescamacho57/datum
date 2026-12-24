@@ -1,6 +1,6 @@
 # The refresh programs on Railway
 
-The nightly refresh (decision d39 in `docs/decisions.json`) will run on Railway, beside the app. This page says how its service is set up. Today it runs one program, the test visit, which asks each publisher for the names of its newest files and downloads none of them (`src/datum/source_visit.py`). **Nothing here has been run on Railway yet.**
+The nightly refresh (decision d39 in `docs/decisions.json`) will run on Railway, beside the app. This page says how its service is set up. Today it runs one program, the test visit, which asks each publisher for the names of its newest files and downloads none of them (`src/datum/source_visit.py`). ✅ The service was set up this way on Dec 24, 2026, and ran twice that afternoon, both times by hand and from the branch of the pull request that wrote this page. [What the visits found](#what-the-visits-found) holds the result.
 
 Marks: ✅ read on Railway's own page (linked), 🟡 not stated there, or an estimate.
 
@@ -17,18 +17,36 @@ It asks for a list of names in the state's file server, one list on floridareven
 
 In the Railway project that holds the app, on https://railway.com/dashboard:
 
-1. **+ New**, then the GitHub repo `andrescamacho57/datum` 🟡. It gets a service of its own. Name it `refresh`.
-2. **Variables**: add `RAILWAY_DOCKERFILE_PATH` with the value `Dockerfile.refresh` ✅ (https://docs.railway.com/reference/dockerfiles). Without it Railway builds the app a second time. Add no other variable: the visit needs no secret.
-3. **Settings** > **Cron Schedule**: `0 8 * * 2-6`, which is 3 AM Eastern in winter from Tuesday to Saturday, because Railway counts in UTC ✅ (https://docs.railway.com/reference/cron-jobs).
-4. **Settings** > **Restart Policy**: **Never** ✅ (https://docs.railway.com/deployments/restart-policy). The program exits with 1 when a publisher did not answer, and Railway's default starts a program that failed again up to 10 times. Each start would ask every publisher again, the one that has just refused included.
-5. Leave the health check path empty and make no domain. The program answers nobody. `railway.json` in this repo sets both the restarts and the health check for the app. Railway says that a new service does not read it (question Q134). If the build log names `Dockerfile` and not `Dockerfile.refresh`, it was read: stop, and take the service down.
-6. **Deploy**.
+1. **+ Add**, type `empty`, and choose **Empty Service**. Name it `refresh`. An empty service builds nothing while its settings are still wrong.
+2. **Settings** > **Deploy** > **Cron Schedule** > **Custom**: `0 8 * * 2-6`, which is 3 AM Eastern in winter from Tuesday to Saturday, because Railway counts in UTC ✅ (https://docs.railway.com/reference/cron-jobs). The page then shows the restart policy as **Never** and says "Services with a cron schedule do not have a restart policy" ✅.
+3. **Settings** > **Scale** > **Regions**: **US East**, where the app and the database are. Railway had chosen Amsterdam.
+4. **Settings** > **Source** > **Connect Repo**: `andrescamacho57/datum`, branch `main`. Then select **Disable** beside "Auto deploys when pushed to GitHub". Each release of this service is reported to GitHub as if it were the app's, and it would start or cancel the app's live check. Choosing another branch later turns the switch on again ✅, so look at it after every change here.
+5. **Settings** > **Build** > **Dockerfile Path**: `/Dockerfile.refresh`. The field shows once Railway has found a Dockerfile, which can take a first deploy.
+6. Leave the health check path empty, make no domain and add no variable. The program answers nobody and needs no secret.
+7. **Deploy**. When the button stays grey, reload the page.
+8. Open **View logs** > **Build Logs**. The line "load build definition from" has to name `Dockerfile.refresh`. The details page is no proof: it named the right file while the web app was being built (question Q134).
+9. **Cron Runs** > **Run now**, for one run by hand.
+
+After a change to the program, deploy the service again by hand: the menu (⋮) of the newest deployment, and there the choice that takes the newest commit 🟡.
 
 **Done when** a run's log starts with `Visit of` and ends with `Every publisher answered.`, or names the publisher that did not. A run has exactly one line that starts with `Visit of`.
 
 Let it run for a week, five nights, and then remove the schedule. By then the hours are known, and the publishers are not asked for nothing.
 
 Railway skips a run when the one before it is still going ✅, so the program has to end by itself. It gives each publisher five minutes at most, which makes about 20 minutes the longest run.
+
+## How a run ends
+
+A publisher that does not answer is a result, so the program ends without an error and the log names the publisher. Railway tells GitHub about a run that ends with an error as if a release had failed. The first run did that, and the live check raised a false alarm about the web app (issue 166). The second run had the same publisher missing and ended without an error, and GitHub got no new status ✅.
+
+## What the visits found
+
+| Visit | The state's file server | State tax roll | Jacksonville's tax roll | Food permits |
+|---|---|---|---|---|
+| Thu, Dec 24, 2:16 PM Eastern | FAILED: `EOF during negotiation` | ok: 67 counties, newest posted Dec 22 | ok: dated Dec 1 | ok: 45,006 |
+| Thu, Dec 24, 2:28 PM Eastern | the same | the same | the same | the same |
+
+The state's file server let the program in from Railway, so port 22 is open there, and then hung up before the first list. It did the same to the Mac at 12:47 PM and 2:03 PM that day. `docs/access/sunbiz.md` says what else changed.
 
 ## What it costs
 
