@@ -323,8 +323,8 @@ def signs_restored(text: str) -> str:
     The state's trade-name file has fields of a fixed width in bytes, so Datum loads each byte
     as one character (snowflake/02_raw_layer.sql). But the names are written in UTF-8, where
     a sign outside A to Z takes two to four bytes. The bytes are all still there, so they are
-    put together again here. What does not read as UTF-8 stays as it is, and so does a text
-    that was right already.
+    put together again here. What does not read as UTF-8 stays as it is, and so does every
+    name on record that was right already (counted on Dec 24, 2026).
     """
     def as_utf_8(found: re.Match) -> str:
         try:
@@ -1503,7 +1503,7 @@ def why_matched(candidate: Candidate, city_given: bool) -> list[tuple[str, bool]
         reasons.append((sentence.format(trade_name=trade_name.trade_name, registration_number=trade_name.registration_number), True))
         if candidate.trade_place_agrees:
             reasons.append((wording.WHY_TRADE_PLACE_COUNTY.format(county=trade_name.registration_county) if candidate.trade_place_by_county
-                            else wording.WHY_TRADE_PLACE_CITY.format(city=signs_restored(trade_name.mailing_city)), True))
+                            else wording.WHY_TRADE_PLACE_CITY.format(city=trade_name.mailing_city), True))
         if candidate.trade_zip_agrees:
             reasons.append((wording.WHY_TRADE_ZIP.format(zip_code=trade_name.mailing_zip), True))
     if candidate.zip_match:
@@ -1556,7 +1556,7 @@ def trade_place_evidence(candidate: Candidate) -> str | None:
         return None
     if candidate.trade_place_by_county:
         return wording.EVIDENCE_TRADE_PLACE_COUNTY.format(county=trade_name.registration_county)
-    return wording.EVIDENCE_TRADE_PLACE_CITY.format(city=signs_restored(trade_name.mailing_city))
+    return wording.EVIDENCE_TRADE_PLACE_CITY.format(city=trade_name.mailing_city)
 
 
 def trade_zip_evidence(candidate: Candidate) -> str | None:

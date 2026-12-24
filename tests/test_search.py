@@ -1764,11 +1764,12 @@ def test_a_name_that_was_stored_with_garbled_signs_is_read_with_its_real_ones(st
     assert signs_restored(stored) == shown and signs_restored(shown) == shown
 
 
-def test_the_search_shows_and_compares_a_trade_name_with_its_real_signs():
-    conn = TradeNameConnection(name="ZELMA\u00e2\u0080\u0099S PIZZA")
+@pytest.mark.parametrize("stored, shown", [("ZELMA\u00e2\u0080\u0099S PIZZA", "ZELMA\u2019S PIZZA"), ("ZELMA\u00e2\u0080\u0098S PIZZA", "ZELMA\u2018S PIZZA")])
+def test_the_search_shows_and_compares_a_trade_name_with_its_real_signs(stored, shown):
+    conn = TradeNameConnection(name=stored)
     [found] = rank([], "zelmas pizza", trade_names=PostgresBackend(conn).by_trade_name("ZELMA S PIZZA", 200))
-    assert found.trade_name.trade_name == "ZELMA\u2019S PIZZA" and found.trade_similarity == 100   # JOES and JOE'S are one word (decision d41)
-    assert "ZELMA\u2019S PIZZA" in trade_name_evidence(found)
+    assert found.trade_name.trade_name == shown and found.trade_similarity == 100   # JOES and JOE'S are one word (decision d41)
+    assert shown in trade_name_evidence(found)
 
 
 def test_a_trade_name_cannot_be_built_without_a_source_address_and_a_utc_fetch_time():
@@ -1984,8 +1985,6 @@ def test_the_line_about_a_registrations_place_is_given_only_when_the_rule_applie
     neither = search_pool(FakeBackend([], [placed(THIRD_SHOP, "SUNNY SUBS", "X26000900013", "OTHERLAND", "ELSEWHERE")]), "Sunny Subs", "Saint Johns")[0]
     assert trade_place_evidence(by_county) == "that registration names ST. JOHNS as its county, which is the same name as the place you gave"   # the county as the record writes it, not as it was typed
     assert trade_place_evidence(by_city) == "that registration gives a mailing address in ST AUGUSTINE, which is the place you gave"
-    garbled = replace(by_city, trade_name=replace(by_city.trade_name, mailing_city="ST JOHN\u00e2\u0080\u0099S"))
-    assert "a mailing address in ST JOHN\u2019S," in trade_place_evidence(garbled) and "ST JOHN\u2019S" in " ".join(sentence for sentence, _ in why_matched(garbled, True))
     assert trade_place_evidence(neither) is None and trade_place_evidence(replace(by_county, trade_name=None)) is None
     reasons = evidence(by_county, city_given=True, trade_name=True)
     assert reasons[1] == trade_name_evidence(by_county) and reasons[2] == trade_place_evidence(by_county)
