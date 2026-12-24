@@ -65,17 +65,35 @@
 
 {% macro lien_files_through_rows() %}
     {#- The last day the federal lien files loaded cover. The lien caveat says
-        "published through" this date, so both marts must read one value.
-        For a daily file that is its own date. For a full list it is the day
-        of the newest event in it, because a list can be dated a few days after
-        the last thing it holds: the one dated 2026-10-03 stops at Oct 1. The
-        inner case leaves out an event date mistyped into the future. -#}
-    select max(case
-        when source_kind = 'quarterly'
-            then case when event_filing_date <= published_on then event_filing_date end
-        else published_on
-    end) as through_date
-    from {{ ref('stg_sunbiz__flr_events') }}
+        "through" this date, so both marts must read one value.
+        For a daily file that is its own date. A full list can be dated a few
+        days after the last thing it holds: the one dated 2026-10-03 stops at
+        Oct 1. So a list goes through the day of its newest lien or of its
+        newest event, whichever is earlier. A date mistyped into the future is
+        left out. -#}
+    select max(through_date) as through_date
+    from (
+        select published_on as through_date
+        from {{ ref('stg_sunbiz__flr_events') }}
+        where source_kind = 'daily'
+
+        union all
+
+        select least(f.newest_lien, e.newest_event)
+        from (
+            select published_on, max(filing_date) as newest_lien
+            from {{ ref('stg_sunbiz__flr_filings') }}
+            where source_kind = 'quarterly' and filing_date <= published_on
+            group by published_on
+        ) as f
+        inner join (
+            select published_on, max(event_filing_date) as newest_event
+            from {{ ref('stg_sunbiz__flr_events') }}
+            where source_kind = 'quarterly' and event_filing_date <= published_on
+            group by published_on
+        ) as e
+            on e.published_on = f.published_on
+    ) as files
 {% endmacro %}
 
 
@@ -126,7 +144,7 @@
         -- greatest returns NULL if either side is NULL, so coalesce gives it
         -- the first value again when there is no such file.
 
-        'Open or closed is read from the state''s federal lien files published through '
+        'Open or closed is read from the state''s federal lien files through '
             || to_char(t.through_date, 'YYYY-MM-DD')
             || '. A release filed after that date is not reflected. The state''s files carry no dollar amount.' as caveat,
         -- Two single quotes inside a text value make one apostrophe.
