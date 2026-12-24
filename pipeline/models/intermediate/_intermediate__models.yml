@@ -241,6 +241,48 @@ unit_tests:
           - {source_record_id: L8, party_seq: 1, document_number: null, link_status: NO_MATCH,  matched_on: null,        link_reason: no_company_with_this_match_key}
           - {source_record_id: L9, party_seq: 1, document_number: C11,  link_status: AMBIGUOUS, matched_on: null,        link_reason: date_unknown}
 
+  - name: a_newer_snapshot_replaces_the_debtors_of_a_lien
+    description: >
+      Four liens in two snapshots. N1 loses its second debtor in the newer
+      one, so only the first is linked. N2 keeps its debtor number and the
+      newer snapshot names another business there. N3 is named against a
+      person in the newer snapshot, and staging keeps no person, so nothing
+      is linked. N4 is only in the older snapshot: it stays linked, because
+      int_federal_liens_status closes it and the report then says so.
+    model: int_federal_lien_links
+    given:
+      - input: ref('stg_sunbiz__flr_filings')
+        rows:
+          - {filing_doc_number: N1, filing_date: 2024-03-01, published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: N1, filing_date: 2024-03-01, published_on: 2027-01-03, loaded_at: 2027-01-04}
+          - {filing_doc_number: N2, filing_date: 2024-03-01, published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: N2, filing_date: 2024-03-01, published_on: 2027-01-03, loaded_at: 2027-01-04}
+          - {filing_doc_number: N3, filing_date: 2024-03-01, published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: N3, filing_date: 2024-03-01, published_on: 2027-01-03, loaded_at: 2027-01-04}
+          - {filing_doc_number: N4, filing_date: 2024-03-01, published_on: 2026-10-03, loaded_at: 2026-11-12}
+      - input: ref('stg_sunbiz__flr_debtors')
+        rows:
+          - {filing_doc_number: N1, debtor_seq: 1, debtor_name: 'ACME LLC',  zip5: '32256', published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: N1, debtor_seq: 2, debtor_name: 'BOLT LLC',  zip5: '32256', published_on: 2026-10-03, loaded_at: 2026-11-12}   # only in the older snapshot
+          - {filing_doc_number: N1, debtor_seq: 1, debtor_name: 'ACME LLC',  zip5: '32256', published_on: 2027-01-03, loaded_at: 2027-01-04}
+          - {filing_doc_number: N2, debtor_seq: 1, debtor_name: 'CEDAR LLC', zip5: '32256', published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: N2, debtor_seq: 1, debtor_name: 'DELTA LLC', zip5: '32256', published_on: 2027-01-03, loaded_at: 2027-01-04}
+          - {filing_doc_number: N3, debtor_seq: 1, debtor_name: 'ECHO LLC',  zip5: '32256', published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: N4, debtor_seq: 1, debtor_name: 'GOLF LLC',  zip5: '32256', published_on: 2026-10-03, loaded_at: 2026-11-12}
+      - input: ref('int_company_match_keys')
+        rows:
+          - {document_number: C01, match_key: 'ACME',  zip5: '32256', file_date: 2020-01-01}
+          - {document_number: C02, match_key: 'BOLT',  zip5: '32256', file_date: 2020-01-01}
+          - {document_number: C03, match_key: 'CEDAR', zip5: '32256', file_date: 2020-01-01}
+          - {document_number: C04, match_key: 'DELTA', zip5: '32256', file_date: 2020-01-01}
+          - {document_number: C05, match_key: 'ECHO',  zip5: '32256', file_date: 2020-01-01}
+          - {document_number: C06, match_key: 'GOLF',  zip5: '32256', file_date: 2020-01-01}
+    expect:
+      rows:
+          - {source_record_id: N1, party_seq: 1, document_number: C01, link_status: CONFIRMED}
+          - {source_record_id: N2, party_seq: 1, document_number: C04, link_status: CONFIRMED}
+          - {source_record_id: N4, party_seq: 1, document_number: C06, link_status: CONFIRMED}
+
   - name: lien_links_follow_ruling_r29
     description: >
       Ruling R29. Eight debtors whose names each match a company. A ZIP code
