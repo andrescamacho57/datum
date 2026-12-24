@@ -3,7 +3,7 @@
 -- Why: CLAUDE.md rule 3 says every fact carries a source URL and a UTC fetch timestamp. The raw
 -- tables record when Snowflake LOADED a file (loaded_at), which is not when we FETCHED it from the
 -- source. The manifest records the fetch: file name, exact address, UTC time, size and checksum.
--- Each downloader in src/datum/ writes it as it downloads.
+-- Each downloader in src/datum/ writes it as it downloads, and dbpr_drop.py for a DBPR file that a person saved.
 --
 -- This script is safe to rerun, and it is meant to be run TWICE the first time (same pattern as
 -- scripts 13–15):
@@ -47,10 +47,10 @@ CREATE TABLE IF NOT EXISTS datum.raw.fetch_manifest (      -- one row per line o
   source          VARCHAR,                                 -- field 1: which source the file belongs to: dbpr, duval or sunbiz_flr
   file_name       VARCHAR,                                 -- field 2: the fetched file's name on disk, e.g. d2026110501id.16
   source_url      VARCHAR,                                 -- field 3: the exact address it came from
-  fetched_at_utc  VARCHAR,                                 -- field 4: when the download finished, UTC, as text: 2026-11-18T07:10:39Z
+  fetched_at_utc  VARCHAR,                                 -- field 4: when the file was fetched, UTC, as text: 2026-11-18T07:10:39Z
   size_bytes      VARCHAR,                                 -- field 5: the file's size as fetched
   sha256          VARCHAR,                                 -- field 6: checksum of the bytes as fetched
-  is_approximate  VARCHAR,                                 -- field 7: 'true' when the fetch time is a file modification time, not a measured one
+  is_approximate  VARCHAR,                                 -- field 7: 'true' when the fetch time was not measured but read from the file on disk
   source_file     VARCHAR,                                 -- which staged file THIS ROW came from (always fetch_manifest.csv.gz): raw's usual provenance column
   loaded_at       TIMESTAMP_NTZ                            -- when COPY loaded it (provenance)
 );
@@ -94,7 +94,7 @@ raw_files AS (                                             -- every distinct fil
 )
 SELECT COALESCE(m.source, r.source)                                AS source,
        COUNT(m.source_file)                                        AS manifest_files,                  -- files the manifest knows
-       COUNT_IF(m.is_approximate = 'true')                         AS approximate_fetch_time,          -- backfilled from a modification time
+       COUNT_IF(m.is_approximate = 'true')                         AS approximate_fetch_time,          -- read from the file on disk, not measured
        COUNT(r.source_file)                                        AS distinct_source_files_in_raw,    -- files with rows in raw
        COUNT_IF(r.source_file IS NULL)                             AS manifest_files_not_in_raw,       -- fetched but holding no rows
        COUNT_IF(m.source_file IS NULL)                             AS raw_files_without_manifest_row   -- expected 0

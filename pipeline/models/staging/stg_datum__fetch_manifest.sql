@@ -58,8 +58,8 @@ typed as (
         -- Checksum of the bytes as fetched: 64 hexadecimal characters.
 
         to_boolean(is_approximate)                         as is_approximate,
-        -- TRUE when fetched_at_utc is the file's modification time (a file
-        -- downloaded before the manifest existed), not a measured fetch time.
+        -- TRUE when fetched_at_utc was not measured but read from the file on
+        -- disk: the time it was changed, or created (src/datum/dbpr_drop.py).
 
         loaded_at                                          as manifest_loaded_at
         -- When this manifest row was loaded into Snowflake (provenance of

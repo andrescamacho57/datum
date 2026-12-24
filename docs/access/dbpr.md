@@ -38,6 +38,17 @@ The starting points in the brief were both correct. A fiscal year runs July to J
 
 Nothing forbids the download, so the leg went ahead. Whether silence is enough for showing this data in a paid product is a question for Andres and counsel, not answered here.
 
+## How a newer file gets in
+
+A person downloads it, because no program of Datum's asks this host (question Q138). A program on the Mac does the rest (decision d39).
+
+1. Open the download page above in a browser, about once a month, and save `CONSTRUCTIONLICENSE_1.csv` and the newest discipline file into the folder `DBPR files/Drop here`, which is in the Mac's home folder. A copy that the browser calls `CONSTRUCTIONLICENSE_1 (1).csv` is fine. Use a normal window and not a private one, because the program reads the note a browser leaves about where a file came from, and a file with no such note is not taken in.
+2. `src/datum/dbpr_drop.py` checks the name, the columns, the number of rows and that the file came from DBPR's own site. It puts the day of the download in front of the name, writes the file's row in the fetch manifest and uploads both to their Snowflake stages. The file then stands in `data/raw/dbpr/`, and until Snowflake has taken it, in `to_upload/` beside it. The fetch time is the time the file was created on the Mac, so it is marked as approximate.
+3. A file that is broken, repeated, older than the one Datum holds, or of a kind Datum does not know is moved to `DBPR files/Not taken in`, and nothing is uploaded. So is a second version of a file from one day, because the day is all that tells two versions apart. `DBPR files/What happened.txt` gives the reason in one line for each file.
+4. Scripts 14 and 18 in `snowflake/` load it, and dbt builds from it. Until the nightly refresh exists, a person runs them.
+
+The Mac runs the program whenever that folder changes, and once an hour in case a change was missed, after `python src/datum/dbpr_drop.py install` was run once. It runs a copy of the program in the hidden folder `DBPR files/.program`, so `install` is run again, from `~/datum`, after a change of `dbpr_drop.py`, `dbpr.py` or `manifest.py`. `uninstall` stops it. Whether a browser still gets the download page is not known: nobody has tried since the bot check was seen on Dec 18, 2026.
+
 ## Update cadence
 
 - Licensee file: "refreshed weekly" (ReadMe). The download page's "Date" column was blank on 2026-11-12, so the file's own date can't be read from the page.
