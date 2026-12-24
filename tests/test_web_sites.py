@@ -363,6 +363,15 @@ def test_a_card_agrees_by_a_location_near_the_typed_place_or_at_the_address_or_b
     assert card.sites.agrees is agrees
 
 
+def test_a_location_that_is_only_near_stands_under_a_principal_address_in_the_typed_zip_code():
+    # The reader typed the ZIP code of the principal address, so that address is the one they know.
+    near = replace(MIAMI, place_name="INVENTED AIR #3", name_key="INVENTED AIR", street="1 INVENTED AVE", zip5="33427", city="BOCA RATON", latitude=26.60, longitude=-80.08)
+    text = words(cards(page_for([near], zip_code="33426").text)[0])
+    assert text.index("Principal address 1 Invented Way") < text.index("1 Invented Ave")
+    inside = words(cards(page_for([replace(near, zip5="33426")], zip_code="33426").text)[0])
+    assert inside.index("1 Invented Ave") < inside.index("Principal address 1 Invented Way")   # one in that very ZIP code stands first, as before
+
+
 def test_a_location_in_the_fold_with_the_typed_zip_code_softens_the_caution():
     owner = elsewhere(entity_name="QUILL FERNS HOLDINGS LLC", name_key="QUILL FERNS HOLDINGS LLC")
     at_the_address = replace(MIAMI, place_name="QUILL SUPPLIES", name_key="QUILL SUPPLIES")

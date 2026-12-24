@@ -432,11 +432,13 @@ def bare(name: str) -> str:
     return " ".join(re.sub(r"[^A-Z0-9]+", " ", name.upper().replace("'", "")).split())
 
 
-def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name: str, zip_code: str = "", place_given: bool = False, measured_from: str = "", all_read: bool = True) -> Candidate:
+def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name: str, zip_code: str = "", place_given: bool = False, measured_from: str = "", all_read: bool = True,
+                   principal_in_zip: bool = False) -> Candidate:
     """The same card with the company's locations on record, in the order they come in (places.nearest_first). A company with none gets the card back as it was.
 
     With a place typed, the first location stands beside the principal address and the others in a fold.
     With none typed, no location is nearer than another, so all of them stand in the fold, unless there is only one.
+    `principal_in_zip` is True when the principal address itself is in the typed ZIP code. A location that is only near it then stands second.
     `all_read` is False when the company has more locations than were read: then nothing is counted and none is called the nearest.
     """
     if not sites:
@@ -458,7 +460,7 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
 
     trades_as = place_fact(on_sign, on_sign.place_name) if on_sign else None
     on_page = site_for_page(first, typed_zip=zip_code) if first else None
-    leads = bool(first and (first.here or first.near or prints_zip))
+    leads = bool(first and (first.here or prints_zip or first.near and not principal_in_zip))
     if on_page and leads:                   # a location that does not lead stands under the principal address, and a name above that one would be read as the name there
         # A registered trade name stands in the pill before a location's name. "Trades as CINEMARK PALACE 20" is no name of the theater under it, so that one keeps its own.
         above = candidate.trade_name or trades_as or candidate.name
