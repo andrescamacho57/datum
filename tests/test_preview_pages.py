@@ -88,7 +88,7 @@ def test_each_state_shows_the_thing_it_is_named_for():
     assert "New company" in text["15_report_new_company"]
     assert "No flags found in the sources checked." in text["16_report_no_flags"]
     assert "chosen by the user from a shortlist." in text["17_report_from_shortlist"]
-    assert "Location on record in ZIP code 33426 INVENTED AIR #1" in text["21_shortlist_locations"] and "29 other Florida locations found on record" in text["21_shortlist_locations"]
+    assert "Trades as INVENTED AIR #1 In ZIP code 33426 100 Invented Plaza Unit 8" in text["21_shortlist_locations"] and "29 other Florida locations found on record" in text["21_shortlist_locations"]
     assert "30 Florida locations found on record" in text["22_shortlist_no_place"] and "Add a city or a ZIP code" in text["22_shortlist_no_place"]
     assert "Matches in unit 8 INVENTED AIR #1" in text["23_address_with_a_unit"] and "Other matching locations on record INVENTED NAILS" in text["23_address_with_a_unit"]
     assert "on record under" in text["24_locations_without_a_company"] and "under this name with no company named INVENTED NAILS" in text["24_locations_without_a_company"]

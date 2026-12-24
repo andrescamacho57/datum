@@ -1,8 +1,11 @@
-{# Locations whose name holds every typed word and whose record does not settle which company runs them (leg N2). #}
+{% import "_links.html" as links with context %}{# Locations whose name holds every typed word and whose record does not settle which company runs them (leg N2). #}
 <section class="without-a-company">
 <h2>{{ w.HEADING_SITES_WITHOUT_A_COMPANY if without_a_company|length > 1 else w.HEADING_SITE_WITHOUT_A_COMPANY }}</h2>
 {% for site in without_a_company %}<article>
-{% include "_site.html" %}</article>
+{% with sources_below = True %}{% include "_site.html" %}{% endwith %}<details class="fold proof"><summary>{{ w.FOLD_SOURCES }}</summary>
+<p class="source"><small>{% if site.zip_note %}{{ site.zip_note }} {% endif %}{{ links.site_records(site) }}</small></p>
+</details>
+</article>
 {% endfor %}{% if more_without_a_company %}<p class="note">{{ more_without_a_company }}</p>
 {% endif %}<p class="note">{{ w.SITES_WITHOUT_A_COMPANY if without_a_company|length > 1 else w.SITE_WITHOUT_A_COMPANY }}</p>
 </section>

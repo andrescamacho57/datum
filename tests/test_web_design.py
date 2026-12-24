@@ -255,15 +255,16 @@ def test_a_cards_tags_are_styled_by_one_rule_and_only_the_active_tag_has_the_sof
 
 
 def test_a_card_reads_top_to_bottom_in_the_order_andres_gave_and_its_fold_is_closed():
-    # Dec 18, 2026: name, the trade-name pill, the address beside a pin, the nearest location on record and the fold of the others (leg N2), the tags, the document number, the license line, the fold
-    # "Why this matched", the source. It fails if a part of the card is moved, if the reasons stand open on the card again, or if
+    # Dec 18 and 24, 2026: name, the trade-name pill, the addresses beside a pin (a location in or near the typed place first, else the principal one), the fold of the other locations, the tags, the
+    # license line, and one closed fold with the reasons, the document number and every source. It fails if a part of the card is moved, if the reasons stand open on the card again, or if
     # the pin is drawn with a fill or a color of its own. The template is read, so the order holds for every card.
     card = (WEB / "templates" / "_candidate.html").read_text()
-    parts = ["<h2>", '<p class="trades-as">', "links.address_row(candidate.street, candidate.place, ", '<div class="site">\n<p class="where-label">', '<details class="fold sites">', '<p class="tags">', '<p class="docnum">', '<p class="license">',
-             '<details class="fold why">', '<p class="source">', '<p class="source trade-source">']
+    parts = ["<h2>", '<p class="trades-as">', '(("location", "principal") if leads else ("principal", "location"))', '<p class="where-label">{{ candidate.sites.label }}</p>', "links.address_row(candidate.street, candidate.place, ", '<details class="fold sites">', '<p class="tags">',
+             '<p class="license">', '<details class="fold why">', '<ul class="reasons">', '<p class="docnum">', '<p class="source license-source">', '<p class="source site-records">', '<p class="source">', '<p class="source trade-source">']
     places = [card.index(part) for part in parts]
     assert places == sorted(places) and all(card.count(part) == 1 for part in parts)
     assert card.count("<ul") == 1 and card.index('<details class="fold why">') < card.index('<ul class="reasons">') < card.rindex("</details>")   # every reason is inside the last fold
+    assert card.rindex('<p class="source') < card.rindex("</details>") and "LABEL_SOURCE" not in card[:card.index('<details class="fold why">')]   # and so is every source
     assert "candidate.evidence" not in card and "candidate.mark" not in card  # the old bullets, with the status among them, and the mark beside the name are gone
     # The head of a report lays the same three parts out in the same order, with the card's own classes, so one set of rules styles both (Dec 18, 2026).
     report = (WEB / "templates" / "report.html").read_text()

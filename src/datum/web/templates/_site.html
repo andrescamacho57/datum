@@ -1,5 +1,6 @@
-{% import "_links.html" as links with context %}{# One location on record (leg N2): the name on the record, its address beside a pin, and every record that lists it. #}
-<p class="site-name as-recorded">{{ site.name.text }}</p>
-{{ links.address_row(site.street, site.place, "") }}
-{% if site.zip_note %}<p class="note">{{ site.zip_note }}</p>
-{% endif %}<p class="site-records"><small>{{ links.site_records(site) }}</small></p>
+{% import "_links.html" as links with context %}{# One location on record (leg N2): the name on the record unless the card has it above, its address beside a pin, and every record
+   that lists it. A card's first location has its records in the card's last fold (`sources_below`). #}
+{% if not site.name_above %}<p class="site-name as-recorded">{{ site.name.text }}</p>
+{% endif %}{{ links.address_row(site.street, site.place, "") }}
+{% if not sources_below %}{% if site.zip_note %}<p class="note">{{ site.zip_note }}</p>
+{% endif %}<p class="site-records"><small>{{ links.site_records(site) }}</small></p>{% endif %}

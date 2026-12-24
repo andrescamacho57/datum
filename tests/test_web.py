@@ -449,9 +449,9 @@ def test_a_note_that_names_a_business_gives_a_shortlist_with_the_right_company_f
     assert len({token for _, token, _ in names}) == 1                     # one random token for the whole shortlist
     text = seen(answer.text)
     assert "Which company do you mean?" in text
-    assert 'I read that as: the business name "Invented Air Conditioning", the city "Boynton Beach"' in text
-    # The card as redesigned on Dec 18, 2026: the address beside a pin, the street in title case over the city and state, then the two tags, then the number.
-    assert "INVENTED AIR CONDITIONING, LLC 1 Invented Way Boynton Beach, FL Active with the state · Strong match Document number T26000000001" in text
+    assert "I read that as" not in text and 'You typed the business name "Invented Air Conditioning" the city "Boynton Beach"' in text   # once, in the closed fold under the list
+    # The card as redesigned on Dec 18, 2026: the address beside a pin, the street in title case over the city and state, then the two tags. Since Dec 24 the number stands in the closed fold.
+    assert "INVENTED AIR CONDITIONING, LLC 1 Invented Way Boynton Beach, FL Active with the state · Strong match Why this matched, and the sources" in text and "Document number T26000000001" in text
     assert (map_street("1 Invented Way") + '<span class="unseen">, </span><span class="place as-recorded">Boynton Beach, FL</span>' + MAP_CUE + '</span></a></p>') in answer.text
     assert answer.text.count('<span class="street as-recorded">') == 4    # four of the five cards: the fifth company's record has no address, and its card says nothing of one
     assert answer.text.count('<p class="where">') == 4 and answer.text.count('<svg class="pin"') == 4   # no pin without an address beside it
@@ -661,7 +661,7 @@ def test_a_company_found_through_a_trade_name_says_so_on_its_card_with_the_regis
     line = "You typed SUNNY SUBS BARTRAM PARK, which is a trade name this company registered with the state (registration X26000900001)."
     why = first_card.split('<details class="fold why">')[1].split("</details>")[0]
     assert f'<li class="as-recorded">{line}</li>' in why                  # the reason is a sentence inside the card's closed fold, and ends at the number: no link of its own
-    assert "<summary>Why this matched</summary>" in why and line not in first_card.replace(why, "")
+    assert "<summary>Why this matched, and the sources</summary>" in why and line not in first_card.replace(why, "")
     assert "https://" not in seen(first_card)                             # no address stands as text anywhere on the card
     assert f'<p class="source trade-source">{trade_source_line("X26000900001")}</p>' in first_card   # the registration's citation, its OWN fetch date, and a link that says what it opens
     assert first_card.count('href="https://dos.fl.gov/sunbiz/search/"') == 1   # the state's search page is linked once
@@ -920,7 +920,7 @@ def test_an_address_alone_lists_the_one_active_company_there_and_says_two_inacti
     answer = browser.post("/search", data={"note": "8586 palm pwwy"})
     text = seen(answer.text)
     assert answer.status_code == 200 and handed == ["8586 palm pwwy"] and "doesn't name one" not in text
-    assert "Companies by principal address" in text and 'I read that as: the street "8586 palm pwwy"' in text
+    assert "Companies by principal address" in text and 'You typed the street "8586 palm pwwy"' in text and "I read that as" not in text
     assert "UNKNOWN" not in answer.text and 'the business name "' not in text   # what the reply holds as a name, when it names no business, is never shown
     links = re.findall(r'<h2><a href="/company/(T\d{11})\?from=([A-Za-z0-9_-]{16,})">([^<]+)</a></h2>', answer.text)
     assert [(number, name) for number, _, name in links] == [("T26000000200", "INVENTED PIZZA 0 LLC")]   # the ACTIVE company, and it alone
@@ -983,7 +983,7 @@ def test_a_city_given_with_an_address_keeps_only_the_companies_in_that_city_and_
                         entity_name="INVENTED GLASS OF MIAMI LLC", name_key="INVENTED GLASS OF MIAMI LLC", principal_address_1="8586 PALM AVE", principal_city="MIAMI")
     with_city, _ = make(extract=lambda note: {**BY_ADDRESS, "city": "Orlando"}, companies=companies + [elsewhere])
     text = seen(client_for(with_city).post("/search", data={"note": "8586 palm pwwy orlando"}).text)
-    assert 'I read that as: the street "8586 palm pwwy", the city "Orlando"' in text
+    assert 'You typed the street "8586 palm pwwy" the city "Orlando"' in text
     assert "INVENTED PIZZA 0 LLC" in text and "MIAMI" not in text and "1 active company matches." in text
     assert address_fold("8586 palm pwwy", "8586", "Orlando") + " Why this company matched INVENTED PIZZA 0 LLC ✓ house number 8586 ✓ street name PALM ✓ city ORLANDO" in text
     no_city, _ = make(extract=lambda note: dict(BY_ADDRESS), companies=companies + [elsewhere])
@@ -1216,7 +1216,7 @@ def test_markup_in_an_address_or_in_the_street_that_was_read_is_shown_as_text_on
     hostile = replace(base, entity_name="INVENTED PIZZA " + mark, principal_address_1="8586 PALM PKWY " + mark)   # its street's words are PALM, PKWY, I, X and I
     app, _ = make(extract=lambda note: {**BY_ADDRESS, "street": "8586 palm pwwy " + mark}, companies=[hostile])
     answer = client_for(app).post("/search", data={"note": "8586 palm pwwy"})
-    assert "T26000000200" in answer.text and "<i>" not in answer.text and answer.text.count("&lt;i&gt;x&lt;/i&gt;") == 5   # the name, the address, what was read, and in the fold what was typed and the name again
+    assert "T26000000200" in answer.text and "<i>" not in answer.text and answer.text.count("&lt;i&gt;x&lt;/i&gt;") == 4   # the name, the address, and in the fold what was typed and the name again
 
 
 # --- The report page -----------------------------------------------------------------------------
@@ -1479,7 +1479,7 @@ def test_a_shortlist_and_an_address_page_fold_each_rule_paragraph_and_keep_the_c
     assert len(page.folds) == 1 and page.folds[0]["summary"] == HOW and not page.folds[0]["open"]   # one fold, under the list, closed
     assert page.folds[0]["text"].startswith('You typed the business name "Acme Roofing" the city "Jacksonville" ' + NAME_RULE_WITH_A_CITY + " How the list is ordered "
                                             + S12_SENTENCE + " Why each company matched ")   # the rule of the marks (Q136), then rule S12's sentence under its own heading
-    assert 'I read that as: the business name "Acme Roofing", the city "Jacksonville"' in page.outside
+    assert "I read that as" not in answer.text                             # the fold above says it
     assert "2 companies on this list match at the level Likely." in page.outside and page.articles_inside == 0
     assert all(f"/company/T2600000020{n}" in " ".join(page.links_outside) for n in range(1, 6))   # all five cards, with their links
 
@@ -1487,7 +1487,7 @@ def test_a_shortlist_and_an_address_page_fold_each_rule_paragraph_and_keep_the_c
     page = folds_of(client_for(app).post("/search", data={"note": "8586 palm pwwy"}).text)
     folded = address_fold("8586 palm pwwy", "8586") + " Why this company matched INVENTED PIZZA 0 LLC ✓ house number 8586 ✓ street name PALM"
     assert page.folds == [{"open": False, "summary": HOW, "text": folded}, {"open": False, "summary": HOW, "text": S8_SENTENCE}]   # each where it stood
-    for line in ('I read that as: the street "8586 palm pwwy"', "1 active company matches.", "2 inactive companies also match and are not listed."):
+    for line in ("1 active company matches.", "2 inactive companies also match and are not listed."):
         assert line in page.outside, line
     assert page.articles_inside == 0 and "/company/T26000000200" in " ".join(page.links_outside)
 
@@ -1539,7 +1539,7 @@ def test_markup_in_any_value_a_page_shows_is_escaped_and_no_template_can_switch_
     report = browser.get(re.search(r'href="(/company/[^"]+)"', shortlist.text).group(1))
     under, _ = make(companies=seven, extract=lambda note: {"business_name": "Invented Air", "city": "", "street": "", "is_specific": True})
     under_the_list = client_for(under).post("/search", data={"note": "invented air"})
-    for answer, times in ((shortlist, 4), (report, 9), (under_the_list, 7)):
+    for answer, times in ((shortlist, 3), (report, 9), (under_the_list, 7)):
         assert "<i>" not in answer.text and answer.text.count("&lt;i&gt;x&lt;/i&gt;") >= times, (answer.url, answer.text.count("&lt;i&gt;x&lt;/i&gt;"))
     for path in sorted((WEB / "templates").glob("*.html")):               # and no template may opt out of escaping, for any value
         text = path.read_text()
@@ -2453,7 +2453,8 @@ def test_a_shortlist_card_says_its_companys_license_once_with_dbprs_search_page_
     assert len(cards) == 5
     link = record_link(DBPR_SEARCH, "DBPR&#39;s license search page")
     assert ('<p class="license"><strong>Licensed as:</strong> <span class="as-recorded">certified roofing contractor (DBPR license CCC0000001, current, active, expiration date 2027-08-31)</span>'
-            f' <small>(Each license here names this company and is held by a person. Source: {link} · fetched about 2026-11-12)</small></p>') in cards["T26000000910"]
+            ' <small>(Each license here names this company and is held by a person.)</small></p>') in cards["T26000000910"]
+    assert f'<p class="source license-source"><small>Florida DBPR license CCC0000001. Source: {link} · fetched about 2026-11-12</small></p>' in cards["T26000000910"].split('<details class="fold why">')[1]   # its source, in the closed fold
     # Three licenses: the first by number, how many more, one link. The kind is DBPR's words in lower case, escaped, never markup.
     assert ('<span class="as-recorded">certified air conditioning contractor (DBPR license CAC0000004, current, active, expiration date 2027-08-31)</span> and 2 more licenses <small>'
             in cards["T26000000911"])
@@ -2461,7 +2462,7 @@ def test_a_shortlist_card_says_its_companys_license_once_with_dbprs_search_page_
     for number in ("T26000000910", "T26000000911"):
         card = cards[number]
         assert card.count("Licensed as:") == 1 and card.count(DBPR_SEARCH) == 1
-        assert card.index('<p class="docnum">') < card.index('<p class="license">') < card.index('<details class="fold why">') < card.index('<p class="source">')   # under the number, above the fold and the company's own source (Dec 18, 2026)
+        assert card.index('<p class="tags">') < card.index('<p class="license">') < card.index('<details class="fold why">') < card.index('<p class="docnum">') < card.index(DBPR_SEARCH) < card.index('<p class="source">')   # above the fold, which holds the number and every source (Dec 24, 2026)
     # No license in the data, only one whose status a page may not print, or only ones past their date or with none:
     # no line, and no sentence about licenses at all.
     for number in ("T26000000912", "T26000000913", "T26000000914"):
@@ -2470,7 +2471,7 @@ def test_a_shortlist_card_says_its_companys_license_once_with_dbprs_search_page_
     # The line changes no level and no order: the same search without licenses gives the same cards but for the line.
     plain = client_for(make(companies=[one, three, none, hidden, lapsed])[0]).post("/search", data={"note": NOTE}).text
     assert "Licensed" not in plain
-    assert re.sub(r'<p class="license">.*?</p>\n', "", re.sub(r"from=[^\"]+", "from=", page)) == re.sub(r"from=[^\"]+", "from=", plain)
+    assert re.sub(r'<p class="(license|source license-source)">.*?</p>\n', "", re.sub(r"from=[^\"]+", "from=", page)) == re.sub(r"from=[^\"]+", "from=", plain)
 
 
 def test_the_companies_under_a_shortlist_get_no_license_line_and_none_is_read_for_them():
@@ -2744,7 +2745,7 @@ def test_a_typed_zip_code_puts_its_company_first_and_the_page_and_the_report_say
     page = browser.post("/search", data={"note": "zentriq plumbing 32259"}).text
     cards = [card.split("</article>")[0] for card in page.split("<article>")[1:]]
     assert [re.search(r"T2600000030\d", card).group() for card in cards] == ["T26000000302", "T26000000303", "T26000000301"]
-    assert 'the business name "Zentriq Plumbing", the ZIP code "32259"' in seen(page) and "No company on this list has the ZIP code" not in seen(page)
+    assert 'You typed the business name "Zentriq Plumbing" the ZIP code "32259"' in seen(page) and "No company on this list has the ZIP code" not in seen(page)
     own, registered = "Its principal ZIP code on record is the one you gave.", "That registration gives a mailing address in ZIP code 32259, which is the one you gave."
     assert [(own in seen(card), registered in seen(card)) for card in cards] == [(True, False), (False, True), (False, False)]
     assert cards[1].count(trade_source_line("X26000900001")) == 1 and "<small>(Source:" not in cards[1].split('<ul class="reasons">')[1].split("</ul>")[0]
@@ -2822,13 +2823,13 @@ def test_a_number_that_belongs_to_a_name_is_read_back_as_a_part_of_it_and_no_pag
     in_name = {**BY_ZIP, "name_with_zip": "Zentriq Plumbing 32259"}
     browser = client_for(make(extract=lambda note: dict(in_name), companies=[other, meant])[0])
     page = browser.post("/search", data={"note": "a note"}).text
-    assert 'I read that as: the business name "Zentriq Plumbing 32259"' in seen(page) and "ZIP" not in page
+    assert 'You typed the business name "Zentriq Plumbing 32259"' in seen(page) and "ZIP" not in page
     assert page.index("T26000000336") < page.index("T26000000337")
     report = seen(browser.get(re.search(r'href="(/company/T26000000336[^"]+)"', page).group(1)).text)
     assert 'from the business name "Zentriq Plumbing 32259"' in report and "ZIP code" not in report.split("How this company was identified")[1].split("Source")[0]
     for reply, companies in ((in_name, [other]), (BY_ZIP, [other, meant])):   # no name holds the number, or it was typed somewhere else than in the name
         read = client_for(make(extract=lambda note, reply=reply: dict(reply), companies=companies)[0]).post("/search", data={"note": "a note"}).text
-        assert 'the business name "Zentriq Plumbing", the ZIP code "32259"' in seen(read) and re.findall(r"T2600000033\d", read)[0] == "T26000000337"
+        assert 'You typed the business name "Zentriq Plumbing" the ZIP code "32259"' in seen(read) and re.findall(r"T2600000033\d", read)[0] == "T26000000337"
 
 
 def test_the_privacy_page_gives_the_day_its_words_last_changed_and_the_terms_page_its_own():

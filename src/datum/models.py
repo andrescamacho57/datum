@@ -110,6 +110,7 @@ class SiteOnPage(Frozen):
     company: Fact | None = None             # the legal name of the company that runs it, with the company record's source. None when no record settles which one
     document_number: str = ""
     status: Fact | None = None              # that company's status, as a card's tag says it
+    name_above: bool = False                # True for a card's first location when the name right above it is its own: the "Trades as" pill, or the heading of a card without one
 
     @field_validator("records")
     @classmethod
@@ -123,7 +124,8 @@ class SitesOnCard(Frozen):
     """The locations of one company on its shortlist card."""
 
     label: str = ""                         # what the first location is to the place that was typed (wording.site_label). "" when none was typed
-    first: SiteOnPage | None = None         # the one shown under the principal address. None when no place was typed and there are several
+    first: SiteOnPage | None = None         # the one shown beside the principal address. None when no place was typed and there are several
+    leads: bool = False                     # True when the first is in or near the place typed, or at the address typed. It then stands before the principal address
     others: tuple[SiteOnPage, ...] = ()     # the ones in the card's fold
     others_line: str = ""                   # the fold's summary, which counts them all when all were read
     not_listed: str = ""                    # how many of them the fold leaves out. "" when none
