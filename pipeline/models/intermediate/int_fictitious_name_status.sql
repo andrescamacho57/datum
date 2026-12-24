@@ -138,7 +138,9 @@ later_events as (
       -- applied to the snapshot's own rows when the state wrote it.
       and e.published_on >= r.changes_from
       -- What an older daily file sent, the state had applied to its register
-      -- before it wrote this row.
+      -- before it wrote a snapshot's row. For a row from a daily file nothing
+      -- says so, and assert_no_registration_with_changed_owners_past_staging
+      -- stops the build when an owner change is older than the row.
     group by r.registration_number
 )
 

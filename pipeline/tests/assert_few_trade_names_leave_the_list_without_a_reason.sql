@@ -19,12 +19,11 @@
 -- ---------------------------------------------------------------------------
 
 with lists as (
-    -- The lines are counted in raw, because staging keeps only the newest row
-    -- of a registration.
-    select {{ state_file_date('source_file') }} as list_date, count(*) as listed
-    from {{ source('sunbiz', 'sunbiz_fic_filings') }}
-    where {{ state_file_kind('source_file') }} = 'quarterly'
-    group by {{ state_file_date('source_file') }}
+    -- The number of lines in each list. Staging cannot give it, because it
+    -- keeps only the newest row of a registration.
+    select list_date, line_count as listed
+    from {{ ref('stg_datum__state_lists') }}
+    where raw_table = 'sunbiz_fic_filings'
 ),
 
 cancelled as (
