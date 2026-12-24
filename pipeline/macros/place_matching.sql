@@ -1,0 +1,367 @@
+{#
+  ---------------------------------------------------------------------------
+  place_matching.sql: the MACROS that tie a store's record to the company
+  behind it.
+
+  A "place" is one site of a business: a store, an office, a warehouse. Two
+  public records list places: the state's food store permits and the
+  counties' business property tax roll (docs/access/).
+
+  Why the macros of company_matching.sql are not enough: they confirm a link
+  when the record's ZIP code is the ZIP code of the company's principal
+  address (ruling R1). A chain's store is almost never there, and that is the
+  whole reason these records are loaded. So ruling R31 in
+  docs/phase_b_rulings.md compares more of the name and asks less of the
+  address. The macros below are the comparing part of that ruling.
+  ---------------------------------------------------------------------------
+#}
+
+
+{% macro legal_name_parts(relation) %}
+    {%- for ending in legal_suffixes().split('|') -%}
+        {%- if ending not in (legal_form_spellings().values() | sum(start=[])) -%}
+            {{ exceptions.raise_compiler_error(ending ~ ' is in legal_suffixes() and has no form in legal_form_spellings()') }}
+        {%- endif -%}
+    {%- endfor %}
+    {#-
+      Adds three columns to a relation that has a column name_key (a name
+      simplified by the macro name_key):
+
+        legal_form     the legal ending in ONE spelling: L L C, LLC and L C are
+                       all LLC. Empty when the name does not end in one
+        name_body      the name without that ending, without a leading or
+                       trailing THE, without AND, with a few abbreviations
+                       spelled out, and with the spaces taken out, so that
+                       TRADER JOE S EAST and TRADER JOES EAST are one name
+        name_squashed  the whole name without THE, AND and spaces, for a name
+                       the source cut short (nothing is spelled out in it,
+                       because a cut name can end in the middle of a word)
+
+      Two names are the same legal name when name_body and legal_form are both
+      the same. The match key of ruling R1 drops the ending, which is safe
+      beside a matching ZIP code and not safe without one: ACME LLC and ACME
+      INC are two companies.
+    -#}
+    select
+        * exclude (key_without_the, key_trunk),
+        case ltrim(substr(key_without_the, length(key_trunk) + 1))
+            {% for form, spellings in legal_form_spellings().items() -%}
+            {% for spelling in spellings %}when '{{ spelling }}' then '{{ form }}' {% endfor %}
+            {% endfor -%}
+            else ''
+        end                                          as legal_form,
+        -- What the trunk leaves off the end of the name is its legal ending.
+        replace({{ spell_out("' ' || key_trunk || ' '") }}, ' ', '') as name_body,
+        replace(replace(' ' || key_without_the || ' ', ' AND ', ' '), ' ', '') as name_squashed
+    from (
+        select
+            *,
+            {{ match_key('key_without_the') }}       as key_trunk
+            -- The name minus ONE legal ending: the macro of ruling R1.
+        from (
+            select
+                *,
+                regexp_replace(name_key, '^THE | THE$', '') as key_without_the
+                -- THE at the start, or at the end as in BOEING COMPANY THE.
+            from {{ relation }}
+        )
+    )
+{% endmacro %}
+
+
+{% macro legal_form_spellings() %}
+    {#- Every ending of legal_suffixes(), filed under one form. LTD is a
+        limited partnership's ending in Florida, so it stands with LP. -#}
+    {{ return({
+        'LLC':  ['LLC', 'L L C', 'LC', 'L C'],
+        'PLLC': ['PLLC', 'P L L C', 'PL', 'P L'],
+        'INC':  ['INC', 'INCORPORATED'],
+        'CORP': ['CORP', 'CORPORATION'],
+        'CO':   ['CO', 'COMPANY'],
+        'PA':   ['PA', 'P A'],
+        'PC':   ['PC', 'P C'],
+        'LP':   ['LP', 'L P', 'LTD', 'LIMITED', 'LLLP', 'L L L P'],
+        'LLP':  ['LLP', 'L L P'],
+        'PLC':  ['PLC'],
+    }) }}
+{% endmacro %}
+
+
+{% macro spell_out(expression) -%}
+    {#- Drops AND and spells out the abbreviations that the tax roll and the
+        register write differently. The text must have a space before and after
+        every word, so that FL is replaced as a word and never inside FLOWERS. -#}
+    {%- set ns = namespace(sql=expression) -%}
+    {%- for short, long in [
+        ('AND', ''), ('CO', 'COMPANY'), ('FLA', 'FLORIDA'), ('FL', 'FLORIDA'), ('SVCS', 'SERVICES'), ('SVC', 'SERVICE'),
+        ('MGMT', 'MANAGEMENT'), ('MGT', 'MANAGEMENT'), ('ASSOC', 'ASSOCIATES'), ('ASSN', 'ASSOCIATION'),
+        ('INTL', 'INTERNATIONAL'), ('INT L', 'INTERNATIONAL'), ('CTR', 'CENTER'), ('BROS', 'BROTHERS'), ('SAINT', 'ST'), ('GRP', 'GROUP'), ('MFG', 'MANUFACTURING')] -%}
+        {%- set ns.sql = "replace(" ~ ns.sql ~ ", ' " ~ short ~ " ', ' " ~ long ~ " ')" -%}
+    {%- endfor -%}
+    {{ ns.sql }}
+{%- endmacro %}
+
+
+{% macro name_before_tail(owner_name) -%}
+    {#- The simplified name of a tax account's owner WITHOUT what a county typed
+        behind it, or NULL when there is nothing to take off. Two kinds of tail:
+          after a legal word   TRADER JOES EAST INC 17690, or a contact, a
+                               department, a DBA. A tail that begins with OF is
+                               part of the name (WASTE MANAGEMENT INC OF FLORIDA)
+          a store number       BURGER BARN #6295, on a name with no legal word
+        The tail can also be a real part of a longer company name, as in GROVE
+        TOOLS INC MIAMI. So a model tries the name as written first. -#}
+    {%- set key = name_key(owner_name) -%}
+    case
+        when regexp_like({{ key }}, '.* ({{ legal_suffixes() }})') then null
+        when regexp_like({{ key }}, '.+ ({{ entity_words() }}) OF .*') then null
+        when regexp_like({{ key }}, '.+ ({{ entity_words() }}) .+')
+            then regexp_replace({{ key }}, '^(.+ ({{ entity_words() }})) .+$', '\\1')
+        when regexp_like(upper({{ owner_name }}), '.+((#| STORE| STR| NO[.]) *[A-Z]{0,2}-?[0-9].*| [0-9]{3,6})')
+            then {{ name_key("regexp_replace(upper(" ~ owner_name ~ "), '((#| STORE| STR| NO[.]) *[A-Z]{0,2}-?[0-9].*| [0-9]{3,6})$', '')") }}
+    end
+{%- endmacro %}
+
+
+{% macro house_number(column) -%}
+    {#- The number an address line begins with, NULL when it begins with none.
+        PO BOX 7 and SUITE 5 are no house numbers, and neither is the 1 of
+        1ST AVENUE. The nullif keeps "no number" from ever being equal to
+        "no number". -#}
+    case
+        when not regexp_like(upper(trim({{ column }})), '[0-9]+(ST|ND|RD|TH)( .*)?')
+            then nullif(regexp_substr(trim({{ column }}), '^[0-9]+'), '')
+    end
+{%- endmacro %}
+
+
+{% macro is_florida(column) -%}
+    {#- Whether a state field says Florida, NULL when it is empty. The roll has
+        it as FL in most counties and as FLORIDA in the others. -#}
+    nullif(upper(trim({{ column }})), '') in ('FL', 'FLORIDA')
+{%- endmacro %}
+
+
+{% macro link_by_legal_name(records_relation) %}
+    {#-
+      Ruling R31, as the middle of a query: which company does a record that
+      names a business at an address belong to? A link model prepares one CTE of
+      records, calls this macro after it, and reads the CTE by_legal_name.
+
+      records_relation has exactly one row per record, with
+          record_id                  the source record's identifier
+          record_date                the day the name stands for (ruling R2)
+          written_key                the name as written, simplified by name_key()
+          shorter_key                the same by name_before_tail(), or NULL
+          name_may_be_cut            TRUE when the source may have cut the name off
+          site_number, site_zip5, site_city    the site's address, NULL where unknown
+          mail_number, mail_zip5, mail_city    the mailing address, the same
+          is_mailed_outside_florida  NULL where unknown
+
+      The ways a name can fit, best first:
+          1 name                  the same name AND the same legal ending
+          2 cut_name              the source cut the name off, and the company's
+                                  name begins with the 20 or more letters left
+          3 name_without_ending   the record has no legal ending, the company is
+                                  active and has the same name before its ending,
+                                  and ONE of the record's two addresses has its
+                                  house number AND its ZIP code or city
+          4 name_before_tail      like 1, and
+          5 name_before_number    like 3, for the shorter name
+
+      Except for 3 and 5, which have it already, a second fact is needed:
+          address                 the company's principal ZIP code or city is also
+                                  the record's, site or mail. The house number does
+                                  not count alone: many towns have a 10 MAIN ST
+          only_company_ever       no other company, active or not, had the name
+          both_outside_florida    the company and the mailing address are
+
+      A shorter name has the last two only when what was taken off is a number.
+      Words behind a legal word can belong to the name of another company, one
+      the register may not have, and then "the only company" is the wrong one.
+      A cut name never has the last one: it can be the start of many names.
+      Neither counts when the name ends in two spaced letters, as in DOE L C:
+      they can be a person's initials. And when a company has the name as
+      written without the address, and one or more with a longer name that it
+      may be the cut start of have it, all of them stay (AMBIGUOUS).
+
+      Ruling R29 (an unreadable ZIP code never confirms on a name alone) has no
+      branch here, because no branch here relies on a ZIP code being absent.
+
+      by_legal_name: record_id, document_number, is_confirmed, link_reason. One
+      row for a confirmed record, one per candidate company for an ambiguous
+      one, and none when no company fits.
+    -#}
+    companies as (
+        select
+            document_number,
+            name_key,
+            status_code = 'A'                            as is_active,
+            file_date,
+            {{ house_number('principal_address_1') }}    as house_number,
+            case when regexp_like(left(trim(principal_zip), 5), '[0-9]{5}') then left(trim(principal_zip), 5) end as zip5,
+            nullif(upper(trim(principal_city)), '')      as city,
+            not {{ is_florida('principal_state') }}      as is_outside_florida
+        from {{ ref('entity_lookup') }}
+    ),
+
+    record_keys as (
+        select *, false as is_shorter, false as is_shorter_by_words, written_key as name_key from {{ records_relation }}
+        union all
+        select *, true, not regexp_like(substr(written_key, length(shorter_key) + 1), '[0-9 ]+'), shorter_key
+        from {{ records_relation }}
+        where shorter_key <> ''
+    ),
+
+    record_names as ({{ legal_name_parts('record_keys') }}),
+
+    company_names as ({{ legal_name_parts('companies') }}),
+
+    cut_names as (
+        select a.record_id, c.document_number
+        from record_names as a
+        inner join company_names as c
+            on  left(c.name_squashed, 20) = left(a.name_squashed, 20)
+            and startswith(c.name_squashed, a.name_squashed)
+            -- The first line lets Snowflake join on equality. startswith() alone
+            -- would compare every record with every company.
+        where a.name_may_be_cut and not a.is_shorter and length(a.name_squashed) >= 20
+    ),
+
+    written_names_in_register as (
+        -- Records whose name AS WRITTEN is some company's name, or the start of
+        -- one that the source cut off. For these the shorter name is not tried:
+        -- GOLF CO FC is a company of its own, and not its parent GOLF COMPANY.
+        select a.record_id
+        from record_names as a
+        inner join company_names as c on c.name_body = a.name_body
+        where not a.is_shorter
+        union
+        select record_id from cut_names
+    ),
+
+    tried_names as (
+        select a.*
+        from record_names as a
+        left join written_names_in_register as w on w.record_id = a.record_id
+        where not a.is_shorter or w.record_id is null
+    ),
+
+    name_fits as (
+        select a.record_id, c.document_number, iff(a.is_shorter, 4, 1) as fit, a.is_shorter_by_words
+        from tried_names as a
+        inner join company_names as c on c.name_body = a.name_body and c.legal_form = a.legal_form
+        where a.legal_form <> '' and a.name_body <> ''
+
+        union all
+
+        select record_id, document_number, 2, false from cut_names
+
+        union all
+
+        select a.record_id, c.document_number, iff(a.is_shorter, 5, 3), a.is_shorter_by_words
+        from tried_names as a
+        inner join company_names as c on c.name_body = a.name_body
+        where a.legal_form = '' and length(a.name_body) >= 5
+          and c.is_active
+          and (
+              (c.house_number = a.site_number and (c.zip5 = a.site_zip5 or c.city = a.site_city))
+              or (c.house_number = a.mail_number and (c.zip5 = a.mail_zip5 or c.city = a.mail_city))
+          )
+    ),
+
+    candidates as (
+        select
+            f.record_id,
+            f.fit,
+            f.is_shorter_by_words,
+            f.document_number,
+            regexp_like(coalesce(iff(f.fit in (4, 5), a.shorter_key, a.written_key), ''), '.* [A-Z] [A-Z]')
+                and not regexp_like(coalesce(iff(f.fit in (4, 5), a.shorter_key, a.written_key), ''), '.* [A-Z] [A-Z] [A-Z]') as may_end_in_initials,
+            a.record_date,
+            c.file_date,
+            c.is_active,
+            coalesce(c.zip5 in (a.site_zip5, a.mail_zip5), false)
+                or coalesce(c.city in (a.site_city, a.mail_city), false)            as address_agrees,
+            -- x IN (y, NULL) is NULL and not false when x is not y.
+            coalesce(c.is_active and c.is_outside_florida and a.is_mailed_outside_florida, false) as both_outside_florida
+        from name_fits as f
+        inner join {{ records_relation }} as a on a.record_id = f.record_id
+        inner join companies as c on c.document_number = f.document_number
+    ),
+
+    counted as (
+        select
+            *,
+            count(*) over (partition by record_id, fit)                                  as company_count,
+            count_if(is_active) over (partition by record_id, fit)                       as active_count,
+            count_if(is_active and address_agrees) over (partition by record_id, fit)    as active_agreeing_count,
+            count_if(address_agrees) over (partition by record_id, fit)                  as agreeing_count,
+            count_if(both_outside_florida) over (partition by record_id, fit)            as outside_count
+        from candidates
+    ),
+
+    judged as (
+        -- The first branch that fits wins. "ruled_out" is a namesake of a company
+        -- that a second fact singled out.
+        select
+            *,
+            case
+                when active_agreeing_count = 1                         then iff(is_active and address_agrees, 'address', 'ruled_out')
+                when active_agreeing_count > 1                         then 'several_companies'
+                when active_count = 1 and company_count = 1 and not is_shorter_by_words and not may_end_in_initials then 'only_company_ever'
+                when active_count = 1 and outside_count = 1 and fit <> 2 and not is_shorter_by_words and not may_end_in_initials
+                    then iff(is_active, 'both_outside_florida', 'ruled_out')
+                when active_count = 0 and agreeing_count = 1 and fit <> 2 then iff(address_agrees, 'address', 'ruled_out')
+                -- An inactive company answers only when no active one has the name:
+                -- a company can be dissolved after the day the record describes.
+                else 'address_differs'
+            end                                          as outcome
+        from counted
+    ),
+
+    undisputed as (
+        -- FENNEL FOODS INC can be a whole name, and it can be FENNEL FOODS INCOME
+        -- FUND LP cut short. When only longer ones have the address, the record
+        -- names them all, however many there are of either.
+        select
+            * exclude (fit, outcome),
+            iff(is_disputed, 1, fit)                     as fit,
+            iff(is_disputed, 'several_companies', outcome) as outcome
+        from (
+            select
+                *,
+                count_if(fit = 2 and outcome in ('address', 'several_companies')) over (partition by record_id) > 0
+                    and count_if(fit = 1) over (partition by record_id) > 0
+                    and count_if(fit = 1 and outcome = 'address') over (partition by record_id) = 0 as is_disputed
+                -- Only these two ways of fitting are left then: a shorter name is
+                -- not tried once a cut name fits (tried_names).
+            from judged
+            where outcome <> 'ruled_out'
+        )
+    ),
+
+    dated as (
+        -- Ruling R2 on top: a record older than the company is not its record.
+        -- DISTINCT, because a disputed company can fit in both ways.
+        select distinct
+            record_id,
+            fit,
+            document_number,
+            case
+                when outcome in ('several_companies', 'address_differs')  then outcome
+                when record_date is null or file_date is null             then 'date_unknown'
+                when record_date < file_date                              then 'before_company_filed'
+                else decode(fit, 1, 'name', 2, 'cut_name', 3, 'name_without_ending', 4, 'name_before_tail', 'name_before_number') || '_' || outcome
+            end                                          as link_reason,
+            link_reason not in ('several_companies', 'address_differs', 'date_unknown', 'before_company_filed') as is_confirmed
+        from undisputed
+    ),
+
+    by_legal_name as (
+        -- One way of fitting speaks for the record: the best one that confirms,
+        -- and when none does, the best one that found anybody.
+        select * from dated
+        qualify dense_rank() over (partition by record_id order by is_confirmed desc, fit) = 1
+    )
+{% endmacro %}
