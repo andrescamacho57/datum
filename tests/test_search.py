@@ -19,7 +19,7 @@ import report_fixtures as fx                # tests/report_fixtures.py: the real
 from datum.search import (
     ADDRESS_FETCH, CANDIDATE_POOL, COMPANY_COLUMNS, DIRECTIONS, HOME_UNIT_WORDS, IGNORED_STREET_WORDS, MOST_AT_AN_ADDRESS, OFFICE_UNIT_PATTERN, OFFICE_UNIT_WORDS, STREET_TYPES, SUFFIX_PATTERN,
     TRADE_NAME_COLUMNS, Company, FakeBackend, PostgresBackend, TradeName,
-    RANK_ORDER, address_search, best_trade_names, by_city_then_words, by_similarity_then_city, by_words_then_city, city_in_name, city_key, city_matches, company_from_row, evidence, holds_every_word, jaro_winkler_similarity, match_level, name_key, rank, search,
+    RANK_ORDER, address_search, best_trade_names, by_city_then_words, by_similarity_then_city, by_words_then_city, city_in_name, city_key, city_matches, company_from_row, evidence, fits_but_for_the_and, holds_every_word, jaro_winkler_similarity, match_level, name_key, rank, search,
     search_kind, search_pool, shortlist, similarity_for_order, street_matches, street_parts, through_a_trade_name_alone, trade_name_evidence, trade_name_from_row, typed_words, without_office_units,
     city_agrees_for_order, place_key, trade_place_agreement, trade_place_evidence,
     ACTIVE_FIRST_WITHIN, active_before_inactive,
@@ -1334,6 +1334,187 @@ def test_the_search_asks_for_trade_names_with_the_same_key_and_pool_and_works_wi
     pool = search_pool(OnlyRegisteredNames(), "Sunny Subs")
     assert [c.company.document_number for c in pool] == ["T00000000001"] and pool[0].trade_name is None
     assert search_pool(FakeBackend([], [trade_name(OPERATOR, "SUNNY SUBS")]), "   ") == []   # nothing typed: nobody is asked, and no trade name is offered
+
+
+class AnswersByKey:
+    """Step 1 that answers some search keys and no others. FakeBackend hands back everything it holds whatever the key, so it cannot show a company that one spelling misses."""
+
+    def __init__(self, names, trade_names=None):
+        self.names, self.trade_names = names, trade_names or {}           # search key -> what the index finds under it
+
+    def nearest(self, search_key, limit):
+        return self.names.get(search_key, [])[:limit]
+
+    def by_trade_name(self, search_key, limit):
+        return self.trade_names.get(search_key, [])[:limit]
+
+
+def test_an_and_finds_a_name_registered_with_an_ampersand_and_an_ampersand_finds_a_registered_and():
+    # What the live app did on Dec 23, 2026, with invented companies. A chain's name typed with "and", and with an s it does not have,
+    # found nobody, and typed with "&" it was found. Postgres measures the word similarity of IBIS AND REED to IBIS REED ROOFING LLC
+    # as 0.714, under the cut-off of 0.75, and of IBIS REED to it as 1. The other way round it is the same: IBIS REED to IBIS AND REED
+    # ROOFING LLC is 0.714. So each name below is found under its own spelling alone.
+    # The limit is 1 here, and it is the limit of each question: all four are on the list only when no question takes another's room.
+    with_ampersand = company("T00000000001", "IBIS & REED ROOFING, LLC")
+    with_the_word = company("T00000000002", "IBIS AND REED ROOFING, LLC")
+    brand_with_ampersand = trade_name(company("T00000000003", "SHOPKEEPER ONE LLC"), "IBIS & REED")
+    brand_with_the_word = trade_name(company("T00000000004", "SHOPKEEPER TWO LLC"), "IBIS AND REED", registration="X26000900002")
+    backend = AnswersByKey({"IBIS REED": [with_ampersand], "IBIS AND REED": [with_the_word]},
+                           {"IBIS REED": [brand_with_ampersand], "IBIS AND REED": [brand_with_the_word]})
+    for typed in ("Ibis and Reed", "Ibis & Reed", "IBIS&REED"):
+        found = search_pool(backend, typed, pool=1)
+        assert {c.company.document_number for c in found} == {"T00000000001", "T00000000002", "T00000000003", "T00000000004"}
+    assert numbers(search_pool(AnswersByKey({"IBIS REEDS": [with_ampersand]}), "Ibis and Reeds")) == ["T00000000001"]    # the extra s: IBIS AND REEDS finds nobody
+    assert numbers(search_pool(AnswersByKey({}, {"IBIS REEDS": [brand_with_ampersand]}), "Ibis and Reeds")) == ["T00000000003"]
+
+
+@pytest.mark.parametrize("typed,asked", [
+    ("Ibis and Reed, LLC", ["IBIS AND REED LLC", "IBIS REED LLC"]),       # the typed spelling is asked for first
+    ("IBIS AND REED", ["IBIS AND REED", "IBIS REED"]),                    # however the word is typed
+    ("Ibis And Reed", ["IBIS AND REED", "IBIS REED"]),
+    ("Ibis & Reed, LLC", ["IBIS REED LLC", "IBIS AND REED LLC"]),
+    ("Ibis and Reed and Sons", ["IBIS AND REED AND SONS", "IBIS REED SONS"]),        # every "and" of the name, not only the first
+    ("Ibis & Reed & Sons", ["IBIS REED SONS", "IBIS AND REED AND SONS"]),
+    ("Ibis & Reed and Sons", ["IBIS REED AND SONS", "IBIS REED SONS", "IBIS AND REED AND SONS"]),
+    ("5 and 10 Store", ["5 AND 10 STORE", "5 10 STORE"]),
+    ("S and S", ["S AND S", "S S"]),
+    ("Marlow and Co", ["MARLOW AND CO", "MARLOW CO"]),                    # the lookup then drops the CO: see the test of what is kept
+    ("Anderson Land", ["ANDERSON LAND"]),                                 # the letters inside a longer word are not the word
+    ("And LLC", ["AND LLC"]),                                             # never LLC alone, which is in millions of names and takes the index seconds
+    ("Ibis Reed and", ["IBIS REED AND"]),                                 # with no word after it, it stands for no "&"
+    ("And", ["AND"]),
+])
+def test_step_1_is_asked_once_for_each_spelling_of_an_and(typed, asked):
+    backend = FakeBackend([HEAD_OFFICE], [trade_name(OPERATOR, "SUNNY SUBS")])
+    search_pool(backend, typed, pool=37)
+    assert backend.calls == backend.trade_name_calls == [(key, 37) for key in asked]
+
+
+def test_everything_that_the_typed_spelling_finds_is_kept_and_so_are_the_answers_of_every_other_spelling():
+    no_and = company("T00000000001", "IBIS REED ROOFING LLC")             # neither has an "and" or a "&", and both are near the name as typed
+    brand = trade_name(company("T00000000002", "SHOPKEEPER ONE LLC"), "IBIS REED ROOFING")
+    assert set(numbers(search_pool(AnswersByKey({"IBIS AND REED ROOFING": [no_and]}, {"IBIS AND REED ROOFING": [brand]}), "Ibis and Reed Roofing"))) == {"T00000000001", "T00000000002"}
+    registered = {"IBIS REED AND SONS": "IBIS & REED AND SONS INC", "IBIS REED SONS": "IBIS & REED & SONS INC", "IBIS AND REED AND SONS": "IBIS AND REED AND SONS INC"}
+    names = {key: [company(f"T0000000010{n}", name)] for n, (key, name) in enumerate(registered.items())}
+    brands = {key: [trade_name(company(f"T0000000020{n}", f"SHOPKEEPER {n} LLC"), name, registration=f"X2600090020{n}")] for n, (key, name) in enumerate(registered.items())}
+    assert len(search_pool(AnswersByKey(names, brands), "Ibis & Reed and Sons")) == 6
+
+    shop = company("T00000000003", "IBIS REED TILING LLC")                # one company found three ways: its card carries the trade name nearest the typed one, whichever spelling found that
+    farther, nearer = trade_name(shop, "IBIS AND REED ROOFING RESTORATION"), trade_name(shop, "IBIS & REED", registration="X26000900002")
+    (card,) = search_pool(AnswersByKey({"IBIS AND REED": [shop]}, {"IBIS AND REED": [farther], "IBIS REED": [nearer]}), "Ibis and Reed")
+    assert card.trade_name == nearer[1]
+
+    class OnlyRegisteredNames:                                            # a backend with no trade-name step is asked for both spellings too
+        def nearest(self, search_key, limit):
+            return names.get(search_key, [])
+
+    assert len(search_pool(OnlyRegisteredNames(), "Ibis & Reed and Sons")) == 3
+
+
+@pytest.mark.parametrize("somebody_found", [False, True])                 # by the typed spelling too, under the very name typed: the test of the others is the same
+@pytest.mark.parametrize("typed,other_spelling,dropped,joins", [
+    ("Marlow and Company", "MARLOW COMPANY",                              # the lookup leaves a legal ending out, so this question is MARLOW alone
+     ["MARLOW LAND LLC", "MARLOW PAD LLC", "MARLOW TILE & STONE LLC", "MARLOW & SONS INC"], ["MARLOW & COMPANY LLC", "MARLOW & CO"]),
+    ("J and J Topiary", "J J TOPIARY",                                    # one J is enough for the every-word test, so each of these holds every typed word
+     ["D & J TOPIARY INC", "J & B TOPIARY INC", "L J & S TOPIARY INC", "J TOPIARY LLC", "J & JONES TOPIARY INC"], ["J & J TOPIARY INC"]),
+    ("Ibis & Reed Roofing", "IBIS AND REED ROOFING", ["HERON AND REED ROOFING LLC"], ["IBIS AND REED ROOFING INC"]),   # and the other way round
+    ("Ibis and Reeds", "IBIS REEDS", ["IBIS REEDSVILLE LLC", "IBIS REEDS LLC"], ["IBIS & REED ROOFING, LLC"]),         # a slip beside the "and" does not keep a company out
+    ("Herron Plumbing and Air Conditioning", "HERRON PLUMBING AIR CONDITIONING",       # a slip in the word that tells the company apart, and trade words around the "and"
+     ["MARLOW PLUMBING & AIR CONDITIONING INC", "J & B PLUMBING & AIR CONDITIONING INC"], ["HERON PLUMBING & AIR CONDITIONING INC"]),
+])
+def test_of_the_other_spellings_answers_only_the_ones_that_fit_the_typed_name_but_for_the_and_are_kept(typed, other_spelling, dropped, joins, somebody_found):
+    # The other spelling can be a broad question. The reviews of this change found companies on the real register that only it brings back, that
+    # have another name, and that took the page from the company meant. A trade name has to pass the same test, so every name is tried as both.
+    others = [*dropped, *joins]
+    companies = [company(f"T0000000010{n}", name) for n, name in enumerate(others)]
+    brands = [trade_name(company(f"T0000000020{n}", f"SHOPKEEPER {n} LLC"), name, registration=f"X2600090010{n}") for n, name in enumerate(others)]
+    meant = [company("T00000000001", f"{typed.upper()}, INC.")] if somebody_found else []
+    pool = search_pool(AnswersByKey({name_key(typed): meant, other_spelling: companies}, {other_spelling: brands}), typed)
+    assert set(numbers(pool)) == {c.document_number for c in meant} | {f"T00000000{kind}0{others.index(name)}" for name in joins for kind in (1, 2)}
+
+
+@pytest.mark.parametrize("typed,registered,fits", [
+    ("Heron and Ibis and Reed", "HERON IBIS & REED, INC.", True),         # any "and" of the typed name can be the one, here the second
+    ("Ibis and Reed and Sons", "IBIS & REED SONS, INC.", True),           # and here the first
+    ("Ibis and Reed", "HERON & IBIS & REED, INC.", True),                 # and any of the registered name
+    ("Ibis and Reed", "IBIS & REED & SONS, INC.", True),
+    ("Ibis & Reed", "IBIS AND REED & SONS, INC.", True),                  # a registered name can hold both
+    ("Herons and Reed", "HERON & REED, LLC", True),                       # a slip on the left of it
+    ("Ibis Company and Reed", "IBIS CO & REED, LLC", True),               # CO is 80 to COMPANY, the least that counts
+    ("The Ibis and Reed, LLC", "IBIS & REED, INC.", True),                # THE and a legal ending do not count
+    ("Heron and Ibis Reed", "HERON REED & IBIS, INC.", False),            # every word is there, and the "&" joins two others
+    ("Ibis and Reed", "IBIS & HERON & REED, INC.", False),                # or each of them with a third
+    ("Reed and Ibis", "IBIS & REED LLC", False),                          # or the same two the other way round
+    ("Ibis and Reed", "IBIS REED &", False),                              # a "&" with nothing after it joins nothing
+    ("Ibis Reed", "IBIS & REED LLC", False),                              # nothing typed to compare
+])
+def test_a_name_fits_when_it_has_every_typed_word_and_joins_the_same_two(typed, registered, fits):
+    assert fits_but_for_the_and(typed, registered) is fits
+
+
+def test_a_company_under_the_typed_name_keeps_its_place_on_the_page():
+    # Rule S2 puts the typed city before the nearer name. The second review of this change found that five "&" companies in the typed city
+    # could so take the page from the company elsewhere whose name was typed letter for letter, which was on it before.
+    in_the_city = [company(f"T0000000010{n}", f"IBIS & REED {word} LLC", city="ORLANDO") for n, word in enumerate(["ROOFING", "TILING", "FARMS", "TOWING", "DAIRY"])]
+    longer = company("T00000000002", "IBIS AND REED FLORISTS LLC", city="ORLANDO")
+    same_longer_name = company("T00000000005", "IBIS AND REED FLORISTS LLC", city="NAPLES")
+    exact = [company("T00000000001", "IBIS AND REED, INC.", city="TALLAHASSEE"), company("T00000000004", "IBIS AND REED LLC", city="NAPLES")]
+    found = numbers(search_pool(AnswersByKey({"IBIS AND REED": [*exact, longer, same_longer_name], "IBIS REED": in_the_city}), "Ibis and Reed", "Orlando"))
+    assert found[:3] == ["T00000000002", "T00000000001", "T00000000004"]  # the page starts as the typed spelling alone starts it
+    assert set(found[3:]) == {c.document_number for c in [*in_the_city, same_longer_name]}     # and everyone else comes after, a second company of a name that kept its place too
+    trades = trade_name(company("T00000000003", "SHOPKEEPER ONE LLC", city="TALLAHASSEE"), "IBIS AND REED")     # trading under the typed name counts as well
+    assert numbers(search_pool(AnswersByKey({"IBIS REED": in_the_city}, {"IBIS AND REED": [trades]}), "Ibis and Reed", "Orlando"))[0] == "T00000000003"
+
+
+@pytest.mark.parametrize("typed,key,other_spelling,sign,other_sign", [
+    ("Ibis and Reed", "IBIS AND REED", "IBIS REED", "AND", "&"),
+    ("Ibis & Reed", "IBIS REED", "IBIS AND REED", "&", "AND"),
+])
+def test_places_are_held_down_to_the_last_typed_name_of_the_page_and_no_further(typed, key, other_spelling, sign, other_sign):
+    added = company("T00000000002", f"IBIS {other_sign} REED, INC.", city="ORLANDO")     # the nearest name in the typed city: it leads the list when no place is held
+
+    def found(above, name=f"IBIS {sign} REED, INC.", city="TALLAHASSEE", status="A", ending=""):    # so many longer names of the typed city stand above the company meant
+        meant = company("T00000000001", name, city=city, status=status)
+        longer = [company(f"T0000000010{n}", f"IBIS {sign} REED {word} RESTORATION LLC", city="ORLANDO") for n, word in enumerate(["ROOFING", "TILING", "FARMS", "TOWING", "DAIRY"][:above])]
+        return numbers(search_pool(AnswersByKey({key + ending: [meant, *longer], other_spelling + ending: [added]}), typed + ending, "Orlando"))
+
+    assert found(above=4)[4] == "T00000000001"                            # the fifth place is on the page, so it is held
+    assert found(above=4, status="I")[4] == "T00000000001"                # by an inactive company too
+    assert found(above=4, name=f"IBIS {sign} REEDS, INC.", ending=" LLC")[4] == "T00000000001"      # and by a name within two points of the typed one, legal endings aside
+    assert found(above=4, name=f"IBIS {sign} REEDER LLC")[0] == "T00000000002"           # REEDER is three points off, or four
+    assert found(above=5)[0] == "T00000000002"                            # the sixth place is not on the page
+    assert found(above=4, city="ORLANDO")[:2] == ["T00000000001", "T00000000002"]        # nothing below the typed name is held
+    florists = trade_name(company("T00000000003", "SHOPKEEPER ONE LLC", city="TALLAHASSEE"), f"IBIS {sign} REED FLORISTS")     # nor is a place by a longer trade name
+    assert numbers(search_pool(AnswersByKey({other_spelling: [added]}, {key: [florists]}), typed, "Orlando")) == ["T00000000002", "T00000000003"]
+    no_city = AnswersByKey({key: [company("T00000000001", f"IBIS {sign} REED INCORPORATED")], other_spelling: [company("T00000000002", f"IBIS {other_sign} REED")]})
+    assert numbers(search_pool(no_city, typed)) == ["T00000000001", "T00000000002"]      # held with no city typed as well, although its legal ending costs it points
+
+
+def test_what_the_other_spelling_adds_is_ranked_among_what_was_found_and_in_the_order_asked_for():
+    longer = company("T00000000001", "IBIS AND REED ROOFING RESTORATION LLC", city="ORLANDO")
+    added = company("T00000000002", "IBIS & REED, INC.", city="NEW YORK", status="I")    # the nearer name, and neither active nor in the typed city
+    backend = AnswersByKey({"IBIS AND REED": [longer], "IBIS REED": [added]})
+    assert numbers(search_pool(backend, "Ibis and Reed", "Orlando")) == ["T00000000001", "T00000000002"]
+    assert numbers(search_pool(backend, "Ibis and Reed", "Orlando", order=by_similarity_then_city)) == ["T00000000002", "T00000000001"]
+
+
+def test_a_company_that_keeps_its_place_keeps_its_card_and_is_not_said_to_be_missed_by_a_name_that_found_it():
+    # The typed spelling finds the shop by its trade name alone. Its registered name lacks the typed word REED, so its card says that the search did
+    # not find the company by that name. When the other spelling did, that sentence would be untrue.
+    shop = company("T00000000001", "IBIS & REEDS, INC.", city="TALLAHASSEE")
+    brand, registered_here = trade_name(shop, "IBIS AND REED"), trade_name_in_place(shop, "IBIS & REED", "X26000900002", mailing_city="ORLANDO")
+    for by_registered_name, found_so in (([shop], True), ([company("T00000000002", "IBIS & REED ROOFING, LLC")], False)):
+        card = search_pool(AnswersByKey({"IBIS REED": by_registered_name}, {"IBIS AND REED": [brand], "IBIS REED": [registered_here]}), "Ibis and Reed", "Orlando")[0]
+        assert (card.company, card.trade_name, card.found_by_registered_name) == (shop, brand[1], found_so)
+
+
+def test_a_company_found_by_both_spellings_is_listed_once_at_the_place_and_the_level_of_the_name_as_typed():
+    # Both questions hand back both companies here. Whether "and" and "&" should count as one word for the order and the level is
+    # question Q152, and Andres decides it. Until he does, the name with the "&" stays a Possible for a typed "and".
+    found = [company("T00000000001", "IBIS & REED INC"), company("T00000000002", "IBIS AND REED INCORPORATED")]
+    pool = search_pool(FakeBackend(found), "Ibis and Reed")
+    assert pool == rank(found, "Ibis and Reed", limit=None)
+    assert {c.company.document_number: match_level(c, city_given=False) for c in pool} == {"T00000000001": "Possible", "T00000000002": "Strong"}
 
 
 def test_the_trade_name_query_is_pinned_word_for_word():

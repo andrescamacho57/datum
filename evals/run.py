@@ -82,9 +82,10 @@ shows exactly those five in that order:
                   define wrong_match, so this definition is this module's (CLAUDE.md rule 3
                   says to track it; docs/PROJECT_CONTEXT.md calls it "a wrong confident match").
 
-The Snowflake backend costs credits: each case is one scan of 13 million names, and the
-warehouse stays awake for one to three minutes in all (about 0.05 credits a run). Run it
-as rarely as the work needs.
+The Snowflake backend costs credits: each case is one scan of 13 million names (two when its
+name holds an "and" or a "&", which is asked for in both spellings, and three when it holds
+both), and the warehouse stays awake for one to three minutes in all (about 0.05 credits a
+run). Run it as rarely as the work needs.
 
 .gitignore names four local files in evals/. This module reads two of them, the Phase D
 drafts evals/draft_cases.csv and evals/draft_extracted.csv, and prints only counts from
@@ -402,11 +403,13 @@ class WideTableBackend(PostgresBackend):
     Until leg D3 the two kept the same 200 names, because both tables hold the same names and
     both queries kept the nearest ones, and --compare checked that they did. SINCE LEG D3 THEY
     DIFFER BY DESIGN. The app's query now keeps the names that hold every typed word first
-    (Phase D rule S11), and this one is left as leg C2 wrote it, as that leg's baseline. So
-    --compare now counts how many searches differ, and a difference is not a fault. Since leg
-    F2 there is a second cause: the app's backend also reads the active trade names, and
-    this one reads none (by_trade_name below), so a search can differ because of rule S11 or
-    because a company joined through a trade name.
+    (Phase D rule S11), and this one's query is left as leg C2 wrote it, as that leg's
+    baseline. So --compare now counts how many searches differ, and a difference is not a
+    fault. Since leg F2 there is a second cause: the app's backend also reads the active trade
+    names, and this one reads none (by_trade_name below), so a search can differ because of
+    rule S11 or because a company joined through a trade name. Since Dec 23, 2026 a name with
+    an "and" or a "&" is asked for in both spellings (search.and_spellings), here and in the
+    two other comparison backends as well, so such a name no longer gives leg C2's numbers.
     """
 
     NEAREST_SQL = (
@@ -529,7 +532,8 @@ def compare_backends(first: SearchBackend, second: SearchBackend, inputs: list[t
 
     The five companies returned are compared first, because they are what the evaluation
     scores. Then the whole reranked pool behind them is compared too (up to 200 companies, and
-    since leg F2 up to 200 trade-name registrations more on the app's backend),
+    since leg F2 up to 200 trade-name registrations more on the app's backend, and as many
+    again for a second spelling of an "and"),
     because shortlist() reads the pool below the fifth place to count same-name companies
     that are not shown (working rule W7). Two answers are the same only when both agree.
     """
@@ -743,7 +747,7 @@ def main(argv: list[str] | None = None) -> int:
         conn = snowflake.connector.connect(connection_name="datum")    # the driver reads the connection's settings itself
         try:
             evaluate(cases, None, SnowflakeBackend(conn), "snowflake")   # no address_backend: Snowflake has no address table, so an address-only note is scored as asked.
-                                                                         # No drafts either: each case costs a scan of 13 million names, and the drafts decide nothing
+                                                                         # No drafts either: each case costs one to three scans of 13 million names, and the drafts decide nothing
         finally:
             conn.close()                    # always release the session, even after an error
     return exit_code
