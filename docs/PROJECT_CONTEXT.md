@@ -2,7 +2,7 @@
 
 > **Read this first.** Single source of truth for what this project is, who I am, and where we are. Update it as decisions are made. Anyone (or any AI) joining this project reads this top-to-bottom before doing anything else.
 
-**Last updated:** 2026-10-12 for the body. On 2026-12-10 only the Status line and the line about approved decisions were brought up to date. On 2026-12-23 the accuracy line in section 6 was changed to match decisions d32 and d36, and the line about a lawyer to match decision d33.
+**Last updated:** 2026-10-12 for the body. On 2026-12-10 only the Status line and the line about approved decisions were brought up to date. On 2026-12-23 the accuracy line in section 6 was changed to match decisions d32 and d36, the line about a lawyer to match decision d33, and the outreach line in section 8 to match decision d38.
 **Owner:** Andres
 **Status (Dec 10, 2026):** Pre-launch. The search, the report and the web app of version one (Florida, commercial clients) work on the Mac. `README.md` says what is built, and `PROGRESS.md` is the build log. Outreach runs in parallel.
 **Approved decisions live in `docs/decisions.json` and `docs/phase_b_rulings.md`. The Agenda dashboard was retired on Nov 12, 2026. If this file disagrees with those two, they win.**
@@ -167,7 +167,7 @@ Open-source small components to build engineering reputation: a dbt package for 
 
 **Done:** wedge and persona identified; competitive landscape mapped; mission formalized; severity of the pain verified with sources; frequency named as the #1 risk; outreach scripts drafted; source recon for Sunbiz and Duval County (`docs/access/`); version-one scope, sources and stack approved (2026-10-11).
 
-**In progress:** the version-one pipeline, starting with one Sunbiz daily file loaded end to end (raw → staging → mart → lookup). Outreach in parallel. Since Dec 15, 2026 it offers two choices, a 15-minute research call for a $50 Home Depot or Lowe's e-gift card, or a 3-minute survey for a $10 Home Depot or Lowe's e-gift card (decision d35), and the marketing page shows both.
+**In progress:** the version-one pipeline, starting with one Sunbiz daily file loaded end to end (raw → staging → mart → lookup). Outreach in parallel. Since Dec 15, 2026 it offers two choices, a 15-minute research call for a $50 e-gift card or a 3-minute survey for a $10 e-gift card (decision d35), and the marketing page shows both. Since Dec 23, 2026 both cards are Home Depot cards (decision d38).
 
 **Interviews logged:** zero. Nothing is validated yet. Building doesn't change that; only contractor conversations do.
 
