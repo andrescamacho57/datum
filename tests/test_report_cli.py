@@ -391,7 +391,8 @@ def test_no_error_raised_by_the_extraction_step_is_built_from_the_note():
     # the note in it. The extraction step calls neither with_note_fallback() nor usable() (question Q99). They are still followed
     # here, because they take a note whoever calls them.
     # Since Dec 16, 2026 there is a sixth, place_out_of_name(), which is handed the fields of the reply. It raises nothing.
-    assert set(note_holders(source)) == {"extract_fields", "ask_model", "with_note_fallback", "usable", "read_reply", "place_out_of_name"}
+    # Since Dec 24 there are two more, which read a ZIP code from the note and take it off the reply's fields. They raise nothing either.
+    assert set(note_holders(source)) == {"extract_fields", "ask_model", "with_note_fallback", "usable", "read_reply", "place_out_of_name", "typed_zip_code", "zip_code_off_the_end"}
     for body in ('raise ValueError(f"x {note!r}")', 'raise ValueError("x " + note)', 'raise ValueError("x {}".format(note))',
                  'text = note\n    raise ValueError(f"x {text!r}")', 'text = note\n    copy = text[:80]\n    raise ValueError(copy)',
                  'for word in note.split():\n        raise ValueError(word)',                          # a name bound by a loop

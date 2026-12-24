@@ -1,5 +1,12 @@
 """extract.py: step 1 of Datum search.
 
+A typed ZIP code (question Q105, 2026-12-24) is read from the note by plain code,
+typed_zip_code(), and not by the model: the prompt and the reply's four fields are unchanged.
+extract_fields() hands it on as a fifth field, zip_code. When the model had left the number in the
+business's name, name_with_zip is that name, because a few hundred companies are registered with
+such a number in theirs (search.name_or_zip_code). Until then it was dropped, so
+"zentriq roofing 32259" was searched as the name alone.
+
 Prompt v6 (2026-12-16): a Florida county typed after the name, with the word county or
 without it, is a place and goes in the city field as it was typed, and so does St Johns or
 Saint Johns. Until then the prompt kept a county in the business name, and the search found
@@ -69,6 +76,7 @@ one paid call to the Claude API, about $0.0002 on Haiku 5.5 (on Dec 16, 2026 pro
 import argparse                 # reads --cases, --test-set and --output from the command line
 import csv                      # read and write CSV files (built into Python)
 import json                     # reads the model's reply, which is JSON text
+import re                       # the pattern of a typed ZIP code
 import sys                      # the exit code, and the import path
 from collections.abc import Callable   # the type of "a function that turns a note into fields"
 from pathlib import Path        # build file paths that work on any operating system
@@ -82,7 +90,7 @@ load_dotenv()                    # look for a .env file, starting in this file's
 REPO_ROOT = Path(__file__).resolve().parents[2]          # this file is src/datum/extract.py → go up 2 folders to ~/datum
 sys.path.insert(0, str(REPO_ROOT / "src"))               # so `import datum.search` works when this file is run as a script
 
-from datum.search import FILLER_WORDS, city_key, name_key   # noqa: E402  (the path line above has to come first)
+from datum.search import FILLER_WORDS, city_key, name_key, without_suffixes   # noqa: E402  (the path line above has to come first)
 
 TEST_SET = REPO_ROOT / "pipeline" / "seeds" / "test_set.csv"            # the default input: the hand-checked test cases
 OUTPUT = REPO_ROOT / "pipeline" / "seeds" / "extracted_inputs.csv"      # the default output: one row of fields per case
@@ -292,13 +300,70 @@ def place_out_of_name(fields: dict) -> dict:
     return fields
 
 
+FLORIDA_ZIP = re.compile(r"(?P<label>[#$]\s*|\b(?:box|ste|suite|unit|apt|apartment|lot)\b\.?\s*#?\s*)?(?<![\w#$-])(?P<code>3[234][0-9]{3})(?:-[0-9]{4})?(?![\w-]|[.,][0-9])", re.ASCII | re.IGNORECASE)
+# A number shaped like a Florida ZIP code: five digits that begin with 32, 33 or 34, alone or with the four more digits of a
+# ZIP+4, which are not kept. A letter, a digit, #, $ or a hyphen right before it, or a letter, a digit or a hyphen right after
+# it, makes it a part of something else: a unit, an amount, a phone number. So does a decimal after it. `label` is what says
+# before the number that it counts something else: # or $, or a box, a suite, a unit, an apartment or a lot.
+
+
+def typed_zip_code(note: str, street: str) -> str:
+    """The Florida ZIP code a note gives, or "" when it gives none or more than one.
+
+    Plain code, no model (CLAUDE.md rule 1). A house number can have the same shape
+    ("33101 Invented Rd"), so a number that begins the street the model read is passed over
+    once. Two different codes give none: nothing here can tell which one is the client's,
+    and a gap is never filled with a guess (rule 3). What this cannot see: a house number
+    whose street the model did not read, or a plain amount ("owes 33000 dollars"), is taken
+    for a ZIP code. The page then shows it as one, so the reader can see it.
+    """
+    typed = [found["code"] for found in FLORIDA_ZIP.finditer(note) if not found["label"]]
+    house_number = FLORIDA_ZIP.match(street.strip())
+    if house_number and not house_number["label"] and house_number["code"] in typed:
+        typed.remove(house_number["code"])                # the first one only: "33101 invented rd, miami 33101" gives the house and the ZIP code
+    return typed[0] if len(set(typed)) == 1 else ""
+
+
+def zip_code_off_the_end(text: str, zip_code: str) -> str:
+    """A field of the reply without the typed ZIP code at its end. A field that would be left with nothing to search stays whole.
+
+    The prompt has no field for a ZIP code and says to keep numbers, so the model can leave
+    it at the end of the city or the street. name_without_zip_code() below is the name's.
+    """
+    kept = re.sub(rf"[\s,]*(?<![\w-]){zip_code}(-[0-9]{{4}})?\s*$", "", text) if zip_code else text
+    return kept if usable([kept]) else text
+
+
+def name_without_zip_code(name: str, zip_code: str) -> str | None:
+    """The business name without the typed ZIP code, wherever it stands in it, and without an IN right before it.
+
+    None when the number is not in the name. "" when nothing the search can use is left, as for "33139, Inc.".
+    """
+    number = rf"(?:\s+in)?[\s,]*(?:\({zip_code}\)|(?<![\w#$-]){zip_code}(?:-[0-9]{{4}})?(?![\w-]))"
+    kept, times = re.subn(number, "", name, flags=re.IGNORECASE) if zip_code else (name, 0)
+    if not times:
+        return None
+    kept = " ".join(kept.split()).strip(" ,")
+    return kept if usable([without_suffixes(f"{zip_code} {name_key(kept)}")]) else ""   # without_suffixes() takes INC off only behind another word
+
+
 def extract_fields(client: anthropic.Anthropic, note: str) -> dict:
-    """The extraction step, as the app and the command run it: one call to Claude, its reply as read_reply() checked it, and the place taken off the end of the name when the reply gives it twice.
+    """The extraction step, as the app and the command run it: one call to Claude, its reply as read_reply() checked it, the typed ZIP code beside it, and the place taken off the end of the name when the reply gives it twice.
 
     The code fallback is not applied (question Q99): a reply with no business name and no
     street goes to the search as it came, and the app asks for more details.
     """
-    return place_out_of_name(ask_model(client, note))
+    fields = ask_model(client, note)
+    zip_code = typed_zip_code(note, fields["street"])
+    fields = {**fields, **{name: zip_code_off_the_end(fields[name], zip_code) for name in ("city", "street")}}
+    as_read = place_out_of_name(fields)                    # the name with the number where the model left it
+    name = name_without_zip_code(as_read["business_name"], zip_code)
+    if name is None:
+        return {**as_read, "zip_code": zip_code, "name_with_zip": ""}
+    if name == "":                                          # the number is all the name there is, so it is no ZIP code
+        return {**as_read, "zip_code": "", "name_with_zip": ""}
+    # The place is looked for again, because the number can have stood behind it ("Zentriq Ocala 34470").
+    return {**place_out_of_name({**fields, "business_name": name}), "zip_code": zip_code, "name_with_zip": as_read["business_name"]}
 
 
 def read_rows(path: Path) -> list[dict]:

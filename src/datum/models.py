@@ -174,6 +174,8 @@ class Identification(Frozen):
     found_by: Literal["name", "address"] = "name"
     business_name: str = ""                 # what the extraction step read as the business's name. Empty when found by address
     city: str = ""
+    zip_code: str = ""                      # the typed ZIP code, five digits. "" when the note gave none, or when found by address
+    registration_zip_agrees: bool = False   # True when the registration of a trade name that fits gives that ZIP code. The report's caution may not deny it
     street: str = ""
     level: Level | None = None              # the match level of the name search. None when found by address
     evidence: tuple[str, ...] = ()
@@ -199,12 +201,14 @@ class Identification(Frozen):
 
 
 class Extracted(Frozen):
-    """What the extraction step read from a note, checked: three texts and a yes-or-no. The note itself is not here."""
+    """What the extraction step read from a note, checked: five texts and a yes-or-no. The note itself is not here."""
 
     business_name: str
     city: str
     street: str
     is_specific: bool                       # False = the note names no business, so the search must ask and not answer
+    zip_code: str = ""                      # the Florida ZIP code typed in the note, five digits. "" when there is none
+    name_with_zip: str = ""                 # the business's name with that number in it, when the model read it so. It can be a part of the name: search.name_or_zip_code() looks
 
 
 def read_extracted(reply: dict) -> Extracted:
@@ -213,13 +217,16 @@ def read_extracted(reply: dict) -> Extracted:
     The reply comes from a model, so it is checked like any outside input: a missing field,
     a number where a text belongs, or a text where True or False belongs is an error. A city
     or a street the reply leaves empty (or sends as nothing at all) is an empty text. Spaces
-    around a value are removed, so a city of three spaces is no city.
+    around a value are removed, so a city of three spaces is no city. The ZIP code, and
+    the name with it, are not the model's: extract.py adds them, and a reply without them has none.
     """
     return Extracted(
         business_name=reply["business_name"].strip(),
         city=(reply["city"] or "").strip(),
         street=(reply["street"] or "").strip(),
         is_specific=reply["is_specific"],
+        zip_code=reply.get("zip_code", ""),
+        name_with_zip=reply.get("name_with_zip", ""),
     )
 
 
@@ -246,7 +253,7 @@ class Report(Frozen):
     sources_not_checked: tuple[str, ...]    # what Datum did not look at, so that nobody reads silence as "nothing found"
     identification: Fact                    # the line that says how this company was picked (rules W6 and W7). It restates
                                             # the company's status and city as evidence, so it is a Fact with the company record's source
-    caution: str                            # wording.possible_caution(...) when the company was picked at the level Possible: one of two sentences. Otherwise empty
+    caution: str                            # wording.possible_caution(...) when the company was picked at the level Possible: one of its six sentences. Otherwise empty
     # The page folds the end of some lines into a closed <details> element (Dec 17, 2026). These two fields name that end, and
     # the whole line stays in the Fact above, so the terminal and a saved report print every word as before.
     sources_checked_more: tuple[str, ...]   # for each source checked, in the same order, the note its line ends with. "" when it has none
