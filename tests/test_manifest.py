@@ -7,12 +7,13 @@ Run from ~/datum:  pytest
 """
 
 import os                                   # sets a file's modification time
+import re                                   # finds the list of sources in the dbt file
 from datetime import datetime, timedelta, timezone   # timestamps, time differences and the UTC zone
 from pathlib import Path                    # file paths
 
 import pytest                               # the test runner; pytest.raises checks that an error IS raised
 
-from datum.manifest import COLUMNS, FetchRecord, backfill, read_manifest, record_fetch, sha256_of
+from datum.manifest import COLUMNS, SOURCES, FetchRecord, backfill, read_manifest, record_fetch, sha256_of
 
 FIXTURE = Path(__file__).parent / "fixtures" / "duval" / "m2025010301d.16"   # any real file will do: the Clerk's lookup, unchanged
 URL = "sftp://ftp.duvalclerk.com/Recording%20Indexes/m2025010301d.16"        # where that file really comes from
@@ -66,6 +67,21 @@ def test_record_without_a_utc_fetch_time_cannot_be_built():
 def test_unknown_source_is_refused():
     with pytest.raises(ValueError, match="unknown source"):
         FetchRecord("duvall", "x.16", URL, UTC_NOON, 1, "0" * 64)
+
+
+def test_dbt_accepts_every_source_a_downloader_may_write():
+    # A source that dbt does not list fails the build after the next manifest load, and the six marts that read the manifest are skipped.
+    tests = (Path(__file__).parents[1] / "pipeline" / "models" / "staging" / "_datum__models.yml").read_text(encoding="utf-8")
+    accepted = re.search(r"- name: source\n.*?values: \[(.*?)\]", tests, re.DOTALL).group(1)
+    assert tuple(re.findall(r"'(\w+)'", accepted)) == SOURCES
+
+
+def test_every_source_is_covered_or_left_out_of_the_coverage_test_by_name():
+    # The same build also fails on a manifest row whose source is in neither of these two lists.
+    covered = {"dbpr", "duval", "sunbiz_flr", "sunbiz_cor"}    # the sources of pipeline/models/marts/source_coverage.sql
+    sql = (Path(__file__).parents[1] / "pipeline" / "tests" / "assert_source_coverage_dates_claim_no_more_than_the_data.sql").read_text(encoding="utf-8")
+    left_out = re.findall(r"'(\w+)'", re.search(r"where source not in \((.*?)\)", sql).group(1))
+    assert covered.union(left_out) == set(SOURCES) and covered.isdisjoint(left_out)
 
 
 def test_backfill_uses_the_modification_time_and_marks_it_approximate(tmp_path):
