@@ -441,18 +441,19 @@ MATCH_LABELS = {
     (True, True): "Name and place match", (True, False): "Only the name matches", (True, None): "Name matches",
     (False, True): "Similar name, place matches", (False, False): "Similar name only", (False, None): "Similar name",
 }
+LABEL_MATCHED_AT = "Location on record that matched"      # on a report that a card's label led to, when a location decided it: the claim stands beside its record
 MATCH_CAUTIONS = {
     (True, False): "Only the name matches what you typed, not the place. Check that this is the company you mean.",
-    (True, None): "The name matches, and you gave no place to compare. Check that this is the company you mean.",
+    (True, None): "The name matches, and you gave no house number, city or ZIP code to compare. Check that this is the company you mean.",
     (False, True): "The place matches, and the name is only similar to the one you typed. Check that this is the company you mean.",
     (False, False): "The name is only similar to the one you typed, and the place does not match. Check that this is the company you mean.",
-    (False, None): "The name is only similar to the one you typed, and you gave no place to compare. Check that this is the company you mean.",
+    (False, None): "The name is only similar to the one you typed, and you gave no house number, city or ZIP code to compare. Check that this is the company you mean.",
 }
 GROUP_LABELS = "What the labels mean"
 LABEL_NAME = "The name matches when a registered name, a trade name or the name of a location on record holds every word you typed, or differs from it by a typing slip. Otherwise it is only similar."
-LABEL_PLACE = "The place matches when a principal address, a trade name's registration or a location on record is at the street address or in the city you typed."
+LABEL_PLACE = "The place matches when a principal address, a trade name's registration or a location on record is at the street address or in the city you typed. The same street address in another town does not count."
 LABEL_PLACE_ZIP = ("The place matches when a principal address, a trade name's registration or a location on record is at the street address, in the ZIP code or in the city you typed, "
-                   "or when a location is within 25 miles of that ZIP code.")      # places.NEAR_MILES
+                   "or when a location is within 25 miles of that ZIP code. The same street address in another town does not count.")      # places.NEAR_MILES
 FOLD_WHY_MATCHED = "Why this matched, and the sources"
 FOLD_SOURCES = "Sources"                        # the fold of a card that gives no reasons: a business at a typed address, or a location with no company named
 WHY_EXACT_NAME = f"Its registered name is the business name you typed, {NAME_IGNORING}."
@@ -487,6 +488,7 @@ TIE_ON_LIST = "{count} companies on this list match at the level {level}. Check 
 # tell them apart": it stood under the whole list, so "these" took in companies that were not
 # tied, and it asked for a city when one had been given and for a street the search never uses.
 SHORTLIST_SEARCH_ORDER = "The list is in search order. The level beside each company says how much of the record agrees with what you typed."
+PAGE_FIT_FIRST = "The one company that fits the name and the place stands first. The others are in search order."
 PAGE_SEARCH_ORDER = "The list is in search order. The label beside each company says what of the name and place you typed agrees with its records."
 LEVEL_WITHOUT_ZIP = "A level does not count the ZIP code."     # follows that line when a ZIP code was typed (question Q105)
 # Phase D rule S12 (leg D3), word for word. A shortlist shows its companies in the order the
@@ -988,8 +990,10 @@ def label_tie_text(labels: list[tuple[bool, bool | None]]) -> str:
     return TIE_BY_LABEL[best[0], bool(best[1])].format(count=count) if count > 1 else ""
 
 
-def page_order_text(labels: list[tuple[bool, bool | None]]) -> str:
-    """The line that says a page's shortlist is in search order (rule S12). Empty when the labels already go from the most that agrees to the least."""
+def page_order_text(labels: list[tuple[bool, bool | None]], moved_up: bool = False) -> str:
+    """The line that says a page's shortlist is in search order (rule S12), but for the one company that decision d42 moved up. Empty when the labels already go from the most that agrees to the least."""
+    if moved_up:
+        return PAGE_FIT_FIRST
     places = [list(MATCH_LABELS).index(label) for label in labels]
     return "" if places == sorted(places) else PAGE_SEARCH_ORDER
 

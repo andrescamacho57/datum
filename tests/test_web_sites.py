@@ -161,11 +161,46 @@ def test_neither_the_card_nor_its_report_denies_a_location_that_agrees(sign, zip
     assert caution in report and ("Check that this is" in report) is bool(caution)
 
 
-def test_a_location_at_the_typed_street_address_agrees_though_its_name_and_its_town_do_not():
+def test_a_location_at_the_typed_street_address_agrees_though_its_name_does_not_and_in_another_town_it_does_not():
     owner = replace(next(c for c in fx.load_companies() if c.document_number == CHAIN), entity_name="QUILL FARMS HOLDINGS LLC", name_key="QUILL FARMS HOLDINGS LLC", principal_zip="10001")
     store = replace(MIAMI, place_name="QUILL SUPPLIES", name_key="QUILL SUPPLIES")
-    text = words(page_for([store], companies=[owner], business_name="quill and fern", street="7 invented ave", zip_code="33426").text)
-    assert wording.SITE_HERE in text and "Similar name, place matches" in text
+    for zip_code, label in (("33101", "Similar name, place matches"), ("33426", "Similar name only")):      # 7 Invented Ave stands in many towns
+        text = words(page_for([store], companies=[owner], business_name="quill and fern", street="7 invented ave", zip_code=zip_code).text)
+        assert wording.SITE_HERE in text and label in text and "The same street address in another town does not count." in text
+
+
+def test_a_report_shows_the_location_that_decided_what_the_card_said():
+    note = {"business_name": "Invented Air", "city": "", "street": "", "is_specific": True, "zip_code": "33426"}
+
+    def report_for(companies, places):
+        browser = client_for(make(extract=lambda typed: dict(note), companies=companies, places=FakePlaces(places, companies, MIDDLES))[0])
+        page = browser.post("/search", data={"note": "a note"}).text
+        return browser.get(re.search(r'href="(/company/[^"]+)"', page).group(1)).text
+
+    by_the_store = report_for(elsewhere(), [STORE])
+    shown = words(by_the_store)
+    assert "Name and place match" in shown and f"{wording.LABEL_MATCHED_AT}: INVENTED AIR #1" in shown
+    assert STORE.source_url in by_the_store and STORE.citation in shown[shown.index(wording.LABEL_MATCHED_AT):]   # the claim and its record on one page
+    home = [replace(elsewhere()[0], principal_zip="33426")]
+    assert wording.LABEL_MATCHED_AT not in report_for(home, [STORE])                      # its own record has the ZIP code, and that record is on the report already
+
+
+def test_the_companies_with_the_typed_name_that_did_not_fit_on_the_list_wait_in_the_fold_too():
+    chain = elsewhere(entity_name="QUILLIX LLC", name_key="QUILLIX LLC")[0]
+    companies = [chain] + [replace(chain, document_number=f"T2700000000{n}", status_code="I") for n in range(8)]
+    app, _ = make(extract=lambda typed: {"business_name": "quillix", "city": "", "street": "", "is_specific": True, "zip_code": "33426"},
+                  companies=companies, places=FakePlaces([STORE], companies, MIDDLES))
+    page = client_for(app).post("/search", data={"note": "a note"}).text
+    assert "<h1>Is this the company you mean?</h1>" in page and "<summary>No, show 8 more companies with a similar name</summary>" in page
+    before, fold = page.split('<details class="fold more">')
+    assert before.count("<article>") == 1 and fold.count("<article>") == 8                # nothing but the one company stands open
+
+
+def test_a_page_that_moved_the_one_company_up_does_not_call_its_list_search_order():
+    chain = elsewhere(entity_name="QUILLIX LLC", name_key="QUILLIX LLC")[0]
+    there = replace(chain, document_number="T27000000001", entity_name="QUILLIX ZULU PARTNERS LLC", name_key="QUILLIX ZULU PARTNERS LLC", principal_address_1="100 INVENTED ST")
+    text = words(page_for([], companies=[chain, there], business_name="quillix", street="100 invented st").text)
+    assert text.index("QUILLIX ZULU PARTNERS LLC") < text.index("QUILLIX LLC") and wording.PAGE_FIT_FIRST in text and wording.PAGE_SEARCH_ORDER not in text
 
 
 def test_the_name_of_a_location_stands_in_the_pill_only_when_it_is_not_the_companys_own():

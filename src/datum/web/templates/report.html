@@ -70,6 +70,8 @@
 </section>
 <section class="identified">
 <p class="as-recorded"><strong>{{ w.LABEL_IDENTIFIED }}:</strong> {{ report.identification_line }}</p>
+{% if report.matched_at %}<p><strong>{{ w.LABEL_MATCHED_AT }}:</strong></p>
+{% with site = report.matched_at, sources_below = false %}{% include "_site.html" %}{% endwith %}{% endif %}
 {% if report.identification_more %}<details class="fold"><summary>{{ w.FOLD_HOW_MATCHED }}</summary>
 {{ links.groups(report.identification_groups, 3) }}
 <h3 class="group">{{ w.GROUP_WHY }}</h3>

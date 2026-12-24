@@ -652,6 +652,24 @@ def test_the_closest_place_decides_the_typed_address_before_the_zip_code_before_
     assert fits_for("quill and fern", [in_town], city="Jacksonville", zip_code=HERE)[1] == {"F2": (True, NEAR_THE_PLACE)}
 
 
+def test_the_typed_street_in_another_town_is_not_the_typed_place():
+    same_street = company("F1", "QUILLIX NORTH LLC", city="MIAMI", zip_code=FAR)
+    same_street = replace(same_street, principal_address_1="100 MAIN ST")
+    in_town = replace(company("F2", "QUILLIX LLC", city="TAMPA", zip_code=HERE), principal_address_1="102 MAIN ST")
+    typed = {"city": "Tampa", "zip_code": HERE, "street": "100 Main St"}
+    assert fits_for("quillix", [same_street, in_town], **typed) == ("F2", {"F1": (True, ELSEWHERE), "F2": (True, IN_THE_PLACE)})
+    store = place("1", "QUILLIX #1", "F1", street="100 MAIN ST", zip5=FAR, city="MIAMI", at=(25.77, -80.20))
+    assert fits_for("quillix", [same_street], [store], **typed)[1] == {"F1": (True, ELSEWHERE)}
+    assert fits_for("quillix", [same_street], street="100 Main St")[1] == {"F1": (True, AT_THE_ADDRESS)}   # with no town typed, the street is all there is
+
+
+def test_a_zip_code_with_nothing_on_record_in_it_makes_nobody_near():
+    owner = company("F1", "QUILLIX LLC")
+    near_the_city = place("1", "QUILLIX #1", "F1", zip5=NEAR, city="ORANGE PARK", at=(30.20, -81.62))
+    assert fits_for("quillix", [owner], [near_the_city], city="Jacksonville", zip_code="39999")[1] == {"F1": (True, ELSEWHERE)}
+    assert fits_for("quillix", [owner], [near_the_city], city="Jacksonville", zip_code=HERE)[1] == {"F1": (True, NEAR_THE_PLACE)}
+
+
 def test_a_closed_company_never_stands_alone_and_one_with_the_very_name_typed_is_not_folded_away():
     closed, active = company("F1", "QUILLIX CORP", status="I", zip_code=HERE), company("F2", "QUILLIX ENTERPRISE LLC", zip_code=HERE)
     assert fits_for("quillix", [closed], zip_code=HERE)[0] == ""
@@ -659,6 +677,8 @@ def test_a_closed_company_never_stands_alone_and_one_with_the_very_name_typed_is
     assert fits_for("quillix", [replace(closed, principal_zip=FAR), active], zip_code=HERE)[0] == "F2"   # it is somewhere else, as its card in the fold says
     assert fits_for("quillix", [closed, replace(active, entity_name="QUILLIX LLC", name_key="QUILLIX LLC")], zip_code=HERE)[0] == "F2"   # both have that very name: the active one
     assert fits_for("quillix", [replace(closed, entity_name="QUILLIX HAIR INC", name_key="QUILLIX HAIR INC"), active], zip_code=HERE)[0] == "F2"
+    in_the_city = replace(closed, principal_city="TAMPA", principal_zip=FAR)
+    assert fits_for("quillix", [in_the_city, active], city="Tampa", zip_code=HERE)[0] == ""     # its place agrees too, though less closely
     no_status = replace(active, status_code=None)
     assert fits_for("quillix", [no_status], zip_code=HERE)[0] == ""                            # a gap in the record is not an active company
 

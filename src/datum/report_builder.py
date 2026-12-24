@@ -647,7 +647,7 @@ class ReportBuilder:
             headline=headline, company=rows, company_source=company_source, flags=flags,
             sources_checked=checked, sources_not_checked=not_checked, identification=identified,
             sources_checked_more=tuple(row.data_through_note.strip() for row in sources if row.is_shown), identification_more=identified_more,
-            identification_groups=identified_groups, identification_matched=identified_matched, trade_names=trade_names, licenses=licenses,
+            identification_groups=identified_groups, identification_matched=identified_matched, matched_at=identification.matched_at if identification else None, trade_names=trade_names, licenses=licenses,
             caution=caution,
             # The head of the page repeats the address for a reader telling namesakes apart, laid out as a card lays it out and
             # under a card's rule: a street line with a care-of mark or no digit is not repeated, and the city and state then

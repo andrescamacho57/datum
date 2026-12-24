@@ -114,7 +114,7 @@ NAME_RULE_WITH_A_CITY = NAME_RULE_WITH_NO_CITY.replace(
     "its principal city on record begins with the city you gave every word of the city you gave is in its registered name Each check mark below")
 LABEL_RULE = ("What the labels mean The name matches when a registered name, a trade name or the name of a location on record holds every word you typed, or differs from it by a typing slip. "
               "Otherwise it is only similar.")
-LABEL_RULE_WITH_A_CITY = LABEL_RULE + (" The place matches when a principal address, a trade name's registration or a location on record is at the street address or in the city you typed.")
+LABEL_RULE_WITH_A_CITY = LABEL_RULE + (" The place matches when a principal address, a trade name's registration or a location on record is at the street address or in the city you typed. The same street address in another town does not count.")
 assert NAME_RULE_WITH_A_CITY != NAME_RULE_WITH_NO_CITY   # the replace above really found its place
 
 
@@ -615,7 +615,7 @@ def test_a_name_no_company_is_close_to_says_so():
 def test_a_possible_match_carries_a_caution_on_the_shortlist_and_on_its_report():
     # The terminal asks "Make the report anyway?" before it reports on a Possible match. A page cannot ask, so the card's label says what
     # did not match, and the report says it in a sentence at its top (decision d42).
-    caution = "The name is only similar to the one you typed, and you gave no place to compare. Check that this is the company you mean."
+    caution = "The name is only similar to the one you typed, and you gave no house number, city or ZIP code to compare. Check that this is the company you mean."
     app, _ = make(extract=lambda note: {"business_name": "Invented Air Cooling", "city": "", "street": "", "is_specific": True})
     browser = client_for(app)
     shortlist = browser.post("/search", data={"note": "invented air cooling"})
@@ -686,7 +686,7 @@ def test_a_company_found_through_a_trade_name_says_so_on_its_card_with_the_regis
     assert app.state.search_backend.trade_name_calls == [("SUNNY SUBS BARTRAM PARK", 200), ("SUNNY SUB S BARTRAM PARK", 200)]   # the second question looks for a registered SUB'S
     report = seen(browser.get(re.search(r'href="(/company/' + fx.NO_FLAG_COMPANY + r'[^"]+)"', shortlist.text).group(1)).text)
     assert "· name matches (" in report and "not found by its registered name" in report
-    assert "The name matches, and you gave no place to compare. Check that this is the company you mean." in report
+    assert "The name matches, and you gave no house number, city or ZIP code to compare. Check that this is the company you mean." in report
     assert "trade under" not in report and "X26000900001" not in report   # the report's line about how its company was identified stands under the COMPANY's source,
                                                                           # so the registration, which has a source and a date of its own, is not stated there
     banned = re.compile(r"\b(" + "|".join(wording.BANNED_WORDS) + r")\b", re.IGNORECASE)

@@ -490,7 +490,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         for (level, found), label in zip(in_order, labels):
             identifications[found.company.document_number] = Identification(
                 business_name=business_name, city=city, zip_code=zip_code, registration_zip_agrees=found.trade_zip_agrees, street=street, level=level,
-                name_fits=label[0], place_fits=label[1],
+                name_fits=label[0], place_fits=label[1], matched_at=or_else(lambda: site_for_page(site, typed_zip=zip_code), None) if (site := fits[found.company.document_number].site) else None,
                 evidence=tuple(evidence(found, short.city_given)), tied_others=labels.count(label) - 1,
                 found_by_registered_name=found.found_by_registered_name,
                 trade_registration=found.trade_name.registration_number if trade_name_evidence(found) else "",   # the same test that gives a card its pill
@@ -502,7 +502,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             tie="" if alone else wording.label_tie_text(labels),   # rule W7
             no_zip=wording.no_zip_text(zip_code, in_zip or near_by or any(has_zip_code(found, zip_code) for found in short.candidates), any_sites,
                                        any(shown.sites for shown in cards) and all(shown.sites.nearest for shown in cards if shown.sites)),   # question Q105: a typed ZIP code that nobody on the list has
-            search_order=wording.page_order_text(labels),   # rule S12: said once, in the fold, when a company that agrees with less stands above one that agrees with more
+            search_order=wording.page_order_text(labels, moved_up=in_order[0][1] is not short.candidates[0]),   # rule S12: said once, in the fold, when a company that agrees with less stands above one that agrees with more
             typed=typed,
             matches_when=wording.name_rule_group(short.city_given, bool(zip_code)),   # question Q136: the rule the fold's check marks stand under, above them
             labels_mean=wording.label_rule_group(compared, bool(zip_code)),

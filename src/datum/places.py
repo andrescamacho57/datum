@@ -34,7 +34,7 @@ from typing import Protocol
 
 from datum.search import (
     COMPANY_COLUMNS, ORDINAL, SHORTLIST_SIZE, Candidate, Company, city_key, city_matches, company_from_row,
-    holds_every_word_for_order, name_fits, name_key, place_for_order, rank, typed_words,
+    holds_every_word_for_order, name_fits, name_key, place_for_order, rank, typed_words, zip_code_matches,
 )
 
 NEAR_MILES = 25                                            # a site this close to the middle of the typed ZIP code counts as being there: about the reach of one job
@@ -469,6 +469,7 @@ class Fit:
 
     name: bool                              # a name of the company fits the typed one: its registered name, the trade name the search found, or the name of a site
     place: int                              # how close it comes to the typed place: one of the four above. ELSEWHERE too when no place was typed
+    site: Site | None = None                # the site that decided the place, or the name when only a site has it. A report shows its record (CLAUDE.md rule 3). None when the company's own records decided both
 
     @property
     def both(self) -> bool:
@@ -483,6 +484,15 @@ def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = 
     """
     typed, sign, typed_road = Typed(city, zip_code, street), Sign.read(business_name), road(split_unit(street)[0])
     in_city = NEAR_THE_PLACE if zip_code else IN_THE_PLACE     # the ZIP code is the more exact of the two
+    from_the_zip = found.measured_from == zip_code             # with nothing on record in the typed ZIP code, distances run from the city, and "near" then says nothing about the ZIP code
+
+    def of_site(site: Site) -> int:
+        if any(zip_code and record.zip5 == zip_code for record in site.records):
+            step = IN_THE_PLACE
+        else:
+            step = in_city if typed.holds(site) else NEAR_THE_PLACE if site.near and from_the_zip else ELSEWHERE
+        # The same street line stands in many towns, so a typed town has to agree before the address counts.
+        return AT_THE_ADDRESS if site.here and (step < ELSEWHERE or not typed.is_given) else step
 
     def fit(candidate: Candidate) -> Fit:
         company, number = candidate.company, candidate.company.document_number
@@ -491,16 +501,17 @@ def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = 
         # A company known here only by the name of one store does not get the place of its other stores, which have other names.
         sites = by_name if by_name and not named else by_name + found.sites.get(number, ())
         steps = [ELSEWHERE]
-        if at_typed_address([split_unit(company.principal_address_1 or "")[0]], typed_road):
+        in_town = zip_code_matches(zip_code, company.principal_zip) or candidate.city_match
+        if (in_town or not typed.is_given) and at_typed_address([split_unit(company.principal_address_1 or "")[0]], typed_road):
             steps.append(AT_THE_ADDRESS)
         if candidate.zip_match or candidate.trade_zip_agrees:
             steps.append(IN_THE_PLACE)
         if candidate.city_match or candidate.trade_place_agrees:
             steps.append(in_city)
-        for site in sites:
-            in_zip = bool(zip_code) and any(record.zip5 == zip_code for record in site.records)
-            steps.append(AT_THE_ADDRESS if site.here else IN_THE_PLACE if in_zip else in_city if typed.holds(site) else NEAR_THE_PLACE if site.near else ELSEWHERE)
-        return Fit(named or bool(by_name), min(steps))
+        own, closest = min(steps), min(sites, key=of_site, default=None)
+        if closest and of_site(closest) < own:
+            return Fit(named or bool(by_name), of_site(closest), closest)
+        return Fit(named or bool(by_name), own, by_name[0] if by_name and not named else None)
 
     return {candidate.company.document_number: fit(candidate) for candidate in found.pool}
 
@@ -509,18 +520,19 @@ def only_fit(pool: list[Candidate], fits: dict[str, Fit]) -> str:
     """The document number of the one active company that fits both the typed name and the typed place, and comes closer to that place than any other. "" when there is none.
 
     The whole pool is asked and not only the five a page lists, so that a tie with a company
-    further down counts too. The one that wins has to be on the list, because the search put
+    further down counts too, by everything but the sites under other names, which are read for
+    the first five only. The one that wins has to be on the list, because the search put
     the others in front of it for a reason: of 7 winners from further down, measured on Dec 24,
-    2026, none was right. A closed company whose registered name is exactly the typed one
-    stops it as well, unless the winner has that very name too: folding that company away
-    could hide the one thing a contractor needs to know.
+    2026, none was right. A closed company whose registered name is exactly the typed one, and
+    whose place agrees too, stops it as well, unless the winner has that very name: folding
+    that company away could hide the one thing a contractor needs to know.
     """
     active = [candidate for candidate in pool if candidate.company.status_code == "A" and fits[candidate.company.document_number].both]
     best = min((fits[candidate.company.document_number].place for candidate in active), default=ELSEWHERE)
     closest = [candidate for candidate in active if fits[candidate.company.document_number].place == best]
     if len(closest) != 1 or closest[0] not in pool[:SHORTLIST_SIZE]:
         return ""
-    closed_namesake = any(candidate.exact_name and candidate.company.status_code != "A" and fits[candidate.company.document_number].place <= best for candidate in pool)
+    closed_namesake = any(candidate.exact_name and candidate.company.status_code != "A" and fits[candidate.company.document_number].place < ELSEWHERE for candidate in pool)
     return "" if closed_namesake and not closest[0].exact_name else closest[0].company.document_number
 
 

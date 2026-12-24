@@ -408,7 +408,7 @@ def problems(measured: dict) -> list[str]:
                or on["label_after_the_second_tap"] != on["label_while_waiting"]):
         found.append(f"the Search button does not show that a search is running, or the script stopped a tap from sending the form: {on}")
     for mode, seen in (("on", on), ("off", off)):
-        if seen and (seen["searches_sent"] != 1 or seen["page_after_the_answer"] != "Which company do you mean?"):
+        if seen and (seen["searches_sent"] != 1 or seen["page_after_the_answer"] not in ("Which company do you mean?", "Is this the company you mean?")):
             found.append(f"with scripts switched {mode}, a search did not go through: {seen}")
     for scheme in SCHEMES:                  # and the same look on every page of a theme, whatever the page and the width
         looks = {look for name, page in measured["pages"].items() if name.endswith(f"_{scheme}.png") for look in page["labelLooks"]}

@@ -210,6 +210,7 @@ class Identification(Frozen):
     level: Level | None = None              # the match level of the name search. None when found by address
     name_fits: bool | None = None           # places.Fit of the card this company was picked from, and None when the terminal picked it: does a name fit,
     place_fits: bool | None = None          # and does a place (None too when no place was typed). They say what matched on the report, in place of the level
+    matched_at: SiteOnPage | None = None    # the location on record that decided one of the two, with its sources, when no record of the company's own did
     evidence: tuple[str, ...] = ()
     tied_others: int = 0                    # how many OTHER companies matched equally well (rule W7)
     found_by_registered_name: bool = True   # False when only the trade-name step brought the company back and its registered name lacks a typed word (leg F2). It picks the caution a report shows at the level Possible
@@ -295,6 +296,7 @@ class Report(Frozen):
     # and, for GROUP_WHY, what the search compared as this company's record holds it. Both empty unless found by address.
     identification_groups: tuple[tuple[str, tuple[str, ...]], ...] = ()
     identification_matched: tuple[Fact, ...] = ()
+    matched_at: SiteOnPage | None = None    # Identification.matched_at, shown right under the identification line
     trade_names: tuple[Fact, ...] = ()      # leg J1: the names the company is registered to trade under, each citing its registration
     licenses: tuple[Fact, ...] = ()         # leg K1: the DBPR contractor licenses that name the company and are current and active in DBPR's file. () when none
 
