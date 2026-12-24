@@ -311,6 +311,19 @@ def test_a_location_placed_by_its_zip_code_can_be_ten_miles_from_there():
     assert nearest(5, False, 25.1, False) and not nearest(5, False, 24.9, False)
 
 
+def test_a_location_placed_by_a_neighbor_is_near_and_its_zip_code_is_never_printed():
+    lent = replace(MIAMI, zip5=None, zip_from=None, latitude=None, longitude=None, near_zip5="33101", document_number=CHAIN)
+    text = words(page_for([lent], zip_code="33101").text)
+    assert "7 Invented Ave Miami, FL" in text and "Miami, FL 33101" not in text and "Location on record in ZIP code" not in text
+    assert "No address on this page has the ZIP code 33101 on record. A location shown here without a ZIP code has none on its record." in text
+    assert wording.NO_ZIP_ON_RECORD not in words(page_for([lent], zip_code="33426").text)        # it is far from there, and explains nothing
+    assert wording.NO_ZIP_ON_RECORD not in words(page_for([MIAMI], zip_code="33426").text)
+    assert wording.NO_ZIP_ON_RECORD in words(page_for([replace(lent, document_number=None, place_name="INVENTED AIR #9", name_key="INVENTED AIR")], zip_code="33101").text)      # apart, with no company
+    def nearest(miles):                                                                          # a neighbor's ZIP code puts it up to 20 miles off
+        return is_nearest(Site((lent,), miles=0), (Site((STORE,), miles=miles, has_position=True),), "33101", "33101")
+    assert nearest(2 * ZIP_REACH + 0.1) and not nearest(2 * ZIP_REACH)
+
+
 def test_the_sentence_about_the_nearest_needs_every_cards_first_location_to_be_that():
     other = replace(elsewhere()[0], document_number="T26000000098", entity_name="INVENTED AIR OF OCALA LLC", name_key="INVENTED AIR OF OCALA LLC")
     two = [fx.a_location(str(n), f"INVENTED AIR #{n}", other.document_number, f"{n} ELM ST", zip5="33101", city="MIAMI", at=(25.77, -80.20)) for n in (3, 4)]

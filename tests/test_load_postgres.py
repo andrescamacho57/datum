@@ -883,15 +883,20 @@ def test_script_31_writes_exactly_the_columns_of_the_sites_table_in_its_order():
 def test_postgres_refuses_a_site_whose_company_is_not_confirmed_or_whose_zip_code_has_no_origin():
     check = BY_NAME["company_places"].check
     db = sqlite3.connect(":memory:")                                      # ~ is Postgres's own, so the pattern of the zip code is tried below and not here
-    db.execute("create table p (link_status text, document_number text, source text, zip5 text, zip_from text, check (" + check.replace("zip5 ~ '^[0-9]{5}$'", "length(zip5) = 5") + "))")
-    insert = "insert into p values (?, ?, ?, ?, ?)"
+    db.execute("create table p (link_status text, document_number text, source text, zip5 text, zip_from text, near_zip5 text, check (" + re.sub(r"(\w+) ~ '\^\[0-9\]\{5\}\$'", r"length(\1) = 5", check) + "))")
+    insert = "insert into p (link_status, document_number, source, zip5, zip_from) values (?, ?, ?, ?, ?)"
     for row in (("CONFIRMED", "T1", "fdacs", "32259", "record"), ("AMBIGUOUS", None, "tax_roll", None, None), ("NO_MATCH", None, "fdacs", "32259", "same_address")):
         db.execute(insert, row)
     for row in (("AMBIGUOUS", "T1", "fdacs", None, None), ("CONFIRMED", None, "fdacs", None, None), ("CONFIRMED", "T1", "overture", None, None),
                 ("NO_MATCH", None, "fdacs", "32259", None), ("NO_MATCH", None, "fdacs", None, "record")):
         with pytest.raises(sqlite3.IntegrityError):
             db.execute(insert, row)
-    pattern = re.search(r"zip5 ~ '(.*)'\)", check).group(1)
+    near = "insert into p (link_status, source, zip5, zip_from, near_zip5) values ('NO_MATCH', 'fdacs', ?, ?, ?)"
+    db.execute(near, (None, None, "32259"))                               # a neighbor's ZIP code stands only where the site has none (ruling R36)
+    for row in (("32259", "record", "32092"), (None, None, "3225")):
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute(near, row)
+    pattern = re.search(r"zip5 ~ '(.*?)'\)", check).group(1)
     assert re.search(pattern, "32259") and not re.search(pattern, "3225") and not re.search(pattern, "322599") and "zip5 is null or" in check
 
 

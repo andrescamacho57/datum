@@ -354,6 +354,8 @@ addresses as (
         place_id,
         county_name,
         county_name || '|' || {{ exact_street('street') }} as address_key,
+        try_to_number(split_part(address_key, '|', 2)) as house_number,
+        replace(address_key, '|' || split_part(address_key, '|', 2) || '|', '|') as street_key,
         {{ town_key('city') }}                       as town_key,
         zip5,
         latitude,
@@ -400,6 +402,8 @@ known_addresses as (
     -- One row per address on which every record that has a ZIP code agrees.
     select
         address_key,
+        street_key,
+        house_number,
         min(zip5)                                    as zip5,
         min(iff(zip5 is null, null, town_key))       as one_town,
         max(iff(zip5 is null, null, town_key))       as other_town,
@@ -408,8 +412,28 @@ known_addresses as (
         median(longitude)                            as longitude
     from addresses
     where address_key is not null
-    group by address_key
+    group by address_key, street_key, house_number
     having min(zip5) = max(zip5)
+),
+
+-- ---------------------------------------------------------------------------
+-- Ruling R36: about where a site without any ZIP code stands. It is a guess that
+-- measures a distance and nothing else: no page shows it as the site's ZIP code.
+-- ---------------------------------------------------------------------------
+
+near_zips as (
+    -- The ZIP code of the nearest house number on the same street of the county.
+    select
+        a.place_id,
+        k.zip5
+    from addresses as a
+    inner join known_addresses as k
+        on  k.street_key = a.street_key
+        and abs(k.house_number - a.house_number) <= 1000
+        and coalesce(a.town_key in (k.one_town, k.other_town), true)
+    where a.zip5 is null
+      and split_part(a.address_key, '|', 3) <> ''
+    qualify row_number() over (partition by a.place_id order by abs(k.house_number - a.house_number), k.zip5) = 1
 ),
 
 placed as (
@@ -422,6 +446,7 @@ placed as (
             when c.zip5 is not null then 'company_address'
             when s.zip5 is not null then 'same_address'
         end                                          as zip_from,
+        iff(coalesce(k.zip5, m.zip5, c.zip5, s.zip5) is null, n.zip5, null) as near_zip5,
         coalesce(k.latitude, s.latitude)             as latitude,
         coalesce(k.longitude, s.longitude)           as longitude,
         case when k.latitude is not null then 'record' when s.latitude is not null then 'same_address' end as position_from
@@ -432,6 +457,7 @@ placed as (
     left join known_addresses as s
         on  s.address_key = a.address_key
         and coalesce(a.town_key in (s.one_town, s.other_town), true)
+    left join near_zips as n on n.place_id = k.place_id
     where k.place_name is not null
 )
 
@@ -450,6 +476,7 @@ select
     -- UNINCORPORATED COUNTY is a site outside every town, and no town's name.
     p.zip5,
     p.zip_from,
+    p.near_zip5,
     p.county_name                                    as county,
     p.latitude,
     p.longitude,

@@ -18,7 +18,7 @@ import pytest
 from datum import places as places_module
 from datum.load_postgres import REPO_ROOT, TABLES
 from datum.places import (
-    DIRECTIONS, PLACE_COLUMNS, STREET_KINDS, AtAddress, FakePlaces, Place, PostgresPlaces, Sign, Site, Typed, address_order, at_typed_address, companies_of, merge, nearest_first, place_from_row, road, road_on_record,
+    DIRECTIONS, PLACE_COLUMNS, STREET_KINDS, AtAddress, FakePlaces, Place, PostgresPlaces, Sign, Site, Typed, address_order, at_typed_address, companies_of, merge, nearest_first, place_from_row, place_typed, road, road_on_record,
     sites_at, split_unit, with_sites, without_inactive,
 )
 from datum.search import COMPANY_COLUMNS, Company, rank
@@ -486,6 +486,26 @@ def test_a_longer_street_name_in_another_part_of_the_state_does_not_hide_the_typ
     assert listed([here, far]) == ["far"]                                                 # no place typed: the whole of what was typed wins
     assert listed([far], "Jacksonville") == []
     assert [(site.records[0].place_id, site.here) for site in nearest_first([here, far], typed_place("Jacksonville", street=typed))] == [("here", True), ("far", False)]
+
+
+def test_a_theater_without_a_zip_code_is_found_by_the_zip_code_of_its_street_neighbor():
+    # "Cinemark 32259", typed by Andres on Dec 24, 2026: the shopping center has no ZIP code on any record (ruling R36).
+    theater = place("tax:65-1", "CINEMARK DURBIN PARK AND XD", "T1", street="435 DURBIN PAVILION DR", city="SAINT JOHNS", zip5=None)
+    lent = replace(theater, near_zip5="32259")
+    miami = place("tax:23-1", "CINEMARK", "T1", street="1 INVENTED AVE", city="MIAMI", zip5="33101")
+    def seen(*places):
+        typed = place_typed(FakePlaces(places, middles=MIDDLES), list(places), "", "32259")
+        return [(site.records[0].place_id, site.miles is not None, site.near) for site in nearest_first(list(places), typed)]
+    assert seen(miami, lent) == [("tax:65-1", True, True), ("tax:23-1", True, False)]
+    assert seen(miami, theater) == [("tax:23-1", True, False), ("tax:65-1", False, False)]     # what the page did before
+    assert typed_place(zip_code="32259").holds(Site((lent,))) is False                          # near the ZIP code, and never said to be in it
+
+
+def test_a_neighbors_zip_code_says_nothing_beside_the_sites_own():
+    real = place("a", "FERN CAFE", "T1", street="1 INVENTED AVE", city="MIAMI", zip5="33101")
+    lent = replace(place("b", "FERN CAFE", "T1", street="1 INVENTED", city="MIAMI", zip5=None), near_zip5="32259")
+    typed = place_typed(FakePlaces([real, lent], middles=MIDDLES), [real, lent], "", "32259")
+    assert [(len(site.records), site.miles > 100, site.near) for site in nearest_first([real, lent], typed)] == [(2, True, False)]
 
 
 def test_with_no_exact_line_the_typed_direction_still_counts():
