@@ -318,5 +318,13 @@
   "why": "Andres's decision of Dec 24, 2026, given on the plan he asked for. On Dec 23 a refresh was more than ten steps that a person runs by hand on the Mac, and the records in the live app were 3 to 11 weeks old. Only a service inside the Railway project can reach the app's private database without opening it to the internet, and the whole plan adds about $7 a month, nearly all of it Snowflake (an estimate). Airflow, a program built to schedule work like this, is left out for now, because its memory alone would cost about $40 a month on Railway, and credit-stream is where it is practiced (decision d6). The alarm lives outside Railway, because a scheduler that misses a night would miss its own alarm too. DBPR's server turns programs away (question Q138), and Datum never works around that.",
   "status": "Approved",
   "revisit": "When DBPR approves an automatic way to fetch its files, when a night's run takes more than 30 minutes, when more than about ten sources depend on one another, or when a second person has to watch the runs."
+ },
+ {
+  "id": "d40",
+  "date": "Dec 24, 2026",
+  "decision": "For a one-week trial, Claude merges finished changes by itself. Five conditions have to hold: green checks, a fresh reviewer who found nothing wrong in what Datum does or says, the changed part used the way a contractor would, one step that takes it back, and nothing on the owner's list of six that Andres has not said yes to. Andres is asked before anything on that list is built. A live check runs after every release, and a failed one means taking the change back first. The risk tiers, the second reading of every fix and the review log row in each pull request end. The trial ends on Thursday, December 31, 2026, at 9 PM Eastern, and finished changes wait for Andres again unless they say to keep it.",
+  "why": "Andres's decision of Dec 24, 2026, on a plan built from what Boris Cherny, who created Claude Code, described on Dec 23. Finished work was waiting for a yes, a change went through 2.45 rounds of review on average, and Andres still found most of the search bugs by typing. The change moves the effort from reading before a merge to checking the live site after it.",
+  "status": "Approved",
+  "revisit": "Thursday, December 31, 2026, with the scorecard: changes that went live without Andres, review rounds, bugs Andres found first, changes taken back, hours lost to the usage limit, and contractor conversations."
  }
 ]

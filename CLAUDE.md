@@ -47,21 +47,34 @@ No refactor mixed with a behavior change, no fixture refresh mixed with a parser
 fix. New logic arrives with its test. Find something unrelated mid-task — note
 it, finish the current concern first.
 
-## 6. The Next list stays current
+## 6. Shared lists change once a day
 
-Every closing pull request of a leg, and every pull request that finishes a step
-listed in PROGRESS.md's ## Next, updates that list in the same pull request:
-remove what is done, add what comes next, keep the most urgent step first, one
-plain sentence under 70 characters each.
+`PROGRESS.md`, its `## Next` list and `docs/review_log.csv` change only in the
+day's study-guide pull request. Every other pull request leaves them alone,
+because stacks built at the same time collide there. In the Next list the most
+urgent step stays first, each in one plain sentence under 70 characters, not
+counting its number. The "Later:" line has no limit.
 
-The paragraph above is limited this way. Only two kinds of pull request update
-the list: the closing pull request of a stack, and a pull request that stands
-alone and is not a brief's. No layer below a stack's closing pull request
-touches it, and no brief's pull request does, because a brief's holds only the
-brief. Any finished step, whether a pull request or a person finished it, comes
-off in the next pull request of those two kinds.
-The 70 characters count the sentence after its number. The "Later:" line has
-no length limit.
+## 7. Check your own work before you call it done
+
+While you work, run the tests for what you changed. Run `bash scripts/check.sh`
+once at the end, and don't re-run what already passed. Then follow the verify
+skill: use the changed part the way a contractor would, on a phone-sized page,
+and put the proof on the pull request. After a merge, read the result of the
+live check.
+
+## 8. Who merges
+
+Claude does, under the five conditions in `REVIEW.md`. Ask Andres before you
+build anything on the owner's list, with your recommendation. Never merge around
+a red check.
+
+## Working with Andres
+
+Andres gives goals and judges results, and reads code better than they write it.
+Write in full sentences, lead with the answer, explain a technical term the first
+time and recommend one option. When a task has no "done when", write one and
+start. Offer the bigger version of an ask when there is one.
 
 ## Commands that prove work
 
@@ -70,6 +83,7 @@ Run these and show the output before claiming something works.
 - Activate env: `source .venv/bin/activate`
 - dbt, from `pipeline/`: `cd pipeline && dbt build --select <model>`
 - Snowflake script: `snow sql -c datum -f snowflake/NN_name.sql`
-- Tests: `pytest`
+- Every offline check at once: `bash scripts/check.sh`. One test file: `pytest tests/test_x.py`
+- The live site: `python scripts/live_check.py` (GitHub runs it after every release)
 - Secrets live in `.env`, `~/.dbt/profiles.yml`, `~/.snowflake/` and `*.p8` files. Never read them.
-- Review: `REVIEW.md` sets the risk tier of a change and what a reviewer must check before a pull request opens.
+- Review and merging: `REVIEW.md`. Sizes, stacks and descriptions: `docs/review_process.md`.

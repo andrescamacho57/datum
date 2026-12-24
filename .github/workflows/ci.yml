@@ -38,9 +38,8 @@ jobs:
 # Syntax: YAML uses indentation for nesting; a dash starts a list item. `uses:` runs a published action,
 # `run:` runs a shell command, and `run: |` runs several, one per line. Each step runs in order and the job
 # stops at the first failure.
-# Concept: CI is the "automated checks" layer of code review. A red check is the signal not to merge. Nothing
-# stops the merge button yet: that takes branch protection on main, which is a GitHub setting and not a file
-# (docs/review_process.md, "Not yet").
+# Concept: CI is the "automated checks" layer of code review. A red check is the signal not to merge
+# (REVIEW.md, "When Claude merges"). Whether it also blocks the merge button is a GitHub setting and not a file.
 # Design decision: dbt is installed last, and only because the Stop hook's test needs it. The models are not built:
 # that needs Snowflake, and this job holds no secret. --version pins the dbt release to the one the Mac runs
 # (requirements.txt's header, 2.0.12). The installer script itself is NOT pinned: it is whatever dbt Labs serves

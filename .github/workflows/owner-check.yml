@@ -1,0 +1,29 @@
+# owner-check.yml: a pull request that changes the rules turns red until its description links to Andres's answer
+# (scripts/owner_check.py). It is a workflow of its own because it has to run again when only the description changes.
+name: owner's list
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited]
+
+permissions:
+  contents: read
+  pull-requests: read                          # to read the list of changed files
+
+jobs:
+  owner-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: A change to the rules links to Andres's answer
+        shell: bash                            # with this line, a failure of `gh` fails the step too
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          BODY: ${{ github.event.pull_request.body }}
+        # A renamed file gives both of its names, so moving a rule out of its folder counts as changing it.
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/files" --jq '.[] | .filename, (.previous_filename // empty)' | python3 scripts/owner_check.py
