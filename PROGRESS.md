@@ -661,8 +661,9 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
   database more memory when a search takes over a second. A note that never reaches the database took about 3
   seconds too, and so most of the wait seems to be the model reading the note. The memory was left as it is for
   now, and having the app log the time of each part is on the Next list.
-- **What is left of the move.** Step 10 still has to take `site/` out of `REVIEW.md`, and step 11 checks the cost
-  after a day. The guide still reads as a plan that nobody has run, and correcting it is on the Next list.
+- **What is left of the move.** Step 11 checks the cost after a day. Step 10 ended with `REVIEW.md`, whose rule for
+  the old page now covers the app's home page. The guide still reads as a plan that nobody has run, and
+  correcting it is on the Next list.
 - **The first survey.** A contractor answered all six questions of the 3-minute survey, and the $10 gift card
   promised for it went out the same afternoon. The answers stay out of this file, because the repo is public.
   No contractor has agreed to a research call yet.
@@ -690,32 +691,31 @@ Dates are targets, not deadlines. When work slips, the dates move and the scope 
 estimate is Dec 25, 2026.
 
 1. Finish docs/deploy_railway.md: step 11, the check of the cost.
-2. Take site/ out of REVIEW.md, in a High-tier pull request.
-3. Correct docs/deploy_railway.md to match the real deploy.
-4. Repeat the store searches of Dec 23 in the live app.
-5. Answer Q152 and Q153 on "and" and on trying a note's address.
-6. Bring in the addresses of stores (question Q154).
-7. Use a typed ZIP code in the search (question Q105).
-8. Compare five reports with their official pages by hand.
-9. Open the live app on an iPhone.
-10. Make the name search forgive a one-letter typo (question Q114).
-11. Test a model call that picks among the closest companies.
-12. Rank a trade name above an exact name, with a card sentence.
-13. Copy seven DBPR license type names into the seed by hand.
-14. Answer question Q125 on a shortlist of inactive exact names.
-15. Say in the app design brief that a shortlist has a rule group.
-16. Say in both app briefs and the MVP plan which pages may be listed.
-17. Read dotted legal endings such as P.A. and L.L.P. in a name search.
-18. Take each DBPR license from its newest file before weekly loads.
-19. Load a newer DBPR construction file before Aug 31, 2027.
-20. Tag version 0.1.0; refresh README.md and docs/PROJECT_CONTEXT.md.
-21. Log how long the model call and the database each take in a search.
-22. Check the 11 new draft cases and grow the test set toward 50.
-23. Keep customer outreach running beside the build.
-24. Decide whether a report or address card may print a care-of name.
-25. Revisit question Q145 with the lawyer review.
-26. Keep the secrets hook on in sessions started in a subfolder.
-27. Google Maps listing as a confirmation hint (after launch).
+2. Correct docs/deploy_railway.md and the questions that name site/.
+3. Repeat the store searches of Dec 23 in the live app.
+4. Answer Q152 and Q153 on "and" and on trying a note's address.
+5. Bring in the addresses of stores (question Q154).
+6. Use a typed ZIP code in the search (question Q105).
+7. Compare five reports with their official pages by hand.
+8. Open the live app on an iPhone.
+9. Make the name search forgive a one-letter typo (question Q114).
+10. Test a model call that picks among the closest companies.
+11. Rank a trade name above an exact name, with a card sentence.
+12. Copy seven DBPR license type names into the seed by hand.
+13. Answer question Q125 on a shortlist of inactive exact names.
+14. Say in the app design brief that a shortlist has a rule group.
+15. Say in both app briefs and the MVP plan which pages may be listed.
+16. Read dotted legal endings such as P.A. and L.L.P. in a name search.
+17. Take each DBPR license from its newest file before weekly loads.
+18. Load a newer DBPR construction file before Aug 31, 2027.
+19. Tag version 0.1.0; refresh README.md and docs/PROJECT_CONTEXT.md.
+20. Log how long the model call and the database each take in a search.
+21. Check the 11 new draft cases and grow the test set toward 50.
+22. Keep customer outreach running beside the build.
+23. Decide whether a report or address card may print a care-of name.
+24. Revisit question Q145 with the lawyer review.
+25. Keep the secrets hook on in sessions started in a subfolder.
+26. Google Maps listing as a confirmation hint (after launch).
 
 Later: a lawyer's review of the questions under "Needs a lawyer before launch", which is no longer a launch
 step because on Dec 10, 2026 Andres decided the MVP needs no paid legal review; dissolutions between
