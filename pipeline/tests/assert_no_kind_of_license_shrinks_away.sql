@@ -4,16 +4,19 @@
 --
 -- Why it matters: staging reads DBPR's newest license file and no other, so a
 -- license that is missing from it leaves every report. The test on the whole
--- file (models/staging/_dbpr__sources.yml) lets it shrink by 20%, and almost
+-- file (models/staging/_datum__state_lists.yml) lets it shrink by 20%, and almost
 -- half of the file is business records with no license number, which no page
 -- shows. Every roofing license could be gone and that test would pass.
 --
 -- So this one counts each kind of record on its own, by its code (CCC is a
--- certified roofing contractor). It returns a kind that is gone, or that lost
--- more than 20% and more than 50 lines. The 50 is for the small kinds, where a
--- few licenses are already 20%.
+-- certified roofing contractor). It returns a kind that lost more than 20%
+-- and more than 50 lines from one file to the next, one that is gone
+-- included. The 50 is for the small kinds, where a few licenses are already
+-- 20%. All but two of the 29 kinds in the file of Nov 12, 2026 have more.
 --
--- When it fails: look at the file on disk first, and download it again.
+-- When it fails: look at the file on disk first. If it is not whole, download
+-- it again, and take the lines of the bad file out of raw. Every file is
+-- compared with the one before it, so the test fails for as long as they stay.
 -- ---------------------------------------------------------------------------
 
 with files as (
@@ -48,5 +51,5 @@ inner join kinds as b                                -- every kind of the file b
     on b.file_date = f.file_before
 left join kinds as n                                 -- the same kind in this file, if it is there
     on n.file_date = f.file_date and n.occupation_code = b.occupation_code
-where n.line_count is null
-   or (n.line_count < 0.8 * b.line_count and b.line_count - n.line_count > 50)
+where coalesce(n.line_count, 0) < 0.8 * b.line_count
+  and b.line_count - coalesce(n.line_count, 0) > 50
