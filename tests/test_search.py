@@ -1468,7 +1468,7 @@ def test_the_zip_code_of_a_registered_name_with_an_apostrophe_counts():
 
 
 def test_a_name_in_both_other_spellings_has_to_pass_both_tests():
-    backend = AnswersByKey({"ZELMA S FINCH": [company("T00000000661", "ZELMA'S & FINCH LLC"), company("T00000000662", "ZELMA'S FINCH FARM LLC")]})
+    backend = AnswersByKey({"ZELMA S FINCH": [company("T00000000661", "ZELMA'S & FINCH LLC"), company("T00000000662", "ZELMA'S FINCH FARM LLC"), company("T00000000663", "ZELMA & FINCH LLC")]})
     assert numbers(search_pool(backend, "Zelmas and Finch")) == ["T00000000661"]
 
 
