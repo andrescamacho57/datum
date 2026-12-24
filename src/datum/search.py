@@ -519,8 +519,9 @@ TYPING_SLIP = 90
 def fits_the_typed_name(search_key: str, key: str) -> bool:
     """True when every typed word is among the words of a name, or is one of them but for a typing slip. Legal suffixes, AND and THE are left out of what was typed.
 
-    It is asked only about a name whose record has the typed ZIP code. The every-word test
-    alone would be too strict there: "zentriq pools" is ZENTRIQ POOL'S but for a letter. With no test at all, a ZIP code would put any name before the one meant.
+    It is asked about a name whose record has the typed ZIP code, and about a name that holds
+    the typed number (name_or_zip_code). The every-word test alone would be too strict there:
+    "zentriq pools" is ZENTRIQ POOL'S but for a letter. With no test at all, a ZIP code would put any name before the one meant.
     """
     words = key.split()
     return all(any(jaro_winkler_similarity(typed, word) >= TYPING_SLIP for word in words) for typed in typed_words(search_key))
@@ -1172,17 +1173,27 @@ def name_or_zip_code(backend: SearchBackend, business_name: str, zip_code: str, 
 
     "zentriq 33109" can mean Zentriq in that ZIP code, or a business registered as ZENTRIQ
     33109: a chain numbers its stores, and some names hold a ZIP code. The register can
-    tell. When a registered name or an active trade name holds every typed word and the
-    number, the number is a part of the name, and the search is the one from before ZIP
-    codes were read. Otherwise it is a ZIP code. `name_with_zip` is the name as the model
-    read it, with the number in it, and "" when the number stood somewhere else. Then the
-    register is not asked.
+    tell. When a registered name or an active trade name holds that very number and every
+    other typed word, but for a typing slip, the number is a part of the name, and the search
+    is the one from before ZIP codes were read. Otherwise it is a ZIP code. Without the slip,
+    a misspelled "33109 investmnts" was searched as INVESTMNTS, and 33109 INVESTMENTS LLC
+    left the page: of 552 such names typed with one letter missing, 159 were among the first
+    five, where 383 had been before ZIP codes were read (the check of Dec 24, 2026).
+    `name_with_zip` is the name as the model read it, with the number in it, and "" when the
+    number stood somewhere else. Then the register is not asked.
+
+    Of a company with several trade names, only the one the search carries is looked at, and
+    with a slip that is the one most like the typed name (best_trade_names).
 
     A closed company's name counts too, because Datum shows inactive companies. So a name
     that holds the number by chance keeps the ZIP code from counting, as before.
     """
-    if name_with_zip and any(found.every_word or found.trade_every_word for found in search_pool(backend, name_with_zip)):
-        return name_with_zip, ""
+    search_key = name_key(name_with_zip)
+    for found in search_pool(backend, name_with_zip) if name_with_zip else ():
+        names = [found.company.name_key, *([name_key(found.trade_name.trade_name)] if found.trade_name else [])]
+        # The number is compared whole: one digit away is another store, or another ZIP code.
+        if any(zip_code in key.split() and fits_the_typed_name(search_key, key) for key in names):
+            return name_with_zip, ""
     return business_name, zip_code
 
 

@@ -2636,6 +2636,22 @@ def test_a_store_number_one_digit_away_is_not_the_typed_one_and_the_whole_pool_i
     assert name_or_zip_code(FakeBackend([*many, far], near), "Sunny Subs Sandwiches", "32259", "Sunny Subs Sandwiches 32259") == ("Sunny Subs Sandwiches 32259", "")
 
 
+@pytest.mark.parametrize("registered,trade_name,typed", [
+    ("33109 ZEPHYR INVESTMENTS LLC", None, "33109 Zephyr Investmnts"), ("ZEPHYR INVESTMENTS 33109 LLC", None, "Zephir Investments 33109"),
+    ("ZEPHYR 33109 INVESTMENTS LLC", None, "Zephyr 33109 Investment"),
+    ("INVENTED HOLDINGS LLC", "ZEPHYR INVESTMENTS 33109", "Zephyr Investmnts 33109"),
+])
+def test_a_typing_slip_in_another_word_does_not_make_a_number_of_the_name_a_zip_code(registered, trade_name, typed):
+    # The fix-only check of Dec 24, 2026 found it: one letter off, and the company typed left the page.
+    meant = company("T00000000536", registered, city="MIAMI")
+    names = [placed(meant, trade_name, "X26000900536", zip_code="33130")] if trade_name else []
+    backend = FakeBackend([zipped("T00000000537", "ZEPHYR INVESTMENTS OF MIAMI LLC", "33109"), *([] if trade_name else [meant])], names)
+    without = " ".join(typed.replace("33109", " ").split())
+    assert name_or_zip_code(backend, without, "33109", typed) == (typed, "")
+    assert name_or_zip_code(backend, without, "33108", typed.replace("33109", "33108")) == (without, "33108")   # the number itself gets no slip
+    assert name_or_zip_code(backend, f"{without} Roofing", "33109", f"{typed} Roofing") == (f"{without} Roofing", "33109")   # a word the name lacks is no slip
+
+
 def test_a_number_is_a_zip_code_when_no_name_holds_it_and_the_register_is_asked_only_when_it_stood_in_the_name():
     backend = FakeBackend([zipped("T00000000531", "ZEPHYR LLC", "33109"), company("T00000000534", "33109 HOLDINGS LLC"), company("T00000000535", "ZEPHYR 33109 LLC")])
     assert name_or_zip_code(backend, "Zephyr", "33109", "") == ("Zephyr", "33109") and backend.calls == []   # it stood behind a city or a street
