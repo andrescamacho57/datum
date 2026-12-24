@@ -16,6 +16,8 @@ with lines as (
         ('business_part', 'ACME CORPORATION', 'ACME CORPORATION'),
         ('business_part', 'ACME COMPANY', 'ACME COMPANY'),
         ('business_part', 'ACME LIMITED', 'ACME LIMITED'),
+        ('business_part', 'ACME LIMITED LIABILITY COMPANY', 'ACME LIMITED LIABILITY COMPANY'),
+        ('business_part', 'ACME LIMITED PARTNERSHIP', 'ACME LIMITED PARTNERSHIP'),
         ('business_part', 'ACME INC', 'ACME INC'),
         ('business_part', 'ACME CORP', 'ACME CORP'),
         ('business_part', 'ACME LTD', 'ACME LTD'),
@@ -29,9 +31,13 @@ with lines as (
         ('business_part', 'ACME INC AB 12', 'ACME INC AB 12'),
         ('business_part', 'ACME INC 17690', 'ACME INC 17690'),
         ('business_part', 'ACME INC 12A', 'ACME INC 12A'),
-        ('business_part', 'ACME INC OF FLORIDA', 'ACME INC OF FLORIDA'),
+        ('business_part', 'XANTHE O''SULLIVAN & ACME LLC', null),  -- the S of O'SULLIVAN is no possessive
+        ('business_part', 'ACME ~ FOODS LLC', 'ACME ~ FOODS LLC'),
+        ('business_part', 'BO''S ST. QUARTZ HILL & ACME LLC', 'BO''S ST. QUARTZ HILL & ACME LLC'),  -- ST. ends no party
+        ('business_part', 'BO''S & AL''S & CY''S & ED''S & XANTHE DOE & ACME LLC', null),
+        ('business_part', 'ACME INC OF FLORIDA', 'ACME INC'),  -- what stands behind OF can be a person
         ('business_part', 'ACME INC, JANE DOE', 'ACME INC'),  -- what stands behind can be a person
-        ('business_part', 'ACME LLC JANE DOE PA', null),
+        ('business_part', 'ACME LLC JANE DOE PA', 'ACME LLC'),
         ('business_part', 'INC JANE DOE', null),  -- nothing stands before the legal word
         ('business_part', 'DOE JANE CO', null),  -- these can be initials
         ('business_part', 'DOE JANE PA', null),
@@ -170,9 +176,9 @@ with lines as (
         ('is_in_a_home', '10 PALM RD STE 5', 'false'),
         ('is_in_a_home', '10 TRAILER ST', 'false'),
         ('is_in_a_home', '10 PALM RD', 'false'),
-        ('business_part', 'ACME INC OF NORTH FLORIDA', 'ACME INC OF NORTH FLORIDA'),
-        ('business_part', 'ACME INC OF PALM BEACH COUNTY', 'ACME INC'),  -- three words behind OF
-        ('business_part', 'ACME INC OF DOE MARIA', 'ACME INC'),  -- a given name behind OF
+        ('business_part', 'ACME INC OF NORTH FLORIDA', 'ACME INC'),
+        ('business_part', 'ACME INC OF PALM BEACH COUNTY', 'ACME INC'),
+        ('business_part', 'ACME INC OF DOE MARIA', 'ACME INC'),
         ('business_part', 'MARIA DOE & ACME LLC', null),  -- a person stands in front
         ('business_part', 'MARIA DOE AND ACME LLC', null),
         ('business_part', 'DOE MARIA, ACME LLC', null),
@@ -182,10 +188,10 @@ with lines as (
         ('business_part', 'MARIA & CO LLC', 'MARIA & CO LLC'),
         ('business_part', 'MARIA & LIMA FOODS LLC', 'MARIA & LIMA FOODS LLC'),  -- one word is no full name
         ('business_part', 'MARIA''S TIRE & AUTO INC', 'MARIA''S TIRE & AUTO INC'),
-        ('business_part', 'QUILL FERN & ACME LLC', 'QUILL FERN & ACME LLC'),
+        ('business_part', 'QUILL FERN & ACME LLC', null),  -- two words that prove nothing can be a person
         ('business_part', 'MARIA LIMA LLC & ACME LLC', 'MARIA LIMA LLC'),  -- the first of two companies
         ('business_part', 'ACME LLC JANE DOE LLC', 'ACME LLC'),  -- cut at the first legal word
-        ('business_part', 'ACME TRUST COMPANY SOUTH LLC', 'ACME TRUST COMPANY SOUTH LLC'),
+        ('business_part', 'ACME TRUST COMPANY SOUTH LLC', 'ACME TRUST COMPANY'),
         ('business_part', 'ACME LLC NO 2 LLC', 'ACME LLC NO 2 LLC'),
         ('business_part', 'DOE JANE TR ACME LLC', null),
         ('business_part', 'DOE JANE TTE ACME LLC', null),
@@ -278,15 +284,15 @@ with lines as (
         ('business_part', 'MARIA DOE & PARTNERS LLC', 'MARIA DOE & PARTNERS LLC'),
         ('business_part', 'MARIA DOE & SONS 2 LLC', 'MARIA DOE & SONS 2 LLC'),
         ('business_part', 'MARIA DOE & SONS, INC', 'MARIA DOE & SONS, INC'),
-        ('business_part', 'DOE, MARIA & SONS INC', 'DOE, MARIA & SONS INC'),
+        ('business_part', 'DOE, MARIA & SONS INC', null),  -- a word before a comma can be a surname
         ('business_part', 'J QUILLBY & SONS INC', 'J QUILLBY & SONS INC'),
-        ('business_part', 'ACME P.L.L.C. JANE DOE LLC', 'ACME P L L C'),
-        ('business_part', 'ACME L.L.C. JANE DOE LLC', 'ACME L L C'),
-        ('business_part', 'ACME L.L.L.P. JANE DOE LLC', 'ACME L L L P'),
-        ('business_part', 'ACME L.L.P. JANE DOE LLC', 'ACME L L P'),
+        ('business_part', 'ACME P.L.L.C. JANE DOE LLC', 'ACME P.L.L.C'),
+        ('business_part', 'ACME L.L.C. JANE DOE LLC', 'ACME L.L.C'),
+        ('business_part', 'ACME L.L.L.P. JANE DOE LLC', 'ACME L.L.L.P'),
+        ('business_part', 'ACME L.L.P. JANE DOE LLC', 'ACME L.L.P'),
         ('business_part', 'ACME INCORPORATED JANE DOE LLC', 'ACME INCORPORATED'),
-        ('business_part', 'ACME CORPORATION OF AMERICA INC', 'ACME CORPORATION OF AMERICA INC'),  -- a word inside a name
-        ('business_part', 'ACME LP GAS LLC', 'ACME LP GAS LLC'),
+        ('business_part', 'ACME CORPORATION OF AMERICA INC', 'ACME CORPORATION'),
+        ('business_part', 'ACME LP GAS LLC', 'ACME LP'),
         ('business_part', 'ACME LLLP JANE DOE LLC', 'ACME LLLP'),
         ('business_part', 'ACME PLLC JANE DOE LLC', 'ACME PLLC'),
         ('business_part', 'ACME LLC JANE DOE LLC', 'ACME LLC'),
@@ -349,6 +355,135 @@ with lines as (
         ('business_part', 'MARIA & QUILL & SONS LLC', 'MARIA & QUILL & SONS LLC'),
         ('is_in_a_home', '10 PALM RD APTPH5', 'true'),
         ('is_in_a_home', '10 PALM RD TRLR #5', 'true'),
+        ('business_part', 'XANTHE QUILLBY & ACME LLC', null),  -- a given name that no list holds, before each sign that can end a party
+        ('business_part', 'XANTHE QUILLBY AND ACME LLC', null),
+        ('business_part', 'XANTHE QUILLBY OR ACME LLC', null),
+        ('business_part', 'XANTHE QUILLBY WITH ACME LLC', null),
+        ('business_part', 'XANTHE QUILLBY - ACME LLC', null),
+        ('business_part', 'XANTHE QUILLBY -ACME LLC', null),
+        ('business_part', 'XANTHE QUILLBY- ACME LLC', null),
+        ('business_part', 'XANTHE QUILLBY / ACME LLC', null),
+        ('business_part', 'XANTHE QUILLBY/ACME LLC', null),
+        ('business_part', 'XANTHE QUILLBY (ACME LLC)', null),
+        ('business_part', 'XANTHE QUILLBY [ACME LLC]', null),
+        ('business_part', 'XANTHE QUILLBY {ACME LLC}', null),
+        ('business_part', 'XANTHE QUILLBY: ACME LLC', null),
+        ('business_part', 'XANTHE QUILLBY; ACME LLC', null),
+        ('business_part', 'XANTHE QUILLBY, ACME LLC', null),
+        ('business_part', 'XANTHE QUILLBY + ACME LLC', null),
+        ('business_part', 'XANTHE QUILLBY | ACME LLC', null),
+        ('business_part', 'XANTHE QUILLBY % ACME LLC', null),
+        ('business_part', 'XANTHE QUILLBY * ACME LLC', null),
+        ('business_part', 'XANTHE QUILLBY @ ACME LLC', null),
+        ('business_part', 'XANTHE QUILLBY = ACME LLC', null),
+        ('business_part', 'XANTHE QUILLBY ~ ACME LLC', null),
+        ('business_part', 'XANTHE QUILLBY < ACME LLC', null),
+        ('business_part', 'XANTHE QUILLBY _ ACME LLC', null),
+        ('business_part', 'XANTHE QUILLBY ? ACME LLC', null),
+        ('business_part', 'XANTHE QUILLBY ! ACME LLC', null),
+        ('business_part', 'XANTHE QUILLBY $ ACME LLC', null),
+        ('business_part', 'XANTHE QUILLBY ^ ACME LLC', null),
+        ('business_part', 'XANTHE QUILLBY "ACME LLC"', null),
+        ('business_part', 'XANTHE QUILLBY. ACME LLC', null),
+        ('business_part', 'JOSÉ DOE (ACME LLC)', null),
+        ('business_part', 'DOE, XANTHE & ACME LLC', null),
+        ('business_part', 'DOE, XANTHE ACME LLC', null),
+        ('business_part', 'DOE, X, ACME & CO LLC', null),
+        ('business_part', 'X QUILLBY & ACME & BROS INC', null),
+        ('business_part', 'X QUILLBY & FERN HEATING & AIR INC', null),
+        ('business_part', 'X.Q.R. QUILLBY & ACME LLC', null),
+        ('business_part', 'X. QUILLBY JR & ACME LLC', null),
+        ('business_part', 'JOE''S BAR & XANTHE QUILLBY & FERN LLC', null),  -- each party has to prove it
+        ('business_part', 'XANTHE & QUILLBY & ACME LLC', null),
+        ('business_part', 'XANTHE QUILLBY 12 & ACME LLC', null),  -- a number proves nothing
+        ('business_part', 'ACME MARKET & XANTHE QUILLBY & FERN LLC', null),
+        ('business_part', 'A & B & C & D & E & F & G LLC', null),  -- more parties than are read
+        ('business_part', 'A & B & C & D & E & F LLC', 'A & B & C & D & E & F LLC'),
+        ('business_part', 'MARIA DOE MARKET & ACME LLC', null),
+        ('business_part', 'JOE''S BAR & ACME LLC', 'JOE''S BAR & ACME LLC'),
+        ('business_part', 'QUILL MARKET (ACME LLC)', 'QUILL MARKET (ACME LLC)'),
+        ('business_part', 'QUILL FOODS & FERN MARKET & ACME LLC', 'QUILL FOODS & FERN MARKET & ACME LLC'),
+        ('business_part', 'HEATING & A/C LLC', 'HEATING & A/C LLC'),
+        ('business_part', 'QUILL�S BAR & ACME LLC', 'QUILL�S BAR & ACME LLC'),  -- a broken apostrophe
+        ('business_part', 'QUILL & SONS & ACME & CO LLC', null),
+        ('business_part', 'QUILL FERN, ACME LLC, XANTHE', null),
+        ('business_part', 'ACME & QUILL COMPANY, XANTHE DOE', 'ACME & QUILL COMPANY'),
+        ('business_part', 'TEXACO (ACME LLC)', 'TEXACO (ACME LLC)'),  -- one word is no full name
+        ('business_part', '7-ELEVEN #12 - ACME LLC', '7-ELEVEN #12 - ACME LLC'),
+        ('business_part', 'A & B ACME LLC', 'A & B ACME LLC'),
+        ('business_part', 'O''SHEA & ACME LLC', 'O''SHEA & ACME LLC'),
+        ('business_part', 'WAL-MART (ACME LLC)', 'WAL-MART (ACME LLC)'),
+        ('business_part', 'XANTHE QUILLBY & BROS LLC', 'XANTHE QUILLBY & BROS LLC'),
+        ('business_part', 'XANTHE QUILLBY & BROTHERS LLC', 'XANTHE QUILLBY & BROTHERS LLC'),
+        ('business_part', 'ACME CORPORATION XANTHE QUILLBY INC', 'ACME CORPORATION'),
+        ('business_part', 'ACME COMPANY XANTHE QUILLBY INC', 'ACME COMPANY'),
+        ('business_part', 'ACME LIMITED XANTHE QUILLBY INC', 'ACME LIMITED'),
+        ('business_part', 'ACME LP XANTHE QUILLBY INC', 'ACME LP'),
+        ('business_part', 'ACME INC OF XANTHE QUILLBY', 'ACME INC'),
+        ('business_part', 'ACME COMPANY LLC', 'ACME COMPANY LLC'),
+        ('business_part', 'ACME LLC 12 XANTHE QUILLBY', 'ACME LLC'),
+        ('business_part', 'ACME LLC #12 (XANTHE QUILLBY)', 'ACME LLC'),
+        ('business_part', 'ACME FOODS', null),  -- no legal word, so nothing is vouched for
+        ('registered_business_part', 'QUILL FERN & ACME LLC', 'QUILL FERN & ACME LLC'),  -- the state registered the whole line as one name
+        ('registered_business_part', 'ACME CORPORATION OF AMERICA INC', 'ACME CORPORATION OF AMERICA INC'),
+        ('registered_business_part', 'DOE JANE DBA ACME LLC', null),
+        ('registered_business_part', 'ACME FOODS', null),
+        ('first_party', 'YUM! BOWLS (XANTHE DOE)', 'YUM! BOWLS'),
+        ('first_party', 'BO`S BAR (XANTHE DOE)', 'BO`S BAR'),
+        ('first_party', 'BO’S BAR (XANTHE DOE)', 'BO’S BAR'),
+        ('first_party', 'Ups Store 12, Xanthe Quillby', 'Ups Store 12'),  -- a sign without a legal word
+        ('first_party', 'Quill Market/Xanthe', 'Quill Market'),
+        ('first_party', 'Quill Market / Xanthe', 'Quill Market'),
+        ('first_party', 'Quill Market (Xanthe', 'Quill Market'),
+        ('first_party', 'Quill Market [Xanthe', 'Quill Market'),
+        ('first_party', 'Quill Market: Xanthe', 'Quill Market'),
+        ('first_party', 'Quill Market; Xanthe', 'Quill Market'),
+        ('first_party', 'Quill Market - Xanthe', 'Quill Market'),
+        ('first_party', 'Quill Market -Xanthe', 'Quill Market'),
+        ('first_party', 'Quill Market- Xanthe', 'Quill Market'),
+        ('first_party', 'Quill Market @ Xanthe', 'Quill Market'),
+        ('first_party', 'Quill Market | Xanthe', 'Quill Market'),
+        ('first_party', 'Quill Market = Xanthe', 'Quill Market'),
+        ('first_party', 'Quill Market * Xanthe', 'Quill Market'),
+        ('first_party', 'Quill Market "Xanthe', 'Quill Market'),
+        ('first_party', 'Quill Market % Xanthe', 'Quill Market'),
+        ('first_party', 'Quill Market _ Xanthe', 'Quill Market'),
+        ('first_party', 'Quill Market ? Xanthe', 'Quill Market'),
+        ('first_party', 'Wine & Spirits', 'Wine & Spirits'),
+        ('first_party', 'Coffee + Tea', 'Coffee + Tea'),
+        ('first_party', 'Wine and Spirits', 'Wine and Spirits'),
+        ('first_party', 'Wal-Mart', 'Wal-Mart'),
+        ('first_party', 'Joe''s No. 2 #12', 'Joe''s No. 2 #12'),
+        ('first_party', 'All for $1', 'All for $1'),
+        ('first_party', 'Bistró Ñandú', 'Bistró Ñandú'),
+        ('first_party', '(JANE DOE) QUILL', ''),
+        ('first_party', 'A/C Repair Shop (Xanthe)', 'A/C Repair Shop'),
+        ('first_party', 'QUILLBY, XANTHE', ''),  -- a surname
+        ('first_party', 'QUILL MARKET, XANTHE', 'QUILL MARKET'),
+        ('names_someone_behind', 'UPS STORE 12, XANTHE QUILLBY', 'true'),
+        ('names_someone_behind', 'UPS STORE 12, XANTHE Q', 'true'),
+        ('names_someone_behind', 'QUILL MARKET (NEW OWNER XANTHE QUILLBY 12/17)', 'true'),
+        ('names_someone_behind', 'QUILL MARKET - MARIA DOE', 'true'),
+        ('names_someone_behind', 'QUILL MARKET, DOE, XANTHE', 'true'),
+        ('names_someone_behind', 'QUILL MARKET/FERN MARKET/XANTHE QUILLBY', 'true'),
+        ('names_someone_behind', 'QUILL MARKET (XANTHE & JOE QUILLBY)', 'true'),
+        ('names_someone_behind', 'ACME (MARIA DOE MARKET)', 'true'),
+        ('names_someone_behind', 'STARBUCKS (STORE #12)', 'false'),
+        ('names_someone_behind', 'STARBUCKS - 12', 'false'),
+        ('names_someone_behind', 'STARBUCKS (12TH ST)', 'false'),
+        ('names_someone_behind', 'KFC / TACO', 'false'),
+        ('names_someone_behind', 'QUILL / FERN MARKET', 'false'),
+        ('names_someone_behind', 'QUILL (JOE''S BAR)', 'false'),
+        ('names_someone_behind', 'WINE & SPIRITS XANTHE', 'false'),
+        ('names_someone_behind', 'QUILL', 'false'),
+        -- a proof counts for its own party only, whichever sign ends that party
+        ('names_someone_behind', 'QUILL, JOE''S BAR AND XANTHE QUILLBY', 'true'),
+        ('names_someone_behind', 'QUILL, JOE''S BAR OR XANTHE QUILLBY', 'true'),
+        ('names_someone_behind', 'QUILL, JOE''S BAR WITH XANTHE QUILLBY', 'true'),
+        ('names_someone_behind', 'QUILL, JOE''S BAR & XANTHE QUILLBY', 'true'),
+        ('names_someone_behind', 'QUILL, JOE''S BAR + XANTHE QUILLBY', 'true'),
+        ('names_someone_behind', 'QUILL, JOE''S BAR $ XANTHE QUILLBY', 'true'),
+        ('names_someone_behind', 'QUILL, JOE''S BAR! XANTHE QUILLBY', 'true'),
         ('sign_words', 'BARNES & NOBLE #2796', 'BARNES NOBLE'),
         ('sign_words', 'Publix Store 1245', 'PUBLIX'),
         ('sign_words', 'STORE 24726', 'STORE 24726'),
@@ -358,11 +493,28 @@ with lines as (
     ) as v (macro_name, line, expected)
 ),
 
-read as (
+parted as (
     select
         *,
+        -- Only two given names are listed, so that XANTHE is one that no list holds.
+        array_construct('MARIA', 'JOSE')             as given_names,
+        array_construct('MARKET', 'FOODS')           as store_words,
+        {{ parties_in_front('line') }}               as front,
+        {{ parties_behind('line') }}                 as behind,
+        macro_name = 'registered_business_part'      as is_registered
+    from lines
+),
+
+read as (
+    select
+        macro_name,
+        line,
+        expected,
         case macro_name
-            when 'business_part'       then {{ business_part('line', "array_construct('MARIA', 'JOSE')") }}
+            when 'business_part'       then {{ business_part('line', 'front', 'is_registered', 'given_names', 'store_words') }}
+            when 'registered_business_part' then {{ business_part('line', 'front', 'is_registered', 'given_names', 'store_words') }}
+            when 'first_party'         then {{ first_party('line') }}
+            when 'names_someone_behind' then iff({{ names_someone('behind', 'given_names', 'store_words') }}, 'true', 'false')
             when 'folded_words'        then array_to_string({{ folded_words('line') }}, ' ')
             when 'street_line'         then {{ street_line('line') }}
             when 'street_without_unit' then {{ street_without_unit('line') }}
@@ -370,9 +522,9 @@ read as (
             when 'sign_words'          then {{ sign_words('line') }}
             when 'is_in_a_home'        then iff({{ is_in_a_home('line') }}, 'true', 'false')
             when 'may_be_a_surname_with_initials' then iff({{ may_be_a_surname_with_initials('line') }}, 'true', 'false')
-            when 'may_be_a_person'     then iff({{ may_be_a_person('line', "array_construct('MARIA', 'JOSE')") }}, 'true', 'false')
+            when 'may_be_a_person'     then iff({{ may_be_a_person('line', 'given_names') }}, 'true', 'false')
         end                                          as found
-    from lines
+    from parted
 )
 
 select * from read where found is distinct from expected

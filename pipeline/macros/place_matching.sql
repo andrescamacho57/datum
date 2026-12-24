@@ -125,8 +125,9 @@
 
 {% macro clear_legal_words() -%}
     {#- The legal words that cannot be read as anything else. CO, PA, PC, PL and LC
-        are left out, because in DOE JANE PA they can be initials. -#}
-    P L L C|L L C|L L L P|L L P|INCORPORATED|CORPORATION|COMPANY|LIMITED|LLLP|PLLC|LLC|LLP|INC|CORP|LTD|LP|PLC
+        are left out, because in DOE JANE PA they can be initials. A form of several
+        words comes before its first word, because the first that fits is taken. -#}
+    LIMITED LIABILITY COMPANY|LIMITED PARTNERSHIP|P L L C|L L C|L L L P|L L P|INCORPORATED|CORPORATION|COMPANY|LIMITED|LLLP|PLLC|LLC|LLP|INC|CORP|LTD|LP|PLC
 {%- endmacro %}
 
 
@@ -139,51 +140,98 @@
 {%- endmacro %}
 
 
-{% macro folded_words(column) -%}
-    {#- The words of a name as an array, without numbers and with the accents
-        folded, because JOSÉ is JOSE. -#}
-    split({{ name_key("regexp_replace(translate(upper(" ~ column ~ "), 'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÑÇ', 'AAAAAEEEEIIIIOOOOOUUUUNC'), '[0-9]+', ' ')") }}, ' ')
+{% macro folded(column) -%}
+    {#- A name in capitals with the accents folded, because JOSÉ is JOSE, and with its
+        length unchanged. The sign � is what a file made of an apostrophe it could not
+        store, and the slash of A/C and T/A joins two letters. -#}
+    regexp_replace(translate(upper({{ column }}), 'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÑÇ’`�', 'AAAAAEEEEIIIIOOOOOUUUUNC'''''''), '(^|[^A-Z])([A-Z])/([A-Z])([^A-Z]|$)', '\\1\\2.\\3\\4')
 {%- endmacro %}
 
 
-{% macro business_part(column, given_names) -%}
-    {#- The part of a name that a clear legal word vouches for, or NULL when there is
-        none (ruling R33). What stands behind the legal word can be a person, and so
-        can what stands in front of a second party:
+{% macro folded_words(column) -%}
+    {#- The words of a name as an array, without numbers. -#}
+    split({{ name_key("regexp_replace(" ~ folded(column) ~ ", '[0-9]+', ' ')") }}, ' ')
+{%- endmacro %}
+
+
+{% macro parties_in_front(column) -%}
+    {#- What stands in front of the LAST party that a line names before its first legal
+        word, with & behind each party, and '' when it names one party only:
+          JANE DOE (ACME FOODS LLC)      JANE DOE &
+          DOE, JANE & ACME FOODS LLC     DOE,& JANE &
+          JANE DOE & SONS INC            ''. An ending such as & SONS is no second party
+          ACME FOODS LLC, JANE DOE       ''. What stands behind is business_part's concern
+        Any sign ends a party but the few that stand inside names, so a sign that nobody
+        thought of ends one too. The comma is kept, because DOE, JANE is a full name.
+        A hyphen without spaces joins two words of one name: WAL-MART. -#}
+    {%- set ending = "ASSOC|ASSOCIATES|SON|SONS|CO|PARTNERS|BROS|BROTHERS" -%}
+    {%- set legal = clear_legal_words() | trim | replace(' ', '[ .]+') -%}
+    {%- set line = "regexp_replace(" ~ folded(column) ~ ", ' AND | OR | WITH | -|- |[^A-Z0-9 .,''#-]', ' & ')" -%}
+    {%- set line = "regexp_replace(replace(" ~ line ~ ", ',', ',& '), '([A-Z]{3})[.] ', '\\\\1 & ')" -%}
+    {%- set line = "split_part(regexp_replace(" ~ line ~ " || ' ', '[^A-Z0-9](" ~ legal ~ ")[^A-Z0-9]', '~'), '~', 1)" -%}
+    {%- set line = "regexp_replace(" ~ line ~ ", '(& *(" ~ ending ~ ")([ .#]+(" ~ ending ~ "|[0-9]+))*[&,. ]*)*$', '')" -%}
+    regexp_replace(regexp_replace({{ line }}, '[&,. ]+$', ''), '(^|&)[^&]*$', '\\1')
+{%- endmacro %}
+
+
+{% macro first_party(column) -%}
+    {#- What a line WITHOUT a legal word says before its first comma, slash, bracket, dash or
+        the like: UPS STORE 12 of UPS STORE 12, JANE DOE. An & or a + does not end it,
+        because on a sign they join what one store sells: WINE & SPIRITS. One word before
+        a comma can be a surname, and so DOE, JANE gives ''. folded() keeps the length,
+        so the letters can be counted in it and taken from the line itself. -#}
+    iff(regexp_like({{ column }}, '[^ ,]* *,.*'), '', trim(left({{ column }}, length(split_part({{ sign_parties(column) }}, '|', 1)))))
+{%- endmacro %}
+
+
+{% macro sign_parties(column) -%}
+    regexp_replace({{ folded(column) }}, ' -|- |[^A-Z0-9 .''#&+$!-]', '|')
+{%- endmacro %}
+
+
+{% macro parties_behind(column) -%}
+    {#- The rest of that line, with & behind each party: JANE DOE &. -#}
+    regexp_replace(regexp_replace({{ sign_parties(column) }}, '^[^|]*[|]?', ''), ' AND | OR | WITH |[|&+$!]', ' & ') || ' &'
+{%- endmacro %}
+
+
+{% macro names_someone(parties, given_names, store_words) -%}
+    {#- TRUE when a text with & behind each of its parties can hold a person's name. A party
+        has to PROVE that it is a business, with a store word or a possessive S, because no
+        list holds every given name. The words of all the parties that prove nothing may
+        together be one word (TEXACO) or initials (A & B), because neither is a full name.
+        A word before a comma is one, as in DOE, JANE. Numbers prove nothing. -#}
+    {%- set ns = namespace(unproven="''") -%}
+    {%- for n in range(1, 6) -%}
+        {%- set party = "split_part(" ~ parties ~ ", '&', " ~ n ~ ")" -%}
+        {%- set ns.unproven = ns.unproven ~ " || iff(arrays_overlap(split(" ~ name_key(party) ~ ", ' '), " ~ store_words ~ ") or regexp_like(" ~ party ~ ", '.*''S([^A-Z].*)?'), '', ' ' || " ~ party ~ ")" -%}
+    {%- endfor -%}
+    ((array_size({{ folded_words(parties) }}) >= 2 and {{ may_be_a_person(parties, given_names) }})
+     or regexp_like({{ parties }}, '([^&]*&){6}.*')
+     or not regexp_like(regexp_replace({{ ns.unproven }}, '(^|[^A-Z0-9])[0-9][A-Z0-9]*', ' '), '[ .#-]*[A-Z0-9''-]*[ .#-]*|[^A-Z]*([A-Z][^A-Z]+)*[A-Z]?'))
+{%- endmacro %}
+
+
+{% macro business_part(column, front, is_registered, given_names, store_words) -%}
+    {#- The part of a name that a clear legal word vouches for, or NULL when there is none
+        (ruling R33). front is parties_in_front(column). is_registered is TRUE when the
+        whole line is a name on the state's register, and then it needs no other proof:
           ACME FOODS LLC                 the whole line
           ACME FOODS LLC #12             the whole line, a store number behind it
-          ACME FOODS INC OF FLORIDA      the whole line: one or two words behind OF
-          ACME FOODS LLC, JANE DOE       ACME FOODS LLC
-          ACME FOODS LLC JANE DOE LLC    ACME FOODS LLC. COMPANY, CORPORATION, LIMITED
-                                         and LP do not cut, because they stand inside
-                                         names too: ACME CORPORATION OF AMERICA INC
-          JANE DOE & ACME FOODS LLC      NULL, and so are DOE, JANE & ACME FOODS LLC and
-                                         DOE J & ACME FOODS LLC. JANE DOE & SONS INC
-                                         is the whole line, because SONS is no second
-                                         party. JANE DOE & ACME & SONS LLC is NULL -#}
-    {%- set key = name_key(column) -%}
-    {%- set shorter = name_before_tail(column) -%}
-    {#- What stands before the first legal word, without an ending such as & SONS, split at
-        its last separator. -#}
-    {%- set parties = "regexp_replace(upper(" ~ column ~ "), ' AND | -|- |[,/%;+|]', '&')" -%}
-    {%- set legal = clear_legal_words() | trim | replace(' ', '[ .]+') -%}
-    {%- set named = "regexp_replace(split_part(regexp_replace(" ~ parties ~ " || ' ', '[^A-Z0-9](" ~ legal ~ ")[^A-Z0-9]', '|'), '|', 1), '[& ]+$', '')" -%}
-    {%- set named = "regexp_replace(" ~ named ~ ", '(& *(ASSOC|ASSOCIATES|SON|SONS|CO|PARTNERS)([ .#]+(ASSOC|ASSOCIATES|SON|SONS|CO|PARTNERS|[0-9]+))*[ .&]*)+$', '')" -%}
-    {%- set front = "iff(contains(" ~ named ~ ", '&'), regexp_replace(" ~ named ~ ", '&[^&]*$', ''), '')" -%}
-    {%- set enders = "L L C|L L P|INCORPORATED|LLLP|PLLC|LLC|LLP|INC|CORP|LTD|PLC" -%}
+          ACME FOODS LLC, JANE DOE       ACME FOODS LLC. What stands behind can be a person
+          ACME FOODS INC OF JANE DOE     ACME FOODS INC
+          JANE DOE & ACME FOODS LLC      NULL. What stands in front can be a person too
+          JOE'S BAR & ACME FOODS LLC     the whole line -#}
+    {%- set legal = clear_legal_words() | trim -%}
+    {#- The line up to its first legal word, a ~, and the rest. Its letters are counted in
+        it and taken from the line itself, so that the & and the dots stay. -#}
+    {%- set cut = "regexp_replace(replace(" ~ folded(column) ~ ", '~', ' ') || ' ', '([^A-Z0-9](" ~ legal | replace(' ', '[ .]+') ~ "))[^A-Z0-9]', '\\\\1~')" -%}
     case
-        when {{ points_to_someone(column) }} then null
-        when ((array_size({{ folded_words(front) }}) >= 2 and {{ may_be_a_person(front, given_names) }})
-              or {{ may_be_a_surname_with_initials(front) }}) then null
-        when regexp_like({{ key }}, '.+ ({{ enders }}) .*[A-Z]{3}.* ({{ clear_legal_words() }})')
-            then split_part(regexp_replace({{ key }}, '( ({{ enders }})) ', '\\1|'), '|', 1)
-        when regexp_like({{ key }}, '.+ ({{ clear_legal_words() }})(( STORE| STR| NO| UNIT)? [A-Z]{0,2} ?[0-9]+[A-Z]?)*') then {{ column }}
-        when regexp_like({{ key }}, '.+ ({{ clear_legal_words() }}) OF( [^ ]+){1,2}')
-         and not arrays_overlap(split(regexp_replace({{ key }}, '^.* OF ', ''), ' '), {{ given_names }})
-            then {{ column }}
-        when regexp_like({{ key }}, '.+ ({{ clear_legal_words() }}) OF .*')
-            then split_part(regexp_replace({{ key }}, '( ({{ clear_legal_words() }})) OF ', '\\1|'), '|', 1)
-        when regexp_like({{ shorter }}, '.+ ({{ clear_legal_words() }})') then {{ shorter }}
+        when {{ points_to_someone(column) }} or not contains({{ cut }}, '~') then null
+        when {{ is_registered }} then {{ column }}
+        when {{ names_someone(front, given_names, store_words) }} then null
+        when regexp_like({{ name_key("regexp_replace(" ~ cut ~ ", '^[^~]*~', '')") }} || ' ', '(((STORE|STR|NO|UNIT) )?[A-Z]{0,2} ?[0-9]+[A-Z]? |({{ legal }}) | )*') then {{ column }}
+        else trim(left({{ column }}, length(split_part({{ cut }}, '~', 1))))
     end
 {%- endmacro %}
 
