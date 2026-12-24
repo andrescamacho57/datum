@@ -725,18 +725,18 @@ estimate is Dec 25, 2026.
 4. Count "and" and "&" as one word in the order (question Q152).
 5. Try the typed address when a name finds nobody (question Q153).
 6. Bring in store addresses (Q154), then repeat the Dec 23 searches.
-7. Compare five reports with their official pages by hand.
-8. Open the live app on an iPhone.
-9. Correct the home page claims listed in pull request 130.
-10. Make the name search forgive a one-letter typo (question Q114).
-11. Test a model call that picks among the closest companies.
-12. Rank a trade name above an exact name, with a card sentence.
-13. Copy seven DBPR license type names into the seed by hand.
-14. Answer question Q125 on a shortlist of inactive exact names.
-15. Say in the app design brief that a shortlist has a rule group.
-16. Say in both app briefs and the MVP plan which pages may be listed.
-17. Read dotted legal endings such as P.A. and L.L.P. in a name search.
-18. Take each DBPR license from its newest file before weekly loads.
+7. Settle a dropped lien in the count before January's list (Q101).
+8. Compare five reports with their official pages by hand.
+9. Open the live app on an iPhone.
+10. Correct the home page claims listed in pull request 130.
+11. Make the name search forgive a one-letter typo (question Q114).
+12. Test a model call that picks among the closest companies.
+13. Rank a trade name above an exact name, with a card sentence.
+14. Copy seven DBPR license type names into the seed by hand.
+15. Answer question Q125 on a shortlist of inactive exact names.
+16. Say in the app design brief that a shortlist has a rule group.
+17. Say in both app briefs and the MVP plan which pages may be listed.
+18. Read dotted legal endings such as P.A. and L.L.P. in a name search.
 19. Load a newer DBPR construction file before Aug 31, 2027.
 20. Tag version 0.1.0; refresh README.md and docs/PROJECT_CONTEXT.md.
 21. Log how long the model call and the database each take in a search.
@@ -749,9 +749,8 @@ estimate is Dec 25, 2026.
 
 Later: a lawyer's review of the questions under "Needs a lawyer before launch", which is no longer a launch
 step because on Dec 10, 2026 Andres decided the MVP needs no paid legal review; dissolutions between
-quarterly snapshots through the corporate events file; moving the snapshot date into raw at COPY time
-before the January 2027 snapshot; an automatic check of the Mac's restart command, its tunnel setting
-included, if the Mac serves the app again; and automated loads.
+quarterly snapshots through the corporate events file; an automatic check of the Mac's restart command,
+its tunnel setting included, if the Mac serves the app again; and automated loads.
 
 ---
 
