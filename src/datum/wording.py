@@ -490,17 +490,23 @@ POSSIBLE_CAUTION_SHORT = "This is only a POSSIBLE match: the name is similar."
 POSSIBLE_CAUTION_SHORT_NOT_BY_NAME = "This is only a POSSIBLE match: the search did not find this company by its registered name."
 
 
-def possible_caution(found_by_registered_name: bool, zip_agrees: bool = False, registration_agrees: bool = False) -> str:
+def possible_caution(found_by_registered_name: bool, zip_agrees: bool = False, more_agrees: bool = False) -> str:
     """The caution for a company rated Possible: the usual one, or the one for a company that only a trade name brought back and whose registered name lacks a typed word. Each has a second form for a company with the typed ZIP code.
 
-    `registration_agrees` is for a report: the typed ZIP code is only on the trade name's registration. The report does not print that line,
-    so its caution stops before the words that nothing confirms the company, which the card beside it would contradict."""
+    `more_agrees` stops the caution before the words that nothing else confirms the company, which something beside it would contradict. On a
+    report that is a ZIP code on the trade name's registration, or a location on record: the card showed it and the report does not print it.
+    On a card it is a location in or near the place typed."""
+    if more_agrees:                         # asked first, because the caution for a ZIP code says that nothing beside it confirms the company
+        return POSSIBLE_CAUTION_SHORT if found_by_registered_name else POSSIBLE_CAUTION_SHORT_NOT_BY_NAME
     if zip_agrees:
         return POSSIBLE_CAUTION_ZIP if found_by_registered_name else POSSIBLE_CAUTION_ZIP_NOT_BY_NAME
-    if registration_agrees:
-        return POSSIBLE_CAUTION_SHORT if found_by_registered_name else POSSIBLE_CAUTION_SHORT_NOT_BY_NAME
     return POSSIBLE_CAUTION if found_by_registered_name else POSSIBLE_CAUTION_NOT_BY_NAME
 
+
+EVERY_WORD_BUT = "every word of the business name you typed, apart from a location's number and what stands behind it, a legal ending, \"the\" and \"and\""
+POSSIBLE_CAUTION_SITE = (f"This is only a POSSIBLE match: one of this company's locations is on record under a name that holds {EVERY_WORD_BUT}. "
+                         "Check that it is the company you mean.")
+# Leg N2. On a card alone, where the location stands under the name with its source. A report does not list locations, so it keeps the four above.
 
 NO_ZIP_ON_LIST = ("No company on this list has the ZIP code {zip_code} in its principal address, or in the mailing address of the trade name listed with it. "
                   "A store's own address can be on neither.")
@@ -509,9 +515,22 @@ NO_ZIP_ON_LIST = ("No company on this list has the ZIP code {zip_code} in its pr
 # it was compared by, because a company can hold a second trade name that is not listed, and it never says that no such company exists.
 
 
-def no_zip_text(zip_code: str, agrees: bool) -> str:
-    """NO_ZIP_ON_LIST when a ZIP code was typed and no company on the list has it. Empty otherwise."""
-    return NO_ZIP_ON_LIST.format(zip_code=zip_code) if zip_code and not agrees else ""
+NO_ZIP_BUT_LOCATIONS = "No address on this page has the ZIP code {zip_code} on record."
+NEAREST_IS_SHOWN = "A company with locations on record is shown with the nearest one Datum could place."
+# Leg N2: the same place on the page, when it shows a location. "Could place", because a few records give neither a position nor a ZIP code.
+
+
+def no_zip_text(zip_code: str, agrees: bool, locations: bool = False, nearest: bool = False) -> str:
+    """The sentence for a typed ZIP code that nothing on the page has. Empty when something has it.
+
+    `locations` is True when the page shows a location, and `nearest` when every card's
+    location is the nearest one to the typed place that could be worked out.
+    """
+    if not zip_code or agrees:
+        return ""
+    if not locations:
+        return NO_ZIP_ON_LIST.format(zip_code=zip_code)
+    return NO_ZIP_BUT_LOCATIONS.format(zip_code=zip_code) + (f" {NEAREST_IS_SHOWN}" if nearest else "")
 
 
 SHORTLIST_NOT_SHOWN_ONE = "1 more company matches at the level Strong and is not on this list."
@@ -577,7 +596,7 @@ ASK_FOR_A_BUSINESS_ON_A_PAGE = "That describes a business but doesn't name one. 
 # has the search by address now, so the page and the terminal cannot drift apart.
 NO_COMPANY_FOUND = "No company with a name close to that was found. Check the spelling of the business's name."
 NO_COMPANY_FOUND_SO_ADDRESS = "No company with a name close to that was found, so Datum looked for the street address you gave."
-ADDRESS_ZIP_NOT_COMPARED = "This search doesn't compare the ZIP code you typed, so check the one in each address below."
+ADDRESS_ZIP_NOT_COMPARED = "This search doesn't compare the ZIP code you typed with a company's principal address, so check the one in each address below."
 NO_ACTIVE_AT_ADDRESS_EITHER = "No active company matches the street address you gave either."
 NO_ACTIVE_AT_ADDRESS_IN_CITY_EITHER = "No active company matches the street address and the city you gave either."
 TOO_MANY_AT_ADDRESS_EITHER = "The street address you gave is on the records of too many companies to list them."
@@ -735,6 +754,76 @@ KEPT_IN_CAPITALS = frozenset({"N", "S", "E", "W", "NE", "NW", "SE", "SW", "PO", 
 # Words of an address that stay in capitals in title_case(): the compass points, PO as in PO BOX, and US, SR and CR as in
 # US HIGHWAY 1, SR 13 and CR 210. A short list on purpose: a word that is not on it is shown as a name is.
 ORDINAL_ENDINGS = frozenset({"ST", "ND", "RD", "TH"})          # 1ST, 2ND, 3RD, 4TH: lower case right after a digit
+
+
+# --- The locations two public records list (leg N2) ----------------------------------------
+# A location comes from a state food store permit or from a county's business property tax roll. Every sentence says "on
+# record" and none says that a business is open, because neither record says so (ruling R34). None gives a distance: the
+# page says which one is nearest, and a number of miles would look measured from the reader's door.
+LABEL_COMPANY = "Company"
+SITE_HERE = "On record at the house number and street you typed"
+SITE_IN_ZIP = "Location on record in ZIP code {zip_code}"
+SITE_NEAREST = "Nearest location on record to {place}"
+SITE_NEAR = "Location on record in or near {place}"
+SITE_ANYWHERE = "Location on record"
+# Which one a card says is wording.site_label()'s to decide. "Nearest" is said only when Datum could place every location of the company.
+SITE_ZIP_FROM = {
+    "mailing_address": "The ZIP code is from the mailing address of the tax account, which is this same address.",
+    "company_address": "The ZIP code is from the company's principal address, which is this same address.",
+}
+# Ruling R35: a record of the location leaves its ZIP code out, and Datum took it from another official record. The page says which. A ZIP code
+# that other businesses' records give the same address ("same_address") is not here: it helps to find the location, and is not shown, because its record is not on the page.
+SITES_ONE = "1 Florida location found on record"
+SITES_MANY = "{count} Florida locations found on record"
+OTHER_SITES_ONE = "1 other Florida location found on record"
+OTHER_SITES_MANY = "{count} other Florida locations found on record"
+SITES_SOME = "Florida locations found on record"
+OTHER_SITES_SOME = "Other Florida locations found on record"
+# With no count, for the few companies that have more locations than one search reads.
+SITES_NOT_LISTED = "{count} more not listed here."
+SITES_NOT_LISTED_SOME = "More are on record than are listed here."
+SITES_HINT = "Add a city or a ZIP code to your search to see the nearest location."
+SITES_NOTE = ("A location is on record when a state food store permit or a county's business property tax roll lists it. "
+              "The record does not say whether the business is open there today.")
+SITE_WITHOUT_A_COMPANY = "The record does not settle which company runs this location, so Datum names none."
+SITES_WITHOUT_A_COMPANY = "The records do not settle which company runs these locations, so Datum names none."
+HEADING_SITES_WITHOUT_A_COMPANY = "Locations under this name with no company named"
+HEADING_SITE_WITHOUT_A_COMPANY = "A location under this name with no company named"
+NO_COMPANY_FOUND_BUT_LOCATION = f"No company with a name close to that was found. This location is on record under a name that holds {EVERY_WORD_BUT}."
+NO_COMPANY_FOUND_BUT_LOCATIONS = f"No company with a name close to that was found. These locations are on record under names that hold {EVERY_WORD_BUT}."
+WHY_SITE = f"The name {{name}} holds {EVERY_WORD_BUT}. It is the name on record for one of this company's locations."
+TAX_ROLL_PAGE = "https://floridarevenue.com/"
+TAX_ROLL_PAGE_LINK = "the state's tax roll page"
+# Outside Jacksonville a tax account has no page of its own, so its link is named for what it opens, and the citation gives the county and the account number.
+HEADING_AT_ADDRESS = "Businesses on record that match this address"
+HEADING_IN_UNIT = "Matches in unit {unit}"
+NOTHING_IN_UNIT = "No location that matches is on record in unit {unit}."
+NOTHING_LISTED_IN_UNIT = "What is on record in unit {unit} is not listed, because Datum found no active company that runs it."
+HEADING_PRINCIPAL_HERE = "Companies with a matching principal address"
+HEADING_SITES_HERE = "Businesses with a matching location on record"
+HEADING_OTHER_SITES_HERE = "Other matching locations on record"
+ON_RECORD_HERE_AS = "Location on record"
+# "Match" and never "at this address": the comparison forgives a wrong kind of street or a neighboring town, and every line prints the address on record.
+SITE_NOT_ACTIVE_ONE = "1 location that matches belongs to a company that is not active with the state, so it is not listed."
+SITE_NOT_ACTIVE_MANY = "{count} locations that match belong to companies that are not active with the state, so they are not listed."
+SITE_NO_STATUS_ONE = "1 location that matches belongs to a company with no status on record, so it is not listed."
+SITE_NO_STATUS_MANY = "{count} locations that match belong to companies with no status on record, so they are not listed."
+# Rule S6, for a location: an address page names active companies only, and says how much it leaves out.
+NO_ACTIVE_PRINCIPAL_HERE = "No active company has a matching principal address."
+TOO_MANY_PRINCIPAL_HERE = "Too many companies have a matching principal address to list them."
+TOO_MANY_PRINCIPAL_ADD_A_NAME = "Add the business's name to find one."   # only for a note that gave no name
+
+
+def site_label(here: bool, in_zip: bool, near: bool, nearest: bool, zip_code: str, measured_from: str) -> str:
+    """What a card says about the first of a company's locations. `nearest` is True when no other one is nearer and every one could be placed, and `measured_from` is the typed place that distances were measured from, "" when there was none."""
+    place = (f"ZIP code {measured_from}" if measured_from == zip_code else title_case(measured_from)) if measured_from else ""
+    if here:
+        return SITE_HERE
+    if in_zip:
+        return SITE_IN_ZIP.format(zip_code=zip_code)
+    if place and nearest and (zip_code or not near):       # in a typed city the first is one of several, so it is not called the nearest
+        return SITE_NEAREST.format(place=place)
+    return SITE_NEAR.format(place=place) if place and near else SITE_ANYWHERE
 
 
 def title_case(text: str) -> str:
@@ -909,6 +998,11 @@ def name_typed(business_name: str, city: str, street: str, zip_code: str = "") -
     return tuple(part for part in (FIELD_BUSINESS_NAME.format(value=business_name), FIELD_CITY.format(value=city) if city else "",
                                    FIELD_ZIP_CODE.format(value=zip_code) if zip_code else "",
                                    FIELD_STREET.format(value=street) if street else "") if part)
+
+
+def address_heading(locations: bool) -> str:
+    """The heading of an address page, which says "principal address" only when that is all it lists."""
+    return HEADING_AT_ADDRESS if locations else ADDRESS_HEADING
 
 
 def address_tried_text(zip_given: bool) -> str:

@@ -45,6 +45,7 @@ for folder in (ROOT / "src", ROOT / "tests"):   # the app lives in src/, and the
 from fastapi.testclient import TestClient   # noqa: E402  calls the app in this process: no server, no port
 
 import report_fixtures as fx                # noqa: E402  tests/report_fixtures.py: the invented companies, flags and sources
+from datum.places import FakePlaces   # noqa: E402
 from datum.report_builder import FakeReportBackend   # noqa: E402
 from datum.search import FakeBackend        # noqa: E402
 from datum.web.app import create_app        # noqa: E402
@@ -65,7 +66,7 @@ class State:
     html: str
 
 
-def client(companies=None, fields=None, failing_extract=False):
+def client(companies=None, fields=None, failing_extract=False, places=None):
     """A signed-in browser stand-in for an app built from fakes. `fields` is what the extraction step returns for any note."""
     companies = fx.load_companies() if companies is None else companies
     fields = fields or {"business_name": "Invented Air Conditioning", "city": "Boynton Beach", "street": "", "is_specific": True}
@@ -78,7 +79,7 @@ def client(companies=None, fields=None, failing_extract=False):
 
     @contextmanager
     def open_backends():
-        yield search_backend, FakeReportBackend(companies, fx.load_flags(), fx.load_sources())
+        yield search_backend, FakeReportBackend(companies, fx.load_flags(), fx.load_sources()), places or FakePlaces()
 
     browser = TestClient(create_app(CODE, extract, open_backends, today=lambda: fx.BUILT_ON), client=("127.0.0.1", 50000), follow_redirects=False)
     browser.auth = ("preview", CODE)
@@ -110,6 +111,15 @@ def out_of_level_order():
             ("ACME ROOFINGS", "TAMPA"), ("ACME ROOFERS OF TAMPA INC", "TAMPA"))
     return [replace(company(fx.NO_FLAG_COMPANY), document_number=f"T2600000020{n}", entity_name=name, name_key=name, principal_city=city)
             for n, (name, city) in enumerate(rows, start=1)]
+
+
+def locations(number):
+    """Thirty invented locations of one company: a store that two records list, and the others farther and farther south of it."""
+    return [fx.a_location("9001", "INVENTED AIR #1", number, unit="8"), fx.a_location("tax-1", "INVENTED AIR CONDITIONING INC", number, unit="8")] + [
+        fx.a_location(str(9001 + n), f"INVENTED AIR #{n + 1}", number, f"{100 + n} INVENTED AVE", zip5="33101", city="MIAMI", at=(26.5 - n / 100, -80.07)) for n in range(1, 30)]
+
+
+MIDDLES = {"33426": (26.53, -80.08)}        # the middle of the one ZIP code the invented notes give
 
 
 def tied_pair():
@@ -157,6 +167,16 @@ def page_states() -> list[State]:
     add("18_report_possible_match", "A report on a company picked at the level Possible, with its caution", report_from_shortlist(browser, fx.LIEN_COMPANY))
     add("19_terms", "The terms of use, with Beta at the top", client().get("/terms"))
     add("20_privacy", "What the app keeps about a visit, and for how long", client().get("/privacy"))
+    in_a_zip = {"business_name": "Invented Air", "city": "", "street": "", "is_specific": True, "zip_code": "33426"}
+    companies = fx.load_companies()
+    stores = FakePlaces(locations(fx.LIEN_COMPANY), companies, MIDDLES)
+    add("21_shortlist_locations", "A company with its nearest location on record, for a typed ZIP code", search(client(fields=in_a_zip, places=stores)))
+    add("22_shortlist_no_place", "A company's locations on record, all in a fold, when no place was typed", search(client(fields={**in_a_zip, "zip_code": ""}, places=stores)))
+    plaza = {"business_name": "", "city": "", "street": "100 invented plaza #8", "is_specific": False}
+    add("23_address_with_a_unit", "The businesses on record at a typed address, the typed unit first",
+        search(client(fields=plaza, places=FakePlaces(locations(fx.LIEN_COMPANY) + [fx.a_location("9100", "INVENTED NAILS", unit="2")], companies))))
+    add("24_locations_without_a_company", "A name that no company has and a location on record does",
+        search(client(companies=[], fields={**in_a_zip, "business_name": "Invented Nails"}, places=FakePlaces([fx.a_location("9100", "INVENTED NAILS")], [], MIDDLES))))
     return made
 
 

@@ -99,6 +99,41 @@ class Flag(Frozen):
         return self.kind == "linked_record" and self.flag_type == "federal_tax_lien" and self.status == "closed"
 
 
+class SiteOnPage(Frozen):
+    """One location of a business, as a page shows it: what two public records say about one address (leg N2)."""
+
+    name: Fact                              # the name on the record, with that record's source
+    street: Fact                            # the street line, with the unit
+    place: Fact | None = None               # the city, the state and the ZIP code. None when the record has neither a city nor a ZIP code
+    zip_note: str = ""                      # which other official record the ZIP code is from (wording.SITE_ZIP_FROM). "" when a record of the location has it
+    records: tuple[Fact, ...]               # every record that lists the location, one Fact each. The text is what its link opens
+    company: Fact | None = None             # the legal name of the company that runs it, with the company record's source. None when no record settles which one
+    document_number: str = ""
+    status: Fact | None = None              # that company's status, as a card's tag says it
+
+    @field_validator("records")
+    @classmethod
+    def at_least_one_record(cls, value: tuple[Fact, ...]) -> tuple[Fact, ...]:
+        if not value:
+            raise ValueError("a location needs the record that lists it")
+        return value
+
+
+class SitesOnCard(Frozen):
+    """The locations of one company on its shortlist card."""
+
+    label: str = ""                         # what the first location is to the place that was typed (wording.site_label). "" when none was typed
+    first: SiteOnPage | None = None         # the one shown under the principal address. None when no place was typed and there are several
+    others: tuple[SiteOnPage, ...] = ()     # the ones in the card's fold
+    others_line: str = ""                   # the fold's summary, which counts them all when all were read
+    not_listed: str = ""                    # how many of them the fold leaves out. "" when none
+    nearest: bool = False                   # True when the first is nearer to the typed place than any other that could be placed (report_builder.is_nearest)
+    in_zip: bool = False                    # True when a record puts a location on the card in the typed ZIP code
+    trades_as: Fact | None = None           # the name on the record of the first location, for an active company: it holds every typed word and is not the company's own name
+    named_as_typed: bool = False            # True when a location goes by a name of its own that holds every word of the typed name. It picks the caution of a Possible card
+    agrees: bool = False                    # True when that is so, or when the first location is in or near the place typed, or one on the card has the typed ZIP code. A Possible company's caution may not deny it, here or on its report
+
+
 class Candidate(Frozen):
     """One company on the shortlist, as a page shows it. Everything it says about the company is a Fact, so it carries its source."""
 
@@ -123,6 +158,7 @@ class Candidate(Frozen):
                                             # source: the card's "Trades as" pill. None when the search found none. A company's other trade names are not here
     why: tuple[Fact, ...] = ()              # the reasons as whole sentences, for the card's fold (search.why_matched). No sentence states the status: the tag does
     licenses: tuple[Fact, ...] = ()         # leg K1: the DBPR contractor licenses that name the company and are current and active, each citing its license. () when none
+    sites: SitesOnCard | None = None        # leg N2: its locations on record. None when Datum holds none
     # The reasons are Facts too. "ACTIVE" and "principal city on record is TAMPA, ..." are
     # statements about the company, and "name is similar (93/100)" is worked out from its name,
     # so each carries the company record's source address and fetch time (rule W1, and CLAUDE.md
@@ -148,6 +184,8 @@ class AddressCandidate(Frozen):
     name: Fact                              # the legal name as filed
     address: Fact                           # the principal address as the state has it, so the reader can compare it with what was typed
     matched: tuple[Fact, ...] = ()          # what the search compared, as this record holds it: the fold's "why" group (Dec 17, 2026)
+    here: tuple[SiteOnPage, ...] = ()       # leg N2: the locations on record that match the address too and that the company runs
+    here_not_listed: str = ""               # how many more of them there are. "" when none
 
     @property
     def source(self) -> Fact:
@@ -169,6 +207,7 @@ class Identification(Frozen):
     city: str = ""
     zip_code: str = ""                      # the typed ZIP code, five digits. "" when the note gave none, or when found by address
     registration_zip_agrees: bool = False   # True when the registration of a trade name that fits gives that ZIP code. The report's caution may not deny it
+    location_agrees: bool = False           # leg N2: SitesOnCard.agrees of the card this company was picked from. A report lists no locations, and its caution may not deny one either
     street: str = ""
     level: Level | None = None              # the match level of the name search. None when found by address
     evidence: tuple[str, ...] = ()

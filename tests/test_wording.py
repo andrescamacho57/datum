@@ -315,7 +315,7 @@ def test_the_sentences_about_a_typed_zip_code_are_held_here_as_literal_text():
                                                      "The ZIP code agrees, and nothing else confirms it is the company you mean.")
     assert wording.possible_caution(True, False, True) == "This is only a POSSIBLE match: the name is similar."
     assert wording.possible_caution(False, False, True) == "This is only a POSSIBLE match: the search did not find this company by its registered name."
-    assert wording.possible_caution(True, True, True) == wording.POSSIBLE_CAUTION_ZIP
+    assert wording.possible_caution(True, True, True) == wording.POSSIBLE_CAUTION_SHORT   # the longer one would deny the second thing that agrees (leg N2)
     for text in (wording.EVIDENCE_ZIP_MATCHES, wording.EVIDENCE_TRADE_ZIP, test, wording.NO_ZIP_ON_LIST, wording.LEVEL_WITHOUT_ZIP, wording.TIED_WITH_ZIP_ONE,
                  wording.TIED_WITH_ZIP_MANY, wording.POSSIBLE_CAUTION_ZIP, wording.POSSIBLE_CAUTION_ZIP_NOT_BY_NAME):
         assert not [word for word in wording.BANNED_WORDS if re.search(rf"\b{word}", text, flags=re.I)], text   # rule W4
@@ -377,8 +377,9 @@ def test_the_words_of_the_redesigned_card_are_held_here_as_literal_text_and_hold
         "WHY_OTHER_CITY": "Its principal city on record is {city}, and that spelling does not begin with the city you gave.",
         "WHY_NO_CITY": "No principal city is on record for this company.",
         "WHY_CITY_IN_NAME": "Every word of the city you gave is in the company's name.",
+        "WHY_SITE": 'The name {name} holds every word of the business name you typed, apart from a location\'s number and what stands behind it, a legal ending, "the" and "and". It is the name on record for one of this company\'s locations.',   # leg N2
     }
-    assert {name: getattr(wording, name) for name in vars(wording) if name.startswith("WHY_")} == sentences   # these fourteen, and no fifteenth
+    assert {name: getattr(wording, name) for name in vars(wording) if name.startswith("WHY_")} == sentences   # these fifteen, and no sixteenth
     for text in list(sentences.values()) + [wording.ACTIVE_TAG, wording.NO_STATUS_TAG, wording.LEVEL_TAG, wording.LABEL_TRADES_AS, wording.FOLD_WHY_MATCHED]:
         assert not [word for word in wording.BANNED_WORDS if re.search(rf"\b{word}", text, flags=re.I)], text   # rule W4
         assert not re.search(r"\b(owner|shop|store|located|operates|runs|uses)\b", text, flags=re.I), text      # what the register says, and nothing about where or how the business works

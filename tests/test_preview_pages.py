@@ -30,6 +30,7 @@ EXPECTED = {
     "12_report_federal_lien": 200, "13_report_inactive_license": 200, "14_report_inactive_company": 200,
     "15_report_new_company": 200, "16_report_no_flags": 200, "17_report_from_shortlist": 200, "18_report_possible_match": 200,
     "19_terms": 200, "20_privacy": 200,
+    "21_shortlist_locations": 200, "22_shortlist_no_place": 200, "23_address_with_a_unit": 200, "24_locations_without_a_company": 200,   # leg N2
 }
 
 
@@ -87,6 +88,10 @@ def test_each_state_shows_the_thing_it_is_named_for():
     assert "New company" in text["15_report_new_company"]
     assert "No flags found in the sources checked." in text["16_report_no_flags"]
     assert "chosen by the user from a shortlist." in text["17_report_from_shortlist"]
+    assert "Location on record in ZIP code 33426 INVENTED AIR #1" in text["21_shortlist_locations"] and "29 other Florida locations found on record" in text["21_shortlist_locations"]
+    assert "30 Florida locations found on record" in text["22_shortlist_no_place"] and "Add a city or a ZIP code" in text["22_shortlist_no_place"]
+    assert "Matches in unit 8 INVENTED AIR #1" in text["23_address_with_a_unit"] and "Other matching locations on record INVENTED NAILS" in text["23_address_with_a_unit"]
+    assert "on record under" in text["24_locations_without_a_company"] and "under this name with no company named INVENTED NAILS" in text["24_locations_without_a_company"]
     assert "match level Possible" in text["18_report_possible_match"] and "This is only a POSSIBLE match" in text["18_report_possible_match"]
 
 
