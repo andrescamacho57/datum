@@ -8,7 +8,7 @@ The state publishes two kinds of file. A full list comes about every three month
 - **The newest list decides.** A federal lien that the newest list leaves out is closed, and its card says which list. A trade name that the newest list leaves out is no longer shown. A contractor license is read from DBPR's newest file only (DBPR is the Department of Business and Professional Regulation, which licenses contractors).
 - **A list that arrives broken stops the build**, and the tables of the last good build stay. The checks look for a list that is cut short, loaded twice, missing a file, or stored under a name with no date or an impossible one.
 - **Nothing about a company changes on a report today.** One word leaves the sentence at the bottom of each lien card, and one sentence about where a date comes from is new (check 1). The other changes start to work on the day a second list is loaded.
-- **Pull request 4, the licenses, is stopped.** The last check found one untrue sentence in its description, and Andres decides what happens (section 6). The code is not in question. Pull requests 5 and 6 sit on it and wait too.
+- **Pull request 145, the licenses, the fourth of the six, is stopped.** The last check found one untrue sentence in its description, and Andres decides what happens (section 6). The code is not in question. Pull requests 5 and 6 sit on it and wait too.
 - **No January 2027 list may be loaded before all five code pull requests are merged.** The first pull request takes away the test that stopped the build at a second lien list, and the rules that make two lists right for the liens, the trade names and the licenses come in the next three.
 
 ## 1. What I built
