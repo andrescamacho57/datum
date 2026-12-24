@@ -17,7 +17,7 @@ A setting that is not a whole number above zero stops the start, like a missing 
 typing mistake must not turn a cap off (rule W8, fail closed).
 
 The third limit is SEARCH_SECONDS, and it has no setting. It guards the database and not the bill:
-a 500-character note of single letters kept a copy of the register busy for about 35 seconds.
+a 500-character note of single letters kept a copy of the register busy for 35 to 42 seconds.
 """
 
 import ipaddress                            # a header's value is believed only when it is a network address
@@ -33,7 +33,7 @@ DEFAULT_SEARCH_WINDOW_MINUTES = 10
 DEFAULT_MODEL_CALLS_PER_DAY = 2000
 SEARCH_SECONDS = 20
 # Measured on Dec 24, 2026. The slowest real name found in the live app, two initials and SERVICES, took 11.4 seconds
-# there, the model call included, and it found the right companies. A limit of ten seconds would have refused it.
+# there, of which the model call is about one, and it found the right companies. Ten seconds could refuse such a name.
 QUERY_CANCELED = "57014"                    # what Postgres calls a question it stopped (PostgreSQL documentation, appendix A, class 57)
 MOST_VISITORS_HELD = 10_000                 # past this many addresses in one window, the oldest is forgotten, so memory stays bounded
 

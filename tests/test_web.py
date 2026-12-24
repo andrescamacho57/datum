@@ -2197,7 +2197,8 @@ class SlowConnection:
     """A stand-in for a Postgres connection on which every question takes `takes` seconds of a test's clock."""
 
     def __init__(self, clock, takes=0.0, error=None):
-        self.clock, self.takes, self.error, self.limits, self.asked = clock, takes, error, [], []
+        self.clock, self.takes, self.error = clock, takes, error
+        self.sent = []                      # everything sent, in order: a time limit as a number of milliseconds, another setting by name, a question as its SQL
 
     def __enter__(self):
         return self
@@ -2206,10 +2207,10 @@ class SlowConnection:
         return False
 
     def execute(self, sql, values=None):
-        if "statement_timeout" in sql:
-            self.limits.append(values[0])
+        if "set_config" in sql:             # the settings a backend makes when it opens are answered at once
+            self.sent.append(int(values[0]) if "statement_timeout" in sql else "a setting")
             return None
-        self.asked.append(sql)
+        self.sent.append(sql)
         self.clock.now += self.takes
         if self.error:
             raise self.error
@@ -2225,10 +2226,9 @@ def test_every_question_of_a_search_gets_only_the_time_the_ones_before_it_left()
     conn = SlowConnection(clock, takes=8)
     limited = limits.TimeLimited(conn, seconds=20, clock=lambda: clock.now)
     assert [limited.execute(f"question {n}") for n in (1, 2, 3)] == ["the rows"] * 3
-    assert conn.limits == ["20000", "12000", "4000"]                      # in milliseconds, each sent before its question
     with pytest.raises(limits.SearchTookTooLong):
         limited.execute("question 4")
-    assert conn.asked == ["question 1", "question 2", "question 3"] and "0" not in conn.limits   # Postgres reads 0 as "no limit"
+    assert conn.sent == [20_000, "question 1", 12_000, "question 2", 4_000, "question 3"]   # each limit before its question, and none of 0, which Postgres reads as "no limit"
     assert limited.transaction() == "a savepoint"                         # whatever else a backend asks of its connection still answers
 
 
@@ -2240,7 +2240,7 @@ def test_less_than_a_millisecond_left_is_no_time_left():
     limited.execute("question 1")
     with pytest.raises(limits.SearchTookTooLong):
         limited.execute("question 2")
-    assert conn.limits == ["20000"]
+    assert conn.sent == [20_000, "question 1"]
 
 
 def test_only_a_question_that_postgres_stopped_counts_as_too_long():
@@ -2251,7 +2251,7 @@ def test_only_a_question_that_postgres_stopped_counts_as_too_long():
         limits.TimeLimited(SlowConnection(clock, error=ConnectionError()), clock=lambda: clock.now).execute("a question")
 
 
-def test_the_real_app_stops_a_search_that_takes_too_long_and_says_what_to_type_instead(monkeypatch, caplog):
+def test_the_real_app_stops_a_search_that_takes_too_long_and_limits_the_report_page_too(monkeypatch, caplog):
     # Fails if create_app_from_environment hands the backends a connection without the limit, or if the page says "unavailable".
     import sys
     import types
@@ -2260,19 +2260,27 @@ def test_the_real_app_stops_a_search_that_takes_too_long_and_says_what_to_type_i
     import psycopg
 
     conn = SlowConnection(Clock(), error=StoppedByPostgres(PRIVATE[0]))
-    # The three settings PostgresBackend makes when it opens are answered, so that the search itself is what is stopped.
-    ask = conn.execute
-    monkeypatch.setattr(conn, "execute", lambda sql, values=None: None if "set_config" in sql and "statement_timeout" not in sql else ask(sql, values))
     monkeypatch.setattr(psycopg, "connect", lambda dsn: conn)
     monkeypatch.setitem(sys.modules, "datum.extract", types.SimpleNamespace(extract_fields=lambda client, note: dict(FIELDS)))
     monkeypatch.setattr(anthropic, "Anthropic", lambda **options: object())
     monkeypatch.setenv("APP_ACCESS_CODE", CODE)
-    answer = client_for(web.create_app_from_environment()).post("/search", data={"note": NOTE})
-    assert len(conn.asked) == 1 and 0 < int(conn.limits[-1]) <= 20_000    # one question, and the search ended with it
+    browser = client_for(web.create_app_from_environment())
+    answer = browser.post("/search", data={"note": NOTE})
+
+    def questions():
+        """What was asked, once it is certain that a limit went out before each thing sent."""
+        before, sent = conn.sent[0::2], conn.sent[1::2]
+        assert len(before) == len(sent) and all(isinstance(limit, int) and 0 < limit <= 20_000 for limit in before)
+        return [sql for sql in sent if sql != "a setting"]
+
+    assert len(questions()) == 1                                          # the search ended with the first question that was stopped
     assert answer.status_code == 503 and "/company/" not in answer.text
-    assert ("That search took too long, so Datum stopped it and no company is shown. Type the business's full name, "
-            "or only its street address, beginning with the house number.") in seen(answer.text)
+    assert ("That search took too long, so Datum stopped it and no company is shown. "
+            "Type the business's full name, or try again in a few minutes.") in seen(answer.text)
     assert "SearchTookTooLong" in caplog.text and PRIVATE[0] not in caplog.text
+    conn.sent.clear()
+    report = browser.get(f"/company/{fx.LIEN_COMPANY}")
+    assert report.status_code == 503 and len(questions()) == 1            # the report's own question had a limit before it too
 
 
 # --- The terms of use and the privacy page (Dec 17, 2026) -------------------------------------

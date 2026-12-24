@@ -286,6 +286,7 @@ LIMIT_VISITOR = "That's a lot of searches in a few minutes. Please try again in 
 LIMIT_TODAY = "Datum has reached its search limit for today. Please try again later."
 # The whole app made APP_MODEL_CALLS_PER_DAY calls to the extraction step in this UTC day. "Later" and not "tomorrow",
 # because the UTC day ends at 7 or 8 in the evening in Florida.
-LIMIT_TIME = "That search took too long, so Datum stopped it and no company is shown. Type the business's full name, or only its street address, beginning with the house number."
-# The database had no answer within SEARCH_SECONDS, and the model was already asked. It does not advise a city, because a
-# city only orders what the lookup found and makes nothing faster. A note with an address alone skips the name lookup.
+LIMIT_TIME = "That search took too long, so Datum stopped it and no company is shown. Type the business's full name, or try again in a few minutes."
+# The database had no answer within SEARCH_SECONDS, and the model was already asked. The full name helps when one common
+# word was typed. The wait helps when it was the full name and the database was busy. A city would make nothing faster,
+# because it only orders what the lookup found.
