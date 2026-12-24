@@ -452,11 +452,12 @@ MATCH_CAUTIONS = {
 }
 EVERY_WORD_BUT = "every word of the business name you typed, apart from a location's number and what stands behind it, a legal ending, \"the\" and \"and\""
 GROUP_LABELS = "What the labels mean"
-LABEL_NAME = (f"The name matches when a registered name, a trade name or the name of a location on record holds {EVERY_WORD_BUT}, "
-              "or differs from it by a typing slip. Otherwise it is only similar.")
-LABEL_PLACE = "The place matches when a principal address, a trade name's registration or a location on record is at the street address or in the city you typed. When you typed a city, the same street address in another one does not count."
+LABEL_NAME = (f"The name matches when a registered name, a trade name or the name of a location on record holds {EVERY_WORD_BUT}. "
+              "Otherwise it is only similar.")
+LABEL_PLACE = "The place matches when a principal address, a trade name's registration or a location on record is at the street address or in the city you typed, or when such a registration names it as its county. When you typed a city, the same street address in another one does not count."
 LABEL_PLACE_ZIP = ("The place matches when a principal address, a trade name's registration or a location on record is at the street address, in the ZIP code or in the city you typed, "
-                   "or when a location is within 25 miles of that ZIP code. The same street address elsewhere counts only when its ZIP code begins with the same three digits.")      # places.NEAR_MILES
+                   "when such a registration names that city as its county, or when a location is within 25 miles of that ZIP code. "
+                   "The same street address elsewhere counts only within those 25 miles, or when its ZIP code begins with the same three digits.")      # places.NEAR_MILES
 FOLD_WHY_MATCHED = "Why this matched, and the sources"
 FOLD_SOURCES = "Sources"                        # the fold of a card that gives no reasons: a business at a typed address, or a location with no company named
 WHY_EXACT_NAME = f"Its registered name is the business name you typed, {NAME_IGNORING}."
@@ -491,7 +492,7 @@ TIE_ON_LIST = "{count} companies on this list match at the level {level}. Check 
 # tell them apart": it stood under the whole list, so "these" took in companies that were not
 # tied, and it asked for a city when one had been given and for a street the search never uses.
 SHORTLIST_SEARCH_ORDER = "The list is in search order. The level beside each company says how much of the record agrees with what you typed."
-PAGE_FIT_FIRST = "The company with a matching name that comes closest to the place you typed stands first. The others are in search order."
+PAGE_FIT_FIRST = "The active company with a matching name that comes closest to the place you typed stands first. The others are in search order."
 PAGE_SEARCH_ORDER = "The list is in search order. The label beside each company says what of the name and place you typed agrees with its records."
 LEVEL_WITHOUT_ZIP = "A level does not count the ZIP code."     # follows that line when a ZIP code was typed (question Q105)
 # Phase D rule S12 (leg D3), word for word. A shortlist shows its companies in the order the

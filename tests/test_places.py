@@ -652,6 +652,23 @@ def test_the_closest_place_decides_the_typed_address_before_the_zip_code_before_
     assert fits_for("quill and fern", [in_town], city="Jacksonville", zip_code=HERE)[1] == {"F2": (True, NEAR_THE_PLACE)}
 
 
+def test_a_name_one_slip_away_is_only_similar_and_never_stands_alone():
+    typed_one, longer = company("F1", "MARTIN ROOFING LLC", zip_code=FAR), company("F2", "MARTINEZ ROOFING LLC", zip_code=HERE)      # no score tells this from a typing slip
+    assert fits_for("martin roofing", [typed_one, longer], zip_code=HERE) == ("", {"F1": (True, ELSEWHERE), "F2": (False, IN_THE_PLACE)})
+    store = place("1", "QUILLIX FERN #1", "F1", zip5=HERE)
+    assert fits_for("quilix fern", [company("F1", "QUILLIX FERN INC")], [store], zip_code=HERE) == ("", {"F1": (False, IN_THE_PLACE)})
+
+
+def test_a_stores_number_is_left_out_of_every_kind_of_name():
+    here = company("F1", "QUILLIX LLC", zip_code=HERE)
+    for typed in ("quillix #1245", "Quillix Store 1245", "quillix"):
+        assert fits_for(typed, [here], zip_code=HERE) == ("F1", {"F1": (True, IN_THE_PLACE)}), typed
+    assert fits_for("quillix 1245", [here], zip_code=HERE)[1] == {"F1": (False, IN_THE_PLACE)}     # nothing says that this one is a store's number
+    assert fits_for("joe's #12", [company("F1", "JOES INC", zip_code=HERE)], zip_code=HERE)[0] == fits_for("joes #12", [company("F1", "JOE'S INC", zip_code=HERE)], zip_code=HERE)[0] == "F1"
+    supply = company("F2", "QUILLIX SUPPLY LLC", zip_code=HERE)
+    assert fits_for("quillix #1245", [replace(here, status_code="I"), supply], zip_code=HERE)[0] == ""     # closed, with the very name typed but for the number
+
+
 def test_the_typed_street_in_another_town_is_not_the_typed_place():
     same_street = company("F1", "QUILLIX NORTH LLC", city="MIAMI", zip_code=FAR)
     same_street = replace(same_street, principal_address_1="100 MAIN ST")
@@ -694,6 +711,8 @@ def test_a_closed_company_never_stands_alone_and_one_with_the_very_name_typed_is
     assert fits_for("quillix", [replace(closed, principal_zip=FAR), active], zip_code=HERE)[0] == "F2"   # it is somewhere else, as its card in the fold says
     assert fits_for("quillix", [closed, replace(active, entity_name="QUILLIX LLC", name_key="QUILLIX LLC")], zip_code=HERE)[0] == "F2"   # both have that very name: the active one
     assert fits_for("quillix", [replace(closed, entity_name="QUILLIX HAIR INC", name_key="QUILLIX HAIR INC"), active], zip_code=HERE)[0] == "F2"
+    by_its_store = fits_for("quillix", [replace(closed, principal_zip=FAR), active], [place("1", "QUILLIX #1", "F1", zip5=HERE)], zip_code=HERE)
+    assert by_its_store == ("", {"F1": (True, IN_THE_PLACE), "F2": (True, IN_THE_PLACE)})       # its store is still on record there
     in_the_city = replace(closed, principal_city="TAMPA", principal_zip=FAR)
     assert fits_for("quillix", [in_the_city, active], city="Tampa", zip_code=HERE)[0] == ""     # its place agrees too, though less closely
     no_status = replace(active, status_code=None)

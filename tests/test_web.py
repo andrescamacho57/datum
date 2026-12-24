@@ -112,9 +112,9 @@ NAME_RULE_WITH_A_CITY = NAME_RULE_WITH_NO_CITY.replace(
     " Each check mark below",
     " that trade name's registration names a county with the same name as the city you gave, or gives a mailing address in that city "
     "its principal city on record begins with the city you gave every word of the city you gave is in its registered name Each check mark below")
-LABEL_RULE = ("What the labels mean The name matches when a registered name, a trade name or the name of a location on record holds every word of the business name you typed, apart from a location's number and what stands behind it, a legal ending, \"the\" and \"and\", or differs from it by a typing slip. "
+LABEL_RULE = ("What the labels mean The name matches when a registered name, a trade name or the name of a location on record holds every word of the business name you typed, apart from a location's number and what stands behind it, a legal ending, \"the\" and \"and\". "
               "Otherwise it is only similar.")
-LABEL_RULE_WITH_A_CITY = LABEL_RULE + (" The place matches when a principal address, a trade name's registration or a location on record is at the street address or in the city you typed. When you typed a city, the same street address in another one does not count.")
+LABEL_RULE_WITH_A_CITY = LABEL_RULE + (" The place matches when a principal address, a trade name's registration or a location on record is at the street address or in the city you typed, or when such a registration names it as its county. When you typed a city, the same street address in another one does not count.")
 assert NAME_RULE_WITH_A_CITY != NAME_RULE_WITH_NO_CITY   # the replace above really found its place
 
 
@@ -831,14 +831,14 @@ def label_of(card):
 
 
 def five_out_of_level_order():
-    """Five invented companies whose levels come out Possible, Likely, Likely, Possible, Possible, and whose labels are out of order too, in rank order for "Acme Roofing" in Jacksonville.
+    """Five invented companies whose levels come out Possible, Possible, Likely, Possible, Likely, and whose labels are out of order too, in rank order for "Acme Roofing" in Jacksonville.
 
     They do so under search version 1's order and under rule S2 alike, with a different company on top (tests/test_search.py has
-    the same five and says why), so this fixture does not depend on which order the app uses.
+    five like them and says why), so this fixture does not depend on which order the app uses.
     """
     base = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
-    rows = (("ACME ROOFING AND SIDING INC", "TAMPA"), ("ACME ROOFERS INC", "JACKSONVILLE"), ("ACME ROOFER INC", "JACKSONVILLE"),
-            ("ACME ROOFINGS", "TAMPA"), ("ACME ROOFERS OF TAMPA INC", "TAMPA"))
+    rows = (("ACME ROOFING AND SIDING INC", "TAMPA"), ("ACME ROOFERS INC", "JACKSONVILLE"), ("ACME RAFTERS INC", "JACKSONVILLE"),
+            ("ACME ROOFINGS JACKSONVILLE", "TAMPA"), ("ACME ROOFING OF TAMPA INC", "TAMPA"))
     return [replace(base, document_number=f"T2600000020{n}", entity_name=name, name_key=name, principal_city=city) for n, (name, city) in enumerate(rows, start=1)]
 
 
@@ -847,7 +847,7 @@ def test_a_list_with_a_lower_level_above_a_higher_one_is_in_rank_order_and_says_
     acme = {"business_name": "Acme Roofing", "city": "Jacksonville", "street": "", "is_specific": True}
     answer = client_for(make(companies=five_out_of_level_order(), extract=lambda note: dict(acme))[0]).post("/search", data={"note": "acme roofing jacksonville"})
     cards = answer.text.split("<article>")[1:]
-    assert [label_of(card) for card in cards] == ["Only the name matches", "Similar name, place matches", "Similar name, place matches", "Only the name matches", "Similar name only"]
+    assert [label_of(card) for card in cards] == ["Only the name matches", "Only the name matches", "Similar name, place matches", "Similar name only", "Similar name, place matches"]
     text = seen(answer.text)
     tie = "2 companies on this list match the name you typed."
     assert tie in text            # rule W7 reads the BEST label on the list, not the first card's
@@ -866,9 +866,9 @@ def test_a_list_with_a_lower_level_above_a_higher_one_is_in_rank_order_and_says_
     assert S12_SENTENCE not in page
     # The first card can have the best label and the list still be out of order below it. The sentence shows then too.
     below = [replace(c, entity_name=name, name_key=name, principal_city=city) for c, (name, city) in zip(five_out_of_level_order()[:3], (
-        ("ACME ROOFING OF JACKSONVILLE INC", "JACKSONVILLE"), ("ACME ROOFER INC", "JACKSONVILLE"), ("ACME ROOFINGS", "TAMPA")))]
+        ("ACME ROOFING OF JACKSONVILLE INC", "JACKSONVILLE"), ("ACME ROOFINGS JACKSONVILLE", "TAMPA"), ("ACME RAFTERS INC", "JACKSONVILLE")))]
     page = client_for(make(companies=below, extract=lambda note: dict(acme))[0]).post("/search", data={"note": "acme roofing jacksonville"}).text
-    assert [label_of(card) for card in page.split("<article>")[1:]] == ["Name and place match", "Similar name, place matches", "Only the name matches"]
+    assert [label_of(card) for card in page.split("<article>")[1:]] == ["Name and place match", "Similar name only", "Similar name, place matches"]
     assert seen(page).count(S12_SENTENCE) == 1
 
 
@@ -2824,14 +2824,14 @@ def test_a_tie_a_label_and_a_caution_count_the_zip_code():
     assert "Similar name, place matches" in seen(far) and "Which company do you mean?" in far   # it lacks a typed word, so it does not stand alone, and its label still may not deny its ZIP code
 
 
-def test_a_trade_name_a_slip_away_gets_its_check_mark_and_the_label_that_both_match():
+def test_a_trade_name_a_slip_away_gets_its_check_mark_and_the_label_that_its_name_is_similar():
     owner = zentriq("35", "INVENTED HOLDINGS LLC")
     app = make(extract=lambda note: {**BY_ZIP, "business_name": "Zentriq Plumbng"}, companies=[owner], by_name=[], trade_names=[zentriq_trade_name(owner)])[0]
     browser = client_for(app)
     page = browser.post("/search", data={"note": "a note"}).text
-    assert '<span class="tag">Name and place match</span>' in page        # the trade name fits but for a slip, and its registration gives the ZIP code
+    assert '<span class="tag">Similar name, place matches</span>' in page   # a slip and another name look alike, so it is not called a match
     report = seen(browser.get(re.search(r'href="(/company/T26000000335[^"]+)"', page).group(1)).text)
-    assert "Check that this is" not in report
+    assert "The place matches, and the name is only similar to the one you typed." in report
     assert "✓ that registration gives a mailing address in ZIP code 32259" in seen(page_fold(page))
 
 

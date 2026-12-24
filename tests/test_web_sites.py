@@ -166,7 +166,7 @@ def test_a_location_at_the_typed_street_address_agrees_though_its_name_does_not_
     store = replace(MIAMI, place_name="QUILL SUPPLIES", name_key="QUILL SUPPLIES")
     for zip_code, label in (("33101", "Similar name, place matches"), ("33426", "Similar name only")):      # 7 Invented Ave stands in many towns
         text = words(page_for([store], companies=[owner], business_name="quill and fern", street="7 invented ave", zip_code=zip_code).text)
-        assert wording.SITE_HERE in text and label in text and "The same street address elsewhere counts only when its ZIP code begins with the same three digits." in text
+        assert wording.SITE_HERE in text and label in text and "The same street address elsewhere counts only within those 25 miles" in text
 
 
 def test_a_report_shows_the_location_that_decided_what_the_card_said():
@@ -221,6 +221,10 @@ def test_a_page_that_moved_the_one_company_up_does_not_call_its_list_search_orde
     in_the_zip = words(page_for([], companies=[replace(chain, principal_zip="33426"), replace(there, principal_zip="33426")], business_name="quillix", street="100 invented st", zip_code="33426").text)
     assert in_the_zip.count("Name and place match") == 2 and wording.PAGE_FIT_FIRST in in_the_zip and "The one company that fits" not in in_the_zip   # both fit, and one is closest
     assert text.index("QUILLIX ZULU PARTNERS LLC") < text.index("QUILLIX LLC") and wording.PAGE_FIT_FIRST in text and wording.PAGE_SEARCH_ORDER not in text
+    closed_at_it = replace(there, document_number="T27000000002", entity_name="QUILLIX PAINT LLC", name_key="QUILLIX PAINT LLC", principal_zip="33426", status_code="I")
+    in_it = replace(there, principal_address_1="9 OTHER RD", principal_zip="33426")
+    text = words(page_for([], companies=[chain, closed_at_it, in_it], business_name="quillix", street="100 invented st", zip_code="33426").text)
+    assert text.index("QUILLIX ZULU PARTNERS LLC") < text.index("QUILLIX PAINT LLC") and "The active company with a matching name that comes closest" in text   # a closed one is closer
 
 
 def test_the_name_of_a_location_stands_in_the_pill_only_when_it_is_not_the_companys_own():

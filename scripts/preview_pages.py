@@ -106,9 +106,9 @@ ACME = {"business_name": "Acme Roofing", "city": "Jacksonville", "street": "", "
 
 
 def out_of_level_order():
-    """Five invented companies whose levels come out Possible, Likely, Likely, Possible, Possible in rank order (the fixture of rule S12's test)."""
-    rows = (("ACME ROOFING AND SIDING INC", "TAMPA"), ("ACME ROOFERS INC", "JACKSONVILLE"), ("ACME ROOFER INC", "JACKSONVILLE"),
-            ("ACME ROOFINGS", "TAMPA"), ("ACME ROOFERS OF TAMPA INC", "TAMPA"))
+    """Five invented companies whose levels come out Possible, Possible, Likely, Possible, Likely in rank order (the fixture of rule S12's test)."""
+    rows = (("ACME ROOFING AND SIDING INC", "TAMPA"), ("ACME ROOFERS INC", "JACKSONVILLE"), ("ACME RAFTERS INC", "JACKSONVILLE"),
+            ("ACME ROOFINGS JACKSONVILLE", "TAMPA"), ("ACME ROOFING OF TAMPA INC", "TAMPA"))
     return [replace(company(fx.NO_FLAG_COMPANY), document_number=f"T2600000020{n}", entity_name=name, name_key=name, principal_city=city)
             for n, (name, city) in enumerate(rows, start=1)]
 
