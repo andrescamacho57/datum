@@ -126,3 +126,34 @@ models:
         data_tests:
           - not_null
           # Fails if a file's name holds no date that macros/state_files.sql knows.
+
+
+unit_tests:
+
+  - name: a_registration_keeps_the_row_of_its_newest_file
+    description: >
+      INVENTED1 is in both snapshots and in a daily file with the date of the
+      newer one, so the daily row wins, although the snapshot was loaded after
+      it. INVENTED2 is in both snapshots, and the older one was loaded last:
+      the date in the name decides, not the load. INVENTED3 is whole in the
+      older snapshot and cut short in the newer one, where it cannot be read.
+      rpad fills a line with blanks up to the length the state documents.
+    model: stg_sunbiz__fic_filings
+    given:
+      - input: ref('stg_datum__state_lists')     # read by no line of the model: it only makes dbt wait for the tests on the lists
+        rows: []
+      - input: source('sunbiz', 'sunbiz_fic_filings')
+        format: sql
+        rows: |
+          select rpad('INVENTED1', 2098) as line, 'FICFILE.TXT.gz' as source_file, '2027-02-01'::timestamp_ntz as loaded_at
+          union all select rpad('INVENTED1', 2098), '20270103_FICFILE.TXT.gz', '2027-01-05'::timestamp_ntz
+          union all select rpad('INVENTED1', 2098), '20270103f.txt.gz',        '2027-01-04'::timestamp_ntz
+          union all select rpad('INVENTED2', 2098), 'FICFILE.TXT.gz',          '2027-02-01'::timestamp_ntz
+          union all select rpad('INVENTED2', 2098), '20270103_FICFILE.TXT.gz', '2027-01-05'::timestamp_ntz
+          union all select rpad('INVENTED3', 2098), 'FICFILE.TXT.gz',          '2027-02-01'::timestamp_ntz
+          union all select rpad('INVENTED3', 300),  '20270103_FICFILE.TXT.gz', '2027-01-05'::timestamp_ntz
+    expect:
+      rows:
+          - {registration_number: INVENTED1, source_file: 20270103f.txt.gz}
+          - {registration_number: INVENTED2, source_file: 20270103_FICFILE.TXT.gz}
+          - {registration_number: INVENTED3, source_file: FICFILE.TXT.gz}

@@ -129,7 +129,8 @@
           file that holds it), runs_out_on, and has_reason (TRUE when we know
           why it could be missing).
         The limit is 1% of the newest list. It is a guess until a second list
-        has arrived. -#}
+        has arrived. Only the newest list and the one before it are compared,
+        so run a build after each list that is loaded. -#}
     select l.list_date, count(*) as gone_without_a_reason, max(l.listed) as listed
     from (
         -- lag looks one row back, in the order of the dates. While there is
