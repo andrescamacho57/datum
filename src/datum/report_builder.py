@@ -430,7 +430,7 @@ def left_out_counts(at: AtAddress, companies: dict[str, Company]) -> list[Fact]:
 def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name: str, zip_code: str = "", place_given: bool = False, measured_from: str = "", all_read: bool = True) -> Candidate:
     """The same card with the company's locations on record, in the order they come in (places.nearest_first). A company with none gets the card back as it was.
 
-    With a place typed, the first location stands under the principal address and the others in a fold.
+    With a place typed, the first location stands beside the principal address and the others in a fold.
     With none typed, no location is nearer than another, so all of them stand in the fold, unless there is only one.
     `all_read` is False when the company has more locations than were read: then nothing is counted and none is called the nearest.
     """
@@ -450,15 +450,23 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
     listed = [site for site in (first, *others[:MOST_IN_FOLD]) if site]
     in_zip = any(has_zip(site, zip_code) for site in listed)
     prints_zip = bool(first and zip_code and (record := shown_zip(first, zip_code)) and record.zip5 == zip_code)
+
+    trades_as = place_fact(on_sign, on_sign.place_name) if on_sign else None
+    on_page = site_for_page(first, typed_zip=zip_code) if first else None
+    if on_page:
+        in_pill = candidate.trade_name or trades_as    # the template's own order: a registered trade name stands in the pill before a location's name
+        own = tuple(typed_words(first.records[0].name_key)) == own_name
+        # With another name in the pill, the location keeps its own under its label: "Trades as CINEMARK PALACE 20" is no name of the theater under it.
+        on_page = on_page.model_copy(update={"name_above": in_pill.text == on_page.name.text if in_pill else own})
     one, many, some = (wording.OTHER_SITES_ONE, wording.OTHER_SITES_MANY, wording.OTHER_SITES_SOME) if in_front else (wording.SITES_ONE, wording.SITES_MANY, wording.SITES_SOME)
     not_listed = len(others) - MOST_IN_FOLD
     on_card = SitesOnCard(
         label=wording.site_label(first.here, prints_zip, first.near, nearest and all(site.miles is not None for site in sites), zip_code, measured_from) if first else "",
-        first=site_for_page(first, typed_zip=zip_code) if first else None,
+        first=on_page, leads=bool(first and (first.here or first.near or prints_zip)),
         others=tuple(site_for_page(site, typed_zip=zip_code) for site in others[:MOST_IN_FOLD]),
         others_line=wording.count_text(len(others), one, many) if all_read else some,
         not_listed="" if not_listed <= 0 else wording.SITES_NOT_LISTED.format(count=not_listed) if all_read else wording.SITES_NOT_LISTED_SOME,
-        nearest=nearest, in_zip=in_zip, trades_as=place_fact(on_sign, on_sign.place_name) if on_sign else None,
+        nearest=nearest, in_zip=in_zip, trades_as=trades_as,
         named_as_typed=named is not None, agrees=named is not None or in_zip or bool(first and (first.near or first.here)),
     )
     why = candidate.why + ((place_fact(named, wording.WHY_SITE.format(name=named.place_name)),) if named else ())

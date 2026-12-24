@@ -433,7 +433,8 @@ ACTIVE_TAG = "Active with the state"
 NO_STATUS_TAG = "Status not on record"
 LEVEL_TAG = "{level} match"
 LABEL_TRADES_AS = "Trades as"                                  # the style sheet draws it in capitals; a screen reader reads the words
-FOLD_WHY_MATCHED = "Why this matched"
+FOLD_WHY_MATCHED = "Why this matched, and the sources"
+FOLD_SOURCES = "Sources"                        # the fold of a card that gives no reasons: a business at a typed address, or a location with no company named
 WHY_EXACT_NAME = f"Its registered name is the business name you typed, {NAME_IGNORING}."
 WHY_SIMILAR_NAME = "Its registered name is similar to the business name you typed: {similarity} out of 100."
 WHY_NAME_NOT_FOUND = ("The search did not find this company by its registered name. "
@@ -506,8 +507,8 @@ def possible_caution(found_by_registered_name: bool, zip_agrees: bool = False, m
 
 
 EVERY_WORD_BUT = "every word of the business name you typed, apart from a location's number and what stands behind it, a legal ending, \"the\" and \"and\""
-POSSIBLE_CAUTION_SITE = (f"This is only a POSSIBLE match: one of this company's locations is on record under a name that holds {EVERY_WORD_BUT}. "
-                         "Check that it is the company you mean.")
+POSSIBLE_CAUTION_SITE = "This is only a POSSIBLE match: the business name you typed fits one of this company's locations on record. Check that it is the company you mean."
+# How it fits is a reason of its own in the card's fold (WHY_SITE), with that location's record.
 # Leg N2. On a card alone, where the location stands under the name with its source. A report does not list locations, so it keeps the four above.
 
 NO_ZIP_ON_LIST = ("No company on this list has the ZIP code {zip_code} in its principal address, or in the mailing address of the trade name listed with it. "
@@ -520,22 +521,21 @@ NO_ZIP_ON_LIST = ("No company on this list has the ZIP code {zip_code} in its pr
 NO_ZIP_BUT_LOCATIONS = "No address on this page has the ZIP code {zip_code} on record."
 NEAREST_IS_SHOWN = "A company with locations on record is shown with the nearest one Datum could place."
 # Leg N2: the same place on the page, when it shows a location. "Could place", because a few records give neither a position nor a ZIP code.
-NO_ZIP_ON_RECORD = "A location shown here without a ZIP code has none on its record."
-# Ruling R36: without it, a reader takes the first sentence to mean that the store under it is somewhere else.
+# Neither sentence is said when a card shows a location in or near the typed ZIP code (Andres, Dec 24, 2026). The location's own label says
+# where it is, and the sentence only made the reader doubt it. With nothing near, it keeps a company far away from passing for a local one.
 
 
-def no_zip_text(zip_code: str, agrees: bool, locations: bool = False, nearest: bool = False, without_zip: bool = False) -> str:
-    """The sentence for a typed ZIP code that nothing on the page has. Empty when something has it.
+def no_zip_text(zip_code: str, agrees: bool, locations: bool = False, nearest: bool = False) -> str:
+    """The sentence for a typed ZIP code that nothing on the page has or is near. Empty when something is.
 
     `locations` is True when the page shows a location, and `nearest` when every card's
-    location is the nearest one to the typed place that could be worked out. `without_zip` is
-    True when a card's location is near there and has no ZIP code on any record.
+    location is the nearest one to the typed place that could be worked out.
     """
     if not zip_code or agrees:
         return ""
     if not locations:
         return NO_ZIP_ON_LIST.format(zip_code=zip_code)
-    return NO_ZIP_BUT_LOCATIONS.format(zip_code=zip_code) + (f" {NO_ZIP_ON_RECORD}" if without_zip else "") + (f" {NEAREST_IS_SHOWN}" if nearest else "")
+    return NO_ZIP_BUT_LOCATIONS.format(zip_code=zip_code) + (f" {NEAREST_IS_SHOWN}" if nearest else "")
 
 
 SHORTLIST_NOT_SHOWN_ONE = "1 more company matches at the level Strong and is not on this list."
@@ -767,9 +767,9 @@ ORDINAL_ENDINGS = frozenset({"ST", "ND", "RD", "TH"})          # 1ST, 2ND, 3RD, 
 # page says which one is nearest, and a number of miles would look measured from the reader's door.
 LABEL_COMPANY = "Company"
 SITE_HERE = "On record at the house number and street you typed"
-SITE_IN_ZIP = "Location on record in ZIP code {zip_code}"
+SITE_IN_ZIP = "In ZIP code {zip_code}"
 SITE_NEAREST = "Nearest location on record to {place}"
-SITE_NEAR = "Location on record in or near {place}"
+SITE_NEAR = "In or near {place}"
 SITE_ANYWHERE = "Location on record"
 # Which one a card says is wording.site_label()'s to decide. "Nearest" is said only when Datum could place every location of the company.
 SITE_ZIP_FROM = {

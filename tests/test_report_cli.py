@@ -771,6 +771,11 @@ def test_the_terminal_and_the_web_app_give_the_same_kind_of_answer_and_the_same_
             for item in items:
                 assert html.escape(item, quote=False) in why, (label, item)
         said = said.replace(compared, "")
+    folded = wording.FOLD_HOW_MATCHED in visible                           # since Dec 24, 2026 a page with that fold says in it what was typed, and not a second time above the cards
+    assert folded == ("You typed" in visible), label
+    for read_as in fixed_sentences(fields)[:2]:
+        assert not (folded and read_as in visible), label
+        said = said.replace(read_as, "") if folded else said
     present = [sentence for sentence in fixed_sentences(fields) + listed_names if sentence in visible or sentence in said]
     for sentence in present:
         assert (sentence in visible) == (sentence in said), (label, sentence)   # every fixed sentence is on both, or on neither

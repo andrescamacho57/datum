@@ -2,8 +2,8 @@
 {% import "_links.html" as links with context %}
 {% block content %}
 <h1>{{ heading }}</h1>
-<p class="read-as as-recorded">{{ read_as }}</p>
-{% if name_found_nobody %}<p class="callout"><strong>{{ name_found_nobody }}</strong></p>{% endif %}
+{% if name_found_nobody %}<p class="read-as as-recorded">{{ read_as }}</p>
+<p class="callout"><strong>{{ name_found_nobody }}</strong></p>{% endif %}
 {# The locations on record (leg N2) stand in sections of their own around the companies. With none, the page is what it was. #}
 {% set level = 3 if locations else 2 %}{% if in_unit %}<h2 class="section">{{ w.HEADING_IN_UNIT.format(unit=unit) }}</h2>
 {% for site in in_unit %}{% set form_key = "unit-" ~ loop.index %}{% include "_address_site.html" %}

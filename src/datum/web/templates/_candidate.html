@@ -1,14 +1,17 @@
 {% import "_links.html" as links with context %}<article>
-{# The card as redesigned on Dec 18, 2026 (question Q146), top to bottom: the name, the matched trade name in a pill, the address beside a pin,
-   the tags, the document number, the license line, a closed fold with the reasons as sentences, and the sources. Every line is a Fact of the card. #}
+{# The card as Andres asked for it on Dec 24, 2026: it answers "is this the place?" and nothing else. Top to bottom: the name, the matched trade name
+   in a pill, the addresses, the tags, the license line, and one closed fold with the reasons, the document number and every source. A location in or
+   near the typed place stands before the principal address, because that is the one the reader knows. Every line is a Fact of the card. #}
 <h2>{% if token %}<a href="/company/{{ candidate.document_number }}?from={{ token }}">{{ candidate.name.text }}</a>{% else %}{{ candidate.name.text }}{% endif %}</h2>
 {% set trades_as = candidate.trade_name or (candidate.sites and candidate.sites.trades_as) %}{% if trades_as %}<p class="trades-as"><span class="trade-name"><span class="trade-label">{{ w.LABEL_TRADES_AS }}</span> <span class="as-recorded">{{ trades_as.text }}</span></span></p>
-{% endif %}{% if candidate.sites and (candidate.street or candidate.place) %}<p class="where-label">{{ w.LABEL_ADDRESS }}</p>
-{% endif %}{{ links.address_row(candidate.street, candidate.place, "" if candidate.sites else w.LABEL_ADDRESS) }}
-{% if candidate.sites and candidate.sites.first %}<div class="site">
+{% endif %}{% set first = candidate.sites.first if candidate.sites else None %}{% set leads = first and candidate.sites.leads %}
+{% for part in (("location", "principal") if leads else ("principal", "location")) %}{% if part == "location" and first %}<div class="site">
 <p class="where-label">{{ candidate.sites.label }}</p>
-{% with site = candidate.sites.first %}{% include "_site.html" %}{% endwith %}</div>
-{% endif %}{% if candidate.sites and candidate.sites.others %}<details class="fold sites"><summary>{{ candidate.sites.others_line }}</summary>
+{% with site = first, sources_below = True %}{% include "_site.html" %}{% endwith %}</div>
+{% elif part == "principal" and (candidate.street or candidate.place) %}<div class="site">
+{% if candidate.sites %}<p class="where-label">{{ w.LABEL_ADDRESS }}</p>
+{% endif %}{{ links.address_row(candidate.street, candidate.place, "" if candidate.sites else w.LABEL_ADDRESS) }}</div>
+{% endif %}{% endfor %}{% if candidate.sites and candidate.sites.others %}<details class="fold sites"><summary>{{ candidate.sites.others_line }}</summary>
 {% for site in candidate.sites.others %}<div class="site">
 {% include "_site.html" %}</div>
 {% endfor %}{% if candidate.sites.not_listed %}<p class="note">{{ candidate.sites.not_listed }}</p>
@@ -16,14 +19,16 @@
 {% endif %}
 <p class="tags">{% if candidate.status %}<span class="tag{% if candidate.status.text == w.ACTIVE_TAG %} soft{% endif %}">{{ candidate.status.text }}</span> <span class="dot">·</span> {% endif %}<span class="tag">{{ w.LEVEL_TAG.format(level=candidate.level) }}</span></p>
 {% if candidate.level == "Possible" %}<p class="caution"><strong>{{ w.POSSIBLE_CAUTION_SITE if candidate.sites and candidate.sites.named_as_typed else w.possible_caution(candidate.found_by_registered_name, candidate.zip_agrees, candidate.sites and candidate.sites.agrees) }}</strong></p>{% endif %}
-<p class="docnum">{{ w.LABEL_DOCUMENT_NUMBER }} {{ candidate.document_number }}</p>
-{% if candidate.licenses %}{% with license = candidate.licenses[0] %}<p class="license"><strong>{{ w.LICENSE_LABEL }}:</strong> <span class="as-recorded">{{ license.text }}</span>{% if candidate.licenses|length > 1 %} {{ w.license_more_text(candidate.licenses|length - 1) }}{% endif %} <small>({{ w.LICENSE_CARD_NOTE }} {{ w.LABEL_SOURCE }}: {{ links.record_link(license, text=w.LICENSE_SEARCH_LINK) }} · {{ license.fetched_text }})</small></p>
+{% if candidate.licenses %}{% with license = candidate.licenses[0] %}<p class="license"><strong>{{ w.LICENSE_LABEL }}:</strong> <span class="as-recorded">{{ license.text }}</span>{% if candidate.licenses|length > 1 %} {{ w.license_more_text(candidate.licenses|length - 1) }}{% endif %} <small>({{ w.LICENSE_CARD_NOTE }})</small></p>
 {% endwith %}{% endif %}<details class="fold why"><summary>{{ w.FOLD_WHY_MATCHED }}</summary>
 <ul class="reasons">
 {% for reason in candidate.why %}<li class="as-recorded">{{ reason.text }}{% if reason.citation != candidate.source.citation and not (candidate.trade_source and reason.citation == candidate.trade_source.citation) %} <small>({{ w.LABEL_SOURCE }}: {{ links.record_link(reason) }} · {{ reason.fetched_text }})</small>{% endif %}</li>
 {% endfor %}</ul>
-</details>
-<p class="source"><small>{{ w.LABEL_SOURCE }}: {{ links.record_link(candidate.source, candidate.document_number) }} · {{ candidate.source.fetched_text }}</small></p>
+<p class="docnum">{{ w.LABEL_DOCUMENT_NUMBER }} {{ candidate.document_number }}</p>
+{% if candidate.licenses %}<p class="source license-source"><small>{{ candidate.licenses[0].citation }}. {{ w.LABEL_SOURCE }}: {{ links.record_link(candidate.licenses[0], text=w.LICENSE_SEARCH_LINK) }} · {{ candidate.licenses[0].fetched_text }}</small></p>
+{% endif %}{% if first %}<p class="source site-records"><small>{{ candidate.sites.label }}: {{ w.title_case(first.street.text) }}. {% if first.zip_note %}{{ first.zip_note }} {% endif %}{{ links.site_records(first) }}</small></p>
+{% endif %}<p class="source"><small>{{ w.LABEL_SOURCE }}: {{ links.record_link(candidate.source, candidate.document_number) }} · {{ candidate.source.fetched_text }}</small></p>
 {% if candidate.trade_source %}<p class="source trade-source">{{ links.trade_source(candidate.trade_source) }}</p>
-{% endif %}{{ links.sunbiz_form(candidate.source, candidate.document_number) }}
+{% endif %}</details>
+{{ links.sunbiz_form(candidate.source, candidate.document_number) }}
 </article>

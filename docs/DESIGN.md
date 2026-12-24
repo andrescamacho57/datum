@@ -8,7 +8,8 @@ Read this before you change a page. The approved look of the home page is the ca
 2. **Calm.** A warm off-white page, dark ink and one teal for lines. Use the names in the first block of `datum.css`, and use them before you think of a new color.
 3. **No verdict in the design.** Nothing is green or red, and there is no tick, cross, shield, star or gauge. A flag is a plain card like any other record. Two exceptions were approved: "Active with the state" sits on a pale teal (question Q146), and a quiet check mark may stand inside a closed "How we matched these" fold, beside a typed part that agrees with the record (Q129 and Q130).
 4. **Light and dark themes, and paper.** Every page has to read well in both themes, and a report has to print.
-5. **Nothing comes from another site.** Fonts, styles and scripts are our own files.
+5. **A result card answers one question: is this the place?** (Andres, December 24, 2026.) It shows the name, the addresses with the local one first, the status and the license. The reasons and every source stay one tap away in a closed fold, and the report holds the rest.
+6. **Nothing comes from another site.** Fonts, styles and scripts are our own files.
 
 ## The words
 
