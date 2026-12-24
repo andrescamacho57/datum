@@ -28,6 +28,7 @@ from datum.load_postgres import (
     TRADE_NAMES_FILL_SQL, TRADE_NAMES_ONLY_CHECK_SQL, ExportError, check_header, create_statement, export_files, index_statements, load,
     load_trade_names_only, read_expected_counts, swap_statements,
     LICENSES_CHECK_SQL, LICENSES_ONLY_CHECK_SQL, load_licenses_only,
+    PLACES_CHECK_SQL, PLACES_ONLY_CHECK_SQL, REPO_ROOT, load_places_only,
 )
 
 BY_NAME = {table.name: table for table in TABLES}
@@ -56,28 +57,30 @@ def write_counts(export_dir, counts):
     write_export(export_dir, "export_counts", list(counts.items()), header=["TABLE_NAME", "ROW_COUNT"], file_name="export_counts.csv.gz")
 
 
-FULL_COUNTS = {"company_search": 3, "company_flags": 2, "company_possible_matches": 0, "source_coverage": 5, "company_trade_names": 4, "company_licenses": 2}
+FULL_COUNTS = {"company_search": 3, "company_flags": 2, "company_possible_matches": 0, "source_coverage": 5, "company_trade_names": 4, "company_licenses": 2, "company_places": 6}
 
 
 def a_full_export(export_dir, counts=None):
-    """A small, consistent export: 3 companies, 2 flags, no possible matches (so no file), 5 sources, 4 trade names, 2 licenses."""
+    """A small, consistent export: 3 companies, 2 flags, no possible matches (so no file), 5 sources, 4 trade names, 2 licenses, 6 sites."""
     write_export(export_dir, "company_search", [a_row("company_search", n) for n in range(3)])
     write_export(export_dir, "company_flags", [a_row("company_flags", n) for n in range(2)])
     write_export(export_dir, "source_coverage", [a_row("source_coverage", n) for n in range(5)])
     write_export(export_dir, "company_trade_names", [a_row("company_trade_names", n) for n in range(4)])
     write_export(export_dir, "company_licenses", [a_row("company_licenses", n) for n in range(2)])
+    write_export(export_dir, "company_places", [a_row("company_places", n) for n in range(6)])
     write_counts(export_dir, counts or FULL_COUNTS)
 
 
 class FakeConnection:
     """Stands in for a psycopg connection: it records every statement and counts the rows copied into each table."""
 
-    def __init__(self, names_check=None, addresses_check=None, trade_names_check=None, licenses_check=0):
+    def __init__(self, names_check=None, addresses_check=None, trade_names_check=None, licenses_check=0, places_check=0):
         self.log = []                       # every statement, in the order it arrived, plus BEGIN and COMMIT markers
         self.rows = {}                      # table name → rows copied into it
         self.names_check = names_check      # what the same-companies check answers. None = the two tables agree
         self.addresses_check = addresses_check   # the same, for the narrow address table
         self.trade_names_check = trade_names_check   # the same, for the narrow table of trade names (five numbers)
+        self.places_check = places_check    # the same for the sites that name a company (leg N2)
         self.licenses_check = licenses_check    # how many loaded licenses have no company (leg K1). 0 = every license has one
 
     def execute(self, statement, params=None):
@@ -99,6 +102,8 @@ class FakeConnection:
             return FakeResult(self.trade_names_check or (self.rows["company_search_trade_names_new"], self.rows["company_trade_names_new"], 0, 0, 0))
         if statement in (LICENSES_CHECK_SQL, LICENSES_ONLY_CHECK_SQL):   # the full load's check, or the one a load of the licenses alone runs (leg K1)
             return FakeResult(self.licenses_check)
+        if statement in (PLACES_CHECK_SQL, PLACES_ONLY_CHECK_SQL):
+            return FakeResult(self.places_check)
         if statement.startswith("select count(*) from "):
             return FakeResult(self.rows[words[-1]])
         return FakeResult(None)
@@ -179,7 +184,7 @@ def test_the_counts_file_must_be_there_once_and_cover_every_table(tmp_path):
     with pytest.raises(ExportError, match="exactly one export_counts file"):
         read_expected_counts(tmp_path)                                    # no download at all
     write_counts(tmp_path, {"company_search": 3})
-    with pytest.raises(ExportError, match="no count for: company_flags, company_possible_matches, source_coverage, company_trade_names, company_licenses$"):
+    with pytest.raises(ExportError, match="no count for: company_flags, company_possible_matches, source_coverage, company_trade_names, company_licenses, company_places$"):
         read_expected_counts(tmp_path)
     # Since leg K1 a load of one table asks for that table's count alone: scripts 28 and 29 each write the file again,
     # with five rows and with six, so the file left by script 28 has no count for the licenses.
@@ -660,9 +665,14 @@ def test_the_flag_runs_the_load_of_the_trade_names_alone_and_no_flag_runs_the_fu
     assert load_postgres.main(["--only-trade-names"]) == 1 and ran == ["the trade names alone"]
     assert load_postgres.main([]) == 1 and ran == ["the trade names alone", "every table"]
     assert load_postgres.main(["--only-licenses"]) == 1 and ran[2:] == ["the licenses alone"]   # leg K1: the third way to run
+    monkeypatch.setattr(load_postgres, "load_places_only", stand_in("the sites alone"))
+    assert load_postgres.main(["--only-places"]) == 1 and ran[3:] == ["the sites alone"]       # leg N2: the fourth
+    for two in (["--only-trade-names", "--only-places"], ["--only-licenses", "--only-places"]):
+        with pytest.raises(SystemExit):
+            load_postgres.main(two)
     with pytest.raises(SystemExit):                                       # both flags: argparse stops the run with its usage text, and nothing is loaded
         load_postgres.main(["--only-trade-names", "--only-licenses"])
-    assert len(ran) == 3
+    assert len(ran) == 4
 
 
 # --- Leg K1: the sixth table, company_licenses --------------------------------------------------
@@ -855,3 +865,69 @@ def test_the_command_runs_a_load_of_the_licenses_alone_to_its_end_and_prints_tha
     assert load_postgres.main(["--only-licenses"]) == 0
     out = capsys.readouterr().out
     assert "company_licenses" in out and "company_search_trade_names" not in out and "company_search_names" not in out
+
+
+# --- Leg N2: the seventh table, company_places ---------------------------------------------------
+
+def test_script_31_writes_exactly_the_columns_of_the_sites_table_in_its_order():
+    script = (REPO_ROOT / "snowflake" / "31_export_places.sql").read_text(encoding="utf-8")
+    unload = script[script.index("COPY INTO @datum.dev_marts.export_stage/company_places/"):]
+    unload = re.sub("--.*", "", unload[:unload.index("FROM datum.dev_marts.company_places")])   # the comments hold commas
+    unload = re.sub(r"TO_CHAR\(.*?\) AS", "", unload)
+    written = [column.split()[-1] for column in unload[unload.index("SELECT") + len("SELECT"):].split(",")]
+    assert written == [name for name, _ in BY_NAME["company_places"].columns]
+    counts = script[script.index("export_stage/export_counts/export_counts"):]
+    assert re.findall(r"SELECT '(\w+)'", counts) == [table.name for table in TABLES]
+
+
+def test_postgres_refuses_a_site_whose_company_is_not_confirmed_or_whose_zip_code_has_no_origin():
+    check = BY_NAME["company_places"].check
+    db = sqlite3.connect(":memory:")                                      # ~ is Postgres's own, so the pattern of the zip code is tried below and not here
+    db.execute("create table p (link_status text, document_number text, source text, zip5 text, zip_from text, near_zip5 text, check (" + re.sub(r"(\w+) ~ '\^\[0-9\]\{5\}\$'", r"length(\1) = 5", check) + "))")
+    insert = "insert into p (link_status, document_number, source, zip5, zip_from) values (?, ?, ?, ?, ?)"
+    for row in (("CONFIRMED", "T1", "fdacs", "32259", "record"), ("AMBIGUOUS", None, "tax_roll", None, None), ("NO_MATCH", None, "fdacs", "32259", "same_address")):
+        db.execute(insert, row)
+    for row in (("AMBIGUOUS", "T1", "fdacs", None, None), ("CONFIRMED", None, "fdacs", None, None), ("CONFIRMED", "T1", "overture", None, None),
+                ("NO_MATCH", None, "fdacs", "32259", None), ("NO_MATCH", None, "fdacs", None, "record")):
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute(insert, row)
+    near = "insert into p (link_status, source, zip5, zip_from, near_zip5) values ('NO_MATCH', 'fdacs', ?, ?, ?)"
+    db.execute(near, (None, None, "32259"))                               # a neighbor's ZIP code stands only where the site has none (ruling R36)
+    for row in (("32259", "record", "32092"), (None, None, "3225")):
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute(near, row)
+    pattern = re.search(r"zip5 ~ '(.*?)'\)", check).group(1)
+    assert re.search(pattern, "32259") and not re.search(pattern, "3225") and not re.search(pattern, "322599") and "zip5 is null or" in check
+
+
+def test_the_sites_check_counts_the_sites_whose_company_the_app_does_not_hold():
+    db = sqlite3.connect(":memory:")
+    db.execute("create table company_places_new (place_id text, document_number text)")
+    db.execute("create table company_search (document_number text primary key)")
+    db.execute("insert into company_search values ('T1')")
+    db.executemany("insert into company_places_new values (?, ?)", [("a", "T1"), ("b", None), ("c", "T9")])   # a site without a company is fine
+    assert db.execute(PLACES_ONLY_CHECK_SQL).fetchone() == (1,)
+    assert "company_search_new" in PLACES_CHECK_SQL and "company_search_new" not in PLACES_ONLY_CHECK_SQL
+
+
+def test_a_load_of_the_sites_alone_touches_no_other_table_and_builds_its_indexes_before_the_swap(tmp_path):
+    write_export(tmp_path, "company_places", [a_row("company_places", n) for n in range(6)])
+    write_counts(tmp_path, {"company_places": 6})
+    conn = FakeConnection()
+    result = load_places_only(conn, tmp_path)
+    assert result["expected"] == result["loaded"] == {"company_places": 6} and len(result["index_seconds"]) == 5
+    begin = conn.log.index("BEGIN")
+    assert conn.log[begin + 1:-1] == swap_statements(BY_NAME["company_places"])
+    built = [number for number, statement in enumerate(conn.log) if statement.startswith("create index")]
+    assert len(built) == 5 and conn.log.index(PLACES_ONLY_CHECK_SQL) < built[0] and built[-1] < begin
+    assert not [s for s in conn.log if "company_search" in s and s != PLACES_ONLY_CHECK_SQL]
+
+
+@pytest.mark.parametrize("run", [load, load_places_only])
+def test_a_site_of_an_unknown_company_stops_either_load_before_the_swap(tmp_path, run):
+    a_full_export(tmp_path)
+    conn = FakeConnection(places_check=1)
+    with pytest.raises(ExportError, match="1 rows of company_places belong to a company that company_search does not hold, nothing was swapped in"):
+        run(conn, tmp_path)
+    assert "BEGIN" not in conn.log and conn.log[-1].startswith("drop table if exists")
+    assert "drop table if exists company_places_new" in conn.log[max(conn.log.index(c) for c in (PLACES_CHECK_SQL, PLACES_ONLY_CHECK_SQL) if c in conn.log):]

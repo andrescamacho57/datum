@@ -76,7 +76,7 @@ def without_comments(css: str) -> str:
 def test_no_template_and_no_style_rule_names_an_address_outside_the_app():
     # A page may LINK to a source's own site, and that address comes from the data, inside {{ }}. What a page LOADS, and every
     # address typed into a template or a style rule, has to be the app's own: it starts with one slash, or with # for a place on the page.
-    assert len(TEMPLATES) == 11
+    assert len(TEMPLATES) == 14
     survey = sunbiz = 0
     for path in TEMPLATES:
         text = path.read_text()
@@ -255,15 +255,15 @@ def test_a_cards_tags_are_styled_by_one_rule_and_only_the_active_tag_has_the_sof
 
 
 def test_a_card_reads_top_to_bottom_in_the_order_andres_gave_and_its_fold_is_closed():
-    # Dec 18, 2026: name, the trade-name pill, the address beside a pin, the tags, the document number, the license line, the fold
+    # Dec 18, 2026: name, the trade-name pill, the address beside a pin, the nearest location on record and the fold of the others (leg N2), the tags, the document number, the license line, the fold
     # "Why this matched", the source. It fails if a part of the card is moved, if the reasons stand open on the card again, or if
     # the pin is drawn with a fill or a color of its own. The template is read, so the order holds for every card.
     card = (WEB / "templates" / "_candidate.html").read_text()
-    parts = ["<h2>", '<p class="trades-as">', "links.address_row(candidate.street, candidate.place)", '<p class="tags">', '<p class="docnum">', '<p class="license">',
+    parts = ["<h2>", '<p class="trades-as">', "links.address_row(candidate.street, candidate.place, ", '<div class="site">\n<p class="where-label">', '<details class="fold sites">', '<p class="tags">', '<p class="docnum">', '<p class="license">',
              '<details class="fold why">', '<p class="source">', '<p class="source trade-source">']
     places = [card.index(part) for part in parts]
     assert places == sorted(places) and all(card.count(part) == 1 for part in parts)
-    assert card.count("<ul") == 1 and card.index('<details class="fold why">') < card.index('<ul class="reasons">') < card.index("</details>")   # every reason is inside the fold
+    assert card.count("<ul") == 1 and card.index('<details class="fold why">') < card.index('<ul class="reasons">') < card.rindex("</details>")   # every reason is inside the last fold
     assert "candidate.evidence" not in card and "candidate.mark" not in card  # the old bullets, with the status among them, and the mark beside the name are gone
     # The head of a report lays the same three parts out in the same order, with the card's own classes, so one set of rules styles both (Dec 18, 2026).
     report = (WEB / "templates" / "report.html").read_text()
@@ -271,14 +271,14 @@ def test_a_card_reads_top_to_bottom_in_the_order_andres_gave_and_its_fold_is_clo
                                             "links.address_row(report.head_street, report.head_place)", '<p class="tags"><span class="tag{% if report.head_status.text == w.ACTIVE_TAG %} soft{% endif %}">',
                                             '<section class="summary">')]
     assert head == sorted(head) and report.count('<span class="tag') == 2 and "{{ w.LEVEL_TAG.format(level=report.head_level) }}" in report
-    row = re.search(r"\{% macro address_row\(street, place\) -%\}(.*?)\{%- endmacro %\}", (WEB / "templates" / "_links.html").read_text(), flags=re.DOTALL).group(1)
+    row = re.search(r"\{% macro address_row\(street, place, aloud=w\.LABEL_ADDRESS\) -%\}(.*?)\{%- endmacro %\}", (WEB / "templates" / "_links.html").read_text(), flags=re.DOTALL).group(1)
     row = row[row.index('<p class="where">'):]                                # the markup, after the line that builds the map link from the same two values
     assert row.index("<svg") < row.index("street.text") < row.index("place.text") and 'aria-hidden="true"' in row   # the pin, the street, the city and state; the pin is not read aloud
     # Dec 18, 2026: with a street, the pin and both lines stand inside one link to a map, which opens and closes on the same condition.
     assert row.index("{% if map %}<a ") < row.index("<svg") and row.index("place.text") < row.index("{% if map %}</a>{% endif %}</p>") and row.count("<a ") == row.count("</a>") == 1
     assert 'target="_blank" rel="noopener noreferrer">{% endif %}<svg' in row and "aria-label" not in row   # no label of its own: a label would be read in place of the address (question Q147)
     assert row.index("place.text") < row.index('{% if map %}<span class="unseen">{{ w.MAPS_LINK_NOTE }}</span>{% endif %}</span>{% if map %}</a>')   # the unseen words end the link
-    assert "w.title_case(street.text)" in row and "w.place_title_case(place.text)" in row and "w.LABEL_ADDRESS" in row
+    assert "w.title_case(street.text)" in row and "w.place_title_case(place.text)" in row and "{% if aloud %}" in row
     screen = without_comments(CSS).split("@media print")[0]
     rules = {selector.strip(): body for selector, body in re.findall(r"([^{}]+?)\s*\{([^{}]*)\}", screen)}
     assert "fill: none" in rules[".pin"] and "stroke: var(--teal)" in rules[".pin"]                  # a line icon in the look's teal, which is for lines

@@ -6,9 +6,10 @@ The folder's README says where each row came from and which values are invented.
 """
 
 import csv                                  # reads the three fixture files
-from datetime import date, datetime         # turns the dates and fetch times in the files into Python values
+from datetime import date, datetime, timezone   # turns the dates and fetch times in the files into Python values
 from pathlib import Path                    # file paths
 
+from datum.places import Place, Sign
 from datum.report_builder import FakeReportBackend, FlagRow, ReportBuilder, SourceRow, TradeNameRow
 from datum.search import Company, TradeName
 
@@ -105,3 +106,13 @@ def backend(extra_flags: list[FlagRow] | None = None) -> FakeReportBackend:
 
 def builder(extra_flags: list[FlagRow] | None = None) -> ReportBuilder:
     return ReportBuilder(backend(extra_flags), today=lambda: BUILT_ON)
+
+
+def a_location(place_id: str, name: str, number: str | None = None, street: str = "100 INVENTED PLAZA", unit: str | None = None, zip5: str | None = "33426",
+               city: str | None = "BOYNTON BEACH", at: tuple = (26.53, -80.07)) -> Place:
+    """An invented location on record (leg N2): a store permit, or an account of the tax roll when its id begins with "tax"."""
+    tax = place_id.startswith("tax")
+    return Place(place_id, "tax_roll" if tax else "fdacs", name, " ".join(Sign.read(name).words), street, unit, street.split()[0], city, zip5, "record" if zip5 else None, *at, number,
+                 "https://floridarevenue.com/property/Pages/invented" if tax else f"https://gis.fdacs.gov/{place_id}",
+                 f"Invented County business property tax account {place_id}, 2026 roll" if tax else f"Florida food store permit {place_id}",
+                 datetime(2026, 12, 24, 4, 3, tzinfo=timezone.utc), tax)

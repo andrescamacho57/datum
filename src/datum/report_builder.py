@@ -30,8 +30,9 @@ from datetime import date, datetime, timezone   # dates on the record, fetch tim
 from typing import Protocol                 # a Protocol describes an interface: "anything with these methods"
 
 from datum import wording                   # every fixed sentence and label
-from datum.models import AddressCandidate, Candidate, Fact, Flag, Identification, Report
-from datum.search import COMPANY_COLUMNS, AddressMatches, Company, company_from_row, evidence, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, why_matched, zip_code_agrees, zip_code_matches
+from datum.models import AddressCandidate, Candidate, Fact, Flag, Identification, Report, SiteOnPage, SitesOnCard
+from datum.places import AtAddress, Place, Sign, Site
+from datum.search import COMPANY_COLUMNS, AddressMatches, Company, city_matches, company_from_row, evidence, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, why_matched, zip_code_agrees, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
 DOCUMENT_NUMBER = re.compile(r"[A-Z0-9]{5,12}")
@@ -351,6 +352,119 @@ def with_licenses(candidate: Candidate, rows: list[LicenseRow], on: date) -> Can
     return candidate.model_copy(update={"licenses": facts}) if facts else candidate
 
 
+MOST_IN_FOLD = 25                           # how many of a company's other locations a card lists. A chain can have over a thousand
+ZIP_REACH = 10                              # miles. 99 in 100 permits stand within 8.2 of the middle of their ZIP code, so a location that is only placed by its ZIP code can be this far from where it was put
+
+
+def place_fact(place: Place, text: str) -> Fact:
+    """A statement of a location's record, with that record's source and fetch time."""
+    return Fact(text=text, source_url=place.source_url, citation=place.citation,
+                fetched_at=in_utc(place.fetched_at), fetched_at_is_approximate=place.fetched_at_is_approximate)
+
+
+def shown_zip(site: Site, typed_zip: str = "") -> Place | None:
+    """The record whose ZIP code a page shows for a location: one that has the typed ZIP code if there is one, then one that has a ZIP code of its own, then one whose ZIP code is from a record the page can name."""
+    own = [record for record in site.records if record.zip5 and record.zip_from == "record"]
+    named = own or [record for record in site.records if record.zip5 and record.zip_from in wording.SITE_ZIP_FROM]
+    return next((record for record in named if record.zip5 == typed_zip), named[0] if named else None)
+
+
+def has_zip(site: Site, zip_code: str) -> bool:
+    """True when any record puts the location in this ZIP code, also one that the page does not print (wording.SITE_ZIP_FROM). A page may not say then that nothing on it is there."""
+    return bool(zip_code) and any(record.zip5 == zip_code for record in site.records)
+
+
+def site_for_page(site: Site, company: Company | None = None, typed_zip: str = "") -> SiteOnPage:
+    """A location as a page shows it. The name and the street are the first record's, and a field that record leaves out comes from the next one, with its own source.
+
+    `company` is the company that runs it, when the page has to name it. A card leaves it out, because the card is the company's.
+    """
+    first = site.records[0]
+
+    def holding(field: str) -> Place:                              # the first record that has this field, so that the Fact cites the record it came from
+        return next((record for record in site.records if getattr(record, field)), first)
+
+    unit, zip_record = holding("unit"), shown_zip(site, typed_zip)
+    city = zip_record if zip_record and zip_record.city else holding("city")   # from one record with the ZIP code where it can be
+    zip_code = zip_record.zip5 if zip_record else ""
+    street = f"{first.street} UNIT {unit.unit}" if unit.unit else first.street
+    place = f"{city.city}, FL {zip_code}".strip() if city.city else f"FLORIDA {zip_code}" if zip_code else ""
+    return SiteOnPage(
+        name=place_fact(first, first.place_name), street=place_fact(unit if unit.unit else first, street),
+        place=place_fact(city if city.city else zip_record, place) if place else None, zip_note=wording.SITE_ZIP_FROM.get(zip_record.zip_from, "") if zip_record else "",
+        records=tuple(place_fact(record, wording.TAX_ROLL_PAGE_LINK if record.source_url.startswith(wording.TAX_ROLL_PAGE) else record.citation) for record in site.records),
+        company=company_fact(company, company.entity_name) if company else None, document_number=company.document_number if company else "",
+        status=company_fact(company, wording.status_tag(company.status_code)) if company else None,
+    )
+
+
+def is_nearest(site: Site, others: tuple[Site, ...], zip_code: str = "", measured_from: str = "") -> bool:
+    """True when no other location that could be placed can be as near to the typed place. One that is only placed by its ZIP code can be ZIP_REACH miles from there, one placed by a neighbor's ZIP code twice as far (ruling R36), and two equally near leave no nearest.
+
+    Distances are from the MIDDLE of the typed ZIP code or city. So a location outside it is not the nearest while another one is in it, however far that one is from the middle.
+    """
+    def inside(one: Site) -> bool:
+        return has_zip(one, zip_code) or any(city_matches(measured_from, record.city) for record in one.records)
+
+    if any(map(inside, others)) and not inside(site):
+        return False
+
+    def doubt(one: Site) -> int:
+        return 0 if one.has_position else ZIP_REACH if any(record.zip5 for record in one.records) else 2 * ZIP_REACH
+
+    return site.miles is not None and all(site.miles + doubt(site) < other.miles - doubt(other) for other in others if other.miles is not None)
+
+
+def left_out_counts(at: AtAddress, companies: dict[str, Company]) -> list[Fact]:
+    """The sentences that COUNT the locations at an address whose company is not active, or has no status on record (rule S6). Each cites the company records that say so, as address_counts() does."""
+    def count(sites: list[Site], one: str, many: str) -> Fact | None:
+        text = wording.count_text(len(sites), one, many)
+        named = tuple({site.document_number: companies[site.document_number] for site in sites if site.document_number in companies}.values())
+        return count_fact(text, named) or (place_fact(sites[0].records[0], text) if sites else None)   # with no company record to cite, the location's own
+
+    inactive = [site for site in at.left_out if site.document_number in companies and companies[site.document_number].status_code == "I"]
+    no_status = [site for site in at.left_out if site not in inactive]
+    return [fact for fact in (count(inactive, wording.SITE_NOT_ACTIVE_ONE, wording.SITE_NOT_ACTIVE_MANY), count(no_status, wording.SITE_NO_STATUS_ONE, wording.SITE_NO_STATUS_MANY)) if fact]
+
+
+def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name: str, zip_code: str = "", place_given: bool = False, measured_from: str = "", all_read: bool = True) -> Candidate:
+    """The same card with the company's locations on record, in the order they come in (places.nearest_first). A company with none gets the card back as it was.
+
+    With a place typed, the first location stands under the principal address and the others in a fold.
+    With none typed, no location is nearer than another, so all of them stand in the fold, unless there is only one.
+    `all_read` is False when the company has more locations than were read: then nothing is counted and none is called the nearest.
+    """
+    if not sites:
+        return candidate
+    in_front = place_given or sites[0].here or len(sites) == 1
+    first, others = (sites[0], sites[1:]) if in_front else (None, sites)
+    sign, own_name = Sign.read(business_name), Sign.read(candidate.name.text).words
+
+    def by_typed_name(site: Site) -> Place | None:
+        """The record whose name holds every typed word (wording.EVERY_WORD_BUT). The company's own legal name, read as the mart reads a location's name, is left out: on a tax account it is only the same name once more, and confirms nothing."""
+        return next((record for record in site.records if sign.fit(record) < 2 and tuple(typed_words(record.name_key)) != own_name), None)
+
+    named = next(filter(None, map(by_typed_name, sites)), None)
+    on_sign = by_typed_name(first) if first and candidate.status and candidate.status.text == wording.ACTIVE_TAG else None
+    nearest = bool(first and all_read and is_nearest(first, others, zip_code, measured_from))
+    listed = [site for site in (first, *others[:MOST_IN_FOLD]) if site]
+    in_zip = any(has_zip(site, zip_code) for site in listed)
+    prints_zip = bool(first and zip_code and (record := shown_zip(first, zip_code)) and record.zip5 == zip_code)
+    one, many, some = (wording.OTHER_SITES_ONE, wording.OTHER_SITES_MANY, wording.OTHER_SITES_SOME) if in_front else (wording.SITES_ONE, wording.SITES_MANY, wording.SITES_SOME)
+    not_listed = len(others) - MOST_IN_FOLD
+    on_card = SitesOnCard(
+        label=wording.site_label(first.here, prints_zip, first.near, nearest and all(site.miles is not None for site in sites), zip_code, measured_from) if first else "",
+        first=site_for_page(first, typed_zip=zip_code) if first else None,
+        others=tuple(site_for_page(site, typed_zip=zip_code) for site in others[:MOST_IN_FOLD]),
+        others_line=wording.count_text(len(others), one, many) if all_read else some,
+        not_listed="" if not_listed <= 0 else wording.SITES_NOT_LISTED.format(count=not_listed) if all_read else wording.SITES_NOT_LISTED_SOME,
+        nearest=nearest, in_zip=in_zip, trades_as=place_fact(on_sign, on_sign.place_name) if on_sign else None,
+        named_as_typed=named is not None, agrees=named is not None or in_zip or bool(first and (first.near or first.here)),
+    )
+    why = candidate.why + ((place_fact(named, wording.WHY_SITE.format(name=named.place_name)),) if named else ())
+    return candidate.model_copy(update={"sites": on_card, "why": why})
+
+
 def company_fact(company: Company, text: str) -> Fact:
     """A statement about a company, or worked out from its record, as a Fact with that record's source and fetch time."""
     return Fact(
@@ -372,10 +486,11 @@ def address_matched(company: Company, house_number: str, city_given: bool) -> tu
     return tuple(company_fact(company, part) for part in parts)
 
 
-def address_candidate_for_page(company: Company, house_number: str = "", city_given: bool = False) -> AddressCandidate:
-    """A company an address search found, as a page shows it: its name and its principal address, both Facts with the company record's source."""
+def address_candidate_for_page(company: Company, house_number: str = "", city_given: bool = False, here: tuple[tuple[SiteOnPage, ...], str] = ((), "")) -> AddressCandidate:
+    """A company an address search found, as a page shows it: its name and its principal address, both Facts with the company record's source. `here` are the locations it runs there, and the line for those left out."""
     return AddressCandidate(document_number=company.document_number, name=company_fact(company, company.entity_name),
-                            address=company_fact(company, address_text(company)), matched=address_matched(company, house_number, city_given))
+                            address=company_fact(company, address_text(company)), matched=address_matched(company, house_number, city_given),
+                            here=here[0], here_not_listed=here[1])
 
 
 def count_fact(text: str, companies: tuple[Company, ...]) -> Fact | None:
@@ -511,7 +626,7 @@ class ReportBuilder:
             sources_checked=checked, sources_not_checked=not_checked, identification=identified,
             sources_checked_more=tuple(row.data_through_note.strip() for row in sources if row.is_shown), identification_more=identified_more,
             identification_groups=identified_groups, identification_matched=identified_matched, trade_names=trade_names, licenses=licenses,
-            caution=wording.possible_caution(identification.found_by_registered_name, zip_code_matches(identification.zip_code, company.principal_zip), identification.registration_zip_agrees) if identification is not None and identification.level == "Possible" else "",
+            caution=wording.possible_caution(identification.found_by_registered_name, zip_code_matches(identification.zip_code, company.principal_zip), identification.registration_zip_agrees or identification.location_agrees) if identification is not None and identification.level == "Possible" else "",
             # The head of the page repeats the address for a reader telling namesakes apart, laid out as a card lays it out and
             # under a card's rule: a street line with a care-of mark or no digit is not repeated, and the city and state then
             # stand alone (question Q140). The row below still shows the record whole.

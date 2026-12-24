@@ -32,6 +32,7 @@ from starlette.datastructures import Headers   # request headers as the app rece
 import report_fixtures as fx                # tests/report_fixtures.py: the fixture rows as objects
 import datum.web.app as web
 from datum import wording
+from datum.places import FakePlaces
 from datum.report_builder import FakeReportBackend, LicenseRow, TradeNameRow
 from datum.search import FakeBackend, TradeName
 from datum.web import limits, site_text
@@ -189,9 +190,10 @@ def folds_of(html: str) -> Folds:
     return reader
 
 
-def make(extract=None, companies=None, flags=None, sources=None, failing_database=False, trade_names=None, by_name=None, report_trade_names=None, **settings):
+def make(extract=None, companies=None, flags=None, sources=None, failing_database=False, trade_names=None, by_name=None, report_trade_names=None, places=None, **settings):
     """An app built from stand-ins, and a list that records every note the extraction step was handed."""
     companies = fx.load_companies() if companies is None else companies
+    places = places or FakePlaces()
     handed = []
 
     def default_extract(note):
@@ -210,7 +212,7 @@ def make(extract=None, companies=None, flags=None, sources=None, failing_databas
         if failing_database:
             raise ConnectionError("could not connect to the database")
         yield search_backend, FakeReportBackend(companies, fx.load_flags() if flags is None else flags, fx.load_sources() if sources is None else sources,
-                                                **(report_trade_names or {}))   # leg J1: the trade names a report reads, each with its expiration date
+                                                **(report_trade_names or {})), places   # leg J1: the trade names a report reads, each with its expiration date
 
     app = create_app(CODE, wrapped if extract else default_extract, open_backends, today=lambda: fx.BUILT_ON, **settings)
     app.state.search_backend = search_backend
@@ -1081,7 +1083,7 @@ def test_a_name_that_finds_nobody_goes_on_to_the_address_in_the_note_and_the_pag
     assert "Claire Plaza" not in report and "match level" not in report    # the report says how it was found, and that was not by the name
 
 
-ZIP_NOT_COMPARED = "This search doesn't compare the ZIP code you typed, so check the one in each address below."
+ZIP_NOT_COMPARED = "This search doesn't compare the ZIP code you typed with a company's principal address, so check the one in each address below."
 
 
 def test_the_fallback_compares_the_city_and_says_that_it_did_not_compare_the_zip_code():
@@ -1629,7 +1631,7 @@ def test_every_page_has_a_viewport_tag_and_loads_only_the_apps_own_style_sheets(
 def test_nothing_of_datums_own_sets_a_width_wider_than_a_phone():
     # Acceptance test A11: usable at 390 pixels. tests/test_web_design.py reads the same files for a width hidden behind a variable.
     own = [WEB / "static" / "datum.css"] + sorted((WEB / "templates").glob("*.html"))
-    assert len(own) == 12                                                 # the style sheet and eleven templates, two of them for the address results (leg D1), one for record links and one for the terms and privacy pages (Dec 17, 2026)
+    assert len(own) == 15                                                 # the style sheet and fourteen templates, three for the locations on record (leg N2), two of them for the address results (leg D1), one for record links and one for the terms and privacy pages (Dec 17, 2026)
     for path in own:
         text = path.read_text()
         widths = [int(number) for number in re.findall(r"width\s*[:=]\s*[\"']?(\d+)\s*px", text)]
@@ -2486,7 +2488,7 @@ def test_the_companies_under_a_shortlist_get_no_license_line_and_none_is_read_fo
 
     @contextmanager
     def open_backends():
-        yield FakeBackend(seven), backend
+        yield FakeBackend(seven), backend, FakePlaces()
 
     app = create_app(CODE, lambda note: {"business_name": "Invented Air", "city": "", "street": "", "is_specific": True}, open_backends, today=lambda: fx.BUILT_ON)
     page = client_for(app).post("/search", data={"note": "invented air"}).text
@@ -2507,7 +2509,7 @@ def test_a_license_read_that_fails_costs_a_shortlist_its_license_lines_and_nothi
 
     @contextmanager
     def open_backends():
-        yield FakeBackend(companies), Failing(companies, fx.load_flags(), fx.load_sources())
+        yield FakeBackend(companies), Failing(companies, fx.load_flags(), fx.load_sources()), FakePlaces()
 
     app = create_app(CODE, lambda note: dict(FIELDS), open_backends, today=lambda: fx.BUILT_ON)
     with caplog.at_level(logging.WARNING):
@@ -2537,7 +2539,7 @@ def test_the_licenses_are_read_while_the_database_is_open_and_a_license_dated_th
         state["open"] = True
         try:
             yield FakeBackend(companies), Guarded(companies, fx.load_flags(), fx.load_sources(),
-                                                  licenses={company.document_number: [a_license("CCC0000001", expires=fx.BUILT_ON)] for company in companies})
+                                                  licenses={company.document_number: [a_license("CCC0000001", expires=fx.BUILT_ON)] for company in companies}), FakePlaces()
         finally:
             state["open"] = False
 
@@ -2555,7 +2557,7 @@ def test_a_search_query_that_fails_is_still_the_unavailable_page_and_not_a_licen
 
     @contextmanager
     def open_backends():
-        yield Broken(companies), FakeReportBackend(companies, fx.load_flags(), fx.load_sources())
+        yield Broken(companies), FakeReportBackend(companies, fx.load_flags(), fx.load_sources()), FakePlaces()
 
     app = create_app(CODE, lambda note: dict(FIELDS), open_backends, today=lambda: fx.BUILT_ON)
     with caplog.at_level(logging.WARNING):

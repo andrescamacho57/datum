@@ -1,0 +1,611 @@
+"""test_places.py: offline tests for src/datum/places.py, the sites beside the name search (leg N2).
+
+Every business, street and number is invented. No database is opened: FakePlaces holds the
+places in memory, and what Postgres does with the real statements is in the leg report.
+
+Run from ~/datum:  pytest
+"""
+
+import re
+from contextlib import contextmanager
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
+from itertools import permutations
+from time import perf_counter
+
+import pytest
+
+from datum import places as places_module
+from datum.load_postgres import REPO_ROOT, TABLES
+from datum.places import (
+    DIRECTIONS, PLACE_COLUMNS, STREET_KINDS, AtAddress, FakePlaces, Place, PostgresPlaces, Sign, Site, Typed, address_order, at_typed_address, companies_of, merge, nearest_first, place_from_row, place_typed, road, road_on_record,
+    sites_at, split_unit, with_sites, without_inactive,
+)
+from datum.search import COMPANY_COLUMNS, Company, rank
+
+PIPELINE_TESTS = REPO_ROOT / "pipeline" / "tests"
+FETCHED = datetime(2026, 12, 24, 4, 3, tzinfo=timezone.utc)
+MIDDLES = {"32259": (30.08, -81.58), "32223": (30.16, -81.63), "33101": (25.77, -80.20), "JACKSONVILLE": (30.33, -81.66)}
+
+
+def company(number, name, status="A", city="BOSTON", zip_code="02110"):
+    return Company(number, name, " ".join("".join(c if c.isalnum() else " " for c in name.upper()).split()), status, "FLAL", None, "1 HEAD OFFICE RD", city, "MA", zip_code,
+                   FETCHED.date(), "https://search.sunbiz.org/", FETCHED, False)
+
+
+def place(place_id, name, number=None, street="11112 INVENTED BLVD", unit=None, zip5="32223", city="JACKSONVILLE", at=None, source=None, key=None):
+    return Place(place_id, source or ("tax_roll" if place_id.startswith("tax") else "fdacs"), name, key or " ".join(Sign.read(name).words), street, unit, street.split()[0], city, zip5, "record" if zip5 else None,
+                 *(at or (None, None)), number, f"https://records.example.test/{place_id}", f"record {place_id}", FETCHED, False)
+
+
+def found_for(typed_name, companies, places, city="", zip_code="", street="", more=()):
+    """The whole step as the app runs it: `companies` are what the name search returned, `more` are the others the database holds."""
+    return with_sites(FakePlaces(places, [*companies, *more], MIDDLES), rank(companies, typed_name, city, limit=None, zip_code=zip_code), typed_name, city, zip_code, street)
+
+
+def typed_place(city="", zip_code="", street=""):
+    """What place_typed() makes of a typed place: the middle of a city stands under ""."""
+    return Typed(city, zip_code, street, {("" if name == city.upper() else name): middle for name, middle in MIDDLES.items()})
+
+
+def order(found):
+    return [candidate.company.document_number for candidate in found.pool]
+
+
+# --- the record ---
+
+def test_a_place_without_a_source_or_a_utc_fetch_time_cannot_be_made():
+    good = place("p1", "QUILL & FERN")
+    values = [getattr(good, column) for column in PLACE_COLUMNS]
+    for column, bad in (("source_url", ""), ("source_url", "records.example.test"), ("fetched_at", None), ("fetched_at", FETCHED.replace(tzinfo=None)),
+                        ("fetched_at", FETCHED.astimezone(timezone(timedelta(hours=-5))))):
+        with pytest.raises(ValueError, match="p1"):
+            Place(*[bad if name == column else value for name, value in zip(PLACE_COLUMNS, values)])
+    for bad in (None, FETCHED.replace(tzinfo=None)):
+        with pytest.raises(ValueError, match="p1"):
+            place_from_row([bad if name == "fetched_at" else value for name, value in zip(PLACE_COLUMNS, values)])
+    row = [value.astimezone(timezone(timedelta(hours=-5))) if name == "fetched_at" else value for name, value in zip(PLACE_COLUMNS, values)]
+    assert place_from_row(row) == good and place_from_row(row).fetched_at.utcoffset() == timedelta(0)   # a row's time is converted, and nothing else is touched
+
+
+# --- names ---
+
+@pytest.mark.parametrize("typed, words, number, is_store_number", [
+    ("Quill and Fern", "QUILL FERN", "", False), ("quill & fern, inc.", "QUILL FERN", "", False), ("Marlow's", "MARLOWS", "", False), ("marlow\u2019s", "MARLOWS", "", False),
+    ("Quill #1245", "QUILL", "1245", True), ("quill store 1245", "QUILL", "1245", True), ("Quill No. 7", "QUILL", "7", True), ("Quill 1245", "QUILL", "1245", False), ("Quill 21", "QUILL", "21", False),
+    ("7 Quill", "7 QUILL", "", False), ("Quill #1245 Jacksonville", "QUILL", "1245", True), ("Quill store AB-12", "QUILL", "12", True), ("#24726", "24726", "", False), ("Store 24726", "STORE 24726", "", False), ("!!", "", "", False),
+])
+def test_a_typed_name_loses_what_the_mart_takes_off_a_sites_name(typed, words, number, is_store_number):
+    assert Sign.read(typed) == Sign(tuple(words.split()), number, is_store_number)
+
+
+def test_a_number_behind_a_name_is_a_stores_only_when_something_says_so():
+    one, two, other = place("a", "QUILL #1245"), place("b", "QUILL #7"), place("c", "FERN #1245")
+    assert [Sign.read("quill #1245").fit(record) for record in (one, two, other)] == [0, 1, 2]
+    assert [Sign.read("quill 1245").fit(record) for record in (one, two, other)] == [0, 2, 2]   # QUILL 21 is a brand, and QUILL #7 is none of its stores
+    assert order(found_for("quill 1245", [company("T8", "QUILLER LLC")], [place("c", "QUILL #7", "T2")], more=[RUNNER])) == ["T8"]
+    assert [Sign.read("quill").fit(record) for record in (one, two, other)] == [0, 0, 2]
+    assert Sign.read("!!").fit(one) == 2                                   # no words are in no name
+
+
+# --- streets ---
+
+@pytest.mark.parametrize("street, line, unit", [
+    ("11112 Invented Blvd #8", "11112 INVENTED BLVD", "8"), ("11112 invented blvd, ste 8b", "11112 INVENTED BLVD", "8B"), ("11112 Invented Blvd Suite # 8", "11112 INVENTED BLVD", "8"),
+    ("11112 Invented Blvd unit A-1.", "11112 INVENTED BLVD", "A-1"), ("11112 Invented Blvd 8", "11112 INVENTED BLVD", "8"), ("11112-24 Invented Blvd", "11112 INVENTED BLVD", "24"),
+    ("11112 Invented Blvd apt 5", "11112 INVENTED BLVD", "5"), ("11112 Invented Blvd building C", "11112 INVENTED BLVD", "C"), ("11112 Invented Blvd store 7, Tampa", "11112 INVENTED BLVD", "7"),
+    ("11112 Invented Blvd", "11112 INVENTED BLVD", ""), ("9 State Rd 13", "9 STATE RD 13", ""), ("9 US Hwy 1", "9 US HWY 1", ""), ("40 Bayview Dr", "40 BAYVIEW DR", ""),
+    ("40 N Bay St", "40 N BAY ST", ""), ("40 Lot Ln", "40 LOT LN", ""), ("40 N Bay St Bay 3", "40 N BAY ST", "3"), ("11112 Invented Blvd 32259", "11112 INVENTED BLVD 32259", ""), ("", "", ""),
+])
+def test_a_typed_street_and_its_unit(street, line, unit):
+    assert split_unit(street) == (line, unit)
+
+
+def at(record, typed):
+    return record in at_typed_address([record], road(typed))
+
+
+@pytest.mark.parametrize("one, other", [
+    ("200 S.R. 13", "200 state route 13"), ("200 FL-13", "200 state hwy 13 n"), ("1930 US Highway 1 S", "1930 U.S. 1"), ("200 SR 13", "200 SR13"), ("200 County Road 13A", "200 cr13a"),
+    ("200 HWY A1A", "200 A1A N"), ("200 State Road A1A", "200 SR A1A"), ("200 SR 13A", "200 State Road 13a"), ("200 Hwy 17", "200 US Highway 17"), ("200 Route 17", "200 State Rd 17"),
+    ("50 NE 9 ST", "50 ne 9th street"), ("10 N St. Johns Ave", "10 Saint Johns Ave"), ("10 Plaza Dr", "10 Plaza Dr"), ("20 N ST", "20 n street"), ("11112 INVENTED BV", "11112 invented"),
+])
+def test_two_ways_to_write_one_road(one, other):
+    assert at(one, other) and at(other, one) and road(one).is_on(road(other)) and road(one).fits(road(other))
+
+
+@pytest.mark.parametrize("record, typed", [
+    ("200 State Road 13", "200 County Road 13"), ("200 US 17", "200 US 1"), ("200 Hwy 17", "200 US 19"), ("Old Invented Blvd", "Old Invented Blvd"), ("200 Invented Blvd", "201 Invented Blvd"), ("200 Invented Oak Blvd", "200 Invented Blvd"),
+    ("1ST AVENUE N", "1st Avenue N"), ("Invented Blvd", "Invented Blvd"), ("200", "200"), ("200 N ST", "200 Oak St"), ("10 ST JOHNS AVE", "10 JOHNS AVE"), ("10 LANE AVE S", "10 S Avenue"),
+])
+def test_two_roads_or_a_line_with_no_house_number_never_agree(record, typed):
+    assert not at(record, typed) and not road(record).is_on(road(typed))
+
+
+def test_a_typed_line_can_go_on_with_the_name_of_the_plaza_and_one_street_inside_another_is_not_it():
+    assert at("11112 INVENTED BLVD", "11112 Invented Blvd Claire Lane Center") and at("11112 INVENTED BLVD N", "11112 Invented Blvd N Claire Lane")
+    assert not at("11112 INVENTED BLVD S", "11112 Invented Blvd N Claire Lane")
+    for record, typed in (("200 STATE ROAD 13", "200 State Road 13 Claire Lane Center"), ("200 STATE ROAD 13 N", "200 SR 13 N Claire Lane Center"), ("1930 US HIGHWAY 1 S", "1930 US Highway 1 S Saint Augustine FL 32086"),
+                          ("200 HWY A1A", "200 A1A Claire Center"), ("10 BROADWAY", "10 Broadway Claire Center"), ("10 N BROADWAY", "10 Broadway Claire Center")):
+        assert at(record, typed)
+    assert not at("10 OAK ST", "10 Oak Ave Claire Center") and not at("10 BROADWAY ST", "10 Broadway Ave Claire Center") and not at("200 STATE ROAD 13 S", "200 SR 13 N Claire Lane Center")
+    for record, typed in (("10 PARK BLVD", "10 Park Plaza Blvd"), ("10 OAK RD", "10 Oak Grove Rd")):   # the loose rule S5 takes it when nothing better is on record
+        assert road(record).is_on(road(typed)) and road(record).fits(road(typed)) and not at(record, typed)
+
+
+def test_a_direction_or_a_kind_of_street_that_differs_is_another_street_and_one_left_out_says_nothing():
+    for one, other in (("1000 NW 7TH AVE", "1000 SW 7TH AVE"), ("1000 NW 7TH AVE", "1000 NW 7TH ST")):
+        assert not road(one).fits(road(other)) and not at(one, other) and road(one).is_on(road(other))
+    for other in ("1000 7TH AVE", "1000 NW 7TH"):
+        assert road("1000 NW 7TH AVE").fits(road(other)) and at("1000 NW 7TH AVE", other)
+
+
+def test_the_app_reads_every_street_and_unit_of_the_marts_own_tests_as_the_mart_does():
+    """The rows of two tests of the warehouse, read by the app. A line that the two would take apart in two ways hides a store from a search."""
+    pairs = re.findall(r"^\s+\('([^']*)', '([^']*)', (true|false|null)\)", (PIPELINE_TESTS / "assert_street_lines_compare_as_written.sql").read_text(encoding="utf-8"), re.M)
+    differ = {(one, other) for one, other, same in pairs if at(split_unit(one)[0], split_unit(other)[0]) != (same == "true")}
+    assert len(pairs) > 100 and differ == {("10 PALM ST 5 S", "10 PALM ST S")}          # a unit between the street and its direction, which nobody types
+    units = re.findall(r"^\s+\('(street_without_unit|unit_of_street)', '([^']*)', (?:null|'([^']*)')\)", (PIPELINE_TESTS / "assert_names_and_units_are_read_as_written.sql").read_text(encoding="utf-8"), re.M)
+    differ = {line for macro, line, expected in units if split_unit(line)[macro == "unit_of_street"] != expected}
+    assert len(units) > 90 and differ == {"10 PALM RD STE 5 JANE"}                     # in a record the line may go on with a person, and a typed 5 is a 5
+
+
+def test_a_typed_street_is_never_kept():
+    road_on_record.cache_clear()
+    nearest_first([place("a", "QUILL", street="5 OAK ST")], typed_place("", "", "77 Typed Street"))
+    sites_at(FakePlaces([place("a", "QUILL", street="77 OAK ST")]), "77 Oak Street")
+    kept = road_on_record.cache_info().currsize
+    road_on_record("5 OAK ST"), road_on_record("77 OAK ST")
+    assert kept == road_on_record.cache_info().currsize == 2
+
+
+def test_the_app_takes_streets_and_store_numbers_apart_with_the_lists_of_the_mart():
+    macros = (REPO_ROOT / "pipeline" / "macros" / "place_matching.sql").read_text(encoding="utf-8")
+    listed = {short: re.findall("[A-Z]+", spellings) for short, spellings in re.findall(r"'([A-Z]+)': \[([^\]]*)\]", macros)}
+    for ours, theirs in ((STREET_KINDS, "street_types"), (DIRECTIONS, "street_directions")):
+        block = macros[macros.index(f"macro {theirs}()"):]
+        mart = {short: listed[short] for short in re.findall(r"'([A-Z]+)': \[", block[:block.index("endmacro")])}
+        assert mart and {spelling: short for short, spellings in mart.items() for spelling in spellings} == ours
+    assert "((#| STORE| STR| NO[.]| UNIT) *#? *[A-Z]{0,3}-?[0-9].*| [0-9]{2,6})$" in macros and "(STORE|STR|NO|UNIT|LOCATION)?" in macros   # Sign.read() copies these two
+
+
+# --- one site from several records ---
+
+def ids(sites):
+    return sorted(tuple(record.place_id for record in site.records) for site in sites)
+
+
+def test_a_permit_and_a_tax_account_of_one_store_are_one_site_with_the_permit_first():
+    permit, account = place("z1", "QUILL & FERN BOOKS # 2683", "T1"), place("tax1", "OTHER WORDS #2683", "T1", unit="8")
+    for records in ([permit, account], [account, permit]):                # the order they arrive in changes nothing
+        assert ids(merge(records)) == [("z1", "tax1")]
+    site = merge([account, permit])[0]
+    assert (site.first("unit"), site.document_number, site.first("latitude")) == ("8", "T1", "")   # what one record lacks comes from the other
+
+
+@pytest.mark.parametrize("one, other", [
+    (place("p1", "QUILL FERN"), place("tax1", "Quill Fern Bookstore")), (place("p1", "WINN QUILL"), place("tax1", "WINNQUILL")),   # no company on either: one name begins the other
+    (place("p1", "QUILL", "T1", unit="8"), place("tax1", "QUILL", "T1", unit="08")), (place("p1", "QUILL", "T1", unit="A-1"), place("tax1", "QUILL", "T1", unit="A1")),
+    (place("p1", "QUILL", "T1", city="JACKSONVILLE"), place("tax1", "QUILL", "T1", city="SAINT JOHNS")),         # one ZIP code under two towns
+    (place("p1", "QUILL", "T1", zip5="32223"), place("tax1", "QUILL", "T1", zip5="32259")),                     # one town under two ZIP codes
+    (place("p1", "QUILL", "T1"), place("p2", "QUILL", "T1")), (place("p1", "QF"), place("tax1", "QF")),              # one source twice, and a short name in full
+    (place("p1", "QUILL", "T1", zip5="32223"), place("tax1", "QUILL", "T1", zip5=None, city=None)), (place("p1", "QUILL", "T1"), place("tax1", "QUILL", "T1", street="11112 INVENTED BOULEVARD")),
+])
+def test_records_of_one_store_that_write_it_differently_are_one_site(one, other):
+    assert len(merge([one, other])) == 1
+
+
+def test_a_permit_that_fits_two_units_goes_to_the_same_one_whatever_order_the_records_arrive_in():
+    records = [place("p1", "QUILL & FERN", "T1"), place("tax1", "QUILL & FERN", "T1", unit="8"), place("tax2", "QUILL & FERN", "T1", unit="9")]
+    assert {tuple(ids(merge(list(order)))) for order in permutations(records)} == {(("p1", "tax1"), ("tax2",))}
+
+
+@pytest.mark.parametrize("why, one, other", [
+    ("two companies", place("p1", "QUILL & FERN", "T1"), place("tax1", "QUILL & FERN", "T2")),
+    ("a company and none", place("p1", "QUILL & FERN", "T1"), place("tax1", "QUILL & FERN")),
+    ("two units", place("p1", "QUILL & FERN", "T1", unit="8"), place("tax1", "QUILL & FERN", "T1", unit="9")),
+    ("two names in one source", place("p1", "QUILL & FERN", "T1"), place("p2", "QUILL & FERN LIQUORS", "T1")),
+    ("two names and no company", place("p1", "QUILL & FERN"), place("tax1", "OSPREY NAILS")),
+    ("two names that begin alike", place("p1", "OSPREY BAGELS"), place("tax1", "OSPREY NAILS")),
+    ("a word that is only begun", place("p1", "QUILL FERN"), place("tax1", "QUILL FERNANDINA")),
+    ("a short name is no proof", place("p1", "QF"), place("tax1", "QF NAILS")),
+    ("two streets", place("p1", "QUILL & FERN", "T1"), place("tax1", "QUILL & FERN", "T1", street="11112 OTHER BLVD")),
+    ("two directions", place("p1", "QUILL", "T1", street="1000 NW 7TH AVE"), place("tax1", "QUILL", "T1", street="1000 SW 7TH AVE")),
+    ("two kinds of street", place("p1", "QUILL", "T1", street="1000 7TH AVE"), place("tax1", "QUILL", "T1", street="1000 7TH ST")),
+    ("two cities", place("p1", "QUILL & FERN", "T1"), place("tax1", "QUILL & FERN", "T1", city="TAMPA", zip5="33601")),
+    ("two ZIP codes and no city", place("p1", "QUILL", "T1", city=None), place("tax1", "QUILL", "T1", city=None, zip5="33601")),
+    ("two ZIP codes and one city", place("p1", "QUILL", "T1"), place("tax1", "QUILL", "T1", city=None, zip5="33601")),
+    ("two cities that begin alike", place("p1", "QUILL", "T1", city="JACKSONVILLE", zip5=None), place("tax1", "QUILL", "T1", city="JACKSONVILLE BEACH", zip5=None)),
+])
+def test_records_that_are_not_plainly_of_one_store_stay_two_sites(why, one, other):
+    assert len(merge([one, other])) == 2, why
+
+
+def test_two_streets_without_a_house_number_are_two_sites():
+    assert len(merge([place("p1", "QUILL", "T1", street="INVENTED BLVD"), place("tax1", "QUILL", "T1", street="OAK PLAZA")])) == 2
+    assert len(merge([place("p1", "QUILL", "T1", street="INVENTED BLVD"), place("tax1", "QUILL", "T1", street="INVENTED BLVD")])) == 1
+
+
+def test_a_third_record_has_to_be_of_one_site_with_every_record_there():
+    records = [place("p1", "QUILL", "T1", street="1000 7TH AVE"), place("tax1", "QUILL", "T1", street="1000 NW 7TH AVE"), place("tax2", "QUILL", "T1", street="1000 SW 7TH AVE")]
+    assert {tuple(ids(merge(list(order)))) for order in permutations(records)} == {(("p1", "tax1"), ("tax2",))}
+
+
+def test_the_records_of_a_crowded_address_are_put_together_in_a_moment():
+    crowd = [place(f"{source}{n}", f"SHOP{n} INVENTED", f"T{n}" if n % 2 else None, unit=str(n), key=f"S{n:04d} INVENTED") for n in range(2500) for source in ("p", "tax")]
+    started = perf_counter()
+    assert len(merge(crowd)) == 2500 and perf_counter() - started < 5      # comparing every record with every other took 16 seconds
+
+
+# --- near and far ---
+
+def test_the_site_at_the_typed_address_comes_first_then_the_typed_zip_code_then_the_nearest():
+    here = place("a", "QUILL", "T1", street="5 OAK ST", zip5="33101", at=(25.77, -80.20))
+    in_zip = place("b", "QUILL", "T1", street="6 OAK ST", zip5="32259", at=(30.20, -81.58))    # in the ZIP code, eight miles from its middle
+    near = place("c", "QUILL", "T1", street="7 OAK ST", zip5="32223", at=(30.09, -81.58))      # under a mile from that middle, in the next ZIP code
+    far = place("d", "QUILL", "T1", street="8 OAK ST", zip5="33101", at=(25.77, -80.20))
+    nowhere = place("e", "QUILL", "T1", street="4 OAK ST", zip5=None)
+    typed = typed_place("", "32259", "5 Oak Street #2")
+    assert [site.records[0].place_id for site in nearest_first([nowhere, far, near, in_zip, here], typed)] == ["a", "b", "c", "d", "e"]
+    assert nearest_first([nowhere], typed)[0].miles is None                # no position and no ZIP code: not in the middle of anything
+
+
+def test_of_two_sites_near_the_typed_zip_code_the_nearer_comes_first():
+    farther, nearer = place("a", "QUILL", "T1", at=(30.28, -81.58), street="1 OAK ST"), place("b", "QUILL", "T1", at=(30.18, -81.58), street="2 OAK ST")
+    assert [site.records[0].place_id for site in nearest_first([farther, nearer], typed_place("", "32259"))] == ["b", "a"]
+
+
+def test_a_position_on_record_counts_before_the_middle_of_a_zip_code():
+    permit, account = place("p1", "QUILL", "T1", at=(30.28, -81.58)), place("tax1", "QUILL", "T1", zip5="32259", city="JACKSONVILLE")   # the account's ZIP code would put the store at 0 miles
+    site, = nearest_first([permit, account], typed_place("", "32259"))
+    assert len(site.records) == 2 and 13 < site.miles < 15 and site.has_position
+    assert not nearest_first([account], typed_place("", "32259"))[0].has_position
+
+
+def test_one_record_of_a_site_is_enough_to_say_where_it_is():
+    permit, account = place("p1", "QUILL", "T1", zip5="32223"), place("tax1", "QUILL", "T1", zip5="32259", street="11112 N INVENTED BLVD")
+    site, = nearest_first([permit, account], typed_place("", "32259", "11112 Invented Blvd"))
+    assert len(site.records) == 2 and typed_place("", "32259").step(site) == 0 and typed_place("", "32259").holds(site) and typed_place("", "32223").holds(site)
+    assert site.here and nearest_first([permit, account], typed_place("", "", "11112 S Invented Blvd"))[0].here       # the permit gives no direction
+    assert not nearest_first([account], typed_place("", "", "11112 S Invented Blvd"))[0].here
+
+
+def test_a_record_with_no_position_is_put_in_the_middle_of_its_zip_code_and_a_city_stands_in_for_a_zip_code_nothing_is_on_record_in():
+    account = place("tax1", "QUILL", "T1", zip5="32223")
+    assert 5 < nearest_first([account], typed_place("", "32259"))[0].miles < 7
+    assert 11 < nearest_first([account], typed_place("Jacksonville", "32299"))[0].miles < 13
+    assert nearest_first([account], Typed())[0].miles is None
+    from_what = [typed.measured_from for typed in (typed_place("Jacksonville", "32259"), typed_place("Jacksonville", "32299"), typed_place("Jacksonville"), typed_place("", "32299"), Typed())]
+    assert Typed("Nowhere", "", "", {"32223": (30.16, -81.63)}).measured_from == ""
+    assert from_what == ["32259", "Jacksonville", "Jacksonville", "", ""]
+
+
+def test_near_a_typed_zip_code_is_25_miles_and_a_typed_city_is_that_city():
+    def step(typed, **where):
+        return typed.step(nearest_first([place("a", "QUILL", "T1", **where)], typed)[0])
+    typed = typed_place("Tampa", "32259")                          # with a ZIP code typed, the city is not asked
+    assert [step(typed, zip5="32259"), step(typed, zip5="32223"), step(typed, zip5="33101"), step(typed, zip5=None, city="TAMPA")] == [0, 1, 2, 2]
+    assert [step(typed, zip5="1", at=(30.08 + miles / 69, -81.58)) for miles in (24.9, 25.1)] == [1, 2]
+    assert [step(typed, zip5="1", at=(30.08, -81.58 + east)) for east in (0.41, 0.43)] == [1, 2]   # a degree of longitude is 59.7 miles here, not 69
+    assert [step(typed_place("St. Johns"), city=city) for city in ("SAINT JOHNS", "JACKSONVILLE", None)] == [1, 2, 2]
+    assert step(Typed(), city="JACKSONVILLE") == 2
+
+
+# --- the order of the companies ---
+
+BRAND, RUNNER, OLD = company("T1", "QUILL & FERN COMPANY"), company("T2", "MERIDIAN EAST LLC"), company("T3", "QUILL FERN NAILS LLC", "I")
+
+
+def stores(count, number="T2", name="QUILL & FERN #", **where):
+    return [place(f"p{number}{at}", f"{name}{100 + at}", number, street=f"{at + 1} OAK ST", key="QUILL FERN", **where) for at in range(count)]
+
+
+def test_the_company_behind_most_of_the_stores_by_the_typed_name_comes_first_with_its_nearest_store():
+    found = found_for("quill and fern", [BRAND, OLD], [*stores(3, zip5="33101"), place("near", "QUILL & FERN", "T2", zip5="32223")], zip_code="32259", more=[RUNNER])
+    assert order(found) == ["T2", "T1", "T3"] and found.by_site_alone == {"T2"}
+    assert found.sites["T2"][0].records[0].place_id == "near" and len(found.sites["T2"]) == 4
+    assert "T1" not in found.sites                                        # a company with no site on record has none, and nothing is made up
+    assert not found.pool[0].found_by_registered_name and not found.pool[0].exact_name   # its card may not say its registered name was found, and rule S4 keeps its level
+
+
+def test_under_three_stores_or_not_most_of_them_a_company_joins_its_group_from_behind():
+    other = company("T4", "OSPREY SOUTH LLC")
+    assert order(found_for("quill and fern", [BRAND, OLD], stores(2), more=[RUNNER])) == ["T1", "T3", "T2"]
+    assert order(found_for("quill and fern", [BRAND, OLD], stores(3), more=[RUNNER])) == ["T2", "T1", "T3"]
+    assert order(found_for("quill and fern", [BRAND], stores(3) + stores(3, "T4"), more=[RUNNER, other])) == ["T1", "T2", "T4"]   # half is not most
+    assert order(found_for("quill and fern", [BRAND], stores(3) + stores(4, "T4"), more=[RUNNER, other])) == ["T4", "T1", "T2"]
+    third = company("T5", "HERON NORTH LLC")
+    assert order(found_for("quill and fern", [BRAND], stores(3) + stores(5, "T4") + stores(4, "T5"), more=[RUNNER, other, third])) == ["T1", "T4", "T5", "T2"]   # nobody has most: the one with more stores first
+
+
+def test_a_company_with_a_store_passes_the_ones_whose_name_lacks_a_typed_word_and_a_chain_stays_in_its_group():
+    near_name, local = company("T8", "QUILLER LLC"), company("T5", "QUILL FERN GARDENS LLC", city="JACKSONVILLE")
+    assert order(found_for("quill and fern", [BRAND, near_name], stores(1), more=[RUNNER])) == ["T1", "T2", "T8"]
+    assert order(found_for("quill and fern", [BRAND, local], stores(3, city="TAMPA"), city="Jacksonville", more=[RUNNER])) == ["T5", "T2", "T1"]
+
+
+def test_a_company_that_a_site_brings_in_keeps_the_match_of_its_own_name():
+    missed = company("T9", "QUILL FERN SOUTH LLC")                        # its name holds every word, and the name search's own list did not reach it
+    candidate, = found_for("quill and fern", [], stores(1, "T9"), more=[missed]).pool
+    assert candidate.every_word and candidate.found_by_registered_name
+
+
+def test_a_store_in_the_typed_place_counts_as_the_place_agreeing_and_one_elsewhere_does_not():
+    local = company("T5", "QUILL FERN GARDENS LLC", city="JACKSONVILLE")
+    one_store = stores(1, city="JACKSONVILLE")
+    assert order(found_for("quill and fern", [BRAND, local], one_store, city="Jacksonville", more=[RUNNER])) == ["T5", "T2", "T1"]
+    assert order(found_for("quill and fern", [BRAND, local], stores(1, city="TAMPA"), city="Jacksonville", more=[RUNNER])) == ["T5", "T1", "T2"]
+
+
+def test_a_company_the_name_search_found_already_is_moved_and_never_listed_twice():
+    apostrophe = company("T6", "MARLOW'S EAST INC")                       # MARLOWS is not a word of its simplified name, MARLOW S EAST INC
+    found = found_for("marlows", [company("T7", "MARLOWS BARGE LLC"), apostrophe], [place("p1", "MARLOW'S #4", "T6")])
+    assert order(found) == ["T7", "T6"] and not found.by_site_alone
+    lower = company("T8", "MARLOWE LLC")
+    assert order(found_for("marlows", [lower, apostrophe], [place("p1", "MARLOW'S #4", "T6")])) == ["T6", "T8"]
+    assert order(found_for("marlows", [lower, replace(apostrophe, status_code="I")], [place("p1", "MARLOW'S #4", "T6")])) == ["T8", "T6"]   # an inactive one keeps its place
+
+
+def test_when_the_stores_name_more_companies_than_can_join_the_one_in_the_typed_place_joins_and_its_own_record_is_compared_too(monkeypatch):
+    monkeypatch.setattr(places_module, "MOST_ADDED", 1)
+    local, big = company("T9", "MERIDIAN WEST LLC", city="JACKSONVILLE"), company("T4", "OSPREY SOUTH LLC")
+    found = found_for("quill and fern", [BRAND], stores(5, "T4", city="TAMPA") + stores(1, "T9") + [place("far", "QUILL & FERN", "T9", street="90 OAK ST", city="TAMPA")], city="Jacksonville", more=[local, big])
+    assert order(found) == ["T9", "T1"] and found.pool[0].city_match
+
+
+def test_an_inactive_company_is_shown_last_with_its_store_and_passes_nobody():
+    gone = company("T9", "MERIDIAN WEST LLC", "I")
+    found = found_for("quill and fern", [company("T8", "QUILLER LLC")], stores(3, "T9"), more=[gone])
+    assert order(found) == ["T8", "T9"] and len(found.sites["T9"]) == 3
+
+
+def test_with_no_store_by_the_name_the_list_is_the_name_searchs_own():
+    companies = [BRAND, OLD, company("T5", "QUILL FERN GARDENS LLC", city="JACKSONVILLE")]
+    pool = rank(companies, "quill and fern", "Jacksonville", limit=None)
+    found = found_for("quill and fern", companies, [place("x", "OSPREY NAILS", "T1")], city="Jacksonville")
+    assert found.pool == pool
+    assert [site.records[0].place_name for site in found.sites["T1"]] == ["OSPREY NAILS"]   # a company found by its own name shows the sites it has under another one
+
+    class Refuses(FakePlaces):
+        def named(self, words, city, zip_code):
+            raise AssertionError("no words are in every name")
+    assert with_sites(Refuses(), pool, "", "").pool == pool
+
+
+def test_a_store_whose_record_names_no_company_is_kept_apart_and_never_takes_the_one_beside_it():
+    alone, permit = place("p1", "QUILL & FERN", street="5 OAK ST"), place("p2", "QUILL & FERN BOOKS", street="6 OAK ST")
+    account = place("tax2", "QUILL & FERN BOOKS", "T1", street="6 OAK ST")
+    found = found_for("quill and fern", [BRAND], [alone, permit, account])
+    assert ids(found.without_a_company) == [("p1",), ("p2",)] and ids(found.sites["T1"]) == [("tax2",)]
+    miami = place("p3", "QUILL & FERN", street="7 OAK ST", zip5="33101", at=(25.77, -80.20))
+    assert ids(found_for("quill and fern", [BRAND], [miami, alone], zip_code="32259").without_a_company) == [("p1",)]   # with a place typed, only the ones there
+    assert ids(found_for("quill and fern", [], [miami], zip_code="32259", street="7 Oak St").without_a_company) == [("p3",)]   # and the one at the typed address, however far the ZIP code is
+
+
+def test_stores_whose_company_nobody_could_settle_count_when_most_is_asked():
+    unsettled = [place(f"u{n}", "QUILL & FERN", street=f"{n + 50} OAK ST") for n in range(3)]
+    assert order(found_for("quill and fern", [BRAND, OLD], stores(3) + unsettled, more=[RUNNER])) == ["T1", "T3", "T2"]      # three of six
+    assert order(found_for("quill and fern", [BRAND, OLD], stores(4) + unsettled, more=[RUNNER])) == ["T2", "T1", "T3"]      # four of seven
+
+
+def test_all_sites_of_a_company_are_read_and_the_ones_by_the_typed_name_come_first():
+    other_name = place("nails", "OSPREY NAILS", "T2", street="99 OAK ST", zip5="32259")
+    found = found_for("quill and fern", [], [*stores(3), other_name], zip_code="32259", more=[RUNNER])
+    assert [site.records[0].place_id for site in found.sites["T2"]] == ["pT20", "pT21", "pT22", "nails"]   # the nearest of all four is last: a page may not call the first the nearest
+    numbered = found_for("quill and fern #102", [], [*stores(3), other_name], zip_code="32259", more=[RUNNER])
+    assert numbered.sites["T2"][0].records[0].place_name == "QUILL & FERN #102" and order(numbered) == ["T2"]
+
+
+def test_when_there_are_more_sites_than_are_read_nobody_is_moved_first_and_the_answer_says_so(monkeypatch):
+    companies, places = [BRAND, OLD], [*stores(4, zip5="33101"), place("znear", "QUILL & FERN", "T2", street="80 OAK ST", zip5="32259")]
+    whole = found_for("quill and fern", companies, places, more=[RUNNER])
+    assert whole.all_read and whole.all_named
+    monkeypatch.setattr(places_module, "MOST_SITES", 4)
+    found = found_for("quill and fern", companies, places, zip_code="32259", more=[RUNNER])
+    assert not found.all_read and not found.all_named and order(found)[0] == "T2" and found.sites["T2"][0].records[0].place_id == "znear"      # the ones in the typed ZIP code are read first
+    assert order(found_for("quill and fern", companies, places, more=[RUNNER])) == ["T1", "T3", "T2"]                 # it has all four that were read, and nobody knows of how many
+
+
+def test_the_kept_sites_hold_the_ones_by_the_typed_name_when_the_company_has_more_than_are_read(monkeypatch):
+    monkeypatch.setattr(places_module, "MOST_SITES", 2)
+    many = [place(f"a{n}", "OSPREY NAILS", "T2", street=f"{n + 1} ELM ST") for n in range(5)]
+    found = found_for("quill and fern", [], [*many, place("z", "QUILL & FERN", "T2", street="80 OAK ST")], more=[RUNNER])
+    assert [site.records[0].place_id for site in found.sites["T2"]] == ["z", "a0", "a1"] and not found.all_read
+
+
+def test_a_location_with_no_city_on_record_stands_after_the_others_when_no_place_was_typed():
+    nowhere, tampa = place("a", "QUILL", "T1", city=None, street="1 OAK ST"), place("b", "QUILL", "T1", city="TAMPA", street="2 OAK ST")
+    assert [site.records[0].place_id for site in nearest_first([nowhere, tampa], Typed())] == ["b", "a"]
+
+
+# --- the businesses at an address ---
+
+def test_the_typed_unit_comes_first_and_the_others_follow_in_the_order_of_their_units():
+    plaza = [place("p1", "OSPREY NAILS", unit="14"), place("p2", "QUILL & FERN", "T1"), place("tax2", "QUILL & FERN", "T1", unit="8"), place("p3", "HERON CAFE", unit="2"),
+             place("p4", "PLAZA OWNER LLC"), place("p5", "ELSEWHERE", street="11112 INVENTED OAK BLVD"), place("p6", "FAR AWAY", city="MIAMI", zip5="33101"),
+             place("p7", "OTHER TOWN NAME", city="SAINT JOHNS", unit="A")]
+    backend = FakePlaces(plaza, middles=MIDDLES)
+    at = sites_at(backend, "11112 Invented Boulevard #8", "Jacksonville", "32223")
+    assert at.unit == "8" and ids(at.in_unit) == [("p2", "tax2")]
+    assert [site.records[0].place_id for site in at.others] == ["p3", "p1", "p7", "p4"]   # 2, 14, then the unit with no number, then none
+    nobody = sites_at(backend, "11112 Invented Blvd #99", "Jacksonville")
+    assert nobody.unit == "99" and nobody.in_unit == () and len(nobody.others) == 5       # the unit is not on record: the page can say so and list the rest
+    assert len(sites_at(backend, "11112 Invented Blvd").others) == 6                      # no place typed: every city
+    assert sites_at(backend, "11112 Invented Blvd #0").in_unit == ()                      # a unit of nothing but zeros is not the lack of one
+
+
+def test_an_address_lists_the_typed_town_and_another_one_only_when_nothing_is_there():
+    def names(places, city="", zip_code=""):
+        return {site.records[0].place_id for site in sites_at(FakePlaces(places, middles=MIDDLES), "11112 Invented Blvd", city, zip_code).others}
+    here, same_block = place("here", "QUILL"), place("block", "FERN", city="SAINT JOHNS")                      # one ZIP code under two towns
+    next_town, far = place("next", "OSPREY", city="SAINT JOHNS", zip5="32259"), place("far", "HERON", city="MIAMI", zip5="33101")
+    everyone = [here, same_block, next_town, far]
+    assert names(everyone, "Jacksonville") == names(everyone, "", "32223") == names(everyone, "Jacksonville", "32299") == {"here", "block"}
+    assert names([next_town, far], "Jacksonville") == names([next_town, far], "", "32223") == {"next"}         # nothing there: what is within 25 miles
+    no_zip, other_no_zip = place("here", "QUILL", zip5=None), place("other", "FERN", city="MIAMI", zip5=None)
+    assert names([no_zip, other_no_zip], "Jacksonville") == {"here"}                                           # two records without a ZIP code share none
+    assert names([far], "Jacksonville") == set() and names([place("nowhere", "HERON", city=None, zip5=None)], "Jacksonville") == set()
+
+
+def test_an_address_keeps_the_typed_side_of_town_and_forgives_a_wrong_one_only_when_nothing_fits():
+    avenue, street = place("ave", "QUILL", street="1000 NW 7TH AVE"), place("st", "FERN", street="1000 SW 7TH ST")
+    def names(typed):
+        return [site.records[0].place_id for site in sites_at(FakePlaces([avenue, street]), typed).others]
+    assert names("1000 nw 7th avenue") == ["ave"] and names("1000 SW 7 St") == ["st"] and sorted(names("1000 7th")) == ["ave", "st"]
+    assert sorted(names("1000 NE 7th Rd")) == ["ave", "st"]
+
+
+def test_an_address_lists_the_street_that_was_typed_and_one_inside_its_name_only_when_that_is_all_there_is():
+    park, plaza = place("park", "QUILL", street="10 PARK BLVD"), place("plaza", "FERN", street="10 PARK PLAZA BLVD")
+    def names(places, typed):
+        return [site.records[0].place_id for site in sites_at(FakePlaces(places), typed).others]
+    assert names([park, plaza], "10 Park Plaza Blvd") == ["plaza"] and names([park, plaza], "10 park blvd") == ["park"]
+    assert names([park], "10 Park Plaza Blvd") == ["park"]
+
+
+@pytest.mark.parametrize("whole, part, typed", [("10 PARK PLACE BLVD", "10 PARK PL", "10 Park Place Blvd"), ("100 VILLAGE SQUARE PKWY", "100 VILLAGE SQ", "100 Village Square Pkwy Claire Center"),
+                                                ("10 N ST JOHNS AVE", "10 N ST", "10 N St Johns Ave")])
+def test_a_street_whose_name_begins_with_anothers_is_not_the_other_while_a_record_has_the_whole_of_it(whole, part, typed):
+    places = [place("whole", "QUILL FERN", "T1", street=whole), place("part", "QUILL FERN", "T1", street=part)]
+    assert [site.records[0].place_id for site in sites_at(FakePlaces(places), typed).others] == ["whole"]
+    assert {site.records[0].place_id: site.here for site in nearest_first(places, typed_place("Jacksonville", street=typed))} == {"whole": True, "part": False}
+    assert [site.records[0].place_id for site in sites_at(FakePlaces(places[1:]), typed).others] == ["part"]
+
+
+def test_a_longer_street_name_in_another_part_of_the_state_does_not_hide_the_typed_street():
+    # A note can name a plaza that no record names. Miami has a street that is really called so.
+    typed = "10 Beach Blvd Plaza"
+    here = place("here", "QUILL FERN", "T1", street="10 BEACH BLVD")
+    far = place("far", "QUILL FERN", "T1", street="10 BEACH BLVD PLAZA", city="MIAMI", zip5="33101")
+    near = place("near", "QUILL FERN", "T1", street="10 BEACH BLVD PLAZA", city="SAINT JOHNS", zip5="32259")
+    def listed(places, city="", zip_code=""):
+        return [site.records[0].place_id for site in sites_at(FakePlaces(places, middles=MIDDLES), typed, city, zip_code).others]
+    assert listed([here, far], "Jacksonville") == listed([here, far], "", "32223") == ["here"]
+    assert listed([replace(here, zip5=None, zip_from=None), far], "Jacksonville") == ["here"]   # by its town alone, with no distance
+    assert listed([here, near], "Jacksonville") == ["near"]                               # 17 miles away, and the whole of what was typed
+    assert listed([here, far]) == ["far"]                                                 # no place typed: the whole of what was typed wins
+    assert listed([far], "Jacksonville") == []
+    assert [(site.records[0].place_id, site.here) for site in nearest_first([here, far], typed_place("Jacksonville", street=typed))] == [("here", True), ("far", False)]
+
+
+def test_a_theater_without_a_zip_code_is_found_by_the_zip_code_of_its_street_neighbor():
+    # "Cinemark 32259", typed by Andres on Dec 24, 2026: the shopping center has no ZIP code on any record (ruling R36).
+    theater = place("tax:65-1", "CINEMARK DURBIN PARK AND XD", "T1", street="435 DURBIN PAVILION DR", city="SAINT JOHNS", zip5=None)
+    lent = replace(theater, near_zip5="32259")
+    miami = place("tax:23-1", "CINEMARK", "T1", street="1 INVENTED AVE", city="MIAMI", zip5="33101")
+    def seen(*places):
+        typed = place_typed(FakePlaces(places, middles=MIDDLES), list(places), "", "32259")
+        return [(site.records[0].place_id, site.miles is not None, site.near) for site in nearest_first(list(places), typed)]
+    assert seen(miami, lent) == [("tax:65-1", True, True), ("tax:23-1", True, False)]
+    assert seen(miami, theater) == [("tax:23-1", True, False), ("tax:65-1", False, False)]     # what the page did before
+    assert typed_place(zip_code="32259").holds(Site((lent,))) is False                          # near the ZIP code, and never said to be in it
+
+
+def test_a_neighbors_zip_code_says_nothing_beside_the_sites_own():
+    real = place("a", "FERN CAFE", "T1", street="1 INVENTED AVE", city="MIAMI", zip5="33101")
+    lent = replace(place("b", "FERN CAFE", "T1", street="1 INVENTED", city="MIAMI", zip5=None), near_zip5="32259")
+    typed = place_typed(FakePlaces([real, lent], middles=MIDDLES), [real, lent], "", "32259")
+    assert [(len(site.records), site.miles > 100, site.near) for site in nearest_first([real, lent], typed)] == [(2, True, False)]
+
+
+def test_with_no_exact_line_the_typed_direction_still_counts():
+    north, south = place("n", "QUILL", street="10 OAK BLVD N"), place("s", "FERN", street="10 OAK BLVD S")
+    assert [site.records[0].place_id for site in sites_at(FakePlaces([north, south]), "10 Oak Grove Blvd N").others] == ["n"]
+
+
+@pytest.mark.parametrize("stored, typed", [("200 STATE ROAD 13", "200 SR-13"), ("200 US HIGHWAY 17", "200 Hwy 17 n"), ("50 NE 9 ST", "50 ne 9th st"), ("50 NE 9TH ST", "50 ne 9 st"),
+                                           ("10 PLAZA DR", "10 plaza dr"), ("10 PLAZA DR", "10 Plaza Dr Claire Lane Center"), ("20 N ST", "20 n st"), ("20 NORTH STREET", "20 n st"), ("20 N ST", "20 north street"), ("200 S OCEAN HWY A1A", "200 ocean a1a"),
+                                           ("200 STATE ROAD 13", "200 SR13"), ("200 COUNTY RD 13A", "200 cr13a"), ("200 US HIGHWAY 1", "200 US1"), ("200 SR13", "200 State Road 13"), ("200 CR13A", "200 Hwy 13A"),
+                                           ("10 OLD SAINT IVES RD", "10 old st ives rd"), ("10 LANE AVE S", "10 lane avenue")])
+def test_the_database_is_asked_with_words_that_find_every_way_to_write_the_road(stored, typed):
+    assert len(sites_at(FakePlaces([place("p1", "QUILL", street=stored)]), typed).others) == 1
+
+
+@pytest.mark.parametrize("street", ["", "Invented Blvd", "11112", "11112 Blvd"])
+def test_a_street_with_no_number_or_no_name_lists_nobody(street):
+    at = sites_at(FakePlaces([place("p1", "OSPREY NAILS"), place("p2", "HERON CAFE", street="11112 N ST")]), street)
+    assert (at.in_unit, at.others) == ((), ())
+
+
+# --- Postgres ---
+
+class Connection:
+    def __init__(self, rows):
+        self.rows, self.asked, self.inside = rows, [], False
+
+    @contextmanager
+    def transaction(self):                  # the savepoint a question is asked in
+        self.inside = True
+        yield
+        self.inside = False
+
+    def execute(self, sql, values):
+        assert self.inside, "a question outside a savepoint would leave the connection unusable when it fails"
+        self.asked.append((" ".join(sql.split()), values))
+        return self
+
+    def fetchall(self):
+        return self.rows.pop(0)
+
+
+def test_the_app_asks_for_columns_the_loader_loads_and_with_the_expression_of_its_index():
+    table = next(table for table in TABLES if table.name == "company_places")
+    assert set(PLACE_COLUMNS) <= {name for name, _ in table.columns}
+    expression = dict(table.indexes)["name_words"].removeprefix("using gin (").removesuffix(")")
+    assert f"where {expression} @> " in PostgresPlaces.NAMED_SQL          # another expression would read the whole table for every search
+
+
+def test_every_question_reads_rows_into_places_and_sends_what_was_typed_as_a_parameter_only():
+    good = place("p1", "QUILL & FERN", "T1")
+    row = tuple(getattr(good, column) for column in PLACE_COLUMNS)
+    conn = Connection([[row], [row], [row], [tuple(getattr(BRAND, column) for column in COMPANY_COLUMNS)]])
+    backend = PostgresPlaces(conn)
+    assert backend.named(["QUILL", "FERN"], "St. Johns", "32259") == backend.of_companies(["T1"], "", "") == backend.at_house_number("11112", ["INVENTED"]) == [good]
+    assert backend.companies(["T1"]) == [BRAND]
+    place_and_limit = {"cities": ["SAINT JOHNS", "ST JOHNS", "ST. JOHNS"], "zip_code": "32259", "limit": 5000}
+    assert [values for _, values in conn.asked] == [{"words": ["QUILL", "FERN"], **place_and_limit}, {"numbers": ["T1"], "cities": [], "zip_code": "", "limit": 5000},
+                                                    {"house_number": "11112", "words": ["INVENTED"], "limit": 5000}, {"numbers": ["T1"]}]
+    for (sql, _), where in zip(conn.asked, ("where string_to_array(name_key, ' ') @> %(words)s", "where document_number = any(%(numbers)s) order by coalesce(zip5 = %(zip_code)s, false) desc, coalesce(city = any(%(cities)s), false) desc, place_id",
+                                            "from company_places where house_number = %(house_number)s and ", "from company_search where document_number = any(")):
+        assert where in sql
+    assert all("where position_from = 'record' and" in sql for sql in (PostgresPlaces.ZIP_MIDDLES_SQL, PostgresPlaces.CITY_MIDDLE_SQL))   # a position that was itself read elsewhere moves no middle
+    assert not [sql for sql, _ in conn.asked if "QUILL" in sql or "T1" in sql or "11112" in sql]
+
+
+def test_the_middle_of_a_city_is_asked_for_in_every_spelling_of_saint_and_nothing_is_asked_when_nothing_was_typed():
+    conn = Connection([[("32259", 30.08, -81.58)], [("", 30.1, -81.6)]])
+    assert PostgresPlaces(conn).middles(["32259"], "Saint Johns") == {"32259": (30.08, -81.58), "": (30.1, -81.6)}
+    assert conn.asked[1][1] == {"cities": ["SAINT JOHNS", "ST JOHNS", "ST. JOHNS"]}
+    silent = Connection([])
+    assert PostgresPlaces(silent).middles([], " ") == {} and silent.asked == []
+
+
+def test_a_site_with_no_company_says_so_with_an_empty_number():
+    assert Site((place("p1", "QUILL"),)).document_number == ""
+
+
+# --- what a page and the evaluation ask besides ---
+
+def a_site(number, unit=None):
+    return Site((place(f"p{number}{unit}", "QUILL", number, unit=unit),))
+
+
+def test_the_companies_of_an_address_stand_in_the_order_of_the_page_each_once():
+    at = AtAddress("8", (a_site("T3", "8"), a_site(None, "8")), (a_site("T1", "2"), a_site("T4", "3"), a_site(None, "4")))
+    assert address_order((company("T1", "QUILL INC"), company("T2", "FERN INC")), at) == ["T3", "T1", "T2", "T4"]
+    assert companies_of(FakePlaces([], [BRAND, OLD]), at.others) == {"T1": BRAND}
+
+
+def test_no_company_is_asked_for_when_no_location_names_one():
+    class Refuses(FakePlaces):
+        def companies(self, document_numbers):
+            raise AssertionError("nothing to ask")
+    assert companies_of(Refuses(), (a_site(None),)) == {}
+
+
+def test_an_address_names_no_company_that_is_not_active_and_keeps_its_sites_apart():
+    at = AtAddress("8", (a_site("T1", "8"), a_site("T3", "8")), (a_site("T3", "2"), a_site(None, "3"), a_site("T9", "4")))
+    left = without_inactive(at, {"T1": BRAND, "T3": OLD})                  # T3 is inactive, and T9 is not among the companies the app holds
+    assert (left.unit, left.in_unit, left.others) == ("8", (a_site("T1", "8"),), (a_site(None, "3"),))
+    assert left.left_out == (a_site("T3", "8"), a_site("T3", "2"), a_site("T9", "4")) and left.left_out_in_unit
+    assert not without_inactive(AtAddress("8", (a_site("T1", "8"),), (a_site("T3", "2"),)), {"T1": BRAND, "T3": OLD}).left_out_in_unit

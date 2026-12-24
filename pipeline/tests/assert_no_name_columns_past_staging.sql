@@ -17,9 +17,10 @@
 -- company_flags is one step from a report, so a name column there matters
 -- most of all.
 --
--- The four exceptions, each named below. The first three are tables of
+-- The five exceptions, each named below. The first three are tables of
 -- REGISTERED BUSINESS names from the state's corporate register, never a
--- person's name. The fourth is a company's registered TRADE name:
+-- person's name. The fourth is a company's registered TRADE name, and the
+-- fifth is the name of a store or other site:
 --   INT_COMPANY_MATCH_KEYS   (intermediate)  name_key
 --   ENTITY_LOOKUP            (marts)         entity_name, name_key: the
 --                            company's own name, which a report has to show
@@ -37,6 +38,11 @@
 --                            (assert_trade_names_never_hold_a_person.sql).
 --                            The table's other columns are still checked, so
 --                            an owner_name column there fails this test.
+--   COMPANY_PLACES           (marts)         place_name and name_key, and ONLY
+--                            those two columns (leg N2). Ruling R33 lets a name
+--                            in only when something proves that it is a
+--                            business's, and the unit test in _places.yml holds
+--                            the names that must stay out.
 -- A new exception needs a reason written here, not just a line in the query.
 --
 -- Which column names count: any that contain NAME, LICENSEE, RESPONDENT or
@@ -68,6 +74,9 @@
 -- depends_on: {{ ref('int_fictitious_name_links') }}
 -- depends_on: {{ ref('company_trade_names') }}
 -- depends_on: {{ ref('company_licenses') }}
+-- depends_on: {{ ref('int_tax_account_links') }}
+-- depends_on: {{ ref('int_food_permit_links') }}
+-- depends_on: {{ ref('company_places') }}
 
 {% set an_intermediate_model = ref('int_company_match_keys') %}
 {% set a_mart_model = ref('company_flags') %}
@@ -88,6 +97,7 @@ where (
      or (    upper(table_schema) = upper('{{ a_mart_model.schema }}')
          and table_name <> 'ENTITY_LOOKUP'              -- an allowed exception in marts: the whole table
          and not (table_name = 'COMPANY_SEARCH' and column_name in ('ENTITY_NAME', 'NAME_KEY'))
+         and not (table_name = 'COMPANY_PLACES' and column_name in ('PLACE_NAME', 'NAME_KEY'))   -- leg N2: the name of a site, ruling R33
          and not (table_name = 'COMPANY_TRADE_NAMES' and column_name = 'TRADE_NAME') )   -- leg F1: one column, the registered trade name of a company
          -- The other allowed exception in marts, and a narrower one: only
          -- the company's own two name columns. `not (a and b)` is true for

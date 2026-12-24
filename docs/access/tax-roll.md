@@ -109,7 +109,7 @@ The state's file has 36 columns. The program reads the zip in memory and writes 
 | `ASMNT_YR` | Yes | The roll's year. "The roll is based on the property appraiser's assessment as of January 1 of the assessment year." |
 | `NAICS_CD` | Yes | The kind of business, a standard six-digit code |
 | `OWN_NAM` | Yes | The owner's name. The guide allows 50 letters. Of the ten files opened, eight stop at 30, Alachua's stops at 28 and Miami-Dade's goes to 50. So a name can have lost its end |
-| `OWN_ADDR`, `OWN_CITY`, `OWN_STATE`, `OWN_ZIPCD` | Yes, to compare only | Where the tax bill is mailed. It helps to tell one company from another, and it is never shown |
+| `OWN_ADDR`, `OWN_CITY`, `OWN_STATE`, `OWN_ZIPCD` | Yes, to compare only | Where the tax bill is mailed. It helps to tell one company from another. No street or town of it is ever shown. Its ZIP code is, in one case: when the bill goes to the site itself and the site's own ZIP code is missing (ruling R35) |
 | `PHY_ADDR`, `PHY_CITY`, `PHY_ZIPCD` | Yes | Where the equipment is: the store |
 | `EXMPT` | **Never** | Exemption codes. The list includes "Blind", "Total and Permanent Disability", "Widows and Widowers" and "Disabled Veterans", which are facts about a person |
 | the values, the penalty rate and the exemption amount (9 columns) | **Never** | What the equipment is worth and what is owed |

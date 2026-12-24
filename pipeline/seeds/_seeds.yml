@@ -55,6 +55,53 @@ seeds:
                 values: ['duval_lien', 'duval_tax_warrant', 'duval_judgment']
           # Empty on "closes" and "partial_release" rows.
 
+  - name: florida_counties
+    description: >
+      Ruling R32. The tax roll names a county by the Department of Revenue's
+      number, and the food store permits by its name. One row per county, all
+      67, with the name spelled as the permits spell it.
+    columns:
+      - name: county_number
+        data_tests:
+          - not_null
+          - unique
+          # A number listed twice would double every account of that county.
+      - name: county_name
+        data_tests:
+          - not_null
+          - unique
+
+  - name: store_words
+    description: >
+      Ruling R33. Words that show a sign is a store's and not a person's name.
+      Drafted on 2026-12-24 from the most common words on the state's 41,625
+      food store permits. A few are the brands of gas stations, which stand
+      behind an owner's or a street's name. No other brand is here, because a
+      brand proves itself by its many permits.
+    columns:
+      - name: word
+        data_tests: [not_null, unique]
+      - name: can_be_a_name
+        description: >
+          TRUE for a word that is also a surname or a given name (FLOWERS,
+          MERCADO, MARINA). MARIA MERCADO is a person, so such a word proves a
+          business only when the name holds no given name. CANDY, GIFT and HONEY
+          are in both lists, so beside them something else has to prove it.
+        data_tests: [not_null]
+
+  - name: given_names
+    description: >
+      Ruling R33. Common given names, drafted by Claude on 2026-12-24 for
+      Florida and not taken from a published list. A name that holds one of
+      them may be a person's, and then a registered trade name does not prove it
+      is a business. Many names that are also everyday
+      words or places (ROSE, PENNY, ORLANDO) are left out on purpose. No list of
+      names is ever complete, so ruling R33 never shows a name only because no
+      word of it is here.
+    columns:
+      - name: given_name
+        data_tests: [not_null, unique]
+
   - name: search_page_sources
     description: >
       Rulings R9, R21 and R27. CLAUDE.md rule 3 wants a source URL that points
@@ -79,7 +126,7 @@ seeds:
           # One approved address per source.
           - accepted_values:
               arguments:
-                values: ['sunbiz_flr', 'dbpr', 'duval', 'sunbiz_cor', 'sunbiz_fic']
+                values: ['sunbiz_flr', 'dbpr', 'duval', 'sunbiz_cor', 'sunbiz_fic', 'tax_roll']
       - name: ruling
         data_tests:
           - not_null

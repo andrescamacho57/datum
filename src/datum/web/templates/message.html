@@ -1,7 +1,11 @@
 {% extends "base.html" %}
+{% import "_links.html" as links with context %}
 {% block content %}
 <h1>{{ heading }}</h1>
 {% if read_as %}<p class="read-as">{{ read_as }}</p>{% endif %}
 <p class="callout"><strong>{{ message }}</strong></p>
+{% if counts %}{{ links.counts(counts) }}{% endif %}
+{% if without_a_company %}{% include "_sites_without_a_company.html" %}
+<p class="note">{{ w.SITES_NOTE }}</p>{% endif %}
 {% if form %}{% include "_form.html" %}{% else %}<p class="action"><a href="/">{{ w.SEARCH_AGAIN }}</a></p>{% endif %}
 {% endblock %}

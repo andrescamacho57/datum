@@ -1,0 +1,926 @@
+# ---------------------------------------------------------------------------
+# _places.yml: descriptions and tests of the mart company_places (leg N2,
+# rulings R33 to R35).
+#
+# Single-file tests in pipeline/tests/ that read it too:
+#   assert_company_places_hold_only_the_approved_columns.sql   (no column can be added unseen)
+#   assert_company_places_cite_the_record.sql                  (every address a page links, ruling R34)
+#   assert_company_places_company_comes_from_a_confirmed_link.sql
+#   assert_company_places_show_no_person.sql                   (reads the finished table, ruling R33)
+#   assert_company_places_lose_no_record.sql
+#   assert_names_and_units_are_read_as_written.sql             (the macros behind names and units, line by line)
+#   assert_no_name_columns_past_staging.sql                    (this mart has two name columns, and no others)
+# ---------------------------------------------------------------------------
+
+version: 2
+
+models:
+
+  - name: company_places
+    description: One row per food store permit or business property tax account that lists a business at an address, with its company where a ruling names one. Names of businesses only (ruling R33).
+    columns:
+      - name: place_id
+        data_tests: [not_null, unique]
+      - name: source
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments: {values: ['fdacs', 'tax_roll']}
+      - name: place_name
+        data_tests: [not_null]
+      - name: name_key
+        data_tests: [not_null]
+      - name: street
+        data_tests: [not_null]
+      - name: house_number
+        data_tests:
+          - not_null:
+              config:
+                where: "source = 'tax_roll'"
+          # A few permits have a street without a house number (a marina, a fairground).
+      - name: county
+        description: The county as the permits spell it. A few permits have none.
+        data_tests:
+          - not_null:
+              config:
+                where: "source = 'tax_roll'"
+      - name: zip_from
+        description: Where the ZIP code was read (ruling R35). NULL when there is none.
+        data_tests:
+          - accepted_values:
+              arguments: {values: ['record', 'mailing_address', 'company_address', 'same_address']}
+      - name: near_zip5
+        description: >
+          For a site without a ZIP code, the ZIP code of the nearest house number on
+          its street (ruling R36). It is a guess for measuring distances, and no page
+          may show it as the site's.
+      - name: position_from
+        description: Where the map position was read. NULL when there is none.
+        data_tests:
+          - accepted_values:
+              arguments: {values: ['record', 'same_address']}
+      - name: document_number
+        description: The company, on a CONFIRMED link only.
+        data_tests:
+          - relationships:
+              arguments: {to: ref('company_search'), field: document_number}
+      - name: link_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments: {values: ['CONFIRMED', 'AMBIGUOUS', 'NO_MATCH']}
+      - name: source_url
+        data_tests: [not_null]
+      - name: citation
+        data_tests: [not_null]
+      - name: names_source_file
+        description: Jacksonville's own file, where a Duval account took its names from it. The rest of the row comes from source_file.
+      - name: fetched_at
+        description: When the file was fetched. With a second file, the older of the two times.
+        data_tests: [not_null]
+      - name: fetched_at_is_approximate
+        data_tests: [not_null]
+
+unit_tests:
+
+  - name: company_places_shows_businesses_and_no_person
+    description: >
+      Which records become a place, under which name, at which address, and
+      where a missing ZIP code comes from (rulings R33 and R35). Every name and
+      address is invented.
+    model: company_places
+    given:
+      - input: ref('stg_fdacs__food_permits')
+        rows:
+          - {permit_number: P01, store_name: "OSCAR'S MARKET # 0012", street: '11112 San Jose Blvd Ste 8', city: Tampa,         zip5: '33601', county_name: Hillsborough, latitude: '27.9', longitude: '-82.4', source_file: 'fdacs_food_permits_2026-12-24.csv.gz'}   # a store word, and a company
+          - {permit_number: P02, store_name: 'Maria Garcia',          street: '1 Ash St',                  city: Tampa,         zip5: '33601', county_name: Hillsborough, latitude: '27.9', longitude: '-82.4', source_file: 'fdacs_food_permits_2026-12-24.csv.gz'}   # a person's name on a permit without a company
+          - {permit_number: P03, store_name: 'Maria Garcia',          street: '2 Ash St',                  city: Tampa,         zip5: '33601', county_name: Hillsborough, latitude: '27.9', longitude: '-82.4', source_file: 'fdacs_food_permits_2026-12-24.csv.gz'}   # the same name, and a company: the company's own name is shown
+          - {permit_number: P04, store_name: QUIXOTIC,                street: '3 Ash St',                  city: Tampa,         zip5: '33601', county_name: Hillsborough, latitude: '27.9', longitude: '-82.4', source_file: 'fdacs_food_permits_2026-12-24.csv.gz'}   # one word
+          - {permit_number: P05, store_name: 'Zebra Lime',            street: '4 Ash St',                  city: Tampa,         zip5: '33601', county_name: Hillsborough, latitude: '27.9', longitude: '-82.4', source_file: 'fdacs_food_permits_2026-12-24.csv.gz'}   # nothing proves that this is a business
+          - {permit_number: P06, store_name: 'Violet Moon #1',        street: '5 Ash St',                  city: Tampa,         zip5: '33601', county_name: Hillsborough, latitude: '27.9', longitude: '-82.4', source_file: 'fdacs_food_permits_2026-12-24.csv.gz'}   # three permits share the sign
+          - {permit_number: P07, store_name: 'VIOLET MOON',           street: '6 Ash St',                  city: Tampa,         zip5: '33601', county_name: Hillsborough, latitude: '27.9', longitude: '-82.4', source_file: 'fdacs_food_permits_2026-12-24.csv.gz'}
+          - {permit_number: P08, store_name: 'Violet Moon',           street: '7 Ash St',                  city: Tampa,         zip5: '33601', county_name: Hillsborough, latitude: '27.9', longitude: '-82.4', source_file: 'fdacs_food_permits_2026-12-24.csv.gz'}
+          - {permit_number: P09, store_name: 'James Quillby',         street: '8 Ash St',                  city: Tampa,         zip5: '33601', county_name: Hillsborough, latitude: '27.9', longitude: '-82.4', source_file: 'fdacs_food_permits_2026-12-24.csv.gz'}   # an active trade name that may be a person's
+          - {permit_number: P10, store_name: 'Copper Kettle',         street: '9 Ash St',                  city: Tampa,         zip5: '33601', county_name: Hillsborough, latitude: '27.9', longitude: '-82.4', source_file: 'fdacs_food_permits_2026-12-24.csv.gz'}   # an active trade name
+          - {permit_number: P11, store_name: 'Silver Kettle',         street: '10 Ash St',                 city: Tampa,         zip5: '33601', county_name: Hillsborough, latitude: '27.9', longitude: '-82.4', source_file: 'fdacs_food_permits_2026-12-24.csv.gz'}   # a trade name that has expired
+          - {permit_number: P12, store_name: 'VW PUBLIX',             street: '11 Ash St',                 city: Tampa,         zip5: '33601', county_name: Hillsborough, latitude: '27.9', longitude: '-82.4', source_file: 'fdacs_food_permits_2026-12-24.csv.gz'}   # left out by the link model: an ice kiosk
+          - {permit_number: P13, store_name: "Maria's Way",           street: '12 Ash St',                 city: Tampa,         zip5: '33601', county_name: Hillsborough, latitude: '27.9', longitude: '-82.4', source_file: 'fdacs_food_permits_2026-12-24.csv.gz'}   # a possessive, and an active trade name
+          - {permit_number: P17, store_name: 'Zebra Plum 7',          street: '13 Ash St',                 city: Tampa,         zip5: '33601', county_name: Hillsborough, latitude: '27.9', longitude: '-82.4', source_file: 'fdacs_food_permits_2026-12-24.csv.gz'}   # a number
+          - {permit_number: P14, store_name: 'CORNER MART',           street: '200 State Road 13',         city: 'Saint Johns', zip5: '32259', county_name: 'St. Johns',  latitude: '30.1', longitude: '-81.6', source_file: 'fdacs_food_permits_2026-12-24.csv.gz'}   # gives its ZIP code and position to the tax account there
+          - {permit_number: P15, store_name: 'FIRST MART',            street: '300 Elm St',                city: 'Saint Johns', zip5: '32259', county_name: 'St. Johns',  latitude: '30.1', longitude: '-81.6', source_file: 'fdacs_food_permits_2026-12-24.csv.gz'}   # two records of one address with two ZIP codes
+          - {permit_number: P16, store_name: 'SECOND MART',           street: '300 Elm St',                city: 'Saint Johns', zip5: '32092', county_name: 'St. Johns',  latitude: '30.1', longitude: '-81.6', source_file: 'fdacs_food_permits_2026-12-24.csv.gz'}
+      - input: ref('int_food_permit_links')
+        rows:
+          - {source_record_id: P01, document_number: C01,  link_status: CONFIRMED, matched_on: tax_account}
+          - {source_record_id: P03, document_number: C01,  link_status: CONFIRMED, matched_on: permit_owner}
+          - {source_record_id: P10, document_number: C01,  link_status: AMBIGUOUS, matched_on: null}
+          - {source_record_id: P10, document_number: C02,  link_status: AMBIGUOUS, matched_on: null}
+          - {source_record_id: P02, document_number: null, link_status: NO_MATCH,  matched_on: null}
+          - {source_record_id: P04, document_number: null, link_status: NO_MATCH,  matched_on: null}
+          - {source_record_id: P05, document_number: null, link_status: NO_MATCH,  matched_on: null}
+          - {source_record_id: P06, document_number: null, link_status: NO_MATCH,  matched_on: null}
+          - {source_record_id: P07, document_number: null, link_status: NO_MATCH,  matched_on: null}
+          - {source_record_id: P08, document_number: null, link_status: NO_MATCH,  matched_on: null}
+          - {source_record_id: P09, document_number: null, link_status: NO_MATCH,  matched_on: null}
+          - {source_record_id: P11, document_number: null, link_status: NO_MATCH,  matched_on: null}
+          - {source_record_id: P13, document_number: null, link_status: NO_MATCH,  matched_on: null}
+          - {source_record_id: P17, document_number: null, link_status: NO_MATCH,  matched_on: null}
+          - {source_record_id: P14, document_number: null, link_status: NO_MATCH,  matched_on: null}
+          - {source_record_id: P15, document_number: null, link_status: NO_MATCH,  matched_on: null}
+          - {source_record_id: P16, document_number: null, link_status: NO_MATCH,  matched_on: null}
+      - input: ref('stg_tax_roll__accounts')
+        rows:
+          - {account_key: '26-T01', county_number: '26', account_number: T01, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'OSCAR RETAIL INC, JANE DOE',     store_name: null,             street: '11112 SAN JOSE BLVD 8',   city: JACKSONVILLE,            zip5: '32223', mail_street: null,           mail_state: null, mail_zip5: null,    source_file: 'NAP26F202601_20260928T175042Z.csv.gz'}   # the company's own name is shown, not the line with a contact
+          - {account_key: '26-T02', county_number: '26', account_number: T02, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'OSCAR RETAIL INC',               store_name: "OSCAR'S MARKET", street: '11113 SAN JOSE BLVD',     city: JACKSONVILLE,            zip5: '32223', mail_street: null,           mail_state: null, mail_zip5: null,    source_file: 'NAP26F202601_20260928T175042Z.csv.gz'}   # the store's name from Jacksonville's file
+          - {account_key: '26-T03', county_number: '26', account_number: T03, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'DOE JANE',                       store_name: 'JANES MARKET',   street: '6001-24 ARGYLE RD',       city: JACKSONVILLE,            zip5: '32223', mail_street: null,           mail_state: null, mail_zip5: null,    source_file: 'NAP26F202601_20260928T175042Z.csv.gz'}   # no business
+          - {account_key: '65-T04', county_number: '65', account_number: T04, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC',           store_name: null,             street: '200 STATE ROAD 13',       city: 'SAINT JOHNS',           zip5: null,    mail_street: null,           mail_state: null, mail_zip5: null,    source_file: 'NAP65F202601_20261007T140008Z.csv.gz'}   # a clear legal word; ZIP code and position from the permit there
+          - {account_key: '65-T05', county_number: '65', account_number: T05, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC, JANE DOE', store_name: null,             street: '1 OAK ST',                city: 'SAINT JOHNS',           zip5: null,    mail_street: '1 OAK STREET', mail_state: FL,   mail_zip5: '32080', source_file: 'NAP65F202601_20261007T140008Z.csv.gz'}   # what stands behind the legal word is left off
+          - {account_key: '65-T06', county_number: '65', account_number: T06, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'DOE JANE DBA ACME LLC',          store_name: null,             street: '2 OAK ST',                city: 'SAINT JOHNS',           zip5: null,    mail_street: null,           mail_state: null, mail_zip5: null,    source_file: 'NAP65F202601_20261007T140008Z.csv.gz'}   # a person may stand before DBA
+          - {account_key: '65-T07', county_number: '65', account_number: T07, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'DOE JANE PA',                    store_name: null,             street: '3 OAK ST',                city: 'SAINT JOHNS',           zip5: null,    mail_street: null,           mail_state: null, mail_zip5: null,    source_file: 'NAP65F202601_20261007T140008Z.csv.gz'}   # PA can be initials
+          - {account_key: '65-T08', county_number: '65', account_number: T08, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'COPPER KETTLE',                  store_name: null,             street: '4 OAK ST',                city: 'SAINT JOHNS',           zip5: null,    mail_street: '4 OAK ST',     mail_state: GA,   mail_zip5: '30301', source_file: 'NAP65F202601_20261007T140008Z.csv.gz'}   # an active trade name
+          - {account_key: '65-T09', county_number: '65', account_number: T09, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'JAMES QUILLBY',                  store_name: null,             street: '5 OAK ST',                city: 'SAINT JOHNS',           zip5: null,    mail_street: null,           mail_state: null, mail_zip5: null,    source_file: 'NAP65F202601_20261007T140008Z.csv.gz'}   # an active trade name that may be a person's
+          - {account_key: '65-T10', county_number: '65', account_number: T10, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'VIOLET MOON',                    store_name: null,             street: '6 OAK ST',                city: 'SAINT JOHNS',           zip5: null,    mail_street: null,           mail_state: null, mail_zip5: null,    source_file: 'NAP65F202601_20261007T140008Z.csv.gz'}   # the sign of permits that are shown
+          - {account_key: '65-T11', county_number: '65', account_number: T11, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ZEBRA LIME #44',                 store_name: null,             street: '7 OAK ST',                city: 'SAINT JOHNS',           zip5: '32080', mail_street: null,           mail_state: null, mail_zip5: null,    source_file: 'NAP65F202601_20261007T140008Z.csv.gz'}   # a store number
+          - {account_key: '65-T12', county_number: '65', account_number: T12, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ZEBRA LIME',                     store_name: null,             street: '8 OAK ST',                city: 'SAINT JOHNS',           zip5: null,    mail_street: null,           mail_state: null, mail_zip5: null,    source_file: 'NAP65F202601_20261007T140008Z.csv.gz'}   # nothing proves that this is a business
+          - {account_key: '65-T13', county_number: '65', account_number: T13, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'MARIA LIMA MARKET',              store_name: null,             street: '9 OAK ST',                city: 'SAINT JOHNS',           zip5: null,    mail_street: null,           mail_state: null, mail_zip5: null,    source_file: 'NAP65F202601_20261007T140008Z.csv.gz'}   # a store word is not enough on the roll
+          - {account_key: '65-T14', county_number: '65', account_number: T14, roll_date: 2026-01-01, industry_code: '531110', owner_name: 'OSCAR RETAIL INC',               store_name: null,             street: '10 OAK ST',               city: 'SAINT JOHNS',           zip5: null,    mail_street: null,           mail_state: null, mail_zip5: null,    source_file: 'NAP65F202601_20261007T140008Z.csv.gz'}   # a rented home
+          - {account_key: '65-T15', county_number: '65', account_number: T15, roll_date: 2026-01-01, industry_code: '814110', owner_name: 'OSCAR RETAIL INC',               store_name: null,             street: '11 OAK ST',               city: 'SAINT JOHNS',           zip5: null,    mail_street: null,           mail_state: null, mail_zip5: null,    source_file: 'NAP65F202601_20261007T140008Z.csv.gz'}   # a household
+          - {account_key: '65-T16', county_number: '65', account_number: T16, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'OSCAR RETAIL INC',               store_name: null,             street: 'HARBOR RD',               city: 'SAINT JOHNS',           zip5: null,    mail_street: null,           mail_state: null, mail_zip5: null,    source_file: 'NAP65F202601_20261007T140008Z.csv.gz'}   # no house number
+          - {account_key: '65-T17', county_number: '65', account_number: T17, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'OSCAR RETAIL INC',               store_name: null,             street: '0 VARIOUS',               city: null,                    zip5: null,    mail_street: null,           mail_state: null, mail_zip5: null,    source_file: 'NAP65F202601_20261007T140008Z.csv.gz'}   # no place
+          - {account_key: '65-T18', county_number: '65', account_number: T18, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'OSCAR RETAIL INC',               store_name: null,             street: '12 VARIOUS HILLSBOROUGH', city: null,                    zip5: null,    mail_street: null,           mail_state: null, mail_zip5: null,    source_file: 'NAP65F202601_20261007T140008Z.csv.gz'}   # no place
+          - {account_key: '65-T19', county_number: '65', account_number: T19, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'OSCAR RETAIL INC',               store_name: null,             street: '500 LAKE AVENUE',         city: 'UNINCORPORATED COUNTY', zip5: null,    mail_street: null,           mail_state: null, mail_zip5: null,    source_file: 'NAP65F202601_20261007T140008Z.csv.gz'}   # its own principal address, so the company's ZIP code
+          - {account_key: '65-T21', county_number: '65', account_number: T21, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC',           store_name: null,             street: '13 OAK ST',               city: 'SAINT JOHNS',           zip5: null,    mail_street: 'PO BOX 5',     mail_state: FL,   mail_zip5: '32999', source_file: 'NAP65F202601_20261007T140008Z.csv.gz'}   # the tax mail goes elsewhere, so its ZIP code says nothing
+          - {account_key: '65-T22', county_number: '65', account_number: T22, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'OSCAR RETAIL INC',               store_name: null,             street: '14 OAK ST',               city: 'SAINT JOHNS',           zip5: null,    mail_street: null,           mail_state: null, mail_zip5: null,    source_file: 'NAP65F202601_20261007T140008Z.csv.gz'}   # not its company's principal address
+          - {account_key: '65-T23', county_number: '65', account_number: T23, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC',           store_name: null,             street: '15 BAY ST',               city: 'SAINT JOHNS',           zip5: null,    mail_street: null,           mail_state: null, mail_zip5: null,    source_file: 'NAP65F202601_20261007T140008Z.csv.gz'}   # BAY is a street here, and no unit
+          - {account_key: '65-T20', county_number: '65', account_number: T20, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC',           store_name: null,             street: '300 ELM ST',              city: 'SAINT JOHNS',           zip5: null,    mail_street: null,           mail_state: null, mail_zip5: null,    source_file: 'NAP65F202601_20261007T140008Z.csv.gz'}   # the records of this address name two ZIP codes
+      - input: ref('int_tax_account_links')
+        rows:
+          - {source_record_id: '26-T01', document_number: C01,  link_status: CONFIRMED, matched_on: name_address}
+          - {source_record_id: '26-T02', document_number: C01,  link_status: CONFIRMED, matched_on: name_address}
+          - {source_record_id: '26-T03', document_number: null, link_status: NO_MATCH,  matched_on: null}
+          - {source_record_id: '65-T04', document_number: null, link_status: NO_MATCH,  matched_on: null}
+          - {source_record_id: '65-T05', document_number: null, link_status: NO_MATCH,  matched_on: null}
+          - {source_record_id: '65-T06', document_number: null, link_status: NO_MATCH,  matched_on: null}
+          - {source_record_id: '65-T07', document_number: null, link_status: NO_MATCH,  matched_on: null}
+          - {source_record_id: '65-T08', document_number: null, link_status: NO_MATCH,  matched_on: null}
+          - {source_record_id: '65-T09', document_number: null, link_status: NO_MATCH,  matched_on: null}
+          - {source_record_id: '65-T10', document_number: null, link_status: NO_MATCH,  matched_on: null}
+          - {source_record_id: '65-T11', document_number: null, link_status: NO_MATCH,  matched_on: null}
+          - {source_record_id: '65-T12', document_number: null, link_status: NO_MATCH,  matched_on: null}
+          - {source_record_id: '65-T13', document_number: null, link_status: NO_MATCH,  matched_on: null}
+          - {source_record_id: '65-T14', document_number: C01,  link_status: CONFIRMED, matched_on: name_address}
+          - {source_record_id: '65-T15', document_number: C01,  link_status: CONFIRMED, matched_on: name_address}
+          - {source_record_id: '65-T16', document_number: C01,  link_status: CONFIRMED, matched_on: name_address}
+          - {source_record_id: '65-T17', document_number: C01,  link_status: CONFIRMED, matched_on: name_address}
+          - {source_record_id: '65-T18', document_number: C01,  link_status: CONFIRMED, matched_on: name_address}
+          - {source_record_id: '65-T19', document_number: C01,  link_status: CONFIRMED, matched_on: name_address}
+          - {source_record_id: '65-T21', document_number: null, link_status: NO_MATCH,  matched_on: null}
+          - {source_record_id: '65-T22', document_number: C01,  link_status: CONFIRMED, matched_on: name_address}
+          - {source_record_id: '65-T23', document_number: null, link_status: NO_MATCH,  matched_on: null}
+          - {source_record_id: '65-T20', document_number: null, link_status: NO_MATCH,  matched_on: null}
+      - input: ref('florida_counties')
+        rows:
+          - {county_number: '26', county_name: Duval}
+          - {county_number: '39', county_name: Hillsborough}
+          - {county_number: '65', county_name: St. Johns}
+      - input: ref('company_trade_names')
+        rows:
+          - {trade_name: 'James Quillby', status: active}
+          - {trade_name: 'Copper Kettle', status: active}
+          - {trade_name: "Maria's Way",   status: active}
+          - {trade_name: 'Silver Kettle', status: expired}
+      - input: ref('store_words')
+        rows:
+          - {word: MARKET, can_be_a_name: false}
+          - {word: MART, can_be_a_name: false}
+      - input: ref('given_names')
+        rows:
+          - {given_name: MARIA}
+          - {given_name: JAMES}
+      - input: ref('entity_lookup')
+        rows:
+          - {document_number: C01, entity_name: 'Oscar Retail, Inc.', principal_address_1: '500 LAKE AVE', principal_state: FL, principal_zip: '32080-1234'}
+          - {document_number: C02, entity_name: 'Oscar Retail, LLC',  principal_address_1: '9 FAR ST',     principal_state: MA, principal_zip: '02101'}
+      - input: ref('stg_datum__fetch_manifest')
+        rows:
+          - {source: fdacs,    source_file: fdacs_food_permits_2026-12-24.csv.gz, fetched_at_utc: 2026-12-24 04:03:14, is_approximate: false}
+          - {source: tax_roll, source_file: NAP65F202601_20261007T140008Z.csv.gz, fetched_at_utc: 2026-12-24 00:55:31, is_approximate: true}
+          - {source: tax_roll, source_file: NAP26F202601_20260928T175042Z.csv.gz, fetched_at_utc: 2026-12-24 06:00:00, is_approximate: false}
+    expect:
+      rows:
+          - {place_id: 'fdacs:P01',  place_name: "OSCAR'S MARKET # 0012", name_key: 'OSCARS MARKET',    street: '11112 SAN JOSE BLVD', unit: '8',  house_number: '11112', city: TAMPA,         zip5: '33601', zip_from: record,          county: Hillsborough, position_from: record,       document_number: C01,  link_status: CONFIRMED}
+          - {place_id: 'fdacs:P03',  place_name: 'Oscar Retail, Inc.',    name_key: 'OSCAR RETAIL',     street: '2 ASH ST',            unit: null, house_number: '2',     city: TAMPA,         zip5: '33601', zip_from: record,          county: Hillsborough, position_from: record,       document_number: C01,  link_status: CONFIRMED}
+          - {place_id: 'fdacs:P04',  place_name: QUIXOTIC,                name_key: QUIXOTIC,           street: '3 ASH ST',            unit: null, house_number: '3',     city: TAMPA,         zip5: '33601', zip_from: record,          county: Hillsborough, position_from: record,       document_number: null, link_status: NO_MATCH}
+          - {place_id: 'fdacs:P06',  place_name: 'Violet Moon #1',        name_key: 'VIOLET MOON',      street: '5 ASH ST',            unit: null, house_number: '5',     city: TAMPA,         zip5: '33601', zip_from: record,          county: Hillsborough, position_from: record,       document_number: null, link_status: NO_MATCH}
+          - {place_id: 'fdacs:P07',  place_name: 'VIOLET MOON',           name_key: 'VIOLET MOON',      street: '6 ASH ST',            unit: null, house_number: '6',     city: TAMPA,         zip5: '33601', zip_from: record,          county: Hillsborough, position_from: record,       document_number: null, link_status: NO_MATCH}
+          - {place_id: 'fdacs:P08',  place_name: 'Violet Moon',           name_key: 'VIOLET MOON',      street: '7 ASH ST',            unit: null, house_number: '7',     city: TAMPA,         zip5: '33601', zip_from: record,          county: Hillsborough, position_from: record,       document_number: null, link_status: NO_MATCH}
+          - {place_id: 'fdacs:P10',  place_name: 'Copper Kettle',         name_key: 'COPPER KETTLE',    street: '9 ASH ST',            unit: null, house_number: '9',     city: TAMPA,         zip5: '33601', zip_from: record,          county: Hillsborough, position_from: record,       document_number: null, link_status: AMBIGUOUS}
+          - {place_id: 'fdacs:P13',  place_name: "Maria's Way",           name_key: 'MARIAS WAY',       street: '12 ASH ST',           unit: null, house_number: '12',    city: TAMPA,         zip5: '33601', zip_from: record,          county: Hillsborough, position_from: record,       document_number: null, link_status: NO_MATCH}
+          - {place_id: 'fdacs:P17',  place_name: 'Zebra Plum 7',          name_key: 'ZEBRA PLUM 7',     street: '13 ASH ST',           unit: null, house_number: '13',    city: TAMPA,         zip5: '33601', zip_from: record,          county: Hillsborough, position_from: record,       document_number: null, link_status: NO_MATCH}
+          - {place_id: 'fdacs:P14',  place_name: 'CORNER MART',           name_key: 'CORNER MART',      street: '200 STATE ROAD 13',   unit: null, house_number: '200',   city: 'SAINT JOHNS', zip5: '32259', zip_from: record,          county: 'St. Johns',  position_from: record,       document_number: null, link_status: NO_MATCH}
+          - {place_id: 'fdacs:P15',  place_name: 'FIRST MART',            name_key: 'FIRST MART',       street: '300 ELM ST',          unit: null, house_number: '300',   city: 'SAINT JOHNS', zip5: '32259', zip_from: record,          county: 'St. Johns',  position_from: record,       document_number: null, link_status: NO_MATCH}
+          - {place_id: 'fdacs:P16',  place_name: 'SECOND MART',           name_key: 'SECOND MART',      street: '300 ELM ST',          unit: null, house_number: '300',   city: 'SAINT JOHNS', zip5: '32092', zip_from: record,          county: 'St. Johns',  position_from: record,       document_number: null, link_status: NO_MATCH}
+          - {place_id: 'tax:26-T01', place_name: 'Oscar Retail, Inc.',    name_key: 'OSCAR RETAIL',     street: '11112 SAN JOSE BLVD', unit: '8',  house_number: '11112', city: JACKSONVILLE,  zip5: '32223', zip_from: record,          county: Duval,        position_from: null,         document_number: C01,  link_status: CONFIRMED}
+          - {place_id: 'tax:26-T02', place_name: "OSCAR'S MARKET",        name_key: 'OSCARS MARKET',    street: '11113 SAN JOSE BLVD', unit: null, house_number: '11113', city: JACKSONVILLE,  zip5: '32223', zip_from: record,          county: Duval,        position_from: null,         document_number: C01,  link_status: CONFIRMED}
+          - {place_id: 'tax:65-T04', place_name: 'UNKNOWN HOLDINGS LLC',  name_key: 'UNKNOWN HOLDINGS', street: '200 STATE ROAD 13',   unit: null, house_number: '200',   city: 'SAINT JOHNS', zip5: '32259', zip_from: same_address,    county: 'St. Johns',  position_from: same_address, document_number: null, link_status: NO_MATCH}
+          - {place_id: 'tax:65-T05', place_name: 'UNKNOWN HOLDINGS LLC',  name_key: 'UNKNOWN HOLDINGS', street: '1 OAK ST',            unit: null, house_number: '1',     city: 'SAINT JOHNS', zip5: '32080', zip_from: mailing_address, county: 'St. Johns',  position_from: null,         document_number: null, link_status: NO_MATCH}
+          - {place_id: 'tax:65-T08', place_name: 'COPPER KETTLE',         name_key: 'COPPER KETTLE',    street: '4 OAK ST',            unit: null, house_number: '4',     city: 'SAINT JOHNS', zip5: null,    zip_from: null,            county: 'St. Johns',  position_from: null,         document_number: null, link_status: NO_MATCH}
+          - {place_id: 'tax:65-T10', place_name: 'VIOLET MOON',           name_key: 'VIOLET MOON',      street: '6 OAK ST',            unit: null, house_number: '6',     city: 'SAINT JOHNS', zip5: null,    zip_from: null,            county: 'St. Johns',  position_from: null,         document_number: null, link_status: NO_MATCH}
+          - {place_id: 'tax:65-T11', place_name: 'ZEBRA LIME #44',        name_key: 'ZEBRA LIME',       street: '7 OAK ST',            unit: null, house_number: '7',     city: 'SAINT JOHNS', zip5: '32080', zip_from: record,          county: 'St. Johns',  position_from: null,         document_number: null, link_status: NO_MATCH}
+          - {place_id: 'tax:65-T19', place_name: 'Oscar Retail, Inc.',    name_key: 'OSCAR RETAIL',     street: '500 LAKE AVENUE',     unit: null, house_number: '500',   city: null,          zip5: '32080', zip_from: company_address, county: 'St. Johns',  position_from: null,         document_number: C01,  link_status: CONFIRMED}
+          - {place_id: 'tax:65-T21', place_name: 'UNKNOWN HOLDINGS LLC',  name_key: 'UNKNOWN HOLDINGS', street: '13 OAK ST',           unit: null, house_number: '13',    city: 'SAINT JOHNS', zip5: null,    zip_from: null,            county: 'St. Johns',  position_from: null,         document_number: null, link_status: NO_MATCH}
+          - {place_id: 'tax:65-T22', place_name: 'Oscar Retail, Inc.',    name_key: 'OSCAR RETAIL',     street: '14 OAK ST',           unit: null, house_number: '14',    city: 'SAINT JOHNS', zip5: null,    zip_from: null,            county: 'St. Johns',  position_from: null,         document_number: C01,  link_status: CONFIRMED}
+          - {place_id: 'tax:65-T23', place_name: 'UNKNOWN HOLDINGS LLC',  name_key: 'UNKNOWN HOLDINGS', street: '15 BAY ST',           unit: null, house_number: '15',    city: 'SAINT JOHNS', zip5: null,    zip_from: null,            county: 'St. Johns',  position_from: null,         document_number: null, link_status: NO_MATCH}
+          - {place_id: 'tax:65-T20', place_name: 'UNKNOWN HOLDINGS LLC',  name_key: 'UNKNOWN HOLDINGS', street: '300 ELM ST',          unit: null, house_number: '300',   city: 'SAINT JOHNS', zip5: null,    zip_from: null,            county: 'St. Johns',  position_from: null,         document_number: null, link_status: NO_MATCH}
+
+  - name: company_places_judges_each_name
+    description: >
+      The parts of ruling R33 one by one: what proves a business on a sign and on
+      the roll, and what looks like proof and is none. Every name is invented.
+    model: company_places
+    given:
+      - input: ref('stg_fdacs__food_permits')
+        rows:
+          - {permit_number: K01, store_name: 'Acme Foods LLC, Jane Doe', street: '1 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # what stands behind the legal word can be a person
+          - {permit_number: K02, store_name: 'Jane Doe DBA Acme Market', street: '2 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # DBA says that two names stand here
+          - {permit_number: K03, store_name: 'Maria Garcia 101', street: '3 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # a number, and maybe a person
+          - {permit_number: K04, store_name: 'José Quill', street: '4 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # an active trade name, and maybe a person: JOSÉ is JOSE
+          - {permit_number: K05, store_name: 'Maria Mercado', street: '5 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # MERCADO is a surname too
+          - {permit_number: K06, store_name: 'Corner Mercado', street: '6 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+          - {permit_number: K07, store_name: 'Zebra Lime PA', street: '7 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # a weak legal word is enough on a sign
+          - {permit_number: K08, store_name: 'Maria Lime PA', street: '8 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # but not behind a given name
+          - {permit_number: K09, store_name: 'Maria Garcia and Sons Things', street: '9 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # five words, with an active trade name
+          - {permit_number: K10, store_name: 'Maria Garcia and Sons Fine Things', street: '10 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # a long line can hold a person's name too
+          - {permit_number: K11, store_name: 'Maria O''Shea', street: '11 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # an apostrophe and an S, and no possessive
+          - {permit_number: K12, store_name: 'Corner Market', street: '11 Ash St Apt 5', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # an apartment
+          - {permit_number: K13, store_name: 'Maria Tulip Market', street: '13 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # a store word is enough on a sign
+          - {permit_number: K14, store_name: 'Maria Tulip', street: '14 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # three permits, and maybe a person
+          - {permit_number: K15, store_name: 'Maria Tulip', street: '15 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+          - {permit_number: K16, store_name: 'Maria Tulip', street: '16 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+          - {permit_number: K17, store_name: 'Tulip Market', street: '17 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # the sign that T03 needs
+          - {permit_number: K18, store_name: 'Zinc Lime', street: '18 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # two permits with one sign prove nothing
+          - {permit_number: K19, store_name: 'Zinc Lime', street: '19 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+          - {permit_number: K20, store_name: 'Quill Market 12, Xanthe Doe', street: '20 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # somebody stands beside a store, so only the store is shown
+          - {permit_number: K21, store_name: 'Copal Fern 12, Xanthe Doe', street: '21 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # and a number does not prove that the store is one
+          - {permit_number: K22, store_name: 'Quill (Xanthe Doe)', street: '22 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # nor does one word
+          - {permit_number: K23, store_name: 'Quillby, Xanthe', street: '23 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # a surname before a comma
+          - {permit_number: K24, store_name: 'Copal Quartz - Xanthe Doe', street: '24 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # an active trade name does
+          - {permit_number: K25, store_name: 'Limestone - Xanthe Doe', street: '25 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # but not when it is one word, because it can be a surname
+          - {permit_number: K26, store_name: 'Tulip Lane - North Lake', street: '26 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # three permits with somebody beside the name can be the shops of one person
+          - {permit_number: K27, store_name: 'Tulip Lane (South Lake)', street: '27 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+          - {permit_number: K28, store_name: 'Tulip Lane/West Lake', street: '28 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+          - {permit_number: K29, store_name: 'Zinc / Copal Moss', street: '29 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # a line that is an active trade name as it stands
+          - {permit_number: K30, store_name: 'Zinc / Copal Lime', street: '30 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # and one that was
+          - {permit_number: K31, store_name: 'Xanthe Doe (Acme LLC)', street: '31 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # a person can stand in front of the legal word, whose given name is on no list
+          - {permit_number: K32, store_name: 'Copal Fern and Acme LLC', street: '32 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # a line that is a companys registered name
+          - {permit_number: K33, store_name: 'Jade Fern & Acme LLC', street: '33 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # and one whose registration has ended
+          - {permit_number: K34, store_name: 'Cobalt Lane', street: '34 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # three permits with the name alone are enough
+          - {permit_number: K35, store_name: 'Cobalt Lane', street: '35 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+          - {permit_number: K36, store_name: 'Cobalt Lane', street: '36 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+          - {permit_number: K37, store_name: 'Cobalt Lane - North Lake', street: '37 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # and then also for a line that names somebody beside it
+          - {permit_number: K38, store_name: 'Cobalt - North Lake', street: '38 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # one word is no full name, so these three count
+          - {permit_number: K39, store_name: 'Cobalt (South Lake)', street: '39 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+          - {permit_number: K40, store_name: 'Cobalt/West Lake', street: '40 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+          - {permit_number: K41, store_name: 'Xanthe Doe - Corner Market', street: '41 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # the store word vouches for its own party only
+          - {permit_number: K42, store_name: 'Xanthe Doe & Corner Market', street: '42 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # an & can join a person too, so each side needs a proof
+          - {permit_number: K43, store_name: 'Xanthe Doe and Fern 12', street: '43 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # and a number is none
+          - {permit_number: K44, store_name: 'Fern & Corner Market', street: '44 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # one word is no full name
+          - {permit_number: K45, store_name: 'Copal Mercado & Tulip Market', street: '45 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # beside an & a word that is a surname too proves nothing, because XANTHE BUTCHER can stand there
+          - {permit_number: K46, store_name: 'Copal Quartz + Fern Lime', street: '46 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # an active trade name as it stands
+          - {permit_number: K47, store_name: 'Amber Fern & Moss Market', street: '47 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # and a companys registered name
+          - {permit_number: K48, store_name: 'Jade Lime & Corner Market', street: '48 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # three permits can be one persons shops
+          - {permit_number: K49, store_name: 'Jade Lime & Corner Market', street: '49 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+          - {permit_number: K50, store_name: 'Jade Lime & Corner Market', street: '50 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+          - {permit_number: K51, store_name: 'Xanthe Mercado & Acme Market LLC', street: '51 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # in front of a legal word a word that can be a name proves nothing
+          - {permit_number: K52, store_name: 'Slate Reed LLC', street: '52 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # the LLC is the proof here, so it proves nothing about SLATE REED (T34)
+          - {permit_number: K53, store_name: 'Onyx Reed #12', street: '53 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # and so is this number (T35)
+          - {permit_number: K54, store_name: 'Granite Market LLC', street: '54 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # T36 needs this sign, and a proof in its own words
+          - {permit_number: K55, store_name: 'Onyx Lane #1', street: '55 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # three permits prove the name itself (T38)
+          - {permit_number: K56, store_name: 'Onyx Lane #2', street: '56 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+          - {permit_number: K57, store_name: 'Onyx Lane #3', street: '57 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+          - {permit_number: K58, store_name: 'Basalt Reed', street: '58 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # its active trade name proves only the name with LLC
+          - {permit_number: K59, store_name: 'Slate Fern LLC', street: '59 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # and three permits with LLC prove nothing about the plain name
+          - {permit_number: K60, store_name: 'Slate Fern LLC', street: '60 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+          - {permit_number: K61, store_name: 'Slate Fern LLC', street: '61 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+          - {permit_number: K62, store_name: 'Slate Fern', street: '62 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+          - {permit_number: K63, store_name: 'Basalt''s Things', street: '63 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # a possessive S is a proof in its own words
+          - {permit_number: K64, store_name: 'Cobalt Lane LLC', street: '64 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # a sign with LLC takes nothing from the plain ones (T41)
+          - {permit_number: K65, store_name: 'Agate Fern PA', street: '65 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # a weak legal word proves only the name it stands in too (T44)
+          - {permit_number: K66, store_name: 'Limecove', street: '66 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # one word is never a full name, so it passes, and it proves nothing about LIME COVE (T49)
+          - {permit_number: K67, store_name: 'Larimar', street: '67 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # nor about LARIMAR P A, which can be a surname with initials (T50)
+          - {permit_number: K68, store_name: 'Pyrite Fern Co', street: '68 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # its CO proves it, and T53 has the same words
+          - {permit_number: K69, store_name: 'Quillby, Xanthe Beryl''s Bar Inc', street: '69 Ash St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # the INC ends another name than the first one, so nothing else may prove this line
+      - input: ref('int_food_permit_links')
+        rows:
+          - {source_record_id: K01, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K02, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K03, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K04, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K05, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K06, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K07, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K08, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K09, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K10, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K11, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K12, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K13, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K14, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K15, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K16, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K17, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K18, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K19, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K20, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K21, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K22, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K23, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K24, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K25, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K26, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K27, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K28, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K29, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K30, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K31, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K32, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K33, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K34, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K35, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K36, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K37, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K38, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K39, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K40, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K41, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K42, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K43, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K44, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K45, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K46, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K47, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K48, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K49, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K50, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K51, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K52, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K53, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K54, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K55, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K56, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K57, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K58, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K59, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K60, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K61, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K62, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K63, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K64, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K65, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K66, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K67, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K68, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K69, document_number: null, link_status: NO_MATCH, matched_on: null}
+      - input: ref('stg_tax_roll__accounts')
+        rows:
+          - {account_key: 65-T18, county_number: '65', account_number: T18, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'DOE JANE C/O COPAL MOSS #12', store_name: null, street: '20 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}   # a store number, and two names
+          - {account_key: 65-T19, county_number: '65', account_number: T19, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'COPAL QUARTZ', store_name: null, street: '21 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}   # an active trade name
+          - {account_key: 65-T01, county_number: '65', account_number: T01, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'MARIA GARCIA #12', store_name: null, street: '22 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}   # a store number, and maybe a person
+          - {account_key: 65-T02, county_number: '65', account_number: T02, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'PLUM MARKET', store_name: null, street: '23 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}   # only the roll itself has this sign, on T12
+          - {account_key: 65-T03, county_number: '65', account_number: T03, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'TULIP MARKET', store_name: null, street: '24 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}   # a permit has this sign
+          - {account_key: 65-T04, county_number: '65', account_number: T04, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'MARIA TULIP MARKET', store_name: null, street: '25 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}   # a permit has it too, but on the roll it can be a person
+          - {account_key: 65-T05, county_number: '65', account_number: T05, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'COPAL LIME STORE 12', store_name: null, street: '26 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}   # a store number
+          - {account_key: 65-T06, county_number: '65', account_number: T06, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'COPAL LIME NO. 12', store_name: null, street: '27 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}
+          - {account_key: 65-T07, county_number: '65', account_number: T07, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'COPAL LIME PA', store_name: null, street: '28 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}   # a weak legal word is not enough here
+          - {account_key: 65-T08, county_number: '65', account_number: T08, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ACME LLC C/O JANE DOE', store_name: null, street: '29 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}
+          - {account_key: 65-T09, county_number: '65', account_number: T09, roll_date: 2026-01-01, industry_code: '531120', owner_name: 'ACME LLC', store_name: null, street: '30 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}   # rents out shops
+          - {account_key: 65-T10, county_number: '65', account_number: T10, roll_date: 2026-01-01, industry_code: '531119', owner_name: 'ACME LLC', store_name: null, street: '31 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}   # rents out homes
+          - {account_key: 65-T11, county_number: '65', account_number: T11, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ACME LLC', store_name: null, street: '11 OAK ST APT 5', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}   # an apartment
+          - {account_key: 26-T12, county_number: '26', account_number: T12, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ACME LLC', store_name: 'PLUM MARKET', street: '33 OAK ST', city: 'SAINT JOHNS', zip5: '32223', mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP26F202601_20260928T175042Z.csv.gz, names_source_file: dcpao_tpp_2026-12-01.csv.gz}   # the store's own name, for an owner that is a business
+          - {account_key: 26-T20, county_number: '26', account_number: T20, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ACME LLC', store_name: '.', street: '34 OAK ST', city: 'SAINT JOHNS', zip5: '32223', mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP26F202601_20260928T175042Z.csv.gz, names_source_file: dcpao_tpp_2026-12-01.csv.gz}   # a store name without a letter
+          - {account_key: 26-T13, county_number: '26', account_number: T13, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ACME LLC', store_name: 'MARIA GARCIA', street: '35 OAK ST', city: 'SAINT JOHNS', zip5: '32223', mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP26F202601_20260928T175042Z.csv.gz, names_source_file: dcpao_tpp_2026-12-01.csv.gz}   # a store name that may be a person's
+          - {account_key: 65-T14, county_number: '65', account_number: T14, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ACME LLC', store_name: null, street: '1ST AVENUE N', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}   # no address that anybody can find
+          - {account_key: 65-T15, county_number: '65', account_number: T15, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ACME LLC', store_name: null, street: '5 CENTRALLY ASSESSED', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}
+          - {account_key: 65-T16, county_number: '65', account_number: T16, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ACME LLC', store_name: null, street: '5 SCATTERED SITES', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}
+          - {account_key: 65-T17, county_number: '65', account_number: T17, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ACME LLC', store_name: null, street: '00 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}
+          - {account_key: 65-T21, county_number: '65', account_number: T21, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'COPAL QUARTZ #12, XANTHE DOE', store_name: null, street: '40 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # an active trade name with somebody beside it
+          - {account_key: 65-T22, county_number: '65', account_number: T22, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'COPAL FERN #12, XANTHE DOE', store_name: null, street: '41 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # a store number is not enough then
+          - {account_key: 65-T23, county_number: '65', account_number: T23, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'LIMESTONE / XANTHE DOE', store_name: null, street: '42 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # nor is one word, although it is a trade name
+          - {account_key: 65-T24, county_number: '65', account_number: T24, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ZINC / COPAL MOSS', store_name: null, street: '43 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # a trade name as it stands
+          - {account_key: 65-T25, county_number: '65', account_number: T25, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'COPAL FERN #12 / MOSS', store_name: null, street: '44 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # one word behind it is no full name, and is cut off all the same
+          - {account_key: 65-T26, county_number: '65', account_number: T26, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'XANTHE DOE & ACME LLC #12', store_name: null, street: '45 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # a person can stand in front
+          - {account_key: 65-T27, county_number: '65', account_number: T27, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'COPAL FERN AND ACME LLC', store_name: null, street: '46 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # unless the line is a registered name
+          - {account_key: 65-T29, county_number: '65', account_number: T29, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'AMBER REED, XANTHE DOE & ASSOCIATES', store_name: null, street: '48 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # the whole line is a trade name but for a word, its first party is not
+          - {account_key: 65-T30, county_number: '65', account_number: T30, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'XANTHE DOE & COPAL FERN #12', store_name: null, street: '49 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # a store number does not vouch for the party in front of an &
+          - {account_key: 65-T31, county_number: '65', account_number: T31, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ONYX & COPAL #12', store_name: null, street: '50 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # one word there is no full name
+          - {account_key: 65-T32, county_number: '65', account_number: T32, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'COPAL QUARTZ / XANTHE DOE & ACME LLC', store_name: null, street: '51 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # a trade name in front does not vouch for the party between
+          - {account_key: 65-T33, county_number: '65', account_number: T33, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'QUILLBY X STORE 12', store_name: null, street: '52 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # a surname with an initial, and a store number
+          - {account_key: 65-T34, county_number: '65', account_number: T34, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'SLATE REED', store_name: null, street: '53 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # JANE DOE stands on the roll, and JANE DOE LLC has a store
+          - {account_key: 65-T35, county_number: '65', account_number: T35, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ONYX REED', store_name: null, street: '54 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}
+          - {account_key: 65-T36, county_number: '65', account_number: T36, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'GRANITE MARKET', store_name: null, street: '55 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}
+          - {account_key: 65-T37, county_number: '65', account_number: T37, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'BASALT REED', store_name: null, street: '56 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # an active trade name with LLC
+          - {account_key: 65-T38, county_number: '65', account_number: T38, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ONYX LANE', store_name: null, street: '57 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}
+          - {account_key: 65-T39, county_number: '65', account_number: T39, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'TOPAZ FERN', store_name: null, street: '58 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # an active trade name, whatever another one adds to it
+          - {account_key: 65-T40, county_number: '65', account_number: T40, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'TOPAZ MARKET', store_name: null, street: '59 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # an active trade name with LLC, and a proof in its own words
+          - {account_key: 65-T41, county_number: '65', account_number: T41, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'COBALT LANE', store_name: null, street: '60 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}
+          - {account_key: 65-T42, county_number: '65', account_number: T42, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'AGATE REED', store_name: null, street: '61 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # its trade name ends in P.A.
+          - {account_key: 65-T43, county_number: '65', account_number: T43, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'AGATE LANE', store_name: null, street: '62 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # and this one goes on behind a number
+          - {account_key: 65-T44, county_number: '65', account_number: T44, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'AGATE FERN', store_name: null, street: '63 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}
+          - {account_key: 65-T45, county_number: '65', account_number: T45, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'JASPER LANE AND MOSS', store_name: null, street: '64 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # its trade name adds a THE and a number at the end, and leaves the AND out
+          - {account_key: 65-T46, county_number: '65', account_number: T46, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'JASPER COVE CO', store_name: null, street: '65 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # a legal word on its own line takes nothing from a proven name
+          - {account_key: 65-T47, county_number: '65', account_number: T47, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'JASPER REED', store_name: null, street: '66 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # a permit of JASPER REED #12 would prove nothing, and a trade name with a number at the end does
+          - {account_key: 65-T48, county_number: '65', account_number: T48, roll_date: 2026-01-01, industry_code: '445110', owner_name: '&', store_name: null, street: '67 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # a name of signs only
+          - {account_key: 65-T49, county_number: '65', account_number: T49, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'LIME COVE', store_name: null, street: '68 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}
+          - {account_key: 65-T50, county_number: '65', account_number: T50, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'LARIMAR P A', store_name: null, street: '69 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}
+          - {account_key: 65-T51, county_number: '65', account_number: T51, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'AGATE FERN PA', store_name: null, street: '70 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # the same words as K65
+          - {account_key: 65-T52, county_number: '65', account_number: T52, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ONYX LANE P A', store_name: null, street: '71 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # K55 to K57 prove ONYX LANE. With P A behind it, it can be a person
+          - {account_key: 65-T53, county_number: '65', account_number: T53, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'PYRITE FERN CO', store_name: null, street: '72 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # the same words as K68
+      - input: ref('int_tax_account_links')
+        rows:
+          - {source_record_id: 65-T18, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T19, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T01, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T02, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T03, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T04, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T05, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T06, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T07, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T08, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T09, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T10, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T11, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 26-T12, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 26-T20, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 26-T13, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T14, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T15, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T16, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T17, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T21, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T22, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T23, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T24, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T25, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T26, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T27, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T29, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T30, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T31, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T32, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T33, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T34, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T35, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T36, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T37, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T38, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T39, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T40, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T41, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T42, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T43, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T44, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T45, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T46, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T47, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T48, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T49, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T50, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T51, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T52, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T53, document_number: null, link_status: NO_MATCH, matched_on: null}
+      - input: ref('florida_counties')
+        rows:
+          - {county_number: '26', county_name: Duval}
+          - {county_number: '65', county_name: St. Johns}
+      - input: ref('company_trade_names')
+        rows:
+          - {trade_name: 'Copal Quartz', status: active}
+          - {trade_name: 'Copal Quartz + Fern Lime', status: active}
+          - {trade_name: 'Limestone', status: active}
+          - {trade_name: 'Basalt Reed LLC', status: active}
+          - {trade_name: 'Topaz Fern', status: active}
+          - {trade_name: 'Topaz Fern LLC', status: active}
+          - {trade_name: 'Topaz Market LLC', status: active}
+          - {trade_name: 'Agate Reed, P.A.', status: active}
+          - {trade_name: 'Agate Lane #1 Things', status: active}
+          - {trade_name: 'The Jasper Lane Moss 12', status: active}
+          - {trade_name: 'Jasper Cove', status: active}
+          - {trade_name: 'Jasper Reed #12', status: active}
+          - {trade_name: 'The', status: active}
+          - {trade_name: 'Basalt''s Things LLC', status: active}
+          - {trade_name: 'Zinc / Copal Moss', status: active}
+          - {trade_name: 'Zinc / Copal Lime', status: expired}
+          - {trade_name: 'Amber Reed, Xanthe Doe & Associates LLC', status: active}
+          - {trade_name: 'Jade Fern & Acme LLC', status: expired}
+          - {trade_name: 'Jose Quill', status: active}
+          - {trade_name: 'José Quill', status: active}
+          - {trade_name: 'Maria Garcia and Sons Things', status: active}
+          - {trade_name: 'Maria Garcia and Sons Fine Things', status: active}
+          - {trade_name: 'Maria O''Shea', status: active}
+          - {trade_name: '.', status: active}
+      - input: ref('store_words')
+        rows:
+          - {word: MARKET, can_be_a_name: false}
+          - {word: MERCADO, can_be_a_name: true}
+      - input: ref('given_names')
+        rows:
+          - {given_name: MARIA}
+          - {given_name: JOSE}
+      - input: ref('entity_lookup')
+        rows:
+          - {document_number: C04, entity_name: 'Copal Fern & Acme LLC', name_key: 'COPAL FERN ACME LLC', principal_address_1: '1 LAKE AVE', principal_city: 'Saint Johns', principal_state: FL, principal_zip: '32084'}
+          - {document_number: C05, entity_name: 'Amber Fern & Moss Market', name_key: 'AMBER FERN MOSS MARKET', principal_address_1: '2 LAKE AVE', principal_city: 'Saint Johns', principal_state: FL, principal_zip: '32084'}
+          - {document_number: C01, entity_name: 'Oscar Retail, Inc.', principal_address_1: '500 LAKE AVE', principal_city: 'Saint Johns', principal_state: FL, principal_zip: '32084'}
+      - input: ref('stg_datum__fetch_manifest')
+        rows:
+          - {source: fdacs,          source_file: fdacs_food_permits_2026-12-24.csv.gz, fetched_at_utc: 2026-12-24 04:00:00, is_approximate: false}
+          - {source: tax_roll,       source_file: NAP65F202601_20261007T140008Z.csv.gz, fetched_at_utc: 2026-12-24 05:00:00, is_approximate: false}
+          - {source: tax_roll,       source_file: NAP26F202601_20260928T175042Z.csv.gz, fetched_at_utc: 2026-12-24 06:00:00, is_approximate: false}
+          - {source: duval_tax_roll, source_file: dcpao_tpp_2026-12-01.csv.gz, fetched_at_utc: 2026-12-24 03:00:00, is_approximate: true}
+    expect:
+      rows:
+          - {place_id: 'fdacs:K01', place_name: 'Acme Foods LLC'}
+          - {place_id: 'fdacs:K20', place_name: 'Quill Market 12'}
+          - {place_id: 'fdacs:K24', place_name: 'Copal Quartz'}
+          - {place_id: 'fdacs:K29', place_name: 'Zinc / Copal Moss'}
+          - {place_id: 'fdacs:K32', place_name: 'Copal Fern and Acme LLC'}
+          - {place_id: 'fdacs:K34', place_name: 'Cobalt Lane'}
+          - {place_id: 'fdacs:K35', place_name: 'Cobalt Lane'}
+          - {place_id: 'fdacs:K36', place_name: 'Cobalt Lane'}
+          - {place_id: 'fdacs:K37', place_name: 'Cobalt Lane'}
+          - {place_id: 'fdacs:K38', place_name: 'Cobalt'}
+          - {place_id: 'fdacs:K39', place_name: 'Cobalt'}
+          - {place_id: 'fdacs:K40', place_name: 'Cobalt'}
+          - {place_id: 'fdacs:K44', place_name: 'Fern & Corner Market'}
+          - {place_id: 'fdacs:K46', place_name: 'Copal Quartz + Fern Lime'}
+          - {place_id: 'fdacs:K47', place_name: 'Amber Fern & Moss Market'}
+          - {place_id: 'tax:65-T21', place_name: 'COPAL QUARTZ #12'}
+          - {place_id: 'tax:65-T24', place_name: 'ZINC / COPAL MOSS'}
+          - {place_id: 'tax:65-T25', place_name: 'COPAL FERN #12'}
+          - {place_id: 'tax:65-T27', place_name: 'COPAL FERN AND ACME LLC'}
+          - {place_id: 'tax:65-T31', place_name: 'ONYX & COPAL #12'}
+          - {place_id: 'fdacs:K06', place_name: 'Corner Mercado'}
+          - {place_id: 'fdacs:K07', place_name: 'Zebra Lime PA'}
+          - {place_id: 'fdacs:K13', place_name: 'Maria Tulip Market'}
+          - {place_id: 'fdacs:K17', place_name: 'Tulip Market'}
+          - {place_id: 'tax:65-T19', place_name: 'COPAL QUARTZ'}
+          - {place_id: 'tax:65-T03', place_name: 'TULIP MARKET'}
+          - {place_id: 'tax:65-T05', place_name: 'COPAL LIME STORE 12'}
+          - {place_id: 'tax:65-T06', place_name: 'COPAL LIME NO. 12'}
+          - {place_id: 'tax:65-T09', place_name: 'ACME LLC'}
+          - {place_id: 'tax:26-T12', place_name: 'PLUM MARKET'}
+          - {place_id: 'tax:26-T20', place_name: 'ACME LLC'}
+          - {place_id: 'tax:26-T13', place_name: 'ACME LLC'}
+          - {place_id: 'fdacs:K52', place_name: 'Slate Reed LLC'}
+          - {place_id: 'fdacs:K53', place_name: 'Onyx Reed #12'}
+          - {place_id: 'fdacs:K54', place_name: 'Granite Market LLC'}
+          - {place_id: 'fdacs:K55', place_name: 'Onyx Lane #1'}
+          - {place_id: 'fdacs:K56', place_name: 'Onyx Lane #2'}
+          - {place_id: 'fdacs:K57', place_name: 'Onyx Lane #3'}
+          - {place_id: 'fdacs:K59', place_name: 'Slate Fern LLC'}
+          - {place_id: 'fdacs:K60', place_name: 'Slate Fern LLC'}
+          - {place_id: 'fdacs:K61', place_name: 'Slate Fern LLC'}
+          - {place_id: 'fdacs:K63', place_name: 'Basalt''s Things'}
+          - {place_id: 'fdacs:K64', place_name: 'Cobalt Lane LLC'}
+          - {place_id: 'fdacs:K65', place_name: 'Agate Fern PA'}
+          - {place_id: 'fdacs:K66', place_name: 'Limecove'}
+          - {place_id: 'fdacs:K67', place_name: 'Larimar'}
+          - {place_id: 'fdacs:K68', place_name: 'Pyrite Fern Co'}
+          - {place_id: 'tax:65-T36', place_name: 'GRANITE MARKET'}
+          - {place_id: 'tax:65-T38', place_name: 'ONYX LANE'}
+          - {place_id: 'tax:65-T39', place_name: 'TOPAZ FERN'}
+          - {place_id: 'tax:65-T40', place_name: 'TOPAZ MARKET'}
+          - {place_id: 'tax:65-T41', place_name: 'COBALT LANE'}
+          - {place_id: 'tax:65-T45', place_name: 'JASPER LANE AND MOSS'}
+          - {place_id: 'tax:65-T46', place_name: 'JASPER COVE CO'}
+          - {place_id: 'tax:65-T47', place_name: 'JASPER REED'}
+          - {place_id: 'tax:65-T51', place_name: 'AGATE FERN PA'}
+          - {place_id: 'tax:65-T53', place_name: 'PYRITE FERN CO'}
+
+  - name: company_places_takes_a_zip_code_from_one_address_only
+    description: >
+      Ruling R35 one step at a time: which record of the same address may give a
+      ZIP code, which comes first, and which only looks like the same address.
+      It also holds the source and the fetch time of each row.
+    model: company_places
+    given:
+      - input: ref('stg_fdacs__food_permits')
+        rows:
+          - {permit_number: K02, store_name: 'CORNER MARKET', street: '2 N Palm St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # one street, another direction
+          - {permit_number: K03, store_name: 'CORNER MARKET', street: '3 Palm St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # another type
+          - {permit_number: K04, store_name: 'CORNER MARKET', street: '4 Palm St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # another town
+          - {permit_number: K05, store_name: 'CORNER MARKET', street: '5 Palm St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # a hidden name at the address has another ZIP code
+          - {permit_number: K06, store_name: 'Zebra Lime', street: '5 Palm St', city: 'Saint Johns', zip5: '32092', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+          - {permit_number: K07, store_name: 'CORNER MARKET', street: '7 Palm St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # the tax mail goes to the site, and that comes first
+          - {permit_number: K10, store_name: 'CORNER MARKET', street: '10 Palm St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # the company's own address comes before the other records
+          - {permit_number: K14, store_name: 'CORNER MARKET', street: '14 Palm St', city: 'ST JOHNS', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # an address without a town takes the ZIP code
+          - {permit_number: K15, store_name: 'CORNER MARKET', street: '15 Palm St', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # the same building under its suburb's name
+          - {permit_number: K16, store_name: 'CORNER MARKET', street: '15 Palm St', city: 'Fruit Cove', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+      - input: ref('int_food_permit_links')
+        rows:
+          - {source_record_id: K02, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K03, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K04, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K05, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K06, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K07, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K10, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K14, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K15, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: K16, document_number: null, link_status: NO_MATCH, matched_on: null}
+      - input: ref('stg_tax_roll__accounts')
+        rows:
+          - {account_key: 26-T01, county_number: '26', account_number: T01, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ACME LLC', store_name: null, street: '1 PALM ST', city: 'SAINT JOHNS', zip5: '32223', mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP26F202601_20260928T175042Z.csv.gz, names_source_file: dcpao_tpp_2026-12-01.csv.gz}   # two files make this row: the older fetch time counts
+          - {account_key: 65-T02, county_number: '65', account_number: T02, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ACME LLC', store_name: null, street: '2 S PALM ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}
+          - {account_key: 65-T03, county_number: '65', account_number: T03, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ACME LLC', store_name: null, street: '3 PALM AVE', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}
+          - {account_key: 65-T04, county_number: '65', account_number: T04, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ACME LLC', store_name: null, street: '4 PALM ST', city: 'HASTINGS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}
+          - {account_key: 65-T05, county_number: '65', account_number: T05, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ACME LLC', store_name: null, street: '5 PALM ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}
+          - {account_key: 65-T07, county_number: '65', account_number: T07, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ACME LLC', store_name: null, street: '7 PALM ST', city: 'SAINT JOHNS', zip5: null, mail_street: '7 PALM ST', mail_city: 'SAINT JOHNS', mail_state: 'FLORIDA', mail_zip5: '32080', source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}
+          - {account_key: 65-T08, county_number: '65', account_number: T08, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ACME LLC', store_name: null, street: '8 PALM ST', city: 'SAINT JOHNS', zip5: null, mail_street: '8 PALM ST', mail_city: 'MIAMI', mail_state: 'FL', mail_zip5: '33101', source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}   # the tax mail goes to the same line in another town
+          - {account_key: 65-T09, county_number: '65', account_number: T09, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ACME LLC', store_name: null, street: '9 PALM ST', city: 'SAINT JOHNS', zip5: null, mail_street: '9 W PALM ST', mail_city: 'SAINT JOHNS', mail_state: 'FL', mail_zip5: '32080', source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}   # and to the same line with another direction
+          - {account_key: 65-T10, county_number: '65', account_number: T10, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ACME LLC', store_name: null, street: '10 PALM ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}
+          - {account_key: 65-T11, county_number: '65', account_number: T11, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ACME LLC', store_name: null, street: '11 PALM ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}   # the company is at this line in another town
+          - {account_key: 65-T12, county_number: '65', account_number: T12, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ACME LLC', store_name: null, street: '12 PALM ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}   # its ZIP code cannot be read
+          - {account_key: 65-T13, county_number: '65', account_number: T13, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ACME LLC', store_name: null, street: '13 PALM ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}   # it is in another state
+          - {account_key: 65-T14, county_number: '65', account_number: T14, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ACME LLC', store_name: null, street: '14 PALM ST', city: 'UNINCORPORATED', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}
+          - {account_key: 65-T15, county_number: '65', account_number: T15, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ACME LLC', store_name: null, street: '15 PALM ST', city: 'FRUIT COVE', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}
+          - {account_key: 65-T16, county_number: '65', account_number: T16, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ACME LLC', store_name: null, street: '15 PALM ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null}
+      - input: ref('int_tax_account_links')
+        rows:
+          - {source_record_id: 26-T01, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T02, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T03, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T04, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T05, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T07, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T08, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T09, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T10, document_number: C10, link_status: CONFIRMED, matched_on: name_address}
+          - {source_record_id: 65-T11, document_number: C11, link_status: CONFIRMED, matched_on: name_address}
+          - {source_record_id: 65-T12, document_number: C12, link_status: CONFIRMED, matched_on: name_address}
+          - {source_record_id: 65-T13, document_number: C13, link_status: CONFIRMED, matched_on: name_address}
+          - {source_record_id: 65-T14, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T15, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 65-T16, document_number: null, link_status: NO_MATCH, matched_on: null}
+      - input: ref('florida_counties')
+        rows:
+          - {county_number: '26', county_name: Duval}
+          - {county_number: '65', county_name: St. Johns}
+      - input: ref('company_trade_names')
+        rows:
+          - {trade_name: 'Copper Kettle', status: active}
+      - input: ref('store_words')
+        rows:
+          - {word: MARKET, can_be_a_name: false}
+          - {word: MERCADO, can_be_a_name: true}
+      - input: ref('given_names')
+        rows:
+          - {given_name: MARIA}
+          - {given_name: JOSE}
+      - input: ref('entity_lookup')
+        rows:
+          - {document_number: C10, entity_name: 'Ten, Inc.', principal_address_1: '10 PALM STREET', principal_city: 'St Johns', principal_state: FL, principal_zip: '32084'}
+          - {document_number: C11, entity_name: 'Eleven, Inc.', principal_address_1: '11 PALM ST', principal_city: 'Miami', principal_state: FL, principal_zip: '33101'}
+          - {document_number: C12, entity_name: 'Twelve, Inc.', principal_address_1: '12 PALM ST', principal_city: 'St Johns', principal_state: FL, principal_zip: '3208'}
+          - {document_number: C13, entity_name: 'Thirteen, Inc.', principal_address_1: '13 PALM ST', principal_city: 'St Johns', principal_state: GA, principal_zip: '30301'}
+      - input: ref('stg_datum__fetch_manifest')
+        rows:
+          - {source: fdacs,          source_file: fdacs_food_permits_2026-12-24.csv.gz, fetched_at_utc: 2026-12-24 04:00:00, is_approximate: false}
+          - {source: tax_roll,       source_file: NAP65F202601_20261007T140008Z.csv.gz, fetched_at_utc: 2026-12-24 05:00:00, is_approximate: false}
+          - {source: tax_roll,       source_file: NAP26F202601_20260928T175042Z.csv.gz, fetched_at_utc: 2026-12-24 06:00:00, is_approximate: false}
+          - {source: duval_tax_roll, source_file: dcpao_tpp_2026-12-01.csv.gz, fetched_at_utc: 2026-12-24 03:00:00, is_approximate: true}
+    expect:
+      rows:
+          - {place_id: 'tax:26-T01', place_name: 'ACME LLC', zip5: '32223', zip_from: record, latitude: null, longitude: null, position_from: null, matched_on: null, citation: 'Duval County business property tax account T01, 2026 roll', source_file: NAP26F202601_20260928T175042Z.csv.gz, names_source_file: dcpao_tpp_2026-12-01.csv.gz, fetched_at: 2026-12-24 03:00:00, fetched_at_is_approximate: true}
+          - {place_id: 'fdacs:K02', place_name: 'CORNER MARKET', zip5: '32259', zip_from: record, latitude: '30.1', longitude: '-81.6', position_from: record, matched_on: null, citation: 'Florida food store permit K02', source_file: fdacs_food_permits_2026-12-24.csv.gz, names_source_file: null, fetched_at: 2026-12-24 04:00:00, fetched_at_is_approximate: false}
+          - {place_id: 'tax:65-T02', place_name: 'ACME LLC', zip5: null, zip_from: null, latitude: null, longitude: null, position_from: null, matched_on: null, citation: 'St. Johns County business property tax account T02, 2026 roll', source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null, fetched_at: 2026-12-24 05:00:00, fetched_at_is_approximate: false}
+          - {place_id: 'fdacs:K03', place_name: 'CORNER MARKET', zip5: '32259', zip_from: record, latitude: '30.1', longitude: '-81.6', position_from: record, matched_on: null, citation: 'Florida food store permit K03', source_file: fdacs_food_permits_2026-12-24.csv.gz, names_source_file: null, fetched_at: 2026-12-24 04:00:00, fetched_at_is_approximate: false}
+          - {place_id: 'tax:65-T03', place_name: 'ACME LLC', zip5: null, zip_from: null, latitude: null, longitude: null, position_from: null, matched_on: null, citation: 'St. Johns County business property tax account T03, 2026 roll', source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null, fetched_at: 2026-12-24 05:00:00, fetched_at_is_approximate: false}
+          - {place_id: 'fdacs:K04', place_name: 'CORNER MARKET', zip5: '32259', zip_from: record, latitude: '30.1', longitude: '-81.6', position_from: record, matched_on: null, citation: 'Florida food store permit K04', source_file: fdacs_food_permits_2026-12-24.csv.gz, names_source_file: null, fetched_at: 2026-12-24 04:00:00, fetched_at_is_approximate: false}
+          - {place_id: 'tax:65-T04', place_name: 'ACME LLC', zip5: null, zip_from: null, latitude: null, longitude: null, position_from: null, matched_on: null, citation: 'St. Johns County business property tax account T04, 2026 roll', source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null, fetched_at: 2026-12-24 05:00:00, fetched_at_is_approximate: false}
+          - {place_id: 'fdacs:K05', place_name: 'CORNER MARKET', zip5: '32259', zip_from: record, latitude: '30.1', longitude: '-81.6', position_from: record, matched_on: null, citation: 'Florida food store permit K05', source_file: fdacs_food_permits_2026-12-24.csv.gz, names_source_file: null, fetched_at: 2026-12-24 04:00:00, fetched_at_is_approximate: false}
+          - {place_id: 'tax:65-T05', place_name: 'ACME LLC', zip5: null, zip_from: null, latitude: null, longitude: null, position_from: null, matched_on: null, citation: 'St. Johns County business property tax account T05, 2026 roll', source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null, fetched_at: 2026-12-24 05:00:00, fetched_at_is_approximate: false}
+          - {place_id: 'fdacs:K07', place_name: 'CORNER MARKET', zip5: '32259', zip_from: record, latitude: '30.1', longitude: '-81.6', position_from: record, matched_on: null, citation: 'Florida food store permit K07', source_file: fdacs_food_permits_2026-12-24.csv.gz, names_source_file: null, fetched_at: 2026-12-24 04:00:00, fetched_at_is_approximate: false}
+          - {place_id: 'tax:65-T07', place_name: 'ACME LLC', zip5: '32080', zip_from: mailing_address, latitude: '30.1', longitude: '-81.6', position_from: same_address, matched_on: null, citation: 'St. Johns County business property tax account T07, 2026 roll', source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null, fetched_at: 2026-12-24 05:00:00, fetched_at_is_approximate: false}
+          - {place_id: 'tax:65-T08', place_name: 'ACME LLC', zip5: null, zip_from: null, latitude: null, longitude: null, position_from: null, matched_on: null, citation: 'St. Johns County business property tax account T08, 2026 roll', source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null, fetched_at: 2026-12-24 05:00:00, fetched_at_is_approximate: false}
+          - {place_id: 'tax:65-T09', place_name: 'ACME LLC', zip5: null, zip_from: null, latitude: null, longitude: null, position_from: null, matched_on: null, citation: 'St. Johns County business property tax account T09, 2026 roll', source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null, fetched_at: 2026-12-24 05:00:00, fetched_at_is_approximate: false}
+          - {place_id: 'fdacs:K10', place_name: 'CORNER MARKET', zip5: '32259', zip_from: record, latitude: '30.1', longitude: '-81.6', position_from: record, matched_on: null, citation: 'Florida food store permit K10', source_file: fdacs_food_permits_2026-12-24.csv.gz, names_source_file: null, fetched_at: 2026-12-24 04:00:00, fetched_at_is_approximate: false}
+          - {place_id: 'tax:65-T10', place_name: 'Ten, Inc.', zip5: '32084', zip_from: company_address, latitude: '30.1', longitude: '-81.6', position_from: same_address, matched_on: name_address, citation: 'St. Johns County business property tax account T10, 2026 roll', source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null, fetched_at: 2026-12-24 05:00:00, fetched_at_is_approximate: false}
+          - {place_id: 'tax:65-T11', place_name: 'Eleven, Inc.', zip5: null, zip_from: null, latitude: null, longitude: null, position_from: null, matched_on: name_address, citation: 'St. Johns County business property tax account T11, 2026 roll', source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null, fetched_at: 2026-12-24 05:00:00, fetched_at_is_approximate: false}
+          - {place_id: 'tax:65-T12', place_name: 'Twelve, Inc.', zip5: null, zip_from: null, latitude: null, longitude: null, position_from: null, matched_on: name_address, citation: 'St. Johns County business property tax account T12, 2026 roll', source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null, fetched_at: 2026-12-24 05:00:00, fetched_at_is_approximate: false}
+          - {place_id: 'tax:65-T13', place_name: 'Thirteen, Inc.', zip5: null, zip_from: null, latitude: null, longitude: null, position_from: null, matched_on: name_address, citation: 'St. Johns County business property tax account T13, 2026 roll', source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null, fetched_at: 2026-12-24 05:00:00, fetched_at_is_approximate: false}
+          - {place_id: 'fdacs:K14', place_name: 'CORNER MARKET', zip5: '32259', zip_from: record, latitude: '30.1', longitude: '-81.6', position_from: record, matched_on: null, citation: 'Florida food store permit K14', source_file: fdacs_food_permits_2026-12-24.csv.gz, names_source_file: null, fetched_at: 2026-12-24 04:00:00, fetched_at_is_approximate: false}
+          - {place_id: 'tax:65-T14', place_name: 'ACME LLC', zip5: '32259', zip_from: same_address, latitude: '30.1', longitude: '-81.6', position_from: same_address, matched_on: null, citation: 'St. Johns County business property tax account T14, 2026 roll', source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null, fetched_at: 2026-12-24 05:00:00, fetched_at_is_approximate: false}
+          - {place_id: 'fdacs:K15', place_name: 'CORNER MARKET', zip5: '32259', zip_from: record, latitude: '30.1', longitude: '-81.6', position_from: record, matched_on: null, citation: 'Florida food store permit K15', source_file: fdacs_food_permits_2026-12-24.csv.gz, names_source_file: null, fetched_at: 2026-12-24 04:00:00, fetched_at_is_approximate: false}
+          - {place_id: 'fdacs:K16', place_name: 'CORNER MARKET', zip5: '32259', zip_from: record, latitude: '30.1', longitude: '-81.6', position_from: record, matched_on: null, citation: 'Florida food store permit K16', source_file: fdacs_food_permits_2026-12-24.csv.gz, names_source_file: null, fetched_at: 2026-12-24 04:00:00, fetched_at_is_approximate: false}
+          - {place_id: 'tax:65-T15', place_name: 'ACME LLC', zip5: '32259', zip_from: same_address, latitude: '30.1', longitude: '-81.6', position_from: same_address, matched_on: null, citation: 'St. Johns County business property tax account T15, 2026 roll', source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null, fetched_at: 2026-12-24 05:00:00, fetched_at_is_approximate: false}
+          - {place_id: 'tax:65-T16', place_name: 'ACME LLC', zip5: '32259', zip_from: same_address, latitude: '30.1', longitude: '-81.6', position_from: same_address, matched_on: null, citation: 'St. Johns County business property tax account T16, 2026 roll', source_file: NAP65F202601_20261007T140008Z.csv.gz, names_source_file: null, fetched_at: 2026-12-24 05:00:00, fetched_at_is_approximate: false}
+
+  - name: company_places_borrows_only_what_is_the_sites
+    description: >
+      Where a missing ZIP code or map position may come from and where it may not
+      (ruling R35), what is cut from a street line, and names that may be a
+      person's although they hold no given name (ruling R33). Every name and
+      address is invented.
+    model: company_places
+    given:
+      - input: ref('stg_fdacs__food_permits')
+        rows:
+          - {permit_number: Q01, store_name: 'CORNER MART', street: '20 PALM ST', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.0', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # three positions at one address: each keeps its own
+          - {permit_number: Q02, store_name: 'CORNER MART', street: '20 PALM ST', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.2', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+          - {permit_number: Q03, store_name: 'CORNER MART', street: '20 PALM ST', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.9', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+          - {permit_number: Q04, store_name: 'J QUILLBY', street: '21 PALM ST', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # a surname beside an initial
+          - {permit_number: Q05, store_name: 'J. R. QUILLBY #2', street: '21 PALM ST', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # and a number proves nothing there
+          - {permit_number: Q06, store_name: 'T MOON', street: '21 PALM ST', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # the same form, and an active trade name
+          - {permit_number: Q07, store_name: 'FERN MART', street: 'C/O JANE DOE', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # no street is left without the contact
+          - {permit_number: Q08, store_name: 'FERN MART', street: '22 PALM ST ATTN JANE DOE', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # the contact is cut off
+          - {permit_number: Q09, store_name: 'FERN MART', street: '23 PALM ST APT 5 BLDG 2', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # an apartment
+          - {permit_number: Q10, store_name: 'MARIA DOE & ACME LLC', street: '24 PALM ST', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # a person stands before the company
+          - {permit_number: Q11, store_name: 'MARIA DOE & ACME LLC', street: '24 PALM ST', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # the same line with a company: its own name is shown
+          - {permit_number: Q12, store_name: 'CORNER MART', street: '40 PALM ST', city: Tampa, zip5: '33601', county_name: Hillsborough, latitude: '27.9', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # 33601 is a ZIP code of another county
+          - {permit_number: Q13, store_name: 'MARIA DOE & FERN MART LLC', street: '41 PALM ST', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # a store word does not outweigh the person before the company
+          - {permit_number: Q14, store_name: 'FERN MART LLC JANE DOE PA', street: '41 PALM ST', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.1', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # what stands behind the legal word can be one too, so it is cut off
+      - input: ref('int_food_permit_links')
+        rows:
+          - {source_record_id: 'Q01', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 'Q02', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 'Q03', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 'Q04', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 'Q05', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 'Q06', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 'Q07', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 'Q08', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 'Q09', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 'Q10', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 'Q11', document_number: C01, link_status: CONFIRMED, matched_on: name_address}
+          - {source_record_id: 'Q12', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 'Q13', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 'Q14', document_number: null, link_status: NO_MATCH, matched_on: null}
+      - input: ref('stg_tax_roll__accounts')
+        rows:
+          - {account_key: '65-U01', county_number: '65', account_number: U01, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC', store_name: null, street: '20 PALM ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # the middle one of the three positions
+          - {account_key: '65-U02', county_number: '65', account_number: U02, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC', store_name: null, street: '30 PALM ST', city: 'UNINCORPORATED COUNTY', zip5: null, mail_street: '30 PALM ST', mail_city: 'TAMPA', mail_state: 'FL', mail_zip5: '33601', source_file: NAP65F202601_20261007T140008Z.csv.gz}   # outside every town, and no record of the county has 33601
+          - {account_key: '65-U03', county_number: '65', account_number: U03, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC', store_name: null, street: '31 PALM ST', city: 'UNINCORPORATED COUNTY', zip5: null, mail_street: '31 PALM ST', mail_city: 'SAINT JOHNS', mail_state: 'FL', mail_zip5: '32259', source_file: NAP65F202601_20261007T140008Z.csv.gz}   # 32259 is a ZIP code of the county
+          - {account_key: '65-U04', county_number: '65', account_number: U04, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC', store_name: null, street: '32 PALM ST', city: 'SAINT JOHNS', zip5: null, mail_street: '32 PALM AVE', mail_city: 'SAINT JOHNS', mail_state: 'FL', mail_zip5: '32259', source_file: NAP65F202601_20261007T140008Z.csv.gz}   # another street type
+          - {account_key: '65-U05', county_number: '65', account_number: U05, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC', store_name: null, street: '33 N PALM ST', city: 'SAINT JOHNS', zip5: null, mail_street: '33 S PALM ST', mail_city: 'SAINT JOHNS', mail_state: 'FL', mail_zip5: '32259', source_file: NAP65F202601_20261007T140008Z.csv.gz}   # another direction
+          - {account_key: '65-U06', county_number: '65', account_number: U06, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC', store_name: null, street: '34 PALM ST', city: 'SAINT JOHNS', zip5: null, mail_street: '34 PALM ST', mail_city: 'HASTINGS', mail_state: 'FL', mail_zip5: '32259', source_file: NAP65F202601_20261007T140008Z.csv.gz}   # another town
+          - {account_key: '65-U07', county_number: '65', account_number: U07, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'OSCAR RETAIL INC', store_name: null, street: '500 LAKE AVENUE', city: 'SAINT JOHNS', zip5: null, mail_street: '500 LAKE AVE', mail_city: 'SAINT JOHNS', mail_state: 'FL', mail_zip5: '32259', source_file: NAP65F202601_20261007T140008Z.csv.gz}   # the mailing address comes before the address of the company, 32092
+          - {account_key: '65-U08', county_number: '65', account_number: U08, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'OSCAR RETAIL LLC', store_name: null, street: '9 FAR ST', city: 'UNINCORPORATED COUNTY', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # the company is at 9 FAR ST in Tampa
+          - {account_key: '65-U09', county_number: '65', account_number: U09, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'OSCAR RETAIL CORP', store_name: null, street: '35 PALM ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # the company is on 35 PALM AVE
+          - {account_key: '65-U10', county_number: '65', account_number: U10, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'J QUILLBY #2', store_name: null, street: '36 PALM ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}
+          - {account_key: '65-U11', county_number: '65', account_number: U11, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'T MOON', store_name: null, street: '37 PALM ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}
+          - {account_key: '65-U12', county_number: '65', account_number: U12, roll_date: 2026-01-01, industry_code: null, owner_name: 'UNKNOWN HOLDINGS LLC', store_name: null, street: '38 PALM ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # no industry on record
+          - {account_key: '65-U13', county_number: '65', account_number: U13, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'MARIA DOE & ACME LLC', store_name: null, street: '39 PALM ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # a person stands before the company
+          - {account_key: '65-U14', county_number: '65', account_number: U14, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC', store_name: null, street: '42 PALM ST ATTN JANE DOE', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # the contact is cut off here too
+          - {account_key: '65-U15', county_number: '65', account_number: U15, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'FERN LLC JANE DOE PA #12', store_name: null, street: '43 PALM ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # and a store number behind it does not bring it back
+      - input: ref('int_tax_account_links')
+        rows:
+          - {source_record_id: '65-U01', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: '65-U02', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: '65-U03', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: '65-U04', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: '65-U05', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: '65-U06', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: '65-U07', document_number: C01, link_status: CONFIRMED, matched_on: name_address}
+          - {source_record_id: '65-U08', document_number: C02, link_status: CONFIRMED, matched_on: name_address}
+          - {source_record_id: '65-U09', document_number: C03, link_status: CONFIRMED, matched_on: name_address}
+          - {source_record_id: '65-U10', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: '65-U11', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: '65-U12', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: '65-U13', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: '65-U14', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: '65-U15', document_number: null, link_status: NO_MATCH, matched_on: null}
+      - input: ref('florida_counties')
+        rows:
+          - {county_number: '65', county_name: St. Johns}
+      - input: ref('company_trade_names')
+        rows:
+          - {trade_name: 'T. Moon', status: active}
+      - input: ref('store_words')
+        rows:
+          - {word: MART, can_be_a_name: false}
+      - input: ref('given_names')
+        rows:
+          - {given_name: MARIA}
+      - input: ref('entity_lookup')
+        rows:
+          - {document_number: C01, entity_name: 'Oscar Retail, Inc.', principal_address_1: '500 LAKE AVE', principal_city: 'SAINT JOHNS', principal_state: FL, principal_zip: '32092'}
+          - {document_number: C02, entity_name: 'Oscar Retail, LLC', principal_address_1: '9 FAR ST', principal_city: TAMPA, principal_state: FL, principal_zip: '33601'}
+          - {document_number: C03, entity_name: 'Oscar Retail Corp', principal_address_1: '35 PALM AVE', principal_city: 'SAINT JOHNS', principal_state: FL, principal_zip: '32259'}
+      - input: ref('stg_datum__fetch_manifest')
+        rows:
+          - {source: fdacs, source_file: fdacs_food_permits_2026-12-24.csv.gz, fetched_at_utc: 2026-12-24 04:03:14, is_approximate: false}
+          - {source: tax_roll, source_file: NAP65F202601_20261007T140008Z.csv.gz, fetched_at_utc: 2026-12-24 00:55:31, is_approximate: true}
+    expect:
+      rows:
+          - {place_id: 'fdacs:Q01', place_name: 'CORNER MART', street: '20 PALM ST', zip5: '32259', zip_from: record, latitude: '30.0', position_from: record, fetched_at_is_approximate: false}
+          - {place_id: 'fdacs:Q02', place_name: 'CORNER MART', street: '20 PALM ST', zip5: '32259', zip_from: record, latitude: '30.2', position_from: record, fetched_at_is_approximate: false}
+          - {place_id: 'fdacs:Q03', place_name: 'CORNER MART', street: '20 PALM ST', zip5: '32259', zip_from: record, latitude: '30.9', position_from: record, fetched_at_is_approximate: false}
+          - {place_id: 'fdacs:Q06', place_name: 'T MOON', street: '21 PALM ST', zip5: '32259', zip_from: record, latitude: '30.1', position_from: record, fetched_at_is_approximate: false}
+          - {place_id: 'fdacs:Q08', place_name: 'FERN MART', street: '22 PALM ST', zip5: '32259', zip_from: record, latitude: '30.1', position_from: record, fetched_at_is_approximate: false}
+          - {place_id: 'fdacs:Q11', place_name: 'Oscar Retail, Inc.', street: '24 PALM ST', zip5: '32259', zip_from: record, latitude: '30.1', position_from: record, fetched_at_is_approximate: false}
+          - {place_id: 'fdacs:Q12', place_name: 'CORNER MART', street: '40 PALM ST', zip5: '33601', zip_from: record, latitude: '27.9', position_from: record, fetched_at_is_approximate: false}
+          - {place_id: 'fdacs:Q14', place_name: 'FERN MART LLC', street: '41 PALM ST', zip5: '32259', zip_from: record, latitude: '30.1', position_from: record, fetched_at_is_approximate: false}
+          - {place_id: 'tax:65-U01', place_name: 'UNKNOWN HOLDINGS LLC', street: '20 PALM ST', zip5: '32259', zip_from: same_address, latitude: '30.2', position_from: same_address, fetched_at_is_approximate: true}
+          - {place_id: 'tax:65-U02', place_name: 'UNKNOWN HOLDINGS LLC', street: '30 PALM ST', zip5: null, zip_from: null, latitude: null, position_from: null, fetched_at_is_approximate: true}
+          - {place_id: 'tax:65-U03', place_name: 'UNKNOWN HOLDINGS LLC', street: '31 PALM ST', zip5: '32259', zip_from: mailing_address, latitude: null, position_from: null, fetched_at_is_approximate: true}
+          - {place_id: 'tax:65-U04', place_name: 'UNKNOWN HOLDINGS LLC', street: '32 PALM ST', zip5: null, zip_from: null, latitude: null, position_from: null, fetched_at_is_approximate: true}
+          - {place_id: 'tax:65-U05', place_name: 'UNKNOWN HOLDINGS LLC', street: '33 N PALM ST', zip5: null, zip_from: null, latitude: null, position_from: null, fetched_at_is_approximate: true}
+          - {place_id: 'tax:65-U06', place_name: 'UNKNOWN HOLDINGS LLC', street: '34 PALM ST', zip5: null, zip_from: null, latitude: null, position_from: null, fetched_at_is_approximate: true}
+          - {place_id: 'tax:65-U07', place_name: 'Oscar Retail, Inc.', street: '500 LAKE AVENUE', zip5: '32259', zip_from: mailing_address, latitude: null, position_from: null, fetched_at_is_approximate: true}
+          - {place_id: 'tax:65-U08', place_name: 'Oscar Retail, LLC', street: '9 FAR ST', zip5: null, zip_from: null, latitude: null, position_from: null, fetched_at_is_approximate: true}
+          - {place_id: 'tax:65-U09', place_name: 'Oscar Retail Corp', street: '35 PALM ST', zip5: null, zip_from: null, latitude: null, position_from: null, fetched_at_is_approximate: true}
+          - {place_id: 'tax:65-U11', place_name: 'T MOON', street: '37 PALM ST', zip5: null, zip_from: null, latitude: null, position_from: null, fetched_at_is_approximate: true}
+          - {place_id: 'tax:65-U12', place_name: 'UNKNOWN HOLDINGS LLC', street: '38 PALM ST', zip5: null, zip_from: null, latitude: null, position_from: null, fetched_at_is_approximate: true}
+          - {place_id: 'tax:65-U14', place_name: 'UNKNOWN HOLDINGS LLC', street: '42 PALM ST', zip5: null, zip_from: null, latitude: null, position_from: null, fetched_at_is_approximate: true}
+          - {place_id: 'tax:65-U15', place_name: 'FERN LLC', street: '43 PALM ST', zip5: null, zip_from: null, latitude: null, position_from: null, fetched_at_is_approximate: true}
+
+  - name: company_places_are_placed_by_a_neighbor_for_distances_only
+    description: >
+      Which house on the same street lends its ZIP code to a site that has none
+      (ruling R36). Every name and address is invented.
+    model: company_places
+    given:
+      - input: ref('stg_fdacs__food_permits')
+        rows:
+          - {permit_number: N01, store_name: 'CORNER MART', street: '400 FERN PAVILION DR', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.0', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+          - {permit_number: N02, store_name: 'CORNER MART', street: '900 FERN PAVILION DR', city: 'Saint Johns', zip5: '32092', county_name: St. Johns, latitude: '30.0', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+          - {permit_number: N03, store_name: 'CORNER MART', street: '10 OAK RD', city: 'Saint Johns', zip5: '32259', county_name: St. Johns, latitude: '30.0', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+          - {permit_number: N04, store_name: 'CORNER MART', street: '100 MOSS LN', city: 'Hastings', zip5: '32145', county_name: St. Johns, latitude: '30.0', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+          - {permit_number: N05, store_name: 'CORNER MART', street: '100 MOSS LN', city: 'Elkton', zip5: '32145', county_name: St. Johns, latitude: '30.0', longitude: '-81.6', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+      - input: ref('int_food_permit_links')
+        rows:
+          - {source_record_id: 'N01', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 'N02', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 'N03', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 'N04', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: 'N05', document_number: null, link_status: NO_MATCH, matched_on: null}
+      - input: ref('stg_tax_roll__accounts')
+        rows:
+          - {account_key: '65-V01', county_number: '65', account_number: V01, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC', store_name: null, street: '435 FERN PAVILION DR', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # the nearest number is 400
+          - {account_key: '65-V02', county_number: '65', account_number: V02, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC', store_name: null, street: '1011 OAK RD', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # more than 1,000 numbers from 10
+          - {account_key: '65-V03', county_number: '65', account_number: V03, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC', store_name: null, street: '12 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # another type of street
+          - {account_key: '65-V04', county_number: '65', account_number: V04, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC', store_name: null, street: '102 MOSS LN', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # its one neighbor names another town
+          - {account_key: '65-V05', county_number: '65', account_number: V05, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC', store_name: null, street: '104 MOSS LN', city: null, zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # names no town, so nothing speaks against the neighbor
+          - {account_key: '65-V06', county_number: '65', account_number: V06, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC', store_name: null, street: '440 N FERN PAVILION DR', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # another direction
+          - {account_key: '65-V07', county_number: '65', account_number: V07, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC', store_name: null, street: '950 FERN PAVILION DR', city: 'SAINT JOHNS', zip5: '32092', mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # has a ZIP code of its own
+          - {account_key: '65-V08', county_number: '65', account_number: V08, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC', store_name: null, street: '437 FERN PAVILION DR', city: 'SAINT JOHNS', zip5: null, mail_street: '437 FERN PAVILION DR', mail_city: 'SAINT JOHNS', mail_state: FL, mail_zip5: '32259', source_file: NAP65F202601_20261007T140008Z.csv.gz}   # gets a ZIP code by ruling R35
+          - {account_key: '65-V09', county_number: '65', account_number: V09, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC', store_name: null, street: '899 FERN PAVILION DR', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # the nearest number is 900
+          - {account_key: '65-V10', county_number: '65', account_number: V10, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC', store_name: null, street: '700 FERN PAVILION DR', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}
+          - {account_key: '65-V11', county_number: '65', account_number: V11, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC', store_name: null, street: '106 MOSS LN', city: 'HASTINGS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # one building stands under two towns
+          - {account_key: '65-V12', county_number: '65', account_number: V12, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC', store_name: null, street: '108 MOSS LN', city: 'ELKTON', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}
+      - input: ref('int_tax_account_links')
+        rows:
+          - {source_record_id: '65-V01', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: '65-V02', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: '65-V03', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: '65-V04', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: '65-V05', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: '65-V06', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: '65-V07', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: '65-V08', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: '65-V09', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: '65-V10', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: '65-V11', document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: '65-V12', document_number: null, link_status: NO_MATCH, matched_on: null}
+      - input: ref('florida_counties')
+        rows:
+          - {county_number: '65', county_name: St. Johns}
+      - input: ref('company_trade_names')
+        rows:
+          - {trade_name: 'T. Moon', status: active}
+      - input: ref('store_words')
+        rows:
+          - {word: MART, can_be_a_name: false}
+      - input: ref('given_names')
+        rows:
+          - {given_name: MARIA}
+      - input: ref('entity_lookup')
+        rows:
+          - {document_number: C01, entity_name: 'Oscar Retail, Inc.', principal_address_1: '500 LAKE AVE', principal_city: 'SAINT JOHNS', principal_state: FL, principal_zip: '32092'}
+          - {document_number: C02, entity_name: 'Oscar Retail, LLC', principal_address_1: '9 FAR ST', principal_city: TAMPA, principal_state: FL, principal_zip: '33601'}
+          - {document_number: C03, entity_name: 'Oscar Retail Corp', principal_address_1: '35 PALM AVE', principal_city: 'SAINT JOHNS', principal_state: FL, principal_zip: '32259'}
+      - input: ref('stg_datum__fetch_manifest')
+        rows:
+          - {source: fdacs, source_file: fdacs_food_permits_2026-12-24.csv.gz, fetched_at_utc: 2026-12-24 04:03:14, is_approximate: false}
+          - {source: tax_roll, source_file: NAP65F202601_20261007T140008Z.csv.gz, fetched_at_utc: 2026-12-24 00:55:31, is_approximate: true}
+    expect:
+      rows:
+          - {place_id: 'fdacs:N01', zip5: '32259', near_zip5: null}
+          - {place_id: 'fdacs:N02', zip5: '32092', near_zip5: null}
+          - {place_id: 'fdacs:N03', zip5: '32259', near_zip5: null}
+          - {place_id: 'fdacs:N04', zip5: '32145', near_zip5: null}
+          - {place_id: 'fdacs:N05', zip5: '32145', near_zip5: null}
+          - {place_id: 'tax:65-V01', zip5: null, near_zip5: '32259'}
+          - {place_id: 'tax:65-V02', zip5: null, near_zip5: null}
+          - {place_id: 'tax:65-V03', zip5: null, near_zip5: null}
+          - {place_id: 'tax:65-V04', zip5: null, near_zip5: null}
+          - {place_id: 'tax:65-V05', zip5: null, near_zip5: '32145'}
+          - {place_id: 'tax:65-V06', zip5: null, near_zip5: null}
+          - {place_id: 'tax:65-V07', zip5: '32092', near_zip5: null}
+          - {place_id: 'tax:65-V08', zip5: '32259', near_zip5: null}
+          - {place_id: 'tax:65-V09', zip5: null, near_zip5: '32092'}
+          - {place_id: 'tax:65-V10', zip5: null, near_zip5: '32092'}
+          - {place_id: 'tax:65-V11', zip5: null, near_zip5: '32145'}
+          - {place_id: 'tax:65-V12', zip5: null, near_zip5: '32145'}
