@@ -668,10 +668,10 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
   promised for it went out the same afternoon. The answers stay out of this file, because the repo is public.
   No contractor has agreed to a research call yet.
 - **The first misses in the live beta.** Andres tried the app that afternoon, and three searches fell short. A
-  store typed by its shopping center's name and street address was not found. The records Datum holds do not
-  have that address, and so a search by address would not have found it either. A name typed with "and" was
-  missed where the company is registered with "&". The right name did find the company, and the card showed
-  only its headquarters. The fix for "and" is being built, and it will be a pull request of its own.
+  store typed by its shopping center's name and street address was not found. The records Datum holds do not have
+  that address, and so a search by address would not have found it either. A name typed with "and" was missed
+  where the company is registered with "&". The right name did find the company, and the card showed only its
+  headquarters. The fix for "and" was built that evening, as pull request 127.
 - **The gift cards.** Andres decided that both cards are from Home Depot, the $10 one for the survey and the $50
   one for a call. The survey card is also no longer limited to the first 50 answers (decision d38). Pull request
   121 changed the app's page, the outreach scripts and the tests that evening.
@@ -691,6 +691,25 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
   CSS and JavaScript each do.
 - **The Next list.** The launch estimate is now Dec 25, 2026, and four steps were added. The automatic check
   of the Mac's restart command moves to "Later", because the Mac no longer serves the app.
+
+### Day 15, later — 2026-12-24, just after midnight: a typed "and" finds "&", and three answers on the search
+
+- **Two merges.** Andres said yes to pull requests 127 and 128, and Railway had each one live within two minutes
+  of its merge. The search that had found nobody was then repeated in the live app, the bookstore chain's name
+  with "and" and an extra s, and it listed five companies of the chain.
+- **Pull request 127.** A name typed with "and" now also finds a company registered with "&", and the other way
+  round. The launch numbers did not move: the right company is among the first five for 783 of the 1,000 test
+  notes, and 99 of 100 companies are found in five tries. Names with either of the two are slower. On the test
+  machine, 95 of 100 such searches finish within 1.4 seconds, where it was 0.7.
+- **Pull request 128.** The rule in `REVIEW.md` that has a reviewer check every claim on the public page still
+  pointed at the old static page. It now covers the app's home page.
+- **Three answers from Andres.** "And" and "&" will count as the same word when companies are put in order
+  (question Q152). When a name finds nobody, the app will search the address that was typed (question Q153).
+  Among names that fit, a company with exactly the typed ZIP code will come first (question Q105). None of the
+  three is in the app yet.
+- **The study notes.** `CONCEPTS.md` gains five sections, on two spellings of one name, what a saved test set
+  cannot show, mutation testing, slowly changing dimensions, and `robots.txt` against `noindex`. It also corrects
+  a sentence that said hooks always run. `UNIX_COMMANDS.md` gains the flags that choose a model for one session.
 
 ---
 
