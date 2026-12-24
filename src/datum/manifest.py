@@ -30,7 +30,7 @@ from pathlib import Path                    # file paths that work on any operat
 REPO_ROOT = Path(__file__).resolve().parents[2]            # this file is src/datum/manifest.py → go up 2 folders to the repo root
 MANIFEST_PATH = REPO_ROOT / "data" / "raw" / "fetch_manifest.csv"   # one manifest for every source; data/ is gitignored
 COLUMNS = ("source", "file_name", "source_url", "fetched_at_utc", "size_bytes", "sha256", "is_approximate")   # the CSV header, in order
-SOURCES = ("dbpr", "duval", "sunbiz_flr", "sunbiz_cor", "sunbiz_fic", "fdacs")   # the only values allowed in the source column. sunbiz_cor (the company register) joined in leg C1, sunbiz_fic (fictitious names) in leg F1, and fdacs (food store permits) in leg N1
+SOURCES = ("dbpr", "duval", "sunbiz_flr", "sunbiz_cor", "sunbiz_fic", "fdacs", "tax_roll", "duval_tax_roll")   # the only values allowed in the source column. sunbiz_cor (the company register) joined in leg C1, sunbiz_fic (fictitious names) in leg F1, and the three store records (food store permits, the tax roll, and Jacksonville's copy of it) in leg N1
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"                         # ISO 8601 in UTC, e.g. 2026-11-18T07:15:02Z (Z = "zero offset" = UTC)
 
 

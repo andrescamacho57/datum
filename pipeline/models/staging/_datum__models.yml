@@ -25,12 +25,14 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: ['dbpr', 'duval', 'sunbiz_flr', 'sunbiz_cor', 'sunbiz_fic', 'fdacs']
+                values: ['dbpr', 'duval', 'sunbiz_flr', 'sunbiz_cor', 'sunbiz_fic', 'fdacs', 'tax_roll', 'duval_tax_roll']
           # A new source must be added here on purpose. sunbiz_cor is the
           # state's corporate files (the company register), added in leg C1
           # so that a company's own record has a fetch time. sunbiz_fic is
           # the state's fictitious-name files, added in leg F1. fdacs is the
-          # state's list of food store permits, added in leg N1.
+          # state's list of food store permits, tax_roll the business property
+          # tax roll of all counties, and duval_tax_roll Jacksonville's own copy
+          # of it, all three added in leg N1.
           # tests/test_manifest.py compares this list with the program's.
 
       - name: source_file
