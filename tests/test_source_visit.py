@@ -7,6 +7,8 @@ the state's own file names: what a listing holds is a name, a size and a time.
 Run from ~/datum:  pytest tests/test_source_visit.py
 """
 
+import signal
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -28,6 +30,7 @@ def listing() -> dict[str, list[str]]:
     others = ["2025", "Readme.txt", "20261399c.zip"]
     return {
         "doc/cor": ["20261223c.txt", "20261222c.txt", *others],
+        "doc/cor/events": ["20261223ce.txt", "20261222ce.txt", *others],
         "doc/flr/filings": ["20261223flrf.txt", "20261222flrf.txt", *others],
         "doc/flr/debtors": ["20261223flrd.txt", "20261222flrd.txt", *others],
         "doc/flr/events": ["20261223flre.txt", "20261222flre.txt", *others],
@@ -62,6 +65,11 @@ class FileServer:
         self.closed = True
 
 
+@pytest.fixture(autouse=True)
+def two_permits_are_enough(monkeypatch):
+    monkeypatch.setattr(fdacs, "MIN_ROWS", 2)                             # what the fixture's count says
+
+
 def web(url: str) -> bytes:
     if url == tax_roll.LISTING:
         return (FIXTURES / "tax_roll" / "nap_folder.json").read_bytes()
@@ -85,7 +93,7 @@ def test_a_visit_names_the_newest_file_of_every_source_and_when_it_was_posted():
     assert said[1] == "ok company filings: 20261223c.txt, 1,234,567 bytes, posted Wed Dec 23 2026, 06:00 AM Eastern"
     assert said[2].startswith("ok company filings: 20261222c.txt")        # the newest first, then the ones before it
     text = "\n".join(said)
-    for name in ("20261223flrf.txt", "20261223flrd.txt", "20261223flre.txt", "20261223flrs.txt", "20261223f.txt", "20261223fe.txt",
+    for name in ("20261223flrf.txt", "20261223flrd.txt", "20261223flre.txt", "20261223flrs.txt", "20261223f.txt", "20261223fe.txt", "20261223ce.txt",
                  "cordata.zip", "flrf.zip", "flrd.zip", "flre.zip", "flrs.zip", "ficdata.zip", "ficevt.zip"):
         assert f": {name}, " in text, name
     assert "2025" not in text and "Readme" not in text and "20261399" not in text and "corevent" not in text
@@ -123,8 +131,34 @@ def test_a_folder_that_fails_is_named_and_the_rest_is_still_asked():
     assert not answered and said[-1] == "At least one publisher did not answer."
     assert "FAILED company filings: FileNotFoundError: doc/cor" in said
     assert "FAILED trade name filings: LookupError: no such file among the 1 names in doc/fic" in said
-    assert "FAILED the state's file server: LookupError: 2 of 14 kinds of file were not found" in said
+    assert "FAILED the state's file server: LookupError: 2 of 15 kinds of file were not found" in said
     assert any(line.startswith("ok list of trade name events: ficevt.zip") for line in said) and server.closed
+
+
+def test_a_quarterly_folder_that_refuses_is_asked_once():
+    names = listing()
+    del names["doc/quarterly/flr"]
+    server = FileServer(names)
+    answered, said = run(server)
+    assert not answered and server.asked.count("doc/quarterly/flr") == 1
+    assert len([line for line in said if line.startswith("FAILED list of lien")]) == 4
+
+
+def test_a_server_that_never_answers_is_given_up_and_the_other_three_are_asked(monkeypatch):
+    # paramiko's open_sftp() waits on an event with no limit, as this stand-in does.
+    monkeypatch.setattr("datum.source_visit.LONGEST_VISIT", 1)
+    server = FileServer(listing())
+    server.open_sftp = lambda: threading.Event().wait(20)
+    answered, said = run(server)
+    assert not answered and "FAILED the state's file server: TimeoutError: no end after 1 seconds" in said
+    assert sum(line.startswith("ok ") for line in said) == 3 and server.closed
+    assert signal.alarm(0) == 0                                           # no alarm is left that could end the next publisher's turn
+
+
+def test_a_food_layer_with_too_few_permits_is_a_failure(monkeypatch):
+    monkeypatch.setattr(fdacs, "MIN_ROWS", 3)
+    answered, said = run(FileServer(listing()))
+    assert not answered and "FAILED the food permits: LookupError: 2 permits, expected at least 3" in said
 
 
 def test_a_server_that_closes_the_line_does_not_stop_the_other_three():

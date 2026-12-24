@@ -6,8 +6,9 @@ that runs there, which file is the newest, and when was it posted? The posting t
 what hour the refresh should run.
 
 What it asks, once per run:
-    1. sftp.floridados.gov: one connection, and the names in ten folders: company filings,
-       federal liens and trade names, daily and quarterly.
+    1. sftp.floridados.gov: one connection, and the names in eleven folders: company filings
+       and company events, federal liens and trade names, daily and quarterly. No program loads
+       the company events yet (step 8 of the refresh plan).
     2. floridarevenue.com: the names in the state's folder of tax rolls.
     3. www.jacksonville.gov: the page that links to the county's own tax roll.
     4. gis.fdacs.gov: how many food permits there are. The layer gives no date.
@@ -20,6 +21,8 @@ Run from ~/datum with the project's virtual environment active:
 Exit code 0 means that every publisher answered, and 1 that at least one did not.
 """
 
+import re
+import signal
 import sys
 from collections.abc import Callable
 from datetime import date, datetime, timezone
@@ -29,6 +32,9 @@ from datum import fdacs, sunbiz_cor, sunbiz_fic, sunbiz_flr, tax_roll
 from datum.http_fetch import fetch
 
 EASTERN = ZoneInfo("America/New_York")
+COMPANY_EVENTS = "doc/cor/events"           # closings and other changes to existing companies (docs/access/sunbiz.md)
+COMPANY_EVENTS_NAME = re.compile(r"\d{8}ce\.txt")
+LONGEST_VISIT = 300                         # seconds for one publisher. paramiko waits for ever when a server takes the login and then says nothing
 LAST_FILES = 5                              # of a daily folder: enough to see whether the state posts at a steady hour
 
 Ask = Callable[[str], bytes]
@@ -40,7 +46,8 @@ def folders() -> list[tuple[str, str, Callable[[str], object]]]:
     def only(name: str) -> Callable[[str], bool]:
         return lambda listed: listed == name
 
-    daily = [("company filings", sunbiz_cor.DAILY_DIR, sunbiz_cor.DAILY_NAME.fullmatch)]
+    daily = [("company filings", sunbiz_cor.DAILY_DIR, sunbiz_cor.DAILY_NAME.fullmatch),
+             ("company events", COMPANY_EVENTS, COMPANY_EVENTS_NAME.fullmatch)]
     daily += [(f"lien {kind.name}", kind.remote_dir, sunbiz_flr.FlrDailyFile.from_name) for kind in sunbiz_flr.KINDS]
     daily += [(f"trade name {kind.name}", kind.remote_dir, sunbiz_fic.FicDailyFile.from_name) for kind in sunbiz_fic.KINDS]
     quarterly = [("company list", sunbiz_cor.QUARTERLY_DIR, only(sunbiz_cor.QUARTERLY_ZIP.name))]
@@ -63,6 +70,19 @@ def attempt(what: str, visit: Callable[[], None], say: Say) -> bool:
     return True
 
 
+def attempt_in_time(what: str, visit: Callable[[], None], say: Say) -> bool:
+    """attempt(), ended after LONGEST_VISIT, so that a publisher that never answers cannot keep the next one waiting."""
+    def too_long(signal_number, frame):
+        raise TimeoutError(f"no end after {LONGEST_VISIT} seconds")
+
+    signal.signal(signal.SIGALRM, too_long)     # the operating system's alarm clock. It interrupts any wait
+    signal.alarm(LONGEST_VISIT)
+    try:
+        return attempt(what, visit, say)
+    finally:
+        signal.alarm(0)
+
+
 def visit_file_server(connect: Callable, say: Say) -> None:
     """List each folder once, over one connection, and say when its newest files were posted."""
     client = connect()
@@ -73,6 +93,7 @@ def visit_file_server(connect: Callable, say: Say) -> None:
 
         def look(what: str, folder: str, counts: Callable[[str], object]) -> None:
             if folder not in listings:
+                listings[folder] = []       # stays so when the server refuses, and the folder is not asked for again
                 listings[folder] = sftp.listdir_attr(folder)
             files = sorted((entry for entry in listings[folder] if counts(entry.filename)), key=lambda entry: entry.filename)
             if not files:
@@ -101,6 +122,8 @@ def visit_duval_roll(ask: Ask, say: Say, today: date) -> None:
 
 def visit_food_permits(ask: Ask, say: Say) -> None:
     count = fdacs.answer_to({"where": "1=1", "returnCountOnly": "true"}, "count", ask)
+    if count < fdacs.MIN_ROWS:
+        raise LookupError(f"{count:,} permits, expected at least {fdacs.MIN_ROWS:,}")
     say(f"ok food permits: {count:,} permits, the layer gives no date")
 
 
@@ -109,10 +132,10 @@ def visit(connect: Callable = sunbiz_flr.connect, ask: Ask = fetch, say: Say = p
     now = now or datetime.now(timezone.utc)
     say(f"Visit of {eastern(now)}")
     answers = [
-        attempt("the state's file server", lambda: visit_file_server(connect, say), say),
-        attempt("the state tax roll", lambda: visit_state_roll(ask, say), say),
-        attempt("Jacksonville's tax roll", lambda: visit_duval_roll(ask, say, now.astimezone(EASTERN).date()), say),
-        attempt("the food permits", lambda: visit_food_permits(ask, say), say),
+        attempt_in_time("the state's file server", lambda: visit_file_server(connect, say), say),
+        attempt_in_time("the state tax roll", lambda: visit_state_roll(ask, say), say),
+        attempt_in_time("Jacksonville's tax roll", lambda: visit_duval_roll(ask, say, now.astimezone(EASTERN).date()), say),
+        attempt_in_time("the food permits", lambda: visit_food_permits(ask, say), say),
     ]
     say("Every publisher answered." if all(answers) else "At least one publisher did not answer.")
     return all(answers)
