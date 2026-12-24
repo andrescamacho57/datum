@@ -22,6 +22,10 @@
 -- Becomes the view DATUM.DEV_STAGING.STG_SUNBIZ__FIC_FILINGS.
 -- ---------------------------------------------------------------------------
 
+-- depends_on: {{ ref('stg_datum__state_lists') }}
+-- A comment to SQL and an instruction to dbt: when a full list did not arrive
+-- whole, a test on that table fails and dbt skips this model.
+
 
 with source as (
     -- STEP 1: read the raw table and label each row with its file kind and
@@ -31,22 +35,8 @@ with source as (
         source_file,                                 -- which staged file the line came from (provenance)
         loaded_at,                                   -- when COPY loaded it (provenance)
 
-        case                                         -- a daily file is named for its date: 20261003f.txt.gz
-            when regexp_like(source_file, '[0-9]{8}f\\.txt\\.gz') then 'daily'
-            else 'quarterly'                         -- otherwise it is the snapshot, FICFILE.TXT.gz
-        end as source_kind,
-        -- regexp_like must match the WHOLE text: eight digits, the letter f,
-        -- then the literal ending .txt.gz. The two backslashes reach the
-        -- pattern as one, which makes each dot a literal dot.
-
-        case
-            when regexp_like(source_file, '[0-9]{8}f\\.txt\\.gz')
-                then try_to_date(left(source_file, 8), 'YYYYMMDD')   -- daily: the date is in the name
-            else '{{ var("sunbiz_fic_snapshot_date") }}'::date
-            -- quarterly: the day the state wrote the snapshot. The file has
-            -- no date in its name, so the date is one project variable
-            -- (dbt_project.yml), read by every fictitious-name model.
-        end as published_on
+        {{ state_file_kind('source_file') }} as source_kind,    -- 'daily' or 'quarterly', read from the file's name (macros/state_files.sql)
+        {{ state_file_date('source_file') }} as published_on    -- the date the state published the file, read from the same name
     from {{ source('sunbiz', 'sunbiz_fic_filings') }}
 ),
 

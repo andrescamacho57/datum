@@ -20,6 +20,10 @@
 -- corporate file. The convention is stg_<source>__<table>.
 -- ---------------------------------------------------------------------------
 
+-- depends_on: {{ ref('stg_datum__state_lists') }}
+-- A comment to SQL and an instruction to dbt: when a full list did not arrive
+-- whole, a test on that table fails and dbt skips this model.
+
 
 -- The query is built in steps called CTEs (common table expressions).
 -- `with name as ( ... )` defines a named, temporary result that later steps
@@ -50,13 +54,10 @@ quarterly as (
         source_file,
         loaded_at,
         'quarterly' as source_kind,
-        '2026-10-07'::date as published_on
-        -- The snapshot's files are named cordata0-9 with no date in the name,
-        -- so the date is written here. It comes from the state's own file
-        -- timestamps inside cordata.zip (`unzip -l`, all 2026-10-07).
-        -- `::date` converts the text '2026-10-07' to a DATE value.
-        -- REVISIT when the January 2027 snapshot arrives: one hardcoded date
-        -- can't describe two snapshots. Then the date moves into raw at COPY time.
+        {{ state_file_date('source_file') }} as published_on
+        -- The day the state wrote this snapshot, read from the file's name by
+        -- the macro in macros/state_files.sql: 20270107_cordata0.txt.gz. The
+        -- ten files of October 2026 carry no date, and the macro knows theirs.
     from {{ source('sunbiz', 'sunbiz_cor_quarterly') }}
 ),
 

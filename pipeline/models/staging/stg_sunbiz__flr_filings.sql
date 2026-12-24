@@ -19,6 +19,10 @@
 -- Becomes the view DATUM.DEV_STAGING.STG_SUNBIZ__FLR_FILINGS.
 -- ---------------------------------------------------------------------------
 
+-- depends_on: {{ ref('stg_datum__state_lists') }}
+-- A comment to SQL and an instruction to dbt: when a full list did not arrive
+-- whole, a test on that table fails and dbt skips this model.
+
 
 with source as (
     -- STEP 1: read the raw table and label each row with the kind of state
@@ -28,26 +32,8 @@ with source as (
         source_file,                                 -- which staged file the line came from (provenance)
         loaded_at,                                   -- when COPY loaded it (provenance)
 
-        case                                         -- case = SQL's if / else
-            when regexp_like(source_file, '[0-9]{8}flr.*') then 'daily'
-            -- regexp_like(text, pattern) is TRUE when the WHOLE text fits the
-            -- pattern. [0-9]{8} = exactly eight digits, then "flr", then
-            -- .* = anything. Daily files are named 20261104flrf.txt.gz.
-            else 'quarterly'                         -- everything else is the snapshot, FLRF.TXT.gz
-        end as source_kind,
-
-        case
-            when regexp_like(source_file, '[0-9]{8}flr.*')
-                then try_to_date(left(source_file, 8), 'YYYYMMDD')
-                -- Daily: the first 8 characters of the name are the date.
-            else '2026-10-03'::date
-            -- Quarterly: the name carries no date, so it's written here. It
-            -- comes from the file timestamps inside the state's zip
-            -- (`unzip -l`, all 2026-10-03; docs/access/sunbiz_flr.md).
-            -- REVISIT when the January 2027 snapshot arrives, the same
-            -- limit stg_sunbiz__cor has: one hardcoded date can't describe
-            -- two snapshots.
-        end as published_on
+        {{ state_file_kind('source_file') }} as source_kind,    -- 'daily' or 'quarterly', read from the file's name (macros/state_files.sql)
+        {{ state_file_date('source_file') }} as published_on    -- the date the state published the file, read from the same name
     from {{ source('sunbiz', 'sunbiz_flr_filings') }}
     -- One raw table holds both kinds of file (script 13), so there is no
     -- union here, unlike stg_sunbiz__cor.

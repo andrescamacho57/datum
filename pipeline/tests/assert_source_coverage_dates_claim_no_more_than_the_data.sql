@@ -31,7 +31,7 @@ snapshot_date as (
     -- The publish date of the company rows that came from a snapshot file.
     select max(published_on) as published_on
     from {{ ref('stg_sunbiz__cor') }}
-    where source_file ilike 'cordata%'           -- cordata0.txt.gz to cordata9.txt.gz. ilike = like, ignoring upper/lower case
+    where source_file ilike '%cordata%'          -- cordata0.txt.gz, or 20270107_cordata0.txt.gz. ilike = like, ignoring upper/lower case
 ),
 
 manifest_files as (

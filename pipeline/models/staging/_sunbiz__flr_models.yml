@@ -51,7 +51,9 @@ models:
       - name: published_on
         data_tests:
           - not_null
-          # Fails if a daily file's name didn't start with a date.
+          # Fails if a file's name holds no date that macros/state_files.sql
+          # knows. The same test stands on all four models, because each one
+          # reads its own file.
 
   - name: stg_sunbiz__flr_debtors
     description: One row per CORPORATE debtor per lien per state file. Personal-format rows are filtered out.
@@ -95,6 +97,10 @@ models:
           # can be stale, so the lien's status is ALWAYS read from
           # stg_sunbiz__flr_filings, never from here.
 
+      - name: published_on
+        data_tests:
+          - not_null
+
   - name: stg_sunbiz__flr_events
     description: One row per action of an event (release, discharge, amendment) on a lien, per state file.
 
@@ -130,7 +136,7 @@ models:
       - name: published_on
         data_tests:
           - not_null
-          # Fails if a daily file's name didn't start with a date. "Was the
+          # Fails if a file's name holds no date we know. "Was the
           # release published AFTER the file that lists the lien?" compares
           # this date, so a release without one would be neither later nor
           # earlier, and its lien would stay open. Stop the build instead.
@@ -155,3 +161,7 @@ models:
           # Same end-of-line position check as the debtors model, and warn
           # for the same reason: one snapshot row holds the undocumented 'C'.
           # Read a lien's status from stg_sunbiz__flr_filings, not from here.
+
+      - name: published_on
+        data_tests:
+          - not_null

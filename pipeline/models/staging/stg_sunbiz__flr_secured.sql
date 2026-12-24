@@ -21,6 +21,10 @@
 -- Becomes the view DATUM.DEV_STAGING.STG_SUNBIZ__FLR_SECURED.
 -- ---------------------------------------------------------------------------
 
+-- depends_on: {{ ref('stg_datum__state_lists') }}
+-- A comment to SQL and an instruction to dbt: when a full list did not arrive
+-- whole, a test on that table fails and dbt skips this model.
+
 
 with source as (
     -- STEP 1: read the raw table and label each row with its file kind and
@@ -30,16 +34,8 @@ with source as (
         source_file,                                 -- which staged file the line came from (provenance)
         loaded_at,                                   -- when COPY loaded it (provenance)
 
-        case                                         -- if the file name starts with 8 digits + "flr" it's a daily file
-            when regexp_like(source_file, '[0-9]{8}flr.*') then 'daily'
-            else 'quarterly'                         -- otherwise it's the snapshot, FLRS.TXT.gz
-        end as source_kind,
-
-        case
-            when regexp_like(source_file, '[0-9]{8}flr.*')
-                then try_to_date(left(source_file, 8), 'YYYYMMDD')  -- daily: the date is in the name
-            else '2026-10-03'::date                  -- quarterly: snapshot date from `unzip -l` (REVISIT in January 2027)
-        end as published_on
+        {{ state_file_kind('source_file') }} as source_kind,    -- 'daily' or 'quarterly', read from the file's name (macros/state_files.sql)
+        {{ state_file_date('source_file') }} as published_on    -- the date the state published the file, read from the same name
     from {{ source('sunbiz', 'sunbiz_flr_secured') }}
 ),
 

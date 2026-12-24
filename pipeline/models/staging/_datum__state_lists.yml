@@ -1,0 +1,73 @@
+# The tests that a full state list arrived whole. macros/state_lists.sql says
+# what each one looks for and what to do when one fails.
+
+models:
+  - name: stg_datum__state_lists
+    description: >
+      One row per file of a full state list per raw table: its date, how many
+      times it was loaded, its number of lines and the day it was fetched.
+      Every staging model that reads such a list depends on this table, so a
+      failed test here holds all of them back.
+    data_tests:
+      - state_list_dates_fit_their_fetch:
+          name: state_list_dates_fit_their_fetch
+
+      - whole_state_list:
+          name: sunbiz_cor_quarterly_lists_are_whole
+          arguments:
+            raw_table: sunbiz_cor_quarterly
+            name_pattern: 'cordata[0-9][.]txt[.]gz'
+            files_expected: 10
+
+      # The four files of a federal lien list. 0.9: a list shrinks by the liens
+      # that run out or are released. 917 of the 20,444 liens of October 2026
+      # (4.5%) run out before the January 2027 list.
+      - whole_state_list:
+          name: sunbiz_flr_filings_lists_are_whole
+          arguments:
+            raw_table: sunbiz_flr_filings
+            name_pattern: 'FLRF[.]TXT[.]gz'
+            smallest_share: 0.9
+      - whole_state_list:
+          name: sunbiz_flr_debtors_lists_are_whole
+          arguments:
+            raw_table: sunbiz_flr_debtors
+            name_pattern: 'FLRD[.]TXT[.]gz'
+            smallest_share: 0.9
+      - whole_state_list:
+          name: sunbiz_flr_events_lists_are_whole
+          arguments:
+            raw_table: sunbiz_flr_events
+            name_pattern: 'FLRE[.]TXT[.]gz'
+            smallest_share: 0.9
+      - whole_state_list:
+          name: sunbiz_flr_secured_lists_are_whole
+          arguments:
+            raw_table: sunbiz_flr_secured
+            name_pattern: 'FLRS[.]TXT[.]gz'
+            smallest_share: 0.9
+      - same_state_lists:
+          name: sunbiz_flr_debtors_has_the_lists_of_sunbiz_flr_filings
+          arguments: {raw_table: sunbiz_flr_debtors, other: sunbiz_flr_filings}
+      - same_state_lists:
+          name: sunbiz_flr_events_has_the_lists_of_sunbiz_flr_filings
+          arguments: {raw_table: sunbiz_flr_events, other: sunbiz_flr_filings}
+      - same_state_lists:
+          name: sunbiz_flr_secured_has_the_lists_of_sunbiz_flr_filings
+          arguments: {raw_table: sunbiz_flr_secured, other: sunbiz_flr_filings}
+
+      # The two files of a trade name list. 0.8 (the default): 125,950 of the
+      # 789,900 trade names listed in October 2026 (16%) run out on 2026-12-31.
+      - whole_state_list:
+          name: sunbiz_fic_filings_lists_are_whole
+          arguments:
+            raw_table: sunbiz_fic_filings
+            name_pattern: 'FICFILE[.]TXT[.]gz'
+      - whole_state_list:
+          name: sunbiz_fic_events_lists_are_whole
+          arguments:
+            raw_table: sunbiz_fic_events
+            name_pattern: 'FICEVT[.]TXT[.]gz'
+      - same_state_lists:
+          name: sunbiz_fic_events_has_the_lists_of_sunbiz_fic_filings
+          arguments: {raw_table: sunbiz_fic_events, other: sunbiz_fic_filings}
