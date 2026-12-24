@@ -306,6 +306,12 @@ def test_an_earlier_years_roll_that_was_certified_again_is_not_the_newest():
     assert newest_duval_file(page, TODAY)[0] == date(2026, 12, 1)
 
 
+def test_this_years_roll_that_was_certified_again_is_not_passed_over():
+    page = PAGE + '<a href="/DCPAO-TANGIBLE-PIPE-DELIMITED-TEXT-2026-RECERTIFIED-AS-OF-12-09-2026.zip?language=en">TXT</a>'
+    as_of, address = newest_duval_file(page, TODAY)
+    assert as_of == date(2026, 12, 9) and "2026-RECERTIFIED" in address
+
+
 @pytest.mark.parametrize("name", [
     "UNCERTIFIED-AS-OF-1-4-2027", "UNCERTIFIED-AS-OF-01-04-20271", "UNCERTIFIED-AS-OF-13-01-2026", "JANUARY-2027",   # the second is a slip the page has today, in the name of another kind of file
 ])

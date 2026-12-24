@@ -83,7 +83,8 @@ DUVAL_PAGE = "https://www.jacksonville.gov/departments/property-appraiser/data-o
 DUVAL_SITE = "https://www.jacksonville.gov/"
 DUVAL_LINK = re.compile(r'href="([^"]{0,300}DCPAO-TANGIBLE-PIPE-DELIMITED[^"]{0,300})"')
 DUVAL_DATE = re.compile(r"AS-OF-(\d{2})-(\d{2})-(\d{4}|\d{2})\.zip")
-DUVAL_NOT_MONTHLY = re.compile(r"-PRELIM-\d{4}\.zip|-\d{4}-RECERTIFIED-")   # July's preliminary roll, which has no date, and the roll of an earlier year
+DUVAL_PRELIMINARY = re.compile(r"-PRELIM-\d{4}\.zip")                # July's preliminary roll, which has no date
+DUVAL_RECERTIFIED = re.compile(r"-(\d{4})-RECERTIFIED-")            # a year's roll, certified again: the page has the one of 2025, dated June 9, 2026
 DUVAL_MAX_AGE = timedelta(days=75)          # of the newest file. The longest gap in 2026 is 70 days, from June 1 to August 10, because of July
 DUVAL_ROW = re.compile(r"\d{10}\|")         # a row starts with an account number. Any other line goes on with the row above it
 DUVAL_FIELDS = 21
@@ -219,13 +220,17 @@ def newest_duval_file(page: str, today: date) -> tuple[date, str]:
     """The date and address of the newest file the download page links to."""
     files = {}
     for link in DUVAL_LINK.findall(page):
-        if DUVAL_NOT_MONTHLY.search(link):
+        if DUVAL_PRELIMINARY.search(link):
             continue
         try:
             month, day, year = DUVAL_DATE.search(link).groups()
-            files[date(int(year) if len(year) == 4 else 2000 + int(year), int(month), int(day))] = urljoin(DUVAL_PAGE, link)
+            dated = date(int(year) if len(year) == 4 else 2000 + int(year), int(month), int(day))
         except (AttributeError, ValueError) as error:          # no date in the name, or month 13. It can be the newest file, and passing it over would keep an old one in use
             raise TaxRollError(f"no date can be read in the name of a file on {DUVAL_PAGE}: {link}") from error
+        recertified = DUVAL_RECERTIFIED.search(link)
+        if recertified and int(recertified[1]) < dated.year:   # an earlier year's roll holds older accounts, however new its date is
+            continue
+        files[dated] = urljoin(DUVAL_PAGE, link)
     if not files:
         raise TaxRollError(f"no link to a dated tangible property file on {DUVAL_PAGE}")
     as_of, address = max(files.items())
