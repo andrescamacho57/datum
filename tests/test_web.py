@@ -1227,7 +1227,7 @@ def test_a_report_reached_from_the_shortlist_says_how_the_company_was_identified
     assert answer.status_code == 200 and "Datum company check: INVENTED AIR CONDITIONING, LLC" in text
     assert ('How this company was identified: from the business name "Invented Air Conditioning", the city "Boynton Beach" · match level Strong (' in text
             and "· chosen by the user from a shortlist." in text)
-    assert "1 flag found in 3 sources checked." in text                   # the open lien. The closed one is shown and not counted (question Q36)
+    assert "1 flag found in 3 sources checked. 1 closed lien is shown below." in text   # the open lien is counted and the closed one is named (questions Q36 and Q101)
     for word in PRIVATE + (NOTE,):
         assert word not in answer.text
 
@@ -1345,9 +1345,9 @@ def test_the_report_page_opens_with_a_summary_that_agrees_with_the_records_under
     # Phase D, leg D2 (working rule S9). Everything is read off the page a contractor sees: the summary at the top, and the rows below.
     answer = browser.get("/company/" + document_number)
     summary = re.search(r"<p><strong>((Active|Inactive) with the state as of Oct 7, 2026\. ([^<]+?), on record since (\d{4})\. "
-                        r"(No flags found in the sources checked\.|(\d+) flags? found in 3 sources checked\.))</strong></p>\n<p>([^<]+)</p>", answer.text)
+                        r"(No flags found in the sources checked\.|(\d+) flags? found in 3 sources checked\.(?: (\d+) closed liens? (?:is|are) shown below\.)?))</strong></p>\n<p>([^<]+)</p>", answer.text)
     assert summary, answer.text[:900]
-    _, status, entity_type, year, count_line, count, next_paragraph = summary.groups()
+    _, status, entity_type, year, count_line, count, closed_named, next_paragraph = summary.groups()
 
     def row(label):
         return re.search(rf'<tr><th scope="row">{label}</th><td class="as-recorded">([^<]*)</td></tr>', answer.text).group(1)
@@ -1356,6 +1356,7 @@ def test_the_report_page_opens_with_a_summary_that_agrees_with_the_records_under
     cards = answer.text.count("<article>")
     closed_liens = answer.text.count('<span class="label">Status:</span> closed')   # in these five reports the only closed records are federal liens
     assert count_line == "No flags found in the sources checked." if cards == 0 else count == str(cards - closed_liens)   # the count is the flag cards on the page, closed liens aside (question Q36)
+    assert closed_named == (str(closed_liens) if closed_liens else None)  # the closed ones are named after the count (question Q101)
     assert closed_liens == (1 if document_number == fx.LIEN_COMPANY else 0)
     assert next_paragraph == W4_SENTENCE                                  # rule W4's sentence comes right after the summary line, in view (question Q127)
     assert seen(answer.text).count(summary.group(1)) == 1 and answer.text.count("with the state as of") == 1   # the summary is on the page once, not a second time lower down
@@ -1443,7 +1444,7 @@ def test_a_report_folds_its_rule_sentences_and_source_notes_closed_and_keeps_eve
     report = fx.builder().build(fx.LIEN_COMPANY, None)
     assert [fold["summary"] for fold in page.folds] == [MORE, MORE, MORE]   # one note per checked source
     assert not any(fold["open"] for fold in page.folds)                    # closed until opened
-    assert f"1 flag found in 3 sources checked. {W4_SENTENCE}" in page.outside   # rule W4's sentence stays in view after the summary line (question Q127)
+    assert f"1 flag found in 3 sources checked. 1 closed lien is shown below. {W4_SENTENCE}" in page.outside   # rule W4's sentence stays in view after the summary line (question Q127)
     for fold, (fact, note) in zip(page.folds, zip(report.sources_checked, report.sources_checked_more)):
         assert note and fold["text"].startswith(note) and note not in page.outside   # the source's note is folded ...
         assert (f"<li>{record_link(fact.source_url, fact.citation, fx.LIEN_COMPANY)}: data through "

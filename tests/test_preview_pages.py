@@ -79,7 +79,7 @@ def test_each_state_shows_the_thing_it_is_named_for():
     assert "That describes a business but doesn't name one." in text["09_ask_for_more"]
     assert "The search is unavailable right now, so no company is shown." in text["10_search_unavailable"]
     assert "Nothing was found at this address." in text["11_not_found"]
-    assert "1 flag found in 3 sources checked." in text["12_report_federal_lien"]   # one open lien is counted. The closed one has its card and is not (question Q36)
+    assert "1 flag found in 3 sources checked. 1 closed lien is shown below." in text["12_report_federal_lien"]   # one open lien is counted, and the closed one is named (questions Q36 and Q101)
     assert states["12_report_federal_lien"].html.count("<article>") == 2 and states["12_report_federal_lien"].html.count("<h3>Florida Department of State federal lien filing") == 2
     assert "Florida DBPR license" not in text["12_report_federal_lien"]    # two liens and no license: state 13 is the one with a license
     assert "Florida DBPR license" in text["13_report_inactive_license"]

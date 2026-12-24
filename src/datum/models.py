@@ -296,7 +296,7 @@ class Report(Frozen):
 
     @property
     def summary(self) -> str:
-        """The summary line. It counts the flags this report shows, closed federal liens aside, and says so when those are all it shows (questions Q36 and Q101)."""
+        """The summary line. It counts the flags this report shows, closed federal liens aside, and gives those a sentence of their own (questions Q36 and Q101)."""
         closed = sum(flag.is_closed_lien for flag in self.flags)
         return wording.summary_line(len(self.flags) - closed, len(self.sources_checked), closed)
 

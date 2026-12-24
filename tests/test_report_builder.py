@@ -52,7 +52,7 @@ def test_a_company_with_two_liens_shows_both_newest_first_in_the_marts_own_words
         assert (flag.kind, flag.fact.text, flag.fact.citation, flag.status, flag.status_note, flag.caveat) == \
                ("linked_record", row.citation, row.citation, row.status, row.status_note, row.caveat)
         assert (flag.fact.source_url, flag.fact.fetched_at, flag.fact.fetched_at_is_approximate) == (row.source_url, row.fetched_at, row.fetched_at_is_approximate)
-    assert report.summary == "1 flag found in 3 sources checked."         # question Q36: the open lien is counted, and the closed one is not
+    assert report.summary == "1 flag found in 3 sources checked. 1 closed lien is shown below."   # questions Q36 and Q101: the open lien is counted, and the closed one is named
     text = render_markdown(report)
     assert "Status: closed. Certificate of release filed 2026-11-16." in text and "Status: open" in text   # and the closed one still has its card
     # Each flag's OWN source line, found by a filing number that appears nowhere else on the page. A measured fetch time: no "about".
@@ -105,9 +105,10 @@ def test_a_company_with_no_flag_says_exactly_the_no_flags_line():
             "No flags found in the sources checked.**") in text and f"## {wording.HEADING_FLAGS}" not in text
 
 
-def test_the_count_ignores_a_hidden_flag_and_a_possible_match_even_when_the_backend_hands_them_over():
+@pytest.mark.parametrize("status", ["open", "closed"])                     # an open lien is counted and a closed one is named, and a hidden one is neither
+def test_the_count_ignores_a_hidden_flag_and_a_possible_match_even_when_the_backend_hands_them_over(status):
     # Postgres holds neither today (rule W9). This is the worst case: a backend that returns them anyway.
-    shown = next(row for row in fx.load_flags() if row.document_number == fx.LIEN_COMPANY)
+    shown = next(row for row in fx.load_flags() if row.document_number == fx.LIEN_COMPANY and row.status == status)
     hidden = replace(shown, document_number=fx.NO_FLAG_COMPANY, is_shown=False, source_record_id="26FLR9900091",
                      citation="Florida Department of State federal lien filing 26FLR9900091")
     possible = replace(shown, document_number=fx.NO_FLAG_COMPANY, is_shown=True, link_reason="zip_differs", source_record_id="26FLR9900092",
@@ -120,7 +121,7 @@ def test_the_count_ignores_a_hidden_flag_and_a_possible_match_even_when_the_back
     for number in ("26FLR9900091", "26FLR9900092", "26FLR9900093"):
         assert number not in text
     counted = build(fx.LIEN_COMPANY, extra_flags=[replace(hidden, document_number=fx.LIEN_COMPANY), replace(possible, document_number=fx.LIEN_COMPANY)])
-    assert len(counted.flags) == 2 and counted.summary == "1 flag found in 3 sources checked."   # still the two shown liens and nothing else, of which the open one is counted
+    assert len(counted.flags) == 2 and counted.summary == "1 flag found in 3 sources checked. 1 closed lien is shown below."   # still the two shown liens and nothing else
 
 
 def closed_liens(document_number, count):
@@ -145,11 +146,16 @@ def test_a_report_whose_only_flags_are_closed_liens_says_so_and_still_shows_thei
     assert BANNED.findall(text) == []                                     # rule W4's words are still nowhere on the page
 
 
-def test_a_closed_lien_beside_another_flag_is_shown_and_not_counted():
-    # The inactive company's own flag is counted, and the closed lien under it is not. The count never goes below the open flags.
+def test_closed_liens_beside_another_flag_are_not_counted_and_get_a_sentence_of_their_own():
+    # Question Q101, point 1. The inactive company's own flag is counted, and the two closed liens under it are named after it,
+    # so the page never shows a card that the summary leaves out.
     report = build(fx.INACTIVE_COMPANY, extra_flags=closed_liens(fx.INACTIVE_COMPANY, 2))
     assert [flag.is_closed_lien for flag in report.flags] == [False, True, True]
-    assert report.summary == "1 flag found in 3 sources checked."
+    line = "1 flag found in 3 sources checked. 2 closed liens are shown below."
+    text = render_markdown(report)
+    assert report.summary == line and f"{line}**" in text
+    assert text.index(line) < text.index("Status: closed. Certificate of release filed 2026-11-16.")   # "shown below"
+    assert BANNED.findall(text) == []                                     # rule W4
 
 
 def test_only_a_closed_federal_lien_leaves_the_count():
@@ -647,7 +653,7 @@ def test_a_count_of_companies_cites_the_records_it_was_made_from_and_is_as_fresh
 # --- The summary at the top (Phase D, leg D2; working rule S9) ------------------------------------------
 
 MONTH_NAMES = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")   # typed out, not read from wording.py
-SUMMARY = re.compile(r"\*\*((Active|Inactive) with the state as of ([A-Z][a-z]{2}) (\d{1,2}), (\d{4})\. (.+?), on record since (\d{4})\. (No flags found in the sources checked\.|(\d+) flags? found in \d+ sources? checked\.))\*\*")
+SUMMARY = re.compile(r"\*\*((Active|Inactive) with the state as of ([A-Z][a-z]{2}) (\d{1,2}), (\d{4})\. (.+?), on record since (\d{4})\. (No flags found in the sources checked\.|(\d+) flags? found in \d+ sources? checked\.(?: (\d+) closed liens? (?:is|are) shown below\.)?))\*\*")
 FIVE_REPORTS = (fx.LIEN_COMPANY, fx.LICENSE_COMPANY, fx.INACTIVE_COMPANY, fx.NEW_COMPANY, fx.NO_FLAG_COMPANY)   # the five kinds of report leg C3 built
 
 
@@ -664,7 +670,7 @@ def test_the_summary_at_the_top_agrees_with_the_facts_below_it(document_number):
     text = render_markdown(build(document_number))
     summary = SUMMARY.search(text)
     assert summary, text[:300]
-    whole, status, month, day_of_month, year_published, entity_type, year_on_record, count_line, count = summary.groups()
+    whole, status, month, day_of_month, year_published, entity_type, year_on_record, count_line, count, closed_named = summary.groups()
     assert status == table_row(text, "Status with the state")             # the status in the summary is the status in the table
     assert entity_type == table_row(text, "Entity type")
     assert year_on_record == table_row(text, "Date on record")[:4] == str(company.file_date.year)
@@ -672,7 +678,8 @@ def test_the_summary_at_the_top_agrees_with_the_facts_below_it(document_number):
     assert cards == len(build(document_number).flags)                     # the cards on the page are the report's flags
     closed_liens = text.count("- Status: closed")                         # in these five reports the only closed records are federal liens
     assert count_line == "No flags found in the sources checked." if cards == 0 else count == str(cards - closed_liens)   # and the summary counts exactly those cards, closed liens aside (question Q36)
-    assert closed_liens == (1 if document_number == fx.LIEN_COMPANY else 0)   # so the line above is not passing on a count of nothing
+    assert closed_named == (str(closed_liens) if closed_liens else None)  # the closed ones are named after the count (question Q101)
+    assert closed_liens == (1 if document_number == fx.LIEN_COMPANY else 0)   # so the lines above are not passing on a count of nothing
     assert (int(year_published), MONTH_NAMES.index(month) + 1, int(day_of_month)) == (company.published_on.year, company.published_on.month, company.published_on.day)
     assert f"data published {company.published_on:%Y-%m-%d}" in table_row(text, "Official record")   # the same date, as the table writes it
     assert text.count(whole) == 1 and text.count("with the state as of") == 1   # the summary is in the report once, not a second time lower down

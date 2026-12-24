@@ -815,20 +815,20 @@ def summary_line(flag_count: int, sources_checked: int, closed_liens: int = 0) -
 
     flag_count is the flags a report shows that are not closed federal liens, and closed_liens
     is how many of those it shows (models.Flag.is_closed_lien says which they are). The count in the sentence is flag_count
-    alone. When closed liens are the only flags, the line says that no open flag was found
-    and how many closed liens are shown below, so it never reads as an all-clear above a card.
+    alone, and a second sentence says how many closed liens are shown below, so every card on
+    the page is named above it. When closed liens are the only flags, the line says that no
+    open flag was found, so it never reads as an all-clear above a card.
     """
     if sources_checked < 1:                 # "No flags found in the sources checked" with nothing checked would be an all-clear about nothing
         raise ValueError("a summary line needs at least one source checked")
     if flag_count < 0 or closed_liens < 0:
         raise ValueError("a summary line counts flags, so neither count can be below 0")
-    if flag_count == 0 and closed_liens == 0:
-        return NO_FLAGS
+    closed = CLOSED_LIENS_ONE if closed_liens == 1 else CLOSED_LIENS_MANY.format(count=closed_liens)
     if flag_count == 0:
-        return f"{NO_OPEN_FLAGS} {CLOSED_LIENS_ONE if closed_liens == 1 else CLOSED_LIENS_MANY.format(count=closed_liens)}"
+        return f"{NO_OPEN_FLAGS} {closed}" if closed_liens else NO_FLAGS
     flags = "1 flag found" if flag_count == 1 else f"{flag_count} flags found"
     sources = "1 source checked" if sources_checked == 1 else f"{sources_checked} sources checked"
-    return f"{flags} in {sources}."
+    return f"{flags} in {sources}. {closed}" if closed_liens else f"{flags} in {sources}."
 
 
 def fetched_text(fetched_at: datetime, is_approximate: bool) -> str:

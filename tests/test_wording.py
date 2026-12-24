@@ -22,13 +22,15 @@ def test_the_summary_line_counts_flags_and_is_the_exact_no_flags_line_when_there
     assert all(wording.summary_line(count, 3) != wording.NO_FLAGS for count in range(1, 30))   # rule W2: never beside a flag
 
 
-def test_the_summary_line_counts_open_flags_only_and_says_when_closed_liens_are_all_a_report_shows():
-    # Question Q36. The sentences are Andres's, given on Dec 11, 2026, with the count and the plural made to fit.
+def test_the_summary_line_counts_open_flags_only_and_names_the_closed_liens_after_them():
+    # Questions Q36 and Q101. The sentences are Andres's, given on Dec 11, 2026, with the count and the plural made to fit.
     assert wording.summary_line(0, 3, 1) == "No open flags found in the sources checked. 1 closed lien is shown below."
     assert wording.summary_line(0, 3, 2) == "No open flags found in the sources checked. 2 closed liens are shown below."
     assert wording.summary_line(0, 1, 12) == "No open flags found in the sources checked. 12 closed liens are shown below."
-    assert wording.summary_line(1, 3, 2) == "1 flag found in 3 sources checked."      # with an open flag the count is the open flags, as before
-    assert wording.summary_line(2, 3, 1) == wording.summary_line(2, 3) == "2 flags found in 3 sources checked."
+    assert wording.summary_line(1, 3, 1) == "1 flag found in 3 sources checked. 1 closed lien is shown below."
+    assert wording.summary_line(2, 3, 1) == "2 flags found in 3 sources checked. 1 closed lien is shown below."
+    assert wording.summary_line(2, 1, 12) == "2 flags found in 1 source checked. 12 closed liens are shown below."
+    assert wording.summary_line(2, 3, 0) == wording.summary_line(2, 3) == "2 flags found in 3 sources checked."   # no closed lien, and so not a word about one
     assert wording.summary_line(0, 3, 0) == wording.summary_line(0, 3) == wording.NO_FLAGS   # no flag of either kind: the exact line of acceptance test A8
     for closed in range(1, 30):                                            # rule W2: the all-clear never stands above a card, a closed lien's included
         line = wording.summary_line(0, 3, closed)
