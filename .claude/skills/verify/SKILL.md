@@ -36,7 +36,7 @@ Follow it as someone who has only that text. Run every command in it.
 
 ## After the merge
 
-1. Every release starts the live check. Read it with `gh api "repos/andrescamacho57/datum/actions/runs?event=deployment_status&per_page=5"`. Wait for the run whose `head_sha` is your merge commit and whose conclusion is not `skipped`, about three minutes after the merge. Then read the open issues, because the run itself stays green when a check fails.
+1. Every release starts the live check. Read it with `gh api "repos/andrescamacho57/datum/actions/runs?event=deployment_status&per_page=5"`. Wait for the run whose `head_sha` is your merge commit and whose conclusion is `success`, about three minutes after the merge. When a later merge replaced yours, read the run of that later merge. Then read the open issues, because the run itself stays green when a check fails.
 2. When it opened an issue about this release, revert first and look for the cause second (`REVIEW.md`, "After a merge").
 3. Did a person find something by typing it? Add it to `scripts/live_searches.csv` with the fix.
 

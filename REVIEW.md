@@ -71,6 +71,6 @@ Skip `data/`, `target/`, `logs/`, the rows in `tests/fixtures/` (but check that 
 ## After a merge
 
 - The live check runs after every release. If it fails, revert first and look for the cause second.
-- A plain revert needs only green checks: no review, no proof and no yes from Andres. When it takes back a change to the rules, its "Andres's answer:" line links to the issue that the live check opened.
+- After a failed live check, a plain revert of that release needs only green checks: no review, no proof and no yes from Andres. When it takes back a change to the rules, its "Andres's answer:" line links to the issue that the live check opened.
 - For the seven days after the revert, changes to the part that failed go to Andres before they merge.
 - Add the search or the test that would have caught it.

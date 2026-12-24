@@ -144,7 +144,8 @@ file, and the private key lives outside the repo.
   answers into it and opens an issue when one is wrong (`scripts/live_check.py`).
 
 Most of the code is written by an AI coding agent (Claude Code) from the written
-briefs in `docs/prompts/`, and reviewed by a second agent and by Andres. The reports
+briefs in `docs/prompts/`, and reviewed by a second agent. Until Dec 24, 2026 Andres
+reviewed the riskier changes too. The reports
 of each build step are in `docs/legs/`.
 
 ---
