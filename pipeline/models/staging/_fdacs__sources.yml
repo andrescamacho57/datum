@@ -1,0 +1,23 @@
+# ---------------------------------------------------------------------------
+# _fdacs__sources.yml: tells dbt about the raw table of food store permits,
+# which snowflake/30_store_records_raw.sql creates and fills.
+#
+# FDACS = Florida Department of Agriculture and Consumer Services. Terms,
+# fields and the ones Datum never asks for: docs/access/fdacs-food-permits.md.
+# ---------------------------------------------------------------------------
+
+version: 2
+
+sources:
+
+  - name: fdacs
+    database: datum
+    schema: raw
+    tables:
+
+      - name: fdacs_food_permits
+        description: >
+          One row per permitted food store per download, one text column per
+          field, untouched. A later download adds a whole new list, so a store
+          appears once for every file. No contact name, email or phone number
+          is ever requested, so none is here.

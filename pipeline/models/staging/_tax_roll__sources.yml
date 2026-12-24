@@ -1,0 +1,32 @@
+# ---------------------------------------------------------------------------
+# _tax_roll__sources.yml: tells dbt about the two raw tables of the business
+# property tax roll, which snowflake/30_store_records_raw.sql creates and fills.
+#
+# The roll lists who owns the equipment at an address, one account per business
+# per site. Terms, columns and the ones Datum never keeps: docs/access/tax-roll.md.
+#
+# Both tables hold the names of people as well as of businesses. No person's
+# name may pass staging, and the raw name of a business stays there too
+# (rulings R4 and R19).
+# ---------------------------------------------------------------------------
+
+version: 2
+
+sources:
+
+  - name: tax_roll
+    database: datum
+    schema: raw
+    tables:
+
+      - name: tax_roll_state
+        description: >
+          One row per account in the state's copy, one file per county and
+          roll, 12 of the file's 36 columns, untouched. Most counties cut the
+          owner's name at 30 letters.
+
+      - name: tax_roll_duval
+        description: >
+          One row per account in Jacksonville's own file: the account number,
+          the owner's full name and the name on the store. It is newer than
+          the state's copy, so an owner can differ.

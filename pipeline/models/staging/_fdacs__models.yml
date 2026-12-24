@@ -1,0 +1,64 @@
+# ---------------------------------------------------------------------------
+# _fdacs__models.yml: TESTS for the staging model of the food store permits.
+#
+# Each test is a SQL query that looks for BAD rows: zero bad rows = PASS.
+# One more test lives in pipeline/tests/ as its own .sql file:
+#   - assert_store_records_are_not_empty.sql
+# ---------------------------------------------------------------------------
+
+version: 2
+
+models:
+
+  - name: stg_fdacs__food_permits
+    description: One row per food store permit, from the newest download of the state's list.
+
+    columns:
+
+      - name: permit_number
+        data_tests:
+          - not_null
+          - unique
+          # Also the proof that only one download answers: every store is in
+          # each of them, so two files would repeat every permit.
+
+      - name: store_name
+        data_tests: [not_null]
+
+      - name: street
+        data_tests: [not_null]
+        # All 45,006 had one on 2026-12-24. A store without a street cannot be
+        # found by its address, which is the only reason this list is loaded.
+
+      - name: store_type_code
+        data_tests: [not_null]
+
+      - name: owner_key
+        data_tests: [not_null]
+        # The number that all permits of one holder share.
+
+
+unit_tests:
+
+  - name: food_permits_come_from_the_newest_download
+    description: >
+      Two downloads: a store that closed is only in the older one and must not
+      answer, and a store in both gives its newer name. Line breaks and spaces
+      go. A position with one wrong half is dropped whole. A ZIP code that
+      cannot be read stays as sent, and gives no five digits.
+    model: stg_fdacs__food_permits
+    given:
+      - input: source('fdacs', 'fdacs_food_permits')
+        rows:
+          - {food_entity_num: '1', food_entity_name: OLD NAME,     zip: '32223', longitude: '-81.63', latitude: '30.17', source_file: fdacs_food_permits_2026-11-24.csv.gz}
+          - {food_entity_num: '9', food_entity_name: CLOSED STORE, zip: '32223', longitude: '-81.63', latitude: '30.17', source_file: fdacs_food_permits_2026-11-24.csv.gz}
+          - {food_entity_num: '1', food_entity_name: " NEW  NAME\n", address_line_1: "11112 SAN JOSE BLVD  STE 8\r\n", city: "JACKSONVILLE\n", zip: ' 32223', county: Duval, owners_pk: '4711 ', longitude: '-81.63', latitude: '30.17', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+          - {food_entity_num: '2', food_entity_name: BOTH WRONG,      zip: '32223-7952', longitude: '-84.39', latitude: '33.75', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+          - {food_entity_num: '3', food_entity_name: LONGITUDE WRONG, zip: '332114',     longitude: '81.63',  latitude: '30.17', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+          - {food_entity_num: '4', food_entity_name: LATITUDE WRONG,  zip: '',           longitude: '-81.63', latitude: '3.017', source_file: fdacs_food_permits_2026-12-24.csv.gz}
+    expect:
+      rows:
+        - {permit_number: '1', store_name: NEW NAME,        street: 11112 SAN JOSE BLVD STE 8, city: JACKSONVILLE, zip: '32223',      zip5: '32223', county_name: Duval, owner_key: '4711', longitude: -81.63, latitude: 30.17, source_file: fdacs_food_permits_2026-12-24.csv.gz}
+        - {permit_number: '2', store_name: BOTH WRONG,      street: null,                      city: null,         zip: 32223-7952,   zip5: '32223', county_name: null,  owner_key: null,   longitude: null,   latitude: null,  source_file: fdacs_food_permits_2026-12-24.csv.gz}
+        - {permit_number: '3', store_name: LONGITUDE WRONG, street: null,                      city: null,         zip: '332114',     zip5: null,    county_name: null,  owner_key: null,   longitude: null,   latitude: null,  source_file: fdacs_food_permits_2026-12-24.csv.gz}
+        - {permit_number: '4', store_name: LATITUDE WRONG,  street: null,                      city: null,         zip: null,         zip5: null,    county_name: null,  owner_key: null,   longitude: null,   latitude: null,  source_file: fdacs_food_permits_2026-12-24.csv.gz}
