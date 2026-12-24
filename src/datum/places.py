@@ -65,6 +65,7 @@ class Place:
     citation: str
     fetched_at: datetime
     fetched_at_is_approximate: bool
+    near_zip5: str | None = None            # without a ZIP code: that of the nearest house number on its street (ruling R36). It measures a distance, and no page shows it
 
     def __post_init__(self) -> None:        # refuse a place that breaks rule 3 of CLAUDE.md, as search.Company does
         if "://" not in (self.source_url or ""):
@@ -362,8 +363,8 @@ class Typed:
         return self.city.strip() if "" in self.middles else ""
 
     def miles(self, place: Place) -> float | None:
-        """How far a record's site is. A record with no position of its own is put in the middle of its ZIP code, and one with neither is nowhere."""
-        own = (place.latitude, place.longitude) if place.latitude is not None and place.longitude is not None else self.middles.get(place.zip5)
+        """How far a record's site is. A record with no position of its own is put in the middle of its ZIP code, one without a ZIP code in the middle of its street neighbor's (ruling R36), and one with none of these is nowhere."""
+        own = (place.latitude, place.longitude) if place.latitude is not None and place.longitude is not None else self.middles.get(place.zip5 or place.near_zip5)
         return miles_between(self.middles.get(self.zip_code) or self.middles.get(""), own)
 
     def holds(self, site: Site) -> bool:
@@ -383,7 +384,7 @@ def place_typed(backend: PlacesBackend, places: list[Place], city: str, zip_code
     """The typed place, with the middle of every ZIP code these records need."""
     if not (zip_code or city.strip()):
         return Typed(street=street)
-    zip_codes = sorted({place.zip5 for place in places if place.zip5 and place.latitude is None} | ({zip_code} if zip_code else set()))
+    zip_codes = sorted({place.zip5 or place.near_zip5 for place in places if (place.zip5 or place.near_zip5) and place.latitude is None} | ({zip_code} if zip_code else set()))
     return Typed(city, zip_code, street, backend.middles(zip_codes, city))
 
 
@@ -401,7 +402,8 @@ def nearest_first(places: list[Place], typed: Typed, sign: Sign = Sign(())) -> l
 
     def seen(site: Site) -> Site:                          # the site with what the typed place says about it
         placed = [record for record in site.records if record.latitude is not None and record.longitude is not None]
-        site = replace(site, miles=min((miles for miles in map(typed.miles, placed or site.records) if miles is not None), default=None), has_position=bool(placed))
+        by_zip = placed or [record for record in site.records if record.zip5] or site.records      # a neighbor's ZIP code (ruling R36) says nothing beside the site's own
+        site = replace(site, miles=min((miles for miles in map(typed.miles, by_zip) if miles is not None), default=None), has_position=bool(placed))
         return replace(site, near=typed.step(site) < 2, here=any(record.street in here for record in site.records))
 
     def order(site: Site) -> tuple:

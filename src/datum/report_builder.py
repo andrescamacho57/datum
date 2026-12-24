@@ -399,7 +399,7 @@ def site_for_page(site: Site, company: Company | None = None, typed_zip: str = "
 
 
 def is_nearest(site: Site, others: tuple[Site, ...], zip_code: str = "", measured_from: str = "") -> bool:
-    """True when no other location that could be placed can be as near to the typed place. One that is only placed by its ZIP code can be ZIP_REACH miles from there, and two equally near leave no nearest.
+    """True when no other location that could be placed can be as near to the typed place. One that is only placed by its ZIP code can be ZIP_REACH miles from there, one placed by a neighbor's ZIP code twice as far (ruling R36), and two equally near leave no nearest.
 
     Distances are from the MIDDLE of the typed ZIP code or city. So a location outside it is not the nearest while another one is in it, however far that one is from the middle.
     """
@@ -410,7 +410,7 @@ def is_nearest(site: Site, others: tuple[Site, ...], zip_code: str = "", measure
         return False
 
     def doubt(one: Site) -> int:
-        return 0 if one.has_position else ZIP_REACH
+        return 0 if one.has_position else ZIP_REACH if any(record.zip5 for record in one.records) else 2 * ZIP_REACH
 
     return site.miles is not None and all(site.miles + doubt(site) < other.miles - doubt(other) for other in others if other.miles is not None)
 

@@ -17,7 +17,7 @@ with approved as (
     select column1 as column_name
     from values
         ('PLACE_ID'), ('SOURCE'), ('SOURCE_RECORD_ID'), ('PLACE_NAME'), ('NAME_KEY'),
-        ('STREET'), ('UNIT'), ('HOUSE_NUMBER'), ('CITY'), ('ZIP5'), ('ZIP_FROM'), ('COUNTY'),
+        ('STREET'), ('UNIT'), ('HOUSE_NUMBER'), ('CITY'), ('ZIP5'), ('ZIP_FROM'), ('NEAR_ZIP5'), ('COUNTY'),
         ('LATITUDE'), ('LONGITUDE'), ('POSITION_FROM'),
         ('DOCUMENT_NUMBER'), ('LINK_STATUS'), ('MATCHED_ON'),
         ('SOURCE_URL'), ('CITATION'), ('SOURCE_FILE'), ('NAMES_SOURCE_FILE'), ('FETCHED_AT'), ('FETCHED_AT_IS_APPROXIMATE')

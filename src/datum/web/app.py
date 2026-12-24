@@ -491,7 +491,8 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             sites_hint=wording.SITES_HINT if not place_given and any(shown.sites and shown.sites.others for shown in cards) else "",
             tie=wording.tie_text(short.tied_at_top, short.top_level),
             no_zip=wording.no_zip_text(zip_code, in_zip or any(has_zip_code(found, zip_code) for found in short.candidates), any_sites,
-                                       any(shown.sites for shown in cards) and all(shown.sites.nearest for shown in cards if shown.sites)),   # question Q105: a typed ZIP code that nobody on the list has
+                                       any(shown.sites for shown in cards) and all(shown.sites.nearest for shown in cards if shown.sites),
+                                       any(site.near and not any(record.zip5 for record in site.records) for site in (*(found[0] for found in sites.values() if found), *no_company))),   # question Q105: a typed ZIP code that nobody on the list has
             search_order=wording.search_order_text(short.lower_level_above_higher, bool(zip_code)),   # rule S12: said once, under the list, when a lower level stands above a higher one
             typed=typed,
             matches_when=wording.name_rule_group(short.city_given, bool(zip_code)),   # question Q136: the rule the fold's check marks stand under, above them

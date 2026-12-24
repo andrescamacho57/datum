@@ -5,7 +5,7 @@
 --
 -- What leaves Snowflake:
 --   company_places     every row: one per food store permit or business property tax account that lists a business at an
---                      address. The twenty-two columns are written out below, and no others. Every name in it is a
+--                      address. The twenty-three columns are written out below, and no others. Every name in it is a
 --                      business's (ruling R33). matched_on and names_source_file stay behind, because no page
 --                      reads them.
 --   export_counts      the small file of row counts, written again with SEVEN rows: the six tables of script 29 and this one.
@@ -51,6 +51,7 @@ FROM (
          city,
          zip5,                                             -- five digits, or NULL
          zip_from,                                         -- 'record', or which other official record gave it (ruling R35)
+         near_zip5,                                        -- without a ZIP code: that of the nearest house number on the street, for distances only (ruling R36)
          county,
          latitude,
          longitude,

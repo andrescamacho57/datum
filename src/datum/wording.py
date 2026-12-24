@@ -518,19 +518,22 @@ NO_ZIP_ON_LIST = ("No company on this list has the ZIP code {zip_code} in its pr
 NO_ZIP_BUT_LOCATIONS = "No address on this page has the ZIP code {zip_code} on record."
 NEAREST_IS_SHOWN = "A company with locations on record is shown with the nearest one Datum could place."
 # Leg N2: the same place on the page, when it shows a location. "Could place", because a few records give neither a position nor a ZIP code.
+NO_ZIP_ON_RECORD = "A location shown here without a ZIP code has none on its record."
+# Ruling R36: without it, a reader takes the first sentence to mean that the store under it is somewhere else.
 
 
-def no_zip_text(zip_code: str, agrees: bool, locations: bool = False, nearest: bool = False) -> str:
+def no_zip_text(zip_code: str, agrees: bool, locations: bool = False, nearest: bool = False, without_zip: bool = False) -> str:
     """The sentence for a typed ZIP code that nothing on the page has. Empty when something has it.
 
     `locations` is True when the page shows a location, and `nearest` when every card's
-    location is the nearest one to the typed place that could be worked out.
+    location is the nearest one to the typed place that could be worked out. `without_zip` is
+    True when a card's location is near there and has no ZIP code on any record.
     """
     if not zip_code or agrees:
         return ""
     if not locations:
         return NO_ZIP_ON_LIST.format(zip_code=zip_code)
-    return NO_ZIP_BUT_LOCATIONS.format(zip_code=zip_code) + (f" {NEAREST_IS_SHOWN}" if nearest else "")
+    return NO_ZIP_BUT_LOCATIONS.format(zip_code=zip_code) + (f" {NO_ZIP_ON_RECORD}" if without_zip else "") + (f" {NEAREST_IS_SHOWN}" if nearest else "")
 
 
 SHORTLIST_NOT_SHOWN_ONE = "1 more company matches at the level Strong and is not on this list."

@@ -262,6 +262,7 @@ TABLES = (
             ("city", "text"),
             ("zip5", "text"),
             ("zip_from", "text"),                       # 'record', or which other official record gave the ZIP code (ruling R35)
+            ("near_zip5", "text"),                      # without a ZIP code: that of the nearest house number on the street. It measures a distance and is never shown (ruling R36)
             ("county", "text"),
             ("latitude", "double precision"),
             ("longitude", "double precision"),
@@ -282,7 +283,7 @@ TABLES = (
             ("city", "(city)"),
             ("name_words", "using gin (string_to_array(name_key, ' '))"),   # the sites whose name holds every typed word. The search asks with this same expression
         ),
-        check="(link_status = 'CONFIRMED') = (document_number is not null) and source in ('fdacs', 'tax_roll') and (zip5 is null or zip5 ~ '^[0-9]{5}$') and (zip5 is null) = (zip_from is null)",
+        check="(link_status = 'CONFIRMED') = (document_number is not null) and source in ('fdacs', 'tax_roll') and (zip5 is null or zip5 ~ '^[0-9]{5}$') and (zip5 is null) = (zip_from is null) and (near_zip5 is null or zip5 is null and near_zip5 ~ '^[0-9]{5}$')",
         # The first condition is rule 3 once more: a company stands here exactly when the link is CONFIRMED, so an AMBIGUOUS
         # record can never carry one of its candidates onto a page.
     ),
