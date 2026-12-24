@@ -109,6 +109,7 @@ class Found:
     by_site_alone: frozenset[str] = frozenset()            # the companies that only the name of a site brought in
     without_a_company: tuple[Site, ...] = ()               # sites by the typed name whose record names no company Datum could settle
     by_name: dict[str, tuple[Site, ...]] = field(default_factory=dict)   # for EVERY company in the list, its sites by the typed name (what_fits)
+    unlisted: dict[str, tuple[Site, ...]] = field(default_factory=dict)  # the sites of the companies too far down for the shortlist, read only when a place was typed. Only a doubt comes of them (Fit.reach)
     measured_from: str = ""                                # what "nearest" is nearest to: the typed ZIP code, or the typed city when nothing is on record in that ZIP code. "" for neither
 
 
@@ -454,9 +455,14 @@ def with_sites(backend: PlacesBackend, pool: list[Candidate], business_name: str
     sites: dict[str, tuple[Site, ...]] = {}
     for site in nearest_first(list(together.values()), place_typed(backend, of_shown, city, zip_code, street), sign):
         sites[site.document_number] = sites.get(site.document_number, ()) + (site,)
+    unlisted: dict[str, tuple[Site, ...]] = {}
+    if typed.is_given and (rest := [candidate.company.document_number for candidate in ordered[SHORTLIST_SIZE:] if candidate.company.status_code == "A"]):
+        of_rest = backend.of_companies(rest, city, zip_code)
+        for site in nearest_first(of_rest, place_typed(backend, of_rest, city, zip_code, street), sign):
+            unlisted[site.document_number] = unlisted.get(site.document_number, ()) + (site,)
     return Found(ordered, sites, len(read) < MOST_SITES, len(of_shown) < MOST_SITES, frozenset(candidate.company.document_number for candidate in added),
                  tuple(site for site in by_typed_name if not site.document_number and (not typed.is_given or site.near or site.here)),
-                 {number: tuple(found) for number, found in by_company.items()}, typed.measured_from)
+                 {number: tuple(found) for number, found in by_company.items()}, unlisted, typed.measured_from)
 
 
 # --- What fits what was typed (decision d42) -----------------------------------------------------
@@ -474,6 +480,7 @@ class Fit:
                                             # one of its sites fits, and what the company has in the typed place is on record under another name: QUILL PIZZA in Miami, and here a nail bar or the legal name
     reach: int                              # how close the company comes by any site it has, whatever its name. Only a doubt: it keeps another company from standing alone, and never helps its own
     site: Site | None = None                # the site that decided the place, or the name when only a site has it. A report shows its record (CLAUDE.md rule 3). None when the company's own records decided both
+    own_name: bool = False                  # True when the name that fits is the company's own, registered with the state, and not only on the record of a site
     by_registration: str = ""               # what a trade name's registration says of its place, when that place is the one that decided. A report cites the registration for the same reason
 
     @property
@@ -538,14 +545,14 @@ def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = 
         sites = by_name + found.sites.get(number, ())
         # A company known here only by the name of a site gets the place of sites with that name. What its other sites say is a doubt, and a doubt is shown as one.
         ones = by_name if by_name and not named else sites
-        closest, another = min(ones, key=of_site, default=None), min(sites, key=of_site, default=None)
+        closest, another = min(ones, key=of_site, default=None), min(sites + found.unlisted.get(number, ()), key=of_site, default=None)
         place = min(own, registered, of_site(closest) if closest else ELSEWHERE)
         reach = min(place, of_site(another) if another else ELSEWHERE)
         if place == ELSEWHERE > reach:
             return Fit(True, UNDER_ANOTHER_NAME, reach, another)
         if closest and of_site(closest) < min(own, registered):
-            return Fit(named or bool(by_name), place, reach, closest)
-        return Fit(named or bool(by_name), place, reach, closest if by_name and not named else None, sentence if registered < own else "")
+            return Fit(named or bool(by_name), place, reach, closest, named)
+        return Fit(named or bool(by_name), place, reach, closest if by_name and not named else None, named, sentence if registered < own else "")
 
     return {candidate.company.document_number: fit(candidate) for candidate in found.pool}
 
@@ -554,11 +561,12 @@ def only_fit(pool: list[Candidate], fits: dict[str, Fit]) -> str:
     """The document number of the one active company that fits both the typed name and the typed place, and comes closer to that place than any other. "" when there is none.
 
     The whole pool is asked and not only the five a page lists, so that a tie with a company
-    further down counts too, by everything but the sites under other names, which are read for
-    the first five only. The one that wins has to be on the list, because the search put
+    further down counts too. The one that wins has to be on the list, because the search put
     the others in front of it for a reason: of 7 winners from further down, measured on Dec 24,
-    2026, none was right. A company that comes as close only by a site under another name stops it
-    too, because the records then don't say which of the two is meant. A closed company whose
+    2026, none was right. A company that comes closer by a site under another name stops it too,
+    because the records then don't say which of the two is meant. One that comes just as close
+    that way stops only a company that is itself known by a site's name alone. Without that
+    line, the sushi counter in a supermarket would hide the supermarket. A closed company whose
     registered name is exactly the typed one, and whose place agrees too, stops it as well,
     unless the winner has that very name: folding that company away could hide the one thing a
     contractor needs to know.
@@ -567,7 +575,8 @@ def only_fit(pool: list[Candidate], fits: dict[str, Fit]) -> str:
     closest = min(active, key=lambda candidate: fits[candidate.company.document_number].place, default=None)
     if closest is None or not fits[closest.company.document_number].both or closest not in pool[:SHORTLIST_SIZE]:
         return ""
-    if any(fits[other.company.document_number].reach <= fits[closest.company.document_number].place for other in active if other is not closest):
+    winner = fits[closest.company.document_number]
+    if any(fit.place <= winner.place or fit.reach < winner.place or fit.reach == winner.place and not winner.own_name for fit in (fits[other.company.document_number] for other in active if other is not closest)):
         return ""
     closed_namesake = any(candidate.exact_name and candidate.company.status_code != "A" and fits[candidate.company.document_number].both for candidate in pool)
     return "" if closed_namesake and not closest.exact_name else closest.company.document_number

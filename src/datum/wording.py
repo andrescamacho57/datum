@@ -445,7 +445,7 @@ LABEL_MATCHED_BY = "Trade name registration that matched"
 MATCHED_BY_ZIP = "The registration of the trade name {trade_name} gives a mailing address in ZIP code {zip_code}."
 MATCHED_BY_CITY = "The registration of the trade name {trade_name} gives a mailing address in {city}."
 MATCHED_BY_COUNTY = "The registration of the trade name {trade_name} names {county} as its county."
-LABEL_MATCHED_AT = "Location on record that matched"      # on a report that a card's label led to, when a location decided it: the claim stands beside its record
+LABEL_MATCHED_AT = "Location on record behind this match"      # on a report that a card's label led to, when a location decided the name, the place or both: the claim stands beside its record
 MATCH_CAUTIONS = {
     (True, "apart"): "The name you typed is on record for at least one location of this company, and its location in or near the place you typed is on record under another name. Check that this is the company you mean.",
     (True, False): "The name matches what you typed, but nothing Datum compared puts this company in the place you typed. Check that this is the company you mean.",
