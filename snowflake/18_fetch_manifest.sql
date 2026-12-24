@@ -3,7 +3,7 @@
 -- Why: CLAUDE.md rule 3 says every fact carries a source URL and a UTC fetch timestamp. The raw
 -- tables record when Snowflake LOADED a file (loaded_at), which is not when we FETCHED it from the
 -- source. The manifest records the fetch: file name, exact address, UTC time, size and checksum.
--- The three downloaders (src/datum/dbpr.py, duval.py, sunbiz_flr.py) write it as they download.
+-- Each downloader in src/datum/ writes it as it downloads.
 --
 -- This script is safe to rerun, and it is meant to be run TWICE the first time (same pattern as
 -- scripts 13–15):

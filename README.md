@@ -60,9 +60,10 @@ graph LR
 
 **Read it left to right.** The state and the county publish files. Python code
 fetches most of them, checks each one (for example, that its row count equals the
-count the source wrote on its last line) and records when it was fetched. The
-company register is the exception: its files were downloaded by hand in October
-2026, before that code existed. Snowflake holds the files in the raw layer before
+count the source wrote on its last line) and records when it was fetched. A person
+downloads the rest: the company register in October 2026, before that code existed,
+and any newer DBPR file, because DBPR's server answers programs with a bot check.
+Snowflake holds the files in the raw layer before
 any cleaning. dbt then builds three layers on top: staging gives every field a name
 and a type, intermediate decides which company a lien or a license belongs to, and
 the marts are the finished tables. The marts are copied to

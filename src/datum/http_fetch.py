@@ -40,7 +40,7 @@ def fetch(url: str) -> bytes:
     if urlsplit(url).scheme != "https":                        # any other kind of address is opened without checking who answers
         raise ValueError(f"not an https address: {url}")
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json;odata=nometadata, */*;q=0.8"})
-    tls = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)      # the system's list of trusted certificates, as in dbpr.py
+    tls = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)      # the system's list of trusted certificates
     opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=tls), SameSiteOnly)
     try:
         with opener.open(request, timeout=TIMEOUT_SECONDS) as response:
