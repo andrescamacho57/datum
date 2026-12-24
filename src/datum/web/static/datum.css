@@ -436,7 +436,8 @@ article h2 a, article h3 a, .site-company > a { display: inline-block; padding-b
 .out { width: 11px; height: 11px; margin-left: 5px; fill: none; stroke: var(--teal); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }   /* the small arrow after the street: a line drawing, like the pin */
 .where .place { display: block; color: var(--muted); font-size: var(--text-sm); }
 .where-label { margin: 0 0 var(--space-1); color: var(--muted); font-size: var(--text-xs); }   /* what the address under it is: the principal address, or a location on record (leg N2) */
-.site { margin-block: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--rule); }   /* one location on record, on a company's card */
+.site { margin-block: var(--space-3); }         /* one address on a company's card: its principal address, or a location on record */
+.site + .site { padding-top: var(--space-3); border-top: 1px solid var(--rule); }
 .site-name { margin-bottom: var(--space-1); font-weight: 600; }
 .site-records { margin: 0; color: var(--muted); }
 .record-line { display: block; padding-block: var(--space-2); }                 /* each record that lists a location, on a line of its own */
