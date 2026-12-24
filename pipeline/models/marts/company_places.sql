@@ -17,8 +17,8 @@
 --   - every name that is not shown to be a business (ruling R33, the CTEs
 --     judged_signs and business_owners). The roll lists thousands of people
 --     beside the companies, and rulings R4 and R19 stop a person's name at
---     staging. A line that names two parties is shown only up to the one that
---     proves to be a business, or not at all
+--     staging. On a line that names several parties each of them has to be shown
+--     to be a business. Otherwise it is cut, or not shown at all
 --   - accounts of rented homes (industry 53111...) and of private households
 --     (814...), and every site in an apartment or a trailer, because their
 --     addresses are homes
@@ -98,10 +98,16 @@ accounts as (
 -- ---------------------------------------------------------------------------
 
 trade_names as (
-    select distinct {{ sign_key('trade_name') }}     as sign_key
+    -- A record vouches for a name with the same words (plain_words). The looser sign_key
+    -- leaves the legal word out, so JANE DOE LLC and JANE DOE share one, and JANE DOE can
+    -- be the owner. A name that shares only that key needs a proof in its own words too.
+    select distinct
+        {{ sign_key('trade_name') }}                 as sign_key,
+        {{ plain_words('trade_name') }}              as plain_words
     from {{ ref('company_trade_names') }}
     where status = 'active'
       and {{ sign_key('trade_name') }} <> ''
+      and {{ plain_words('trade_name') }} <> ''
       -- A registered name of signs only, such as ".", vouches for nothing.
 ),
 
@@ -138,7 +144,7 @@ parted_signs as (
         s.*,
         {{ parties_in_front('s.written_name') }}     as front,
         {{ first_party('s.written_name') }}          as first_party,
-        {{ parties_behind('s.written_name') }}       as behind,
+        {{ all_parties('s.written_name') }}          as parties,
         regexp_like({{ name_key('s.written_name') }}, '.+ ({{ clear_legal_words() }})( .*)?') as has_legal_word,
         r.registered_key is not null                 as is_registered
     from signs as s
@@ -153,9 +159,15 @@ own_signs as (
         s.permit_count,
         s.has_legal_word,
         {{ business_part('s.written_name', 's.front', 's.is_registered', 'w.given_names', 'w.store_words') }} as vouched_part,
-        iff(s.has_legal_word or s.is_registered or not {{ names_someone('s.behind', 'w.given_names', 'w.store_words') }}, s.written_name, s.first_party) as own_name,
+        iff(s.has_legal_word or s.is_registered or not {{ names_someone('s.parties', 'w.given_names', 'w.store_words') }}, s.written_name, s.first_party) as own_name,
         own_name <> s.written_name                   as is_cut,
-        {{ sign_key('own_name') }}                   as sign_key
+        -- An & mostly joins what one store sells (WINE & SPIRITS), so it cuts nothing
+        -- off. It can join a person too, so what stands on each side needs a proof.
+        not s.is_registered
+            and regexp_like({{ all_parties('own_name') }}, '.*&.*[A-Z0-9].*')
+            and {{ names_someone(all_parties('own_name'), 'w.given_names', 'w.store_words') }} as may_join_a_person,
+        {{ sign_key('own_name') }}                   as sign_key,
+        {{ plain_words('own_name') }}                as plain_words
         -- (Snowflake lets a column use one defined above it in the same SELECT.)
     from parted_signs as s
     cross join word_lists as w
@@ -166,22 +178,29 @@ judged_signs as (
         s.written_name,
         s.sign_key,
         s.permit_count,
+        s.plain_words,
+        sum(iff(s.may_join_a_person or s.is_cut and contains(s.own_name, ' '), 0, s.permit_count))
+            over (partition by s.plain_words) >= 3 as has_three_permits,
+        -- A number is a proof of its own sign only.
+        has_three_permits or not regexp_like(s.own_name, '.*[0-9].*') as proves_its_words,
         case
             when s.vouched_part is not null          then s.vouched_part
             when {{ points_to_someone('s.written_name') }} then null
             -- Another name stands beside the legal word, so no store word helps.
             when s.has_legal_word                    then null
-            when arrays_overlap(split({{ name_key('s.own_name') }}, ' '), w.store_words)
+            when arrays_overlap(split({{ name_key('s.own_name') }}, ' '), w.store_words) and not s.may_join_a_person
                 then s.own_name
             when regexp_like({{ name_key('s.own_name') }}, '[A-Z0-9]{2,}') and not s.is_cut
                 then s.own_name
             -- One word alone is never a person's full name.
             when {{ may_be_a_person('s.own_name', 'w.given_names') }} then null
-            when sum(s.permit_count) over (partition by s.sign_key) >= 3
-              or t.sign_key is not null and not (s.is_cut and regexp_like({{ name_key('s.own_name') }}, '[A-Z0-9]*'))
+            when has_three_permits
+              or t.sign_key is not null
+             and (e.plain_words is not null or not {{ names_someone(all_parties('s.own_name'), 'w.given_names', 'w.store_words') }})
+             and not (s.is_cut and regexp_like({{ name_key('s.own_name') }}, '[A-Z0-9]*'))
                 then s.own_name
-            when s.is_cut                            then null
             -- With somebody beside it, a sign needs one of the proofs above.
+            when s.is_cut or s.may_join_a_person     then null
             when {{ may_be_a_surname_with_initials('s.own_name') }} then null
             when regexp_like(s.own_name, '.*[0-9].*')
               or regexp_like({{ name_key('s.own_name') }}, '.+ ({{ entity_words() }})')
@@ -190,15 +209,22 @@ judged_signs as (
         end                                          as shown_name
     from own_signs as s
     cross join word_lists as w
-    left join trade_names as t on t.sign_key = s.sign_key
+    left join (select distinct sign_key from trade_names) as t on t.sign_key = s.sign_key
+    left join (select distinct plain_words from trade_names) as e on e.plain_words = s.plain_words
 ),
 
 business_signs as (
     -- One spelling can be on a permit and on the roll, so this keeps one row each.
-    select written_name, sign_key, shown_name, max(permit_count) as permit_count
+    select written_name, sign_key, shown_name, plain_words, proves_its_words, max(permit_count) as permit_count
     from judged_signs
     where shown_name is not null and sign_key <> ''
-    group by written_name, sign_key, shown_name
+    group by written_name, sign_key, shown_name, plain_words, proves_its_words
+),
+
+proven_names as (
+    select plain_words from trade_names
+    union
+    select plain_words from business_signs where permit_count > 0 and proves_its_words and plain_words <> ''
 ),
 
 owners as (
@@ -214,7 +240,7 @@ parted_owners as (
         o.written_name,
         {{ parties_in_front('o.written_name') }}     as front,
         {{ first_party('o.written_name') }}          as first_party,
-        {{ parties_behind('o.written_name') }}       as behind,
+        {{ all_parties('o.written_name') }}          as parties,
         r.registered_key is not null                 as is_registered
     from owners as o
     left join registered_names as r on r.registered_key = replace({{ name_key('o.written_name') }}, ' AND ', ' ')
@@ -225,9 +251,11 @@ own_owners as (
     select
         o.written_name,
         {{ business_part('o.written_name', 'o.front', 'o.is_registered', 'w.given_names', 'w.store_words') }} as vouched_part,
-        iff(o.is_registered or not {{ names_someone('o.behind', 'w.given_names', 'w.store_words') }}, o.written_name, o.first_party) as own_name,
+        iff(o.is_registered or not {{ names_someone('o.parties', 'w.given_names', 'w.store_words') }}, o.written_name, o.first_party) as own_name,
         own_name <> o.written_name                   as is_cut,
-        {{ sign_key('own_name') }}                   as sign_key
+        {{ sign_key('own_name') }}                   as sign_key,
+        {{ plain_words('own_name') }}                as plain_words,
+        {{ plain_words("regexp_replace(upper(own_name), ' CO[.]?$', '')") }} as words_without_co
     from parted_owners as o
     cross join word_lists as w
 ),
@@ -244,15 +272,22 @@ business_owners as (
               or regexp_like({{ name_key('o.written_name') }}, '.+ ({{ clear_legal_words() }})( .*)?')
               -- One word with somebody beside it can be a surname.
               or o.is_cut and not contains(o.own_name, ' ') then null
-            when b.sign_key is not null or t.sign_key is not null then o.own_name
+            when e.plain_words is not null or l.plain_words is not null
+              or (b.sign_key is not null or t.sign_key is not null)
+             and not {{ names_someone(all_parties('o.own_name'), 'w.given_names', 'w.store_words') }}
+                then o.own_name
             when regexp_like(upper(o.own_name), '.*(#| STORE| NO[.]) *[A-Z]{0,2}-?[0-9].*')
              and not {{ may_be_a_surname_with_initials('o.own_name') }}
-             and not o.is_cut
+             -- The number vouches for its own party only.
+             and not {{ names_someone("regexp_replace(" ~ all_parties('o.written_name') ~ ", '[^&]*(#| STORE| NO) *[A-Z]{0,2}-?[0-9][^&]*&', '')", 'w.given_names', 'w.store_words') }}
                 then o.own_name
         end                                          as shown_name
     from own_owners as o
     cross join word_lists as w
-    left join trade_names as t on t.sign_key = o.sign_key
+    left join proven_names as e on e.plain_words = o.plain_words
+    -- (A CO behind a proven name takes nothing from it. A PA would: DOE P A can be a person.)
+    left join proven_names as l on l.plain_words = o.words_without_co
+    left join (select distinct sign_key from trade_names) as t on t.sign_key = o.sign_key
     left join (select distinct sign_key from business_signs where permit_count > 0) as b on b.sign_key = o.sign_key
     where shown_name is not null
 ),

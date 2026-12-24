@@ -136,15 +136,31 @@
         DOE JANE DBA ACME LLC or ACME LLC C/O JANE DOE. Such a line is never shown,
         because either name can be a person's. -#}
     regexp_like(' ' || {{ name_key(column) }} || ' ',
-        '.* (DBA|D B A|AKA|A K A|FKA|F K A|NKA|N K A|T A|C O|ATTN|ATTENTION|TRUSTEE|TRUSTEES|TTEE|TTE|TR|CUST|ESTATE|EST|ET AL|ETAL|ET UX|JTRS|H W) .*')
+        '.* (DOING BUSINESS AS|DOING BUS AS|TRADING AS|OPERATING AS|KNOWN AS|FORMERLY|DBA|D B A|AKA|A K A|FKA|F K A|NKA|N K A|T A|C O|ATTN|ATTENTION|TRUSTEE|TRUSTEES|TTEE|TTE|TR|CUST|ESTATE|EST|ET AL|ETAL|ET UX|ET VIR|FBO|F B O|JTRS|H W) .*')
 {%- endmacro %}
 
 
 {% macro folded(column) -%}
-    {#- A name in capitals with the accents folded, because JOSÉ is JOSE, and with its
-        length unchanged. The sign � is what a file made of an apostrophe it could not
-        store, and the slash of A/C and T/A joins two letters. -#}
-    regexp_replace(translate(upper({{ column }}), 'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÑÇ’`�', 'AAAAAEEEEIIIIOOOOOUUUUNC'''''''), '(^|[^A-Z])([A-Z])/([A-Z])([^A-Z]|$)', '\\1\\2.\\3\\4')
+    {#- A name in capitals, as the macros below read it, with its length unchanged. The
+        accents are folded, because JOSÉ is JOSE. A few signs can join a name or end a
+        party, and here the ones that end a party become a |:
+          A/C, T/A              the slash joins two letters
+          #12, # AB-12          a store's number, and it ends its party. Any other # does too
+          NO 12, STORE 12-A     a store's number as well. In #12-JANE only the 12 belongs to it
+          ST. JOHN, J. DOE      the stop belongs to a short word. Behind any other it ends a party
+          STOP 'N GO            the apostrophe is a part of the word
+          CORT�S                a sign that the file has lost. It can be É as well as an
+                                apostrophe, so it ends a party and never makes a possessive S -#}
+    {%- set k = "translate(upper(" ~ column ~ "), 'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÑÇ’`�~', 'AAAAAEEEEIIIIOOOOOUUUUNC''''||')" -%}
+    {%- set k = "regexp_replace(" ~ k ~ ", '(^|[^A-Z])([A-Z])/([A-Z])([^A-Z]|$)', '\\\\1\\\\2.\\\\3\\\\4')" -%}
+    {%- set k = "translate(regexp_replace(" ~ k ~ ", '#( *[A-Z]{0,3}-?[0-9])', '~\\\\1'), '#~', '|#')" -%}
+    {%- set k = "regexp_replace(" ~ k ~ ", '([A-Z0-9''.] *(#| STORE| STR| NO[.]?| NUMBER| UNIT) *#? *[A-Z]{0,3}-?[0-9]+[A-Z]{0,2}(-[A-Z]{0,2}[0-9]+[A-Z]{0,2}|-[A-Z]{1,2})?)[^A-Z0-9]', '\\\\1|')" -%}
+    {%- set k = "replace(" ~ k ~ ", ' .', ' |')" -%}
+    {%- set k = "regexp_replace(" ~ k ~ ", ' ''((N|R|EM|YA)([^A-Z]|$))', ' .\\\\1')" -%}
+    {%- set k = "regexp_replace(" ~ k ~ ", '(^|[^A-Z])(ST|MT|FT|DR|MR|MRS|MS|NO|CO|BROS|AVE|BLVD|HWY)[.]', '\\\\1\\\\2 ')" -%}
+    {%- set k = "regexp_replace(" ~ k ~ ", '[.]((COM|NET|ORG)([^A-Z]|$))', ' \\\\1')" -%}
+    {%- set k = "regexp_replace(" ~ k ~ ", '([A-Z]{2})''([A-Z]{3})', '\\\\1|\\\\2')" -%}
+    regexp_replace(regexp_replace({{ k }}, '([A-Z]{2})[.]', '\\1|'), '([0-9])[.]([^0-9]|$)', '\\1|\\2')
 {%- endmacro %}
 
 
@@ -161,16 +177,19 @@
           DOE, JANE & ACME FOODS LLC     DOE,& JANE &
           JANE DOE & SONS INC            ''. An ending such as & SONS is no second party
           ACME FOODS LLC, JANE DOE       ''. What stands behind is business_part's concern
+          JANE DOE & LP GAS INC          JANE DOE &. A legal word can begin a party too
+          ACME FOODS, LLC                ''. The sign before a legal ending ends no party
         Any sign ends a party but the few that stand inside names, so a sign that nobody
         thought of ends one too. The comma is kept, because DOE, JANE is a full name.
         A hyphen without spaces joins two words of one name: WAL-MART. -#}
     {%- set ending = "ASSOC|ASSOCIATES|SON|SONS|CO|PARTNERS|BROS|BROTHERS" -%}
     {%- set legal = clear_legal_words() | trim | replace(' ', '[ .]+') -%}
-    {%- set line = "regexp_replace(" ~ folded(column) ~ ", ' AND | OR | WITH | -|- |[^A-Z0-9 .,''#-]', ' & ')" -%}
-    {%- set line = "regexp_replace(replace(" ~ line ~ ", ',', ',& '), '([A-Z]{3})[.] ', '\\\\1 & ')" -%}
+    {%- set line = "regexp_replace(" ~ folded(column) ~ ", ' AND | OR | WITH | CARE OF | -|- |[.-]{2,}| ''|[^A-Z0-9 .,''#-]', ' & ')" -%}
+    {%- set line = "replace(" ~ line ~ ", ',', ',& ')" -%}
+    {%- set line = "regexp_replace(" ~ line ~ " || ' ', '&[&, ]*((" ~ legal ~ ")([^A-Z0-9&]+(" ~ legal ~ "|P[. ]?[ACL]|((STORE|STR|NO|UNIT)[ .#]*)?[A-Z]{0,2} ?[0-9]+[A-Z]?))*[^A-Z0-9&]*)(&|$)', ' \\\\1\\\\7')" -%}
     {%- set line = "split_part(regexp_replace(" ~ line ~ " || ' ', '[^A-Z0-9](" ~ legal ~ ")[^A-Z0-9]', '~'), '~', 1)" -%}
     {%- set line = "regexp_replace(" ~ line ~ ", '(& *(" ~ ending ~ ")([ .#]+(" ~ ending ~ "|[0-9]+))*[&,. ]*)*$', '')" -%}
-    regexp_replace(regexp_replace({{ line }}, '[&,. ]+$', ''), '(^|&)[^&]*$', '\\1')
+    regexp_replace({{ line }}, '(^|&)[^&]*$', '\\1')
 {%- endmacro %}
 
 
@@ -178,20 +197,21 @@
     {#- What a line WITHOUT a legal word says before its first comma, slash, bracket, dash or
         the like: UPS STORE 12 of UPS STORE 12, JANE DOE. An & or a + does not end it,
         because on a sign they join what one store sells: WINE & SPIRITS. One word before
-        a comma can be a surname, and so DOE, JANE gives ''. folded() keeps the length,
-        so the letters can be counted in it and taken from the line itself. -#}
-    iff(regexp_like({{ column }}, '[^ ,]* *,.*'), '', trim(left({{ column }}, length(split_part({{ sign_parties(column) }}, '|', 1)))))
+        a comma can be a surname, and so DOE, JANE gives '', and so does BAR & DOE, JANE.
+        folded() keeps the length, so the letters can be counted in it and taken from the
+        line itself. -#}
+    iff(regexp_like(upper({{ column }}), '([^,]*( AND | OR | WITH | CARE OF |[&+$!]))? *[^ ,]* *,.*'), '', trim(left({{ column }}, length(split_part({{ sign_parties(column) }}, '|', 1)))))
 {%- endmacro %}
 
 
 {% macro sign_parties(column) -%}
-    regexp_replace({{ folded(column) }}, ' -|- |[^A-Z0-9 .''#&+$!-]', '|')
+    regexp_replace({{ folded(column) }}, ' -|- |[.-]{2,}| ''|[^A-Z0-9 .''#&+$!-]', '|')
 {%- endmacro %}
 
 
-{% macro parties_behind(column) -%}
-    {#- The rest of that line, with & behind each party: JANE DOE &. -#}
-    regexp_replace(regexp_replace({{ sign_parties(column) }}, '^[^|]*[|]?', ''), ' AND | OR | WITH |[|&+$!]', ' & ') || ' &'
+{% macro all_parties(column) -%}
+    {#- Every party of that line with & behind it: UPS STORE 12 & JANE DOE &. -#}
+    regexp_replace({{ sign_parties(column) }}, ' AND | OR | WITH | CARE OF |[|&+$!]', ' & ') || ' &'
 {%- endmacro %}
 
 
@@ -225,7 +245,7 @@
     {%- set legal = clear_legal_words() | trim -%}
     {#- The line up to its first legal word, a ~, and the rest. Its letters are counted in
         it and taken from the line itself, so that the & and the dots stay. -#}
-    {%- set cut = "regexp_replace(replace(" ~ folded(column) ~ ", '~', ' ') || ' ', '([^A-Z0-9](" ~ legal | replace(' ', '[ .]+') ~ "))[^A-Z0-9]', '\\\\1~')" -%}
+    {%- set cut = "regexp_replace(" ~ folded(column) ~ " || ' ', '([^A-Z0-9](" ~ legal | replace(' ', '[ .]+') ~ "))[^A-Z0-9]', '\\\\1~')" -%}
     case
         when {{ points_to_someone(column) }} or not contains({{ cut }}, '~') then null
         when {{ is_registered }} then {{ column }}
@@ -251,7 +271,7 @@
         T MOBILE has that form too, so a trade name or three permits outweigh this.
         H&R BLOCK and T-MOBILE do not have it. -#}
     {%- set surname = "([A-Z]+[''-])?[A-Z]{2,}" -%}
-    regexp_like(upper({{ column }}), ' *(([A-Z][. ] *){1,2}{{ surname }}|{{ surname }},?( +[A-Z][.]?){1,2})[ #0-9]*')
+    regexp_like(upper({{ column }}), ' *(([A-Z][. ] *){1,2}{{ surname }}|{{ surname }},?( +[A-Z][.]?){1,2})( *(#|STORE|NO[.]) *)?[ #0-9]*')
 {%- endmacro %}
 
 
@@ -284,6 +304,18 @@
     {{ match_key("trim(replace(' ' || " ~ name_key(
         "iff(regexp_like(" ~ name_key(without_number) ~ ", '(STORE|STR|NO|UNIT|LOCATION)?'), upper(" ~ column ~ "), " ~ without_number ~ ")"
     ) ~ " || ' ', ' AND ', ' '))") }}
+{%- endmacro %}
+
+
+{% macro plain_words(column) -%}
+    {#- The words of a name in one string, for asking whether two names are the same one.
+        Only an AND, a THE, the signs and a number at the very end may differ, so LARRY'S
+        SUBS #12 is THE LARRYS SUBS. A legal word stays, because JANE DOE PA is a business
+        and JANE DOE can be its owner. So does a word behind a number: JANE DOE #1 REALTY.
+        A name of one word keeps a space at its end, so that it is never the same as two
+        words: a shop called JANEDOE proves nothing about JANE DOE. -#}
+    {%- set words = "trim(regexp_replace(rtrim(replace(replace(' ' || " ~ name_key(column) ~ " || ' ', ' AND ', ' '), ' THE ', ' ')), '([A-Z0-9]) ((STORE|STR|NO|UNIT) )?[0-9]+$', '\\\\1'))" -%}
+    replace({{ words }}, ' ', '') || iff(regexp_like({{ words }}, '[A-Z0-9]+'), ' ', '')
 {%- endmacro %}
 
 
