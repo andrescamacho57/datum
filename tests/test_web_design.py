@@ -516,19 +516,13 @@ def test_the_motion_script_reads_nothing_typed_sends_nothing_holds_no_word_and_i
     assert not re.findall(r'class="[^"]*\b(reveal|motion)\b', home_page) and "progress" not in home_page and "placeholder" not in home_page   # the page as it is sent hides nothing: with scripts off it is whole
 
 
-def test_the_sites_own_words_are_the_public_pages_footer_and_hold_no_banned_word():
-    # Leg H1. Typed out here, so a change to any of them is a change to this test too. The three lines are the footer of site/index.html
-    # and its contact address, and the address is Datum's own, at Datum's own domain.
+def test_the_sites_footer_and_its_two_offer_links_are_typed_out_here_and_its_words_hold_no_banned_word():
+    # Leg H1. Typed out here, so a change to any of them is a change to this test too. The contact address is Datum's own, at Datum's
+    # own domain. The words of the two offers are typed out in the test of the home page's claims below.
     assert (site_text.COPYRIGHT, site_text.PLACE, site_text.CONTACT_EMAIL, site_text.CONTACT_MAILTO) == (
         "© 2026 Datum", "Jacksonville, Florida", "hello@datumriskservices.com", "mailto:hello@datumriskservices.com")
-    public_page = (WEB.parents[2] / "site" / "index.html").read_text()
-    assert "&copy; 2026 Datum" in public_page and site_text.PLACE in public_page and site_text.CONTACT_MAILTO in public_page
-    assert public_page.count(f'href="{site_text.SURVEY_URL}"') == 1 and f'href="{site_text.CALL_MAILTO}"' in public_page   # the survey and the call are reached at the public page's own two addresses
-    one_line = " ".join(public_page.split())                                                        # the public page with its line breaks and indents folded into single spaces
-    for reward, heading, sentence in OFFERS:
-        assert one_line.count(f'<h3>{heading}</h3> <p class="reward">{reward}</p> <p>{sentence}</p>') == 1, heading   # each offer has the same heading, amount and sentence there as in the app
-    for shared in (site_text.HELP_INTRO, site_text.HELP_TERMS):
-        assert one_line.count(f">{shared}</p>") == 1, shared                                        # and so do the two lines that say who can take the offers and on what terms
+    assert site_text.SURVEY_URL == "https://docs.google.com/forms/d/e/1FAIpQLSd7qHP60lcCptoag9YjJGJrNO9ff2u0FhBUi7Dl5fROVkF51A/viewform"   # the survey of decision d35
+    assert site_text.CALL_MAILTO == "mailto:hello@datumriskservices.com?subject=15-minute%20call"    # and the call, which opens the visitor's mail program
     banned = re.compile(r"\b(" + "|".join(W4_WORDS) + ")", re.IGNORECASE)
     texts = every_text(site_text)
     assert len(texts) >= 60 and "Federal tax liens" in texts and "What does it cost?" in texts     # the texts held in a tuple are read too
@@ -596,6 +590,8 @@ def test_what_the_home_page_claims_is_typed_out_here_so_a_change_to_a_claim_is_a
     # The two offers are decision d35. Decision d38, of Dec 23, 2026, made both cards Home Depot cards and took away the survey card's limit of 50 responses.
     assert (site_text.SURVEY_REWARD, site_text.CALL_REWARD) == ("$10", "$50")
     assert (site_text.SURVEY_HEADING, site_text.CALL_HEADING) == ("Answer a 3-minute survey", "Talk with us for 15 minutes")
+    assert (site_text.HELP_HEADING, site_text.SURVEY_BUTTON, site_text.CALL_BUTTON) == (
+        "Help shape Datum, and get a gift card", "Take the survey", "Email us to set up a call")
     assert site_text.HELP_INTRO == ("We're building Datum around how contractors really check out new clients. "
                                     "If you run a licensed Florida trade or construction business, pick whichever works for you.")
     assert site_text.SURVEY_TEXT == "Six short questions about how you check out new commercial customers. Answer all six and get a $10 Home Depot e-gift card."

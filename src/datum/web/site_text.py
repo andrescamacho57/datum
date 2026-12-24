@@ -14,6 +14,10 @@ Three rules hold for every line in this file:
        of the app can all be read by the same test.
 
 The templates take this module as `s`, beside `w` for wording.py, and hold no sentence of their own.
+
+In the comments below, "the old public page" is the static page that datumriskservices.com showed
+until Dec 23, 2026, when the app took its place. Its file was site/index.html, which is still in the
+repo's history.
 """
 
 # --- The header of every page -----------------------------------------------------------------
@@ -26,17 +30,17 @@ HOME_TITLE = "Datum | Public-records checks for trade contractors"
 HOME_DESCRIPTION = ("Datum checks public records on commercial clients so small trade and construction contractors can see what is on file "
                     "about a client before committing labor and materials.")
 SHARE_DESCRIPTION = "Public-records checks on commercial clients, built for small trade and construction contractors."
-# The three lines are the head of the public page, site/index.html, word for word, so that Datum's result reads the same when the
-# app's home page takes that page's place.
+# The three lines are the head of the old public page, word for word, so that Datum's result in a search engine still reads the
+# same now that the app's home page has taken that page's place.
 
 
 # --- The footer of every page -----------------------------------------------------------------
 COPYRIGHT = "© 2026 Datum"
 PLACE = "Jacksonville, Florida"
-# Both lines are the footer of the public page in site/index.html, word for word.
+# Both lines are the footer of the old public page, word for word.
 CONTACT_EMAIL = "hello@datumriskservices.com"
 CONTACT_MAILTO = "mailto:" + CONTACT_EMAIL
-# The contact address of the public page (site/index.html), Datum's own and no person's. A tap on
+# The contact address of the old public page, Datum's own and no person's. A tap on
 # it opens the visitor's mail program. The app itself sends nothing and loads nothing.
 FOOTER_TERMS = "Terms"
 FOOTER_PRIVACY = "Privacy"
@@ -116,7 +120,7 @@ PRIVACY_SECTIONS = (
 
 # --- The home page (leg H1) --------------------------------------------------------------------
 # The page is the calm look of docs/design/home_direction_b.html, the mockup Andres approved on
-# Dec 17, 2026. Its words come from that mockup and from the public page, site/index.html. A
+# Dec 17, 2026. Its words come from that mockup and from the old public page. A
 # sentence that differs from both says why in the comment beside it. The sections are in the
 # order the brief for leg H1 lists them. That is the mockup's order with one move. Count the hero
 # as the first section and leave out the mockup's example shortlist (its section `try`, which the
@@ -153,12 +157,12 @@ CHECKS = (
     ("registration", "Business registration",
      "Whether the company is registered with the Florida Division of Corporations and whether it is still active. "
      "Datum also reads the trade names that companies register, so it can find a company by the name it trades under."),
-    # The public page says "and the trade names it files under". Since leg J1 a report lists the trade names of registrations
+    # The old public page said "and the trade names it files under". Since leg J1 a report lists the trade names of registrations
     # owned only by companies that name it by document number, and keeps "Fictitious names" under "Not checked" (question Q128).
     ("licenses", "Contractor licenses",
      "A Florida contractor license that names the company in the state's licensee file is listed with its number and expiration date "
      "when it is current and active and that date has not passed, and is shown as a flag when it is current and inactive."),
-    # The mockup and the public page say "Whether the company holds a Florida contractor license, and that license's
+    # The mockup and the old public page say "Whether the company holds a Florida contractor license, and that license's
     # status". A report shows a license in two ways and says nothing of any other. Since leg K1 (Dec 18, 2026) its
     # "Contractor licenses" section lists each license that names the company and is current and active in DBPR's
     # file (the mart company_licenses, wording.LICENSE_LINE), when its expiration date has not passed on the day the
@@ -173,10 +177,10 @@ CHECKS = (
 )
 CHECKS_NOTE = ("Public business records only. Datum looks up businesses, never a person. "
                "County liens and judgments, court cases, and UCC (Uniform Commercial Code) filings are not shown today.")
-# Rule 2 of CLAUDE.md: business and public records only, never an owner or a guarantor. The mockup and the public page say
+# Rule 2 of CLAUDE.md: business and public records only, never an owner or a guarantor. The mockup and the old public page say
 # this with the words "consumer credit reports". Rule W4 keeps the word "credit" off every page of the app, so that a
 # report can never read as a rating, and this page keeps that rule (question Q117 in docs/open_questions.md).
-# The mockup and the public page say these "are planned for later versions". One county's liens are in version one's
+# The mockup and the old public page say these "are planned for later versions". One county's liens are in version one's
 # plan, and they are built and not displayed (dbt's show_duval is false, ruling R20). Courts and UCC are version 1.1.
 # So the page says only what is true of a report today, and promises no version.
 
@@ -220,7 +224,7 @@ WHO_CARDS = (
     # Decision d3, and its note to revisit: expand to more states.
 )
 
-# About Datum. DRAFT: Andres has not approved this paragraph (question Q118). It names only the founder, as site/README.md allows.
+# About Datum. DRAFT: Andres has not approved this paragraph (question Q118). It names the founder and no one else.
 ABOUT_EYEBROW = "About Datum"
 ABOUT_HEADING = "A fixed point to measure a client against"
 ABOUT_PARAGRAPHS = (
@@ -247,7 +251,7 @@ FAQ = (
     # A report's summary reads "in the sources checked", and every report ends with its two lists, Checked and Not checked.
 )
 
-# Help shape Datum: the two offers of decision d35, in the words of the public page. Since decision d38, of Dec 23, 2026, both
+# Help shape Datum: the two offers of decision d35, in the words of the old public page. Since decision d38, of Dec 23, 2026, both
 # cards are Home Depot cards and the survey card has no limit on the number of responses.
 HELP_EYEBROW = "Help shape Datum"
 HELP_HEADING = "Help shape Datum, and get a gift card"
@@ -259,7 +263,7 @@ SURVEY_TEXT = "Six short questions about how you check out new commercial custom
 SURVEY_BUTTON = "Take the survey"
 SURVEY_NEW_TAB = " (opens in a new tab)"       # read aloud after the button's label, and not shown
 SURVEY_URL = "https://docs.google.com/forms/d/e/1FAIpQLSd7qHP60lcCptoag9YjJGJrNO9ff2u0FhBUi7Dl5fROVkF51A/viewform"
-# The Google Form "Datum contractor survey" of decision d35, at the address the public page links to. It is the one
+# The Google Form "Datum contractor survey" of decision d35. It is the one
 # address outside the app that the home page links to, and a link is all it is: the page loads nothing from it.
 CALL_REWARD = "$50"
 CALL_HEADING = "Talk with us for 15 minutes"
@@ -270,7 +274,7 @@ HELP_TERMS = "The survey card is one per business, for licensed Florida trade co
 
 # The closing call to action.
 CLOSING_HEADING = "See what is on file before you take the work."
-CLOSING_STATUS = "Datum is in development."     # the public page's own line, and docs/PROJECT_CONTEXT.md's status: pre-launch
+CLOSING_STATUS = "Datum is in development."     # the old public page's own line, and docs/PROJECT_CONTEXT.md's status: pre-launch
 
 
 # --- When a spending cap is reached (src/datum/web/limits.py, Dec 17, 2026) ---------------------
