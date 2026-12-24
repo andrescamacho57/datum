@@ -113,10 +113,12 @@ parsed as (
 
     qualify row_number() over (
         partition by nullif(trim(substr(line, 1, 12)), '')
-        order by published_on desc, loaded_at desc, line desc
+        order by published_on desc, iff(source_kind = 'daily', 1, 0) desc, loaded_at desc, line desc
     ) = 1
     -- One row per registration: number that registration's rows from the
-    -- newest file to the oldest and keep the first. qualify filters on a
+    -- newest file to the oldest and keep the first. Of a snapshot and a daily
+    -- file with the same date, the daily one is the newer
+    -- (macros/state_files.sql). qualify filters on a
     -- window function, the way where filters on a column. The last sort key,
     -- the line itself, only makes the choice repeatable if one file ever
     -- holds the same registration twice. stg_sunbiz__fic_owners sorts the
