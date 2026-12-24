@@ -344,7 +344,7 @@ def test_two_refused_files_with_one_name_are_both_kept(places):
     assert names(places.not_taken_in) == ["CONSTRUCTIONLICENSE_1 2.csv", LICENSES]
 
 
-@pytest.mark.parametrize("name", [LICENSES, "CONSTRUCTIONLICENSE_1 (1).csv", "CONSTRUCTIONLICENSE_1(2).csv", "CONSTRUCTIONLICENSE_1-1.csv", "CONSTRUCTIONLICENSE_1 2.csv"])
+@pytest.mark.parametrize("name", [LICENSES, "CONSTRUCTIONLICENSE_1 (1).csv", "CONSTRUCTIONLICENSE_1(2).csv", "CONSTRUCTIONLICENSE_1-1.csv", "CONSTRUCTIONLICENSE_1 2.csv", "CONSTRUCTIONLICENSE_1 (1) 2.csv"])
 def test_what_a_browser_adds_to_a_name_is_ignored(name):
     assert state_name(name) == LICENSES
 

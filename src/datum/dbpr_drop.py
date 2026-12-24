@@ -120,8 +120,8 @@ class Places:
 # --- One file -------------------------------------------------------------------------
 
 def state_name(file_name: str) -> str:
-    """DBPR's own name of a file, without what a browser adds to a second download: "X (1).csv", "X(1).csv", "X-1.csv", "X 2.csv"."""
-    return re.sub(r"(?: ?\([0-9]+\)|[- ][0-9]+)(?=\.csv\Z)", "", file_name)
+    """DBPR's own name of a file, without what a browser adds to a second download: "X (1).csv", "X(1).csv", "X-1.csv", "X 2.csv". A file put back from "Not taken in" can have two such endings."""
+    return re.sub(r"(?: ?\([0-9]+\)|[- ][0-9]+)+(?=\.csv\Z)", "", file_name)
 
 
 def undated(file_name: str) -> str:
