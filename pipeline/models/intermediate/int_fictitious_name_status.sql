@@ -70,8 +70,8 @@ with owned_by_a_company as (
 latest_snapshot as (
     -- STEP 1b: the newest snapshot loaded, and the first day whose daily files
     -- are newer than it. A snapshot that arrived cut short would lose names
-    -- here, so the tests on the raw tables (macros/state_lists.sql) hold this
-    -- model back.
+    -- here, so the tests on the lists (macros/state_lists.sql) hold this model
+    -- back.
     select
         published_on                                 as snapshot_date,
         coalesce(
@@ -108,9 +108,10 @@ registrations as (
         on c.registration_number = f.registration_number
     cross join latest_snapshot as s
     -- cross join = attach the single snapshot row to every registration.
-    where f.published_on >= s.newer_from
+    where f.published_on >= iff(f.source_kind = 'quarterly', s.snapshot_date, s.newer_from)
     -- An older row is a registration the newest snapshot leaves out: had it
-    -- been there, the snapshot's row would be the newer.
+    -- been there, the snapshot's row would be the newer. A row of an older
+    -- snapshot is always older, also when the two are dated days apart.
 ),
 
 later_events as (

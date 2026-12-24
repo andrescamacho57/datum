@@ -186,9 +186,10 @@ unit_tests:
       The newest registration in that snapshot, S00, was filed on Dec 30, so
       the daily files from Dec 31 on are newer than it. S13 is in it too, with
       a filed date mistyped into the future, which must not move that day.
-      In or out: S01 is in both snapshots. S02 is only in the older one, and
-      S03 came in a daily file in November and is in no snapshot, so neither
-      has a row. S09 came in a daily file of the snapshot's own date, S10 in a
+      In or out: S01 is in both snapshots. S02 is only in the older one, S14
+      only in one dated Jan 1, which the state replaced two days later, and
+      S03 came in a daily file in November and is in no snapshot, so none of
+      the three has a row. S09 came in a daily file of the snapshot's own date, S10 in a
       later one and S11 in the one of Dec 31, so nothing says they are gone.
       Events: S04 changed owner in November and S05 was cancelled then, and the
       newer snapshot was written after both, so its rows stand. S06 changed
@@ -212,6 +213,7 @@ unit_tests:
           - {registration_number: S11, is_company: true}
           - {registration_number: S12, is_company: true}
           - {registration_number: S13, is_company: true}
+          - {registration_number: S14, is_company: true}
       - input: ref('stg_sunbiz__fic_filings')
         rows:
           - {registration_number: S00, status_code: A, filed_date: 2026-12-30, expiration_date: 2031-12-31, published_on: 2027-01-03, source_kind: quarterly, source_file: 20270103_FICFILE.TXT.gz}
@@ -228,6 +230,7 @@ unit_tests:
           - {registration_number: S11, status_code: A, filed_date: 2026-12-30, expiration_date: 2031-12-31, published_on: 2026-12-31, source_kind: daily,     source_file: 20261231f.txt.gz}
           - {registration_number: S12, status_code: A, filed_date: 2020-05-01, expiration_date: 2030-12-31, published_on: 2027-01-03, source_kind: quarterly, source_file: 20270103_FICFILE.TXT.gz}
           - {registration_number: S13, status_code: A, filed_date: 9401-01-01, expiration_date: 2030-12-31, published_on: 2027-01-03, source_kind: quarterly, source_file: 20270103_FICFILE.TXT.gz}
+          - {registration_number: S14, status_code: A, filed_date: 2020-05-01, expiration_date: 2030-12-31, published_on: 2027-01-01, source_kind: quarterly, source_file: 20270101_FICFILE.TXT.gz}
       - input: ref('stg_sunbiz__fic_events')
         rows:
           - {registration_number: S04, action_code: CHO, event_date: 2026-11-03, published_on: 2026-11-04, source_kind: daily}
@@ -241,7 +244,7 @@ unit_tests:
       rows:
           - {registration_number: S00, status: active,    cancelled_on: null,       source_file: 20270103_FICFILE.TXT.gz}
           - {registration_number: S01, status: active,    cancelled_on: null,       source_file: 20270103_FICFILE.TXT.gz}
-          # S02 and S03 have no row: the newest snapshot leaves them out.
+          # S02, S03 and S14 have no row: the newest snapshot leaves them out.
           - {registration_number: S04, status: active,    cancelled_on: null,       source_file: 20270103_FICFILE.TXT.gz}
           - {registration_number: S05, status: active,    cancelled_on: null,       source_file: 20270103_FICFILE.TXT.gz}
           # S06, S07 and S12 have no row: their owners changed after the snapshot, and nobody replays that change.
@@ -345,3 +348,26 @@ unit_tests:
           - {source_record_id: F16, party_seq: 1, document_number: C14,  link_status: AMBIGUOUS, matched_on: null,            link_reason: owner_name_differs,             source_date: 2024-03-01}   # two empty keys are not two names that agree
           - {source_record_id: F17, party_seq: 1, document_number: C15,  link_status: AMBIGUOUS, matched_on: null,            link_reason: owner_name_cut_short,           source_date: 2024-03-01}   # 54 characters fill the field too: the cut may have fallen on a space
           - {source_record_id: F18, party_seq: 1, document_number: C16,  link_status: CONFIRMED, matched_on: name_zip,        link_reason: name_zip,                       source_date: 2024-03-01}   # one character under the line: a name of 53 characters can't be a cut-off one
+
+  - name: a_snapshot_that_reaches_its_own_date_keeps_its_rows
+    description: >
+      The newest registration in the snapshot was filed on the snapshot's own
+      date. A daily file of that date still counts as newer, and the
+      snapshot's rows do not fall away.
+    model: int_fictitious_name_status
+    given:
+      - input: ref('stg_sunbiz__fic_owners')
+        rows:
+          - {registration_number: S20, is_company: true}
+          - {registration_number: S21, is_company: true}
+      - input: ref('stg_sunbiz__fic_filings')
+        rows:
+          - {registration_number: S20, status_code: A, filed_date: 2027-01-03, expiration_date: 2032-12-31, published_on: 2027-01-03, source_kind: quarterly, source_file: 20270103_FICFILE.TXT.gz}
+          - {registration_number: S21, status_code: A, filed_date: 2020-05-01, expiration_date: 2030-12-31, published_on: 2027-01-03, source_kind: quarterly, source_file: 20270103_FICFILE.TXT.gz}
+      - input: ref('stg_sunbiz__fic_events')
+        rows:
+          - {registration_number: S21, action_code: CAN, event_date: 2027-01-03, published_on: 2027-01-03, source_kind: daily}
+    expect:
+      rows:
+          - {registration_number: S20, status: active,    cancelled_on: null}
+          - {registration_number: S21, status: cancelled, cancelled_on: 2027-01-03}
