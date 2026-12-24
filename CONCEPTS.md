@@ -682,7 +682,9 @@ Source: Anthropic, "How the Claude Code team does code review" (Oct 2026). Full 
 - **Datum's layers, in the order a change meets them:**
   1. The author proves it before opening the pull request (the leg's "done when" checks, `pytest`, `dbt build`).
   2. A reviewer with **fresh context** reads the diff. Fresh context means a new agent that never saw the
-     author's reasoning, so it can't inherit the author's blind spots.
+     conversation in which the author wrote the change. It reads the change for the first time, and so it can
+     notice what the author has stopped seeing. Since Dec 23, 2026 both run on the same model, and so they
+     can still share a blind spot.
   3. A security pass when `src/` changed (secrets, injection, personal data).
   4. **Continuous integration (CI):** GitHub runs `ruff`, `pytest` and the secrets-hook test on every pull
      request (`.github/workflows/ci.yml`). A red X blocks the merge.
