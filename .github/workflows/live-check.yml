@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:                               # a newer release stops the check of an older one, which is no longer live
-      group: live-check
+      group: live-check-${{ github.event_name }}
       cancel-in-progress: true
     steps:
       - uses: actions/checkout@v4

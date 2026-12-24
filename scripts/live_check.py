@@ -146,7 +146,10 @@ def as_markdown(base: str, failures: list[str], checked: int) -> str:
     """The result for a GitHub issue: what failed, and what to do. RELEASE_STATE is empty when a person started the check by hand."""
     commit, repository, state = (os.environ.get(name, "") for name in ("GITHUB_SHA", "GITHUB_REPOSITORY", "RELEASE_STATE"))
     lines = [f"{len(failures)} of {checked} checks failed on {base}.", ""] + [f"- {failure}" for failure in failures]
-    if state:
+    if state not in ("", "success"):
+        lines += ["", f"[This commit](https://github.com/{repository}/commit/{commit}) did not go live, or it stopped after it did.",
+                  "The site may still show the version before it. Railway's log for this release says why."]
+    elif state:
         lines += ["", f"The newest release is [this commit](https://github.com/{repository}/commit/{commit}).",
                   f"When others went live just before it, the fault may be in one of them: [all releases](https://github.com/{repository}/deployments).",
                   "To take a release back, open its pull request, press Revert, and merge the new pull request once its checks are green.",

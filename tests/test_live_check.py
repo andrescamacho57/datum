@@ -5,6 +5,8 @@ rule 4). What the script looks for on a page is compared with the pages this rep
 renders, so a change of wording cannot turn the live check red after it has been merged.
 """
 import http.server
+import inspect
+import re
 import socket
 import sys
 import threading
@@ -178,11 +180,20 @@ def test_the_exit_status_and_the_report_follow_the_result(monkeypatch, tmp_path)
     assert live_check.main([]) == 0
 
 
-def test_a_release_that_railway_calls_failed_is_a_failure_even_when_the_site_answers(monkeypatch, tmp_path):
+@pytest.mark.parametrize("state", ["failure", "error"])
+def test_a_release_that_railway_calls_failed_is_a_failure_even_when_the_site_answers(monkeypatch, tmp_path, state):
     monkeypatch.setattr(live_check, "check", lambda base, searches: ([], 9))
-    monkeypatch.setenv("RELEASE_STATE", "failure")
+    monkeypatch.setenv("RELEASE_STATE", state)
     assert live_check.main(["--report", str(tmp_path / "r.md")]) == 1
-    assert "1 of 10 checks failed" in (tmp_path / "r.md").read_text()
+    report = (tmp_path / "r.md").read_text()
+    assert "1 of 10 checks failed" in report and "did not go live" in report and "Revert" not in report
+
+
+def test_the_slowest_run_still_ends_before_the_workflow_stops_it():
+    # One search can start just before the script stops typing: two tries of 45 seconds and the wait of 15 between them.
+    step_limit = 60 * int(re.search(r"^        timeout-minutes: (\d+)", WORKFLOW, re.MULTILINE).group(1))
+    slowest_try = 2 * inspect.signature(live_check.ask).parameters["timeout"].default + 15
+    assert max(live_check.STOP_AFTER, len(live_check.PAGES) * slowest_try) + slowest_try < step_limit
 
 
 def test_the_check_stays_under_the_apps_own_limit():
@@ -194,6 +205,7 @@ def test_the_searches_are_the_checked_cases_and_the_ones_that_failed_once():
     searches = live_check.load_searches()
     assert Search("ferguson ac boynton beach", "P98000033661") in searches                   # pipeline/seeds/test_set.csv
     assert Search("the pool guy off race track rd", NO_COMPANY) in searches
+    assert Search("sinsations jacksonville", "P94000000900", within=1) in searches           # it came fourth once, so the first five is too loose
     assert Search("barnes and noble", "F06000001039") in searches                            # scripts/live_searches.csv
     assert len({search.typed for search in searches}) == len(searches)
     assert all(1 <= search.within <= 5 for search in searches)
@@ -249,7 +261,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
-      group: live-check
+      group: live-check-${{ github.event_name }}
       cancel-in-progress: true
     steps:
       - uses: actions/checkout@v4
