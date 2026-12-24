@@ -30,7 +30,7 @@ FCRA (the Fair Credit Reporting Act).
 | Contractor licenses (DBPR, the Department of Business and Professional Regulation) | Loaded and linked. An inactive license is shown. Discipline cases are loaded and hidden |
 | Duval County recorded documents (liens, judgments, tax warrants) | Loaded and linked. Hidden until the Clerk answers on its terms of use |
 | Search by name | Works, typos and trade names included. 95 of every 100 searches finish within 666 milliseconds |
-| Search by address | Works for a note that gives only a street address |
+| Search by address | Works for a note that gives only a street address, or whose business name finds nobody |
 | Report and web app | Works on the laptop, sized for a phone. Not hosted yet |
 
 **How good is the search?** It is scored against a test set of notes whose right

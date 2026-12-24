@@ -3,6 +3,7 @@
 {% block content %}
 <h1>{{ w.ADDRESS_HEADING }}</h1>
 <p class="read-as as-recorded">{{ read_as }}</p>
+{% if name_found_nobody %}<p class="callout"><strong>{{ name_found_nobody }}</strong></p>{% endif %}
 <details class="fold"><summary>{{ w.FOLD_HOW_MATCHED }}</summary>
 {{ links.groups(groups, 2) }}
 <h2 class="group">{{ w.GROUP_WHY }}</h2>

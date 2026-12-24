@@ -526,7 +526,7 @@ ASK_FOR_MORE = "Add the business's full name or its city"
 # city narrows the companies, which helps only when there were too many to list: after an address
 # search that found nobody, a city cannot help (round 1 of leg D4's review), and the sentence
 # printed just above it advises checking the address instead. A street does not help here: once
-# the note names a business, the name search runs and the street is not used (rule S5). Until leg D4 this asked for "a street or a city". The terminal's question for a note
+# the note names a business, the name search runs, and the street is used only when that search finds nobody (rule S5, question Q153). Until leg D4 this asked for "a street or a city". The terminal's question for a note
 # that names no business is the web page's own, ASK_FOR_A_BUSINESS_ON_A_PAGE below (rule S18), and
 # the terminal's old version of it, ASK_FOR_A_BUSINESS, was removed in leg D4 because nothing used it.
 POSSIBLE_ONLY = (
@@ -576,6 +576,17 @@ ASK_FOR_A_BUSINESS_ON_A_PAGE = "That describes a business but doesn't name one. 
 # Acceptance test A2. Since leg D4 the terminal asks this very sentence too (rule S18), because it
 # has the search by address now, so the page and the terminal cannot drift apart.
 NO_COMPANY_FOUND = "No company with a name close to that was found. Check the spelling of the business's name."
+NO_COMPANY_FOUND_SO_ADDRESS = "No company with a name close to that was found, so Datum looked for the street address you gave."
+ADDRESS_ZIP_NOT_COMPARED = "This search doesn't compare the ZIP code you typed, so check the one in each address below."
+NO_ACTIVE_AT_ADDRESS_EITHER = "No active company matches the street address you gave either."
+NO_ACTIVE_AT_ADDRESS_IN_CITY_EITHER = "No active company matches the street address and the city you gave either."
+TOO_MANY_AT_ADDRESS_EITHER = "The street address you gave is on the records of too many companies to list them."
+# Question Q153, answered by Andres on Dec 24, 2026: a name search that finds nobody goes on to the address in the note.
+# The first line stands above the companies the address search lists, so that nobody reads them as companies with a name
+# close to the one typed. The second follows it when a ZIP code was typed, because the page prints that ZIP code among the
+# things it read, and a list from another town would look like its answer. One of the others follows NO_COMPANY_FOUND when the address lists nobody. Neither gives a
+# count or says that a company is there without being active: the reader asked for a name, and an address can be a home.
+# "Matches" is the address search's word, because its comparison leaves parts of a street out (ADDRESS_COMPARED).
 REPORT_UNAVAILABLE = "The report is unavailable right now."
 REQUEST_NOT_READ = "That could not be read as a search. Type the business's name in the box."   # a form that was not sent by the search box
 
@@ -868,10 +879,11 @@ def count_text(count: int, one: str, many: str) -> str:
     return one if count == 1 else many.format(count=count)
 
 
-def address_rule_groups(street: str, city: str, house_number: str) -> tuple[tuple[str, tuple[str, ...]], ...]:
+def address_rule_groups(street: str, city: str, house_number: str, typed: tuple[str, ...] = ()) -> tuple[tuple[str, tuple[str, ...]], ...]:
     """The rule of an address search as (heading, bullets) groups, the first four of a fold: every clause of
-    address_compared_text(), word for word, and what was typed. GROUP_WHY, the fifth, is per company and comes from the page."""
-    typed = (FIELD_STREET.format(value=street),) + ((FIELD_CITY.format(value=city),) if city else ())
+    address_compared_text(), word for word, and what was typed. GROUP_WHY, the fifth, is per company and comes from the page.
+    `typed` is what a note gave whose name was searched first. The street and the city are all that an address search reads."""
+    typed = typed or (FIELD_STREET.format(value=street),) + ((FIELD_CITY.format(value=city),) if city else ())
     return (
         (GROUP_YOU_TYPED, typed),
         (GROUP_MATCHES_WHEN, (ADDRESS_MATCH_HOUSE.format(house_number=house_number), ADDRESS_MATCH_STREET,
@@ -897,6 +909,23 @@ def name_typed(business_name: str, city: str, street: str, zip_code: str = "") -
     return tuple(part for part in (FIELD_BUSINESS_NAME.format(value=business_name), FIELD_CITY.format(value=city) if city else "",
                                    FIELD_ZIP_CODE.format(value=zip_code) if zip_code else "",
                                    FIELD_STREET.format(value=street) if street else "") if part)
+
+
+def address_tried_text(zip_given: bool) -> str:
+    """What stands above the companies at the address, when a name search listed nobody and the address in the note was tried."""
+    return f"{NO_COMPANY_FOUND_SO_ADDRESS} {ADDRESS_ZIP_NOT_COMPARED}" if zip_given else NO_COMPANY_FOUND_SO_ADDRESS
+
+
+def nobody_found_text(address_tried: bool, too_many_there: bool = False, city_given: bool = False) -> str:
+    """What a page says when a name search lists nobody, and the address in the note, if one was tried, lists nobody either.
+
+    With a city, the search left out a company at the same street address in another city, so the sentence names the city too.
+    """
+    if not address_tried:
+        return NO_COMPANY_FOUND
+    if too_many_there:
+        return f"{NO_COMPANY_FOUND} {TOO_MANY_AT_ADDRESS_EITHER}"
+    return f"{NO_COMPANY_FOUND} {NO_ACTIVE_AT_ADDRESS_IN_CITY_EITHER if city_given else NO_ACTIVE_AT_ADDRESS_EITHER}"
 
 
 def address_compared_text(house_number: str, city_given: bool) -> str:

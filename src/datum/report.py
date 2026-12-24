@@ -4,6 +4,7 @@
                                                      ├▶ no business, and a street with a house number:              ├▶ the user picks ─▶ ReportBuilder ─▶ a Markdown file
                                                      │                            the companies at that address ────┘
                                                      └▶ neither: ask for a business name or an address, and show no company
+    A name search that finds nobody goes on to the companies at the address, when the note gives one (question Q153).
 
 Since leg D4 (Phase D rule S18) the terminal makes the same choice as the web app, with the
 same function, search_kind(), and an address search here uses the same search and prints
@@ -46,7 +47,7 @@ sys.path.insert(0, str(REPO_ROOT / "src"))                 # so `import datum.se
 from datum import wording                                   # noqa: E402  (the path line above has to come first)
 from datum.models import Candidate, Fact, Identification, read_extracted   # noqa: E402
 from datum.report_builder import LicenseRow, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, render_markdown, with_licenses   # noqa: E402
-from datum.search import AddressMatches, SearchBackend, Shortlist, address_search, evidence, has_zip_code, name_or_zip_code, search_kind, search_pool, shortlist   # noqa: E402
+from datum.search import AddressMatches, SearchBackend, Shortlist, address_after_no_name, address_search, evidence, has_zip_code, name_or_zip_code, search_kind, search_pool, shortlist   # noqa: E402
 
 REPORTS_DIR = REPO_ROOT / "data" / "reports"               # under data/, which git ignores
 GIVE_UP = {"", "idk", "i dont know", "i don't know", "dont know", "don't know", "na", "n/a", "no", "none"}
@@ -166,7 +167,14 @@ def run(note: str, extract: Callable[[str], dict], search_backend: SearchBackend
         say("\n" + wording.READ_AS.format(fields=", ".join(wording.name_typed(business_name, city, street, zip_code))))
         short = shortlist(search_pool(search_backend, business_name, city, zip_code=zip_code), city_given=bool(city))
         if not short.candidates:            # the page's own sentence for a name no company is close to (rule S18: the same sentences)
-            say(wording.NO_COMPANY_FOUND)
+            at_address = address_after_no_name(search_backend, street, city)   # question Q153: the address in the note is tried next, as on the page
+            if at_address is not None and at_address.active:
+                say(wording.address_tried_text(bool(zip_code)))
+                path = by_address(street, city, search_backend, report_backend, ask, say, today, reports_dir, found=at_address)
+                if path is not None:
+                    return path             # done: a report was written
+            else:
+                say(wording.nobody_found_text(at_address is not None, at_address is not None and at_address.too_many, bool(city)))
         if short.candidates:
             on = today()
             no_zip = wording.no_zip_text(zip_code, any(has_zip_code(found, zip_code) for found in short.candidates))
@@ -230,7 +238,7 @@ def show_address_results(found: AddressMatches, street: str, city: str, say: Cal
 
 
 def by_address(street: str, city: str, search_backend: SearchBackend, report_backend: ReportBackend, ask: Callable[[str], str],
-               say: Callable[[str], None], today: Callable[[], date], reports_dir: Path) -> Path | None:
+               say: Callable[[str], None], today: Callable[[], date], reports_dir: Path, found: AddressMatches | None = None) -> Path | None:
     """The address search, from the extracted street and city: print the results, let the user pick an active company, and report on it.
 
     Returns the saved report's path, or None when nothing could be picked or the user typed 0.
@@ -238,7 +246,8 @@ def by_address(street: str, city: str, search_backend: SearchBackend, report_bac
     question to answer before the report. The report says how the company was found and how
     many other active companies were listed with it, as on the web page.
     """
-    found = address_search(search_backend, street, city)   # the search backend answers both searches: by name and by address
+    if found is None:                       # not searched yet: a note whose name found nobody was
+        found = address_search(search_backend, street, city)   # the search backend answers both searches: by name and by address
     listed = show_address_results(found, street, city, say)
     if not listed:
         return None
