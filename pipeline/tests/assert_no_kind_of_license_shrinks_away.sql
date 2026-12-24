@@ -25,6 +25,7 @@ with files as (
         select distinct {{ state_file_date('source_file') }} as file_date
         from {{ source('dbpr', 'dbpr_licenses') }}
     ) as dates
+    where file_date is not null                      -- a name with no date is stopped by dbpr_licenses_lists_are_whole
 ),
 
 kinds as (
