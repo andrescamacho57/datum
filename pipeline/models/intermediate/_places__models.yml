@@ -1,6 +1,6 @@
 # ---------------------------------------------------------------------------
 # _places__models.yml: descriptions and tests of the models that tie a store's
-# record to the company behind it (leg N2, rulings R31 and R32).
+# record to the company behind it (leg N2, rulings R31, R32 and R37).
 #
 # Three single-file tests in pipeline/tests/ read these models too:
 #   assert_no_name_columns_past_staging.sql
@@ -15,7 +15,7 @@ version: 2
 models:
 
   - name: int_tax_account_links
-    description: One row per business property tax account per candidate company, with the link outcome (ruling R31). No names.
+    description: One row per business property tax account per candidate company, with the link outcome (rulings R31 and R37). No names.
     columns:
       - name: source_record_id
         data_tests:
@@ -44,6 +44,7 @@ models:
                   - name_before_tail_only_company_ever
                   - name_before_tail_both_outside_florida
                   - name_before_number_address
+                  - brand_tax_mail
       - name: document_number
         data_tests:
           - relationships:
@@ -105,6 +106,9 @@ unit_tests:
           - {account_key: A14, owner_name: 'LIMA PERSON',                    street: '70 ELM ST',     city: Miami,  zip5: '33101', mail_street: '70 ELM ST',        mail_city: MIAMI,   mail_state: FL, mail_zip5: '33101', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # nobody has this name
           - {account_key: A15, owner_name: null,                             street: '80 ELM ST',     city: Miami,  zip5: '33101', mail_street: null,               mail_city: null,    mail_state: null, mail_zip5: null,  owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # no owner on the roll
           - {account_key: A16, owner_name: 'BRAVO TOOLS LLC',                street: '10 MAIN ST',    city: Tampa,  zip5: '33601', mail_street: 'PO BOX 7',         mail_city: ATLANTA, mail_state: GA, mail_zip5: '30301', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # LLC is not INC, although no other BRAVO TOOLS exists
+      - input: ref('given_names')
+        rows:
+          - {given_name: MARIA}
       - input: ref('entity_lookup')
         rows:
           - {document_number: C01, name_key: 'ALFA FOODS LLC',                               status_code: A, file_date: 2001-01-01, principal_address_1: '500 LAKE AVE',     principal_city: Ocala,     principal_state: FL, principal_zip: '34470'}
@@ -168,6 +172,9 @@ unit_tests:
           - {account_key: B13, owner_name: 'ZULU INTERNATIONAL SHIPPING CO', street: '10 MAIN ST',      city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA,   mail_state: FL, mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # CORPORATION cut to CO, or CO in full: two companies elsewhere have the name as written, so nobody is named
           - {account_key: B14, owner_name: 'ALFA WASTE INC OF FLORIDA',      street: '10 MAIN ST',      city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA,   mail_state: FL, mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # a name that goes on after INC is not its shorter form
           - {account_key: B15, owner_name: 'BRAVO GRILL',                    street: 'MAIN ST UNIT 10', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA,   mail_state: FL, mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the 10 is not at the start, so it is no house number
+      - input: ref('given_names')
+        rows:
+          - {given_name: MARIA}
       - input: ref('entity_lookup')
         rows:
           - {document_number: D01, name_key: 'NOVEMBER LLC',                               status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST',     principal_city: Tampa,       principal_state: FL, principal_zip: '33601'}
@@ -240,6 +247,9 @@ unit_tests:
           - {account_key: E14, owner_name: 'MYRTLE INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # an inactive namesake at the same address does not count
           - {account_key: E15, owner_name: 'NUTMEG INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # no active company: of two inactive ones, the address picks one
           - {account_key: E16, owner_name: 'OLIVE INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # and here it picks neither
+      - input: ref('given_names')
+        rows:
+          - {given_name: MARIA}
       - input: ref('entity_lookup')
         rows:
           - {document_number: E01a, name_key: 'AMBER TOOLS LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Ocala', principal_state: FL, principal_zip: '34470'}
@@ -325,6 +335,9 @@ unit_tests:
           - {account_key: F41, owner_name: 'TANSY INTERNATIONAL FOODS INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # like F06, and two longer names have the address
           - {account_key: F42, owner_name: 'YARROW INTERNATIONAL FOODS INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # like F06, and the only company with the name as written is dissolved
           - {account_key: F43, owner_name: 'ZINNIA INTERNATIONAL FOODS INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # and the company with the name as written has the address too, so nothing is unclear
+      - input: ref('given_names')
+        rows:
+          - {given_name: MARIA}
       - input: ref('entity_lookup')
         rows:
           - {document_number: F01a, name_key: 'AMBER FARMS INC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
@@ -465,6 +478,9 @@ unit_tests:
           - {account_key: G42, owner_name: 'WORD G42 SAINT HERE INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
           - {account_key: G43, owner_name: 'WORD G43 GRP HERE INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
           - {account_key: G44, owner_name: 'WORD G44 MFG HERE INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+      - input: ref('given_names')
+        rows:
+          - {given_name: MARIA}
       - input: ref('entity_lookup')
         rows:
           - {document_number: G01, name_key: 'SPELLING G01 L L C', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
@@ -558,6 +574,112 @@ unit_tests:
           - {source_record_id: G43, document_number: G43, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
           - {source_record_id: G44, document_number: G44, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
 
+  - name: tax_account_links_follow_ruling_r37
+    description: >
+      An account whose name begins with a company's brand and whose tax mail goes
+      to that company's head office. Every name and address is invented.
+    model: int_tax_account_links
+    given:
+      - input: ref('stg_tax_roll__accounts')
+        rows:
+          - {account_key: E01, owner_name: 'OSPREYPLEX DURBIN PARK AND XD', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '3900 QUILL PKWY STE 500', mail_city: PLANO, mail_state: TX, mail_zip5: '75093', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the brand of OSPREYPLEX USA INC, and the mail goes to its head office
+          - {account_key: E02, owner_name: 'OSPREYPLEX #1050', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '3900 QUILL PKWY STE 500', mail_city: PLANO, mail_state: TX, mail_zip5: '75093', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the same company
+          - {account_key: E03, owner_name: 'OSPREYPLEXES DURBIN PARK', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '3900 QUILL PKWY STE 500', mail_city: PLANO, mail_state: TX, mail_zip5: '75093', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # another word
+          - {account_key: E04, owner_name: 'OSPREYPLEX DURBIN PARK', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '3900 QUILL PKWY', mail_city: PLANO, mail_state: TX, mail_zip5: '75024', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # another ZIP code
+          - {account_key: E05, owner_name: 'OSPREYPLEX DURBIN PARK', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '3901 QUILL PKWY', mail_city: PLANO, mail_state: TX, mail_zip5: '75093', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # another house number
+          - {account_key: E06, owner_name: 'OSPREYPLEX CONCESSIONS LLC', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '3900 QUILL PKWY STE 500', mail_city: PLANO, mail_state: TX, mail_zip5: '75093', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # its own legal word makes it another company
+          - {account_key: E07, owner_name: 'HERONS DELI AND MARKET', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '9 PALM AVE', mail_city: TAMPA, mail_state: FL, mail_zip5: '33601', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # one word, and the mail stays in Florida: it can be a surname
+          - {account_key: E08, owner_name: 'QUILL GARDEN DELI', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '9 PALM AVE', mail_city: TAMPA, mail_state: FL, mail_zip5: '33601', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # two words count in Florida too
+          - {account_key: E09, owner_name: 'QUILL MARIA', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '7 ELM ST', mail_city: DOVER, mail_state: DE, mail_zip5: '19901', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # can be a person
+          - {account_key: E10, owner_name: 'FERN MARKET NAPLES', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '3900 QUILL PKWY STE 500', mail_city: PLANO, mail_state: TX, mail_zip5: '75093', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # two companies of one brand have that head office
+          - {account_key: E11, owner_name: 'FERN MARKET CAFE NAPLES', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '3900 QUILL PKWY STE 500', mail_city: PLANO, mail_state: TX, mail_zip5: '75093', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the longer brand is the nearer one
+          - {account_key: E12, owner_name: 'LATE BRAND OCALA', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '3900 QUILL PKWY STE 500', mail_city: PLANO, mail_state: TX, mail_zip5: '75093', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the company was filed after the roll
+          - {account_key: E13, owner_name: 'GONE BRAND OCALA', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '3900 QUILL PKWY STE 500', mail_city: PLANO, mail_state: TX, mail_zip5: '75093', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the company is not active
+          - {account_key: E14, owner_name: 'THE OSPREYPLEX OCALA', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '3900 QUILL PKWY STE 500', mail_city: PLANO, mail_state: TX, mail_zip5: '75093', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # a leading THE does not count
+          - {account_key: E15, owner_name: 'ABC OCALA', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '3900 QUILL PKWY STE 500', mail_city: PLANO, mail_state: TX, mail_zip5: '75093', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # three letters are too few
+          - {account_key: E16, owner_name: 'WREN HALL OCALA', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '3900 QUILL PKWY STE 500', mail_city: PLANO, mail_state: TX, mail_zip5: '75093', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # WREN HALL FLORIDA LLC has the brand too, at another address
+          - {account_key: E17, owner_name: 'PALM BAY TANNING', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '777 FLAGLER DR STE 800', mail_city: TAMPA, mail_state: FL, mail_zip5: '33401', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # another suite of the same tower
+          - {account_key: E18, owner_name: 'HAZEL GRILL EXPRESS OCALA', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '3900 QUILL PKWY', mail_city: PLANO, mail_state: TX, mail_zip5: '75093', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # HAZEL GRILL EXPRESS LLC fits better, at another address
+          - {account_key: E19, owner_name: 'PALM BAY HOLDINGS OF OCALA L', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '777 FLAGLER DR STE 100', mail_city: TAMPA, mail_state: FL, mail_zip5: '33401', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # the county cut off its own legal word
+          - {account_key: E20, owner_name: 'PALM BAY TANNING', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '777 FLAGLER DR STE 100', mail_city: TAMPA, mail_state: FL, mail_zip5: '33401', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the same suite
+          - {account_key: E21, owner_name: 'J D L TRUCKING', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '9 PALM AVE', mail_city: TAMPA, mail_state: FL, mail_zip5: '33601', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # three letters are too few, with spaces too
+          - {account_key: E22, owner_name: 'PALM BAY TANNING AND SPA OF OC', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '777 FLAGLER DR STE 100', mail_city: TAMPA, mail_state: FL, mail_zip5: '33401', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # cut, and not in a legal word
+          - {account_key: E23, owner_name: 'PALM BAY TANNING PA', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '777 FLAGLER DR STE 100', mail_city: TAMPA, mail_state: FL, mail_zip5: '33401', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # PA is a legal word of its own
+          - {account_key: E24, owner_name: 'PALM BAY TANNING CO', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '777 FLAGLER DR STE 100', mail_city: TAMPA, mail_state: FL, mail_zip5: '33401', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # CO behind words that are not the brand
+          - {account_key: E25, owner_name: 'PALM BAY CO', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '777 FLAGLER DR STE 100', mail_city: TAMPA, mail_state: FL, mail_zip5: '33401', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # CO right behind the brand
+          - {account_key: E26, owner_name: 'PALM BAY TANNING L P', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '777 FLAGLER DR STE 100', mail_city: TAMPA, mail_state: FL, mail_zip5: '33401', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # so is L P
+          - {account_key: E27, owner_name: 'MAPLE YARD OCALA', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '3900 QUILL PKWY', mail_city: PLANO, mail_state: TX, mail_zip5: '75093', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # MAPLE YARD INC OF FLORIDA has the brand too
+          - {account_key: E28, owner_name: 'CEDAR YARD OCALA', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '3900 QUILL PKWY', mail_city: PLANO, mail_state: TX, mail_zip5: '75093', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # CEDAR YARD U S LLC has the brand too
+          - {account_key: E29, owner_name: 'BIRCH YARD OCALA', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '3900 QUILL PKWY', mail_city: PLANO, mail_state: TX, mail_zip5: '75093', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # BIRCH YARD FLA LLC has the brand too
+          - {account_key: E30, owner_name: 'QUILLBY J', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '7 ELM ST', mail_city: DOVER, mail_state: DE, mail_zip5: '19901', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # a surname with an initial
+          - {account_key: E31, owner_name: 'ABCD OCALA', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '3900 QUILL PKWY', mail_city: PLANO, mail_state: TX, mail_zip5: '75093', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # four letters are enough
+          - {account_key: E32, owner_name: 'PALM BAY', street: '435 INVENTED DR', city: Saint Johns, zip5: null, mail_street: '777 FLAGLER DR STE 100', mail_city: TAMPA, mail_state: FL, mail_zip5: '33401', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # ruling R31 settles it, and it gets one row
+      - input: ref('given_names')
+        rows:
+          - {given_name: MARIA}
+      - input: ref('entity_lookup')
+        rows:
+          - {document_number: F01, name_key: 'OSPREYPLEX USA INC', status_code: A, file_date: 2001-01-01, principal_address_1: '3900 QUILL PARKWAY, SUITE 500', principal_city: Plano, principal_state: TX, principal_zip: '75093-1'}
+          - {document_number: F02, name_key: 'HERONS LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '9 PALM AVE', principal_city: Plano, principal_state: FL, principal_zip: '33601'}
+          - {document_number: F03, name_key: 'THE QUILL GARDEN OF FLORIDA INC', status_code: A, file_date: 2001-01-01, principal_address_1: '9 PALM AVE', principal_city: Plano, principal_state: FL, principal_zip: '33601'}
+          - {document_number: F04, name_key: 'QUILL LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '7 ELM ST', principal_city: Plano, principal_state: DE, principal_zip: '19901'}
+          - {document_number: F05, name_key: 'FERN MARKET LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '3900 QUILL PKWY', principal_city: Plano, principal_state: TX, principal_zip: '75093'}
+          - {document_number: F06, name_key: 'FERN MARKET INC', status_code: A, file_date: 2001-01-01, principal_address_1: '3900 QUILL PKWY', principal_city: Plano, principal_state: TX, principal_zip: '75093'}
+          - {document_number: F07, name_key: 'FERN MARKET CAFE INC', status_code: A, file_date: 2001-01-01, principal_address_1: '3900 QUILL PKWY', principal_city: Plano, principal_state: TX, principal_zip: '75093'}
+          - {document_number: F08, name_key: 'LATE BRAND INC', status_code: A, file_date: 2026-03-01, principal_address_1: '3900 QUILL PKWY', principal_city: Plano, principal_state: TX, principal_zip: '75093'}
+          - {document_number: F09, name_key: 'GONE BRAND INC', status_code: I, file_date: 2001-01-01, principal_address_1: '3900 QUILL PKWY', principal_city: Plano, principal_state: TX, principal_zip: '75093'}
+          - {document_number: F10, name_key: 'ABC INC', status_code: A, file_date: 2001-01-01, principal_address_1: '3900 QUILL PKWY', principal_city: Plano, principal_state: TX, principal_zip: '75093'}
+          - {document_number: F11, name_key: 'WREN HALL INC', status_code: A, file_date: 2001-01-01, principal_address_1: '3900 QUILL PKWY', principal_city: Plano, principal_state: TX, principal_zip: '75093'}
+          - {document_number: F12, name_key: 'WREN HALL FLORIDA LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '9 PALM AVE', principal_city: Plano, principal_state: FL, principal_zip: '33601'}
+          - {document_number: F13, name_key: 'PALM BAY LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '777 FLAGLER DR STE 100', principal_city: Plano, principal_state: FL, principal_zip: '33401'}
+          - {document_number: F14, name_key: 'HAZEL GRILL LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '3900 QUILL PKWY', principal_city: Plano, principal_state: TX, principal_zip: '75093'}
+          - {document_number: F15, name_key: 'HAZEL GRILL EXPRESS LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '12 FAR ST', principal_city: Plano, principal_state: FL, principal_zip: '33601'}
+          - {document_number: F16, name_key: 'J D L LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '9 PALM AVE', principal_city: Plano, principal_state: FL, principal_zip: '33601'}
+          - {document_number: F17, name_key: 'MAPLE YARD LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '3900 QUILL PKWY', principal_city: Plano, principal_state: TX, principal_zip: '75093'}
+          - {document_number: F18, name_key: 'MAPLE YARD INC OF FLORIDA', status_code: A, file_date: 2001-01-01, principal_address_1: '12 FAR ST', principal_city: Plano, principal_state: FL, principal_zip: '33601'}
+          - {document_number: F19, name_key: 'CEDAR YARD LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '3900 QUILL PKWY', principal_city: Plano, principal_state: TX, principal_zip: '75093'}
+          - {document_number: F20, name_key: 'CEDAR YARD U S LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '12 FAR ST', principal_city: Plano, principal_state: FL, principal_zip: '33601'}
+          - {document_number: F21, name_key: 'BIRCH YARD LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '3900 QUILL PKWY', principal_city: Plano, principal_state: TX, principal_zip: '75093'}
+          - {document_number: F22, name_key: 'BIRCH YARD FLA LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '12 FAR ST', principal_city: Plano, principal_state: FL, principal_zip: '33601'}
+          - {document_number: F23, name_key: 'QUILLBY LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '7 ELM ST', principal_city: Plano, principal_state: DE, principal_zip: '19901'}
+          - {document_number: F24, name_key: 'ABCD LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '3900 QUILL PKWY', principal_city: Plano, principal_state: TX, principal_zip: '75093'}
+          - {document_number: F25, name_key: 'PALM BAY TANNING STUDIO LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '12 FAR ST', principal_city: Plano, principal_state: FL, principal_zip: '33601'}
+    expect:
+      rows:
+          - {source_record_id: E01, document_number: F01, link_status: CONFIRMED, matched_on: brand_tax_mail, link_reason: brand_tax_mail}
+          - {source_record_id: E02, document_number: F01, link_status: CONFIRMED, matched_on: brand_tax_mail, link_reason: brand_tax_mail}
+          - {source_record_id: E03, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: E04, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: E05, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: E06, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: E07, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: E08, document_number: F03, link_status: CONFIRMED, matched_on: brand_tax_mail, link_reason: brand_tax_mail}
+          - {source_record_id: E09, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: E10, document_number: F05, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies}
+          - {source_record_id: E10, document_number: F06, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies}
+          - {source_record_id: E11, document_number: F07, link_status: CONFIRMED, matched_on: brand_tax_mail, link_reason: brand_tax_mail}
+          - {source_record_id: E12, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: E13, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: E14, document_number: F01, link_status: CONFIRMED, matched_on: brand_tax_mail, link_reason: brand_tax_mail}
+          - {source_record_id: E15, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: E16, document_number: F11, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies}
+          - {source_record_id: E17, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: E18, document_number: F14, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies}
+          - {source_record_id: E19, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: E20, document_number: F13, link_status: CONFIRMED, matched_on: brand_tax_mail, link_reason: brand_tax_mail}
+          - {source_record_id: E21, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: E22, document_number: F13, link_status: CONFIRMED, matched_on: brand_tax_mail, link_reason: brand_tax_mail}
+          - {source_record_id: E23, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: E24, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: E25, document_number: F13, link_status: CONFIRMED, matched_on: brand_tax_mail, link_reason: brand_tax_mail}
+          - {source_record_id: E26, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: E27, document_number: F17, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies}
+          - {source_record_id: E28, document_number: F19, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies}
+          - {source_record_id: E29, document_number: F21, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies}
+          - {source_record_id: E30, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: E31, document_number: F24, link_status: CONFIRMED, matched_on: brand_tax_mail, link_reason: brand_tax_mail}
+          - {source_record_id: E32, document_number: F13, link_status: CONFIRMED, matched_on: name_without_ending_address, link_reason: name_without_ending_address}
+
   - name: food_permit_links_follow_ruling_r32
     description: >
       Each kind of evidence alone, evidence that disagrees, a holder's other
@@ -581,6 +703,7 @@ unit_tests:
           - {permit_number: P12, store_type_code: '101', store_name: 'FUEL STOP',                street: '7 Unknown Way',           city: Tampa, zip5: '33601', county_name: Hillsborough, owner_key: '7',  source_file: fdacs_food_permits_2026-12-24.csv.gz}   # another sign, and two votes for its holder
           - {permit_number: P13, store_type_code: '101', store_name: 'SIERRA KITCHEN',           street: '600 Fir St',              city: Tampa, zip5: '33601', county_name: Hillsborough, owner_key: '8',  source_file: fdacs_food_permits_2026-12-24.csv.gz}   # the account there has no confirmed company
           - {permit_number: P14, store_type_code: '101', store_name: 'MIKE DELI INC',            street: '2 Bay St',                city: Tampa, zip5: '33601', county_name: Hillsborough, owner_key: '9',  source_file: fdacs_food_permits_2026-12-24.csv.gz}   # a legal name nobody has
+          - {permit_number: P15, store_type_code: '101', store_name: 'TANGO CAFE',               street: '700 Yew St',               city: Tampa, zip5: '33601', county_name: Hillsborough, owner_key: '10',  source_file: fdacs_food_permits_2026-12-24.csv.gz}   # its tax account has a company by ruling R37 only
       - input: ref('stg_tax_roll__accounts')
         rows:
           - {account_key: T02, county_number: '39', owner_name: 'OSCAR RETAIL INC', store_name: 'OSCARS MARKET', street: '11112 SAN JOSE BLVD 8'}
@@ -591,16 +714,18 @@ unit_tests:
           - {account_key: T10, county_number: '39', owner_name: 'WAWA FLORIDA LLC', store_name: null,            street: '500 OAK AVE'}
           - {account_key: T11, county_number: '39', owner_name: 'WAWA FLORIDA LLC', store_name: null,            street: '501 OAK AVE'}
           - {account_key: T13, county_number: '39', owner_name: 'SIERRA KITCHEN', store_name: null,              street: '600 FIR ST'}
+          - {account_key: T15, county_number: '39', owner_name: 'TANGO CAFE', store_name: null,                  street: '700 YEW ST'}
       - input: ref('int_tax_account_links')
         rows:
-          - {source_record_id: T02, document_number: C02, link_status: CONFIRMED}
-          - {source_record_id: T07, document_number: C07, link_status: CONFIRMED}
-          - {source_record_id: T08, document_number: C08, link_status: CONFIRMED}
-          - {source_record_id: T9A, document_number: C9A, link_status: CONFIRMED}
-          - {source_record_id: T9B, document_number: C9B, link_status: CONFIRMED}
-          - {source_record_id: T10, document_number: C10, link_status: CONFIRMED}
-          - {source_record_id: T11, document_number: C10, link_status: CONFIRMED}
-          - {source_record_id: T13, document_number: C13, link_status: AMBIGUOUS}
+          - {source_record_id: T02, document_number: C02, link_status: CONFIRMED, matched_on: name_address}
+          - {source_record_id: T07, document_number: C07, link_status: CONFIRMED, matched_on: name_address}
+          - {source_record_id: T08, document_number: C08, link_status: CONFIRMED, matched_on: name_address}
+          - {source_record_id: T9A, document_number: C9A, link_status: CONFIRMED, matched_on: name_address}
+          - {source_record_id: T9B, document_number: C9B, link_status: CONFIRMED, matched_on: name_address}
+          - {source_record_id: T10, document_number: C10, link_status: CONFIRMED, matched_on: name_only_company_ever}
+          - {source_record_id: T11, document_number: C10, link_status: CONFIRMED, matched_on: name_address}
+          - {source_record_id: T13, document_number: C13, link_status: AMBIGUOUS, matched_on: null}
+          - {source_record_id: T15, document_number: C10, link_status: CONFIRMED, matched_on: brand_tax_mail}
       - input: ref('florida_counties')
         rows:
           - {county_number: '39', county_name: Hillsborough}
@@ -637,6 +762,7 @@ unit_tests:
           - {source_record_id: P12, document_number: C10,  link_status: CONFIRMED, matched_on: permit_owner, link_reason: permit_owner}
           - {source_record_id: P13, document_number: null, link_status: NO_MATCH,  matched_on: null,         link_reason: no_company_found}
           - {source_record_id: P14, document_number: null, link_status: NO_MATCH,  matched_on: null,         link_reason: no_company_found}
+          - {source_record_id: P15, document_number: null, link_status: NO_MATCH,  matched_on: null,         link_reason: no_company_found}
 
   - name: food_permit_links_edges_of_ruling_r32
     description: >
