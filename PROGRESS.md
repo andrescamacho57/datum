@@ -730,7 +730,7 @@ estimate is Dec 28, 2026. It was Dec 25 until Andres asked for local stores in t
 9. Compare five reports with their official pages by hand.
 10. Open the live app on an iPhone.
 11. Correct the home page claims listed in pull request 130.
-12. Install the DBPR folder on the Mac and save a newer file there.
+12. Upload DBPR's files from one watched folder on the Mac.
 13. See which state servers answer a program on Railway.
 14. Give the nightly refresh its own tables and its own login.
 15. Build the program that refreshes every source (decision d39).
@@ -768,7 +768,7 @@ the Mac's restart command, its tunnel setting included, if the Mac serves the ap
 - **Harness extras deferred:** skills (teach-mode, new-snowflake-script, close-out), CLAUDE.local.md,
   pre-push hook protecting `main`
 - `FLRreadme.txt` (2013) on the Sunbiz server: not pulled yet
-- **Automate the loads in Python.** The downloaders exist (`src/datum/sunbiz_fic.py`, `sunbiz_flr.py`,
+- **Automate the loads in Python.** The downloaders exist (`src/datum/sunbiz_fic.py`, `dbpr.py`,
   `duval.py`). Running them on a schedule and loading without a person does not
 - **REST API ingestion where a source actually offers one:** CourtListener (federal
   bankruptcy, v1.1), Trellis (courts, v1.1, paid). Interview feedback asked for API
