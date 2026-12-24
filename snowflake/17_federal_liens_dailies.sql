@@ -102,14 +102,14 @@ ORDER BY IFF(file_date = 'snapshot', '0', file_date);      -- the snapshot first
 -- The 2 are releases filed 2026-10-30 against liens from 2014 and 2018 (14FLR0013922, 18FLR0008457)
 -- that are not in the snapshot at all: the snapshot holds ACTIVE liens only, so these had already
 -- left it (lapsed or released before). They can't make a loaded lien look open, so they are
--- explained, not an error. A missing lien with a number of the release's own year (26FLR... in 2026)
--- WOULD point at a missing daily file.
+-- explained, not an error. A missing lien numbered in 2026 (26FLR...), the year of our first files,
+-- or later WOULD point at a missing daily file.
 -- ---------------------------------------------------------------------------
 WITH daily_cor AS (                                        -- one row per COR event in the daily events files
   SELECT SUBSTR(line, 14, 12)                               AS filing_doc_number,   -- the lien the event acts on (events 14–25)
          TRY_TO_DATE(LEFT(source_file, 8), 'YYYYMMDD')      AS event_file_date      -- the day the state published the event
   FROM datum.raw.sunbiz_flr_events
-  WHERE REGEXP_LIKE(source_file, '[0-9]{8}flr.*')          -- daily files only: the name starts with 8 digits
+  WHERE REGEXP_LIKE(source_file, '[0-9]{8}flr.*')          -- daily files only: eight digits, then flr
     AND SUBSTR(line, 60, 3) = 'COR'                        -- action code at 60–62: COR = release
 ),
 filings AS (                                               -- one row per lien: where we first saw it
@@ -124,7 +124,8 @@ SELECT COUNT(*)                                                                 
        COUNT_IF(f.in_snapshot = 0 AND f.first_daily_date <  c.event_file_date)     AS found_in_earlier_daily,
        COUNT_IF(f.in_snapshot = 0 AND f.first_daily_date >= c.event_file_date)     AS found_only_in_same_or_later_daily,   -- would be odd: released before it was filed
        COUNT_IF(f.filing_doc_number IS NULL)                                       AS missing,                             -- 2 on 2026-11-18, explained above
-       COUNT_IF(f.filing_doc_number IS NULL AND LEFT(c.filing_doc_number, 2) = TO_CHAR(c.event_file_date, 'YY')) AS missing_filed_this_year   -- expected 0: a lien numbered in the year of its release that we never saw = a missing file
+       COUNT_IF(f.filing_doc_number IS NULL
+                AND TRY_TO_NUMBER(LEFT(c.filing_doc_number, 2)) BETWEEN 26 AND YEAR(c.event_file_date) - 2000) AS missing_filed_since_2026   -- expected 0: a lien from 2026 or later that we never saw = a missing file
 FROM daily_cor AS c
 LEFT JOIN filings AS f USING (filing_doc_number);          -- LEFT JOIN keeps every event, matched or not
 

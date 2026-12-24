@@ -136,6 +136,8 @@ ORDER BY 1;
 -- at the end of 2026-10-02, and the dailies from 2026-10-03 on carry what was added after. So each daily file is
 -- compared with the snapshots dated on or before its own day. A later snapshot holds the registration as it should.
 -- Expected: 0 registrations of a daily file are also in such a snapshot (19,177 daily registrations on 2026-12-03).
+-- A small number above 0 can be right after a later snapshot: its last registrations can be older than the
+-- date in its name, and the state can send a registration again. Look at a few of them before you go on.
 -- ---------------------------------------------------------------------------
 WITH snapshots AS (                                        -- every registration number in a snapshot, with the snapshot's date
   SELECT SUBSTR(line, 1, 12) AS registration_number,       -- positions 1 to 12
