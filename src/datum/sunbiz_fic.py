@@ -201,7 +201,8 @@ def snapshot_date(raw_dir: Path = RAW_DIR) -> date | None:
         archive = raw_dir / QUARTERLY / kind.quarterly_zip
         if archive.exists():
             with zipfile.ZipFile(archive) as bundle:
-                written += [date(*info.date_time[:3]) for info in bundle.infolist() if not info.is_dir()]   # date_time is (year, month, day, hour, minute, second)
+                moments = [info.date_time for info in bundle.infolist() if not info.is_dir()]   # each is (year, month, day, hour, minute, second)
+                written += [date(year, month or 1, day or 1) for year, month, day, *_ in moments]   # a zip can hold month 0 and day 0, which no calendar has: they become 1980-01-01, refused below
     if not written:                                                # nothing fetched yet
         return None
     first, last = min(written), max(written)

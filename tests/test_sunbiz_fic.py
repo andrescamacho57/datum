@@ -392,9 +392,10 @@ def test_a_half_replaced_snapshot_waits_for_its_other_half(tmp_path, server):
     assert [r.file_name for r in read_manifest(manifest)][2:] == ["20270103_FICFILE.TXT", "20270103_FICEVT.TXT"]
 
 
-def test_a_snapshot_with_no_date_inside_is_refused(tmp_path, server):
+@pytest.mark.parametrize("month, day", [(1, 1), (0, 0)])                  # the two ways a zip says that nobody told it a date
+def test_a_snapshot_with_no_date_inside_is_refused(tmp_path, server, month, day):
     for archive in SNAPSHOT_MEMBER:
-        replace_zip(server, archive, date(1980, 1, 1))                    # the day a zip gives when nobody told it one
+        replace_zip(server, archive, SimpleNamespace(year=1980, month=month, day=day))   # date() refuses month 0
     with pytest.raises(FicInspectionError, match="written on 1980-01-01, before the first snapshot we loaded"):
         download_quarterly(server, tmp_path / "fic", tmp_path / "fetch_manifest.csv")
 
