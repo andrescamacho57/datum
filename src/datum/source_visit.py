@@ -41,6 +41,10 @@ Ask = Callable[[str], bytes]
 Say = Callable[[str], None]
 
 
+class TooLong(BaseException):
+    """A publisher has used up its time. Not an Exception, so that attempt() on one folder cannot take it for that folder's failure and go on."""
+
+
 def folders() -> list[tuple[str, str, Callable[[str], object]]]:
     """(what it holds, folder, which names count) for each folder of the state's file server."""
     def only(name: str) -> Callable[[str], bool]:
@@ -73,12 +77,15 @@ def attempt(what: str, visit: Callable[[], None], say: Say) -> bool:
 def attempt_in_time(what: str, visit: Callable[[], None], say: Say) -> bool:
     """attempt(), ended after LONGEST_VISIT, so that a publisher that never answers cannot keep the next one waiting."""
     def too_long(signal_number, frame):
-        raise TimeoutError(f"no end after {LONGEST_VISIT} seconds")
+        raise TooLong
 
     signal.signal(signal.SIGALRM, too_long)     # the operating system's alarm clock. It interrupts any wait
     signal.alarm(LONGEST_VISIT)
     try:
         return attempt(what, visit, say)
+    except TooLong:
+        say(f"FAILED {what}: no end after {LONGEST_VISIT} seconds")
+        return False
     finally:
         signal.alarm(0)
 
@@ -93,8 +100,12 @@ def visit_file_server(connect: Callable, say: Say) -> None:
 
         def look(what: str, folder: str, counts: Callable[[str], object]) -> None:
             if folder not in listings:
-                listings[folder] = []       # stays so when the server refuses, and the folder is not asked for again
-                listings[folder] = sftp.listdir_attr(folder)
+                try:
+                    listings[folder] = sftp.listdir_attr(folder)
+                except Exception as error:  # kept, so that a folder that refuses is not asked again for its other files
+                    listings[folder] = error
+            if isinstance(listings[folder], Exception):
+                raise listings[folder]
             files = sorted((entry for entry in listings[folder] if counts(entry.filename)), key=lambda entry: entry.filename)
             if not files:
                 raise LookupError(f"no such file among the {len(listings[folder])} names in {folder}")

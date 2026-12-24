@@ -9,6 +9,7 @@ Run from ~/datum:  pytest tests/test_source_visit.py
 
 import signal
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -141,7 +142,8 @@ def test_a_quarterly_folder_that_refuses_is_asked_once():
     server = FileServer(names)
     answered, said = run(server)
     assert not answered and server.asked.count("doc/quarterly/flr") == 1
-    assert len([line for line in said if line.startswith("FAILED list of lien")]) == 4
+    failed = [line for line in said if line.startswith("FAILED list of lien")]
+    assert len(failed) == 4 and all(line.endswith(": FileNotFoundError: doc/quarterly/flr") for line in failed)   # each with the true reason
 
 
 def test_a_server_that_never_answers_is_given_up_and_the_other_three_are_asked(monkeypatch):
@@ -150,9 +152,20 @@ def test_a_server_that_never_answers_is_given_up_and_the_other_three_are_asked(m
     server = FileServer(listing())
     server.open_sftp = lambda: threading.Event().wait(20)
     answered, said = run(server)
-    assert not answered and "FAILED the state's file server: TimeoutError: no end after 1 seconds" in said
+    assert not answered and "FAILED the state's file server: no end after 1 seconds" in said
     assert sum(line.startswith("ok ") for line in said) == 3 and server.closed
     assert signal.alarm(0) == 0                                           # no alarm is left that could end the next publisher's turn
+
+
+def test_the_time_limit_covers_all_folders_together(monkeypatch):
+    monkeypatch.setattr("datum.source_visit.LONGEST_VISIT", 1)
+    server = FileServer(listing())
+    quick = server.listdir_attr
+    server.listdir_attr = lambda folder: (time.sleep(0.4), quick(folder))[1]   # each folder is in time, and the eleven are not
+    answered, said = run(server)
+    assert not answered and "FAILED the state's file server: no end after 1 seconds" in said
+    assert len(server.asked) == 2 and server.closed                       # the third was cut off, and no other was asked
+    assert sum(line.startswith(("ok state", "ok Jack", "ok food")) for line in said) == 3
 
 
 def test_a_food_layer_with_too_few_permits_is_a_failure(monkeypatch):
