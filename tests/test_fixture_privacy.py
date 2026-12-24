@@ -28,6 +28,7 @@ Run from the repo root:  pytest tests/test_fixture_privacy.py
 """
 
 import csv                                  # reads DBPR's quoted, comma-separated rows
+import json                                 # reads the food permit layer's answers
 import re                                   # regular expressions: patterns for "looks like an invented number"
 from pathlib import Path                    # file paths
 
@@ -60,6 +61,18 @@ INVENTED_FILING = re.compile(r"\d{2}FLR99\d{5}")           # report fixtures: a 
 INVENTED_REGISTRATION = re.compile(r"X\d{11}")               # fictitious names: every real registration number starts with G
 INVENTED_ZIP = "99999"                                     # fictitious names: the one ZIP code the invented fixture uses
 A_NUMBER = re.compile(r"[A-Z0-9]*\d{5,}")                  # anything in a sentence that could be a filing, license or document number: it ends in 5 or more digits
+
+LAYER_ANSWER = {"displayFieldName", "features", "fieldAliases", "fields", "geometryType", "spatialReference", "count", "error"}   # food permits: every part a saved answer has. Only features holds stores
+PERMIT_FIELDS = {"OBJECTID", "FOOD_ENTITY_NUM", "FE_TYPE", "FOOD_ENTITY_NAME", "ADDRESS_LINE_1", "CITY", "ZIP", "COUNTY", "OWNERS_PK"}   # food permits: what docs/access/fdacs-food-permits.md allows, and so no contact
+KNOWN_CHAINS = ("BARNES & NOBLE", "TRADER JOE'S")          # food permits: a small store can carry its owner's name, so a fixture holds chains only
+NEVER_KEPT = "111111"                                      # tax roll: what stands in the money columns, which Datum never keeps, so a real value cannot slip in
+# Tax roll: every store name and every piece of a street a fixture may hold, whole. A store can carry its owner's name, a small company's mail can go to its owner's home, and a name can follow "C/O".
+CHECKED_ON_THE_ROLL = {
+    "", "PINCH A PENNY", "BARNES & NOBLE SUPERSTORE #2683", "CLUB PILATES MANDARIN",
+    "11112 SAN JOSE BLVD", "11112 SAN JOSE BLVD STE 1", "11112 SAN JOSE BLVD 8", "11112", "SAN JOSE", "STE 1", "8", "6",
+    "C/O TAX ADVISORS GROUP", "PO BOX 671287", "1 INVENTED WAY", "99999", "INVENTED",
+}
+ROLL_VALUES = ("JV_F_F_E", "JV_LESE_IMP", "JV_TOTAL", "AV_TOTAL", "JV_POL_CONTRL", "AV_POL_CONTRL", "EXMPT_VAL", "TAX_VAL", "PEN_RATE")   # tax roll: tax values and the penalty
 
 DUVAL_KIND = re.compile(r"([dpl])\d{10}id\.16")            # d = documents, p = parties, l = links
 DUVAL_LOOKUP = re.compile(r"m\d{10}d\.16")                 # the document-type lookup file, which has no rows about anyone
@@ -344,6 +357,59 @@ def sunbiz_cor_problems(cor_dir: Path) -> list[str]:
     return problems
 
 
+def fdacs_problems(fdacs_dir: Path) -> list[str]:
+    """The food permit answers (tests/fixtures/fdacs/): real permits of known chains, and none of the contact fields the layer also holds."""
+    problems = []
+    for path in sorted(p for p in fdacs_dir.rglob("*") if p.is_file() and p.suffix != ".md"):
+        where = path.relative_to(fdacs_dir.parent)
+        if path.suffix != ".json":
+            problems.append(f"{where}: a food permit fixture this test does not know, so it cannot check the rows. Teach it the layout")
+            continue
+        answer = json.loads(path.read_text(encoding="utf-8"))
+        if set(answer) - LAYER_ANSWER:
+            problems.append(f"{where}: an answer in a shape this test does not know, so it cannot check the rows. Teach it the layout")
+        for number, permit in enumerate(answer.get("features", []), start=1):
+            if set(permit["attributes"]) - PERMIT_FIELDS:
+                problems.append(f"{where} permit {number}: a field the access note does not allow")
+            if not str(permit["attributes"].get("FOOD_ENTITY_NAME")).upper().startswith(KNOWN_CHAINS):
+                problems.append(f"{where} permit {number}: a store that is not one of the known chains")
+    return problems
+
+
+def tax_roll_problems(roll_dir: Path) -> list[str]:
+    """The tax roll fixtures (tests/fixtures/tax_roll/): owners who are plainly businesses, store names and streets that were checked, and an invented value in every money column."""
+    problems = []
+    for path in sorted(p for p in roll_dir.rglob("*") if p.is_file() and p.suffix != ".md"):
+        where = path.relative_to(roll_dir.parent)
+        if path.name in ("nap_folder.json", "data_offerings.html"):          # lists of files, which name nobody
+            continue
+        text = path.read_bytes().decode("latin-1")
+        if re.fullmatch(r"NAP\d{2}F\d{6}\.csv", path.name):
+            for number, row in enumerate(csv.DictReader(text.splitlines()), start=2):   # line 1 is the header
+                if not is_plainly_a_business(row.get("OWN_NAM") or ""):
+                    problems.append(f"{where} line {number}: an owner who is not plainly a business")
+                if not CHECKED_ON_THE_ROLL.issuperset((row.get("OWN_ADDR"), row.get("PHY_ADDR"))):
+                    problems.append(f"{where} line {number}: a street nobody checked, which could be somebody's home")
+                if any(row.get(column) != NEVER_KEPT for column in ROLL_VALUES) or row.get("EXMPT") != f"I;{NEVER_KEPT}":
+                    problems.append(f"{where} line {number}: a tax value or an exemption that is not the invented one")
+                if any(value for column, value in row.items() if column is None or column.startswith("FIDU_")):
+                    problems.append(f"{where} line {number}: a trustee, or more fields than the header names")
+        elif path.name == "dcpao_tangible.txt":
+            # A row can be broken over several lines, so a new one starts where an account number does.
+            for number, record in enumerate(re.split(r"^(?=\d{10}\|)", text, flags=re.MULTILINE)[1:], start=1):
+                fields = [field.strip() for field in record.split("|")]
+                if not is_plainly_a_business(fields[1]):
+                    problems.append(f"{where} account {number}: an owner who is not plainly a business")
+                # The store's name and the three mailing lines (four in a row with a separator too many), then the site's street in four pieces.
+                if not CHECKED_ON_THE_ROLL.issuperset(fields[2:-15] + fields[-10:-6]):
+                    problems.append(f"{where} account {number}: a store name or a street nobody checked, which could be a person's")
+                if fields[-6:] != [NEVER_KEPT] * 6:
+                    problems.append(f"{where} account {number}: a tax value or a parcel number that is not the invented one")
+        else:
+            problems.append(f"{where}: a tax roll fixture this test does not know, so it cannot check the rows. Teach it the layout")
+    return problems
+
+
 def find_problems(root: Path) -> list[str]:
     """Every rule broken under root, which is laid out like tests/fixtures/. An empty list means the fixtures are clean."""
     problems = []
@@ -358,6 +424,8 @@ def find_problems(root: Path) -> list[str]:
     problems += report_problems(root / "report")
     problems += sunbiz_fic_problems(root / "sunbiz_fic")
     problems += sunbiz_cor_problems(root / "sunbiz_cor")
+    problems += fdacs_problems(root / "fdacs")
+    problems += tax_roll_problems(root / "tax_roll")
     return problems
 
 
@@ -384,6 +452,11 @@ FIC_PERSON_LINE = FIC_FIXTURE.split("\n")[1] + "\n"                             
 FIC_COMPANY_LINE = FIC_FIXTURE.split("\n")[0] + "\n"                                         # the registration whose one owner is a company
 FIC_EVENT_LINE = (FIXTURES / "sunbiz_fic" / "20261104fe.txt").read_bytes().decode("latin-1").split("\n")[0] + "\n"
 COR_LINE = (FIXTURES / "sunbiz_cor" / "cordata0.txt").read_bytes().decode("latin-1").split("\n")[0] + "\n"      # one invented company
+
+
+PERMIT = json.loads((FIXTURES / "fdacs" / "page_1.json").read_text(encoding="utf-8"))["features"][0]["attributes"]
+STATE_ROLL = (FIXTURES / "tax_roll" / "NAP26F202601.csv").read_bytes().decode("latin-1")
+DUVAL_ROLL = (FIXTURES / "tax_roll" / "dcpao_tangible.txt").read_bytes().decode("latin-1")
 
 
 def fic_line(line: str, start: int, text: str) -> str:
@@ -511,6 +584,44 @@ BROKEN = [
      {"report/company_possible_matches.csv": "document_number\r\nT26000000001\r\n"}, "report fixture this test does not know"),
     ("a redacted row in a DBPR file whose layout the test does not know",
      {"dbpr/some_new_extract.csv": '"REDACTED, PERSON","0000000"\r\n'}, "does not know"),
+    ("a food permit saved with a contact field",
+     {"fdacs/page_1.json": json.dumps({"features": [{"attributes": PERMIT | {"CONTACT_NAME": "DOE, JANE Q"}}]})}, "a field the access note does not allow"),
+    ("a food permit of a store that could carry its owner's name",
+     {"fdacs/page_1.json": json.dumps({"features": [{"attributes": PERMIT | {"FOOD_ENTITY_NAME": "JANE DOE'S CORNER STORE"}}]})}, "not one of the known chains"),
+    ("a food permit file in a form the test has no layout for",
+     {"fdacs/permits.csv": "75022,JANE DOE'S CORNER STORE\n"}, "food permit fixture this test does not know"),
+    ("a food permit answer that holds its stores under another name",
+     {"fdacs/page_1.json": json.dumps({"results": [{"attributes": PERMIT | {"CONTACT_NAME": "DOE, JANE Q"}}]})}, "an answer in a shape this test does not know"),
+    ("a tax account of the state's roll whose owner is a person",
+     {"tax_roll/NAP26F202601.csv": STATE_ROLL.replace("POOL & PATIO SOURCE INC", "DOE JANE Q")}, "an owner who is not plainly a business"),
+    ("a tax account whose exemption code was left in",
+     {"tax_roll/NAP26F202601.csv": STATE_ROLL.replace(f"I;{NEVER_KEPT}", "W;5000")}, "an exemption that is not the invented one"),
+    ("a tax account whose tax value was left in",
+     {"tax_roll/NAP26F202601.csv": STATE_ROLL.replace(f"{NEVER_KEPT},", "0,", 1)}, "a tax value or an exemption"),
+    ("a tax account that names a trustee",
+     {"tax_roll/NAP26F202601.csv": STATE_ROLL.replace('"FL",,', '"FL","DOE JANE Q",', 1)}, "a trustee"),
+    ("a tax account of Jacksonville's roll whose owner is a person",
+     {"tax_roll/dcpao_tangible.txt": DUVAL_ROLL.replace("POOL & PATIO SOURCE INC", "DOE JANE Q", 1)}, "account 1: an owner who is not plainly a business"),
+    ("a tax account of Jacksonville's roll whose store carries a name nobody checked",
+     {"tax_roll/dcpao_tangible.txt": DUVAL_ROLL.replace("PINCH A PENNY", "JANE DOE'S POOLS", 1)}, "account 1: a store name or a street nobody checked"),
+    ("a tax account of Jacksonville's roll that is mailed to a person",
+     {"tax_roll/dcpao_tangible.txt": DUVAL_ROLL.replace("C/O TAX ADVISORS GROUP", "C/O DOE JANE Q")}, "account 3: a store name or a street nobody checked"),
+    ("the same, on the second mailing line",
+     {"tax_roll/dcpao_tangible.txt": DUVAL_ROLL.replace("PO BOX 671287", "105 QUIET CT")}, "account 3: a store name or a street nobody checked"),
+    ("the same, on the third mailing line",
+     {"tax_roll/dcpao_tangible.txt": re.sub(r"\| +\|DALLAS", "|105 QUIET CT|DALLAS", DUVAL_ROLL)}, "account 3: a store name or a street nobody checked"),
+    ("the same, on the line a separator too many adds",
+     {"tax_roll/dcpao_tangible.txt": DUVAL_ROLL.replace("INVENTED||JACKSONVILLE", "INVENTED|105 QUIET CT|JACKSONVILLE")}, "account 4: a store name or a street nobody checked"),
+    ("a tax account of Jacksonville's roll whose site is a street nobody checked",
+     {"tax_roll/dcpao_tangible.txt": DUVAL_ROLL.replace("99999||INVENTED", "105||QUIET")}, "account 2: a store name or a street nobody checked"),
+    ("a tax account of the state's roll that is mailed to a person",
+     {"tax_roll/NAP26F202601.csv": STATE_ROLL.replace("C/O TAX ADVISORS GROUP", "C/O DOE JANE Q")}, "line 3: a street nobody checked"),
+    ("a tax account of the state's roll whose site is a street nobody checked",
+     {"tax_roll/NAP26F202601.csv": STATE_ROLL.replace("11112 SAN JOSE BLVD STE 1", "105 QUIET CT")}, "line 2: a street nobody checked"),
+    ("a broken row of Jacksonville's roll whose tax value was left in",
+     {"tax_roll/dcpao_tangible.txt": DUVAL_ROLL.replace(f"\r\n|{NEVER_KEPT}|", "\r\n|0.00|")}, "account 3: a tax value or a parcel number"),
+    ("a tax roll file in a form the test has no layout for",
+     {"tax_roll/clay.csv": "DOE JANE Q\n"}, "tax roll fixture this test does not know"),
 ]
 
 
