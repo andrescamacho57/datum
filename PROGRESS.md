@@ -3,7 +3,7 @@
 **Owner:** Andres Camacho
 **Build started:** 2026-10-12
 **Current milestone:** getting version 0.1.0 ready to launch, estimated for Dec 25, 2026; the steps are under "## Next"
-**Status (Dec 23, 2026):** live as a public beta. The app runs on Railway, a hosting service, at app.datumriskservices.com. Anyone can open it, with a Beta tag on every page and limits on searches. datumriskservices.com still shows the older static page
+**Status (Dec 23, 2026):** live as a public beta. The app runs on Railway, a hosting service, at datumriskservices.com, and the www and app addresses open it too. Anyone can open it, with a Beta tag on every page and limits on searches
 
 Approved decisions live in `docs/decisions.json` and `docs/phase_b_rulings.md` (the Agenda
 dashboard was retired on Nov 12). This file is the build log: what got done, what I learned, what's next.
@@ -648,10 +648,20 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
   merge. It uses the settings it has stored, and so nobody types a restart command that could leave one out.
   Each deploy also starts both search limits again from zero, because the app counts them in memory
   (`src/datum/web/limits.py`).
-- **What is left of the move.** Step 6 of the guide also asks for ten timed searches, and only one was timed,
-  at 2.6 seconds with the model call included. Step 9 points datumriskservices.com at Railway, and until then
-  that address shows the older static page. Steps 10 and 11 retire that page and check the cost after a day.
-  The guide still reads as a plan that nobody has run, and correcting it is on the Next list.
+- **The main address.** In the evening Andres approved the last move too. Pull request 120 was merged first, so
+  that search engines may list the app's home, terms and privacy pages, and never a search or a report. At
+  7:25 PM datumriskservices.com was pointed at Railway. It was offline for about five minutes, until Railway had
+  its certificate, and since then it opens the app. The older static page, which was kept under `site/`, was then
+  taken out of the repo. www.datumriskservices.com had no DNS record, and so it showed an error. Andres approved
+  adding one, and since about 8:20 PM it opens the app too.
+- **Ten timed searches.** Step 6 of the guide asks for them. The notes came from the checked test set, and all ten
+  put the right company first, in 1.3 to 4.7 seconds with the model call included. The guide says to give the
+  database more memory when a search takes over a second. A note that never reaches the database took about 3
+  seconds too, and so most of the wait seems to be the model reading the note. The memory was left as it is for
+  now, and having the app log the time of each part is on the Next list.
+- **What is left of the move.** Step 10 still has to delete the static page's project at Cloudflare and to take
+  `site/` out of `REVIEW.md`, and step 11 checks the cost after a day. The guide still reads as a plan that nobody
+  has run, and correcting it is on the Next list.
 - **The first survey.** A contractor answered all six questions of the 3-minute survey, and the $10 gift card
   promised for it went out the same afternoon. The answers stay out of this file, because the repo is public.
   No contractor has agreed to a research call yet.
@@ -678,28 +688,29 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
 Dates are targets, not deadlines. When work slips, the dates move and the scope stays. The launch
 estimate is Dec 25, 2026.
 
-1. Finish docs/deploy_railway.md: ten timed searches and steps 9 to 11.
-2. Correct docs/deploy_railway.md to match the real deploy.
-3. Fix the three searches that fell short in the live app on Dec 23.
-4. Compare five reports with their official pages by hand.
-5. Open the live app on an iPhone.
-6. Make the name search forgive a one-letter typo (question Q114).
-7. Test a model call that picks among the closest companies.
-8. Rank a trade name above an exact name, with a card sentence.
-9. Copy seven DBPR license type names into the seed by hand.
-10. Answer question Q125 on a shortlist of inactive exact names.
-11. Say in the app design brief that a shortlist has a rule group.
-12. Say in both app briefs and the MVP plan which pages may be listed.
-13. Read dotted legal endings such as P.A. and L.L.P. in a name search.
-14. Take each DBPR license from its newest file before weekly loads.
-15. Load a newer DBPR construction file before Aug 31, 2027.
-16. Tag version 0.1.0; refresh README.md and docs/PROJECT_CONTEXT.md.
-17. Correct three untrue sentences on the public page under site/.
-18. Check the 11 new draft cases and grow the test set toward 50.
-19. Keep customer outreach running beside the build.
-20. Decide whether a report or address card may print a care-of name.
-21. Revisit question Q145 with the lawyer review.
-22. Google Maps listing as a confirmation hint (after launch).
+1. Finish docs/deploy_railway.md: steps 10 and 11.
+2. Take site/ out of REVIEW.md, in a High-tier pull request.
+3. Correct docs/deploy_railway.md to match the real deploy.
+4. Fix the three searches that fell short in the live app on Dec 23.
+5. Compare five reports with their official pages by hand.
+6. Open the live app on an iPhone.
+7. Make the name search forgive a one-letter typo (question Q114).
+8. Test a model call that picks among the closest companies.
+9. Rank a trade name above an exact name, with a card sentence.
+10. Copy seven DBPR license type names into the seed by hand.
+11. Answer question Q125 on a shortlist of inactive exact names.
+12. Say in the app design brief that a shortlist has a rule group.
+13. Say in both app briefs and the MVP plan which pages may be listed.
+14. Read dotted legal endings such as P.A. and L.L.P. in a name search.
+15. Take each DBPR license from its newest file before weekly loads.
+16. Load a newer DBPR construction file before Aug 31, 2027.
+17. Tag version 0.1.0; refresh README.md and docs/PROJECT_CONTEXT.md.
+18. Log how long the model call and the database each take in a search.
+19. Check the 11 new draft cases and grow the test set toward 50.
+20. Keep customer outreach running beside the build.
+21. Decide whether a report or address card may print a care-of name.
+22. Revisit question Q145 with the lawyer review.
+23. Google Maps listing as a confirmation hint (after launch).
 
 Later: a lawyer's review of the questions under "Needs a lawyer before launch", which is no longer a launch
 step because on Dec 10, 2026 Andres decided the MVP needs no paid legal review; dissolutions between
