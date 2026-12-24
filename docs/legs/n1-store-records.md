@@ -25,7 +25,7 @@ flowchart LR
 1. A program writes only the columns Datum keeps. The contact names of the permits are never asked for. The tax values and the exemption codes (which say "Blind" or "Widow") pass through the program's memory inside a zip and never reach the disk.
 2. A file gets its real name only after it passed the check of its header, its rows and its keys, and the tax roll program refuses new content under a name that is on disk. A file with no row in the fetch manifest, the list of where and when every file was fetched, counts as not downloaded (ruling R23).
 3. The state's server refuses a program that asks too often, and it publishes no limit. The program asks once every five minutes. After a refusal it waits as long as the server says, twice as long each further time. The sixth refusal in a row ends the run, and so does a wait of over two hours. Starting it again carries on where it left off. A county whose file is in another shape is reported and does not stop the others.
-4. A county can send a second roll after its value adjustment board, which hears tax appeals, has met, and the state then replaces the county's zip. So the name of each file on disk holds the minute in which the state last changed its zip, and the program fetches a county again when that minute changes. A file whose name the program does not know could be a newer roll, so it is not passed over: it stops the command. On Jacksonville's page, which links to other kinds of files too, the program sees only the links that hold the words `DCPAO-TANGIBLE-PIPE-DELIMITED`. One of those without a date it can read stops the command, and the page is also refused when its newest file is more than 75 days old.
+4. A county can send a second roll after its value adjustment board, which hears tax appeals, has met, and the state then replaces the county's zip. So the name of each file on disk holds the minute in which the state last changed its zip, and the program fetches a county again when that minute changes. A file whose name the program does not know could be a newer roll, so it is not passed over: it stops the command. On Jacksonville's page, which links to other kinds of files too, the program sees only the links that hold the words `DCPAO-TANGIBLE-PIPE-DELIMITED`. One of those without a date it can read stops the command, unless it is July's preliminary roll, and the page is also refused when its newest file is more than 75 days old.
 5. With a file of the last seven days on disk, the program asks the food permits' service nothing. The number of rows must equal the count that the service gives before the first page.
 6. Staging reads the newest download of each list, and the newest roll of each county, which is the file whose zip the state changed last. A store that closed is missing from the newer list, so the older one must not answer.
 7. For Duval the owner's name and the store's name come from Jacksonville's file, where it has the account and is dated later than the state's roll. The street always comes from the state's copy, because Jacksonville's leaves out the street's type (BLVD).
@@ -106,7 +106,7 @@ The query of CHECK 1 was run in DuckDB on the 20 files above. No row is misread,
 
 ```
 ruff check src tests        All checks passed!
-pytest -q                   1376 passed
+pytest -q                   1553 passed
 dbt parse                   Finished 'parse' successfully
 ```
 
@@ -123,10 +123,11 @@ dbt parse                   Finished 'parse' successfully
 
 ### Not verified
 
-- **Pull request 3, the tax roll download, is stopped.** The last check of the fixes found that its description says too much, and the rules of this repo make that Andres's decision (section 6). The pull requests above it, 4, 5 and this one, must not merge before it is settled.
+- All six branches were rebuilt and force-pushed on Dec 24, 2026, after their reviews. The correction of pull request 3 had to go in below the three above it, and pull requests 137 to 147 had changed `main`. Apart from that correction, the changes of pull requests 1 to 5 are the same lines as before. In this one, the Next list and the review log were put together with the new entries of `main`, and no reviewer read that.
 - On Jacksonville's page the program knows a tangible property file by a part of its name. A newer file under a wholly new kind of name goes unnoticed until the newest known file is 75 days old, and until then the command ends with 0.
-- The program skips a roll of Jacksonville's that was certified again. The name of such a file holds its year, and the program does not read it, so a corrected roll of the current year would be skipped as well.
-- No reviewer read the words that were changed in the descriptions of pull requests 1, 3, 4 and 5 after the last check. In 1 a time was corrected. In 3, 4 and 5 the stop was added and sentences were shortened or taken out to make room.
+- Only one roll of Jacksonville's that was certified again has been seen, the one of 2025, and it is passed over because its year is over. That the city would name a corrected roll of the current year in the same way is assumed, and so is that such a roll is as new as its date says. If it had the same date as a monthly file, the one that stands later on the page would be taken.
+- No reviewer read the time that was corrected in the description of pull request 1 after the last check. The reviewer of the correction read the descriptions of 3 to 6 as they now stand, but not what they said before they were shortened.
+- No reviewer read the fixes of the three Nits that this reviewer found (the second last check, below).
 - No reviewer reads two changes of this closing pull request: the fixes for the findings of its own review, and its last commit, which puts the pull request numbers into the review log.
 - **Nothing of this leg has run in Snowflake.** Script 30, the three models and their tests ran nowhere but in DuckDB, through a translation, and of script 30 only the query of its first check did. `sqlglot`, a program that reads SQL, reads all 16 statements of script 30 as Snowflake's language, but it also accepts a misspelt option. The full dbt build with the new sources ran nowhere.
 - 49 of the 67 county files were not on disk when this was written, and no run of `tax_roll.py state` has reached its last county. The program refuses a file in another shape. It accepts a county with 50 accounts or more. That the smallest counties have that many is assumed from the size of their zips.
@@ -193,7 +194,8 @@ REVIEW.md puts pull requests 2 to 5 at Medium tier (one reviewer each, and a sec
 
 | Layer | Found | What happened |
 |---|---|---|
-| 3. Tax roll | 1 Important: the description says that a roll with an unknown name stops both commands, and on Jacksonville's page a file under a wholly new kind of name does not. 1 Nit: the skip of a roll that was certified again covers the current year too | Nothing was changed. The pull request is stopped, and the finding is the first decision in section 6 |
+| 3. Tax roll | 1 Important: the description says that a roll with an unknown name stops both commands, and on Jacksonville's page a file under a wholly new kind of name does not. 1 Nit: the skip of a roll that was certified again covers the current year too | The pull request was stopped, and the finding went to Andres. On Dec 24, 2026 he said yes to correcting it. The description and the module now say what goes unnoticed on that page and for how long. The skip covers earlier years only, with a test |
+| 3. Tax roll, the second last check, a fresh reviewer who read only this correction | 0 Important, 3 Nit, 1 Pre-existing. The corrected sentence left out the preliminary roll of July, which has no date and stops nothing; two open cases of the new skip and the shortened descriptions were not under "Not verified". The commit message of pull request 3 and the row of round 3 above still say that such a file stops the command | The Nits are fixed. The commit message and the row stay as they were, and this table corrects them |
 | 1. Terms of use | 1 Nit: the description's time for the last deleted file was six minutes early | Corrected, and no reviewer read that |
 
 **This closing pull request** had one quick pass: 2 Important problems and 3 Nits, all fixed. The title and this report's heading said that the records are ready to load, while 49 counties were missing. Rule 4 said more about Jacksonville's page than the code does. The Nits were rule 2, which holds for the tax roll program only, two items missing under "Not verified", and a count of the security pass.
@@ -204,8 +206,7 @@ None yet. 🟡 The first load is estimated at under $2: a few minutes of the X-S
 
 ## 6. Open decisions for Andres
 
-1. Pull request 3 is stopped. Its description says that a roll with an unknown name stops both download commands. For Jacksonville's page that holds only for files that call themselves tangible property in the usual words. May the sentence be corrected, and a fresh reviewer read it? I recommend yes, and to let the skip of a roll that was certified again cover earlier years only, with a test. The 75 days bound the gap, and a closer watch would refuse the page each time the city posts another kind of file.
-2. Q156: may the three records be used while a lawyer has not answered? I recommend to keep building under the same working rule as DBPR's files (R10). That recommendation does not settle the question, because a source's terms are flagged here and never decided.
+1. Q156: may the three records be used while a lawyer has not answered? I recommend to keep building under the same working rule as DBPR's files (R10). That recommendation does not settle the question, because a source's terms are flagged here and never decided.
 
 ## Follow-ups
 
