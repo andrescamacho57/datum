@@ -116,6 +116,7 @@ def test_a_released_federal_lien_is_shown_and_left_out_of_the_summarys_count():
         a_lien(status="open", note="Certificate of discharge recorded on 2022-09-21."),   # a discharge is not a release, and the lien is open
         a_lien(note=None),                                                # closed, and the mart named no release: closed another way, or a release with no date
         a_lien(note="Certificate of discharge recorded on 2022-09-21."),  # closed, with a note that is not a release
+        a_lien(note="Not on the state's list of active federal liens of 2027-01-03."),   # closed because the list leaves it out: no release (question Q101)
         a_lien(note="Note. Certificate of release filed 2026-11-16."),    # the note has to BEGIN with the mart's words, capitals and all
         a_lien(flag_type="dbpr_discipline"),                              # a closed record that is not a lien
         a_lien(flag_type="duval_lien"),                                   # a county lien is a lien and can be closed, and it is not a FEDERAL lien

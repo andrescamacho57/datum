@@ -24,8 +24,8 @@
       manifest             source, source_file, fetched_at_utc and
                            is_approximate: one row per fetched file. Its
                            body is the macro fetch_manifest_rows
-      lien_files_through   one row, one column, through_date: the date of
-                           the newest federal lien file loaded. Its body is
+      lien_files_through   one row, one column, through_date: the last day
+                           the federal lien files loaded cover. Its body is
                            the macro lien_files_through_rows
   (CTE = common table expression, a named step inside one query.)
   So a calling model starts like this, with each call inside double curly
@@ -64,10 +64,36 @@
 
 
 {% macro lien_files_through_rows() %}
-    {#- The date of the newest federal lien file loaded. The lien caveat says
-        "published through" this date, so both marts must read one value. -#}
-    select max(published_on) as through_date
-    from {{ ref('stg_sunbiz__flr_events') }}
+    {#- The last day the federal lien files loaded cover. The lien caveat says
+        "through" this date, so both marts must read one value.
+        For a daily file that is its own date. A full list can be dated a few
+        days after the last thing it holds: the one dated 2026-10-03 stops at
+        Oct 1. So a list goes through the day of its newest lien or of its
+        newest event, whichever is earlier. A date mistyped into the future is
+        left out. -#}
+    select max(through_date) as through_date
+    from (
+        select published_on as through_date
+        from {{ ref('stg_sunbiz__flr_events') }}
+        where source_kind = 'daily'
+
+        union all
+
+        select least(f.newest_lien, e.newest_event)
+        from (
+            select published_on, max(filing_date) as newest_lien
+            from {{ ref('stg_sunbiz__flr_filings') }}
+            where source_kind = 'quarterly' and filing_date <= published_on
+            group by published_on
+        ) as f
+        inner join (
+            select published_on, max(event_filing_date) as newest_event
+            from {{ ref('stg_sunbiz__flr_events') }}
+            where source_kind = 'quarterly' and event_filing_date <= published_on
+            group by published_on
+        ) as e
+            on e.published_on = f.published_on
+    ) as files
 {% endmacro %}
 
 
@@ -92,12 +118,16 @@
             case when s.released_on is not null
                  then 'Certificate of release filed ' || to_char(s.released_on, 'YYYY-MM-DD') || '.' end,
             case when s.discharge_recorded_on is not null
-                 then 'Certificate of discharge recorded on ' || to_char(s.discharge_recorded_on, 'YYYY-MM-DD') || '.' end
+                 then 'Certificate of discharge recorded on ' || to_char(s.discharge_recorded_on, 'YYYY-MM-DD') || '.' end,
+            case when s.missing_from_snapshot_on is not null
+                 then 'Not on the state''s list of active federal liens of ' || to_char(s.missing_from_snapshot_on, 'YYYY-MM-DD') || '.' end
         ), ' '), '')                                 as status_note,
         -- The events on the lien, as facts. array_construct_compact builds a
         -- list and drops the NULLs; array_to_string joins what is left with
         -- a space; nullif turns an empty result into NULL. A discharge is
-        -- stated, not interpreted (ruling R6).
+        -- stated, not interpreted (ruling R6). The third line is why a lien
+        -- with no release is closed, and which list says so. The release
+        -- stays first, because the report reads the start of this note.
 
         'sunbiz_flr'                                 as source,
         s.filing_doc_number                          as source_record_id,
@@ -109,11 +139,12 @@
 
         greatest(mf.fetched_at_utc, coalesce(mr.fetched_at_utc, mf.fetched_at_utc)) as fetched_at,
         -- The later of two fetch times: the file the lien came from and, if
-        -- the lien is closed, the file its release came from. greatest
-        -- returns NULL if either side is NULL, so coalesce gives it the
-        -- first value again when there is no release.
+        -- the lien is closed, the file that closes it. That is the file its
+        -- release came from, or the list that no longer holds the lien.
+        -- greatest returns NULL if either side is NULL, so coalesce gives it
+        -- the first value again when there is no such file.
 
-        'Open or closed is read from the state''s federal lien files published through '
+        'Open or closed is read from the state''s federal lien files through '
             || to_char(t.through_date, 'YYYY-MM-DD')
             || '. A release filed after that date is not reflected. The state''s files carry no dollar amount.' as caveat,
         -- Two single quotes inside a text value make one apostrophe.
@@ -130,11 +161,11 @@
         mf.is_approximate or coalesce(mr.is_approximate, false) as fetched_at_is_approximate
         {%- if possible_match %},{% endif %}
         -- TRUE when the fetch time above rests on an estimate: the file the
-        -- lien came from, or the file its release came from, has a fetch
-        -- time taken from a modification time (ruling R23). Either one is
-        -- enough, because the fact rests on both files. coalesce turns the
-        -- NULL of "no release" into FALSE, so an open lien is judged on its
-        -- own file alone.
+        -- lien came from, or the file that closes it, has a fetch time taken
+        -- from a modification time (ruling R23). Either one is enough,
+        -- because the fact rests on both files. coalesce turns the NULL of
+        -- "no such file" into FALSE, so an open lien is judged on its own
+        -- file alone.
         {% if possible_match -%}
         l.link_reason
         -- WHY the link is AMBIGUOUS (zip_differs, before_company_filed ...).
@@ -146,7 +177,9 @@
     left join manifest as mf
         on mf.source = 'sunbiz_flr' and mf.source_file = s.filing_source_file
     left join manifest as mr
-        on mr.source = 'sunbiz_flr' and mr.source_file = s.release_source_file
+        on mr.source = 'sunbiz_flr'
+        and mr.source_file = coalesce(s.release_source_file, s.missing_from_snapshot_file)
+        -- Never both: a lien with a later release is closed by the release.
     {% if possible_match -%}
     left join {{ ref('possible_match_reasons') }} as pr
         on pr.link_reason = l.link_reason

@@ -45,6 +45,28 @@ lists_from_lines as (
     {{ state_list_files('raw_lines') }}
 ),
 
+three_lists as (
+    select '2026-10-03'::date as list_date, 300 as listed
+    union all select '2027-01-03'::date, 100
+    union all select '2027-04-03'::date, 200                                        -- the newest: 1% of it is 2 records
+),
+
+records as (
+    -- The first three have no reason to be missing. The others are no fault.
+    select '2027-01-03'::date as last_seen_on, null::date as runs_out_on, false as has_reason
+    union all select '2027-01-03'::date, '2027-04-03'::date, false                  -- runs out on the day of the list: still on it
+    union all select '2027-02-10'::date, '2030-01-01'::date, false                  -- from a daily file
+    union all select '2027-01-03'::date, '2027-04-02'::date, false                  -- ran out the day before
+    union all select '2027-01-03'::date, '2030-01-01'::date, true                   -- we know why
+    union all select '2026-10-03'::date, '2030-01-01'::date, false                  -- had left the list before
+    union all select '2027-04-03'::date, '2030-01-01'::date, false                  -- is on the newest list
+),
+
+two_records as (
+    -- Exactly 1%: right.
+    select * from records where last_seen_on = '2027-01-03'
+),
+
 found as (
     select 'from lines' as lists, list_date, problem
     from ({{ state_list_faults('lists_from_lines', 'FLRF[.]TXT[.]gz', 1, 0.9) }}) as faults
@@ -71,6 +93,12 @@ found as (
         union all select '2027-01-06'::date, null                                   -- no fetch day is known
     ) as dates
     where {{ list_date_is_wrong('list_date', 'fetched_on') }}
+    union all
+    select 'three gone', list_date, gone_without_a_reason || ' of ' || listed
+    from ({{ too_many_left_the_list('three_lists', 'records') }}) as faults
+    union all
+    select 'two gone', list_date, gone_without_a_reason || ' of ' || listed
+    from ({{ too_many_left_the_list('three_lists', 'two_records') }}) as faults
 ),
 
 expected as (
@@ -88,6 +116,7 @@ expected as (
     union all select 'dates',       '2027-01-02'::date, 'wrong'
     union all select 'dates',       '2027-01-05'::date, 'wrong'
     union all select 'dates',       '2027-01-06'::date, 'wrong'
+    union all select 'three gone',  '2027-04-03'::date, '3 of 200'
 )
 
 (select 'not found' as result, * from expected

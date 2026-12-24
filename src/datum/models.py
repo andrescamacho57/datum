@@ -95,13 +95,14 @@ class Flag(Frozen):
     def is_released_lien(self) -> bool:
         """True for a federal tax lien that is closed and has a certificate of release on file: it is shown on its card, and the summary does not count it (question Q36).
 
-        The reason a lien was closed does not reach the app. What does is the mart's status
-        and its status note, and the mart begins the note with RELEASE_NOTE whenever a dated
+        The app reads the mart's status and its status note, and no code for why a lien was
+        closed. The mart begins the note with RELEASE_NOTE whenever a dated
         release was filed after the lien, whichever of its three ways closed the lien. So
         the test is: a closed federal lien whose note names a release. It is not "closed BY
         a release": a lien that lapsed or left the state's file, and has a dated release as
-        well, passes it. A closed lien with no dated release has no such note and stays in
-        the count, which says more and never less.
+        well, passes it. A closed lien with no dated release has no such note, or one that
+        says the state's list no longer holds it, and stays in the count, which says more
+        and never less (question Q101).
         """
         return (self.kind == "linked_record" and self.flag_type == "federal_tax_lien" and self.status == "closed"
                 and (self.status_note or "").startswith(RELEASE_NOTE))

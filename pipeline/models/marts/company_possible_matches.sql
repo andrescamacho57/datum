@@ -64,7 +64,7 @@ with manifest as (
 ),
 
 lien_files_through as (
-    -- STEP 2: the date of the newest federal lien file loaded. The same
+    -- STEP 2: the last day the federal lien files loaded cover. The same
     -- SELECT company_flags uses.
     {{ lien_files_through_rows() }}
 ),

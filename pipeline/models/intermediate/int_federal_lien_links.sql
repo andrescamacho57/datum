@@ -41,12 +41,12 @@
 
 
 with filings as (
-    -- STEP 1: one row per lien, for its filing date. A lien appears in the
-    -- snapshot or in one daily file; if it ever appears in both, the newest
-    -- published row wins.
+    -- STEP 1: one row per lien, for its filing date. A lien can be in several
+    -- files, one daily and each snapshot since: the newest published row wins.
     select
         filing_doc_number,
-        filing_date
+        filing_date,
+        published_on
     from {{ ref('stg_sunbiz__flr_filings') }}
     qualify row_number() over (
         partition by filing_doc_number
@@ -64,9 +64,10 @@ debtors as (
         debtor_seq,
         debtor_name,
         zip5,
-        zip
+        zip,
         -- The whole 9-character ZIP field, trimmed. It is only used in STEP 3,
         -- to tell "no ZIP code" apart from "a ZIP code we can't read".
+        published_on
     from {{ ref('stg_sunbiz__flr_debtors') }}
     qualify row_number() over (
         partition by filing_doc_number, debtor_seq
@@ -96,6 +97,10 @@ source_names as (
         on f.filing_doc_number = d.filing_doc_number
     -- LEFT JOIN: a debtor whose lien is missing from the filings file is
     -- kept, with a NULL date. Ruling R2 then keeps it from being CONFIRMED.
+    where f.published_on is null or d.published_on >= f.published_on
+    -- A newer snapshot replaces the older one, debtors included. A debtor that
+    -- only the older one names is no longer on the lien, and a link here would
+    -- put the lien on a company the state has taken off it.
 ),
 
 -- STEP 4: apply rulings R1 and R2. The macro adds its own CTEs and the final
