@@ -1,0 +1,13 @@
+# requirements-refresh.txt: the packages that the refresh programs need in a container, and nothing else.
+#
+# Today that is one program, src/datum/source_visit.py, which asks each publisher for its newest files.
+# Every line is copied from requirements.txt with the same exact version, and tests/test_container.py
+# fails when a line here is not in that file. The first two are what our code imports. The rest are what
+# paramiko needs, from its own list of requirements (read on Dec 24, 2026).
+paramiko==3.5.1
+truststore==0.10.5
+bcrypt==5.0.0
+cffi==2.1.1
+cryptography==50.0.2
+pycparser==3.12
+PyNaCl==1.6.2

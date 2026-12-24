@@ -46,7 +46,7 @@ The service describes itself in these words:
 
 **Reading:** unaddressed. The words "PUBLIC_VIEW" in the service's name and the open query capability say the state means it to be read, and Florida's public records law covers the record (chapter 119, quoted in `docs/access/dbpr-hotels-restaurants.md`). Neither says that a business may republish it. **Flagged, not decided.**
 
-**What the program does because of it:** one question at a time, two seconds apart. A download is 25 questions in about one minute: one for the number of permits, 23 for the pages that hold them, and one that comes back empty. A download that holds another number of permits than the layer counts is refused. With a file of the last seven days on disk the program asks nothing. It says that a program is asking, it does not retry, it stops at the first refusal, and it refuses to be sent on to another site.
+**What the program does because of it:** one question at a time, two seconds apart. A download is 25 questions in about one minute: one for the number of permits, 23 for the pages that hold them, and one that comes back empty. A download that holds another number of permits than the layer counts is refused. With a file of the last seven days on disk the program asks nothing. It says that a program is asking, it does not retry, it stops at the first refusal, and it refuses to be sent on to another site. The test visit (`src/datum/source_visit.py`) asks only the first question, the number of permits, once a run.
 
 ### Two other sites of the department that Datum's programs stay away from
 
