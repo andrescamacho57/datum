@@ -726,7 +726,7 @@ estimate is Dec 28, 2026. It was Dec 25 until Andres asked for local stores in t
 5. Correct docs/deploy_railway.md and the questions that name site/.
 6. Repeat the Dec 23 searches once the app holds the stores.
 7. Load the newest tax liens and trade names beside the stores.
-8. Settle a dropped lien in the count before January's list (Q101).
+8. Say on the card why a lien closed when its release has no date.
 9. Compare five reports with their official pages by hand.
 10. Open the live app on an iPhone.
 11. Correct the home page claims listed in pull request 130.

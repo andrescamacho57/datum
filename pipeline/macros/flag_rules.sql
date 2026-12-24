@@ -127,7 +127,7 @@
         -- a space; nullif turns an empty result into NULL. A discharge is
         -- stated, not interpreted (ruling R6). The third line is why a lien
         -- with no release is closed, and which list says so. The release
-        -- stays first, because the report reads the start of this note.
+        -- stays first, because it says most about why the lien is closed.
 
         'sunbiz_flr'                                 as source,
         s.filing_doc_number                          as source_record_id,
