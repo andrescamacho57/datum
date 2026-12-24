@@ -427,6 +427,11 @@ def left_out_counts(at: AtAddress, companies: dict[str, Company]) -> list[Fact]:
     return [fact for fact in (count(inactive, wording.SITE_NOT_ACTIVE_ONE, wording.SITE_NOT_ACTIVE_MANY), count(no_status, wording.SITE_NO_STATUS_ONE, wording.SITE_NO_STATUS_MANY)) if fact]
 
 
+def bare(name: str) -> str:
+    """A name without its punctuation and in one case. A store's number and a legal ending stay, because a page that leaves a name out may not lose them."""
+    return " ".join(re.sub(r"[^A-Z0-9]+", " ", name.upper().replace("'", "")).split())
+
+
 def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name: str, zip_code: str = "", place_given: bool = False, measured_from: str = "", all_read: bool = True) -> Candidate:
     """The same card with the company's locations on record, in the order they come in (places.nearest_first). A company with none gets the card back as it was.
 
@@ -453,16 +458,16 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
 
     trades_as = place_fact(on_sign, on_sign.place_name) if on_sign else None
     on_page = site_for_page(first, typed_zip=zip_code) if first else None
-    if on_page:
-        in_pill = candidate.trade_name or trades_as    # the template's own order: a registered trade name stands in the pill before a location's name
-        own = tuple(typed_words(first.records[0].name_key)) == own_name
-        # With another name in the pill, the location keeps its own under its label: "Trades as CINEMARK PALACE 20" is no name of the theater under it.
-        on_page = on_page.model_copy(update={"name_above": in_pill.text == on_page.name.text if in_pill else own})
+    leads = bool(first and (first.here or first.near or prints_zip))
+    if on_page and leads:                   # a location that does not lead stands under the principal address, and a name above that one would be read as the name there
+        # A registered trade name stands in the pill before a location's name. "Trades as CINEMARK PALACE 20" is no name of the theater under it, so that one keeps its own.
+        above = candidate.trade_name or trades_as or candidate.name
+        on_page = on_page.model_copy(update={"name_above": bare(above.text) == bare(on_page.name.text)})
     one, many, some = (wording.OTHER_SITES_ONE, wording.OTHER_SITES_MANY, wording.OTHER_SITES_SOME) if in_front else (wording.SITES_ONE, wording.SITES_MANY, wording.SITES_SOME)
     not_listed = len(others) - MOST_IN_FOLD
     on_card = SitesOnCard(
         label=wording.site_label(first.here, prints_zip, first.near, nearest and all(site.miles is not None for site in sites), zip_code, measured_from) if first else "",
-        first=on_page, leads=bool(first and (first.here or first.near or prints_zip)),
+        first=on_page, leads=leads,
         others=tuple(site_for_page(site, typed_zip=zip_code) for site in others[:MOST_IN_FOLD]),
         others_line=wording.count_text(len(others), one, many) if all_read else some,
         not_listed="" if not_listed <= 0 else wording.SITES_NOT_LISTED.format(count=not_listed) if all_read else wording.SITES_NOT_LISTED_SOME,

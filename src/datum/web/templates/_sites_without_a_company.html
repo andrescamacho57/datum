@@ -2,7 +2,7 @@
 <section class="without-a-company">
 <h2>{{ w.HEADING_SITES_WITHOUT_A_COMPANY if without_a_company|length > 1 else w.HEADING_SITE_WITHOUT_A_COMPANY }}</h2>
 {% for site in without_a_company %}<article>
-{% with sources_below = True %}{% include "_site.html" %}{% endwith %}<details class="fold sources"><summary>{{ w.FOLD_SOURCES }}</summary>
+{% with sources_below = True %}{% include "_site.html" %}{% endwith %}<details class="fold proof"><summary>{{ w.FOLD_SOURCES }}</summary>
 <p class="source"><small>{% if site.zip_note %}{{ site.zip_note }} {% endif %}{{ links.site_records(site) }}</small></p>
 </details>
 </article>

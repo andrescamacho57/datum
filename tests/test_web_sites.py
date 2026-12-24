@@ -52,7 +52,7 @@ def elsewhere(**changes):
     return [replace(next(company for company in fx.load_companies() if company.document_number == CHAIN), principal_zip="10001", principal_city="ALBANY", **changes)]
 
 
-SOURCES = r'<details class="fold sources">.*?</details>'      # the closed fold of a card at a typed address
+SOURCES = r'<details class="fold proof">.*?</details>'      # the closed fold of a card at a typed address
 STORE = fx.a_location("9001", "INVENTED AIR #1", CHAIN, unit="8")
 ACCOUNT = fx.a_location("tax-1", "INVENTED AIR CONDITIONING INC", CHAIN, unit="8")
 MIAMI = fx.a_location("9002", "INVENTED AIR #2", CHAIN, "7 INVENTED AVE", zip5="33101", city="MIAMI", at=(25.77, -80.20))
@@ -112,7 +112,7 @@ def test_with_no_place_typed_the_locations_stand_in_a_closed_fold_and_the_page_s
     assert "Nearest" not in text and "Trades as" not in text              # no one of them is the location that was meant
     assert '<details class="fold sites"><summary>' in page.text
     alone = page_for([STORE])                                             # the only one is said in the open
-    assert "Trades as INVENTED AIR #1 Principal address 1 Invented Way Boynton Beach, FL Location on record 100 Invented Plaza Unit 8" in words(alone.text)
+    assert "Trades as INVENTED AIR #1 Principal address 1 Invented Way Boynton Beach, FL Location on record INVENTED AIR #1 100 Invented Plaza Unit 8" in words(alone.text)
     assert wording.SITES_HINT not in words(alone.text) and '<details class="fold sites">' not in alone.text
 
 
@@ -126,7 +126,7 @@ def test_a_card_lists_twenty_five_other_locations_and_counts_the_rest():
 def test_a_zip_code_nothing_is_on_record_in_is_said_above_the_list():
     text = words(page_for([MIAMI], zip_code="33409", middles={"33409": (26.70, -80.09)}).text)
     assert "No address on this page has the ZIP code 33409 on record. A company with locations on record is shown with the nearest one Datum could place." in text
-    assert "Nearest location on record to ZIP code 33409 7 Invented Ave" in text
+    assert "Principal address 1 Invented Way Boynton Beach, FL Nearest location on record to ZIP code 33409 INVENTED AIR #2 7 Invented Ave" in text   # it stands second, so its name is said again: the pill is above another address
     without = words(page_for([], zip_code="33999").text)
     assert "No company on this list has the ZIP code 33999 in its principal address" in without and wording.SITES_NOTE not in without
 
@@ -206,15 +206,17 @@ def test_a_registered_trade_name_stands_in_the_pill_before_the_name_of_a_locatio
     assert "Trades as SUNNY SUBS In ZIP code 33426 SUNNY SUBS #1 100 Invented Plaza" in text
 
 
-@pytest.mark.parametrize("registered, name_shown", [("", False), ("INVENTED AIR SUPPLY", True)])
-def test_a_location_under_the_companys_own_name_is_named_only_when_the_pill_says_another(registered, name_shown):
+@pytest.mark.parametrize("registered, on_record, name_shown", [
+    ("", "Invented Air Conditioning LLC", False), ("INVENTED AIR SUPPLY", "Invented Air Conditioning LLC", True),
+    ("", "INVENTED AIR CONDITIONING INC", True), ("", "INVENTED AIR CONDITIONING, LLC #1234", True)])              # another ending or a store's number is not on the card yet
+def test_a_location_under_the_companys_own_name_is_named_unless_the_line_above_says_just_that(registered, on_record, name_shown):
     """"Cinemark 32259", Dec 24, 2026: a trade name registered for another theater stood right above this one's address."""
     companies = fx.load_companies()
     found = rank([next(c for c in companies if c.document_number == CHAIN)], "Invented Air", "", limit=None)[0]
     card = candidate_for_page(found, "Possible", False)
     card = card.model_copy(update={"trade_name": card.name.model_copy(update={"text": registered})}) if registered else card
-    first = with_locations(card, (Site((replace(ACCOUNT, name_key="INVENTED AIR CONDITIONING"),)),), "Invented Air", "33426", place_given=True).sites.first
-    assert first.name_above is not name_shown and first.name.text == "INVENTED AIR CONDITIONING INC"
+    first = with_locations(card, (Site((replace(ACCOUNT, place_name=on_record, name_key="INVENTED AIR CONDITIONING"),)),), "Invented Air", "33426", place_given=True).sites.first
+    assert first.name_above is not name_shown and first.name.text == on_record
 
 
 def test_the_location_at_the_typed_street_address_is_the_one_shown_even_with_no_city():
@@ -288,7 +290,7 @@ def test_a_card_says_nearest_only_when_every_location_could_be_placed():
     nowhere = fx.a_location("9009", "INVENTED AIR #9", CHAIN, "9 INVENTED AVE", zip5=None, city="ELSEWHERE", at=(None, None))
     assert "Nearest location on record to ZIP code 33426" in words(page_for([MIAMI], zip_code="33426").text)
     text = words(page_for([MIAMI, nowhere], companies=elsewhere(), zip_code="33426").text)
-    assert "Nearest" not in text and "Location on record 7 Invented Ave" in text and "No address on this page has the ZIP code 33426 on record. A company with locations on record is shown with the nearest one Datum could place." in text
+    assert "Nearest" not in text and "Location on record INVENTED AIR #2 7 Invented Ave" in text and "No address on this page has the ZIP code 33426 on record. A company with locations on record is shown with the nearest one Datum could place." in text
 
 
 def test_nothing_is_the_nearest_when_another_location_could_be_as_near():
@@ -343,7 +345,7 @@ def test_the_sentence_about_the_nearest_needs_every_cards_first_location_to_be_t
     other = replace(elsewhere()[0], document_number="T26000000098", entity_name="INVENTED AIR OF OCALA LLC", name_key="INVENTED AIR OF OCALA LLC")
     two = [fx.a_location(str(n), f"INVENTED AIR #{n}", other.document_number, f"{n} ELM ST", zip5="33101", city="MIAMI", at=(25.77, -80.20)) for n in (3, 4)]
     text = words(page_for([MIAMI, *two], companies=[*elsewhere(), other], zip_code="33426").text)
-    assert "Nearest location on record to ZIP code 33426 7 Invented Ave" in text and "No address on this page has the ZIP code 33426 on record." in text and wording.NEAREST_IS_SHOWN not in text
+    assert "Nearest location on record to ZIP code 33426 INVENTED AIR #2 7 Invented Ave" in text and "No address on this page has the ZIP code 33426 on record." in text and wording.NEAREST_IS_SHOWN not in text
 
 
 def test_a_location_in_the_fold_is_printed_with_the_typed_zip_code_too():
@@ -379,7 +381,7 @@ def test_a_location_in_the_fold_with_the_typed_zip_code_softens_the_caution():
 def test_a_companys_other_brand_nearby_is_counted_and_the_farther_one_by_the_typed_name_is_not_called_the_nearest():
     other_brand = fx.a_location("9200", "SUNNY SUBS", CHAIN, "9 INVENTED AVE")                    # in the typed ZIP code, under another name
     text = words(page_for([MIAMI, other_brand], companies=elsewhere(), zip_code="33426").text)
-    assert "Location on record 7 Invented Ave" in text and "1 other Florida location found on record SUNNY SUBS" in text
+    assert "Location on record INVENTED AIR #2 7 Invented Ave" in text and "1 other Florida location found on record SUNNY SUBS" in text
     assert "Nearest" not in text and "No address on this page" not in text                         # and an address in that ZIP code is on the page
     far_off = words(page_for([MIAMI, other_brand], zip_code="33409", middles={**MIDDLES, "33409": (26.70, -80.09)}).text)
     assert "No address on this page has the ZIP code 33409 on record." in far_off and wording.NEAREST_IS_SHOWN not in far_off
@@ -392,7 +394,9 @@ def test_a_location_with_no_company_in_the_typed_zip_code_answers_for_it():
 
 def test_with_nothing_measured_the_page_calls_nothing_the_nearest():
     text = words(page_for([MIAMI], zip_code="33999").text)                                         # nothing is on record in that ZIP code, so it has no middle
-    assert "No address on this page has the ZIP code 33999 on record." in text and "earest" not in text and "Location on record 7 Invented Ave" in text
+    assert "No address on this page has the ZIP code 33999 on record." in text and "earest" not in text and "Location on record INVENTED AIR #2 7 Invented Ave" in text
+    in_city = words(page_for([MIAMI], companies=elsewhere(), zip_code="33999", city="miami").text)       # near the city, and nowhere near a ZIP code that nobody has
+    assert "No address on this page has the ZIP code 33999 on record." in in_city and "Miami 7 Invented Ave" in in_city
 
 
 def test_with_more_locations_than_are_read_the_card_gives_no_count_and_calls_none_the_nearest(monkeypatch):
@@ -410,7 +414,10 @@ def test_with_more_locations_than_are_read_the_card_gives_no_count_and_calls_non
 def test_a_zip_code_from_another_record_says_which_one(zip_from):
     borrowed = replace(STORE, zip_from=zip_from)
     assert wording.SITE_ZIP_FROM[zip_from] in words(page_for([borrowed], zip_code="33426").text)
-    assert wording.SITE_ZIP_FROM[zip_from] in words(an_address([borrowed]).text)
+    alone = page_for([replace(borrowed, document_number=None)], companies=[], zip_code="33426").text                 # with no company named
+    for html in (an_address([borrowed]).text, alone):
+        fold = re.search(SOURCES, html, flags=re.DOTALL).group()                                    # closed, and it says where the ZIP code is from
+        assert wording.SITE_ZIP_FROM[zip_from] in words(fold) and " open" not in fold.split(">")[0]
     both = site_for_page(Site((borrowed, replace(ACCOUNT, zip5="33427"))))
     assert (both.place.text, both.zip_note) == ("BOYNTON BEACH, FL 33427", "")                      # one of the location's own records has it
     assert not [line for line in wording.SITE_ZIP_FROM.values() if line in words(page_for([STORE], zip_code="33426").text)]
@@ -479,7 +486,7 @@ def test_an_address_lists_the_typed_unit_then_the_companies_there_and_then_the_o
     assert order == sorted(order)
     card = next(card for card in cards(page.text) if "INVENTED SIGN" in card)
     location, source = card.split('<p class="source">')
-    assert "Source" not in words(card.split('<details class="fold sources">')[0])      # one tap away, as on a company's card
+    assert "Source" not in words(card.split('<details class="fold proof">')[0])      # one tap away, as on a company's card
     assert 'href="https://gis.fdacs.gov/9003"' in location and "gis.fdacs.gov" not in source and here.entity_name in card   # each line cites its own record
     assert '<span class="unseen">Location on record: </span>' in page.text   # read aloud, an address says which kind it is
     assert words(re.sub(SOURCES, "", page.text, flags=re.DOTALL)).count("INVENTED SIGN") == 1    # said on its company's card, and not a second time below

@@ -475,7 +475,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         cards = [card(level, found) for level, found in zip(short.levels, short.candidates)]
         any_sites = any(shown.sites for shown in cards) or bool(without_a_company)
         in_zip = any(shown.sites and shown.sites.in_zip for shown in cards) or bool(without_a_company) and any(has_zip(site, zip_code) for site in no_company)
-        near_by = any(site.near for site in (*(found[0] for found in sites.values() if found), *no_company))   # at the typed street address in another town is not near
+        near_by = found_sites.measured_from == zip_code and any(site.near for site in (*(found[0] for found in sites.values() if found), *no_company))   # near the ZIP code itself, not near a city typed with it
         identifications = {}
         for level, found, shown in zip(short.levels, short.candidates, cards):
             same = short.tied_at_top if level == short.top_level else short.levels.count(level)   # the rule of report.others_at_the_same_level
