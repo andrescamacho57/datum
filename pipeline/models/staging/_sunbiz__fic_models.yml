@@ -50,7 +50,7 @@ models:
       - name: published_on
         data_tests:
           - not_null
-          # Fails if a daily file's name didn't start with a date.
+          # Fails if a file's name holds no date that macros/state_files.sql knows.
 
   - name: stg_sunbiz__fic_owners
     description: One row per filled-in owner block per registration. Holds people as well as companies; is_company says which, and only company rows are read past staging.
@@ -125,4 +125,4 @@ models:
       - name: published_on
         data_tests:
           - not_null
-          # Fails if a daily file's name didn't start with a date.
+          # Fails if a file's name holds no date that macros/state_files.sql knows.

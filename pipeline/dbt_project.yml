@@ -18,7 +18,6 @@ vars:                                   # project-wide settings a model reads wi
   sunbiz_fictitious_name_search_url: "https://dos.fl.gov/sunbiz/search/"     # ruling R9, applied to a fictitious name: the state's search page, which lists "Fictitious Name: Detail by Registration Number". Read by company_trade_names
   # The five addresses above are also rows of seeds/search_page_sources.csv, the list that tests check shown flags,
   # company records and trade names against. Changing one means changing it in both places.
-  sunbiz_fic_snapshot_date: "2026-10-03"                                     # the day the state wrote the fictitious-name snapshot (FICFILE.TXT and FICEVT.TXT inside their zips). The three stg_sunbiz__fic models read it, so the next snapshot changes one line here
 
 models:
   datum:                                # settings for models in this project
