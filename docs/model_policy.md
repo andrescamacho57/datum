@@ -4,7 +4,7 @@
 
 | Work | Model | Why |
 |---|---|---|
-| Building a leg in Claude Code | Opus 5.6 | The best model writes the code |
+| Building a leg in Claude Code | Opus 5.6 at `high` effort | The best model writes the code |
 | Reviewing a leg (`reviewer` subagent) | Opus 5.6 | The reviewer starts fresh. It has not seen the conversation in which the change was written, so it judges the change from the diff |
 | Helper agents (the other subagents) | Opus 5.6 | No smaller model for judgment work. A subagent that names no model runs on the model of the session that calls it |
 | Scheduled tasks (roadmap refresh, outreach) | Opus 5.6 | Judgment-heavy and unattended |
@@ -20,13 +20,18 @@
 
 **This file records the choice and does not make it.** Nothing reads this file to pick a model, so these settings have to agree with it:
 
-- **Claude Code on the Mac** uses the model saved there. `/status` shows it and `/model opus` changes it. Opus 5.6 needs Claude Code 2.1.354 or later.
-- **Effort is saved for each model separately**, and Opus 5.6 starts at `medium` ([Claude Code's model settings](https://code.claude.com/docs/en/model-config)). `high` is the level Andres used with Fable 5.2 in Claude Code (project chat, Dec 17, 2026), and `/effort high` saves it for Opus 5.6.
+- **Claude Code in this repo** starts each new session on the model and the effort level that `.claude/settings.json` names, `claude-opus-5-6` and `high`. That file wins over what a computer has saved for itself ([which settings file wins](https://code.claude.com/docs/en/settings#settings-precedence)). `/status` shows the model. A session that was open before, or one that is resumed, keeps the model it had.
+- **Start Claude Code in the repo's main folder, `~/datum`.** It reads this file only from the folder it starts in ([where the file is read](https://code.claude.com/docs/en/settings#where-claude-code-keeps-the-local-file-in-a-git-repository)). A session started in a folder below it, such as `pipeline/`, runs on the computer's own model, and it runs without the secrets hook and the permission rules that the same file holds.
+- **The file names the full ID and not the short name `opus`.** The short name moves to a newer Opus when Claude Code updates, and no commit would show that the model had changed. Opus 5.6 needs Claude Code 2.1.354 or later, and an older version [stops with an error](https://code.claude.com/docs/en/errors#claude-code-does-not-support-this-model) that asks for `claude update`. What this costs is that a change of the builder's model edits `.claude/`, which makes it a High-tier pull request.
+- **The effort level is written down** because Opus 5.6 starts at `medium` where nothing sets one ([Claude Code's model settings](https://code.claude.com/docs/en/model-config)). `high` is the level Andres used with Fable 5.2 in Claude Code (project chat, Dec 17, 2026).
+- **For one session only**, `claude --model claude-fable-5-2 --effort medium` starts on another model and another level. The two flags win over the file, each one also works alone, and neither saves anything.
+- **A test keeps the file and the table in step.** `tests/test_claude_settings.py` fails when `.claude/settings.json` and the first row of the table above name a different model or level.
+- **Threads in the Claude app** have a model and an effort setting of their own, on [the project's settings page](https://code.claude.com/docs/en/claude-projects#choose-models-and-let-claude-manage-context).
 - **The `reviewer` subagent** has `model: opus` in its file, which means the newest Opus, or the session's own version when the session already runs on an Opus ([how a subagent's model is chosen](https://code.claude.com/docs/en/sub-agents)). A subagent with no `model:` line in its file runs on the same model as the session that calls it. Three small helpers that come with Claude Code name a smaller model themselves, and they stay as they are: one answers questions about Claude Code, one reads a web page and one sets up the status line.
 
 ## History: which model did which job
 
-Each row is one stretch of time in which the choice for a job stayed the same. When a model changes, write the date in the old row's "To" column, add a new row, and change the table above in the same pull request. Never delete an old row, and change nothing else in it. In data engineering this shape is called a type 2 slowly changing dimension, which is a table that keeps every past value with the dates it held.
+Each row is one stretch of time in which the choice for a job stayed the same. When a model changes, write the date in the old row's "To" column, add a new row, and change the table above in the same pull request. When it is the builder's model, change `.claude/settings.json` there too. Never delete an old row, and change nothing else in it. In data engineering this shape is called a type 2 slowly changing dimension, which is a table that keeps every past value with the dates it held.
 
 | Job | Model | From | To | Why | Source |
 |---|---|---|---|---|---|
@@ -57,7 +62,7 @@ On Dec 23, 2026, at commit `11662cb`, it counted 756 commits by Fable 5.2, 177 b
 - **Before Nov 11** no model was assigned to building. Five commits name one: Opus 5 on Sep 15, and Opus 5.5 and Sonnet 5.5 on Nov 6.
 - **Chats had no assigned model before Dec 17.** Andres said that day that most of them had run on Fable 5.2 at `medium`. Their commits have `Claude` as the author. Up to that day, with merges left out, they name Fable 5.2 (36 commits), Opus 5.5 (27) or no version (11).
 - **Phase A and leg C0** are among the 37 commits with no version. `PROGRESS.md` says that Fable 5.2 built Florida from Nov 11, and no commit confirms it for these two 🟡.
-- **Fifteen pull requests that Claude Code built on the Mac came mostly from Opus 5.5** while this file named Fable 5.2: 11, 30 (leg D4), 31, 65, 86 to 95 (leg J1 is 87) and 108. Commits made on the Mac have Andres as their author. No record says why the model differed 🟡.
+- **Fifteen pull requests that Claude Code built on the Mac came mostly from Opus 5.5** while this file named Fable 5.2: 11, 30 (leg D4), 31, 65, 86 to 95 (leg J1 is 87) and 108. Commits made on the Mac have Andres as their author. No record says why the model differed 🟡. The `model` line in `.claude/settings.json` was added on Dec 23, 2026 for this reason.
 
 ## Pace
 
