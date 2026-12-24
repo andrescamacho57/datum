@@ -19,8 +19,11 @@ What this module does, in order:
        reported, and the others go on.
     3. validate: count the counties on disk, and refuse a file that is short or in another shape.
 
-A newer file must not go unseen because its name is new. So a file the program does not know, in
-the state's folder or among the tangible property files on Jacksonville's page, stops the command.
+A newer file must not go unseen because its name is new. So a file the program does not know in
+the state's folder stops the command. Jacksonville's page links to other kinds of files too, so
+there only the links in DUVAL_LINK count. One of them without a date stops the command, unless it
+is July's preliminary roll. A newer file under a wholly new kind of name goes unseen until the
+newest known one is DUVAL_MAX_AGE old.
 
 Privacy: both files hold columns Datum never keeps, among them tax values and exemption codes
 that say "Blind" or "Widow". A zip is opened in memory and only the columns in KEEP (or, for
