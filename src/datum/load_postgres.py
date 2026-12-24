@@ -708,18 +708,19 @@ def load_trade_names_only(conn, export_dir: Path = EXPORT_DIR) -> dict:
     return {"expected": {table.name: expected}, "loaded": {table.name: loaded}, "index_seconds": index_seconds, "trade_names": trade_names}
 
 
-def load_licenses_only(conn, export_dir: Path = EXPORT_DIR) -> dict:
-    """Load company_licenses from the export and swap that one table in. No other table is touched (leg K1).
+def load_one_table(conn, name: str, check_sql: str, export_dir: Path = EXPORT_DIR) -> dict:
+    """Load one table of the export and swap that one table in. No other table is touched.
 
     It is load() cut down to one table, with the same order and the same refusals: inspect
     the files, load under a temporary name, compare the row count with Snowflake's, check
-    that every license hangs on a company the app holds, and swap inside a transaction. The
-    check reads the live company_search, because no copy of it is being loaded. The first
-    run creates the table: dropping a table that is not there yet is not an error.
+    that every row's company is one the app holds, and swap inside a transaction. `check_sql`
+    counts the rows without their company. It reads the live company_search, because no copy
+    of it is being loaded. The first run creates the table: dropping a table that is not
+    there yet is not an error.
 
     conn is an open psycopg connection in autocommit mode, as for load().
     """
-    table = next(table for table in TABLES if table.name == "company_licenses")   # the one exported table this load reads
+    table = next(table for table in TABLES if table.name == name)
     expected = read_expected_counts(export_dir, (table.name,))[table.name]
     files = export_files(table.name, export_dir)
     if expected > 0 and not files:                                 # Snowflake exported rows and no file arrived
@@ -736,17 +737,27 @@ def load_licenses_only(conn, export_dir: Path = EXPORT_DIR) -> dict:
     if loaded != expected:                                         # verify, and stop before the swap
         conn.execute(f"drop table if exists {table.name}{NEW}")
         raise ExportError(f"row counts differ, nothing was swapped in. {table.name}: loaded {loaded}, Snowflake exported {expected}")
-    without_a_company = conn.execute(LICENSES_ONLY_CHECK_SQL).fetchone()[0]
-    if without_a_company:                                          # the licenses and the companies are of two different builds
+    without_a_company = conn.execute(check_sql).fetchone()[0]
+    if without_a_company:                                          # the rows and the companies are of two different builds
         conn.execute(f"drop table if exists {table.name}{NEW}")
         raise ExportError(
             f"{without_a_company} rows of {table.name} belong to a company that company_search does not hold, nothing was swapped in"
         )
+    index_seconds = {}
+    for statement in index_statements(table):
+        started = time.perf_counter()
+        conn.execute(statement)
+        index_seconds[statement.split()[2].replace(NEW, "")] = time.perf_counter() - started
     conn.execute(f"analyze {table.name}{NEW}")                     # refresh the statistics the query planner uses
     with conn.transaction():                                       # the swap, all or nothing
         for statement in swap_statements(table):
             conn.execute(statement)
-    return {"expected": {table.name: expected}, "loaded": {table.name: loaded}, "index_seconds": {}}
+    return {"expected": {table.name: expected}, "loaded": {table.name: loaded}, "index_seconds": index_seconds}
+
+
+def load_licenses_only(conn, export_dir: Path = EXPORT_DIR) -> dict:
+    """Load company_licenses alone (leg K1)."""
+    return load_one_table(conn, "company_licenses", LICENSES_ONLY_CHECK_SQL, export_dir)
 
 
 def sizes(conn) -> list[tuple[str, str, str]]:
