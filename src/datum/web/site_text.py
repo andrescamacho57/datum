@@ -52,7 +52,8 @@ FOOTER_PRIVACY = "Privacy"
 # (heading, paragraphs). Every sentence is backed by the file named in the comment beside it, and by nothing else.
 # Rule W4 holds: neither page uses a word of wording.BANNED_WORDS, so "credit" is not written even where the FCRA would name it.
 LEGAL_BETA = "Beta"
-LEGAL_UPDATED = "Last updated December 17, 2026."
+TERMS_UPDATED = "Last updated December 17, 2026."
+PRIVACY_UPDATED = "Last updated December 24, 2026."   # a typed ZIP code is read and kept as the name and the city are (question Q105)
 LEGAL_CONTACT = "Questions go to"              # followed on the page by the contact address, as a link
 
 TERMS_TITLE = "Terms of use"
@@ -84,14 +85,14 @@ PRIVACY_TITLE = "Privacy"
 PRIVACY_INTRO = "This page says what the Datum app keeps about a visit, and for how long."
 PRIVACY_SECTIONS = (
     ("What you type",
-     ("What you type in the search box is sent to Anthropic's Claude API, which reads the business name, city and street out of it. "
+     ("What you type in the search box is sent to Anthropic's Claude API, which reads the business name, city and street out of it. A ZIP code is read by Datum's own code. "
       "If that request fails, it is sent again, at most twice more. "
       "Datum does not save what you typed, does not write it to a log and does not show it back on a page.",)),
     # src/datum/extract.py, ask_model(): one call to the Messages API. The client in create_app_from_environment keeps the Anthropic
     # library's default of two retries after a failed request. src/datum/web/app.py, rule W6: the note arrives by POST and is never
     # logged, stored or shown back; tests/test_web.py checks all three.
     ("What Datum read from it",
-     ("The business name, city and street read from your search are kept in the app's memory, "
+     ("The business name, city, ZIP code and street read from your search are kept in the app's memory, "
       "so that a report opened from the list can say how its company was found. They are not written to disk "
       "and at most the 200 most recent lists are kept. Lists older than an hour are dropped the next time anyone gets a list of companies "
       "or opens a report from one, "

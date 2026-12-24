@@ -288,6 +288,37 @@ def test_the_rule_of_a_shortlists_check_marks_is_held_here_as_literal_text():
         assert not set(re.findall(r"[a-z]+", sentence.lower())) & set(wording.BANNED_WORDS), sentence    # rule W4
 
 
+def test_the_sentences_about_a_typed_zip_code_are_held_here_as_literal_text():
+    # Question Q105 (Dec 24, 2026). It fails if a sentence starts to say where a store is, or that no company with the ZIP code exists.
+    assert wording.EVIDENCE_ZIP_MATCHES == "principal ZIP code on record is the one you gave"
+    assert wording.EVIDENCE_TRADE_ZIP == "that registration gives a mailing address in ZIP code {zip_code}, which is the one you gave"
+    test = "its principal ZIP code on record is the one you gave, or that trade name's registration gives a mailing address in that ZIP code"
+    with_zip, without = wording.name_rule_group(False, True)[1], wording.name_rule_group(False)[1]
+    assert with_zip == without[:2] + (test,) + without[2:] and test in wording.name_rule_group(True, True)[1]
+    assert wording.no_zip_text("32259", False) == (
+        "No company on this list has the ZIP code 32259 in its principal address, or in the mailing address of the trade name listed with it. "
+        "A store's own address is often on neither.")
+    assert wording.no_zip_text("32259", True) == wording.no_zip_text("", False) == ""
+    assert wording.name_typed("Acme Roofing", "Tampa", "Bay St", "33602") == (
+        'the business name "Acme Roofing"', 'the city "Tampa"', 'the ZIP code "33602"', 'the street "Bay St"')
+    assert 'the city "Tampa", the ZIP code "33602"' in wording.identified_text("Acme Roofing", "Tampa", "", "Likely", ("ACTIVE",), 0, "33602")
+    # What a match level leaves out is said wherever a sentence about a level or a tie would otherwise be untrue beside a ZIP code.
+    assert wording.tied_text(1, "Strong", True) == "1 other company is at the same match level, which does not count the ZIP code."
+    assert wording.tied_text(3, "Possible", True) == "3 other companies on the shortlist are at the same match level, which does not count the ZIP code."
+    assert wording.tied_text(0, "Strong", True) == "" and "equally well" in wording.identified_text("Acme", "", "", "Strong", (), 1)
+    assert "is at the same match level" in wording.identified_text("Acme", "", "", "Strong", (), 1, "33602")
+    assert wording.search_order_text(True, True) == wording.SHORTLIST_SEARCH_ORDER + " A level does not count the ZIP code." and wording.search_order_text(False, True) == ""
+    assert wording.possible_caution(True, True) == "This is only a POSSIBLE match: the name is similar and the ZIP code agrees, and nothing else confirms it is the company you mean."
+    assert wording.possible_caution(False, True) == ("This is only a POSSIBLE match: the search did not find this company by its registered name. "
+                                                     "The ZIP code agrees, and nothing else confirms it is the company you mean.")
+    assert wording.possible_caution(True, False, True) == "This is only a POSSIBLE match: the name is similar."
+    assert wording.possible_caution(False, False, True) == "This is only a POSSIBLE match: the search did not find this company by its registered name."
+    assert wording.possible_caution(True, True, True) == wording.POSSIBLE_CAUTION_ZIP
+    for text in (wording.EVIDENCE_ZIP_MATCHES, wording.EVIDENCE_TRADE_ZIP, test, wording.NO_ZIP_ON_LIST, wording.LEVEL_WITHOUT_ZIP, wording.TIED_WITH_ZIP_ONE,
+                 wording.TIED_WITH_ZIP_MANY, wording.POSSIBLE_CAUTION_ZIP, wording.POSSIBLE_CAUTION_ZIP_NOT_BY_NAME):
+        assert not [word for word in wording.BANNED_WORDS if re.search(rf"\b{word}", text, flags=re.I)], text   # rule W4
+
+
 # --- The license line (leg K1) --------------------------------------------------------------
 
 def test_a_license_is_said_in_dbprs_words_with_its_number_status_and_date():
@@ -338,12 +369,14 @@ def test_the_words_of_the_redesigned_card_are_held_here_as_literal_text_and_hold
         "WHY_TRADE_NAME_CLOSE": "This company registered the trade name {trade_name} with the state, and that name is close to the business name you typed (registration {registration_number}).",
         "WHY_TRADE_PLACE_COUNTY": "That registration names {county} as its county, which is the same name as the place you gave.",
         "WHY_TRADE_PLACE_CITY": "That registration gives a mailing address in {city}, which is the place you gave.",
+        "WHY_ZIP_MATCHES": "Its principal ZIP code on record is the one you gave.",
+        "WHY_TRADE_ZIP": "That registration gives a mailing address in ZIP code {zip_code}, which is the one you gave.",
         "WHY_CITY_MATCHES": "Its principal city on record begins with the city you gave.",
         "WHY_OTHER_CITY": "Its principal city on record is {city}, and that spelling does not begin with the city you gave.",
         "WHY_NO_CITY": "No principal city is on record for this company.",
         "WHY_CITY_IN_NAME": "Every word of the city you gave is in the company's name.",
     }
-    assert {name: getattr(wording, name) for name in vars(wording) if name.startswith("WHY_")} == sentences   # these twelve, and no thirteenth
+    assert {name: getattr(wording, name) for name in vars(wording) if name.startswith("WHY_")} == sentences   # these fourteen, and no fifteenth
     for text in list(sentences.values()) + [wording.ACTIVE_TAG, wording.NO_STATUS_TAG, wording.LEVEL_TAG, wording.LABEL_TRADES_AS, wording.FOLD_WHY_MATCHED]:
         assert not [word for word in wording.BANNED_WORDS if re.search(rf"\b{word}", text, flags=re.I)], text   # rule W4
         assert not re.search(r"\b(owner|shop|store|located|operates|runs|uses)\b", text, flags=re.I), text      # what the register says, and nothing about where or how the business works

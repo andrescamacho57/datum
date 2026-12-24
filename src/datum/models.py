@@ -121,6 +121,7 @@ class Candidate(Frozen):
     level: Level
     mark: Fact | None = None                # "Inactive with the state", shown beside the name of an inactive company (rule S10). None for any other company
     found_by_registered_name: bool = True   # False when only the trade-name step brought the company back and its registered name lacks a typed word (leg F2). It picks the caution a Possible card shows
+    zip_agrees: bool = False                # True when a record of this company gives the typed ZIP code (search.zip_code_agrees, question Q105). It picks the caution too, which may not say then that nothing else agrees
     evidence: tuple[Fact, ...]              # the reasons behind the level, from search.evidence()
     matched: tuple[Fact, ...] = ()          # the reasons above that say a typed part agrees with the record: the fold's "why" group (Dec 17, 2026)
     trade_source: Fact | None = None        # where the card's trade-name lines can be looked up: what to do on the state's page, with that register's address and
