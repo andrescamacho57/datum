@@ -1,0 +1,528 @@
+# ---------------------------------------------------------------------------
+# _places__models.yml: descriptions and tests of the model that ties a store's
+# record to the company behind it (leg N2, ruling R31).
+#
+# Three single-file tests in pipeline/tests/ read this model too:
+#   assert_no_name_columns_past_staging.sql
+#   assert_no_confirmed_link_before_company_filed.sql
+#   assert_link_rows_are_consistent.sql
+#
+# The company names in the unit tests are invented.
+# ---------------------------------------------------------------------------
+
+version: 2
+
+models:
+
+  - name: int_tax_account_links
+    description: One row per business property tax account per candidate company, with the link outcome (ruling R31). No names.
+    columns:
+      - name: source_record_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('stg_tax_roll__accounts'), field: account_key}
+      - name: link_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['CONFIRMED', 'AMBIGUOUS', 'NO_MATCH']
+      - name: matched_on
+        description: How the name fits, then the second fact that agrees. NULL when the link is not CONFIRMED.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values:
+                  - name_address
+                  - name_only_company_ever
+                  - name_both_outside_florida
+                  - cut_name_address
+                  - cut_name_only_company_ever
+                  - name_without_ending_address
+                  - name_before_tail_address
+                  - name_before_tail_only_company_ever
+                  - name_before_tail_both_outside_florida
+                  - name_before_number_address
+      - name: document_number
+        data_tests:
+          - relationships:
+              arguments: {to: ref('entity_lookup'), field: document_number}
+              config:
+                where: "link_status <> 'NO_MATCH'"
+
+unit_tests:
+
+  - name: tax_account_links_follow_ruling_r31
+    description: >
+      One account per way a name can fit and per second fact, and the accounts
+      that must not be confirmed. Every company is from 2001 unless its row
+      says something else.
+    model: int_tax_account_links
+    given:
+      - input: ref('stg_tax_roll__accounts')
+        rows:
+          - {account_key: A01, owner_name: 'ALFA FOODS, L.L.C.',             street: '10 MAIN ST',    city: Tampa,  zip5: '33601', mail_street: '500 LAKE AVE',     mail_city: OCALA,   mail_state: FL, mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the tax mail goes to the company's address; ALFA FOODS INC is another company
+          - {account_key: A02, owner_name: 'BRAVO TOOLS INC',                street: '10 MAIN ST',    city: Tampa,  zip5: '33601', mail_street: 'PO BOX 7',         mail_city: ATLANTA, mail_state: GA, mail_zip5: '30301', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # no address agrees, and no other company ever had the name
+          - {account_key: A03, owner_name: 'CHARLIE LUMBER INC',             street: '10 MAIN ST',    city: Tampa,  zip5: '33601', mail_street: 'PO BOX 7',         mail_city: ATLANTA, mail_state: GA, mail_zip5: '30301', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # an inactive namesake exists; the active company and the mail are both outside Florida
+          - {account_key: A04, owner_name: 'CHARLIE LUMBER INC',             street: '10 MAIN ST',    city: Tampa,  zip5: '33601', mail_street: 'PO BOX 7',         mail_city: OCALA,   mail_state: FL, mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the same, but the mail stays in Florida
+          - {account_key: A05, owner_name: 'DELTA MARINE SUPPLY AND REPAIR', street: '20 DOCK RD',    city: Naples, zip5: '34102', mail_street: '20 DOCK RD',       mail_city: NAPLES,  mail_state: FL, mail_zip5: '34102', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}    # cut at 30 letters
+          - {account_key: A06, owner_name: 'ECHO BAKERY',                    street: '30 HILL ST',    city: Largo,  zip5: '33770', mail_street: '30 HILL ST',       mail_city: LARGO,   mail_state: FL, mail_zip5: '33770', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # no legal ending; street number and ZIP code agree
+          - {account_key: A07, owner_name: 'ECHO BAKERY',                    street: '99 OTHER ST',   city: Largo,  zip5: '33770', mail_street: '99 OTHER ST',      mail_city: LARGO,   mail_state: FL, mail_zip5: '33770', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # no legal ending, and only the place agrees
+          - {account_key: A08, owner_name: 'FOXTROT MARKETS INC #177',       street: '10 MAIN ST',    city: Tampa,  zip5: '33601', mail_street: '8 HARBOR BLVD',    mail_city: SALEM,   mail_state: OR, mail_zip5: '97301', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # a store number behind the legal word
+          - {account_key: A09, owner_name: 'GOLF CO FC',                     street: '10 MAIN ST',    city: Tampa,  zip5: '33601', mail_street: 'PO BOX 7',         mail_city: ATLANTA, mail_state: GA, mail_zip5: '30301', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # GOLF COMPANY FC LLC exists, so the parent GOLF COMPANY is not tried
+          - {account_key: A10, owner_name: 'HOTELS #6295',                   street: '104 BEAR AVE',  city: Tampa,  zip5: '33601', mail_street: '110 CARPENTER ST', mail_city: CHICAGO, mail_state: IL, mail_zip5: '60607', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # a store number behind a name with no legal word
+          - {account_key: A11, owner_name: 'INDIA IMPORTS LLC',              street: '40 PINE ST',    city: Miami,  zip5: '33101', mail_street: '40 PINE ST',       mail_city: MIAMI,   mail_state: FL, mail_zip5: '33101', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the company was filed in March 2026
+          - {account_key: A12, owner_name: 'JULIETT PRINTING CORP',          street: '50 OAK ST',     city: Miami,  zip5: '33101', mail_street: '50 OAK ST',        mail_city: MIAMI,   mail_state: FL, mail_zip5: '33101', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # inactive, and no active company has the name
+          - {account_key: A13, owner_name: 'KILO & SONS CO INC',             street: '60 ELM ST',     city: Miami,  zip5: '33101', mail_street: '60 ELM ST',        mail_city: MIAMI,   mail_state: FL, mail_zip5: '33101', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # two active companies differ only by AND and by CO for COMPANY
+          - {account_key: A14, owner_name: 'LIMA PERSON',                    street: '70 ELM ST',     city: Miami,  zip5: '33101', mail_street: '70 ELM ST',        mail_city: MIAMI,   mail_state: FL, mail_zip5: '33101', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # nobody has this name
+          - {account_key: A15, owner_name: null,                             street: '80 ELM ST',     city: Miami,  zip5: '33101', mail_street: null,               mail_city: null,    mail_state: null, mail_zip5: null,  owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # no owner on the roll
+          - {account_key: A16, owner_name: 'BRAVO TOOLS LLC',                street: '10 MAIN ST',    city: Tampa,  zip5: '33601', mail_street: 'PO BOX 7',         mail_city: ATLANTA, mail_state: GA, mail_zip5: '30301', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # LLC is not INC, although no other BRAVO TOOLS exists
+      - input: ref('entity_lookup')
+        rows:
+          - {document_number: C01, name_key: 'ALFA FOODS LLC',                               status_code: A, file_date: 2001-01-01, principal_address_1: '500 LAKE AVE',     principal_city: Ocala,     principal_state: FL, principal_zip: '34470'}
+          - {document_number: C02, name_key: 'ALFA FOODS INC',                               status_code: A, file_date: 2001-01-01, principal_address_1: '500 LAKE AVE',     principal_city: Ocala,     principal_state: FL, principal_zip: '34470'}
+          - {document_number: C03, name_key: 'BRAVO TOOLS INC',                              status_code: A, file_date: 2001-01-01, principal_address_1: '1 FAR ST',         principal_city: Key West,  principal_state: FL, principal_zip: '33040'}
+          - {document_number: C04, name_key: 'CHARLIE LUMBER INC',                           status_code: A, file_date: 2001-01-01, principal_address_1: '2 FAR ST',         principal_city: Boston,    principal_state: MA, principal_zip: '02101'}
+          - {document_number: C05, name_key: 'CHARLIE LUMBER INC',                           status_code: I, file_date: 2001-01-01, principal_address_1: '3 FAR ST',         principal_city: Key West,  principal_state: FL, principal_zip: '33040'}
+          - {document_number: C06, name_key: 'DELTA MARINE SUPPLY AND REPAIR OF NAPLES INC', status_code: A, file_date: 2001-01-01, principal_address_1: '20 DOCK RD',       principal_city: Naples,    principal_state: FL, principal_zip: '34102'}
+          - {document_number: C07, name_key: 'ECHO BAKERY LLC',                              status_code: A, file_date: 2001-01-01, principal_address_1: '30 HILL ST',       principal_city: 'Belleair',principal_state: FL, principal_zip: '33770-1234'}
+          - {document_number: C08, name_key: 'FOXTROT MARKETS INC',                          status_code: A, file_date: 2001-01-01, principal_address_1: '8 HARBOR BLVD',    principal_city: Salem,     principal_state: OR, principal_zip: '97301'}
+          - {document_number: C09, name_key: 'GOLF COMPANY',                                 status_code: A, file_date: 2001-01-01, principal_address_1: '4 FAR ST',         principal_city: Dover,     principal_state: DE, principal_zip: '19901'}
+          - {document_number: C10, name_key: 'GOLF COMPANY FC LLC',                          status_code: A, file_date: 2001-01-01, principal_address_1: '4 FAR ST',         principal_city: Dover,     principal_state: DE, principal_zip: '19901'}
+          - {document_number: C11, name_key: 'HOTELS CORPORATION',                           status_code: A, file_date: 2001-01-01, principal_address_1: '110 CARPENTER ST', principal_city: Chicago,   principal_state: IL, principal_zip: '60607'}
+          - {document_number: C12, name_key: 'INDIA IMPORTS LLC',                            status_code: A, file_date: 2026-03-01, principal_address_1: '40 PINE ST',       principal_city: Miami,     principal_state: FL, principal_zip: '33101'}
+          - {document_number: C13, name_key: 'JULIETT PRINTING CORPORATION',                 status_code: I, file_date: 2001-01-01, principal_address_1: '50 OAK ST',        principal_city: Miami,     principal_state: FL, principal_zip: '33101'}
+          - {document_number: C14, name_key: 'KILO SONS COMPANY INC',                        status_code: A, file_date: 2001-01-01, principal_address_1: '5 FAR ST',         principal_city: Miami,     principal_state: FL, principal_zip: '33101'}
+          - {document_number: C15, name_key: 'KILO AND SONS CO INC',                         status_code: A, file_date: 2001-01-01, principal_address_1: '6 FAR ST',         principal_city: Miami,     principal_state: FL, principal_zip: '33101'}
+    expect:
+      rows:
+          - {source_record_id: A01, document_number: C01,  link_status: CONFIRMED, matched_on: name_address,                link_reason: name_address}
+          - {source_record_id: A02, document_number: C03,  link_status: CONFIRMED, matched_on: name_only_company_ever,      link_reason: name_only_company_ever}
+          - {source_record_id: A03, document_number: C04,  link_status: CONFIRMED, matched_on: name_both_outside_florida,   link_reason: name_both_outside_florida}
+          - {source_record_id: A04, document_number: C04,  link_status: AMBIGUOUS, matched_on: null,                        link_reason: address_differs}
+          - {source_record_id: A04, document_number: C05,  link_status: AMBIGUOUS, matched_on: null,                        link_reason: address_differs}
+          - {source_record_id: A05, document_number: C06,  link_status: CONFIRMED, matched_on: cut_name_address,            link_reason: cut_name_address}
+          - {source_record_id: A06, document_number: C07,  link_status: CONFIRMED, matched_on: name_without_ending_address, link_reason: name_without_ending_address}
+          - {source_record_id: A07, document_number: null, link_status: NO_MATCH,  matched_on: null,                        link_reason: no_company_with_this_name}
+          - {source_record_id: A08, document_number: C08,  link_status: CONFIRMED, matched_on: name_before_tail_address,    link_reason: name_before_tail_address}
+          - {source_record_id: A09, document_number: null, link_status: NO_MATCH,  matched_on: null,                        link_reason: no_company_with_this_name}
+          - {source_record_id: A10, document_number: C11,  link_status: CONFIRMED, matched_on: name_before_number_address,  link_reason: name_before_number_address}
+          - {source_record_id: A11, document_number: C12,  link_status: AMBIGUOUS, matched_on: null,                        link_reason: before_company_filed}
+          - {source_record_id: A12, document_number: C13,  link_status: CONFIRMED, matched_on: name_address,                link_reason: name_address}
+          - {source_record_id: A13, document_number: C14,  link_status: AMBIGUOUS, matched_on: null,                        link_reason: several_companies}
+          - {source_record_id: A13, document_number: C15,  link_status: AMBIGUOUS, matched_on: null,                        link_reason: several_companies}
+          - {source_record_id: A14, document_number: null, link_status: NO_MATCH,  matched_on: null,                        link_reason: no_company_with_this_name}
+          - {source_record_id: A15, document_number: null, link_status: NO_MATCH,  matched_on: null,                        link_reason: no_company_with_this_name}
+          - {source_record_id: A16, document_number: null, link_status: NO_MATCH,  matched_on: null,                        link_reason: no_company_with_this_name}
+
+  - name: tax_account_links_edges_of_ruling_r31
+    description: >
+      The edges of the same ruling: what a name may leave out, what a cut name
+      may not settle, and each part of an address picking between two companies
+      alone. Every account is at 10 Main St in Tampa, unless its row says
+      something else.
+    model: int_tax_account_links
+    given:
+      - input: ref('stg_tax_roll__accounts')
+        rows:
+          - {account_key: B01, owner_name: 'THE NOVEMBER LLC',               street: '10 MAIN ST',      city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA,   mail_state: FL, mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # THE in front
+          - {account_key: B02, owner_name: 'OSCAR COMPANY',                  street: '10 MAIN ST',      city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA,   mail_state: FL, mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the company has THE behind its name
+          - {account_key: B03, owner_name: 'PAPA INDUSTRIAL REFRIGERATION',  street: '10 MAIN ST',      city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA,   mail_state: FL, mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the start of a longer name, but this county cuts nothing off
+          - {account_key: B04, owner_name: 'QUEBEC FOODS OF',                street: '10 MAIN ST',      city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA,   mail_state: FL, mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # cut, and too few letters are left, although only one company has the name
+          - {account_key: B05, owner_name: 'ROMEO CAFE',                     street: '10 MAIN ST',      city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA,   mail_state: FL, mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # no legal ending, and the company at the address is inactive
+          - {account_key: B06, owner_name: 'SIERRA KITCHEN',                 street: '10 MAIN ST',      city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA,   mail_state: FL, mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # no legal ending; the number agrees, and the place does not
+          - {account_key: B07, owner_name: 'TANGO INTERNATIONAL HOLDINGS',   street: '10 MAIN ST',      city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: ATLANTA, mail_state: GA, mail_zip5: '30301', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # cut: two companies begin so, and being outside Florida does not pick one
+          - {account_key: B08, owner_name: 'UNIFORM INTERNATIONAL TRADING',  street: '10 MAIN ST',      city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA,   mail_state: FL, mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # cut: the only company at the address is inactive
+          - {account_key: B09, owner_name: 'VICTOR MOTORS INC',              street: '10 MAIN ST',      city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA,   mail_state: FL, mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the inactive company is at the address, the active one is elsewhere
+          - {account_key: B10, owner_name: 'WHISKEY BAR INC',                street: '10 MAIN ST',      city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA,   mail_state: FL, mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # of two companies, the city picks one
+          - {account_key: B11, owner_name: 'XRAY LABS INC',                  street: '10 MAIN ST',      city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA,   mail_state: FL, mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # of two companies, the ZIP code picks one
+          - {account_key: B12, owner_name: 'YANKEE BOATS INC',               street: '10 MAIN ST',      city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA,   mail_state: FL, mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the house number is one company's, and its place is not: many towns have a 10 MAIN ST
+          - {account_key: B13, owner_name: 'ZULU INTERNATIONAL SHIPPING CO', street: '10 MAIN ST',      city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA,   mail_state: FL, mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # CORPORATION cut to CO, or CO in full: two companies elsewhere have the name as written, so nobody is named
+          - {account_key: B14, owner_name: 'ALFA WASTE INC OF FLORIDA',      street: '10 MAIN ST',      city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA,   mail_state: FL, mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # a name that goes on after INC is not its shorter form
+          - {account_key: B15, owner_name: 'BRAVO GRILL',                    street: 'MAIN ST UNIT 10', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA,   mail_state: FL, mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the 10 is not at the start, so it is no house number
+      - input: ref('entity_lookup')
+        rows:
+          - {document_number: D01, name_key: 'NOVEMBER LLC',                               status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST',     principal_city: Tampa,       principal_state: FL, principal_zip: '33601'}
+          - {document_number: D02, name_key: 'OSCAR COMPANY THE',                          status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST',     principal_city: Tampa,       principal_state: FL, principal_zip: '33601'}
+          - {document_number: D03, name_key: 'PAPA INDUSTRIAL REFRIGERATION SERVICES INC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST',     principal_city: Tampa,       principal_state: FL, principal_zip: '33601'}
+          - {document_number: D04, name_key: 'QUEBEC FOODS OF',                            status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST',       principal_city: 'Key West',  principal_state: FL, principal_zip: '33040'}
+          - {document_number: D05, name_key: 'ROMEO CAFE LLC',                             status_code: I, file_date: 2001-01-01, principal_address_1: '10 MAIN ST',     principal_city: Tampa,       principal_state: FL, principal_zip: '33601'}
+          - {document_number: D06, name_key: 'SIERRA KITCHEN LLC',                         status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST',     principal_city: Miami,       principal_state: FL, principal_zip: '33101'}
+          - {document_number: D07, name_key: 'TANGO INTERNATIONAL HOLDINGS EAST INC',      status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST',       principal_city: Boston,      principal_state: MA, principal_zip: '02101'}
+          - {document_number: D08, name_key: 'TANGO INTERNATIONAL HOLDINGS WEST INC',      status_code: I, file_date: 2001-01-01, principal_address_1: '9 FAR ST',       principal_city: 'Key West',  principal_state: FL, principal_zip: '33040'}
+          - {document_number: D09, name_key: 'UNIFORM INTERNATIONAL TRADING GROUP INC',    status_code: I, file_date: 2001-01-01, principal_address_1: '10 MAIN ST',     principal_city: Tampa,       principal_state: FL, principal_zip: '33601'}
+          - {document_number: D10, name_key: 'VICTOR MOTORS INC',                          status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST',       principal_city: 'Key West',  principal_state: FL, principal_zip: '33040'}
+          - {document_number: D11, name_key: 'VICTOR MOTORS INC',                          status_code: I, file_date: 2001-01-01, principal_address_1: '10 MAIN ST',     principal_city: Tampa,       principal_state: FL, principal_zip: '33601'}
+          - {document_number: D12, name_key: 'WHISKEY BAR INC',                            status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST',       principal_city: Tampa,       principal_state: FL, principal_zip: '33699'}
+          - {document_number: D13, name_key: 'WHISKEY BAR INC',                            status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST',       principal_city: 'Key West',  principal_state: FL, principal_zip: '33040'}
+          - {document_number: D14, name_key: 'XRAY LABS INC',                              status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST',       principal_city: 'Ybor City', principal_state: FL, principal_zip: '33601'}
+          - {document_number: D15, name_key: 'XRAY LABS INC',                              status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST',       principal_city: 'Key West',  principal_state: FL, principal_zip: '33040'}
+          - {document_number: D16, name_key: 'YANKEE BOATS INC',                           status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN STREET', principal_city: 'Ybor City', principal_state: FL, principal_zip: '33699'}
+          - {document_number: D17, name_key: 'YANKEE BOATS INC',                           status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST',       principal_city: 'Key West',  principal_state: FL, principal_zip: '33040'}
+          - {document_number: D18, name_key: 'ZULU INTERNATIONAL SHIPPING CO',             status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST',       principal_city: 'Key West',  principal_state: FL, principal_zip: '33040'}
+          - {document_number: D19, name_key: 'ZULU INTERNATIONAL SHIPPING CO',             status_code: I, file_date: 2001-01-01, principal_address_1: '9 FAR ST',       principal_city: Boston,      principal_state: MA, principal_zip: '02101'}
+          - {document_number: D20, name_key: 'ZULU INTERNATIONAL SHIPPING CORPORATION',    status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST',     principal_city: Tampa,       principal_state: FL, principal_zip: '33601'}
+          - {document_number: D21, name_key: 'ALFA WASTE INC',                             status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST',     principal_city: Tampa,       principal_state: FL, principal_zip: '33601'}
+          - {document_number: D22, name_key: 'BRAVO GRILL LLC',                            status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST',     principal_city: Tampa,       principal_state: FL, principal_zip: '33601'}
+    expect:
+      rows:
+          - {source_record_id: B01, document_number: D01,  link_status: CONFIRMED, matched_on: name_address,     link_reason: name_address}
+          - {source_record_id: B02, document_number: D02,  link_status: CONFIRMED, matched_on: name_address,     link_reason: name_address}
+          - {source_record_id: B03, document_number: null, link_status: NO_MATCH,  matched_on: null,             link_reason: no_company_with_this_name}
+          - {source_record_id: B04, document_number: null, link_status: NO_MATCH,  matched_on: null,             link_reason: no_company_with_this_name}
+          - {source_record_id: B05, document_number: null, link_status: NO_MATCH,  matched_on: null,             link_reason: no_company_with_this_name}
+          - {source_record_id: B06, document_number: null, link_status: NO_MATCH,  matched_on: null,             link_reason: no_company_with_this_name}
+          - {source_record_id: B07, document_number: D07,  link_status: AMBIGUOUS, matched_on: null,             link_reason: address_differs}
+          - {source_record_id: B07, document_number: D08,  link_status: AMBIGUOUS, matched_on: null,             link_reason: address_differs}
+          - {source_record_id: B08, document_number: D09,  link_status: AMBIGUOUS, matched_on: null,             link_reason: address_differs}
+          - {source_record_id: B09, document_number: D10,  link_status: AMBIGUOUS, matched_on: null,             link_reason: address_differs}
+          - {source_record_id: B09, document_number: D11,  link_status: AMBIGUOUS, matched_on: null,             link_reason: address_differs}
+          - {source_record_id: B10, document_number: D12,  link_status: CONFIRMED, matched_on: name_address,     link_reason: name_address}
+          - {source_record_id: B11, document_number: D14,  link_status: CONFIRMED, matched_on: name_address,     link_reason: name_address}
+          - {source_record_id: B12, document_number: D16,  link_status: AMBIGUOUS, matched_on: null,             link_reason: address_differs}
+          - {source_record_id: B12, document_number: D17,  link_status: AMBIGUOUS, matched_on: null,             link_reason: address_differs}
+          - {source_record_id: B13, document_number: D18,  link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies}
+          - {source_record_id: B13, document_number: D19,  link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies}
+          - {source_record_id: B13, document_number: D20,  link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies}
+          - {source_record_id: B14, document_number: null, link_status: NO_MATCH,  matched_on: null,             link_reason: no_company_with_this_name}
+          - {source_record_id: B15, document_number: null, link_status: NO_MATCH,  matched_on: null,             link_reason: no_company_with_this_name}
+
+  - name: tax_account_links_addresses_of_ruling_r31
+    description: >
+      Which parts of an address count, and which company they pick. Every account
+      is at 10 Main St in Tampa with its mail in a box in Ocala, unless its row
+      says something else.
+    model: int_tax_account_links
+    given:
+      - input: ref('stg_tax_roll__accounts')
+        rows:
+          - {account_key: E01, owner_name: 'AMBER TOOLS', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the house number of the site with the place of the mail are no address
+          - {account_key: E02, owner_name: 'BASIL TOOLS', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: '500 LAKE AVE', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the same the other way round
+          - {account_key: E03, owner_name: 'CEDAR TOOLS', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: '500 LAKE AVE', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the mail: number and city
+          - {account_key: E04, owner_name: 'DAISY TOOLS', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: '500 LAKE AVE', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the mail: number and ZIP code
+          - {account_key: E05, owner_name: 'ELDER TOOLS', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the site: number and city
+          - {account_key: E06, owner_name: 'FENNEL TOOLS', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the site: number and ZIP code
+          - {account_key: E07, owner_name: 'GINGER TOOLS', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # a post office box is no house number
+          - {account_key: E08, owner_name: 'HAZEL TOOLS', street: '1ST AVENUE N', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the 1 of 1ST AVENUE is no house number
+          - {account_key: E09, owner_name: 'IRISH', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # five letters are enough for a name without an ending
+          - {account_key: E10, owner_name: 'IRIS', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # and four are not
+          - {account_key: E11, owner_name: 'JUNIPER INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: ATLANTA, mail_state: 'Florida', mail_zip5: '30301', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the mail stays in Florida, spelled out
+          - {account_key: E12, owner_name: 'KUMQUAT INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: ATLANTA, mail_state: null, mail_zip5: '30301', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # nobody knows where the mail goes
+          - {account_key: E13, owner_name: 'LAUREL INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: ATLANTA, mail_state: 'GA', mail_zip5: '30301', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the mail leaves Florida, and the company is in it
+          - {account_key: E14, owner_name: 'MYRTLE INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # an inactive namesake at the same address does not count
+          - {account_key: E15, owner_name: 'NUTMEG INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # no active company: of two inactive ones, the address picks one
+          - {account_key: E16, owner_name: 'OLIVE INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # and here it picks neither
+      - input: ref('entity_lookup')
+        rows:
+          - {document_number: E01a, name_key: 'AMBER TOOLS LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Ocala', principal_state: FL, principal_zip: '34470'}
+          - {document_number: E02a, name_key: 'BASIL TOOLS LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '500 LAKE AVE', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: E03a, name_key: 'CEDAR TOOLS LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '500 LAKE AVE', principal_city: 'Ocala', principal_state: FL, principal_zip: '34499'}
+          - {document_number: E04a, name_key: 'DAISY TOOLS LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '500 LAKE AVE', principal_city: 'Belleview', principal_state: FL, principal_zip: '34470'}
+          - {document_number: E05a, name_key: 'ELDER TOOLS LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33699'}
+          - {document_number: E06a, name_key: 'FENNEL TOOLS LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Ybor City', principal_state: FL, principal_zip: '33601'}
+          - {document_number: E07a, name_key: 'GINGER TOOLS LLC', status_code: A, file_date: 2001-01-01, principal_address_1: 'PO BOX 7', principal_city: 'Ocala', principal_state: FL, principal_zip: '34470'}
+          - {document_number: E08a, name_key: 'HAZEL TOOLS LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '1ST AVENUE N', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: E09a, name_key: 'IRISH LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: E10a, name_key: 'IRIS LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: E11a, name_key: 'JUNIPER INC', status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: 'Boston', principal_state: MA, principal_zip: '02101'}
+          - {document_number: E11b, name_key: 'JUNIPER INC', status_code: I, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: 'Key West', principal_state: FL, principal_zip: '33040'}
+          - {document_number: E12a, name_key: 'KUMQUAT INC', status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: 'Boston', principal_state: MA, principal_zip: '02101'}
+          - {document_number: E12b, name_key: 'KUMQUAT INC', status_code: I, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: 'Key West', principal_state: FL, principal_zip: '33040'}
+          - {document_number: E13a, name_key: 'LAUREL INC', status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: 'Key West', principal_state: FL, principal_zip: '33040'}
+          - {document_number: E13b, name_key: 'LAUREL INC', status_code: I, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: 'Boston', principal_state: MA, principal_zip: '02101'}
+          - {document_number: E14a, name_key: 'MYRTLE INC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: E14b, name_key: 'MYRTLE INC', status_code: I, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: E15a, name_key: 'NUTMEG INC', status_code: I, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: E15b, name_key: 'NUTMEG INC', status_code: I, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: 'Key West', principal_state: FL, principal_zip: '33040'}
+          - {document_number: E16a, name_key: 'OLIVE INC', status_code: I, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: E16b, name_key: 'OLIVE INC', status_code: I, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+    expect:
+      rows:
+          - {source_record_id: E01, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: E02, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: E03, document_number: E03a, link_status: CONFIRMED, matched_on: name_without_ending_address, link_reason: name_without_ending_address}
+          - {source_record_id: E04, document_number: E04a, link_status: CONFIRMED, matched_on: name_without_ending_address, link_reason: name_without_ending_address}
+          - {source_record_id: E05, document_number: E05a, link_status: CONFIRMED, matched_on: name_without_ending_address, link_reason: name_without_ending_address}
+          - {source_record_id: E06, document_number: E06a, link_status: CONFIRMED, matched_on: name_without_ending_address, link_reason: name_without_ending_address}
+          - {source_record_id: E07, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: E08, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: E09, document_number: E09a, link_status: CONFIRMED, matched_on: name_without_ending_address, link_reason: name_without_ending_address}
+          - {source_record_id: E10, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: E11, document_number: E11a, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs}
+          - {source_record_id: E11, document_number: E11b, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs}
+          - {source_record_id: E12, document_number: E12a, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs}
+          - {source_record_id: E12, document_number: E12b, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs}
+          - {source_record_id: E13, document_number: E13a, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs}
+          - {source_record_id: E13, document_number: E13b, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs}
+          - {source_record_id: E14, document_number: E14a, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: E15, document_number: E15a, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: E16, document_number: E16a, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs}
+          - {source_record_id: E16, document_number: E16b, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs}
+
+  - name: tax_account_links_names_of_ruling_r31
+    description: >
+      What of a name has to agree, and what may be taken off its end. The
+      addresses are those of the test above.
+    model: int_tax_account_links
+    given:
+      - input: ref('stg_tax_roll__accounts')
+        rows:
+          - {account_key: F01, owner_name: 'AMBER FARMS LLC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # only an INC has this name, at this very address
+          - {account_key: F02, owner_name: 'BASIL CO LLC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # BASIL CO is another name than BASIL CO LLC
+          - {account_key: F03, owner_name: 'CEDAR INTERNATIONAL HOLD', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # cut: 22 letters without the spaces
+          - {account_key: F04, owner_name: 'DAISY INTERNATIONAL HO', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # cut: exactly 20 letters
+          - {account_key: F05, owner_name: 'ELDER INTERNATIONAL H', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # cut: 19 letters are too few
+          - {account_key: F06, owner_name: 'FENNEL INTERNATIONAL FOODS INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # only one company ever had the name as written, and the longer name it could be cut from has the address
+          - {account_key: F07, owner_name: 'GINGER PIPE CO FT LAUDERDALE MARI', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # cut: two companies begin so, and then GINGER PIPE CO is not tried
+          - {account_key: F08, owner_name: 'HAZEL CO CONSTRUCTION', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # words behind a legal word, and no address agrees
+          - {account_key: F09, owner_name: 'IRIS CO CONSTRUCTION', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: ATLANTA, mail_state: 'GA', mail_zip5: '30301', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the same with both outside Florida
+          - {account_key: F10, owner_name: 'JUNIPER CO CONSTRUCTION', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the same with the address
+          - {account_key: F11, owner_name: 'KUMQUAT CO 17690', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # a number behind it, and no other company ever had the name
+          - {account_key: F12, owner_name: 'LAUREL CO #12 17690', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: ATLANTA, mail_state: 'GA', mail_zip5: '30301', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # numbers behind it, and both are outside Florida
+          - {account_key: F13, owner_name: 'MYRTLE DINER STORE 12', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # a store number behind a name with no legal word
+          - {account_key: F14, owner_name: 'NUTMEG DINER STR 12', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: F15, owner_name: 'OLIVE DINER NO. 12', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: F16, owner_name: 'PEPPER DINER 1234', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: F17, owner_name: 'QUINCE DINER 12', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # a short number can be part of the name
+          - {account_key: F18, owner_name: 'ROSEMARY INTERNATIONAL TRADERS', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # the 21st letter of the company differs
+          - {account_key: F19, owner_name: 'SAFFRON INTERNATIONAL FOODS INC TAMPA', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # cut in the words behind the legal word: the shorter name is not the start of a longer one
+          - {account_key: F20, owner_name: 'THYME ELECTRICAL CONTRACT CO', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: ATLANTA, mail_state: 'GA', mail_zip5: '30301', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # the same as F06 for two companies outside Florida
+          - {account_key: F21, owner_name: 'DOE L C', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # a person's initials can look like a legal ending, and the only company of that name is elsewhere
+          - {account_key: F22, owner_name: 'ROE L C', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the same, with the address
+          - {account_key: F23, owner_name: 'POE L C 1234', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: ATLANTA, mail_state: 'GA', mail_zip5: '30301', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the same behind a number, and both outside Florida
+          - {account_key: F24, owner_name: 'TURMERIC TOOLS L L C', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # three spaced letters are a legal ending
+          - {account_key: F25, owner_name: 'VANILLA TOOLS INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: ATLANTA, mail_state: 'GA', mail_zip5: '30301', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # two active companies, one of them outside Florida
+          - {account_key: F26, owner_name: 'WALNUT INTERNATIONAL FOODS INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # like F06, and neither company has the address
+          - {account_key: F40, owner_name: 'SORREL INTERNATIONAL FOODS INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # like F06, and an inactive company had the name as written too
+          - {account_key: F41, owner_name: 'TANSY INTERNATIONAL FOODS INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # like F06, and two longer names have the address
+          - {account_key: F42, owner_name: 'YARROW INTERNATIONAL FOODS INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # like F06, and the only company with the name as written is dissolved
+      - input: ref('entity_lookup')
+        rows:
+          - {document_number: F01a, name_key: 'AMBER FARMS INC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: F02a, name_key: 'BASIL CO', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: F03a, name_key: 'CEDAR INTERNATIONAL HOLDINGS INC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: F04a, name_key: 'DAISY INTERNATIONAL HOLDINGS INC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: F05a, name_key: 'ELDER INTERNATIONAL HOLDINGS INC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: F06a, name_key: 'FENNEL INTERNATIONAL FOODS INC', status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: 'Key West', principal_state: FL, principal_zip: '33040'}
+          - {document_number: F06b, name_key: 'FENNEL INTERNATIONAL FOODS INCOME FUND LP', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: F07a, name_key: 'GINGER PIPE CO FT LAUDERDALE MARINA INC', status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: 'Key West', principal_state: FL, principal_zip: '33040'}
+          - {document_number: F07b, name_key: 'GINGER PIPE CO FT LAUDERDALE MARITIME INC', status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: 'Key West', principal_state: FL, principal_zip: '33040'}
+          - {document_number: F07c, name_key: 'GINGER PIPE CO', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: F08a, name_key: 'HAZEL CO', status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: 'Key West', principal_state: FL, principal_zip: '33040'}
+          - {document_number: F09a, name_key: 'IRIS CO', status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: 'Boston', principal_state: MA, principal_zip: '02101'}
+          - {document_number: F10a, name_key: 'JUNIPER CO', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: F11a, name_key: 'KUMQUAT CO', status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: 'Key West', principal_state: FL, principal_zip: '33040'}
+          - {document_number: F12a, name_key: 'LAUREL CO', status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: 'Boston', principal_state: MA, principal_zip: '02101'}
+          - {document_number: F12b, name_key: 'LAUREL CO', status_code: I, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: 'Key West', principal_state: FL, principal_zip: '33040'}
+          - {document_number: F13a, name_key: 'MYRTLE DINER LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: F14a, name_key: 'NUTMEG DINER LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: F15a, name_key: 'OLIVE DINER LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: F16a, name_key: 'PEPPER DINER LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: F17a, name_key: 'QUINCE DINER LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: F18a, name_key: 'ROSEMARY INTERNATIONATE SUPPLY INC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: F19a, name_key: 'SAFFRON INTERNATIONAL FOODS INCOME LP', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: F20a, name_key: 'THYME ELECTRICAL CONTRACT CO', status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: 'Boston', principal_state: MA, principal_zip: '02101'}
+          - {document_number: F20b, name_key: 'THYME ELECTRICAL CONTRACT CONTROLS LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: F20c, name_key: 'THYME ELECTRICAL CONTRACT CO', status_code: I, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: 'Key West', principal_state: FL, principal_zip: '33040'}
+          - {document_number: F21a, name_key: 'DOE LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: 'Key West', principal_state: FL, principal_zip: '33040'}
+          - {document_number: F22a, name_key: 'ROE LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: F23a, name_key: 'POE LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: 'Boston', principal_state: MA, principal_zip: '02101'}
+          - {document_number: F24a, name_key: 'TURMERIC TOOLS LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: 'Key West', principal_state: FL, principal_zip: '33040'}
+          - {document_number: F25a, name_key: 'VANILLA TOOLS INC', status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: 'Boston', principal_state: MA, principal_zip: '02101'}
+          - {document_number: F25b, name_key: 'VANILLA TOOLS INC', status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: 'Key West', principal_state: FL, principal_zip: '33040'}
+          - {document_number: F26a, name_key: 'WALNUT INTERNATIONAL FOODS INC', status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: 'Key West', principal_state: FL, principal_zip: '33040'}
+          - {document_number: F26b, name_key: 'WALNUT INTERNATIONAL FOODS INCOME FUND LP', status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: 'Key West', principal_state: FL, principal_zip: '33040'}
+          - {document_number: F40a, name_key: 'SORREL INTERNATIONAL FOODS INC', status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: 'Key West', principal_state: FL, principal_zip: '33040'}
+          - {document_number: F40b, name_key: 'SORREL INTERNATIONAL FOODS INC', status_code: I, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: 'Key West', principal_state: FL, principal_zip: '33040'}
+          - {document_number: F40c, name_key: 'SORREL INTERNATIONAL FOODS INCOME FUND LP', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: F41a, name_key: 'TANSY INTERNATIONAL FOODS INC', status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: 'Key West', principal_state: FL, principal_zip: '33040'}
+          - {document_number: F41b, name_key: 'TANSY INTERNATIONAL FOODS INCOME FUND LP', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: F41c, name_key: 'TANSY INTERNATIONAL FOODS INCOME FUND II LP', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: F42a, name_key: 'YARROW INTERNATIONAL FOODS INC', status_code: I, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: 'Key West', principal_state: FL, principal_zip: '33040'}
+          - {document_number: F42b, name_key: 'YARROW INTERNATIONAL FOODS INCOME FUND LP', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+    expect:
+      rows:
+          - {source_record_id: F01, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: F02, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: F03, document_number: F03a, link_status: CONFIRMED, matched_on: cut_name_address, link_reason: cut_name_address}
+          - {source_record_id: F04, document_number: F04a, link_status: CONFIRMED, matched_on: cut_name_address, link_reason: cut_name_address}
+          - {source_record_id: F05, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: F06, document_number: F06a, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies}
+          - {source_record_id: F06, document_number: F06b, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies}
+          - {source_record_id: F07, document_number: F07a, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs}
+          - {source_record_id: F07, document_number: F07b, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs}
+          - {source_record_id: F08, document_number: F08a, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs}
+          - {source_record_id: F09, document_number: F09a, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs}
+          - {source_record_id: F10, document_number: F10a, link_status: CONFIRMED, matched_on: name_before_tail_address, link_reason: name_before_tail_address}
+          - {source_record_id: F11, document_number: F11a, link_status: CONFIRMED, matched_on: name_before_tail_only_company_ever, link_reason: name_before_tail_only_company_ever}
+          - {source_record_id: F12, document_number: F12a, link_status: CONFIRMED, matched_on: name_before_tail_both_outside_florida, link_reason: name_before_tail_both_outside_florida}
+          - {source_record_id: F13, document_number: F13a, link_status: CONFIRMED, matched_on: name_before_number_address, link_reason: name_before_number_address}
+          - {source_record_id: F14, document_number: F14a, link_status: CONFIRMED, matched_on: name_before_number_address, link_reason: name_before_number_address}
+          - {source_record_id: F15, document_number: F15a, link_status: CONFIRMED, matched_on: name_before_number_address, link_reason: name_before_number_address}
+          - {source_record_id: F16, document_number: F16a, link_status: CONFIRMED, matched_on: name_before_number_address, link_reason: name_before_number_address}
+          - {source_record_id: F17, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: F18, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: F19, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: F20, document_number: F20a, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies}
+          - {source_record_id: F20, document_number: F20b, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies}
+          - {source_record_id: F21, document_number: F21a, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs}
+          - {source_record_id: F22, document_number: F22a, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: F23, document_number: F23a, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs}
+          - {source_record_id: F24, document_number: F24a, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: F25, document_number: F25a, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs}
+          - {source_record_id: F25, document_number: F25b, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs}
+          - {source_record_id: F26, document_number: F26a, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: F40, document_number: F40a, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies}
+          - {source_record_id: F40, document_number: F40b, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies}
+          - {source_record_id: F40, document_number: F40c, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies}
+          - {source_record_id: F41, document_number: F41a, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies}
+          - {source_record_id: F41, document_number: F41b, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies}
+          - {source_record_id: F41, document_number: F41c, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies}
+          - {source_record_id: F42, document_number: F42a, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies}
+          - {source_record_id: F42, document_number: F42b, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies}
+
+  - name: tax_account_links_spellings_of_ruling_r31
+    description: >
+      Every spelling of a legal ending against another spelling of the same one,
+      then every word that place_matching.sql spells out against its long form.
+    model: int_tax_account_links
+    given:
+      - input: ref('stg_tax_roll__accounts')
+        rows:
+          - {account_key: G01, owner_name: 'SPELLING G01 LLC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G02, owner_name: 'SPELLING G02 L L C', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G03, owner_name: 'SPELLING G03 LC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G04, owner_name: 'SPELLING G04 L C', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G05, owner_name: 'SPELLING G05 PLLC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G06, owner_name: 'SPELLING G06 P L L C', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G07, owner_name: 'SPELLING G07 PL', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G08, owner_name: 'SPELLING G08 P L', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G09, owner_name: 'SPELLING G09 INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G10, owner_name: 'SPELLING G10 INCORPORATED', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G11, owner_name: 'SPELLING G11 CORP', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G12, owner_name: 'SPELLING G12 CORPORATION', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G13, owner_name: 'SPELLING G13 CO', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G14, owner_name: 'SPELLING G14 COMPANY', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G15, owner_name: 'SPELLING G15 PA', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G16, owner_name: 'SPELLING G16 P A', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G17, owner_name: 'SPELLING G17 PC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G18, owner_name: 'SPELLING G18 P C', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G19, owner_name: 'SPELLING G19 LP', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G20, owner_name: 'SPELLING G20 L P', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G21, owner_name: 'SPELLING G21 LTD', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G22, owner_name: 'SPELLING G22 LIMITED', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G23, owner_name: 'SPELLING G23 LLLP', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G24, owner_name: 'SPELLING G24 L L L P', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G25, owner_name: 'SPELLING G25 LLP', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G26, owner_name: 'SPELLING G26 L L P', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G27, owner_name: 'SPELLING G27 PLC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G28, owner_name: 'WORD G28 AND HERE INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G29, owner_name: 'WORD G29 CO HERE INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G30, owner_name: 'WORD G30 FLA HERE INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G31, owner_name: 'WORD G31 FL HERE INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G32, owner_name: 'WORD G32 SVCS HERE INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G33, owner_name: 'WORD G33 SVC HERE INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G34, owner_name: 'WORD G34 MGMT HERE INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G35, owner_name: 'WORD G35 MGT HERE INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G36, owner_name: 'WORD G36 ASSOC HERE INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G37, owner_name: 'WORD G37 ASSN HERE INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G38, owner_name: 'WORD G38 INTL HERE INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G39, owner_name: 'WORD G39 INT L HERE INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G40, owner_name: 'WORD G40 CTR HERE INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G41, owner_name: 'WORD G41 BROS HERE INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G42, owner_name: 'WORD G42 SAINT HERE INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G43, owner_name: 'WORD G43 GRP HERE INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+          - {account_key: G44, owner_name: 'WORD G44 MFG HERE INC', street: '10 MAIN ST', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: 'FL', mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}
+      - input: ref('entity_lookup')
+        rows:
+          - {document_number: G01, name_key: 'SPELLING G01 L L C', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G02, name_key: 'SPELLING G02 LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G03, name_key: 'SPELLING G03 LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G04, name_key: 'SPELLING G04 LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G05, name_key: 'SPELLING G05 P L L C', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G06, name_key: 'SPELLING G06 PLLC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G07, name_key: 'SPELLING G07 PLLC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G08, name_key: 'SPELLING G08 PLLC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G09, name_key: 'SPELLING G09 INCORPORATED', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G10, name_key: 'SPELLING G10 INC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G11, name_key: 'SPELLING G11 CORPORATION', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G12, name_key: 'SPELLING G12 CORP', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G13, name_key: 'SPELLING G13 COMPANY', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G14, name_key: 'SPELLING G14 CO', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G15, name_key: 'SPELLING G15 P A', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G16, name_key: 'SPELLING G16 PA', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G17, name_key: 'SPELLING G17 P C', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G18, name_key: 'SPELLING G18 PC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G19, name_key: 'SPELLING G19 L P', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G20, name_key: 'SPELLING G20 LP', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G21, name_key: 'SPELLING G21 LP', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G22, name_key: 'SPELLING G22 LP', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G23, name_key: 'SPELLING G23 LP', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G24, name_key: 'SPELLING G24 LP', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G25, name_key: 'SPELLING G25 L L P', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G26, name_key: 'SPELLING G26 LLP', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G27, name_key: 'SPELLING G27 PLC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G28, name_key: 'WORD G28 HERE INC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G29, name_key: 'WORD G29 COMPANY HERE INC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G30, name_key: 'WORD G30 FLORIDA HERE INC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G31, name_key: 'WORD G31 FLORIDA HERE INC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G32, name_key: 'WORD G32 SERVICES HERE INC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G33, name_key: 'WORD G33 SERVICE HERE INC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G34, name_key: 'WORD G34 MANAGEMENT HERE INC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G35, name_key: 'WORD G35 MANAGEMENT HERE INC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G36, name_key: 'WORD G36 ASSOCIATES HERE INC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G37, name_key: 'WORD G37 ASSOCIATION HERE INC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G38, name_key: 'WORD G38 INTERNATIONAL HERE INC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G39, name_key: 'WORD G39 INTERNATIONAL HERE INC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G40, name_key: 'WORD G40 CENTER HERE INC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G41, name_key: 'WORD G41 BROTHERS HERE INC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G42, name_key: 'WORD G42 ST HERE INC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G43, name_key: 'WORD G43 GROUP HERE INC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: G44, name_key: 'WORD G44 MANUFACTURING HERE INC', status_code: A, file_date: 2001-01-01, principal_address_1: '10 MAIN ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+    expect:
+      rows:
+          - {source_record_id: G01, document_number: G01, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G02, document_number: G02, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G03, document_number: G03, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G04, document_number: G04, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G05, document_number: G05, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G06, document_number: G06, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G07, document_number: G07, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G08, document_number: G08, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G09, document_number: G09, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G10, document_number: G10, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G11, document_number: G11, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G12, document_number: G12, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G13, document_number: G13, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G14, document_number: G14, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G15, document_number: G15, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G16, document_number: G16, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G17, document_number: G17, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G18, document_number: G18, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G19, document_number: G19, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G20, document_number: G20, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G21, document_number: G21, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G22, document_number: G22, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G23, document_number: G23, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G24, document_number: G24, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G25, document_number: G25, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G26, document_number: G26, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G27, document_number: G27, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G28, document_number: G28, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G29, document_number: G29, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G30, document_number: G30, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G31, document_number: G31, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G32, document_number: G32, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G33, document_number: G33, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G34, document_number: G34, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G35, document_number: G35, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G36, document_number: G36, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G37, document_number: G37, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G38, document_number: G38, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G39, document_number: G39, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G40, document_number: G40, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G41, document_number: G41, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G42, document_number: G42, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G43, document_number: G43, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: G44, document_number: G44, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
