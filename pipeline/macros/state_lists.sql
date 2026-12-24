@@ -150,6 +150,31 @@
 {% endmacro %}
 
 
+{% macro kinds_that_shrank(kinds) %}
+    {#- One row per kind of license that lost more than 20% and more than 50
+        lines from one DBPR file to the next, one that is gone included. kinds
+        is the name of a CTE with file_date, occupation_code and line_count,
+        one row per kind per file. -#}
+    select
+        f.file_date,
+        b.occupation_code,
+        b.line_count                                 as lines_before,
+        coalesce(n.line_count, 0)                    as line_count
+    from (
+        -- Each file, with the date of the file before it.
+        select file_date, lag(file_date) over (order by file_date) as file_before
+        from (select distinct file_date from {{ kinds }}) as dates
+        where file_date is not null                  -- a name with no date is stopped by dbpr_licenses_lists_are_whole
+    ) as f
+    inner join {{ kinds }} as b                      -- every kind of the file before
+        on b.file_date = f.file_before
+    left join {{ kinds }} as n                       -- the same kind in this file, if it is there
+        on n.file_date = f.file_date and n.occupation_code = b.occupation_code
+    where coalesce(n.line_count, 0) < 0.8 * b.line_count
+      and b.line_count - coalesce(n.line_count, 0) > 50
+{% endmacro %}
+
+
 {% test whole_state_list(model, raw_table, name_pattern, files_expected=1, smallest_share=0.8) %}
     with list_files as (
         select * from {{ model }} where raw_table = '{{ raw_table }}'

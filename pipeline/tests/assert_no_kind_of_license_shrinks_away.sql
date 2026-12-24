@@ -17,21 +17,15 @@
 -- When it fails: look at the file on disk first. If it is not whole, download
 -- it again, and take the lines of the bad file out of raw. Every file is
 -- compared with the one before it, so the test fails for as long as they stay.
+-- If it is whole and DBPR really dropped the kind, leave that kind out below,
+-- with the date of the file.
+--
+-- The SQL is the macro kinds_that_shrank in macros/state_lists.sql, and
+-- tests/assert_the_state_list_checks_catch_each_fault.sql runs it on made-up
+-- numbers, because while there is one file this test can find nothing.
 -- ---------------------------------------------------------------------------
 
-with files as (
-    -- One row per file, with the date of the file before it.
-    select
-        file_date,
-        lag(file_date) over (order by file_date)     as file_before
-    from (
-        select distinct {{ state_file_date('source_file') }} as file_date
-        from {{ source('dbpr', 'dbpr_licenses') }}
-    ) as dates
-    where file_date is not null                      -- a name with no date is stopped by dbpr_licenses_lists_are_whole
-),
-
-kinds as (
+with kinds as (
     -- One row per kind of record per file.
     select
         {{ state_file_date('source_file') }}         as file_date,
@@ -41,15 +35,4 @@ kinds as (
     group by {{ state_file_date('source_file') }}, trim(occupation_code)
 )
 
-select
-    f.file_date,
-    b.occupation_code,
-    b.line_count                                     as lines_before,
-    coalesce(n.line_count, 0)                        as line_count
-from files as f
-inner join kinds as b                                -- every kind of the file before
-    on b.file_date = f.file_before
-left join kinds as n                                 -- the same kind in this file, if it is there
-    on n.file_date = f.file_date and n.occupation_code = b.occupation_code
-where coalesce(n.line_count, 0) < 0.8 * b.line_count
-  and b.line_count - coalesce(n.line_count, 0) > 50
+{{ kinds_that_shrank('kinds') }}

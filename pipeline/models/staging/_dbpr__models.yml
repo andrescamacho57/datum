@@ -3,12 +3,15 @@
 #
 # Each data test is a SQL query that looks for BAD rows: zero bad rows = PASS.
 # The unit tests at the end run a model's SQL on a few made-up rows instead,
-# because no second DBPR file has been loaded yet. Two more tests live in
-# pipeline/tests/ as their own .sql files:
+# because no second DBPR file has been loaded yet. The test that a license file came
+# whole is in _datum__state_lists.yml, and more tests live in pipeline/tests/ as
+# their own .sql files:
 #   - assert_dbpr_license_key_unique.sql  (occupation code + license number
 #     appears once)
 #   - assert_company_licenses_read_each_license_from_one_file.sql  (a license
 #     stands once, however many files raw holds)
+#   - assert_no_kind_of_license_shrinks_away.sql  (no kind of license lost a
+#     big part of its lines from one file to the next)
 # ---------------------------------------------------------------------------
 
 version: 2
