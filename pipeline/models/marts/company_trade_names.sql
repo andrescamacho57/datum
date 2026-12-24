@@ -28,7 +28,8 @@
 --     in, or its more-than-ten mark is Y, or the count can't be read. An
 --     owner we can't see may be a person.
 --   - A registration that the newest list of the state's register leaves out
---     has no row: it was cancelled or ran out (int_fictitious_name_status).
+--     has no row, unless a daily file sent it after the last day that list
+--     covers (int_fictitious_name_status).
 --   - A registration the state marks active while also giving it a
 --     cancellation date is left out: we can't say what that means (the same
 --     caution as ruling R7).

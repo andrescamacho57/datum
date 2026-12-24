@@ -24,17 +24,21 @@
 --      could all be people (review of leg F1, round 2; question Q78).
 --   3. Is the registration still on the register? A snapshot is the state's
 --      whole list of active registrations. One that the newest snapshot
---      leaves out, and that no daily file has sent since, was cancelled or
---      ran out before that snapshot was written, and nothing says which. So
---      it has NO row here either (STEP 1). Its row would still say active.
+--      leaves out, and that no daily file has sent since, is no longer on
+--      that list: most often it was cancelled or ran out, and nothing says
+--      which. So it has NO row here either (STEP 1). Its row would still say
+--      active. A registration whose line a typed line break cut into pieces
+--      is lost the same way until the next list, because staging cannot read
+--      it (21 of the 789,921 on the October 2026 list, question Q76).
 --
--- "After" means: an event in a daily file of the same day as the file the
--- registration's row came from, or of a later day. That holds for a row from
--- a snapshot too: a snapshot is the register as it stood the evening before
--- its date (docs/access/sunbiz.md has the check), so the events of an older
--- daily file are already in its rows. The same day counts as after, which is
--- the cautious side: nothing in the files says which of the two came first
--- that day.
+-- "After" means, for a row from a daily file: an event in a daily file of the
+-- same day or of a later one. The same day counts as after, which is the
+-- cautious side: nothing in the files says which of the two came first.
+-- For a row from a snapshot: an event in a daily file from the day after the
+-- last day the snapshot covers. That is the filed date of the newest
+-- registration in it, and it can be a few days before the snapshot's own date.
+-- The snapshot dated 2026-10-03 covers Oct 2 whole, and the daily file of
+-- Oct 3 is the first one after it (docs/access/sunbiz.md has the check).
 --
 -- Dates: a filed date before 1900 or after the row's own file, and an
 -- expiration date outside 1990 to 2100, are a typing error in the source and
@@ -64,13 +68,25 @@ with owned_by_a_company as (
 ),
 
 latest_snapshot as (
-    -- STEP 1b: the date of the newest snapshot loaded, read from its file's
-    -- name (macros/state_files.sql). tests/assert_every_state_list_is_whole.sql
-    -- stops the build when a snapshot arrives cut short, because the names
-    -- it lost would drop out here.
-    select max(published_on) as snapshot_date
+    -- STEP 1b: the newest snapshot loaded, and the first day whose daily files
+    -- are newer than it. A snapshot that arrived cut short would lose names
+    -- here, so the tests on the raw tables (macros/state_lists.sql) hold this
+    -- model back.
+    select
+        published_on                                 as snapshot_date,
+        coalesce(
+            least(published_on, max(case when filed_date <= published_on then filed_date end) + 1),
+            published_on
+        )                                            as newer_from
+        -- The day after the newest registration in the snapshot was filed, and
+        -- never later than the snapshot's own date. The case leaves out a date
+        -- mistyped into the future. A date plus 1 is the next day. least gives
+        -- NULL when no filed date can be read, and coalesce then takes the
+        -- snapshot's own date.
     from {{ ref('stg_sunbiz__fic_filings') }}
     where source_kind = 'quarterly'
+    group by published_on
+    qualify row_number() over (order by published_on desc) = 1
 ),
 
 registrations as (
@@ -84,15 +100,17 @@ registrations as (
         f.cancellation_date,
         f.expiration_date,
         f.published_on,                              -- the date the state published the file the row came from
+        iff(f.source_kind = 'quarterly', s.newer_from, f.published_on) as changes_from,
+        -- The first day whose daily files can hold a change this row does not.
         f.source_file                                -- that file's name in raw: the mart finds the fetch time with it
     from {{ ref('stg_sunbiz__fic_filings') }} as f
     inner join owned_by_a_company as c
         on c.registration_number = f.registration_number
     cross join latest_snapshot as s
-    -- cross join = attach the single snapshot date to every registration.
-    where f.published_on >= s.snapshot_date
-    -- A row older than the newest snapshot is a registration that snapshot
-    -- leaves out: had it been there, the snapshot's row would be the newer.
+    -- cross join = attach the single snapshot row to every registration.
+    where f.published_on >= s.newer_from
+    -- An older row is a registration the newest snapshot leaves out: had it
+    -- been there, the snapshot's row would be the newer.
 ),
 
 later_events as (
@@ -117,8 +135,9 @@ later_events as (
     where e.source_kind = 'daily'
       -- Only a daily event can be later: a snapshot's events were already
       -- applied to the snapshot's own rows when the state wrote it.
-      and e.published_on >= r.published_on
-      -- The events of an older daily file are in the row already.
+      and e.published_on >= r.changes_from
+      -- What an older daily file sent, the state had applied to its register
+      -- before it wrote this row.
     group by r.registration_number
 )
 

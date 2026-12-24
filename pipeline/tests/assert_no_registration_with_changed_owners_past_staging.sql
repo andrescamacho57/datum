@@ -22,11 +22,13 @@
 -- a registration with an owner event in a daily file that its row may not
 -- carry yet.
 --
--- One kind of row carries the change for certain: a snapshot's row, when the
--- event's daily file is older than the snapshot. The state writes a snapshot
--- from the register as it stands, so its row names the owners after the
--- change (until January 2027 one snapshot was loaded, older than every daily
--- file, and this test needed no such exception).
+-- One kind of row carries the change: a snapshot's row, when the snapshot's
+-- own events hold the same event. The state then had it on its register when it
+-- wrote the snapshot. The status model decides by dates instead, so the two can
+-- be wrong only apart. That a snapshot repeats a daily event under the same
+-- number has not been seen yet, because no daily file before January 2027 is
+-- older than a snapshot loaded here. If it does not, this test fails on the
+-- first such list, and somebody looks.
 --
 -- For a row from a daily file, this is stricter than the model on purpose.
 -- The status model counts an owner event as later when its daily file is of
@@ -55,9 +57,15 @@ owners_changed as (
     from {{ ref('stg_sunbiz__fic_events') }} as e
     inner join {{ ref('stg_sunbiz__fic_filings') }} as f     -- the row we hold for the registration: staging keeps the newest
         on f.registration_number = e.registration_number
+    left join {{ ref('stg_sunbiz__fic_events') }} as q       -- the same event among the events of the snapshot the row came from
+        on  q.source_kind = 'quarterly'
+        and q.published_on = f.published_on
+        and q.registration_number = e.registration_number
+        and q.event_doc_number = e.event_doc_number
+        and q.action_code = e.action_code
     where e.action_code in ('ADD', 'DEL', 'CHO', 'AME')      -- an owner added, removed or changed, or an amendment
       and e.source_kind = 'daily'                            -- a snapshot's own events were applied when the state wrote it
-      and not (f.source_kind = 'quarterly' and f.published_on > e.published_on)   -- and so were the events of an older daily file
+      and not (f.source_kind = 'quarterly' and q.registration_number is not null)
 )
 
 select

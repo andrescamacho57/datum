@@ -181,20 +181,24 @@ unit_tests:
 
   - name: a_newer_snapshot_replaces_the_older_trade_names
     description: >
-      Ten registrations after a second snapshot, dated Jan 3, 2027. Each has
-      one row, from the newest file that holds it, as staging gives it. S01
-      is in both snapshots. S02 is only in the older one, and S03 came in a
-      daily file in November and is in no snapshot: both were cancelled or
-      ran out, and neither has a row. S04 changed owner in November and S05
-      was cancelled then, and the newer snapshot was written after both
-      events, so its rows stand. S06 changed owner after it, and S07 on its
-      own date, which counts as after. S08 was cancelled after it. S09 came
-      in a daily file of the snapshot's own date and S10 in a later one, so
-      nothing says they are gone.
+      Fourteen registrations after a second snapshot, dated Jan 3, 2027. Each
+      has one row, from the newest file that holds it, as staging gives it.
+      The newest registration in that snapshot, S00, was filed on Dec 30, so
+      the daily files from Dec 31 on are newer than it. S13 is in it too, with
+      a filed date mistyped into the future, which must not move that day.
+      In or out: S01 is in both snapshots. S02 is only in the older one, and
+      S03 came in a daily file in November and is in no snapshot, so neither
+      has a row. S09 came in a daily file of the snapshot's own date, S10 in a
+      later one and S11 in the one of Dec 31, so nothing says they are gone.
+      Events: S04 changed owner in November and S05 was cancelled then, and the
+      newer snapshot was written after both, so its rows stand. S06 changed
+      owner after it, S07 on its own date and S12 on Dec 31, which all count as
+      after. S08 was cancelled after it.
     model: int_fictitious_name_status
     given:
       - input: ref('stg_sunbiz__fic_owners')
         rows:
+          - {registration_number: S00, is_company: true}
           - {registration_number: S01, is_company: true}
           - {registration_number: S02, is_company: true}
           - {registration_number: S03, is_company: true}
@@ -205,8 +209,12 @@ unit_tests:
           - {registration_number: S08, is_company: true}
           - {registration_number: S09, is_company: true}
           - {registration_number: S10, is_company: true}
+          - {registration_number: S11, is_company: true}
+          - {registration_number: S12, is_company: true}
+          - {registration_number: S13, is_company: true}
       - input: ref('stg_sunbiz__fic_filings')
         rows:
+          - {registration_number: S00, status_code: A, filed_date: 2026-12-30, expiration_date: 2031-12-31, published_on: 2027-01-03, source_kind: quarterly, source_file: 20270103_FICFILE.TXT.gz}
           - {registration_number: S01, status_code: A, filed_date: 2020-05-01, expiration_date: 2030-12-31, published_on: 2027-01-03, source_kind: quarterly, source_file: 20270103_FICFILE.TXT.gz}
           - {registration_number: S02, status_code: A, filed_date: 2020-05-01, expiration_date: 2026-12-31, published_on: 2026-10-03, source_kind: quarterly, source_file: FICFILE.TXT.gz}
           - {registration_number: S03, status_code: A, filed_date: 2026-11-09, expiration_date: 2031-12-31, published_on: 2026-11-10, source_kind: daily,     source_file: 20261110f.txt.gz}
@@ -217,6 +225,9 @@ unit_tests:
           - {registration_number: S08, status_code: A, filed_date: 2020-05-01, expiration_date: 2030-12-31, published_on: 2027-01-03, source_kind: quarterly, source_file: 20270103_FICFILE.TXT.gz}
           - {registration_number: S09, status_code: A, filed_date: 2027-01-02, expiration_date: 2032-12-31, published_on: 2027-01-03, source_kind: daily,     source_file: 20270103f.txt.gz}
           - {registration_number: S10, status_code: A, filed_date: 2027-01-07, expiration_date: 2032-12-31, published_on: 2027-01-08, source_kind: daily,     source_file: 20270108f.txt.gz}
+          - {registration_number: S11, status_code: A, filed_date: 2026-12-30, expiration_date: 2031-12-31, published_on: 2026-12-31, source_kind: daily,     source_file: 20261231f.txt.gz}
+          - {registration_number: S12, status_code: A, filed_date: 2020-05-01, expiration_date: 2030-12-31, published_on: 2027-01-03, source_kind: quarterly, source_file: 20270103_FICFILE.TXT.gz}
+          - {registration_number: S13, status_code: A, filed_date: 9401-01-01, expiration_date: 2030-12-31, published_on: 2027-01-03, source_kind: quarterly, source_file: 20270103_FICFILE.TXT.gz}
       - input: ref('stg_sunbiz__fic_events')
         rows:
           - {registration_number: S04, action_code: CHO, event_date: 2026-11-03, published_on: 2026-11-04, source_kind: daily}
@@ -224,16 +235,21 @@ unit_tests:
           - {registration_number: S06, action_code: CHO, event_date: 2027-01-07, published_on: 2027-01-08, source_kind: daily}
           - {registration_number: S07, action_code: DEL, event_date: 2027-01-02, published_on: 2027-01-03, source_kind: daily}
           - {registration_number: S08, action_code: CAN, event_date: 2027-01-07, published_on: 2027-01-08, source_kind: daily}
+          - {registration_number: S12, action_code: DEL, event_date: 2026-12-30, published_on: 2026-12-31, source_kind: daily}
+          - {registration_number: S13, action_code: CHO, event_date: 2026-12-29, published_on: 2026-12-30, source_kind: daily}       # the last daily file the snapshot covers
     expect:
       rows:
+          - {registration_number: S00, status: active,    cancelled_on: null,       source_file: 20270103_FICFILE.TXT.gz}
           - {registration_number: S01, status: active,    cancelled_on: null,       source_file: 20270103_FICFILE.TXT.gz}
           # S02 and S03 have no row: the newest snapshot leaves them out.
           - {registration_number: S04, status: active,    cancelled_on: null,       source_file: 20270103_FICFILE.TXT.gz}
           - {registration_number: S05, status: active,    cancelled_on: null,       source_file: 20270103_FICFILE.TXT.gz}
-          # S06 and S07 have no row: their owners changed after the snapshot, and nobody replays that change.
+          # S06, S07 and S12 have no row: their owners changed after the snapshot, and nobody replays that change.
           - {registration_number: S08, status: cancelled, cancelled_on: 2027-01-07, source_file: 20270103_FICFILE.TXT.gz}
           - {registration_number: S09, status: active,    cancelled_on: null,       source_file: 20270103f.txt.gz}
           - {registration_number: S10, status: active,    cancelled_on: null,       source_file: 20270108f.txt.gz}
+          - {registration_number: S11, status: active,    cancelled_on: null,       source_file: 20261231f.txt.gz}
+          - {registration_number: S13, status: active,    cancelled_on: null,       source_file: 20270103_FICFILE.TXT.gz}
 
   - name: fictitious_name_links_use_the_document_number_and_check_the_name
     description: >
