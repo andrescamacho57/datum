@@ -126,4 +126,5 @@ def test_the_effort_level_is_one_that_a_settings_file_may_hold():
 
 
 def test_no_other_key_can_undo_these_checks():
-    assert set(SETTINGS) == {"model", "effortLevel", "permissions", "hooks"}
+    known = {"model", "effortLevel", "permissions", "hooks"}
+    assert set(SETTINGS) == known, "a new key can undo the checks above: make sure that this one cannot, then add it here"
