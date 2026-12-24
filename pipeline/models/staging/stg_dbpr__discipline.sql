@@ -6,6 +6,10 @@
 -- and date text into dates, and splits the one combined column
 -- ("06/11/2026 - Fine") into a date and a description.
 --
+-- Only the newest file of each fiscal year counts. DBPR writes one file per
+-- fiscal year. When a year's file is downloaded again, the newer copy replaces
+-- the older one whole, and the other years stay.
+--
 -- Grain (what one row is): one discipline line on one complaint. A complaint
 -- that ended in a fine, costs and education appears as three rows with the
 -- same complaint_number.
@@ -24,8 +28,18 @@
 
 
 with source as (
-    -- STEP 1: read the raw table as it is (all five fiscal-year files).
-    select * from {{ source('dbpr', 'dbpr_discipline') }}
+    -- STEP 1: read the raw table as it is, and read each file's name.
+    select
+        *,
+        {{ state_file_date('source_file') }}               as file_date,
+        -- The day the file was downloaded (macros/state_files.sql).
+        regexp_substr(source_file, 'lic_([0-9]{4})', 1, 1, 'e', 1) as fiscal_year_code
+        -- The four digits after "lic_": contractor_disc_lic_2526.csv.gz gives
+        -- '2526', the state's fiscal year July 2025 to June 2026. regexp_substr
+        -- pulls out the text that fits a pattern. 'e' and the last 1 ask for
+        -- the part in round brackets alone, so a date in front of the name is
+        -- not taken for the year.
+    from {{ source('dbpr', 'dbpr_discipline') }}
 ),
 
 cleaned as (
@@ -78,15 +92,15 @@ cleaned as (
         nullif(trim(violation_code), '')                   as violation_code,
         -- Mostly blank.
 
-        regexp_substr(source_file, '[0-9]{4}')             as fiscal_year_code,
-        -- regexp_substr pulls out the first piece of text that fits a
-        -- pattern: here four digits in a row. contractor_disc_lic_2526.csv.gz
-        -- gives '2526' = the state's fiscal year July 2025 – June 2026.
-
+        fiscal_year_code,                                  -- e.g. '2526', from the file's name (STEP 1)
+        file_date,                                         -- provenance: the day that file was downloaded
         source_file,                                       -- provenance: the exact staged file
         loaded_at                                          -- provenance: when COPY loaded it
 
     from source
+    qualify dense_rank() over (partition by fiscal_year_code order by file_date desc nulls first) = 1
+    -- Keep each year's newest file, whole. A file with no date we know goes on
+    -- top, where the not_null test on file_date stops the build.
 )
 
 -- STEP 3: the model's final output: every column from STEP 2.

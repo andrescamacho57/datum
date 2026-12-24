@@ -5,18 +5,15 @@
 -- The rule (leg K1): a contractor license number stands ONCE in staging:
 -- in one file of DBPR's, one time.
 --
--- Why: the mart company_licenses, like the inactive-license flag, reads every
--- DBPR file that staging holds. Today that is one snapshot. When a second
--- snapshot is loaded (snowflake/14_dbpr_raw.sql plans dated folders), one
--- license will stand in two files, and it can be active in the older one and
--- inactive in the newer. The mart would then keep "current, active" from the
--- old file while the flag says inactive from the new one, on one report.
--- This test stops the build on that day, until the mart and the flag both
--- take each license from its newest file.
+-- Why: the mart company_licenses and the inactive-license flag both read
+-- staging. One license can be active in an older DBPR file and inactive in a
+-- newer one. If staging held both, one report would say "current, active" from
+-- the old file and "inactive" from the new. So staging keeps the newest file
+-- only, and this test proves it on every build.
 --
--- It counts rows and not file names, because a second snapshot can arrive
--- under the first one's file name. A license with no number is left out:
--- there is nothing to be the same.
+-- It counts rows and not file names, because a second file can also arrive
+-- under the first one's name. A license with no number is left out: there is
+-- nothing to be the same.
 -- ---------------------------------------------------------------------------
 
 -- depends_on: {{ ref('company_licenses') }}

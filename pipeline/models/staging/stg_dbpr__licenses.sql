@@ -9,7 +9,12 @@
 -- real dates, and labels each row with the kind of record it is. No linking
 -- to companies: that's Phase B.
 --
--- Grain (what one row is): one record in the state's file. The file mixes
+-- Only the newest file counts. DBPR publishes the whole list again every
+-- week, and raw keeps each one that was loaded. A license can be active in an
+-- older file and inactive in the newer, or be gone from it, so one report must
+-- never read two files.
+--
+-- Grain (what one row is): one record in that file. The file mixes
 -- four kinds of record, told apart by occupation_code:
 --   contractor licenses   (CGC, CBC, CCC ... 25 codes)  held by a PERSON; the
 --                         person's company, if any, is in dba_name
@@ -30,9 +35,14 @@
 
 
 with source as (
-    -- STEP 1: read the raw table as it is.
-    select * from {{ source('dbpr', 'dbpr_licenses') }}
-    -- select * is fine here: the next step names every column it uses.
+    -- STEP 1: read the raw table as it is, with the date of each row's file.
+    select
+        *,
+        -- select * is fine here: the next step names every column it uses.
+        {{ state_file_date('source_file') }}               as file_date
+        -- The day the file was downloaded, read from its name
+        -- (macros/state_files.sql): DBPR itself dates its files nowhere.
+    from {{ source('dbpr', 'dbpr_licenses') }}
 ),
 
 cleaned as (
@@ -110,12 +120,19 @@ cleaned as (
         try_to_date(trim(expiration_date), 'MM/DD/YYYY')   as expiration_date,
         -- When the license expires. NULL on QB rows.
 
+        file_date,                                         -- provenance: the day that file was downloaded
         source_file,                                       -- provenance: the exact staged file
         loaded_at                                          -- provenance: when COPY loaded it
         -- Not carried: blank_field, renewal_period and trailing_field. They
         -- are empty on all 263,337 rows; they stay in raw.
 
     from source
+    qualify dense_rank() over (order by file_date desc nulls first) = 1
+    -- Keep the newest file, whole. dense_rank gives the number 1 to every row
+    -- of the newest date, where row_number would keep a single row. nulls
+    -- first puts a file whose name holds no date we know on top, and the
+    -- not_null test on file_date then stops the build. The other way round,
+    -- the new file would be left out and nobody would notice.
 )
 
 -- STEP 3: the model's final output: every column from STEP 2.
