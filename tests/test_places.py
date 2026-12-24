@@ -338,12 +338,12 @@ def test_a_store_in_the_typed_place_counts_as_the_place_agreeing_and_one_elsewhe
 
 
 def test_a_company_the_name_search_found_already_is_moved_and_never_listed_twice():
-    apostrophe = company("T6", "MARLOW'S EAST INC")                       # MARLOWS is not a word of its simplified name, MARLOW S EAST INC
-    found = found_for("marlows", [company("T7", "MARLOWS BARGE LLC"), apostrophe], [place("p1", "MARLOW'S #4", "T6")])
+    close = company("T6", "MARLOWE EAST INC")                             # a name close to the typed one, without the word MARLOWS
+    found = found_for("marlows", [company("T7", "MARLOWS BARGE LLC"), close], [place("p1", "MARLOW'S #4", "T6")])
     assert order(found) == ["T7", "T6"] and not found.by_site_alone
     lower = company("T8", "MARLOWE LLC")
-    assert order(found_for("marlows", [lower, apostrophe], [place("p1", "MARLOW'S #4", "T6")])) == ["T6", "T8"]
-    assert order(found_for("marlows", [lower, replace(apostrophe, status_code="I")], [place("p1", "MARLOW'S #4", "T6")])) == ["T8", "T6"]   # an inactive one keeps its place
+    assert order(found_for("marlows", [lower, close], [place("p1", "MARLOW'S #4", "T6")])) == ["T6", "T8"]
+    assert order(found_for("marlows", [lower, replace(close, status_code="I")], [place("p1", "MARLOW'S #4", "T6")])) == ["T8", "T6"]   # an inactive one keeps its place
 
 
 def test_when_the_stores_name_more_companies_than_can_join_the_one_in_the_typed_place_joins_and_its_own_record_is_compared_too(monkeypatch):

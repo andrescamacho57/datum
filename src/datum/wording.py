@@ -232,12 +232,14 @@ TIED_WITH_ZIP_MANY = "{count} other companies{on_list} are at the same match lev
 # sentence says "on the shortlist". A sentence must not claim more than its count covers.
 
 # --- The search and the shortlist (the terminal command now, the web app in leg C4) -------
-NAME_IGNORING = "ignoring capitals and legal endings such as LLC, INC or CORP, counting the word AND and the sign & as the same, and reading anything that is not a letter A to Z or a digit as a space"
+NAME_IGNORING = "ignoring capitals and legal endings such as LLC, INC or CORP, counting the word AND and the sign & as the same, and JOE'S and JOES too, and reading anything else that is not a letter A to Z or a digit as a space"
 # Exactly what the name comparison in search.py does before it calls two names the same. It
 # puts both in capitals, turns every run of characters that are not A to Z or 0 to 9 into one
 # space (search.name_key), and removes the legal endings at the end (search.without_suffixes).
 # Since Dec 24, 2026 (question Q152) it also tries both names with every "&" written out as the
-# word (search.readings), and one of the two readings has to agree.
+# word, and since Andres's answer of the same day with every 'S at the end of a word closed up
+# (search.readings, search.possessive_readings). One of the readings has to agree. JOE'S and
+# JOES stand for every such pair of words, because the example is shorter than the rule.
 # The list of endings is longer than three (CO, LTD, LP, PA and others are on it), which is
 # why the phrase says "such as". It does NOT say "ignoring punctuation": A.B.C becomes A B C,
 # which is not ABC.
@@ -385,7 +387,7 @@ EVIDENCE_NO_STATUS = "status not on record"
 # mark at all, so the group says so and never lets its heading mean "every company below meets all of these".
 NAME_MATCH_EXACT = f"its registered name is the business name you typed, {NAME_IGNORING}"
 NAME_MATCH_TRADE = ("a name it is registered with the state to trade under holds every word of the business name you typed, "
-                    "leaving out legal endings and the words AND and THE")
+                    "leaving out legal endings and the words AND and THE, and counting JOE'S and JOES as the same")
 NAME_MATCH_CITY = "its principal city on record begins with the city you gave"
 NAME_MATCH_CITY_IN_NAME = "every word of the city you gave is in its registered name"
 NAME_MATCH_TRADE_PLACE = ("that trade name's registration names a county with the same name as the city you gave, "
@@ -418,9 +420,9 @@ INACTIVE_MARK = "Inactive with the state"
 # Three sentences are about a trade name, by how close it is to the typed name (search.Candidate):
 #   WHY_TRADE_NAME_TYPED       trade_similarity is 100, which the measure reaches only for two equal texts: the two
 #                              names are the same once search.name_key() has read both, so up to capitals,
-#                              punctuation and "and" for "&" (search.readings). A legal ending is NOT left out here: a typed "Sunny Subs LLC" is not the
+#                              punctuation, an 'S for an S, and "and" for "&" (search.readings). A legal ending is NOT left out here: a typed "Sunny Subs LLC" is not the
 #                              trade name SUNNY SUBS, and gets the next sentence. The sentence prints the name in
-#                              the REGISTRATION's spelling, so "You typed" is true up to those three things only.
+#                              the REGISTRATION's spelling, so "You typed" is true up to those things only.
 #   WHY_TRADE_NAME_EVERY_WORD  the trade name holds every typed word (search.holds_every_word, which leaves legal
 #                              endings, AND and THE out of what was typed, and the sentence says so, as
 #                              NAME_MATCH_TRADE does).
@@ -437,7 +439,7 @@ WHY_SIMILAR_NAME = "Its registered name is similar to the business name you type
 WHY_NAME_NOT_FOUND = ("The search did not find this company by its registered name. "
                       "Compared with the business name you typed, that name measures {similarity} out of 100.")
 WHY_TRADE_NAME_TYPED = "You typed {trade_name}, which is a trade name this company registered with the state (registration {registration_number})."
-WHY_TRADE_NAME_EVERY_WORD = ("Every word of the business name you typed, leaving out legal endings and the words AND and THE, is in {trade_name}, "
+WHY_TRADE_NAME_EVERY_WORD = ("Every word of the business name you typed, leaving out legal endings and the words AND and THE, and counting JOE'S and JOES as the same, is in {trade_name}, "
                              "a trade name this company registered with the state (registration {registration_number}).")
 WHY_TRADE_NAME_CLOSE = ("This company registered the trade name {trade_name} with the state, "
                         "and that name is close to the business name you typed (registration {registration_number}).")

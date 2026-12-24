@@ -35,7 +35,7 @@ W4_SENTENCE = ("Datum shows a record only when it can confirm that the record be
                "A record filed under a similar name or at a different address is not shown.")
 ALL_COMPANIES = (fx.LIEN_COMPANY, fx.LICENSE_COMPANY, fx.INACTIVE_COMPANY, fx.NEW_COMPANY, fx.NO_FLAG_COMPANY, fx.GAPS_COMPANY)
 PICKED = Identification(business_name="Invented Air Conditioning", city="Boynton Beach", level="Strong",
-                        evidence=("name matches (ignoring capitals and legal endings such as LLC, INC or CORP, counting the word AND and the sign & as the same, and reading anything that is not a letter A to Z or a digit as a space)", "principal city on record begins with the city you gave", "ACTIVE"))
+                        evidence=("name matches (ignoring capitals and legal endings such as LLC, INC or CORP, counting the word AND and the sign & as the same, and JOE'S and JOES too, and reading anything else that is not a letter A to Z or a digit as a space)", "principal city on record begins with the city you gave", "ACTIVE"))
 
 
 def build(document_number, identification=None, extra_flags=None):
@@ -223,7 +223,7 @@ def test_the_identification_line_shows_the_extracted_fields_and_no_note():
     assert identification.citation == "Florida Division of Corporations (Sunbiz) record, document number T26000000001"   # it restates the status, so it cites the record
     line = identification.text
     assert line == ('from the business name "Invented Air Conditioning", the city "Boynton Beach" · match level Strong '
-                    "(name matches (ignoring capitals and legal endings such as LLC, INC or CORP, counting the word AND and the sign & as the same, and reading anything that is not a letter A to Z or a digit as a space); principal city on record begins with the city you gave; ACTIVE) "
+                    "(name matches (ignoring capitals and legal endings such as LLC, INC or CORP, counting the word AND and the sign & as the same, and JOE'S and JOES too, and reading anything else that is not a letter A to Z or a digit as a space); principal city on record begins with the city you gave; ACTIVE) "
                     "· chosen by the user from a shortlist.")
     with_street = PICKED.model_copy(update={"city": "", "street": "Race Track Rd"})
     assert 'the business name "Invented Air Conditioning", the street "Race Track Rd"' in build(fx.LIEN_COMPANY, with_street).identification.text
@@ -401,7 +401,7 @@ def test_a_search_result_becomes_a_page_candidate_whose_name_and_place_are_facts
     candidate = candidate_for_page(found, "Strong", city_given=True)
     assert (candidate.name.text, candidate.place.text, candidate.level) == ("INVENTED AIR CONDITIONING, LLC", "BOYNTON BEACH, FL", "Strong")
     assert candidate.street.text == "1 INVENTED WAY"                      # the street line of the principal address, as the state has it (Dec 18, 2026)
-    assert [reason.text for reason in candidate.evidence] == ["name matches (ignoring capitals and legal endings such as LLC, INC or CORP, counting the word AND and the sign & as the same, and reading anything that is not a letter A to Z or a digit as a space)", "principal city on record begins with the city you gave", "ACTIVE"]
+    assert [reason.text for reason in candidate.evidence] == ["name matches (ignoring capitals and legal endings such as LLC, INC or CORP, counting the word AND and the sign & as the same, and JOE'S and JOES too, and reading anything else that is not a letter A to Z or a digit as a space)", "principal city on record begins with the city you gave", "ACTIVE"]
     for fact in (candidate.name, candidate.place, candidate.street) + candidate.evidence:   # rule W1: the status, the city and the street are stated with their source, like the name
         assert fact.source_url == companies[fx.LIEN_COMPANY].source_url and fact.fetched_at_is_approximate is True
         assert fact.citation == "Florida Division of Corporations (Sunbiz) record, document number T26000000001"
@@ -500,7 +500,7 @@ def test_a_card_carries_its_status_tag_its_matched_trade_name_and_its_reasons_as
     assert [reason.text for reason in card.evidence][-1] == "ACTIVE"      # the terminal's reasons are unchanged
     # The trade-name sentence is one of three, by how close the name is to the typed one.
     holds = candidate_for_page(replace(found, trade_similarity=88, trade_place_agrees=False), "Possible", city_given=False)
-    assert [reason.text for reason in holds.why][1:] == ["Every word of the business name you typed, leaving out legal endings and the words AND and THE, is in INVENTED SUNNY SUBS, a trade name this company registered with the state (registration X26000900001)."]
+    assert [reason.text for reason in holds.why][1:] == ["Every word of the business name you typed, leaving out legal endings and the words AND and THE, and counting JOE'S and JOES as the same, is in INVENTED SUNNY SUBS, a trade name this company registered with the state (registration X26000900001)."]
     close = candidate_for_page(replace(found, trade_similarity=88, trade_every_word=False, trade_place_agrees=False, found_by_registered_name=True), "Possible", city_given=False)
     assert [reason.text for reason in close.why] == [
         "Its registered name is similar to the business name you typed: 41 out of 100.",
@@ -513,7 +513,7 @@ def test_a_card_carries_its_status_tag_its_matched_trade_name_and_its_reasons_as
     exact = candidate_for_page(plain, "Strong", city_given=True)
     assert exact.trade_name is None and exact.trade_source is None
     assert [reason.text for reason in exact.why] == [
-        "Its registered name is the business name you typed, ignoring capitals and legal endings such as LLC, INC or CORP, counting the word AND and the sign & as the same, and reading anything that is not a letter A to Z or a digit as a space.",
+        "Its registered name is the business name you typed, ignoring capitals and legal endings such as LLC, INC or CORP, counting the word AND and the sign & as the same, and JOE'S and JOES too, and reading anything else that is not a letter A to Z or a digit as a space.",
         "Its principal city on record begins with the city you gave.",
         "Every word of the city you gave is in the company's name.",
     ]

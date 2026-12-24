@@ -326,5 +326,13 @@
   "why": "Andres's decision of Dec 24, 2026, on a plan built from what Boris Cherny, who created Claude Code, described on Dec 23. Finished work was waiting for a yes, a change went through 2.45 rounds of review on average, and Andres still found most of the search bugs by typing. The change moves the effort from reading before a merge to checking the live site after it.",
   "status": "Approved",
   "revisit": "Thursday, December 31, 2026, with the scorecard: changes that went live without Andres, review rounds, bugs Andres found first, changes taken back, hours lost to the usage limit, and contractor conversations."
+ },
+ {
+  "id": "d41",
+  "date": "Dec 24, 2026",
+  "decision": "The search counts a word with an 'S and the same word without its apostrophe as one word, such as JOE'S and JOES. It holds for finding a company, for the order and for the match level, in registered names and in trade names. It is about an 'S at the end of a word only, and it does not change how a lien is linked to a company.",
+  "why": "Andres's decision of Dec 24, 2026. The register stores JOE'S as the two words JOE S, so a name typed without its apostrophe often missed the company, or put it below others.",
+  "status": "Approved",
+  "revisit": "When a checked case shows a wrong company first because of it, or when a contractor misses a name such as O'SHEA typed as OSHEA, which this does not cover."
  }
 ]

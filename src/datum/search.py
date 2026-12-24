@@ -360,6 +360,34 @@ def jaro_winkler_similarity(left: str, right: str) -> int:
     return int(score * 100)                                        # int() cuts a fraction down to the whole number below it
 
 
+APOSTROPHE = "(?:['\u2019\u2018`\u00b4]|\u00c2\u0080\u0099|\u00c2\u00b4)"
+# The signs that stand for an apostrophe: the plain one, the curly \u2019 that a phone types,
+# and three signs typed in its place. The last two are how a curly apostrophe and an acute
+# accent look, in capitals, where a file was read in the wrong character set. The state's own
+# trade-name file holds them so: about 1 in 15 active trade names with an 'S has that one.
+POSSESSIVE = re.compile(f"(?<=[A-Z0-9]){APOSTROPHE}S(?![A-Z0-9])")
+# An 'S at the end of a word, in capitals: JOE'S, and not O'SHEA.
+LONGER_POSSESSIVE = re.compile(f"(?<=[A-Z0-9]{{2}}){APOSTROPHE}S(?![A-Z0-9])")
+# The same behind two letters or more: JOE'S, and not J'S. Only the lookup asks for this one (other_spellings).
+
+
+def possessives_closed_up(name: str, pattern: re.Pattern = POSSESSIVE) -> str:
+    """The name in capitals with every 'S written as a plain S: "Joe's Pizza" becomes JOES PIZZA. Every other sign stays."""
+    return pattern.sub("S", name.upper())
+
+
+def possessive_readings(typed_name: str, name: str) -> list[tuple[str, str]]:
+    """The one or two ways two names are read, so that JOES and JOE'S count as one word: as written, and when either has an 'S, both with it closed up.
+
+    Andres decided this on Dec 24, 2026. name_key() turns the apostrophe into a space, so
+    JOE'S is stored as the two words JOE S, and a typed "joes" was in no part of it. The
+    first reading stays, so a typed "joe s" is still the name JOE'S too.
+    """
+    if POSSESSIVE.search(typed_name.upper()) or POSSESSIVE.search(name.upper()):
+        return [(typed_name, name), (possessives_closed_up(typed_name), possessives_closed_up(name))]
+    return [(typed_name, name)]
+
+
 def with_and_written_out(name: str) -> str:
     """The simplified name with every "&" read as the word: "Marlow & Finch, LLC" becomes MARLOW AND FINCH LLC.
 
@@ -370,16 +398,19 @@ def with_and_written_out(name: str) -> str:
 
 
 def readings(typed_name: str, name: str) -> list[tuple[str, str]]:
-    """The one or two ways the typed name and a name on record are compared, so that "and" and "&" count as one word (question Q152).
+    """The ways the typed name and a name on record are compared, so that "and" and "&" count as one word (question Q152), and "joes" and "joe's" do.
 
-    First both names simplified, which is the only reading when neither has a "&". When one
-    of them has it, both are also read with every "&" written out as the word, and the
-    caller takes the better answer. So "Marlow and Finch" is the same name as MARLOW & FINCH.
-    The first reading stays beside the second, so a typed "Marlow Finch" still is as well.
+    First both names simplified, which is the only reading when neither has a "&" or an 'S.
+    When one of them has a "&", both are also read with every "&" written out as the word,
+    and the caller takes the better answer. So "Marlow and Finch" is the same name as MARLOW
+    & FINCH. The first reading stays beside the second, so a typed "Marlow Finch" still is as
+    well. An 'S adds its own reading the same way (possessive_readings).
     """
-    pairs = [(name_key(typed_name), name_key(name))]
-    if "&" in typed_name or "&" in name:
-        pairs.append((with_and_written_out(typed_name), with_and_written_out(name)))
+    pairs = []
+    for typed, known in possessive_readings(typed_name, name):
+        pairs.append((name_key(typed), name_key(known)))
+        if "&" in typed or "&" in known:
+            pairs.append((with_and_written_out(typed), with_and_written_out(known)))
     return pairs
 
 
@@ -516,6 +547,11 @@ def holds_every_word(search_key: str, company_key: str) -> bool:
     return bool(typed) and all(word in words for word in typed)
 
 
+def name_holds_every_word(typed_name: str, name: str) -> bool:
+    """holds_every_word() for two names as they are written, so that a typed "joes" is held by JOE'S PIZZA and a typed "joe's" by JOES PIZZA."""
+    return any(holds_every_word(name_key(typed), name_key(known)) for typed, known in possessive_readings(typed_name, name))
+
+
 def city_in_name(given_city: str, company_key: str) -> bool:
     """True when a city was given and every word of it is among the words of the company's name, with trailing legal suffixes left out (Phase D rule S14).
 
@@ -566,6 +602,11 @@ def fits_the_typed_name(search_key: str, key: str) -> bool:
     """
     words = key.split()
     return all(any(jaro_winkler_similarity(typed, word) >= TYPING_SLIP for word in words) for typed in typed_words(search_key))
+
+
+def name_fits(typed_name: str, name: str) -> bool:
+    """fits_the_typed_name() for two names as they are written, with JOES and JOE'S as one word."""
+    return any(fits_the_typed_name(name_key(typed), name_key(known)) for typed, known in possessive_readings(typed_name, name))
 
 
 def place_for_order(candidate: Candidate) -> int:
@@ -1018,16 +1059,14 @@ def best_trade_names(business_name: str, trade_names: list[tuple[Company, TradeN
     given nothing agrees, the second term is the same for every name, and the choice is
     exactly what it was before leg F3.
     """
-    search_key = name_key(business_name)
     best: dict[str, tuple[tuple, TradeName, bool, int]] = {}       # document number → (sort key, trade name, every word, similarity)
     for company, trade_name in trade_names:
         if trade_name.status != "active":                          # a cancelled or expired name is not a name the company trades under today
             continue
-        key = name_key(trade_name.trade_name)                      # the trade name simplified the way every name is
-        every_word = holds_every_word(search_key, key)
+        every_word = name_holds_every_word(business_name, trade_name.trade_name)
         similarity = name_similarity(business_name, trade_name.trade_name)
         place_agrees = every_word and trade_place_agreement(city, trade_name) is not None   # rule P7: False for every name when no city was given, and for a name that lacks a typed word
-        zip_agrees = zip_code_matches(zip_code, trade_name.mailing_zip) and fits_the_typed_name(search_key, key)
+        zip_agrees = zip_code_matches(zip_code, trade_name.mailing_zip) and name_fits(business_name, trade_name.trade_name)
         sort_key = (not every_word, not zip_agrees, not place_agrees, -similarity, trade_name.registration_number)
         held = best.get(company.document_number)
         if held is None or sort_key < held[0]:                     # tuples compare left to right, so the smaller key is the better fit
@@ -1050,7 +1089,6 @@ def rank(companies: list[Company], business_name: str, city: str = "", limit: in
     its active trade names. A company found ONLY through a trade name joins the pool here,
     and a company found both ways is in the pool once, with its trade name beside it.
     """
-    search_key = name_key(business_name)
     found = best_trade_names(business_name, trade_names or [], city, zip_code)
     pool = {company.document_number: company for company in companies}   # a dict keeps the order things were put in, and each document number once
     by_registered_name = set(pool)                                 # the companies the registered-name step brought back, before the trade-name step adds any
@@ -1062,20 +1100,21 @@ def rank(companies: list[Company], business_name: str, city: str = "", limit: in
         trade_name, trade_every_word, trade_similarity = found.get(company.document_number, (None, False, 0))
         agreement = trade_place_agreement(city, trade_name) if trade_every_word else None   # rule P6: a place on a registration whose name lacks a typed word says nothing about the name typed
         zip_match = zip_code_matches(zip_code, company.principal_zip)
-        trade_zip_agrees = trade_name is not None and zip_code_matches(zip_code, trade_name.mailing_zip) and fits_the_typed_name(search_key, name_key(trade_name.trade_name))
+        trade_zip_agrees = trade_name is not None and zip_code_matches(zip_code, trade_name.mailing_zip) and name_fits(business_name, trade_name.trade_name)
+        every_word = name_holds_every_word(business_name, company.entity_name)
         candidates.append(Candidate(
             company=company,
             similarity=name_similarity(business_name, company.entity_name),
             city_match=city_matches(city, company.principal_city),
             exact_name=same_name(business_name, company.entity_name),
-            every_word=holds_every_word(search_key, company.name_key),
+            every_word=every_word,
             city_in_name=city_in_name(city, company.name_key),
             trade_name=trade_name, trade_every_word=trade_every_word, trade_similarity=trade_similarity,
             trade_place_agrees=agreement is not None, trade_place_by_county=agreement == "county",
             zip_match=zip_match, trade_zip_agrees=trade_zip_agrees,
-            zip_comes_first=trade_zip_agrees or zip_match and any(fits_the_typed_name(search_key, key) for key in (company.name_key, name_key(trade_name.trade_name) if trade_name else "")),
+            zip_comes_first=trade_zip_agrees or zip_match and any(name_fits(business_name, name) for name in (company.entity_name, trade_name.trade_name if trade_name else "")),
             trades_under_typed_name=trade_name is not None and trade_similarity >= 100 - TRADE_NAME_FIRST_WITHIN,   # the carried name, which is the one the card shows
-            found_by_registered_name=company.document_number in by_registered_name or holds_every_word(search_key, company.name_key),   # a name that holds every typed word is never said to be "not found": the registered-name step can leave such a company out, when its limit is full or the name falls under its word-similarity cut-off
+            found_by_registered_name=company.document_number in by_registered_name or every_word,   # a name that holds every typed word is never said to be "not found": the registered-name step can leave such a company out, when its limit is full or the name falls under its word-similarity cut-off
         ))
     candidates.sort(key=order)
     if order is by_words_then_city:                                # the app's order. The two older orders stay as they were measured
@@ -1109,6 +1148,41 @@ def and_spellings(business_name: str) -> list[str]:
     return list(dict.fromkeys([typed, as_ampersand, as_word]))     # a dict keeps the first of each and the order they came in
 
 
+PLURAL_WORDS = frozenset("""
+ACCESSORIES ACQUISITIONS ACRES ADVENTURES ADVISORS AESTHETICS APARTMENTS ASSETS ASSOCIATES ATLAS BRANDS
+CABINETS CENTERS CHARLES CHARTERS CITRUS CLEANERS COMMUNICATIONS COMPANIES CONCEPTS CONSULTANTS CREATIONS
+DAVIS DESIGNS DEVELOPERS DISTRIBUTORS DOORS DREAMS ELECTRONICS ENTERPRISES ESTATES EVENTS EXPERTS FARMS
+FASHIONS FILMS FLOORS FLOWERS FOODS GARDENS GAS GIFTS GRAPHICS HANDS HOLDINGS HOMES IMPORTS IMPROVEMENTS
+INDUSTRIES INNOVATIONS INSPECTIONS INSTALLATIONS INTERIORS INVERSIONES INVESTMENTS INVESTORS JAMES JONES LABS
+LAKES LAS LOGISTICS LOS MINISTRIES MOTORS MULTISERVICES MYERS NAILS NAPLES OAKS OASIS OFFICES OPERATIONS PALMS
+PARTNERS PARTS PAVERS PINELLAS PINES PLUS POOLS PRODUCTIONS PRODUCTS PROFESSIONALS PROMOTIONS PROPERTIES
+RECORDS RENOVATIONS RENTALS REPAIRS RESOURCES SALES SERVICES SHORES SOLUTIONS SPECIALISTS SPORTS SPRINGS
+STRATEGIES STUDIOS SUPPLIES SYSTEMS TECHNOLOGIES THOMAS TOURS TRANS VENTURES VILLAS WINDOWS WORKS
+""".split())
+# Words in S that a lookup never splits into two (possessive_spelling), because on the register
+# they are hardly ever written with an 'S. SERVICES stands in 681,484 company names and SERVICE'S
+# in 694. The list is every word in S, those in SS aside, that stood in 5,000 names or more on
+# Dec 24, 2026, with an 'S in under 1 of 100. They are also the words whose lookup is slowest.
+# Only the lookup reads this list: in the comparison SERVICES and SERVICE'S are one word.
+
+
+def possessive_spelling(key: str) -> str:
+    """A simplified name with every word that can hold an 'S split the way the register stores it: JOES PIZZA becomes JOE S PIZZA."""
+    return " ".join(f"{word[:-1]} S" if can_hold_an_apostrophe(word) else word for word in key.split())
+
+
+def can_hold_an_apostrophe(word: str) -> bool:
+    """True for a word in S that a lookup splits, because it can be a name with its 'S closed up: JOES, and not GLASS or SERVICES.
+
+    A word of two letters is not split, and a typed J'S is not asked for closed up either
+    (LONGER_POSSESSIVE). J S SERVICES is the slowest kind of name there is:
+    with that lookup "js services" took 8 seconds in place of 5 on a copy of the register. A
+    J'S that the typed spelling finds still counts as JS. Of 110 such names typed without
+    the apostrophe, 93 come first that way, 107 with the lookup, and 64 did before.
+    """
+    return len(word) > 2 and word.endswith("S") and not word.endswith("SS") and word not in PLURAL_WORDS
+
+
 NEAR_WORD = 80
 # From this Jaro-Winkler similarity on, a word of a registered name counts as the word that was typed:
 # NOBLE for NOBLES is 96, SON for SONS 94, and CO for COMPANY 80. One initial for another is 0.
@@ -1132,11 +1206,59 @@ def fits_but_for_the_and(typed_name: str, registered_name: str) -> bool:
     registered name joins the same two words as one of the typed name, in the same order.
     And the registered name has every typed word, legal endings, AND and THE aside
     (typed_words). It may go on: IBIS & REED ROOFING, LLC fits a typed "Ibis and Reeds".
+    One reading of an 'S is enough (possessive_readings): closed up, the "and" of JOE'S & SONS
+    joins JOES and SONS, and as written it joins S and SONS, which a typed "joe s and sons" needs.
     """
+    return any(joins_the_same_words(typed, registered) for typed, registered in possessive_readings(typed_name, registered_name))
+
+
+def joins_the_same_words(typed_name: str, registered_name: str) -> bool:
+    """The test of fits_but_for_the_and() for two names in one reading."""
     registered_words = name_key(registered_name).split()
     return (any(near(typed_left, left) and near(typed_right, right)
                 for typed_left, typed_right in joined_by_and(typed_name) for left, right in joined_by_and(registered_name))
             and all(any(near(typed_word, word) for word in registered_words) for typed_word in typed_words(name_key(typed_name))))
+
+
+POSSESSIVE_WORD = re.compile(f"[A-Z0-9]+{APOSTROPHE}S(?![A-Z0-9])")
+
+
+def fits_but_for_the_apostrophe(typed_name: str, registered_name: str) -> bool:
+    """True when a registered name can be the typed name, whichever of the two writes an 'S without its apostrophe.
+
+    Two things have to hold, each word but for a typing slip. The registered name has every
+    typed word (name_fits). And a typed word in S is a word that one of the two names writes
+    with an 'S. Without that, "joe roofing" would bring in every JOE'S ROOFING.
+    """
+    possessives = {name_key(possessives_closed_up(word)) for name in (typed_name, registered_name) for word in POSSESSIVE_WORD.findall(name.upper())}
+    typed = [word for word in typed_words(name_key(possessives_closed_up(typed_name))) if word.endswith("S")]
+    return any(jaro_winkler_similarity(word, possessive) >= TYPING_SLIP for word in typed for possessive in possessives) and name_fits(typed_name, registered_name)
+
+
+def fits_but_for_both(typed_name: str, registered_name: str) -> bool:
+    """True when both tests above hold: JOE'S & SONS for a typed "joes and sons"."""
+    return fits_but_for_the_and(typed_name, registered_name) and fits_but_for_the_apostrophe(typed_name, registered_name)
+
+
+def other_spellings(business_name: str) -> list[tuple[str, Callable[[str, str], bool]]]:
+    """The other simplified names step 1 is asked for, each with the test that a name it brings back has to pass.
+
+    First the other spellings of an "and" (and_spellings). Then the same spellings with their
+    'S written the other way, because the register's JOE'S PIZZA is stored as JOE S PIZZA: a
+    typed "joes pizza" is asked for as JOE S PIZZA too, and a typed "joe's pizza" as JOES
+    PIZZA. A name with no "and" and no word that can hold an 'S has none, so it costs no lookup.
+    """
+    typed, *by_and = and_spellings(business_name)
+    if POSSESSIVE.search(business_name.upper()):
+        by_apostrophe, *by_both = and_spellings(possessives_closed_up(business_name, LONGER_POSSESSIVE))
+    else:
+        by_apostrophe, *by_both = [possessive_spelling(key) for key in (typed, *by_and)]
+    tests = [*((key, fits_but_for_the_and) for key in by_and), (by_apostrophe, fits_but_for_the_apostrophe), *((key, fits_but_for_both) for key in by_both)]
+    asked: dict[str, Callable[[str, str], bool]] = {}
+    for key, test in tests:
+        if key != typed:
+            asked.setdefault(key, test)                            # one question for each spelling, with the first test that names it
+    return list(asked.items())
 
 
 def under_the_typed_name(typed_name: str, candidate: Candidate) -> bool:
@@ -1184,33 +1306,33 @@ def search_pool(backend: SearchBackend, business_name: str, city: str = "", pool
                 order: Callable[[Candidate], tuple] = RANK_ORDER, zip_code: str = "") -> list[Candidate]:
     """Both steps, keeping the WHOLE reranked pool. The shortlist is built from this, so that it can see every tie.
 
-    Step 1 is asked once for each spelling of an "and" (and_spellings), up to `pool` names a
-    question. Everything the typed spelling finds is kept. The other spelling is asked for one
-    reason, to find the same name registered with it, and two rules hold it to that:
+    Step 1 is asked once for each spelling of an "and" and of an 'S (other_spellings), up to
+    `pool` names a question. Everything the typed spelling finds is kept. The others are asked
+    for one reason, to find the same name registered with them, and two rules hold them to that:
 
-      1. Of its answers only the ones that fit the typed name but for the "and" are kept
-         (fits_but_for_the_and). It can be a broad question: "Marlow and Company" is asked for
-         as MARLOW COMPANY too, the lookup leaves a legal ending out, and so it brings back
-         every kind of MARLOW.
-      2. A longer name that it adds passes a company that is on the page under the
+      1. Of their answers only the ones that fit the typed name but for the "and" or the
+         apostrophe are kept (other_spellings names the test for each). It can be a broad
+         question: "Marlow and Company" is asked for as MARLOW COMPANY too, the lookup leaves
+         a legal ending out, and so it brings back every kind of MARLOW.
+      2. A longer name that they add passes a company that is on the page under the
          typed name only by the typed ZIP code (typed_names_keep_their_places).
 
     The reviews of this change found both cases on the real register. No saved test note
     shows either.
 
     Step 2 is the same for all of them: it compares each name with the typed one and counts
-    "and" and "&" as one word (readings).
+    "and" and "&" as one word, and JOES and JOE'S (readings).
     """
     if not name_key(business_name):                                # nothing to search for: no candidates, and no guess
         return []
     by_trade_name = getattr(backend, "by_trade_name", None)        # the trade-name step (leg F2). None for a backend that has none, or that switched it off
-    typed, *other_spellings = and_spellings(business_name)
+    typed, others = name_key(business_name), other_spellings(business_name)
     companies = backend.nearest(typed, pool)                       # step 1: the registered names near the typed name
     trade_names = by_trade_name(typed, pool) if by_trade_name else []   # and the active trade names near it, each with its company
     found = rank(companies, business_name, city, limit=None, order=order, trade_names=trade_names, zip_code=zip_code)
-    added = [company for spelling in other_spellings for company in backend.nearest(spelling, pool) if fits_but_for_the_and(business_name, company.entity_name)]
-    added_trade_names = [(company, trade_name) for spelling in other_spellings if by_trade_name
-                         for company, trade_name in by_trade_name(spelling, pool) if fits_but_for_the_and(business_name, trade_name.trade_name)]
+    added = [company for spelling, fits in others for company in backend.nearest(spelling, pool) if fits(business_name, company.entity_name)]
+    added_trade_names = [(company, trade_name) for spelling, fits in others if by_trade_name
+                         for company, trade_name in by_trade_name(spelling, pool) if fits(business_name, trade_name.trade_name)]
     if not added and not added_trade_names:                        # no other spelling, or nothing under it
         return found
     everyone = rank(companies + added, business_name, city, limit=None, order=order, trade_names=trade_names + added_trade_names, zip_code=zip_code)   # rank() lists a company once, however many questions found it
@@ -1237,11 +1359,10 @@ def name_or_zip_code(backend: SearchBackend, business_name: str, zip_code: str, 
     A closed company's name counts too, because Datum shows inactive companies. So a name
     that holds the number by chance keeps the ZIP code from counting, as before.
     """
-    search_key = name_key(name_with_zip)
     for found in search_pool(backend, name_with_zip) if name_with_zip else ():
-        names = [found.company.name_key, *([name_key(found.trade_name.trade_name)] if found.trade_name else [])]
+        names = [found.company.entity_name, *([found.trade_name.trade_name] if found.trade_name else [])]
         # The number is compared whole: one digit away is another store, or another ZIP code.
-        if any(zip_code in key.split() and fits_the_typed_name(search_key, key) for key in names):
+        if any(zip_code in name_key(name).split() and name_fits(name_with_zip, name) for name in names):
             return name_with_zip, ""
     return business_name, zip_code
 
