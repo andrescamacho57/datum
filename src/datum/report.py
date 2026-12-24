@@ -162,10 +162,7 @@ def run(note: str, extract: Callable[[str], dict], search_backend: SearchBackend
                 break
             note += " " + extra
             continue
-        say("\n" + wording.READ_AS.format(fields=", ".join(
-            part for part in (wording.FIELD_BUSINESS_NAME.format(value=business_name),
-                              wording.FIELD_CITY.format(value=city) if city else "",
-                              wording.FIELD_STREET.format(value=street) if street else "") if part)))
+        say("\n" + wording.READ_AS.format(fields=", ".join(wording.name_typed(business_name, city, street))))
         short = shortlist(search_pool(search_backend, business_name, city), city_given=bool(city))
         if not short.candidates:            # the page's own sentence for a name no company is close to (rule S18: the same sentences)
             say(wording.NO_COMPANY_FOUND)

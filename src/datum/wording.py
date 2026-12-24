@@ -842,7 +842,7 @@ def name_rule_group(city_given: bool) -> tuple[str, tuple[str, ...]]:
 
 
 def name_typed(business_name: str, city: str, street: str) -> tuple[str, ...]:
-    """What a name search read from the note, for the GROUP_YOU_TYPED group of its fold."""
+    """What a name search read from the note, for the line above its list and the GROUP_YOU_TYPED group of its fold."""
     return tuple(part for part in (FIELD_BUSINESS_NAME.format(value=business_name), FIELD_CITY.format(value=city) if city else "",
                                    FIELD_STREET.format(value=street) if street else "") if part)
 
@@ -874,11 +874,7 @@ def identified_by_address_text(street: str, city: str, others_listed: int, house
 
 def identified_text(business_name: str, city: str, street: str, level: str, evidence: tuple[str, ...], tied_others: int) -> str:
     """The identification line, built from the EXTRACTED fields only. The typed note is not an input (rule W6)."""
-    fields = [FIELD_BUSINESS_NAME.format(value=business_name)]
-    if city:
-        fields.append(FIELD_CITY.format(value=city))
-    if street:
-        fields.append(FIELD_STREET.format(value=street))
+    fields = name_typed(business_name, city, street)
     line = IDENTIFIED_BY_SEARCH.format(fields=", ".join(fields), level=level, evidence="; ".join(evidence))
     tied = tied_text(tied_others, level)
     return f"{line} {tied}" if tied else line

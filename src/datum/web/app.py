@@ -381,10 +381,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         except Exception as error:          # the database cannot be reached
             log.warning("the search failed: %s", type(error).__name__)
             return page(request, "message.html", status=503, heading=wording.SEARCH_HEADING, message=wording.SEARCH_UNAVAILABLE, form=True)
-        read_as = wording.READ_AS.format(fields=", ".join(
-            part for part in (wording.FIELD_BUSINESS_NAME.format(value=business_name),
-                              wording.FIELD_CITY.format(value=city) if city else "",
-                              wording.FIELD_STREET.format(value=street) if street else "") if part))
+        read_as = wording.READ_AS.format(fields=", ".join(wording.name_typed(business_name, city, street)))
         if not short.candidates:
             return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.NO_COMPANY_FOUND, read_as=read_as, form=True)
 
