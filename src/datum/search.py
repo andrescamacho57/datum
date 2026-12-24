@@ -312,6 +312,30 @@ def name_key(name: str) -> str:
     return re.sub(NAME_KEY_PATTERN, " ", name.upper()).strip()
 
 
+GARBLED = re.compile("[\u0080-\u00ff]{2,}")
+# Two or more characters in a row that each fit in one byte and are no plain letter, digit or
+# sign: the only place a garbled sign can be. A real \u00e9 mostly stands alone.
+
+
+def signs_restored(text: str) -> str:
+    """A name with its garbled signs read right: TOMATO\u00e2\u0080\u0099S becomes TOMATO\u2019S, and CAF\u00c3\u00a9 becomes CAF\u00e9.
+
+    The state's trade-name file has fields of a fixed width in bytes, so Datum loads each byte
+    as one character (snowflake/02_raw_layer.sql). But the names are written in UTF-8, where
+    a sign outside A to Z takes two to four bytes. The bytes are all still there, so they are
+    put together again here. What does not read as UTF-8 stays as it is, and so does a text
+    that was right already.
+    """
+    def as_utf_8(found: re.Match) -> str:
+        try:
+            return found.group().encode("latin-1").decode("utf-8")   # latin-1: one character is one byte, both ways
+        except UnicodeDecodeError:
+            return found.group()
+    text = GARBLED.sub(as_utf_8, text)
+    text = text.replace("'\u0080\u0099", "'")                         # eight names: the first of an apostrophe's three bytes is an apostrophe already
+    return re.sub("[\u0091-\u0097]", lambda found: found.group().encode("latin-1").decode("cp1252"), text)   # two names: a quote or a dash in the older code of Windows
+
+
 def jaro_winkler_similarity(left: str, right: str) -> int:
     """Jaro-Winkler similarity of two texts, as a whole number from 0 to 100.
 
@@ -360,11 +384,10 @@ def jaro_winkler_similarity(left: str, right: str) -> int:
     return int(score * 100)                                        # int() cuts a fraction down to the whole number below it
 
 
-APOSTROPHE = "(?:['\u2019\u2018`\u00b4]|\u00c2\u0080\u0099|\u00c2\u00b4)"
+APOSTROPHE = "['\u2019\u2018`\u00b4]"
 # The signs that stand for an apostrophe: the plain one, the curly \u2019 that a phone types,
-# and three signs typed in its place. The last two are how a curly apostrophe and an acute
-# accent look, in capitals, where a file was read in the wrong character set. The state's own
-# trade-name file holds them so: about 1 in 15 active trade names with an 'S has that one.
+# and three signs typed in its place. The state's trade-name file is stored with garbled ones,
+# and signs_restored() has read those right before a name gets here.
 POSSESSIVE = re.compile(f"(?<=[A-Z0-9]){APOSTROPHE}S(?![A-Z0-9])")
 # An 'S at the end of a word, in capitals: JOE'S, and not O'SHEA.
 LONGER_POSSESSIVE = re.compile(f"(?<=[A-Z0-9]{{2}}){APOSTROPHE}S(?![A-Z0-9])")
@@ -1480,7 +1503,7 @@ def why_matched(candidate: Candidate, city_given: bool) -> list[tuple[str, bool]
         reasons.append((sentence.format(trade_name=trade_name.trade_name, registration_number=trade_name.registration_number), True))
         if candidate.trade_place_agrees:
             reasons.append((wording.WHY_TRADE_PLACE_COUNTY.format(county=trade_name.registration_county) if candidate.trade_place_by_county
-                            else wording.WHY_TRADE_PLACE_CITY.format(city=trade_name.mailing_city), True))
+                            else wording.WHY_TRADE_PLACE_CITY.format(city=signs_restored(trade_name.mailing_city)), True))
         if candidate.trade_zip_agrees:
             reasons.append((wording.WHY_TRADE_ZIP.format(zip_code=trade_name.mailing_zip), True))
     if candidate.zip_match:
@@ -1533,7 +1556,7 @@ def trade_place_evidence(candidate: Candidate) -> str | None:
         return None
     if candidate.trade_place_by_county:
         return wording.EVIDENCE_TRADE_PLACE_COUNTY.format(county=trade_name.registration_county)
-    return wording.EVIDENCE_TRADE_PLACE_CITY.format(city=trade_name.mailing_city)
+    return wording.EVIDENCE_TRADE_PLACE_CITY.format(city=signs_restored(trade_name.mailing_city))
 
 
 def trade_zip_evidence(candidate: Candidate) -> str | None:
@@ -1836,11 +1859,13 @@ def company_from_row(row) -> Company:
 
 
 def trade_name_from_row(row) -> TradeName:
-    """One database row, in TRADE_NAME_COLUMNS order, as a TradeName whose fetch time is in UTC. The same conversion as company_from_row."""
+    """One database row, in TRADE_NAME_COLUMNS order, as a TradeName whose fetch time is in UTC (as company_from_row does) and whose name has its real signs."""
     values = list(row)
     at = TRADE_NAME_COLUMNS.index("fetched_at")                    # found by name, so a reordered column list can't shift it
     if isinstance(values[at], datetime) and values[at].tzinfo is not None:
         values[at] = values[at].astimezone(timezone.utc)
+    name = TRADE_NAME_COLUMNS.index("trade_name")
+    values[name] = signs_restored(values[name])
     return TradeName(*values)
 
 

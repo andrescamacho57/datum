@@ -556,7 +556,7 @@ Action codes found, snapshot and dailies together: `REN` renewal 521,968, `CHF` 
 - **Owners.** The 809,077 registrations have 913,747 filled owner blocks: 554,444 marked `C` and 359,303 marked `P`. 517,568 registrations have only company owners, 267,760 have only person owners, and 23,749 have both. 233 owners marked `P` in the snapshot have a name that holds a legal-entity word, and they are treated as people all the same, because the state's mark decides.
 - **The owner's document number is almost always there.** 553,717 of the 554,444 company owners give a charter number. For 548,329 of them a company in our register has that document number, and for 5,388 none does: the number is free text, a company from another state, or a company formed after our company files were published (2026-10-07, plus the one daily file of 2026-10-09).
 - **Dates.** 85 registrations have a filed date that is before 1900 or later than the file they came in, and 58 have an expiration date outside 1990 to 2100. Past staging those dates are treated as unknown.
-- **Characters.** 7,782 lines of the registrations snapshot hold a byte above 127 (an accented letter in Latin-1), and 2 lines of the events snapshot hold a NUL byte.
+- **Characters.** 7,782 lines of the registrations snapshot hold a byte above 127, and 2 lines of the events snapshot hold a NUL byte. In the names Datum shows, such a byte is nearly always part of a UTF-8 sign, such as ’ or é, which takes two to four bytes. The load reads each byte as one character, so that the field positions hold, and `search.signs_restored` puts the signs together again.
 
 ### Terms
 
