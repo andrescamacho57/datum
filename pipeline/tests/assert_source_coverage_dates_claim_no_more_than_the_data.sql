@@ -46,13 +46,13 @@ manifest_files as (
         fetched_at_utc,
         is_approximate
     from {{ ref('stg_datum__fetch_manifest') }}
-    where source not in ('sunbiz_fic', 'fdacs')
-    -- The fictitious-name files (leg F1) and the food store permits (leg N1)
-    -- are left out by name. source_coverage lists the sources a report checks
-    -- for flags, and neither a trade name nor a store is a flag: each row of
-    -- company_trade_names carries its own fetch time. Only these sources are
-    -- left out, so any other new source in the manifest still fails branch 5
-    -- below until source_coverage lists it.
+    where source not in ('sunbiz_fic', 'fdacs', 'tax_roll', 'duval_tax_roll')
+    -- The fictitious-name files (leg F1) and the food store permits and tax
+    -- rolls (leg N1) are left out by name. source_coverage lists the sources a
+    -- report checks for flags, and neither a trade name nor a store is a flag:
+    -- each row of company_trade_names carries its own fetch time. Only these
+    -- sources are left out, so any other new source in the manifest still
+    -- fails branch 5 below until source_coverage lists it.
 ),
 
 newest as (
