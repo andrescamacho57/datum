@@ -27,14 +27,28 @@ sources:
       - name: dbpr_licenses
         # datum.raw.dbpr_licenses.
         description: >
-          One row per line of DBPR's construction licensee file
-          (CONSTRUCTIONLICENSE_1.csv), one text column per field, untouched.
+          One row per line of DBPR's construction licensee file, one text
+          column per field, untouched. Every download is kept, under a name
+          that starts with its date (20270105_CONSTRUCTIONLICENSE_1.csv), and
+          staging reads the newest.
           The state leaves out null-and-void, delinquent and involuntarily
           inactive licenses, so "not in this table" does not mean "never licensed".
+        # A license that is missing from the newest file leaves the report, so
+        # a file cut short must stop here (macros/state_lists.sql).
+        data_tests:
+          - whole_state_list:
+              name: dbpr_licenses_lists_are_whole
+              arguments:
+                name_pattern: 'CONSTRUCTIONLICENSE_1[.]csv[.]gz'
+          - state_list_date_fits_its_fetch:
+              name: dbpr_licenses_list_dates_fit_their_fetch
 
       - name: dbpr_discipline
         # datum.raw.dbpr_discipline.
         description: >
           One row per data line of DBPR's licensed-contractor discipline files
-          (contractor_disc_lic_<fiscal year>.csv, five fiscal years), one text
-          column per field, untouched. Respondents are individuals.
+          (contractor_disc_lic_<fiscal year>.csv), one text column per field,
+          untouched. Every download of a fiscal year is kept, and staging reads
+          the newest of each. Respondents are individuals. No test compares a
+          year with its older file: no page shows these records (ruling R12),
+          and that test has to be there before one does.

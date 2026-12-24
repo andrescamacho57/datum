@@ -26,6 +26,12 @@
   not hold. A daily file with the SAME date is newer than the list: the lists
   dated 2026-10-03 stop at Oct 2.
 
+  DBPR (the Department of Business and Professional Regulation) sends full
+  files too, and dates them nowhere. The date in front of a DBPR name is the
+  day the file was downloaded:
+
+      20270105_CONSTRUCTIONLICENSE_1.csv.gz
+
   Why the name, and not the newest date inside the file: a record can carry a
   date that has not come yet. The company list written on 2026-10-07 holds a
   company dated 2026-12-18.
@@ -59,5 +65,7 @@
             then '2026-10-03'::date
         when regexp_like({{ source_file }}, 'cordata[0-9]\\.txt\\.gz')
             then '2026-10-07'::date
+        when {{ source_file }} = 'CONSTRUCTIONLICENSE_1.csv.gz' or regexp_like({{ source_file }}, 'contractor_disc_lic_(2122|2223|2324|2425|2526)\\.csv\\.gz')
+            then '2026-11-12'::date
     end
 {%- endmacro %}
