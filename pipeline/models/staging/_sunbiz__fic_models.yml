@@ -140,6 +140,8 @@ unit_tests:
       rpad fills a line with blanks up to the length the state documents.
     model: stg_sunbiz__fic_filings
     given:
+      - input: ref('stg_datum__state_lists')     # read by no line of the model: it only makes dbt wait for the tests on the lists
+        rows: []
       - input: source('sunbiz', 'sunbiz_fic_filings')
         format: sql
         rows: |
