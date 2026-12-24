@@ -7,6 +7,13 @@
 -- only liens the state considers active, so being in it means "active on the
 -- snapshot date"; the daily events files then say what was released after.
 --
+-- A lien the latest snapshot does not hold is closed: the state has dropped it
+-- from its active list, most often because it ran out. One case looks the same
+-- and is not: a lien filed so close to the snapshot that the snapshot was cut
+-- before it arrived. The October 2026 list is dated Oct 3 and its newest lien
+-- was filed on Oct 1. So a lien from a daily file is closed this way only when
+-- it was filed on a day the snapshot covers whole (STEP 6, question Q155).
+--
 -- Where the status comes from (ruling R5): the FILINGS file only. The status
 -- letter repeated on debtor and secured-party rows is ignored.
 --
@@ -55,7 +62,15 @@ latest_snapshot as (
     -- 6 closes it. A snapshot that arrives cut short would make its missing
     -- liens look closed, so the tests on the lists
     -- (macros/state_lists.sql) hold this model back.
-    select max(published_on) as snapshot_date
+    select
+        max(published_on)                            as snapshot_date,
+        max_by(source_file, published_on)            as snapshot_file,
+        -- max_by(a, b) returns the value of a on the row where b is largest:
+        -- the name of the newest snapshot's filings file. A snapshot is one
+        -- filings file, so all its rows name the same one.
+        max(case when filing_date <= published_on then filing_date end) as covers_to
+        -- The day the newest lien in a snapshot was filed: how far it reaches.
+        -- The case leaves out a filing date mistyped into the future.
     from {{ ref('stg_sunbiz__flr_filings') }}
     where source_kind = 'quarterly'
 ),
@@ -143,9 +158,41 @@ odd_party_rows as (
     select filing_doc_number from {{ ref('stg_sunbiz__flr_debtors') }} where filing_status = 'C'
     union
     select filing_doc_number from {{ ref('stg_sunbiz__flr_secured') }} where filing_status = 'C'
+),
+
+reasons as (
+    -- STEP 6: why each lien is closed. NULL = it is open.
+    select
+        f.filing_doc_number,
+        case
+            when f.filing_status <> 'A'              then 'filing_status_not_active'
+            -- Ruling R5: the filings file says lapsed or terminated.
+
+            when r.has_later_release                 then 'certificate_of_release'
+            -- A certificate of release was published after the lien (ruling
+            -- R6), whether or not its date could be read. A lien with no
+            -- release at all has no row in releases, so this is NULL, which a
+            -- case treats as "not true". It stands before the next line
+            -- because a certificate says more than a gap in a list.
+
+            when f.published_on < s.snapshot_date
+                 and (f.source_kind = 'quarterly' or f.filing_date < s.covers_to)
+                                                     then 'not_in_latest_snapshot'
+            -- The newest row we hold for this lien is older than the latest
+            -- snapshot, so that snapshot does not list it. A lien from a daily
+            -- file must also have been filed before the day of the snapshot's
+            -- newest lien, because that last day may be only partly in it. A
+            -- daily file of the snapshot's own date is not older than the
+            -- snapshot, so its liens stay open too.
+        end                                          as closed_reason
+    from filing_rows as f
+    cross join latest_snapshot as s
+    -- cross join = attach the single snapshot row to every lien.
+    left join releases as r
+        on r.filing_doc_number = f.filing_doc_number
 )
 
--- STEP 6: one row per lien, open or closed.
+-- STEP 7: one row per lien, open or closed.
 select
     f.filing_doc_number,
     f.filing_date,
@@ -153,29 +200,14 @@ select
     -- The date of the state file the lien is in: the snapshot date, or the
     -- date of the daily file that first carried it.
 
-    case
-        when f.filing_status <> 'A'                                  then 'closed'
-        -- Ruling R5: the filings file says lapsed or terminated.
-        when f.source_kind = 'quarterly' and f.published_on < s.snapshot_date then 'closed'
-        -- In an older snapshot but not in the latest one: the state has
-        -- dropped it from its active list.
-        when f.source_kind = 'daily' and f.published_on <= s.snapshot_date    then 'closed'
-        -- Filed before the latest snapshot and not in it: same reading.
-        when r.has_later_release                                     then 'closed'
-        -- A certificate of release was published after the lien (ruling R6),
-        -- whether or not its date could be read. A lien with no release at
-        -- all has no row in releases, so this is NULL, which a case treats
-        -- as "not true".
-        else 'open'
-    end                                              as lien_status,
-
-    case
-        when f.filing_status <> 'A'                                  then 'filing_status_not_active'
-        when f.source_kind = 'quarterly' and f.published_on < s.snapshot_date then 'not_in_latest_snapshot'
-        when f.source_kind = 'daily' and f.published_on <= s.snapshot_date    then 'not_in_latest_snapshot'
-        when r.has_later_release                                     then 'certificate_of_release'
-    end                                              as closed_reason,
+    iff(c.closed_reason is null, 'open', 'closed')   as lien_status,
+    c.closed_reason,
     -- Why a closed lien is closed. NULL on an open lien.
+
+    case when c.closed_reason = 'not_in_latest_snapshot' then s.snapshot_date end as missing_from_snapshot_on,
+    case when c.closed_reason = 'not_in_latest_snapshot' then s.snapshot_file end as missing_from_snapshot_file,
+    -- The date and the name of the snapshot that no longer lists the lien.
+    -- NULL when the lien is open, or closed for another reason.
 
     r.released_on,
     -- The filing date of the certificate of release that closed it. For the
@@ -206,8 +238,8 @@ select
     -- The state file the closing release came from. NULL on an open lien.
 
 from filing_rows as f
+inner join reasons as c        on c.filing_doc_number = f.filing_doc_number
 cross join latest_snapshot as s
--- cross join = attach the single snapshot_date row to every lien.
 left join releases as r        on r.filing_doc_number = f.filing_doc_number
 left join discharges as d      on d.filing_doc_number = f.filing_doc_number
 left join odd_party_rows as o  on o.filing_doc_number = f.filing_doc_number

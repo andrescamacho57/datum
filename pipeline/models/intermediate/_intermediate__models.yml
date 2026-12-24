@@ -100,7 +100,7 @@ models:
 
 
   - name: int_federal_liens_status
-    description: One row per federal tax lien, open or closed per ruling R6, with the date of any release or discharge and a mark on liens that ruling R7 says produce no flag. No names.
+    description: One row per federal tax lien, open or closed per ruling R6, with the date of any release or discharge, the snapshot that no longer lists it if that is why it is closed, and a mark on liens that ruling R7 says produce no flag. No names.
 
     columns:
 
@@ -671,6 +671,58 @@ unit_tests:
           - {filing_doc_number: L9, lien_status: closed, closed_reason: certificate_of_release,   released_on: null,       discharge_recorded_on: null,       is_unexplained: false, unexplained_reason: null,                                               release_source_file: 20261109flre.txt.gz}
           - {filing_doc_number: L10, lien_status: open,  closed_reason: null,                     released_on: null,       discharge_recorded_on: null,       is_unexplained: true,  unexplained_reason: release_recorded_before_the_snapshot_that_lists_it, release_source_file: null}
           - {filing_doc_number: L11, lien_status: closed, closed_reason: certificate_of_release,  released_on: null,       discharge_recorded_on: null,       is_unexplained: false, unexplained_reason: null,                                               release_source_file: 20261105flre.txt.gz}
+
+  - name: a_lien_the_newest_snapshot_leaves_out_is_closed
+    description: >
+      Eleven liens after a second snapshot. The older one is dated Oct 3,
+      2026, and the newer one Jan 3, 2027. The newest lien in it, M0, was
+      filed on Dec 30, 2026. M1 is in both. M2 is only in the older one. M3
+      is too, and a release was published for it in November, so the release
+      is the reason given. M4 came in a daily file in November and is in no
+      snapshot. M5 came in a daily file and is in the newer snapshot. M6 was
+      filed on Dec 31, after the snapshot's newest lien, and M10 on Dec 30,
+      the same day as it, a day that may be only partly in the snapshot: the
+      absence of both says nothing. M7 came in a daily file of the snapshot's
+      own date and M8 in a later one. M9 carries a filing date mistyped into
+      the future, which must not make the snapshot look as if it reached that
+      far.
+    model: int_federal_liens_status
+    given:
+      - input: ref('stg_sunbiz__flr_filings')
+        rows:
+          - {filing_doc_number: M1, filing_date: 2020-01-01, filing_status: A, source_kind: quarterly, published_on: 2026-10-03, source_file: FLRF.TXT.gz,          loaded_at: 2026-11-12}
+          - {filing_doc_number: M2, filing_date: 2016-12-01, filing_status: A, source_kind: quarterly, published_on: 2026-10-03, source_file: FLRF.TXT.gz,          loaded_at: 2026-11-12}
+          - {filing_doc_number: M3, filing_date: 2020-01-01, filing_status: A, source_kind: quarterly, published_on: 2026-10-03, source_file: FLRF.TXT.gz,          loaded_at: 2026-11-12}
+          - {filing_doc_number: M4, filing_date: 2026-11-04, filing_status: A, source_kind: daily,     published_on: 2026-11-04, source_file: 20261104flrf.txt.gz,  loaded_at: 2026-11-18}
+          - {filing_doc_number: M5, filing_date: 2026-11-04, filing_status: A, source_kind: daily,     published_on: 2026-11-04, source_file: 20261104flrf.txt.gz,  loaded_at: 2026-11-18}
+          - {filing_doc_number: M6, filing_date: 2026-12-31, filing_status: A, source_kind: daily,     published_on: 2026-12-31, source_file: 20261231flrf.txt.gz,  loaded_at: 2027-01-01}
+          - {filing_doc_number: M10, filing_date: 2026-12-30, filing_status: A, source_kind: daily,    published_on: 2026-12-30, source_file: 20261230flrf.txt.gz,  loaded_at: 2026-12-31}
+          - {filing_doc_number: M1, filing_date: 2020-01-01, filing_status: A, source_kind: quarterly, published_on: 2027-01-03, source_file: 20270103_FLRF.TXT.gz, loaded_at: 2027-01-04}
+          - {filing_doc_number: M5, filing_date: 2026-11-04, filing_status: A, source_kind: quarterly, published_on: 2027-01-03, source_file: 20270103_FLRF.TXT.gz, loaded_at: 2027-01-04}
+          - {filing_doc_number: M9, filing_date: 2062-01-01, filing_status: A, source_kind: quarterly, published_on: 2027-01-03, source_file: 20270103_FLRF.TXT.gz, loaded_at: 2027-01-04}
+          - {filing_doc_number: M0, filing_date: 2026-12-30, filing_status: A, source_kind: quarterly, published_on: 2027-01-03, source_file: 20270103_FLRF.TXT.gz, loaded_at: 2027-01-04}
+          - {filing_doc_number: M7, filing_date: 2027-01-03, filing_status: A, source_kind: daily,     published_on: 2027-01-03, source_file: 20270103flrf.txt.gz,  loaded_at: 2027-01-04}
+          - {filing_doc_number: M8, filing_date: 2027-01-08, filing_status: A, source_kind: daily,     published_on: 2027-01-08, source_file: 20270108flrf.txt.gz,  loaded_at: 2027-01-09}
+      - input: ref('stg_sunbiz__flr_events')
+        rows:
+          - {filing_doc_number: M3, event_doc_number: E3, action_code: COR, event_filing_date: 2026-11-04, published_on: 2026-11-04, source_file: 20261104flre.txt.gz, loaded_at: 2026-11-18}
+      - input: ref('stg_sunbiz__flr_debtors')
+        rows: []
+      - input: ref('stg_sunbiz__flr_secured')
+        rows: []
+    expect:
+      rows:
+          - {filing_doc_number: M0, lien_status: open,   closed_reason: null,                   missing_from_snapshot_on: null,       missing_from_snapshot_file: null,                 release_source_file: null,                lien_published_on: 2027-01-03}
+          - {filing_doc_number: M1, lien_status: open,   closed_reason: null,                   missing_from_snapshot_on: null,       missing_from_snapshot_file: null,                 release_source_file: null,                lien_published_on: 2027-01-03}
+          - {filing_doc_number: M2, lien_status: closed, closed_reason: not_in_latest_snapshot, missing_from_snapshot_on: 2027-01-03, missing_from_snapshot_file: 20270103_FLRF.TXT.gz, release_source_file: null,                lien_published_on: 2026-10-03}
+          - {filing_doc_number: M3, lien_status: closed, closed_reason: certificate_of_release, missing_from_snapshot_on: null,       missing_from_snapshot_file: null,                 release_source_file: 20261104flre.txt.gz, lien_published_on: 2026-10-03}
+          - {filing_doc_number: M4, lien_status: closed, closed_reason: not_in_latest_snapshot, missing_from_snapshot_on: 2027-01-03, missing_from_snapshot_file: 20270103_FLRF.TXT.gz, release_source_file: null,                lien_published_on: 2026-11-04}
+          - {filing_doc_number: M5, lien_status: open,   closed_reason: null,                   missing_from_snapshot_on: null,       missing_from_snapshot_file: null,                 release_source_file: null,                lien_published_on: 2027-01-03}
+          - {filing_doc_number: M6, lien_status: open,   closed_reason: null,                   missing_from_snapshot_on: null,       missing_from_snapshot_file: null,                 release_source_file: null,                lien_published_on: 2026-12-31}
+          - {filing_doc_number: M10, lien_status: open,  closed_reason: null,                   missing_from_snapshot_on: null,       missing_from_snapshot_file: null,                 release_source_file: null,                lien_published_on: 2026-12-30}
+          - {filing_doc_number: M7, lien_status: open,   closed_reason: null,                   missing_from_snapshot_on: null,       missing_from_snapshot_file: null,                 release_source_file: null,                lien_published_on: 2027-01-03}
+          - {filing_doc_number: M8, lien_status: open,   closed_reason: null,                   missing_from_snapshot_on: null,       missing_from_snapshot_file: null,                 release_source_file: null,                lien_published_on: 2027-01-08}
+          - {filing_doc_number: M9, lien_status: open,   closed_reason: null,                   missing_from_snapshot_on: null,       missing_from_snapshot_file: null,                 release_source_file: null,                lien_published_on: 2027-01-03}
 
   - name: duval_status_follows_ruling_r18
     description: >
