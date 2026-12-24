@@ -234,7 +234,8 @@ def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool,
     with_street is False for the companies listed UNDER a shortlist, the Strong matches that
     did not fit on it. There can be as many of those as the rest of the search pool, which
     holds up to 200 companies found by their registered name and up to 200 more found by a
-    trade name, and none of them can be picked from there. A street is on a card so that a
+    trade name (for each spelling of an "and", see search.and_spellings), and none of them can
+    be picked from there. A street is on a card so that a
     reader can tell which company to pick, so only the cards that can be picked carry one:
     five streets a name search at most, and never a page of hundreds (question Q140).
     """
