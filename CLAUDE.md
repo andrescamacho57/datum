@@ -1,6 +1,10 @@
 # Datum — Engineering Rules
 
-Product, architecture, and scope: `docs/PROJECT_CONTEXT.md`. Rules only here.
+One page each, to read before you decide something in that field: what Datum is for
+(`docs/PRODUCT.md`), how it looks and speaks (`docs/DESIGN.md`), what it guards
+against (`docs/SECURITY.md`). The long version is `docs/PROJECT_CONTEXT.md`. Rules
+only here. If one of those pages disagrees with this file, `REVIEW.md` or an approved
+decision, that page is wrong.
 If a rule blocks the task, say so and stop. Don't route around one.
 
 No output ever contains quiz questions, explain-backs or interview talking points

@@ -48,7 +48,7 @@ Making a guard on one of these weaker counts too, wherever it is written, such a
 - It quotes a file and a line, and it names the test that would catch the problem.
 - It is **Important** when it causes one of the failures above. Anything else is a **Nit**. A review lists three nits at most, and a nit never stops a merge.
 - Wording is a nit. A false sentence that a contractor or the public will read is Important.
-- Assume honest mistakes, and not a person who hides things on purpose.
+- Assume honest mistakes, and not a person who hides things on purpose (`docs/SECURITY.md`).
 - Start with the count, such as "3 findings: 1 Important, 2 nits".
 
 ## Questions every review answers
