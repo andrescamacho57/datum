@@ -390,7 +390,7 @@ def declared(name: str, properties: str) -> list[tuple[str, str, str]]:
 
 def test_the_header_and_the_landscape_reach_both_edges_of_the_window():
     # Dec 23, 2026 (Andres). Both stood in a centered column, and on a laptop the page looked cut off. A browser decides how wide a
-    # thing is drawn, so this test measures nothing. It reads the widths, side margins, side padding and round corners that the sheet
+    # thing is drawn, so this test measures nothing. It reads the widths, side margins, side padding and `border-radius` that the sheet
     # gives the header, its row, the home page's main part, the hero and the landscape, in each rule whose selector ends in one of
     # those five names. They are typed out here, so a new one fails the test. It does not see a rule that reaches one of the five under
     # another name, such as `.home .wrap` or `body`, or another property that moves an edge, such as `align-self` or `transform`.
