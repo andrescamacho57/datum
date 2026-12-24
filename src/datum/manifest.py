@@ -6,8 +6,8 @@ we FETCHED it from the source. The manifest records the fetch itself: which file
 which exact address, at what moment, how big it was and its checksum.
 
 How it is used:
-    1. Each downloader (dbpr.py, duval.py, sunbiz_flr.py, sunbiz_fic.py) calls record_fetch() right after
-       a file lands on disk. One file = one row appended to data/raw/fetch_manifest.csv.
+    1. Each downloader calls record_fetch() right after a file lands on disk. One file = one row
+       appended to data/raw/fetch_manifest.csv.
     2. Files that were downloaded before the manifest existed are backfilled from their
        modification time, marked is_approximate = true. That includes the state's corporate
        files, which were pulled by hand and have no downloader (sunbiz_cor.py):
