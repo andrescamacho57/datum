@@ -232,10 +232,12 @@ TIED_WITH_ZIP_MANY = "{count} other companies{on_list} are at the same match lev
 # sentence says "on the shortlist". A sentence must not claim more than its count covers.
 
 # --- The search and the shortlist (the terminal command now, the web app in leg C4) -------
-NAME_IGNORING = "ignoring capitals and legal endings such as LLC, INC or CORP, and reading anything that is not a letter A to Z or a digit as a space"
+NAME_IGNORING = "ignoring capitals and legal endings such as LLC, INC or CORP, counting the word AND and the sign & as the same, and reading anything that is not a letter A to Z or a digit as a space"
 # Exactly what the name comparison in search.py does before it calls two names the same. It
 # puts both in capitals, turns every run of characters that are not A to Z or 0 to 9 into one
 # space (search.name_key), and removes the legal endings at the end (search.without_suffixes).
+# Since Dec 24, 2026 (question Q152) it also tries both names with every "&" written out as the
+# word (search.readings), and one of the two readings has to agree.
 # The list of endings is longer than three (CO, LTD, LP, PA and others are on it), which is
 # why the phrase says "such as". It does NOT say "ignoring punctuation": A.B.C becomes A B C,
 # which is not ABC.
@@ -415,10 +417,10 @@ INACTIVE_MARK = "Inactive with the state"
 #                                  as search.evidence(). The terminal and a report's line keep the EVIDENCE_ lines.
 # Three sentences are about a trade name, by how close it is to the typed name (search.Candidate):
 #   WHY_TRADE_NAME_TYPED       trade_similarity is 100, which the measure reaches only for two equal texts: the two
-#                              names are the same once search.name_key() has read both, so up to capitals and
-#                              punctuation. A legal ending is NOT left out here: a typed "Sunny Subs LLC" is not the
+#                              names are the same once search.name_key() has read both, so up to capitals,
+#                              punctuation and "and" for "&" (search.readings). A legal ending is NOT left out here: a typed "Sunny Subs LLC" is not the
 #                              trade name SUNNY SUBS, and gets the next sentence. The sentence prints the name in
-#                              the REGISTRATION's spelling, so "You typed" is true up to those two things only.
+#                              the REGISTRATION's spelling, so "You typed" is true up to those three things only.
 #   WHY_TRADE_NAME_EVERY_WORD  the trade name holds every typed word (search.holds_every_word, which leaves legal
 #                              endings, AND and THE out of what was typed, and the sentence says so, as
 #                              NAME_MATCH_TRADE does).

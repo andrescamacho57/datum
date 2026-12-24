@@ -19,7 +19,7 @@ import report_fixtures as fx                # tests/report_fixtures.py: the real
 from datum.search import (
     ADDRESS_FETCH, CANDIDATE_POOL, COMPANY_COLUMNS, DIRECTIONS, HOME_UNIT_WORDS, IGNORED_STREET_WORDS, MOST_AT_AN_ADDRESS, OFFICE_UNIT_PATTERN, OFFICE_UNIT_WORDS, STREET_TYPES, SUFFIX_PATTERN,
     TRADE_NAME_COLUMNS, Company, FakeBackend, PostgresBackend, TradeName,
-    RANK_ORDER, address_search, best_trade_names, by_city_then_words, by_similarity_then_city, by_words_then_city, city_in_name, city_key, city_matches, company_from_row, evidence, fits_but_for_the_and, fits_the_typed_name, has_zip_code, holds_every_word, jaro_winkler_similarity, match_level, name_key, name_or_zip_code, rank, search,
+    RANK_ORDER, address_search, best_trade_names, by_city_then_words, by_similarity_then_city, by_words_then_city, city_in_name, city_key, city_matches, company_from_row, evidence, fits_but_for_the_and, fits_the_typed_name, has_zip_code, holds_every_word, jaro_winkler_similarity, match_level, name_key, name_or_zip_code, name_similarity, rank, readings, same_name, search,
     search_kind, search_pool, shortlist, similarity_for_order, street_matches, street_parts, through_a_trade_name_alone, trade_name_evidence, trade_name_from_row, typed_words, without_office_units, city_agrees_for_order, place_for_order, place_key, trade_place_agreement, trade_place_evidence, trade_zip_evidence, why_matched,
     ACTIVE_FIRST_WITHIN, active_before_inactive,
     TRADE_NAME_FIRST_WITHIN, typed_trade_names_first,
@@ -267,7 +267,8 @@ def test_a_typed_the_or_and_no_longer_keeps_an_exact_name_above_a_near_name_that
     # The cost of question Q63, found by the High-tier review of its fix on Nov 26, 2026, with invented companies. With AND and THE
     # left out of the every-word test, a near name that lacks the typed word joins the exact name in the first group, and with no city
     # the similarity decides, which counts the legal ending. This pins what the code does today, so that a change is a decision:
-    # Andres answered question Q64 on Nov 27, 2026: keep this order until a checked case shows the problem.
+    # Andres answered question Q64 on Nov 27, 2026: keep this order until a checked case shows the problem. On Dec 24, 2026 he answered
+    # Q152 for AND: it is the same word as "&", so the second pair below is two companies of one name. THE stays as it was.
     pool = [
         company("T00000000005", "LORDS OF THE LAWN L.L.C."),                # the exact name, legal ending aside
         company("T00000000006", "LORDS OF LAWN"),                           # a near name that lacks the typed THE
@@ -278,11 +279,11 @@ def test_a_typed_the_or_and_no_longer_keeps_an_exact_name_above_a_near_name_that
     assert ranked[0].similarity > ranked[1].similarity                      # the near name is first by similarity alone
     and_pool = [
         company("T00000000007", "GATOR HEATING AND AIR CORPORATION"),       # the exact name, legal ending aside
-        company("T00000000008", "GATOR HEATING & AIR INC"),                 # a near name that writes "&" for the typed AND
+        company("T00000000008", "GATOR HEATING & AIR INC"),                 # the same name with "&", and a shorter legal ending
     ]
     ranked = rank(and_pool, "Gator Heating and Air")
     assert [c.company.document_number for c in ranked] == ["T00000000008", "T00000000007"]
-    assert [(c.every_word, c.exact_name, match_level(c, city_given=False)) for c in ranked] == [(True, False, "Possible"), (True, True, "Strong")]
+    assert [(c.every_word, c.exact_name, match_level(c, city_given=False)) for c in ranked] == [(True, True, "Strong"), (True, True, "Strong")]
 
 
 def test_city_is_a_tie_break_and_never_a_filter():
@@ -463,7 +464,7 @@ def test_evidence_says_what_the_level_rests_on():
         company("T00000000001", "ACME ROOFING LLC", city="JACKSONVILLE"),
         company("T00000000002", "ACME ROOFING AND SIDING INC", city="TAMPA"),
     ], "acme roofing", city="jacksonville")
-    assert evidence(exact, city_given=True) == ["name matches (ignoring capitals and legal endings such as LLC, INC or CORP, and reading anything that is not a letter A to Z or a digit as a space)", "principal city on record begins with the city you gave", "ACTIVE"]
+    assert evidence(exact, city_given=True) == ["name matches (ignoring capitals and legal endings such as LLC, INC or CORP, counting the word AND and the sign & as the same, and reading anything that is not a letter A to Z or a digit as a space)", "principal city on record begins with the city you gave", "ACTIVE"]
     assert evidence(similar, city_given=True) == ["name is similar (88/100)", "principal city on record is TAMPA, and that spelling does not begin with the city you gave", "ACTIVE"]
     assert evidence(similar, city_given=False) == ["name is similar (88/100)", "ACTIVE"]   # no city given: the city is not mentioned
 
@@ -1470,7 +1471,7 @@ def test_a_company_under_the_typed_name_keeps_its_place_on_the_page():
     ("Ibis & Reed", "IBIS REED", "IBIS AND REED", "&", "AND"),
 ])
 def test_places_are_held_down_to_the_last_typed_name_of_the_page_and_no_further(typed, key, other_spelling, sign, other_sign):
-    added = company("T00000000002", f"IBIS {other_sign} REED, INC.", city="ORLANDO")     # the nearest name in the typed city: it leads the list when no place is held
+    added = company("T00000000002", f"IBIS {other_sign} REED AIR", city="ORLANDO")       # a longer name, and the nearest in the typed city: it leads the list when no place is held
 
     def found(above, name=f"IBIS {sign} REED, INC.", city="TALLAHASSEE", status="A", ending=""):    # so many longer names of the typed city stand above the company meant
         meant = company("T00000000001", name, city=city, status=status)
@@ -1485,7 +1486,7 @@ def test_places_are_held_down_to_the_last_typed_name_of_the_page_and_no_further(
     assert found(above=4, city="ORLANDO")[:2] == ["T00000000001", "T00000000002"]        # nothing below the typed name is held
     florists = trade_name(company("T00000000003", "SHOPKEEPER ONE LLC", city="TALLAHASSEE"), f"IBIS {sign} REED FLORISTS")     # nor is a place by a longer trade name
     assert numbers(search_pool(AnswersByKey({other_spelling: [added]}, {key: [florists]}), typed, "Orlando")) == ["T00000000002", "T00000000003"]
-    no_city = AnswersByKey({key: [company("T00000000001", f"IBIS {sign} REED INCORPORATED")], other_spelling: [company("T00000000002", f"IBIS {other_sign} REED")]})
+    no_city = AnswersByKey({key: [company("T00000000001", f"IBIS {sign} REED INCORPORATED")], other_spelling: [company("T00000000002", f"IBIS {other_sign} REED AIR")]})
     assert numbers(search_pool(no_city, typed)) == ["T00000000001", "T00000000002"]      # held with no city typed as well, although its legal ending costs it points
 
 
@@ -1497,23 +1498,105 @@ def test_what_the_other_spelling_adds_is_ranked_among_what_was_found_and_in_the_
     assert numbers(search_pool(backend, "Ibis and Reed", "Orlando", order=by_similarity_then_city)) == ["T00000000002", "T00000000001"]
 
 
-def test_a_company_that_keeps_its_place_keeps_its_card_and_is_not_said_to_be_missed_by_a_name_that_found_it():
+def test_a_company_that_keeps_its_place_is_not_said_to_be_missed_by_a_name_that_found_it():
     # The typed spelling finds the shop by its trade name alone. Its registered name lacks the typed word REED, so its card says that the search did
-    # not find the company by that name. When the other spelling did, that sentence would be untrue.
+    # not find the company by that name. When the other spelling did, that sentence would be untrue. The card carries the trade name whose
+    # registration is in the typed city, whichever spelling it has, because both are the name typed.
     shop = company("T00000000001", "IBIS & REEDS, INC.", city="TALLAHASSEE")
     brand, registered_here = trade_name(shop, "IBIS AND REED"), trade_name_in_place(shop, "IBIS & REED", "X26000900002", mailing_city="ORLANDO")
     for by_registered_name, found_so in (([shop], True), ([company("T00000000002", "IBIS & REED ROOFING, LLC")], False)):
         card = search_pool(AnswersByKey({"IBIS REED": by_registered_name}, {"IBIS AND REED": [brand], "IBIS REED": [registered_here]}), "Ibis and Reed", "Orlando")[0]
-        assert (card.company, card.trade_name, card.found_by_registered_name) == (shop, brand[1], found_so)
+        assert (card.company, card.trade_name, card.found_by_registered_name) == (shop, registered_here[1], found_so)
 
 
-def test_a_company_found_by_both_spellings_is_listed_once_at_the_place_and_the_level_of_the_name_as_typed():
-    # Both questions hand back both companies here. Whether "and" and "&" should count as one word for the order and the level is
-    # question Q152, and Andres decides it. Until he does, the name with the "&" stays a Possible for a typed "and".
+@pytest.mark.parametrize("typed,name,similarity,same", [
+    ("Ibis and Reed", "IBIS & REED", 100, True),                          # question Q152: one word, so the same name in both directions
+    ("Ibis & Reed", "IBIS AND REED", 100, True),
+    ("Ibis&Reed", "IBIS AND REED", 100, True),                            # with no space beside the sign as well
+    ("Ibis and Reed", "IBIS & REED, LLC", 95, True),                      # the number counts a legal ending, as it always has. The exact-name test does not
+    ("Ibis and Reed & Sons", "IBIS & REED AND SONS", 100, True),
+    ("Ibis Reed", "IBIS & REED", 100, True),                              # "&" is still read as a space too, so leaving it out costs nothing, as before
+    ("Ibis & Reed", "IBIS REED", 100, True),
+    ("Ibis Reed", "IBIS AND REED", 91, False),                            # the word itself is not left out: this pair has no "&", and nothing changes for it
+    ("Ibis and Reed", "IBIS REED", 91, False),
+    ("Ibis and Reed", "IBIS OR REED", 90, False),
+    ("Sandy Reed", "S & Y REED", 89, False),                              # the letters AND inside a word are not the word
+])
+def test_and_and_the_sign_are_one_word_when_two_names_are_compared(typed, name, similarity, same):
+    assert (name_similarity(typed, name), same_name(typed, name)) == (similarity, same)
+
+
+@pytest.mark.parametrize("typed,name", [("Ibis Reed Roofing", "IBIS AND REED ROOFING LLC"), ("Ibis and Reeds", "IBIS AND REED"), ("Marlow", "MARLOW LAND LLC")])
+def test_a_pair_with_no_sign_is_compared_once_and_as_before(typed, name):
+    assert readings(typed, name) == [(name_key(typed), name_key(name))]
+    assert name_similarity(typed, name) == jaro_winkler_similarity(name_key(typed), name_key(name))
+
+
+@pytest.mark.parametrize("typed", ["Ibis and Reed", "Ibis & Reed"])
+@pytest.mark.parametrize("in_the_city,elsewhere", [("IBIS & REED INC", "IBIS AND REED INC"), ("IBIS AND REED INC", "IBIS & REED INC")])
+def test_the_typed_city_decides_between_two_namesakes_whichever_way_each_is_written(typed, in_the_city, elsewhere):
+    # Until question Q152 was answered, the one under the spelling typed kept its place before its namesake in the typed city.
+    here, there = company("T00000000002", in_the_city, city="ORLANDO"), company("T00000000001", elsewhere, city="TAMPA")
+    backend = AnswersByKey({"IBIS AND REED": [here if "AND" in in_the_city else there], "IBIS REED": [there if "AND" in in_the_city else here]})
+    pool = search_pool(backend, typed, "Orlando")
+    assert numbers(pool) == ["T00000000002", "T00000000001"]
+    assert [match_level(c, city_given=True) for c in pool] == ["Strong", "Likely"]
+
+
+def test_a_name_a_letter_away_does_not_stand_before_the_company_meant_in_the_typed_city():
+    near, meant = company("T00000000001", "MARLOWE AND FINCH LLC", city="TAMPA"), company("T00000000002", "MARLOW & FINCH LLC", city="ORLANDO")
+    assert numbers(search_pool(AnswersByKey({"MARLOW AND FINCH": [near], "MARLOW FINCH": [meant]}), "Marlow and Finch", "Orlando")) == ["T00000000002", "T00000000001"]
+
+
+def test_a_namesake_in_the_typed_city_stands_with_the_ones_under_the_typed_name_and_before_the_longer_names():
+    # A place is held here, for the typed name elsewhere. The namesakes the other spelling adds in the typed city, one registered and one
+    # trading under the name there, come before the longer names of the same city.
+    held = company("T00000000001", "IBIS AND REED, INC.", city="TAMPA")
+    namesake = company("T00000000002", "IBIS & REED LLC", city="ORLANDO")
+    trading = trade_name_in_place(company("T00000000003", "SHOPKEEPER ONE LLC", city="TAMPA"), "IBIS & REED", "X26000900003", mailing_city="ORLANDO")
+    longer = [company(f"T0000000010{n}", f"IBIS & REED {word} LLC", city="ORLANDO") for n, word in enumerate(["ROOFING", "TILING", "FARMS", "TOWING", "DAIRY"])]
+    pool = search_pool(AnswersByKey({"IBIS AND REED": [held], "IBIS REED": [*longer, namesake]}, {"IBIS REED": [trading]}), "Ibis and Reed", "Orlando")
+    assert set(numbers(pool)[:3]) == {"T00000000001", "T00000000002", "T00000000003"} and numbers(pool)[2] == "T00000000001"
+    assert set(numbers(pool)[3:]) == {c.document_number for c in longer}
+
+
+def test_namesakes_elsewhere_do_not_push_the_company_of_the_typed_city_off_the_page():
+    # Found by the first review on the real register, for "Smith and Sons" and a town: the namesakes the other spelling added, in other cities
+    # and most of them inactive, took the places of the company with a longer name in that town.
+    held = company("T00000000001", "IBIS AND REED, INC.", city="TAMPA")
+    elsewhere = [company(f"T0000000020{n}", "IBIS & REED LLC", city="NAPLES", status="I") for n in range(5)]
+    meant = company("T00000000002", "IBIS & REED FENCING LLC", city="ORLANDO")
+    pool = search_pool(AnswersByKey({"IBIS AND REED": [held], "IBIS REED": [*elsewhere, meant]}), "Ibis and Reed", "Orlando")
+    assert numbers(pool)[:2] == ["T00000000001", "T00000000002"]
+
+
+def test_the_order_of_registered_names_reads_and_and_the_sign_as_one_word():
+    farms, bay = company("T00000000001", "IBIS & REED FARMS LLC"), company("T00000000002", "IBIS AND REED OF TAMPA BAY LLC")
+    ranked = rank([bay, farms], "Ibis and Reed")
+    assert [(c.company.document_number, c.similarity) for c in ranked] == [("T00000000001", 91), ("T00000000002", 88)]   # letter by letter the first is 83, and second
+
+
+@pytest.mark.parametrize("typed,registered", [("Ibis and Reed", "IBIS & REED 33109 LLC"), ("Ibis & Reed", "IBIS AND REED 33109 LLC")])
+def test_a_number_is_a_part_of_a_name_registered_with_the_other_spelling_too(typed, registered):
+    meant = company("T00000000001", registered)
+    other = "IBIS REED 33109" if "and" in typed else "IBIS AND REED 33109"
+    assert name_or_zip_code(AnswersByKey({other: [meant]}), typed, "33109", f"{typed} 33109") == (f"{typed} 33109", "")
+
+
+def test_with_no_place_to_hold_the_order_is_the_ranks_alone():
+    longer = company("T00000000001", "IBIS AND REED FLORISTS LLC", city="ORLANDO")
+    namesake = company("T00000000002", "IBIS & REED LLC", city="TAMPA")
+    backend = AnswersByKey({"IBIS AND REED": [longer], "IBIS REED": [namesake]})
+    assert numbers(search_pool(backend, "Ibis and Reed", "Orlando")) == ["T00000000001", "T00000000002"]   # the typed city before the nearer name, as for two names with one spelling
+
+
+def test_a_company_found_by_both_spellings_is_listed_once():
     found = [company("T00000000001", "IBIS & REED INC"), company("T00000000002", "IBIS AND REED INCORPORATED")]
     pool = search_pool(FakeBackend(found), "Ibis and Reed")
     assert pool == rank(found, "Ibis and Reed", limit=None)
-    assert {c.company.document_number: match_level(c, city_given=False) for c in pool} == {"T00000000001": "Possible", "T00000000002": "Strong"}
+    assert {c.company.document_number: match_level(c, city_given=False) for c in pool} == {"T00000000001": "Strong", "T00000000002": "Strong"}
+    short = shortlist(pool, city_given=False)
+    assert (short.top_level, short.tied_at_top) == ("Strong", 2)          # so the page says that two companies match equally well
 
 
 def test_the_trade_name_query_is_pinned_word_for_word():
