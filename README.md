@@ -136,9 +136,12 @@ file, and the private key lives outside the repo.
   that keeps people's names out of the marts.
 - **The search evaluation** described above. Since late November a change to the
   search is kept only when no checked case gets worse than before it.
-- **Every change goes through a pull request.** Its risk tier comes from the files
-  it touches, and an AI reviewer with a fresh context reads it before a person does.
-  `REVIEW.md` has the tiers and `docs/review_process.md` has the steps.
+- **Every change goes through a pull request.** An AI reviewer with a
+  fresh context reads it. Since Dec 24, 2026, on a one-week trial, the AI agent merges
+  a change that passes five conditions, and Andres is asked first about six kinds of
+  decisions. `REVIEW.md` has both lists and `docs/review_process.md` has the steps.
+- **A check of the live site** after every release. GitHub types searches with known
+  answers into it and opens an issue when one is wrong (`scripts/live_check.py`).
 
 Most of the code is written by an AI coding agent (Claude Code) from the written
 briefs in `docs/prompts/`, and reviewed by a second agent and by Andres. The reports

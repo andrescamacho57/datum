@@ -59,7 +59,7 @@ def test_every_rule_it_guards_exists():
 def test_the_workflow_runs_the_script_and_cannot_hide_a_failure():
     # Whole lines from the first key to the last, for the reason given in tests/test_ci_workflow.py.
     lines = (ROOT / ".github" / "workflows" / "owner-check.yml").read_text().splitlines()
-    assert "\n".join(line.split("  #")[0].rstrip() for line in lines if not line.startswith("#")) == """name: owner's list
+    assert "\n".join(line.split("  #")[0].rstrip() for line in lines if not line.strip().startswith("#")) == """name: owner's list
 
 on:
   pull_request:
@@ -83,4 +83,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ github.event.pull_request.number }}
           BODY: ${{ github.event.pull_request.body }}
-        run: gh pr diff "$NUMBER" --repo "$GITHUB_REPOSITORY" --name-only | python3 scripts/owner_check.py"""
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/files" --jq '.[] | .filename, (.previous_filename // empty)' | python3 scripts/owner_check.py"""

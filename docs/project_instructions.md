@@ -57,7 +57,7 @@ Merge a pull request yourself, without asking me, when all five are true:
 2. A fresh reviewer found nothing wrong in how Datum behaves, what it says about a company, privacy or security.
 3. You used the changed part the way a contractor would, and the proof is on the pull request.
 4. One step takes it back.
-5. It is not on my list.
+5. It is not on my list, or I said yes to it and the description links to that yes.
 
 My list. Ask me before you build, with your recommendation, and wait for my answer when a change brings:
 1. a new rule for which company a search shows, or for what a report says about one
@@ -68,7 +68,7 @@ My list. Ask me before you build, with your recommendation, and wait for my answ
 6. these rules, `REVIEW.md`, GitHub's checks or Claude Code's settings
 
 And for every change:
-- A live check runs after every release. If it fails, take the change back first and tell me second. For the next seven days, changes to that part of Datum come to me.
+- A live check runs after every release. If it fails, take the change back first, without waiting for me, and tell me second. For the next seven days, changes to that part of Datum come to me.
 - Send me one message a day with what went live, one line each, and the questions from my list in one table. Something urgent can come sooner. For a question that is not on my list, follow your own recommendation and keep it in `docs/open_questions.md`.
 - Fix wording in documents and descriptions yourself. It never stops a merge. A false sentence that a contractor or the public reads is not wording, and it does stop one.
 - When I ask to look at a change, lead with what it does, the proof that it works and the one thing only I can judge.

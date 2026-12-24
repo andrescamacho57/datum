@@ -22,7 +22,7 @@ Merge without asking when all five are true:
 2. A fresh reviewer, who did not write the change, found no Important problem, or the ones it found are fixed (see "How deep to review").
 3. The author used the changed part the way a contractor would (`.claude/skills/verify/SKILL.md`), and the proof is on the pull request. A change that a contractor can't see needs the check that proves it works.
 4. One revert takes the change back.
-5. The change is not on the owner's list.
+5. The change is not on the owner's list, or Andres said yes to it and the description links to that yes.
 
 ## The owner's list
 
@@ -33,12 +33,14 @@ Ask Andres before you build, with your recommendation, and wait for the answer. 
 3. Passwords, keys, sign-in or spending caps.
 4. A new cost or a promise of money.
 5. Anything one revert can't take back, such as deleting data, loading the live database outside the approved refresh, moving the domain or messaging a person.
-6. This file, `CLAUDE.md`, the project instructions, the checks on GitHub or Claude Code's settings.
+6. The rules: this file, `CLAUDE.md`, `AGENTS.md`, `docs/review_process.md`, the project instructions, the checks on GitHub, or Claude Code's settings, hooks and agents.
+
+Making a guard on one of these weaker counts too, wherever it is written, such as a brief's rule on privacy, on cost or on when to stop.
 
 ## How deep to review
 
 - **Everyday changes** get one review by one fresh reviewer. Nobody reads the fixes again, unless a fix changed how Datum behaves.
-- **Careful changes** are matching, report words, privacy, security, downloads, loads and public pages. They get a new review after each round of fixes until one finds nothing Important, three at most. When code under `src/` changes, run `/security-review` too.
+- **Careful changes** are matching, report words, privacy, security, downloads, loads, public pages, and what steers later work: briefs, rulings and skills. They get a new review after each round of fixes until one finds nothing Important, three at most. When code under `src/` changes, run `/security-review` too.
 - If the third review still finds an Important problem, stop patching and start again with a different approach. If that fails too, tell Andres.
 
 ## What a finding looks like
@@ -53,7 +55,7 @@ Ask Andres before you build, with your recommendation, and wait for the answer. 
 
 1. What input would make each new test fail?
 2. Do the loaded row counts equal the source's own totals?
-3. Does a person's name or contact detail get past staging, or into git?
+3. Does a secret, or a person's name or contact detail, get into git? Does a person's data get past staging?
 4. Does every flag trace to a CONFIRMED link, with `source_url`, `fetched_at` and a record number?
 5. Do Duval rows past staging stay inside the list of allowed record types?
 6. Does a Snowflake statement change or drop an existing object, or use a warehouse other than `datum_wh`?
@@ -64,10 +66,11 @@ For a change to the rules or to a brief, look for a step an agent can't do alone
 
 In the downloaders, look for certificate checks switched off, a secret printed or logged, a command built from typed input, and a file written outside `data/`.
 
-Skip `data/`, `target/`, `logs/`, the rows in `tests/fixtures/` and the text of `docs/legs/` reports.
+Skip `data/`, `target/`, `logs/`, the rows in `tests/fixtures/` (but check that they hold no person's name) and the text of `docs/legs/` reports.
 
 ## After a merge
 
 - The live check runs after every release. If it fails, revert first and look for the cause second.
-- For the next seven days, changes to the part that failed go to Andres before they merge.
+- A plain revert needs only green checks: no review, no proof and no yes from Andres. When it takes back a change to the rules, its "Andres's answer:" line links to the issue that the live check opened.
+- For the seven days after the revert, changes to the part that failed go to Andres before they merge.
 - Add the search or the test that would have caught it.

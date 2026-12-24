@@ -1,6 +1,6 @@
 """owner_check.py: a pull request that changes the rules must link to Andres's answer.
 
-    gh pr diff 170 --name-only | NUMBER=170 BODY="$(gh pr view 170 --json body --jq .body)" python scripts/owner_check.py
+    printf 'REVIEW.md\n' | NUMBER=170 BODY="$(cat description.md)" python scripts/owner_check.py
 
 GitHub runs it on every pull request (.github/workflows/owner-check.yml). It covers item 6 of the
 owner's list in REVIEW.md, the rules themselves, because that is the one item a file's path can show.

@@ -24,4 +24,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ github.event.pull_request.number }}
           BODY: ${{ github.event.pull_request.body }}
-        run: gh pr diff "$NUMBER" --repo "$GITHUB_REPOSITORY" --name-only | python3 scripts/owner_check.py
+        # A renamed file gives both of its names, so moving a rule out of its folder counts as changing it.
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/files" --jq '.[] | .filename, (.previous_filename // empty)' | python3 scripts/owner_check.py

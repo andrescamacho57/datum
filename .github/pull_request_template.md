@@ -18,7 +18,7 @@ Then one sentence for each that applies: a stop, a terms-of-use or FCRA flag, a 
 
 ## Proof that it works
 
-<!-- What you did the way a contractor would, and what you saw: a search you typed, a page you opened on a phone's width, a count. The pasted output and the "Not verified" list go in the leg report, or in the first comment, headed "Checks and not verified". End with one line that links there. -->
+<!-- What you did the way a contractor would, and what you saw: a search you typed, a page you opened on a phone's width, a count. The pasted output and the "Not verified" list go in the leg report, or in the first comment, headed "Checks and not verified", with one line for the review: its rounds, and how many Important findings and nits. End with one line that links there. -->
 
 ## How to revert
 

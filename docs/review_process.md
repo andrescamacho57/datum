@@ -1,6 +1,6 @@
 # How a change travels in Datum
 
-`REVIEW.md` says who merges, what goes to Andres and what a reviewer looks for. This page holds the practical limits: size, stacks, titles and descriptions. It was cut from 6,186 words on Dec 24, 2026, and Git keeps the older rules and their reasons. Briefs under `docs/prompts/` that were written before that date still speak of risk tiers, of three reviewers, of a fix-only check and of a row in the review log for each pull request. Where a brief and these two pages differ, these two pages win.
+`REVIEW.md` says who merges, what goes to Andres and what a reviewer looks for. This page holds the practical limits: size, stacks, titles and descriptions. It was cut from 6,186 words on Dec 24, 2026, and Git keeps the older rules and their reasons. Briefs under `docs/prompts/` that were written before that date still speak of risk tiers, of three reviewers, of a fix-only check and of a row in the review log for each pull request. Where any other file and these two pages differ on how a change is reviewed or merged, these two pages win. What a brief says about privacy, cost and when to stop still holds.
 
 ## The steps
 
@@ -38,7 +38,7 @@ The body is `.github/pull_request_template.md`, filled in, in full sentences and
 
 - Explain a term we coined, such as "the gate" or "leg D4", the first time it appears.
 - It says only what the diff or a check supports. The reviewer checks that, and a false sentence is fixed before the merge.
-- It holds no history of the review. That goes in the review log.
+- It holds no history of the review. One line of the first comment, or of the leg report, says how many rounds the review took and how many Important findings and nits it had. The study-guide pull request copies that line into the review log.
 - Name no person, street address or secret, and name a company only when it is one of the repo's own test cases. The repo is public.
 - Commands with their output, and everything that is not verified, go in the leg report. Without a leg they go in the first comment, headed "Checks and not verified".
 
