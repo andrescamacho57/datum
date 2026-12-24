@@ -20,9 +20,11 @@
 --   3. Upload the files from the VS Code terminal (PUT only runs from a client on your machine). One PUT per
 --      line. The registrations end in f.txt and the events in fe.txt, and a file already staged is skipped.
 --        snow sql -c datum -q "PUT file:///Users/anfelca2/datum/data/raw/sunbiz/fic/quarterly/FICFILE.TXT @datum.raw.sunbiz_fic_filings_stage AUTO_COMPRESS=TRUE"
---        snow sql -c datum -q "PUT file:///Users/anfelca2/datum/data/raw/sunbiz/fic/2026*[0-9]f.txt       @datum.raw.sunbiz_fic_filings_stage AUTO_COMPRESS=TRUE"
+--        snow sql -c datum -q "PUT file:///Users/anfelca2/datum/data/raw/sunbiz/fic/20*[0-9]f.txt         @datum.raw.sunbiz_fic_filings_stage AUTO_COMPRESS=TRUE"
 --        snow sql -c datum -q "PUT file:///Users/anfelca2/datum/data/raw/sunbiz/fic/quarterly/FICEVT.TXT  @datum.raw.sunbiz_fic_events_stage  AUTO_COMPRESS=TRUE"
---        snow sql -c datum -q "PUT file:///Users/anfelca2/datum/data/raw/sunbiz/fic/2026*fe.txt           @datum.raw.sunbiz_fic_events_stage  AUTO_COMPRESS=TRUE"
+--        snow sql -c datum -q "PUT file:///Users/anfelca2/datum/data/raw/sunbiz/fic/20*fe.txt             @datum.raw.sunbiz_fic_events_stage  AUTO_COMPRESS=TRUE"
+--      Every snapshot after the first has its date in front of its name, put there by the download. Its two PUTs
+--      are the first and the third above, with names such as 20270103_FICFILE.TXT and 20270103_FICEVT.TXT.
 --   4. Run this script again: now the COPYs load the files and the checks at the bottom mean something.
 --
 -- Inspected before loading (2026-12-03, `python src/datum/sunbiz_fic.py inspect`):
@@ -83,8 +85,8 @@ FROM (
 );
 
 -- ---------------------------------------------------------------------------
--- CHECK 1: rows loaded against each file's own count, for the snapshot and for the dailies as a group.
--- Expected, from the inspection above:
+-- CHECK 1: rows loaded against each file's own count, for the snapshots and for the dailies as a group.
+-- Expected, from the inspection above (the first snapshot alone):
 --   filings  snapshot  1 file    789,954 rows   789,900 the documented length   54 another length
 --   filings  daily    56 files    19,178 rows    19,178                          0
 --   events   snapshot  1 file  1,180,318 rows 1,180,290                         28
@@ -125,29 +127,36 @@ SELECT TRY_TO_DATE(LEFT(source_file, 8), 'YYYYMMDD')       AS file_date,        
        COUNT(DISTINCT source_file)                         AS files_with_rows,         -- expected 2 on every date
        COUNT_IF(line_length IS DISTINCT FROM documented_length) AS lines_wrong_length  -- expected 0. IS DISTINCT FROM also catches a NULL
 FROM every_line
-WHERE TRY_TO_DATE(LEFT(source_file, 8), 'YYYYMMDD') IS NOT NULL   -- the snapshot files have no date in their names, and fall out here
+WHERE REGEXP_LIKE(source_file, '[0-9]{8}fe?\\.txt\\.gz')     -- daily files only. A snapshot's name can start with a date too (20270103_FICFILE.TXT.gz)
 GROUP BY 1
 ORDER BY 1;
 
 -- ---------------------------------------------------------------------------
--- CHECK 3: the edge between the snapshot and the first daily file. The snapshot is the register as it stood
--- at the end of 2026-10-02, and the dailies from 2026-10-03 on carry what was added after.
--- Expected: 0 registrations of a daily file are also in the snapshot (19,177 daily registrations on 2026-12-03).
+-- CHECK 3: the edge between a snapshot and the daily files after it. The first snapshot is the register as it stood
+-- at the end of 2026-10-02, and the dailies from 2026-10-03 on carry what was added after. So each daily file is
+-- compared with the snapshots dated on or before its own day. A later snapshot holds the registration as it should.
+-- Expected: 0 registrations of a daily file are also in such a snapshot (19,177 daily registrations on 2026-12-03).
+-- A number above 0 can be right after a later snapshot. Its registrations can reach the date in its name, and then
+-- that day's daily file, a few hundred registrations, is in it already. The state can also send one again. Look at
+-- a few of them before you go on.
 -- ---------------------------------------------------------------------------
-WITH snapshot AS (                                         -- every registration number in the snapshot
-  SELECT SUBSTR(line, 1, 12) AS registration_number        -- positions 1 to 12
+WITH snapshots AS (                                        -- every registration number in a snapshot, with the snapshot's date
+  SELECT SUBSTR(line, 1, 12) AS registration_number,       -- positions 1 to 12
+         COALESCE(TRY_TO_DATE(LEFT(source_file, 8), 'YYYYMMDD'), DATE '2026-10-03') AS snapshot_date   -- the first snapshot, FICFILE.TXT, has no date in its name
   FROM datum.raw.sunbiz_fic_filings
-  WHERE source_file = 'FICFILE.TXT.gz' AND LENGTH(line) = 2098
+  WHERE NOT REGEXP_LIKE(source_file, '[0-9]{8}f\\.txt\\.gz') AND LENGTH(line) = 2098
 ),
-daily AS (                                                 -- every registration number in a daily file, once
-  SELECT DISTINCT SUBSTR(line, 1, 12) AS registration_number
+daily AS (                                                 -- every registration number in a daily file, with the file's date
+  SELECT DISTINCT SUBSTR(line, 1, 12) AS registration_number,
+         TRY_TO_DATE(LEFT(source_file, 8), 'YYYYMMDD') AS file_date
   FROM datum.raw.sunbiz_fic_filings
-  WHERE source_file <> 'FICFILE.TXT.gz'
+  WHERE REGEXP_LIKE(source_file, '[0-9]{8}f\\.txt\\.gz')     -- a later snapshot is not a daily file
 )
-SELECT COUNT(*)                                            AS daily_registrations,
-       COUNT(s.registration_number)                        AS also_in_snapshot         -- expected 0. COUNT(column) skips the NULLs a LEFT JOIN leaves
+SELECT COUNT(DISTINCT d.registration_number)               AS daily_registrations,
+       COUNT(DISTINCT s.registration_number)               AS also_in_snapshot         -- expected 0. COUNT skips the NULLs a LEFT JOIN leaves
 FROM daily AS d
-LEFT JOIN snapshot AS s USING (registration_number);       -- LEFT JOIN keeps every daily registration, matched or not
+LEFT JOIN snapshots AS s                                   -- LEFT JOIN keeps every daily registration, matched or not
+  ON s.registration_number = d.registration_number AND s.snapshot_date <= d.file_date;
 
 
 -- Syntax: IFF(condition, a, b) returns a when the condition is true and b otherwise. REGEXP_LIKE must match the WHOLE text, so '[0-9]{8}fe?\\.txt\\.gz' is eight digits, an f, an optional e (the ? makes it optional), and the literal ending .txt.gz; the two backslashes reach the pattern as one, which makes each dot a literal dot. COUNT_IF(condition) counts the rows where the condition is true. IS DISTINCT FROM compares like <> and also treats NULL as a value, so a NULL length counts as wrong.

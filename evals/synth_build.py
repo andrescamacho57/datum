@@ -44,7 +44,7 @@ sys.path.insert(0, str(REPO_ROOT / "src"))                 # so `import datum.se
 
 from datum.search import name_key, street_parts, without_suffixes  # noqa: E402  (the path line above has to come first)
 from datum.sunbiz_cor import QUARTERLY_ZIP, SNAPSHOT_MEMBER, daily_files  # noqa: E402
-from datum.sunbiz_fic import KINDS, local_files, quarterly_files  # noqa: E402
+from datum.sunbiz_fic import KINDS, local_files, quarterly_files, snapshot_date  # noqa: E402
 
 RAW_DIR = REPO_ROOT / "data" / "raw" / "sunbiz"
 COMPANIES = REPO_ROOT / "evals" / "synth_companies.csv"    # the answer key: one row per case, with the company's register fields. Git ignores it
@@ -169,13 +169,14 @@ def registration(line: str, active_through: date = ACTIVE_THROUGH) -> tuple[str,
 def trade_names(raw_dir: Path = RAW_DIR, active_through: date = ACTIVE_THROUGH) -> dict[str, list[tuple[str, str, str]]]:
     """For each company's document number, the registrations it owns that may be drawn: (registration number, trade name, the owner's name as registered).
 
-    The snapshot is read first and each daily file after it in date order, so the last row
+    The snapshot is read first and then, in date order, each daily file since, so the last row
     seen for a registration is the one that counts, as in staging. A line of the wrong
     length is a piece of a record cut by a line break, and it is skipped, as in staging.
     """
     filings, events = KINDS
     fic_dir = raw_dir / "fic"
-    dailies = local_files(fic_dir)                                 # both kinds, oldest first
+    snapshot = snapshot_date(fic_dir)                              # None when no snapshot is on disk: then every daily file counts
+    dailies = [(path, daily) for path, daily in local_files(fic_dir) if snapshot is None or daily.file_date >= snapshot]   # both kinds, oldest first. An older one is in the snapshot already. The dbt model starts on the day after the snapshot's newest registration, which can be earlier, and a change of those days is missed here
     kept: dict[str, tuple[str, list[tuple[str, str]]]] = {}
     for path in quarterly_files(filings, fic_dir) + [path for path, daily in dailies if daily.kind is filings]:
         with path.open(encoding="latin-1", newline="\n") as handle:   # latin-1 gives one character per byte, so the positions hold

@@ -474,6 +474,8 @@ A fictitious name is a name a business trades under that is not its registered n
 
 The folder `doc/fic/Filings` holds only a 72-byte `README.TXT`. Both zips are packed with the Deflate64 method, which Python's `zipfile` module can list and cannot unpack, so the downloader unpacks them with the `unzip` program, as `sunbiz_cor.py` already does for the corporate snapshot.
 
+**The date of a snapshot** ✅ (`unzip -l`, read on 2026-12-24). The state gives every snapshot the same file names, so its date has to come from inside the zip, which records the day each file in it was written. Both of these zips say their file was written on 2026-10-03 at midnight, although the server got `ficevt.zip` a day later, and the four lien zips say the same. The ten files in `cordata.zip` say 2026-10-07, each at its own time. From the next snapshot on, that day goes in front of each file's name before it is uploaded, such as `20270103_FICFILE.TXT`, and `pipeline/macros/state_files.sql` reads it back.
+
 **What was fetched.** The 2 zips, and the 112 daily files dated 2026-10-03 to 2026-12-02 (56 of each kind). One connection, one file after another, half a second between files. Every file has a fetch-manifest row with a measured fetch time (ruling R23).
 
 ### Layout of a registration (2,098 characters a line)

@@ -14,7 +14,7 @@ import re                                   # the pattern of a registration numb
 import shutil                               # copies fixture files into a temporary folder
 import subprocess                           # runs git as a separate program, to list the repo's files
 import zipfile                              # builds the small stand-ins for the state's snapshot zips
-from datetime import date, datetime, timezone   # calendar dates, timestamps and the UTC zone
+from datetime import date, datetime, timedelta, timezone   # calendar dates, timestamps, lengths of time and the UTC zone
 from pathlib import Path                    # file paths
 from types import SimpleNamespace           # a quick object with named fields, for the stand-in's folder listing
 
@@ -30,6 +30,7 @@ from datum.sunbiz_fic import (
 FIXTURES = Path(__file__).parent / "fixtures" / "sunbiz_fic"   # tests/fixtures/sunbiz_fic/
 FILINGS, EVENTS = KINDS                                        # the two kinds, in the module's own order
 SNAPSHOT_MEMBER = {"ficdata.zip": ("FICFILE.TXT", "20261104f.txt"), "ficevt.zip": ("FICEVT.TXT", "20261104fe.txt")}   # zip → (member name, the fixture that plays its content)
+NEXT_SNAPSHOT = date(2027, 1, 3)                               # an invented day for the snapshot after the first one
 
 
 def test_file_name_gives_kind_and_date():
@@ -211,19 +212,20 @@ def test_local_files_keeps_only_dailies_on_or_after_the_snapshot(tmp_path):
     assert SNAPSHOT_DATE == date(2026, 10, 3)
 
 
-def make_zip(path: Path, members: dict[str, bytes]) -> Path:
-    """Write a zip holding the given {member name: bytes}."""
+def make_zip(path: Path, members: dict[str, bytes], written: date = SNAPSHOT_DATE) -> Path:
+    """Write a zip holding the given {member name: bytes}, each written at midnight of the given day, as the state's own are."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as bundle:
+    with zipfile.ZipFile(path, "w") as bundle:
         for name, content in members.items():
-            bundle.writestr(name, content)
+            info = zipfile.ZipInfo(name, date_time=(written.year, written.month, written.day, 0, 0, 0))
+            bundle.writestr(info, content, compress_type=zipfile.ZIP_DEFLATED)
     return path
 
 
 def test_unpack_writes_each_member_beside_the_zip_with_its_size_and_checksum(tmp_path):
     content = (FIXTURES / "20261104f.txt").read_bytes()
     archive = make_zip(tmp_path / "quarterly" / "ficdata.zip", {"FICFILE.TXT": content})
-    [(path, size, checksum)] = unpack(archive)
+    [(path, size, checksum)] = unpack(archive, SNAPSHOT_DATE, recorded={})
     assert path == tmp_path / "quarterly" / "FICFILE.TXT" and path.read_bytes() == content
     assert size == len(content) and len(checksum) == 64                   # a SHA-256 checksum is 64 hexadecimal characters
     assert not list(tmp_path.rglob("*.part"))                             # nothing half-written is left behind
@@ -236,7 +238,7 @@ def test_a_zip_member_that_is_not_a_plain_file_name_is_refused(tmp_path, member)
     with pytest.raises(FicInspectionError, match="not a plain file name"):
         zip_members(archive)
     with pytest.raises(FicInspectionError):
-        unpack(archive)                                                   # and so nothing is unpacked, not even the good member
+        unpack(archive, SNAPSHOT_DATE, recorded={})                       # and so nothing is unpacked, not even the good member
     assert not (tmp_path / "quarterly" / "FICFILE.TXT").exists() and not (tmp_path / "outside.txt").exists()
 
 
@@ -314,10 +316,93 @@ def test_a_zip_already_on_disk_is_unpacked_with_an_approximate_time(tmp_path, se
     shutil.copy(tmp_path / "server" / "ficdata.zip", archive)
     downloaded = datetime(2026, 12, 1, 15, 0, 0, tzinfo=timezone.utc)
     os.utime(archive, (downloaded.timestamp(), downloaded.timestamp()))
-    assert record_snapshot(FILINGS, archive, None, manifest) == 1
+    assert record_snapshot(FILINGS, archive, SNAPSHOT_DATE, None, manifest) == 1
     [record] = read_manifest(manifest)
     assert (record.file_name, record.fetched_at_utc, record.is_approximate) == ("FICFILE.TXT", downloaded, True)
-    assert record_snapshot(FILINGS, archive, None, manifest) == 0         # a file that has a row gets no second one
+    assert record_snapshot(FILINGS, archive, SNAPSHOT_DATE, None, manifest) == 0   # a file that has a row gets no second one
+
+
+def replace_zip(server: StandInServer, archive: str, written: date) -> None:
+    """The state replaces one of its two zips with the next snapshot's. It holds one record more, so its size differs."""
+    member, fixture = SNAPSHOT_MEMBER[archive]
+    content = (FIXTURES / fixture).read_bytes()
+    make_zip(server.zips / archive, {member: content + content.splitlines(keepends=True)[0]}, written)
+
+
+def test_the_next_snapshot_is_stored_beside_the_first_under_names_that_start_with_its_date(tmp_path, server, capsys):
+    # The state calls every snapshot FICFILE.TXT and FICEVT.TXT. Under those names the next one would overwrite
+    # the first on disk, find its name in the manifest already, and be skipped by the upload to Snowflake.
+    raw_dir, manifest = tmp_path / "fic", tmp_path / "fetch_manifest.csv"
+    download_quarterly(server, raw_dir, manifest)                         # the first snapshot, under the state's bare names
+    replace_zip(server, "ficdata.zip", NEXT_SNAPSHOT + timedelta(days=1))
+    replace_zip(server, "ficevt.zip", NEXT_SNAPSHOT)
+    assert download_quarterly(server, raw_dir, manifest) == (2, 0)
+    records = read_manifest(manifest)
+    assert [r.file_name for r in records] == ["FICFILE.TXT", "FICEVT.TXT", "20270103_FICFILE.TXT", "20270103_FICEVT.TXT"]   # one date for both: the earlier day
+    assert not any(r.is_approximate for r in records)
+    first, following = (raw_dir / "quarterly" / name for name in ("FICFILE.TXT", "20270103_FICFILE.TXT"))
+    assert first.read_bytes() == (FIXTURES / "20261104f.txt").read_bytes()   # the first snapshot is still there, untouched
+    assert following.stat().st_size == first.stat().st_size + 2099        # and the next one holds its one record more: 2,098 characters and a line break
+    assert download_quarterly(server, raw_dir, manifest) == (0, 2) and len(read_manifest(manifest)) == 4   # a second run asks for nothing and adds nothing
+    assert inspect_all(raw_dir) == 0
+    assert "snapshot filings: 20270103_FICFILE.TXT has 7 lines" in capsys.readouterr().out   # the inspection reads the snapshot the zips hold
+
+
+def test_a_corrected_list_does_not_replace_the_file_that_was_loaded(tmp_path, server):
+    # Two days after its snapshot the state sends the registrations again, with one record more. The events keep their
+    # day, and it is the date of both, so the corrected file would take the name of the first one.
+    raw_dir, manifest = tmp_path / "fic", tmp_path / "fetch_manifest.csv"
+    for archive in SNAPSHOT_MEMBER:
+        replace_zip(server, archive, NEXT_SNAPSHOT)
+    download_quarterly(server, raw_dir, manifest)
+    loaded = raw_dir / "quarterly" / "20270103_FICFILE.TXT"
+    content, rows = loaded.read_bytes(), read_manifest(manifest)
+    make_zip(server.zips / "ficdata.zip", {"FICFILE.TXT": content + content}, NEXT_SNAPSHOT + timedelta(days=2))
+    for _ in range(2):                                                    # the second run downloads nothing, and it must stop all the same
+        with pytest.raises(FicInspectionError, match="its FICFILE.TXT is dated 2027-01-03, as 20270103_FICFILE.TXT is, and holds something else"):
+            download_quarterly(server, raw_dir, manifest)
+    assert loaded.read_bytes() == content and read_manifest(manifest) == rows
+    assert not list(raw_dir.rglob("*.part"))
+    # What the message says to do: with its row out of the manifest, the next run takes the corrected file and records it.
+    manifest.write_text("".join(line for line in manifest.read_text().splitlines(keepends=True) if loaded.name not in line))
+    assert download_quarterly(server, raw_dir, manifest) == (0, 2)          # both zips are on disk already
+    assert loaded.read_bytes() == content + content
+    assert sorted(r.file_name for r in read_manifest(manifest)) == ["20270103_FICEVT.TXT", "20270103_FICFILE.TXT"]
+
+
+def test_a_run_that_stopped_before_the_manifest_row_is_finished_by_the_next_one(tmp_path, server, monkeypatch):
+    raw_dir, manifest = tmp_path / "fic", tmp_path / "fetch_manifest.csv"
+
+    def stop(*_):
+        raise KeyboardInterrupt                                           # Ctrl+C after the first file was unpacked
+
+    with monkeypatch.context() as patch, pytest.raises(KeyboardInterrupt):
+        patch.setattr("datum.sunbiz_fic.append_record", stop)
+        download_quarterly(server, raw_dir, manifest)
+    assert (raw_dir / "quarterly" / "FICFILE.TXT").exists() and read_manifest(manifest) == []
+    assert download_quarterly(server, raw_dir, manifest) == (0, 2)
+    assert [(r.file_name, r.is_approximate) for r in read_manifest(manifest)] == [("FICFILE.TXT", True), ("FICEVT.TXT", True)]   # the measured times died with the first run
+
+
+def test_a_half_replaced_snapshot_waits_for_its_other_half(tmp_path, server):
+    raw_dir, manifest = tmp_path / "fic", tmp_path / "fetch_manifest.csv"
+    download_quarterly(server, raw_dir, manifest)
+    replace_zip(server, "ficdata.zip", NEXT_SNAPSHOT)                     # new registrations beside the old events
+    for attempt in (lambda: download_quarterly(server, raw_dir, manifest), lambda: inspect_all(raw_dir)):
+        with pytest.raises(FicInspectionError, match="written on 2026-10-03 and 2027-01-03, too far apart to be one snapshot"):
+            attempt()
+    assert len(read_manifest(manifest)) == 2 and not list(raw_dir.rglob("20270103_*"))   # nothing new is unpacked or recorded
+    replace_zip(server, "ficevt.zip", NEXT_SNAPSHOT)                      # a day later the state replaces the other one
+    assert download_quarterly(server, raw_dir, manifest) == (1, 1)
+    assert [r.file_name for r in read_manifest(manifest)][2:] == ["20270103_FICFILE.TXT", "20270103_FICEVT.TXT"]
+
+
+@pytest.mark.parametrize("month, day", [(1, 1), (0, 0)])                  # the two ways a zip says that nobody told it a date
+def test_a_snapshot_with_no_date_inside_is_refused(tmp_path, server, month, day):
+    for archive in SNAPSHOT_MEMBER:
+        replace_zip(server, archive, SimpleNamespace(year=1980, month=month, day=day))   # date() refuses month 0
+    with pytest.raises(FicInspectionError, match="written on 1980-01-01, before the first snapshot we loaded"):
+        download_quarterly(server, tmp_path / "fic", tmp_path / "fetch_manifest.csv")
 
 
 def test_inspect_all_prints_counts_and_quarantines_a_bad_daily_file(tmp_path, capsys):

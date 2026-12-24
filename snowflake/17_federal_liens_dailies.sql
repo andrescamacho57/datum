@@ -13,10 +13,10 @@
 --        python src/datum/sunbiz_flr.py download
 --   2. Upload them. One PUT per kind; the letter after "flr" picks the stage. A file already staged
 --      is skipped.
---        snow sql -c datum -q "PUT file:///Users/anfelca2/datum/data/raw/sunbiz/flr/2026*flrf.txt @datum.raw.sunbiz_flr_filings_stage AUTO_COMPRESS=TRUE"
---        snow sql -c datum -q "PUT file:///Users/anfelca2/datum/data/raw/sunbiz/flr/2026*flrd.txt @datum.raw.sunbiz_flr_debtors_stage AUTO_COMPRESS=TRUE"
---        snow sql -c datum -q "PUT file:///Users/anfelca2/datum/data/raw/sunbiz/flr/2026*flre.txt @datum.raw.sunbiz_flr_events_stage  AUTO_COMPRESS=TRUE"
---        snow sql -c datum -q "PUT file:///Users/anfelca2/datum/data/raw/sunbiz/flr/2026*flrs.txt @datum.raw.sunbiz_flr_secured_stage AUTO_COMPRESS=TRUE"
+--        snow sql -c datum -q "PUT file:///Users/anfelca2/datum/data/raw/sunbiz/flr/20*flrf.txt @datum.raw.sunbiz_flr_filings_stage AUTO_COMPRESS=TRUE"
+--        snow sql -c datum -q "PUT file:///Users/anfelca2/datum/data/raw/sunbiz/flr/20*flrd.txt @datum.raw.sunbiz_flr_debtors_stage AUTO_COMPRESS=TRUE"
+--        snow sql -c datum -q "PUT file:///Users/anfelca2/datum/data/raw/sunbiz/flr/20*flre.txt @datum.raw.sunbiz_flr_events_stage  AUTO_COMPRESS=TRUE"
+--        snow sql -c datum -q "PUT file:///Users/anfelca2/datum/data/raw/sunbiz/flr/20*flrs.txt @datum.raw.sunbiz_flr_secured_stage AUTO_COMPRESS=TRUE"
 --   3. Run this script, and read the two CHECKs at the bottom:
 --        snow sql -c datum -f snowflake/17_federal_liens_dailies.sql
 --
@@ -70,7 +70,7 @@ FROM (
 -- CHECK 1: rows loaded per file date, one column per kind, plus the line lengths.
 -- Expected: the same table `python src/datum/sunbiz_flr.py inspect` prints, and
 -- line lengths of exactly 82 (filings), 206 (debtors), 135 (events), 206 (secured).
--- The first row is the quarterly snapshot.
+-- The first row is the quarterly snapshot, or all of them once a second one is loaded.
 -- ---------------------------------------------------------------------------
 WITH every_line AS (                                       -- all four raw tables stacked, each line labelled with its kind
   SELECT 'filings' AS kind, source_file, LENGTH(line) AS line_length FROM datum.raw.sunbiz_flr_filings
@@ -81,7 +81,7 @@ WITH every_line AS (                                       -- all four raw table
   UNION ALL
   SELECT 'secured', source_file, LENGTH(line) FROM datum.raw.sunbiz_flr_secured
 )
-SELECT COALESCE(TO_CHAR(TRY_TO_DATE(LEFT(source_file, 8), 'YYYYMMDD')), 'snapshot') AS file_date,   -- dailies start with their date; the snapshot files don't
+SELECT IFF(REGEXP_LIKE(source_file, '[0-9]{8}flr.*'), TO_CHAR(TRY_TO_DATE(LEFT(source_file, 8), 'YYYYMMDD')), 'snapshot') AS file_date,   -- a daily name is 8 digits, then flr. A snapshot can start with a date too (20270103_FLRF.TXT.gz)
        COUNT_IF(kind = 'filings')                        AS filings,             -- rows of each kind for that date
        COUNT_IF(kind = 'debtors')                        AS debtors,
        COUNT_IF(kind = 'events')                         AS events,
@@ -96,25 +96,26 @@ ORDER BY IFF(file_date = 'snapshot', '0', file_date);      -- the snapshot first
 
 -- ---------------------------------------------------------------------------
 -- CHECK 2: every COR (certificate of release) event in a daily file points at a lien we have:
--- in the snapshot, or in a daily filings file published before the event's own file.
+-- in a snapshot, or in a daily filings file published before the event's own file.
 -- A release of a lien we have never seen can mean a daily file is missing, so "missing" is read
 -- every run. On 2026-11-18: 178 events, 171 found in the snapshot, 5 in an earlier daily, 2 missing.
 -- The 2 are releases filed 2026-10-30 against liens from 2014 and 2018 (14FLR0013922, 18FLR0008457)
 -- that are not in the snapshot at all: the snapshot holds ACTIVE liens only, so these had already
 -- left it (lapsed or released before). They can't make a loaded lien look open, so they are
--- explained, not an error. A missing lien numbered 26FLR... WOULD point at a missing daily file.
+-- explained, not an error. A missing lien numbered in 2026 (26FLR...), the year of our first files,
+-- or later WOULD point at a missing daily file.
 -- ---------------------------------------------------------------------------
 WITH daily_cor AS (                                        -- one row per COR event in the daily events files
   SELECT SUBSTR(line, 14, 12)                               AS filing_doc_number,   -- the lien the event acts on (events 14–25)
          TRY_TO_DATE(LEFT(source_file, 8), 'YYYYMMDD')      AS event_file_date      -- the day the state published the event
   FROM datum.raw.sunbiz_flr_events
-  WHERE REGEXP_LIKE(source_file, '[0-9]{8}flr.*')          -- daily files only: the name starts with 8 digits
+  WHERE REGEXP_LIKE(source_file, '[0-9]{8}flr.*')          -- daily files only: eight digits, then flr
     AND SUBSTR(line, 60, 3) = 'COR'                        -- action code at 60–62: COR = release
 ),
 filings AS (                                               -- one row per lien: where we first saw it
   SELECT SUBSTR(line, 1, 12)                                AS filing_doc_number,   -- the lien's number (filings 1–12)
-         MAX(IFF(source_file = 'FLRF.TXT.gz', 1, 0))        AS in_snapshot,         -- 1 when the lien is in the quarterly snapshot
-         MIN(TRY_TO_DATE(LEFT(source_file, 8), 'YYYYMMDD')) AS first_daily_date     -- the earliest daily file holding it, NULL if none
+         MAX(IFF(REGEXP_LIKE(source_file, '[0-9]{8}flr.*'), 0, 1)) AS in_snapshot,   -- 1 when the lien is in a quarterly snapshot
+         MIN(IFF(REGEXP_LIKE(source_file, '[0-9]{8}flr.*'), TRY_TO_DATE(LEFT(source_file, 8), 'YYYYMMDD'), NULL)) AS first_daily_date   -- the earliest daily file holding it, NULL if none
   FROM datum.raw.sunbiz_flr_filings
   GROUP BY 1
 )
@@ -123,12 +124,13 @@ SELECT COUNT(*)                                                                 
        COUNT_IF(f.in_snapshot = 0 AND f.first_daily_date <  c.event_file_date)     AS found_in_earlier_daily,
        COUNT_IF(f.in_snapshot = 0 AND f.first_daily_date >= c.event_file_date)     AS found_only_in_same_or_later_daily,   -- would be odd: released before it was filed
        COUNT_IF(f.filing_doc_number IS NULL)                                       AS missing,                             -- 2 on 2026-11-18, explained above
-       COUNT_IF(f.filing_doc_number IS NULL AND LEFT(c.filing_doc_number, 2) = '26') AS missing_filed_this_year            -- expected 0: a 2026 lien we never saw = a missing file
+       COUNT_IF(f.filing_doc_number IS NULL
+                AND TRY_TO_NUMBER(LEFT(c.filing_doc_number, 2)) BETWEEN 26 AND YEAR(c.event_file_date) - 2000) AS missing_filed_since_2026   -- expected 0: a lien from 2026 or later that we never saw = a missing file
 FROM daily_cor AS c
 LEFT JOIN filings AS f USING (filing_doc_number);          -- LEFT JOIN keeps every event, matched or not
 
 
--- Syntax: COUNT_IF(condition) counts the rows where the condition is true, so one pass over the stacked lines fills four columns: a "pivot" done by hand. GROUP BY 1 and ORDER BY 1 refer to output columns by position. TRY_TO_DATE returns NULL instead of failing when the text isn't a date, which is how the snapshot files (FLRF.TXT.gz, no date in the name) fall out as 'snapshot' through COALESCE.
+-- Syntax: COUNT_IF(condition) counts the rows where the condition is true, so one pass over the stacked lines fills four columns: a "pivot" done by hand. GROUP BY 1 and ORDER BY 1 refer to output columns by position. REGEXP_LIKE must match the whole name, so '[0-9]{8}flr.*' is eight digits, flr, and anything after: a daily file. IFF(condition, a, b) returns a when the condition is true and b otherwise, which is how every other name falls out as 'snapshot'.
 
 -- Concept: snapshot plus deltas. A snapshot is the full state at one moment; a delta (here a daily file) is what changed after it. The current state is the snapshot with every later delta applied in order. Miss one delta and the state is silently wrong, which is why CHECK 2 asks whether any release points at a lien we have never seen: it is a cheap test for a missing file.
 

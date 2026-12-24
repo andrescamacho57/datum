@@ -20,6 +20,12 @@
 --        snow sql -c datum -q "PUT file://$PWD/20261104flrs.txt  @datum.raw.sunbiz_flr_secured_stage AUTO_COMPRESS=TRUE"
 --   3. Run this script again: now the COPYs load the files and the checks at the bottom mean something.
 --
+-- A LATER quarterly snapshot is never uploaded as FLRF.TXT again: PUT skips a name that is already on the stage,
+-- and staging reads a snapshot's date from its name (pipeline/macros/state_files.sql). Its four files are stored
+-- under names that start with the day the state wrote them (`unzip -l flrf.zip` shows it), such as
+-- 20270103_FLRF.TXT. When the four show different days, all four get the earliest one. Each also needs its own row
+-- in the fetch manifest, which sunbiz_flr.py does not write for a snapshot yet.
+--
 -- Inspected before loading (2026-11-12, `awk` line lengths + `wc -l`): every line in every file is
 -- exactly the documented length. Expected rows are in the CHECK comments below.
 
@@ -159,4 +165,4 @@ WHERE e.source_file = '20261104flre.txt.gz'                      -- only the dai
 
 -- Concept: one-to-many files. A lien (filings) has one or more debtors, one or more secured parties, and zero or more events, each in its own file, all sharing the lien's document number. The state ships them as four files because they are four different shapes. COPY keeps load metadata per TABLE for 64 days, so rerunning this script skips files it already loaded instead of doubling them.
 
--- Design decision: one stage and one raw table per file kind (decision d9), with quarterly and daily rows together and told apart by source_file. That differs from the corporate files (scripts 03 and 06), where daily and quarterly got separate tables: there the snapshot was 13M rows against a few hundred daily rows; here a kind's snapshot and its dailies are the same layout, small, and always read together, so four tables instead of eight is simpler with nothing lost. Staging derives source_kind and published_on from the file name. The tradeoff: if the state ever re-ships a file under the same name, COPY will skip it; the fix then is a date folder in the stage path. The CHECKs use SUBSTR on raw so this script proves the load on its own, before any dbt model exists.
+-- Design decision: one stage and one raw table per file kind (decision d9), with quarterly and daily rows together and told apart by source_file. That differs from the corporate files (scripts 03 and 06), where daily and quarterly got separate tables: there the snapshot was 13M rows against a few hundred daily rows; here a kind's snapshot and its dailies are the same layout, small, and always read together, so four tables instead of eight is simpler with nothing lost. Staging derives source_kind and published_on from the file name. The tradeoff: the state ships every snapshot under the same four names, and PUT skips a name that is already on the stage, so the date goes in front of the name before the upload. It goes in the name and not in a folder of the stage, because METADATA$FILENAME would then hold the folder too, and staging and the fetch manifest both go by the bare name. The CHECKs use SUBSTR on raw so this script proves the load on its own, before any dbt model exists.

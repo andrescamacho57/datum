@@ -17,6 +17,11 @@
 --        snow sql -c datum -q "PUT file://$PWD/contractor_disc_lic_*.csv @datum.raw.dbpr_discipline_stage AUTO_COMPRESS=TRUE"
 --   3. Run this script again to load, and read the CHECK at the bottom.
 --
+-- A LATER download is never uploaded under these names again: DBPR never changes them, and PUT skips a name that
+-- is already on the stage. Each file is stored with the day of its download in front, such as 20270105_CONSTRUCTIONLICENSE_1.csv,
+-- and staging reads the newest one (pipeline/macros/state_files.sql). Each also needs its own row in the fetch
+-- manifest, which dbpr.py does not write for a dated name yet.
+--
 -- Expected rows (data lines = file lines minus the header, from `python src/datum/dbpr.py validate`, 2026-11-12):
 --   CONSTRUCTIONLICENSE_1.csv 263,337 | disc 2122 1,109 | 2223 1,534 | 2324 1,878 | 2425 1,541 | 2526 395
 
@@ -156,4 +161,4 @@ ORDER BY 1 DESC, 2;                                        -- licenses first, th
 
 -- Concept: delimited vs fixed-width. In a fixed-width file a field is "characters 14 to 68", so the file loads as one column and SQL cuts it later. In a delimited file a separator marks where each field ends, so Snowflake can split it at load time and raw gets one column per field. Quoting exists because the data itself can contain the separator ("SMITH, JOHN"). SKIP_HEADER matters because a header row is text, not data: loaded by mistake it becomes one bogus row.
 
--- Design decision: two file formats that differ in one line (SKIP_HEADER), because the license file has no header and the discipline files do. One format with a COPY-time override would hide that difference inside the COPY. Every raw column is VARCHAR, dates included: raw records what the state sent, and staging does the typing with TRY_TO_DATE, so a bad date becomes a visible NULL in staging instead of a failed load. All five discipline years share one table and are told apart by source_file. The tradeoff of loading the license file as a full replacement each week is that raw keeps every weekly copy only if file names differ; today the name never changes, so COPY skips a re-upload of the same name. A dated folder in the stage path fixes that when weekly refreshes start.
+-- Design decision: two file formats that differ in one line (SKIP_HEADER), because the license file has no header and the discipline files do. One format with a COPY-time override would hide that difference inside the COPY. Every raw column is VARCHAR, dates included: raw records what the state sent, and staging does the typing with TRY_TO_DATE, so a bad date becomes a visible NULL in staging instead of a failed load. All five discipline years share one table and are told apart by source_file. The license file is a full replacement each time, so raw keeps every copy we load and staging reads the newest. That works only when the names differ, and DBPR's never do, so the day of the download goes in front of the name. It goes in the name and not in a folder of the stage, because METADATA$FILENAME would then hold the folder too, and staging and the fetch manifest both go by the bare name.
