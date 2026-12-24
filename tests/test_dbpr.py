@@ -13,7 +13,7 @@ from pathlib import Path                    # file paths
 import pytest                               # the test runner; pytest.raises checks that an error IS raised
 
 from datum.dbpr import (
-    DISCIPLINE_FILES, DISCIPLINE_HEADER, LICENSE_FILE, DbprFile, DbprValidationError, backfill_manifest, looks_like_header,
+    DISCIPLINE_FILES, DISCIPLINE_HEADER, LICENSE_FILE, DbprFile, DbprValidationError, backfill_manifest, discipline_file, looks_like_header,
 )
 from datum.manifest import read_manifest, sha256_of
 
@@ -80,6 +80,13 @@ def test_too_few_rows_is_rejected():
     # The real spec expects at least 200,000 rows; a 20-row file must fail it.
     with pytest.raises(DbprValidationError, match="20 data rows, expected at least 200000"):
         replace(LICENSE_FILE, file_name="construction_license_20.csv").validate(FIXTURES)
+
+
+def test_a_short_discipline_file_is_rejected_unless_its_year_is_new():
+    # The five years that were on the state's page on 2026-11-12 have hundreds of cases each. A year that has just begun has few.
+    with pytest.raises(DbprValidationError, match="19 data rows, expected at least 100"):
+        replace(discipline_file("2526"), file_name="contractor_disc_lic_19.csv").validate(FIXTURES)
+    assert replace(discipline_file("2627"), file_name="contractor_disc_lic_19.csv").validate(FIXTURES).data_rows == 19
 
 
 def test_missing_file_is_rejected(tmp_path):

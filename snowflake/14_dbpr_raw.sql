@@ -20,7 +20,8 @@
 -- A LATER download is never uploaded under these names again: DBPR never changes them, and PUT skips a name that
 -- is already on the stage. Each file is stored with the day of its download in front, such as 20270105_CONSTRUCTIONLICENSE_1.csv,
 -- and staging reads the newest one (pipeline/macros/state_files.sql). Each also needs its own row in the fetch
--- manifest, which dbpr.py does not write for a dated name yet.
+-- manifest. src/datum/dbpr_drop.py does all of that for a file saved into the folder "DBPR files/Drop here", the
+-- upload included. Then run this script and script 18 to load it.
 --
 -- Expected rows (data lines = file lines minus the header, from `python src/datum/dbpr.py validate`, 2026-11-12):
 --   CONSTRUCTIONLICENSE_1.csv 263,337 | disc 2122 1,109 | 2223 1,534 | 2324 1,878 | 2425 1,541 | 2526 395

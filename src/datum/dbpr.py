@@ -158,16 +158,20 @@ LICENSE_FILE = DbprFile(
     expected_header=None,                                           # this file has NO header row: line 1 is data
     min_rows=200_000,                                               # 263,337 on 2026-11-12; far fewer means a cut-off download
 )
-DISCIPLINE_FILES = tuple(                                           # one spec per fiscal year, built from the list above
-    DbprFile(
+
+
+def discipline_file(fiscal_year: str) -> DbprFile:
+    """The spec of one fiscal year's discipline file, also for a year that DBPR has yet to publish."""
+    return DbprFile(
         file_name=f"contractor_disc_lic_{fiscal_year}.csv",         # e.g. contractor_disc_lic_2526.csv
         url=DISCIPLINE_BASE + f"contractor_disc_lic_{fiscal_year}.csv",
         expected_columns=17,                                        # the 17 header names above
         expected_header=DISCIPLINE_HEADER,                          # these files DO start with a header row
-        min_rows=100,                                               # the smallest (the current, partial year) had 395 on 2026-11-12
+        min_rows=100 if fiscal_year in DISCIPLINE_FISCAL_YEARS else 1,   # the smallest of the five had 395 on 2026-11-12, and a new year starts with few
     )
-    for fiscal_year in DISCIPLINE_FISCAL_YEARS
-)
+
+
+DISCIPLINE_FILES = tuple(discipline_file(fiscal_year) for fiscal_year in DISCIPLINE_FISCAL_YEARS)
 FILES: tuple[DbprFile, ...] = (LICENSE_FILE, *DISCIPLINE_FILES)     # everything `download` and `validate` work through, in order
 
 
