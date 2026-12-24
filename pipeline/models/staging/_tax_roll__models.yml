@@ -78,11 +78,11 @@ unit_tests:
           - {account_number: A3, owner_name: null, owner_name_may_be_cut: false, store_name: SIGN ONLY, as_of: 2026-12-01, source_file: dcpao_tangible_2026-12-01.csv.gz}
     expect:
       rows:
-        - {account_key: 26-A1, owner_name: BARNES & NOBLE BOOKSELLERS INC, owner_as_of: 2026-12-01, store_name: 'BARNES & NOBLE #2683', street: 11112 SAN JOSE BLVD 8, city: JACKSONVILLE BEACH, zip: '32223', zip5: '32223', mail_street: C/O TAX ADVISORS, mail_city: SAN ANTONIO, mail_state: TX, mail_zip: 78205-1287, mail_zip5: '78205', source_file: NAP26F202601_20270105T090000Z.csv.gz, names_source_file: dcpao_tangible_2026-12-01.csv.gz}
-        - {account_key: 26-A2, owner_name: ONLY THE STATE HAS IT,  owner_as_of: 2026-01-01, store_name: null,      street: 2 MAIN ST, city: null, zip: null,   zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip: H2V 2R8, mail_zip5: null, source_file: NAP26F202601_20270105T090000Z.csv.gz, names_source_file: null}
-        - {account_key: 26-A3, owner_name: NO OWNER IN THE CITY'S, owner_as_of: 2026-01-01, store_name: SIGN ONLY, street: 3 MAIN ST, city: null, zip: null,   zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip: null,    mail_zip5: null, source_file: NAP26F202601_20270105T090000Z.csv.gz, names_source_file: dcpao_tangible_2026-12-01.csv.gz}
-        - {account_key: 26-A4, owner_name: NINES INC,              owner_as_of: 2026-01-01, store_name: null,      street: 5 MAIN ST, city: null, zip: null,   zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip: null,    mail_zip5: null, source_file: NAP26F202601_20270105T090000Z.csv.gz, names_source_file: null}
-        - {account_key: 65-A1, owner_name: SAME NUMBER ELSEWHERE,  owner_as_of: 2025-01-01, store_name: null,      street: 4 MAIN ST, city: null, zip: '3225', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip: null,    mail_zip5: null, source_file: NAP65F202501_20251007T140008Z.csv.gz, names_source_file: null}
+        - {account_key: 26-A1, owner_name: BARNES & NOBLE BOOKSELLERS INC, owner_as_of: 2026-12-01, store_name: 'BARNES & NOBLE #2683', street: 11112 SAN JOSE BLVD 8, city: JACKSONVILLE BEACH, zip: '32223', zip5: '32223', mail_street: C/O TAX ADVISORS, mail_city: SAN ANTONIO, mail_state: TX, mail_zip: 78205-1287, mail_zip5: '78205', source_file: NAP26F202601_20270105T090000Z.csv.gz, second_source_file: dcpao_tangible_2026-12-01.csv.gz}
+        - {account_key: 26-A2, owner_name: ONLY THE STATE HAS IT,  owner_as_of: 2026-01-01, store_name: null,      street: 2 MAIN ST, city: null, zip: null,   zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip: H2V 2R8, mail_zip5: null, source_file: NAP26F202601_20270105T090000Z.csv.gz, second_source_file: null}
+        - {account_key: 26-A3, owner_name: NO OWNER IN THE CITY'S, owner_as_of: 2026-01-01, store_name: SIGN ONLY, street: 3 MAIN ST, city: null, zip: null,   zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip: null,    mail_zip5: null, source_file: NAP26F202601_20270105T090000Z.csv.gz, second_source_file: dcpao_tangible_2026-12-01.csv.gz}
+        - {account_key: 26-A4, owner_name: NINES INC,              owner_as_of: 2026-01-01, store_name: null,      street: 5 MAIN ST, city: null, zip: null,   zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip: null,    mail_zip5: null, source_file: NAP26F202601_20270105T090000Z.csv.gz, second_source_file: null}
+        - {account_key: 65-A1, owner_name: SAME NUMBER ELSEWHERE,  owner_as_of: 2025-01-01, store_name: null,      street: 4 MAIN ST, city: null, zip: '3225', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip: null,    mail_zip5: null, source_file: NAP65F202501_20251007T140008Z.csv.gz, second_source_file: null}
 
   - name: an_older_file_of_jacksonvilles_does_not_name_the_owners_of_a_newer_roll
     description: >
@@ -98,7 +98,7 @@ unit_tests:
           - {account_number: A1, owner_name: SELLER OF THE STORE INC, owner_name_may_be_cut: false, store_name: OLD SIGN, as_of: 2026-12-01, source_file: dcpao_tangible_2026-12-01.csv.gz}
     expect:
       rows:
-        - {account_key: 26-A1, owner_name: BUYER OF THE STORE LLC, owner_as_of: 2027-01-01, store_name: null, names_source_file: null}
+        - {account_key: 26-A1, owner_name: BUYER OF THE STORE LLC, owner_as_of: 2027-01-01, store_name: null, second_source_file: null}
 
   - name: tax_roll_marks_the_names_a_county_may_have_cut
     description: >

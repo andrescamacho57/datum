@@ -38,7 +38,7 @@
 -- principal address, then the other records there. Nothing is guessed: when the records of one address disagree, the
 -- ZIP code stays empty.
 --
--- For Duval, two files make one row (names_source_file is the second), and
+-- For Duval, two files make one row (second_source_file is the second), and
 -- fetched_at is the older of their two fetch times.
 --
 -- Grain: one row per permit or tax account.
@@ -310,7 +310,7 @@ records as (
         '{{ var("fdacs_permit_url_start") }}' || p.permit_number || '{{ var("fdacs_permit_url_end") }}' as source_url,
         'Florida food store permit ' || p.permit_number as citation,
         p.source_file,
-        cast(null as varchar)                        as names_source_file
+        cast(null as varchar)                        as second_source_file
     from permits as p
     left join business_signs as b on b.written_name = p.store_name
     left join {{ ref('entity_lookup') }} as c on c.document_number = p.document_number
@@ -336,7 +336,7 @@ records as (
         iff(a.county_number = '26', '{{ var("duval_tax_account_url") }}' || a.account_number, '{{ var("tax_roll_page_url") }}'),
         a.county_name || ' County business property tax account ' || a.account_number || ', ' || year(a.roll_date) || ' roll',
         a.source_file,
-        a.names_source_file
+        a.second_source_file
     from accounts as a
     left join business_signs as b on b.written_name = a.store_name
     left join business_owners as o on o.written_name = a.owner_name
@@ -487,13 +487,13 @@ select
     p.source_url,
     p.citation,
     p.source_file,
-    p.names_source_file,
-    least(m.fetched_at_utc, iff(p.names_source_file is null, m.fetched_at_utc, n.fetched_at_utc)) as fetched_at,
-    m.is_approximate or iff(p.names_source_file is null, false, n.is_approximate) as fetched_at_is_approximate
+    p.second_source_file,
+    least(m.fetched_at_utc, iff(p.second_source_file is null, m.fetched_at_utc, n.fetched_at_utc)) as fetched_at,
+    m.is_approximate or iff(p.second_source_file is null, false, n.is_approximate) as fetched_at_is_approximate
     -- LEAST gives NULL when the second file has no fetch time on record, and the
     -- not_null test of the column then fails.
 from placed as p
 left join manifest as m
     on m.source = p.source and m.source_file = p.source_file
 left join manifest as n
-    on n.source = 'duval_tax_roll' and n.source_file = p.names_source_file
+    on n.source = 'duval_tax_roll' and n.source_file = p.second_source_file
