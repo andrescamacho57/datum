@@ -404,6 +404,15 @@ def test_the_header_and_the_landscape_reach_both_edges_of_the_window():
     assert re.match(r'<section class="hero" id="search">\s*<div class="wrap wide">(?:(?!</?div).)*</div>\s*<div class="land" ', hero, flags=re.DOTALL)   # the hero's one column is closed before the landscape opens
 
 
+def test_the_heading_and_its_sentence_have_the_column_that_gives_them_two_lines_and_one():
+    # In the mockup Andres approved on Dec 17, 2026 the heading takes two lines on a laptop and the sentence under it takes one. In
+    # Chrome this column gives them that. The app had 46rem for the heading and 40rem for the sentence, and they took three and two.
+    # A browser counts the lines, so this test only holds the width.
+    assert declared(":root", "--measure-heading") == [(":root", "--measure-heading", "56rem")]
+    assert declared(".hero h1", "max-width") == [(".home .hero h1", "max-width", "var(--measure-heading)")]
+    assert declared(".lede", "max-width") == [(".lede", "max-width", "var(--measure-heading)")]
+
+
 class Outline(HTMLParser):
     """Reads a rendered page for its headings, its main part, its labels and its form fields."""
 

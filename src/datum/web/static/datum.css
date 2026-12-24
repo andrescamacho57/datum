@@ -105,7 +105,7 @@
   --gutter: clamp(1rem, 4vw, 2rem);             /* the page's side margin: a little on a phone, more on a laptop */
   --measure-wide: 70rem;                        /* the home page's column, which holds three cards side by side */
   --measure-text: 40rem;                        /* a paragraph on the home page */
-  --measure-heading: 46rem;
+  --measure-heading: 56rem;                     /* the hero's heading and the sentence under it. At 46rem the heading took three lines on a laptop, where the approved mockup has two */
   --measure-form: 36rem;                        /* the search box in the hero */
   --measure: 50rem;                             /* the widest a column of text gets. A ceiling, so it never makes a page wider than its screen */
   --tap: 2.75rem;                               /* 44 pixels: the smallest thing a thumb is asked to hit */
@@ -553,7 +553,7 @@ th[scope="row"] { width: 34%; padding-right: var(--space-4); font-weight: 600; }
   background-clip: text;
   color: transparent;
 }
-.lede { margin: 0; max-width: var(--measure-text); font-size: var(--text-lg); }
+.lede { margin: 0; max-width: var(--measure-heading); font-size: var(--text-lg); text-wrap: balance; }
 .land {                                         /* the landscape the search box stands in: sky into water, with two soft hills at its foot. It runs from edge to edge, as the bands under it do (Dec 23, 2026) */
   position: relative;
   overflow: hidden;
