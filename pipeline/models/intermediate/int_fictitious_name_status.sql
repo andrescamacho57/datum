@@ -140,7 +140,8 @@ later_events as (
       -- What an older daily file sent, the state had applied to its register
       -- before it wrote a snapshot's row. For a row from a daily file nothing
       -- says so, and assert_no_registration_with_changed_owners_past_staging
-      -- stops the build when an owner change is older than the row.
+      -- fails when an owner change is older than the row. It reads the finished
+      -- tables, so nothing may be exported from a run in which it failed.
     group by r.registration_number
 )
 
