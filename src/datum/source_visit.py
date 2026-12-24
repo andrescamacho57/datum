@@ -79,7 +79,7 @@ def attempt_in_time(what: str, visit: Callable[[], None], say: Say) -> bool:
     def too_long(signal_number, frame):
         raise TooLong
 
-    signal.signal(signal.SIGALRM, too_long)     # the operating system's alarm clock. It interrupts paramiko's waits, which have no limit of their own
+    signal.signal(signal.SIGALRM, too_long)     # the operating system's alarm clock. It interrupts paramiko's waits, some of which have no limit of their own
     signal.alarm(LONGEST_VISIT)
     try:
         return attempt(what, visit, say)
