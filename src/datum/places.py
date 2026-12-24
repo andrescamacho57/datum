@@ -541,8 +541,8 @@ def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = 
         own, (registered, sentence) = min(steps), registered_place(candidate.trade_name) if candidate.trade_name else (ELSEWHERE, "")
         by_that_name = min(by_name, key=of_site, default=None)
         sites = by_name + found.sites.get(number, ())
-        # A company known here only by the name of a site gets the place of a site with that name, of one that its record lists under the legal name, which says nothing of the sign, and of one at the typed address.
-        ones = sites if named or not by_name else [site for site in sites if site in by_name or of_site(site) == AT_THE_ADDRESS or any(is_legal_name(record, company) for record in site.records)]
+        # A company known here only by the name of a site gets the place of a site with that name, of one that every record lists under the legal name, which says nothing of the sign, and of one at the typed address.
+        ones = sites if named or not by_name else [site for site in sites if site in by_name or of_site(site) == AT_THE_ADDRESS or all(is_legal_name(record, company) for record in site.records)]
         closest = min(ones, key=of_site, default=None)
         if len(ones) < len(sites) and min(own, registered, of_site(closest)) == ELSEWHERE and of_site(another := min(sites, key=of_site)) < ELSEWHERE:
             return Fit(True, UNDER_ANOTHER_NAME, another)

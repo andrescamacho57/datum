@@ -772,6 +772,8 @@ def test_a_company_known_by_the_name_of_one_store_does_not_get_the_place_of_its_
         rival = company("F2", "OTHER VENTURES INC"), place("3", "QUILL & FERN #9", "F2", street="9 OTHER RD", zip5=HERE)
         assert fits_for("quill and fern", [legal], [typed_one, account], zip_code=HERE) == ("F1", {"F1": (True, IN_THE_PLACE)}), listed
         assert fits_for("quill and fern", [legal, rival[0]], [typed_one, account, rival[1]], zip_code=HERE, street="661 Invented Blvd")[0] == "F1", listed
+    permit, its_account = place("2", "NAIL BAR", "F1", zip5=HERE), place("tax-2", "LEGAL NAME HOLDINGS INC", "F1", zip5=HERE)      # one store on two records, and the permit gives its sign
+    assert fits_for("quill and fern", [owner], [typed_one, permit, its_account], zip_code=HERE) == ("", {"F1": (True, UNDER_ANOTHER_NAME)})
     beginning = place("tax-1", "LEGAL NAME", "F1", zip5=HERE)                                                                # too short to be a name that was cut
     assert fits_for("quill and fern", [owner], [typed_one, beginning], zip_code=HERE) == ("", {"F1": (True, UNDER_ANOTHER_NAME)})
     assert fits_for("quill and fern", [owner], [typed_one, other], zip_code=HERE, street="9 Other Rd") == ("F1", {"F1": (True, AT_THE_ADDRESS)})

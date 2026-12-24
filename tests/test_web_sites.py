@@ -224,7 +224,7 @@ def test_a_company_whose_store_in_the_typed_place_has_another_name_says_so_and_i
 
     page, report = pages(replace(STORE, place_name="NAIL BAR", name_key="NAIL BAR"))
     assert "Which company do you mean?" in page and "Name and place match different locations" in page
-    assert "its location in the place you typed has another name" in report and f"{wording.LABEL_MATCHED_AT}: NAIL BAR" in report
+    assert "its location in or near the place you typed has another name" in report and f"{wording.LABEL_MATCHED_AT}: NAIL BAR" in report
     page, report = pages(replace(ACCOUNT, place_name="LEGAL HOLDINGS LLC", name_key="LEGAL HOLDINGS"))        # a tax account under the legal name
     assert "Is this the company you mean?" in page and "imilar name" not in page and "Check that this is" not in report
 
