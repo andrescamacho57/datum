@@ -699,7 +699,8 @@ estimate is Dec 25, 2026.
 19. Keep customer outreach running beside the build.
 20. Decide whether a report or address card may print a care-of name.
 21. Revisit question Q145 with the lawyer review.
-22. Google Maps listing as a confirmation hint (after launch).
+22. Keep the secrets hook on in sessions started in a subfolder.
+23. Google Maps listing as a confirmation hint (after launch).
 
 Later: a lawyer's review of the questions under "Needs a lawyer before launch", which is no longer a launch
 step because on Dec 10, 2026 Andres decided the MVP needs no paid legal review; dissolutions between
