@@ -8,7 +8,6 @@ The state publishes two kinds of file. A full list comes about every three month
 - **The newest list decides.** A federal lien that the newest list leaves out is closed, and its card says which list. A trade name that the newest list leaves out is no longer shown. A contractor license is read from DBPR's newest file only (DBPR is the Department of Business and Professional Regulation, which licenses contractors).
 - **A list that arrives broken stops the build**, and the tables of the last good build stay. The checks look for a list that is cut short, loaded twice, missing a file, or stored under a name with no date or an impossible one.
 - **Nothing about a company changes on a report today.** One word leaves the sentence at the bottom of each lien card, and one sentence about where a date comes from is new (check 1). The other changes start to work on the day a second list is loaded.
-- **Pull request 145, the licenses, the fourth of the six, is stopped.** The last check found one untrue sentence in its description, and Andres decides what happens (section 6). The code is not in question. Pull requests 5 and 6 sit on it and wait too.
 - **No January 2027 list may be loaded before all five code pull requests are merged.** The first pull request takes away the test that stopped the build at a second lien list, and the rules that make two lists right for the liens, the trade names and the licenses come in the next three.
 
 ## 1. What I built
@@ -142,7 +141,7 @@ In run 2 the second fault failed its test and stopped nothing, and that led to t
 - The exact fetch time of a list that closes a lien is marked as an estimate when the lien's own file is one.
 
 **The downloads**
-- The four lien files, the ten company files and DBPR's files still have to be renamed by hand, and nothing writes their row in the fetch manifest under a dated name. Without the row a test stops the build. The notes in scripts 04, 13 and 14 say so, and steps 2 and 5 of the refresh plan build it.
+- The four lien files, the ten company files and DBPR's files still have to be renamed by hand, and nothing writes their row in the fetch manifest under a dated name. Without the row a test stops the build, but for one of DBPR's disciplinary files that test does not keep the tables from being built. The notes in scripts 04, 13 and 14 say so, and steps 2 and 5 of the refresh plan build it.
 - A new zip of exactly the same size as the old one is taken for the old one and skipped, as before this leg.
 - When the state has replaced only one of the two trade name zips, the download stops, and the daily files of that day wait too. The next day's run picks both up.
 - A zip whose member is named `ficfile.txt` in small letters would replace `FICFILE.TXT` on a Mac disk, which does not tell the two apart. The security pass named it and did not count it as a finding.
@@ -153,8 +152,6 @@ In run 2 the second fault failed its test and stopped nothing, and that led to t
 - The live site reads Postgres, and nothing was exported or loaded there. The changed sentences reach it with the next export.
 
 **The review itself**
-- An Important finding is open: the description of pull request 4 is not true for a disciplinary file with no recorded fetch time (section 6). The same limit holds for the sentence "Without the row a test stops the build" above.
-- No reviewer read the sentences that say pull request 4 is stopped, nor the sentences that were shortened in its description to make room for them.
 - No reviewer read the commit that replaces the branch names in `docs/review_log.csv` with the numbers of the pull requests.
 
 ### The review
@@ -181,7 +178,7 @@ Findings closed with a reason, and not with a change, are in the list above: the
 
 The last check was made by fresh reviewers, one for each High pull request and one for the last two. They compared every finding of round 3 with the code and found each one fixed or closed as stated. All nine of their Important findings were about sentences in the descriptions and in this report, and none was about the code. The three that mattered most: a description said that a trade name stays in the search after its time ran out, which the search prevents by itself. Another left out that a failed check on missing liens holds back a full build only. A third said that a short disciplinary file stops the build. Every sentence was corrected, and four comments and rulings with them.
 
-The fix-only check, which reads only the fixes made after round 3, found no problem in pull requests 3 and 5 and only Nits in 2 and 6. In pull request 4 it found 1 Important and 1 Nit, and that stops the pull request. Its description says that a DBPR file with no recorded fetch time stops the build. That is true for a license file. A disciplinary file is not in the table of the lists, so a test fails and the tables are already built. By rule Q65 nothing was changed after this finding, and Andres decides.
+The fix-only check, which reads only the fixes made after round 3, found no problem in pull requests 3 and 5 and only Nits in 2 and 6. In pull request 4 it found 1 Important and 1 Nit, and that stopped the pull request. Its description said that a DBPR file with no recorded fetch time stops the build. That is true for a license file. A disciplinary file is not in the table of the lists, so a test fails and does not keep the tables from being built. By rule Q65 nothing was changed until Andres decided. On Dec 24, 2026 Andres chose to correct the sentence and to leave the code, and so the stop is lifted. A fresh reviewer read the corrected description from start to end, and its two Nits, both about wording, were taken over as it wrote them.
 
 Three Nits of that check were left as they are. A unit test of the liens says "Two snapshots" and holds a third one, of Jan 1. The header of the test on kinds of license does not say where in the test an exception goes: after the macro's call, and not in the query above it. The number of Nits for pull request 2 looked too low, because the reviewer had put several small ones under one.
 
@@ -190,8 +187,6 @@ Three Nits of that check were left as they are. A unit test of the liens says "T
 About 1.5 Snowflake credits for the four proofs (0.30, 0.44, 0.41 and 0.28, the last one not final because Snowflake reports with a delay). The month stands at 2.33 of the 10 credits that the cap allows.
 
 ## 6. Open decisions for Andres
-
-**What stopped pull request 4:** may its description be corrected? It would then say that a disciplinary file with no recorded fetch time makes a test fail while the tables are built. I recommend that, and no change to the code, because no page shows those records. The other way is to put the disciplinary files into the table of the lists, which needs code, a build on the real data and a new review.
 
 1. Q155: is a lien from a daily file closed when the next list leaves it out, even when the state published it in the last days before that list? I recommend no: it stays open until the list after, because the October list held no lien filed later than Oct 1 although it is dated Oct 3.
 2. Q101, point 2: does a lien that the state has dropped from its list still count in the summary line of a report? I recommend that it leaves the count, as a released lien does, and that this is built before the January list is loaded.
