@@ -20,7 +20,7 @@ with approved as (
         ('STREET'), ('UNIT'), ('HOUSE_NUMBER'), ('CITY'), ('ZIP5'), ('ZIP_FROM'), ('NEAR_ZIP5'), ('COUNTY'),
         ('LATITUDE'), ('LONGITUDE'), ('POSITION_FROM'),
         ('DOCUMENT_NUMBER'), ('LINK_STATUS'), ('MATCHED_ON'),
-        ('SOURCE_URL'), ('CITATION'), ('SOURCE_FILE'), ('NAMES_SOURCE_FILE'), ('FETCHED_AT'), ('FETCHED_AT_IS_APPROXIMATE')
+        ('SOURCE_URL'), ('CITATION'), ('SOURCE_FILE'), ('SECOND_SOURCE_FILE'), ('FETCHED_AT'), ('FETCHED_AT_IS_APPROXIMATE')
 ),
 
 actual as (

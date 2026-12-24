@@ -92,7 +92,7 @@ select
     a.zip,
     iff(regexp_like(a.zip, '[0-9]{5}(-?[0-9]{4})?'), left(a.zip, 5), null) as zip5,
     a.source_file,
-    d.source_file                                          as names_source_file,
+    d.source_file                                          as second_source_file,
     -- The second file this row was made from, where there is one (CLAUDE.md rule 3).
     a.loaded_at
 from state_accounts as a
