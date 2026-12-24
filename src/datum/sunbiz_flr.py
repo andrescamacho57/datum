@@ -28,6 +28,7 @@ download pages (docs/access/sunbiz.md), for exactly this use.
 Needs paramiko 3.x, the same pin as duval.py (requirements.txt).
 """
 
+import base64                               # the server's public key is written as base64 text
 import re                                   # regular expressions, to take a file name apart
 import sys                                  # command-line arguments and the exit code
 import time                                 # the short pause between downloads
@@ -47,9 +48,9 @@ SOURCE = "sunbiz_flr"                                      # this source's name 
 REPO_ROOT = Path(__file__).resolve().parents[2]            # this file is src/datum/sunbiz_flr.py → go up 2 folders to the repo root
 RAW_DIR = REPO_ROOT / "data" / "raw" / "sunbiz" / "flr"    # where downloads land; data/ is gitignored
 REJECTED = "rejected"                                      # sub-folder of RAW_DIR for files that failed inspection
-KNOWN_HOSTS = REPO_ROOT / "data" / "sunbiz_known_hosts"    # the server's identity key, saved on first contact (see connect)
 HOST = "sftp.floridados.gov"                               # the Division of Corporations' public file server
 PORT = 22                                                  # the standard SFTP port
+SERVER_KEY = "AAAAC3NzaC1lZDI1NTE5AAAAIIFRdq4ekBu4hkT7QRm+frcyLZFQZplBp63gRcEm0Kwq"   # the server's PUBLIC identity key (see connect)
 PUBLIC_USER = "Public"                                     # the shared public account the state publishes on its data-download pages
 PUBLIC_PASSWORD = "PubAccess1845!"                         # published next to it, for anyone to use: not a secret (docs/access/sunbiz.md)
 SNAPSHOT_DATE = date(2026, 10, 3)                          # the quarterly snapshot we loaded; dailies dated on or after it are in scope
@@ -162,16 +163,17 @@ def missing_business_days(present: set[date], first: date, last: date) -> list[d
 
 
 def connect() -> paramiko.SSHClient:
-    """Open ONE SSH connection to the state's server with the published public login. The caller closes it."""
+    """Open ONE SSH connection to the state's server with the published public login. The caller closes it.
+
+    The server proves who it is with a key. The Mac saved that key on its first contact, on
+    Nov 18, 2026, and got the same one on Dec 24. It is in the code because a program on a
+    host with an empty disk would make a "first contact" on every run and trust whoever answers.
+    The state publishes no fingerprint to compare with, so the first contact itself is unverified.
+    If the state ever changes its key, every download stops here until a person has looked at it.
+    """
     client = paramiko.SSHClient()                                  # an SSH session object, not yet connected
-    if KNOWN_HOSTS.exists() and KNOWN_HOSTS.stat().st_size > 0:    # we have met this server before (the file holds its key)
-        client.load_host_keys(str(KNOWN_HOSTS))                    # load the identity key we saved then
-        client.set_missing_host_key_policy(paramiko.RejectPolicy())    # a different key now = refuse to connect
-    else:                                                          # first contact: trust the key once and remember it
-        KNOWN_HOSTS.parent.mkdir(parents=True, exist_ok=True)      # make sure data/ exists
-        KNOWN_HOSTS.touch()                                        # an empty file for paramiko to save into
-        client.load_host_keys(str(KNOWN_HOSTS))                    # tells paramiko WHERE to save the new key
-        client.set_missing_host_key_policy(paramiko.AutoAddPolicy())   # accept and save the key on this first connection
+    server_key = paramiko.Ed25519Key(data=base64.b64decode(SERVER_KEY))
+    client.get_host_keys().add(HOST, server_key.get_name(), server_key)   # with any other key paramiko refuses, before the login is sent
     client.connect(
         HOST, port=PORT, username=PUBLIC_USER, password=PUBLIC_PASSWORD,   # the state's published public account
         timeout=TIMEOUT_SECONDS, banner_timeout=TIMEOUT_SECONDS, auth_timeout=TIMEOUT_SECONDS,   # never hang

@@ -54,7 +54,7 @@ Merge these four on https://github.com/andrescamacho57/datum/pulls. Three of the
 
 1. The spending caps (branch `feat/spending-cap`), the bottom of the stack. It adds the four `APP_SEARCH…`, `APP_MODEL…` and `APP_CLIENT_IP_HEADER` settings.
 2. The terms and privacy pages (branch `feat/terms-privacy`). Its privacy page describes the address limit of the spending caps.
-3. This one, the Railway preparation (branch `feat/railway-prep`), the top of the stack. It adds `APP_PUBLIC`, `railway.json` and `scripts/load_railway.sh`.
+3. This one, the Railway preparation (branch `feat/railway-prep`), the top of the stack. It adds `APP_PUBLIC`, `railway.json` (removed on Dec 24, 2026, question Q134) and `scripts/load_railway.sh`.
 4. The Beta tag (branch `feat/beta-label`), at any point: it stands alone on `main`.
 
 Until the lower ones are merged, GitHub's "Files changed" tab for an upper one also shows the layers below it. The conflicts between the three were resolved when they were stacked. The Beta tag, the check-mark brief (pull request 91) and the top of the stack, which holds the rows of all three, each add rows at the end of `docs/review_log.csv`, so whichever merges later shows a conflict in that one file, and the fix keeps every row.
@@ -111,7 +111,7 @@ Then, in Railway, remove **Public Access** from the Postgres service again. The 
 ## Step 4. Add the app service 🧑
 
 1. In the project, select **+ New**, then the GitHub repo `andrescamacho57/datum` 🟡 (clicks not listed on the pages read).
-2. ✅ "Railway will always build with a Dockerfile if it finds one." The repo's `Dockerfile` is the recipe, and `railway.json` says the same and adds the health check.
+2. ✅ "Railway will always build with a Dockerfile if it finds one." The repo's `Dockerfile` is the recipe.
 
 **Done when** the service appears in the project. Its first deploy may fail until step 5: that is expected.
 
@@ -134,7 +134,7 @@ Leave out `APP_ACCESS_CODE` and `PORT`. Public mode needs no code, and ✅ "Rail
 
 Then, in the service's **Settings** 🟡 (clicks not listed):
 
-1. **Healthcheck Path**: `/healthz`. `railway.json` sets it too, but Railway's docs say new services cannot use that file any more (question Q134), so set it by hand as well.
+1. **Healthcheck Path**: `/healthz`.
 2. **Replicas**: 1. Both spending caps count in memory, so two copies would each allow the full amount.
 
 Select **Deploy** ✅ ("Adding, updating, or removing variables, results in a set of staged changes that you must review and deploy").
@@ -234,7 +234,6 @@ Only after step 9's check passes.
 ## What is not proven
 
 - 🟡 No image has been built or run on Railway. Docker is not installed on the Mac.
-- 🟡 Whether Railway reads `railway.json` for a new service (question Q134). Step 5 sets the health check by hand either way.
 - 🟡 Whether Railway's proxy replaces an `X-Real-IP` header a visitor sends (question Q131). The daily cap bounds the cost either way.
 - 🔴 That `pg_trgm` can be turned on in Railway's Postgres. The script stops if it cannot.
 - 🟡 That Railway's Postgres logs in with SCRAM, which channel binding needs. If step 1 of the script stops with `OperationalError`, ask Claude Code why before loosening anything.

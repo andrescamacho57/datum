@@ -12,7 +12,10 @@ made-up environment and a stand-in for the function that serves.
 Run from ~/datum:  pytest
 """
 
+import os
 import re                                   # patterns for the lines of the Dockerfile and of the requirements files
+import subprocess                           # a fresh Python, for the check of what an image must hold
+import sys
 from pathlib import Path                    # the repo's files
 
 import pytest                               # the test runner
@@ -224,9 +227,45 @@ def test_the_public_beta_starts_without_a_code_and_only_on_the_exact_word_yes():
         assert started_with({"APP_PUBLIC": setting}) == (1, []), setting
 
 
-def test_railway_builds_the_existing_dockerfile_and_checks_healthz():
-    import json
-    config = json.loads((ROOT / "railway.json").read_text())
-    assert config["build"] == {"builder": "DOCKERFILE", "dockerfilePath": "Dockerfile"} and (ROOT / "Dockerfile").is_file()
-    assert config["deploy"]["healthcheckPath"] == "/healthz"              # the one address that answers without a code in every mode
-    assert config["deploy"]["restartPolicyType"] == "ON_FAILURE"
+def test_no_railway_file_names_one_recipe_for_both_services():
+    """A railway.json at the root wins over each service's own settings: on Dec 24, 2026 it put the web app into the refresh service (Q134)."""
+    assert not [name for name in ("railway.json", "railway.toml") if (ROOT / name).exists()]
+    assert (ROOT / "Dockerfile").is_file()                                # the name Railway looks for when a service names no recipe: the app
+
+
+# --- The refresh programs' image (decision d39) ---------------------------------------------------------
+
+def test_the_refresh_image_holds_the_source_and_its_own_short_list_of_packages():
+    lines = dockerfile_instructions((ROOT / "Dockerfile.refresh").read_text())
+    assert lines == [
+        "FROM python:3.12-slim",
+        "ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/app/src",   # no secret, and no setting beside these three
+        "WORKDIR /app",
+        "COPY requirements-refresh.txt .",
+        "RUN pip install --no-cache-dir -r requirements-refresh.txt",
+        "COPY src/ src/",
+        "RUN useradd --system --no-create-home datum",
+        "USER datum",                                                     # not root when the program runs
+        'CMD ["python", "-m", "datum.source_visit"]',
+    ]
+    refresh = pins(ROOT / "requirements-refresh.txt")
+    assert set(refresh) <= set(pins(ROOT / "requirements.txt"))           # a version is chosen in one place only
+    assert [line for line in (ROOT / "requirements-refresh.txt").read_text().splitlines() if not line.startswith("#")] == refresh
+
+
+def test_the_visit_needs_no_package_that_its_image_lacks():
+    """Starts the program's imports in a fresh Python that refuses every installed package the refresh image does not list."""
+    listed = {pin.split("==")[0].lower() for pin in pins(ROOT / "requirements-refresh.txt")}
+    code = f"""
+import sys
+from importlib.metadata import packages_distributions
+owners = packages_distributions()
+class OnlyListed:
+    def find_spec(self, name, path=None, target=None):
+        if any(owner.lower() not in {listed!r} for owner in owners.get(name, ())):
+            raise ModuleNotFoundError(name)
+sys.meta_path.insert(0, OnlyListed())
+import datum.source_visit
+"""
+    done = subprocess.run([sys.executable, "-c", code], env={**os.environ, "PYTHONPATH": str(ROOT / "src")}, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
