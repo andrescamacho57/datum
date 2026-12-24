@@ -110,7 +110,8 @@ def test_a_closed_federal_lien_is_shown_and_left_out_of_the_summarys_count():
     left_out = [
         a_lien(),                                                         # closed by a certificate of release
         a_lien(note="Not on the state's list of active federal liens of 2027-01-03."),   # closed because the newest list leaves it out
-        a_lien(note=None),                                                # closed, and the mart named no reason: the state's file said it lapsed
+        a_lien(note="Certificate of discharge recorded on 2022-09-21. Not on the state's list of active federal liens of 2027-01-03."),   # the same, after a discharge
+        a_lien(note=None),                                                # closed, and the mart has no words for why: it lapsed, or its release has no readable date
     ]
     still_counted = [
         a_lien(status="open"), a_lien(status=None),
@@ -121,9 +122,9 @@ def test_a_closed_federal_lien_is_shown_and_left_out_of_the_summarys_count():
     ]
     assert [flag.is_closed_lien for flag in left_out + still_counted] == [True] * len(left_out) + [False] * len(still_counted)
     assert [a_report([flag]).summary for flag in left_out] == ["No open flags found in the sources checked. 1 closed lien is shown below."] * len(left_out)
-    assert a_report(left_out).summary == "No open flags found in the sources checked. 3 closed liens are shown below."
+    assert a_report(left_out).summary == "No open flags found in the sources checked. 4 closed liens are shown below."
     assert a_report([a_flag(), *left_out, a_lien(status="open")]).summary == "2 flags found in 2 sources checked."
-    assert len(a_report([a_flag(), *left_out]).flags) == 4                # the closed liens are still among the report's flags, so their cards are shown
+    assert len(a_report([a_flag(), *left_out]).flags) == 5                # the closed liens are still among the report's flags, so their cards are shown
 
 
 def test_the_summary_line_is_worked_out_from_the_flags_and_cannot_be_stored():
