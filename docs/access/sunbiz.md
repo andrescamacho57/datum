@@ -21,6 +21,18 @@ Sunbiz is the strongest possible starting point for a Florida-first entity-resol
 - **Cost:** free. Quoted verbatim below under Terms of use.
 - **Format:** fixed-length ASCII text, **no header row**, one record per line. Zipped for quarterly, plain `.txt` for daily.
 
+### Not reachable by a program since Dec 24, 2026
+
+The bulk files were last fetched by a program on 2026-12-03. On 2026-12-24 every try failed, and nobody here knows the cause 🔴.
+
+| When (UTC) | From | What was asked | Answer |
+|---|---|---|---|
+| 17:47 and 19:03 | the Mac | `sftp.floridados.gov`, port 22, the published login | The server showed the key we know and took the login. Then it closed the channel before the first list: `EOF during negotiation` ✅ |
+| 19:16 and 19:28 | Railway, US East | the same | the same ✅ |
+| about 19:22 | a cloud machine | `https://sftp.floridados.gov/` and the landing page above, once each with `curl` | HTTP 403 and "Just a moment...", Cloudflare's check for a browser ✅. Both pages had answered 200 to `curl` on 2026-09-15 |
+
+Two networks got the same answer on port 22, so the Mac is not the cause. No program of Datum's tries to pass the browser check. A person has to open the landing page and see whether the state says something about its downloads. The visit on Railway (`docs/refresh_railway.md`) asks port 22 once a night, Tuesday to Saturday, for one week.
+
 ### Cadence
 
 | Type | Cadence | Contents |
