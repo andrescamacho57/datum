@@ -14,7 +14,7 @@ What happens to a file in "Drop here":
     1. Its name has to be one that DBPR uses. A browser's own ending, such as " (1)", is ignored.
     2. It has to be new: not a file Datum holds, not older than the newest one it holds, and not
        a second version from the same day.
-    3. The browser has to have noted that it came from DBPR's own site, and that it is no copy.
+    3. The Mac has to know the day of its download, and a browser's note must not name another site.
        dbpr.py checks its shape: the header, the columns of every row, enough rows, a whole last line.
     4. It moves to data/raw/dbpr/to_upload/ under a name that starts with the day of the download,
        such as 20270105_CONSTRUCTIONLICENSE_1.csv, because DBPR never changes its names, and it gets
@@ -157,26 +157,28 @@ def kept_beside(path: Path, name: str, form: str) -> str:
 
 
 def saved_from(path: Path, spec: DbprFile) -> str:
-    """The address the browser got the file from, when that is on DBPR's own site.
+    """The address the browser got the file from, or DBPR's published one when the browser left no note of it.
 
-    A name proves nothing, because any site can offer a file called CONSTRUCTIONLICENSE_1.csv. A
-    browser on a Mac notes the address beside the file, and moving the file keeps the note. The
-    note is a list, with the file's own address first and the page that linked to it second. What
-    follows a "?" is left out, because a site can put a passing token there.
+    A browser on a Mac can note the address beside the file. The note is a list, with the file's own
+    address first and the page that linked to it second. A note that names another site stops the file.
+    What follows a "?" is left out, because a site can put a passing token there.
 
-    A copy keeps the note, and a zip can bring one of its own (both measured on Dec 24, 2026). So
-    the second note counts too, which says what app downloaded the file and when: that has to be
-    within a day of the file's creation. One case still passes: a file from a zip that brings a false
-    note and a date within a day of its download.
+    No note is normal: Chrome left none on any file it saved on the Mac in December 2026, and the
+    first real files were refused for it. Such a file rests on the word of the person who saved it here,
+    and on its name and shape, and the address on record is the one DBPR's download page links to.
+
+    The second note is always needed. It says what app downloaded the file and when, and that has to be
+    within a day of the file's creation, or the day of the download is not known. A copy made in the
+    Finder keeps both times and passes. Some other copies, and most files from a zip, do not.
     """
     note = kept_beside(path, "com.apple.metadata:kMDItemWhereFroms", "-px")
     try:
-        address = urlsplit(plistlib.loads(bytes.fromhex(note))[0])
+        address = urlsplit(plistlib.loads(bytes.fromhex(note))[0] if note.strip() else spec.url)
         from_dbpr = address[:2] == urlsplit(spec.url)[:2]          # https and the host
-    except Exception:                       # there is no note, or none that can be read: it can hold anything
+    except Exception:                       # the note cannot be read: it can hold anything
         from_dbpr = False
     if not from_dbpr:
-        raise Refused(f"nothing shows that it came from {urlsplit(spec.url).netloc}. Download it there, in a normal browser window and not a private one")
+        raise Refused(f"the browser's note does not say that it came from {urlsplit(spec.url).netloc}. Download it there")
     download = re.match(r"[0-9a-f]+;([0-9a-f]+);[^;]+;", kept_beside(path, "com.apple.quarantine", "-p"))   # flags, seconds since 1970, app, id. A copy can lose the app
     if not download or abs(int(download[1], 16) - downloaded_at(path).timestamp()) > ONE_DAY_SECONDS:
         raise Refused("it looks like a copy or like a file from a zip, so the day of its download is not known. Download it again, straight into this folder")
