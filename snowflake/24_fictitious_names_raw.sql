@@ -132,24 +132,28 @@ GROUP BY 1
 ORDER BY 1;
 
 -- ---------------------------------------------------------------------------
--- CHECK 3: the edge between the first snapshot and the first daily file. That snapshot is the register as it stood
--- at the end of 2026-10-02, and the dailies from 2026-10-03 on carry what was added after.
--- Expected: 0 registrations of a daily file are also in the snapshot (19,177 daily registrations on 2026-12-03).
+-- CHECK 3: the edge between a snapshot and the daily files after it. The first snapshot is the register as it stood
+-- at the end of 2026-10-02, and the dailies from 2026-10-03 on carry what was added after. So each daily file is
+-- compared with the snapshots dated on or before its own day. A later snapshot holds the registration as it should.
+-- Expected: 0 registrations of a daily file are also in such a snapshot (19,177 daily registrations on 2026-12-03).
 -- ---------------------------------------------------------------------------
-WITH snapshot AS (                                         -- every registration number in the snapshot
-  SELECT SUBSTR(line, 1, 12) AS registration_number        -- positions 1 to 12
+WITH snapshots AS (                                        -- every registration number in a snapshot, with the snapshot's date
+  SELECT SUBSTR(line, 1, 12) AS registration_number,       -- positions 1 to 12
+         COALESCE(TRY_TO_DATE(LEFT(source_file, 8), 'YYYYMMDD'), DATE '2026-10-03') AS snapshot_date   -- the first snapshot, FICFILE.TXT, has no date in its name
   FROM datum.raw.sunbiz_fic_filings
-  WHERE source_file = 'FICFILE.TXT.gz' AND LENGTH(line) = 2098
+  WHERE NOT REGEXP_LIKE(source_file, '[0-9]{8}f\\.txt\\.gz') AND LENGTH(line) = 2098
 ),
-daily AS (                                                 -- every registration number in a daily file, once
-  SELECT DISTINCT SUBSTR(line, 1, 12) AS registration_number
+daily AS (                                                 -- every registration number in a daily file, with the file's date
+  SELECT DISTINCT SUBSTR(line, 1, 12) AS registration_number,
+         TRY_TO_DATE(LEFT(source_file, 8), 'YYYYMMDD') AS file_date
   FROM datum.raw.sunbiz_fic_filings
   WHERE REGEXP_LIKE(source_file, '[0-9]{8}f\\.txt\\.gz')     -- a later snapshot is not a daily file
 )
-SELECT COUNT(*)                                            AS daily_registrations,
-       COUNT(s.registration_number)                        AS also_in_snapshot         -- expected 0. COUNT(column) skips the NULLs a LEFT JOIN leaves
+SELECT COUNT(DISTINCT d.registration_number)               AS daily_registrations,
+       COUNT(DISTINCT s.registration_number)               AS also_in_snapshot         -- expected 0. COUNT skips the NULLs a LEFT JOIN leaves
 FROM daily AS d
-LEFT JOIN snapshot AS s USING (registration_number);       -- LEFT JOIN keeps every daily registration, matched or not
+LEFT JOIN snapshots AS s                                   -- LEFT JOIN keeps every daily registration, matched or not
+  ON s.registration_number = d.registration_number AND s.snapshot_date <= d.file_date;
 
 
 -- Syntax: IFF(condition, a, b) returns a when the condition is true and b otherwise. REGEXP_LIKE must match the WHOLE text, so '[0-9]{8}fe?\\.txt\\.gz' is eight digits, an f, an optional e (the ? makes it optional), and the literal ending .txt.gz; the two backslashes reach the pattern as one, which makes each dot a literal dot. COUNT_IF(condition) counts the rows where the condition is true. IS DISTINCT FROM compares like <> and also treats NULL as a value, so a NULL length counts as wrong.

@@ -17,8 +17,8 @@
 --        snow sql -c datum -q "PUT file://$PWD/contractor_disc_lic_*.csv @datum.raw.dbpr_discipline_stage AUTO_COMPRESS=TRUE"
 --   3. Run this script again to load, and read the CHECK at the bottom.
 --
--- A LATER download is never uploaded under these names again: DBPR never changes them, and COPY skips a name it
--- has loaded. Each file is stored with the day of its download in front, such as 20270105_CONSTRUCTIONLICENSE_1.csv,
+-- A LATER download is never uploaded under these names again: DBPR never changes them, and PUT skips a name that
+-- is already on the stage. Each file is stored with the day of its download in front, such as 20270105_CONSTRUCTIONLICENSE_1.csv,
 -- and staging reads the newest one (pipeline/macros/state_files.sql). Each also needs its own row in the fetch
 -- manifest, which dbpr.py does not write for a dated name yet.
 --
