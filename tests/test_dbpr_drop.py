@@ -276,19 +276,30 @@ def browsers_note(monkeypatch, *addresses, download=f"0083;{int(JANUARY.timestam
 
 
 @pytest.mark.parametrize("addresses", [
-    [],                                                            # no note at all
     ["https://example.org/CONSTRUCTIONLICENSE_1.csv", LICENSE_FILE.url],   # only the page that linked to it was DBPR's
     ["https://www2.myfloridalicense.com.example.org/CONSTRUCTIONLICENSE_1.csv"],
     ["https://www2.myfloridalicense.com@example.org/CONSTRUCTIONLICENSE_1.csv"],
     ["https://[www2.myfloridalicense.com/CONSTRUCTIONLICENSE_1.csv"],
     [LICENSE_FILE.url.replace("https", "http")],                   # anyone on the way could have changed it
-    [{"address": LICENSE_FILE.url}], [[7]],                        # a note of another shape
+    [{"address": LICENSE_FILE.url}], [[7]], [[]], [""],            # a note of another shape
 ])
-def test_a_file_that_no_browser_got_from_dbpr_is_not_taken_in(places, monkeypatch, addresses):
+def test_a_file_whose_note_names_another_site_is_not_taken_in(places, monkeypatch, addresses):
     drop(places, lines=19)
     browsers_note(monkeypatch, *addresses)
     assert run(places) == 0
-    assert_not_taken_in(places, LICENSES, "nothing shows that it came from www2.myfloridalicense.com")
+    assert_not_taken_in(places, LICENSES, "the browser's note does not say that it came from www2.myfloridalicense.com")
+
+
+def test_a_file_without_a_note_is_taken_in_under_the_address_dbpr_publishes(places, monkeypatch):
+    """Chrome left no note on the first real files, on Dec 24, 2026. Their download record looked like this one."""
+    licenses = drop(places, "CONSTRUCTIONLICENSE_1 (1).csv", lines=19)
+    discipline = drop(places, NEW_YEAR, "contractor_disc_lic_19.csv")
+    browsers_note(monkeypatch, download=f"0283;{int(JANUARY.timestamp()):x};Chrome;11111111-2222")
+    take_in(places, licenses)
+    take_in(places, discipline)
+    first, second = new_rows(places)
+    assert (first.file_name, first.source_url, first.fetched_at_utc) == (DATED, LICENSE_FILE.url, JANUARY)
+    assert second.source_url == dbpr_drop.spec_for(NEW_YEAR)[0].url != LICENSE_FILE.url
 
 
 @pytest.mark.parametrize("download", [
@@ -297,9 +308,10 @@ def test_a_file_that_no_browser_got_from_dbpr_is_not_taken_in(places, monkeypatc
     f"0083;{int(JANUARY.timestamp()) - 86_401:x};Safari;11111111-2222",   # copied on a later day, so the file looks newer than it is
     f"0083;{int(JANUARY.timestamp()) + 86_401:x};Safari;11111111-2222",   # unpacked from a zip, which brings its own older time
 ])
-def test_a_copy_or_an_unpacked_file_is_not_taken_in(places, monkeypatch, download):
+@pytest.mark.parametrize("addresses", [[LICENSE_FILE.url], []])    # with a note of the address, and without one
+def test_a_copy_or_an_unpacked_file_is_not_taken_in(places, monkeypatch, download, addresses):
     drop(places, lines=19)
-    browsers_note(monkeypatch, LICENSE_FILE.url, download=download)
+    browsers_note(monkeypatch, *addresses, download=download)
     assert run(places) == 0
     assert_not_taken_in(places, LICENSES, "it looks like a copy or like a file from a zip")
 
@@ -332,7 +344,7 @@ def test_two_refused_files_with_one_name_are_both_kept(places):
     assert names(places.not_taken_in) == ["CONSTRUCTIONLICENSE_1 2.csv", LICENSES]
 
 
-@pytest.mark.parametrize("name", [LICENSES, "CONSTRUCTIONLICENSE_1 (1).csv", "CONSTRUCTIONLICENSE_1(2).csv", "CONSTRUCTIONLICENSE_1-1.csv", "CONSTRUCTIONLICENSE_1 2.csv"])
+@pytest.mark.parametrize("name", [LICENSES, "CONSTRUCTIONLICENSE_1 (1).csv", "CONSTRUCTIONLICENSE_1(2).csv", "CONSTRUCTIONLICENSE_1-1.csv", "CONSTRUCTIONLICENSE_1 2.csv", "CONSTRUCTIONLICENSE_1 (1) 2.csv"])
 def test_what_a_browser_adds_to_a_name_is_ignored(name):
     assert state_name(name) == LICENSES
 
