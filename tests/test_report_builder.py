@@ -105,9 +105,10 @@ def test_a_company_with_no_flag_says_exactly_the_no_flags_line():
             "No flags found in the sources checked.**") in text and f"## {wording.HEADING_FLAGS}" not in text
 
 
-def test_the_count_ignores_a_hidden_flag_and_a_possible_match_even_when_the_backend_hands_them_over():
+@pytest.mark.parametrize("status", ["open", "closed"])                     # an open lien is counted and a closed one is named, and a hidden one is neither
+def test_the_count_ignores_a_hidden_flag_and_a_possible_match_even_when_the_backend_hands_them_over(status):
     # Postgres holds neither today (rule W9). This is the worst case: a backend that returns them anyway.
-    shown = next(row for row in fx.load_flags() if row.document_number == fx.LIEN_COMPANY)
+    shown = next(row for row in fx.load_flags() if row.document_number == fx.LIEN_COMPANY and row.status == status)
     hidden = replace(shown, document_number=fx.NO_FLAG_COMPANY, is_shown=False, source_record_id="26FLR9900091",
                      citation="Florida Department of State federal lien filing 26FLR9900091")
     possible = replace(shown, document_number=fx.NO_FLAG_COMPANY, is_shown=True, link_reason="zip_differs", source_record_id="26FLR9900092",

@@ -28,6 +28,7 @@ def test_the_summary_line_counts_open_flags_only_and_names_the_closed_liens_afte
     assert wording.summary_line(0, 3, 2) == "No open flags found in the sources checked. 2 closed liens are shown below."
     assert wording.summary_line(0, 1, 12) == "No open flags found in the sources checked. 12 closed liens are shown below."
     assert wording.summary_line(1, 3, 1) == "1 flag found in 3 sources checked. 1 closed lien is shown below."
+    assert wording.summary_line(2, 3, 1) == "2 flags found in 3 sources checked. 1 closed lien is shown below."
     assert wording.summary_line(2, 1, 12) == "2 flags found in 1 source checked. 12 closed liens are shown below."
     assert wording.summary_line(2, 3, 0) == wording.summary_line(2, 3) == "2 flags found in 3 sources checked."   # no closed lien, and so not a word about one
     assert wording.summary_line(0, 3, 0) == wording.summary_line(0, 3) == wording.NO_FLAGS   # no flag of either kind: the exact line of acceptance test A8
