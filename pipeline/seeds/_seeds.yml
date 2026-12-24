@@ -55,6 +55,22 @@ seeds:
                 values: ['duval_lien', 'duval_tax_warrant', 'duval_judgment']
           # Empty on "closes" and "partial_release" rows.
 
+  - name: florida_counties
+    description: >
+      Ruling R32. The tax roll names a county by the Department of Revenue's
+      number, and the food store permits by its name. One row per county, all
+      67, with the name spelled as the permits spell it.
+    columns:
+      - name: county_number
+        data_tests:
+          - not_null
+          - unique
+          # A number listed twice would double every account of that county.
+      - name: county_name
+        data_tests:
+          - not_null
+          - unique
+
   - name: search_page_sources
     description: >
       Rulings R9, R21 and R27. CLAUDE.md rule 3 wants a source URL that points

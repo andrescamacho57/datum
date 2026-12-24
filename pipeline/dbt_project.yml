@@ -60,6 +60,11 @@ seeds:
         ruling: varchar                 # the ruling that allows this source to cite a search page
         search_page_url: varchar        # the one approved address for that source
         looked_up_by: varchar           # the number a reader types into that page
+    florida_counties:                   # settings for seeds/florida_counties.csv (ruling R32)
+      +schema: reference                # DEV_REFERENCE
+      +column_types:
+        county_number: varchar          # the Department of Revenue's number for the county, 11 to 77, as the tax roll writes it
+        county_name: varchar            # the county as the state's food store permits spell it
     possible_match_reasons:             # settings for seeds/possible_match_reasons.csv (Phase C working rule W3)
       +schema: reference                # DEV_REFERENCE
       +column_types:

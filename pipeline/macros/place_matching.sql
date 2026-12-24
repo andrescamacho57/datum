@@ -1,7 +1,7 @@
 {#
   ---------------------------------------------------------------------------
   place_matching.sql: the MACROS that tie a store's record to the company
-  behind it.
+  behind it, and cut a street address into parts that can be compared.
 
   A "place" is one site of a business: a store, an office, a warehouse. Two
   public records list places: the state's food store permits and the
@@ -139,6 +139,174 @@
     {#- Whether a state field says Florida, NULL when it is empty. The roll has
         it as FL in most counties and as FLORIDA in the others. -#}
     nullif(upper(trim({{ column }})), '') in ('FL', 'FLORIDA')
+{%- endmacro %}
+
+
+{% macro sign_key(column) -%}
+    {#- The name on a store's sign, or on a record, squeezed for comparing: no
+        store number and nothing behind one ("CIRCLE K # 8507", "PUBLIX STORE
+        1245"), no legal ending, no AND, and no spaces or punctuation. So
+        BARNES & NOBLE #2796 and BARNES AND NOBLE are one. A name that is only
+        a store number ("#24726", "STORE 24726") is kept whole, because STORE
+        alone would be found inside PLAZA STORES. -#}
+    {%- set without_number = "regexp_replace(upper(" ~ column ~ "), '((#| STORE| STR| NO[.]| UNIT) *#? *[A-Z]{0,3}-?[0-9].*| [0-9]{2,6})$', '')" -%}
+    replace({{ match_key("trim(replace(' ' || " ~ name_key(
+        "iff(regexp_like(" ~ name_key(without_number) ~ ", '(STORE|STR|NO|UNIT|LOCATION)?'), upper(" ~ column ~ "), " ~ without_number ~ ")"
+    ) ~ " || ' ', ' AND ', ' '))") }}, ' ', '')
+{%- endmacro %}
+
+
+{% macro same_sign(one_key, other_key) -%}
+    {#- TRUE when one sign key holds the other and the shorter has 5 letters or
+        more (PUBLIX is in PUBLIXSUPERMARKETS), or has 4 and starts the longer
+        one (WAWA). Fewer would find themselves inside unrelated names. -#}
+    ((length({{ one_key }}) >= 5 and contains({{ other_key }}, {{ one_key }}))
+     or (length({{ other_key }}) >= 5 and contains({{ one_key }}, {{ other_key }}))
+     or (length({{ one_key }}) = 4 and startswith({{ other_key }}, {{ one_key }}))
+     or (length({{ other_key }}) = 4 and startswith({{ one_key }}, {{ other_key }})))
+{%- endmacro %}
+
+
+{% macro town_key(column) -%}
+    {#- A town's name for comparing: ST. JOHNS and SAINT JOHNS are one, and so
+        are FT and FORT. NULL for a site outside every town, which the counties
+        write as UNINCORPORATED, COUNTY or CLAY COUNTY. -#}
+    {%- set k = "' ' || " ~ name_key(column) -%}
+    case when not regexp_like({{ k }}, ' UNINCORPORATED.*|.* COUNTY *')
+        then nullif(replace(replace(replace({{ k }} || ' ', ' SAINT ', ' ST '), ' FORT ', ' FT '), ' ', ''), '') end
+{%- endmacro %}
+
+
+{% macro street_words(column) -%}
+    {#- An address line as plain words, without its unit, and with a space before
+        and after: the first steps of the three macros below.
+          1. 6001-24 ARGYLE is house 6001, unit 24
+          2. a highway's many names become one word: STATE ROAD 13 is SR13, and
+             COUNTY ROAD 13A is CR13A
+          3. everything from a unit word on is dropped. LOT, SPACE and BAY need a
+             number or one letter behind them, because N BAY ST is a street -#}
+    {%- set k = "' ' || " ~ name_key("regexp_replace(upper(" ~ column ~ "), '^ *([0-9]+)-[0-9A-Z]{1,4} ', '\\\\1 ')") ~ " || ' '" -%}
+    {%- set k = "regexp_replace(" ~ k ~ ", ' (STATE ROAD|STATE RD|STATE HWY|STATE HIGHWAY|ST RD|S R|SR|FL|HIGHWAY|HWY) A1A ', ' A1A ')" -%}
+    {%- set k = "regexp_replace(" ~ k ~ ", ' (STATE ROAD|STATE RD|STATE HWY|STATE HIGHWAY|ST RD|S R|SR|FL) ([0-9]+[A-Z]?) ', ' SR\\\\2 ')" -%}
+    {%- set k = "regexp_replace(" ~ k ~ ", ' (COUNTY ROAD|COUNTY RD|COUNTY HWY|C R|CR) ([0-9]+[A-Z]?) ', ' CR\\\\2 ')" -%}
+    {%- set k = "regexp_replace(" ~ k ~ ", ' (US HIGHWAY|US HWY|U S HIGHWAY|U S HWY|HIGHWAY US|HWY US|U S|US) ([0-9]+) ', ' US\\\\2 ')" -%}
+    {%- set k = "regexp_replace(" ~ k ~ ", ' (HIGHWAY|HWY) ([0-9]+[A-Z]?) ', ' HWY\\\\2 ')" -%}
+    {{ "regexp_replace(" ~ k ~ ", '^( [0-9]+ .+) ((STE|SUITE|BLDG|FLOOR|RM|ROOM|UNIT|APT)|(LOT|SP|SPACE|BAY) ([0-9]+[A-Z]*|[A-Z])) .*$', '\\\\1 ')" }}
+{%- endmacro %}
+
+
+{% macro street_types() -%}
+    {#- Each street type with the ways the sources write it. -#}
+    {{ return({
+        'ST': ['ST', 'STREET'], 'AVE': ['AVE', 'AVENUE', 'AV'], 'RD': ['RD', 'ROAD'], 'BLVD': ['BLVD', 'BV', 'BL', 'BOULEVARD'],
+        'DR': ['DR', 'DRIVE'], 'LN': ['LN', 'LANE'], 'CT': ['CT', 'COURT'], 'WAY': ['WAY', 'WY'], 'CIR': ['CIR', 'CIRCLE'],
+        'HWY': ['HWY', 'HIGHWAY'], 'PKWY': ['PKWY', 'PARKWAY'], 'PL': ['PL', 'PLACE'], 'TER': ['TER', 'TERRACE'],
+        'TRL': ['TRL', 'TRAIL'], 'PLZ': ['PLZ', 'PLAZA'], 'SQ': ['SQ', 'SQUARE'], 'EXPY': ['EXPY', 'EXPRESSWAY'],
+    }) }}
+{%- endmacro %}
+
+
+{% macro street_directions() -%}
+    {{ return({
+        'N': ['N', 'NORTH'], 'S': ['S', 'SOUTH'], 'E': ['E', 'EAST'], 'W': ['W', 'WEST'],
+        'NE': ['NE', 'NORTHEAST'], 'NW': ['NW', 'NORTHWEST'], 'SE': ['SE', 'SOUTHEAST'], 'SW': ['SW', 'SOUTHWEST'],
+    }) }}
+{%- endmacro %}
+
+
+{% macro last_word_of(words, forms) -%}
+    {#- The last of the listed words in a line of street_words(), in its short
+        form, or NULL when the line has none. -#}
+    {%- set all = forms.values() | sum(start=[]) | join('|') -%}
+    case regexp_substr({{ words }}, '.* ({{ all }}) ', 1, 1, 'e', 1)
+        {% for form, spellings in forms.items() %}when '{{ spellings[0] }}' then '{{ form }}' {% for s in spellings[1:] %}when '{{ s }}' then '{{ form }}' {% endfor %}{% endfor %}
+    end
+{%- endmacro %}
+
+
+{% macro street_type(column) -%}
+    {#- ST, AVE, RD ..., or NULL. The ST of 10 ST JOHNS is a saint. -#}
+    {{ last_word_of("regexp_replace(" ~ street_words(column) ~ ", '^( [0-9]+( [NSEW]| [NS][EW])?) (ST|SAINT) ', '\\\\1 ')", street_types()) }}
+{%- endmacro %}
+
+
+{% macro street_direction(column) -%}
+    {#- N, SW ..., or NULL: the direction that street_key() takes off, and never
+        one that is the street's own name. 1000 E SOUTH ST is E, 10 NORTH ST W is
+        W, and 10 NORTH ST has none. -#}
+    {%- set types = street_types().values() | sum(start=[]) | join('|') -%}
+    {%- set directions = street_directions().values() | sum(start=[]) | join('|') -%}
+    {%- set core = street_core(column) -%}
+    case
+        when regexp_like({{ core }}, '[0-9]+ .+ ({{ directions }})')
+            then {{ last_word_of("' ' || " ~ core ~ " || ' '", street_directions()) }}
+        when regexp_like(regexp_replace({{ core }}, ' ({{ types }})$', ''), '[0-9]+ ({{ directions }}) .+')
+            then {{ last_word_of("' ' || split_part(" ~ core ~ ", ' ', 2) || ' '", street_directions()) }}
+    end
+{%- endmacro %}
+
+
+{% macro street_core(column) -%}
+    {#- A street line of street_words() with one spelling for each word and
+        without a unit that has no unit word. Two steps:
+          1. SAINT is ST, PLACE is PL, AVENUE is AVE, and an ordinal loses its
+             letters: 56TH is 56
+          2. a last word that is a number or one letter is a unit, when another
+             word stands before it that is no type and no direction. The B of 10
+             AVENUE B is the street's name. A direction behind the unit stays -#}
+    {%- set types = street_types().values() | sum(start=[]) | join('|') -%}
+    {%- set directions = street_directions().values() | sum(start=[]) | join('|') -%}
+    {%- set k = "trim(replace(replace(replace(" ~ street_words(column) ~ ", ' SAINT ', ' ST '), ' PLACE ', ' PL '), ' AVENUE ', ' AVE '))" -%}
+    {%- set k = "regexp_replace(" ~ k ~ ", ' ([0-9]+)(ST|ND|RD|TH)\\\\b', ' \\\\1')" -%}
+    {%- set bare = "regexp_replace(" ~ k ~ ", ' (" ~ types ~ "|" ~ directions ~ ")\\\\b', '')" -%}
+    {{ "iff(regexp_like(" ~ bare ~ ", '[0-9]+ .+ ([0-9]+[A-Z]?|[A-Z][0-9]*)'), regexp_replace(" ~ k ~ ", ' ([0-9]+[A-Z]?|[A-Z][0-9]*)(( (" ~ directions ~ "))?)$', '\\\\2'), " ~ k ~ ")" }}
+{%- endmacro %}
+
+
+{% macro street_key(column) -%}
+    {#- A street line as "number|name", so that two records of one building are
+        equal although each source writes the street its own way:
+          11112 SAN JOSE BLVD 8            11112|SANJOSE
+          11112 San Jose Boulevard, Ste 8  11112|SANJOSE
+        NULL when the line does not begin with a house number. The 1 of 1ST
+        AVENUE is none, because letters follow the digits.
+        Of the line that street_core() leaves, the last street type goes, and a
+        direction before the name or after it, because one source leaves them
+        out and another moves them. One inside the name stays: PARK PLACE BLVD
+        is not PARK BLVD, and NORTH ST keeps its name.
+        So 7TH ST and 7TH AVE have one key, and NW and SW do too. Whoever joins
+        on it also asks same_street() below. -#}
+    {%- set types = street_types().values() | sum(start=[]) | join('|') -%}
+    {%- set directions = street_directions().values() | sum(start=[]) | join('|') -%}
+    {%- set k = street_core(column) -%}
+    {%- set k = "regexp_replace(regexp_replace(" ~ k ~ ", '^([0-9]+ .+) (" ~ directions ~ ")$', '\\\\1'), '^([0-9]+ .+) (" ~ types ~ ")$', '\\\\1')" -%}
+    {%- set k = "regexp_replace(" ~ k ~ ", '^([0-9]+) (" ~ directions ~ ") (.+)$', '\\\\1 \\\\3')" -%}
+    case when regexp_like({{ k }}, '[0-9]+ .+')
+        then split_part({{ k }}, ' ', 1) || '|' || replace(substr({{ k }}, position(' ' in {{ k }}) + 1), ' ', '') end
+{%- endmacro %}
+
+
+{% macro same_street(one, other) -%}
+    {#- For two lines with one street_key(). FALSE when both lines give a direction, or both a type, and they differ:
+        1000 NW 7TH AVE and 1000 SW 7TH ST. A part that one line leaves out says
+        nothing. one and other are table aliases with the columns
+        street_direction and street_type. -#}
+    (coalesce({{ one }}.street_direction = {{ other }}.street_direction, true)
+     and coalesce({{ one }}.street_type = {{ other }}.street_type, true))
+{%- endmacro %}
+
+
+{% macro same_town(one, other) -%}
+    {#- Whether two records stand in one town: their ZIP codes agree, or their
+        towns do, or neither can be compared. Next to an equal street line, one
+        of the two is enough, because the sources often file one building under
+        two neighbouring ZIP codes. The aliases need the columns zip5 and
+        town_key. -#}
+    case
+        when {{ one }}.zip5 = {{ other }}.zip5 or {{ one }}.town_key = {{ other }}.town_key   then true
+        when {{ one }}.zip5 <> {{ other }}.zip5 or {{ one }}.town_key <> {{ other }}.town_key then false
+        else true
+    end
 {%- endmacro %}
 
 
