@@ -104,8 +104,8 @@ class Text(HTMLParser):
 
 NAME_RULE_WITH_NO_CITY = (   # the rule a shortlist's check marks stand under (question Q136), typed out: a changed word fails
     "A company matches when its registered name is the business name you typed, ignoring capitals and legal endings such as LLC, INC or CORP, "
-    "counting the word AND and the sign & as the same, and reading anything that is not a letter A to Z or a digit as a space "
-    "a name it is registered with the state to trade under holds every word of the business name you typed, leaving out legal endings and the words AND and THE "
+    "counting the word AND and the sign & as the same, and JOE'S and JOES too, and reading anything else that is not a letter A to Z or a digit as a space "
+    "a name it is registered with the state to trade under holds every word of the business name you typed, leaving out legal endings and the words AND and THE, and counting JOE'S and JOES as the same "
     "Each check mark below stands for one of these. A company can be on the list with none of them.")
 NAME_RULE_WITH_A_CITY = NAME_RULE_WITH_NO_CITY.replace(
     " Each check mark below",
@@ -671,7 +671,7 @@ def test_a_company_found_through_a_trade_name_says_so_on_its_card_with_the_regis
     assert all(wording.POSSIBLE_CAUTION in seen(card) for card in shortlist.text.split("<article>")[2:] if "Possible match" in card)   # a company found by its own name keeps the usual caution
     other_cards = [card.split("</article>")[0] for card in shortlist.text.split("<article>")[2:]]
     assert other_cards and all("trade name" not in card and "trades-as" not in card for card in other_cards)   # no other company gets the pill or the sentence
-    assert app.state.search_backend.trade_name_calls == [("SUNNY SUBS BARTRAM PARK", 200)]
+    assert app.state.search_backend.trade_name_calls == [("SUNNY SUBS BARTRAM PARK", 200), ("SUNNY SUB S BARTRAM PARK", 200)]   # the second question looks for a registered SUB'S
     report = seen(browser.get(re.search(r'href="(/company/' + fx.NO_FLAG_COMPANY + r'[^"]+)"', shortlist.text).group(1)).text)
     assert "match level Possible" in report and "not found by its registered name" in report
     assert wording.POSSIBLE_CAUTION_NOT_BY_NAME in report and wording.POSSIBLE_CAUTION not in report   # the report's caution does not call the name similar either

@@ -18,7 +18,7 @@ import pytest                               # the test runner; parametrize runs 
 import report_fixtures as fx                # tests/report_fixtures.py: the real cases' rows
 from datum.search import (
     ADDRESS_FETCH, CANDIDATE_POOL, COMPANY_COLUMNS, DIRECTIONS, HOME_UNIT_WORDS, IGNORED_STREET_WORDS, MOST_AT_AN_ADDRESS, OFFICE_UNIT_PATTERN, OFFICE_UNIT_WORDS, STREET_TYPES, SUFFIX_PATTERN,
-    TRADE_NAME_COLUMNS, Company, FakeBackend, PostgresBackend, TradeName,
+    TRADE_NAME_COLUMNS, Company, FakeBackend, fits_but_for_the_apostrophe, PostgresBackend, TradeName,
     RANK_ORDER, address_search, best_trade_names, by_city_then_words, by_similarity_then_city, by_words_then_city, city_in_name, city_key, city_matches, company_from_row, evidence, fits_but_for_the_and, fits_the_typed_name, has_zip_code, holds_every_word, jaro_winkler_similarity, match_level, name_key, name_or_zip_code, name_similarity, rank, readings, same_name, search,
     search_kind, search_pool, shortlist, similarity_for_order, street_matches, street_parts, through_a_trade_name_alone, trade_name_evidence, trade_name_from_row, typed_words, without_office_units, city_agrees_for_order, place_for_order, place_key, trade_place_agreement, trade_place_evidence, trade_zip_evidence, why_matched,
     ACTIVE_FIRST_WITHIN, active_before_inactive,
@@ -464,7 +464,7 @@ def test_evidence_says_what_the_level_rests_on():
         company("T00000000001", "ACME ROOFING LLC", city="JACKSONVILLE"),
         company("T00000000002", "ACME ROOFING AND SIDING INC", city="TAMPA"),
     ], "acme roofing", city="jacksonville")
-    assert evidence(exact, city_given=True) == ["name matches (ignoring capitals and legal endings such as LLC, INC or CORP, counting the word AND and the sign & as the same, and reading anything that is not a letter A to Z or a digit as a space)", "principal city on record begins with the city you gave", "ACTIVE"]
+    assert evidence(exact, city_given=True) == ["name matches (ignoring capitals and legal endings such as LLC, INC or CORP, counting the word AND and the sign & as the same, and JOE'S and JOES too, and reading anything else that is not a letter A to Z or a digit as a space)", "principal city on record begins with the city you gave", "ACTIVE"]
     assert evidence(similar, city_given=True) == ["name is similar (88/100)", "principal city on record is TAMPA, and that spelling does not begin with the city you gave", "ACTIVE"]
     assert evidence(similar, city_given=False) == ["name is similar (88/100)", "ACTIVE"]   # no city given: the city is not mentioned
 
@@ -1325,7 +1325,7 @@ def test_companies_lifted_by_their_trade_names_are_ordered_among_themselves_by_t
 def test_the_search_asks_for_trade_names_with_the_same_key_and_pool_and_works_without_them():
     backend = FakeBackend([HEAD_OFFICE], [trade_name(OPERATOR, "SUNNY SUBS BARTRAM PARK")])
     search_pool(backend, "Sunny Subs, LLC", pool=37)
-    assert backend.calls == backend.trade_name_calls == [("SUNNY SUBS LLC", 37)]
+    assert backend.calls == backend.trade_name_calls == [("SUNNY SUBS LLC", 37), ("SUNNY SUB S LLC", 37)]   # the second is the same name with an 'S in it
 
     class OnlyRegisteredNames:                                            # the evaluation's two comparison backends look like this: no trade-name step
         def nearest(self, search_key, limit):
@@ -1369,25 +1369,93 @@ def test_an_and_finds_a_name_registered_with_an_ampersand_and_an_ampersand_finds
 
 
 @pytest.mark.parametrize("typed,asked", [
-    ("Ibis and Reed, LLC", ["IBIS AND REED LLC", "IBIS REED LLC"]),       # the typed spelling is asked for first
-    ("IBIS AND REED", ["IBIS AND REED", "IBIS REED"]),                    # however the word is typed
-    ("Ibis And Reed", ["IBIS AND REED", "IBIS REED"]),
-    ("Ibis & Reed, LLC", ["IBIS REED LLC", "IBIS AND REED LLC"]),
-    ("Ibis and Reed and Sons", ["IBIS AND REED AND SONS", "IBIS REED SONS"]),        # every "and" of the name, not only the first
-    ("Ibis & Reed & Sons", ["IBIS REED SONS", "IBIS AND REED AND SONS"]),
-    ("Ibis & Reed and Sons", ["IBIS REED AND SONS", "IBIS REED SONS", "IBIS AND REED AND SONS"]),
+    ("Kestrel and Reed, LLC", ["KESTREL AND REED LLC", "KESTREL REED LLC"]),       # the typed spelling is asked for first
+    ("KESTREL AND REED", ["KESTREL AND REED", "KESTREL REED"]),                    # however the word is typed
+    ("Kestrel And Reed", ["KESTREL AND REED", "KESTREL REED"]),
+    ("Kestrel & Reed, LLC", ["KESTREL REED LLC", "KESTREL AND REED LLC"]),
+    ("Kestrel and Reed and Son", ["KESTREL AND REED AND SON", "KESTREL REED SON"]),        # every "and" of the name, not only the first
+    ("Kestrel & Reed & Son", ["KESTREL REED SON", "KESTREL AND REED AND SON"]),
+    ("Kestrel & Reed and Son", ["KESTREL REED AND SON", "KESTREL REED SON", "KESTREL AND REED AND SON"]),
     ("5 and 10 Store", ["5 AND 10 STORE", "5 10 STORE"]),
     ("S and S", ["S AND S", "S S"]),
     ("Marlow and Co", ["MARLOW AND CO", "MARLOW CO"]),                    # the lookup then drops the CO: see the test of what is kept
     ("Anderson Land", ["ANDERSON LAND"]),                                 # the letters inside a longer word are not the word
     ("And LLC", ["AND LLC"]),                                             # never LLC alone, which is in millions of names and takes the index seconds
-    ("Ibis Reed and", ["IBIS REED AND"]),                                 # with no word after it, it stands for no "&"
+    ("Kestrel Reed and", ["KESTREL REED AND"]),                                 # with no word after it, it stands for no "&"
     ("And", ["AND"]),
 ])
 def test_step_1_is_asked_once_for_each_spelling_of_an_and(typed, asked):
     backend = FakeBackend([HEAD_OFFICE], [trade_name(OPERATOR, "SUNNY SUBS")])
     search_pool(backend, typed, pool=37)
     assert backend.calls == backend.trade_name_calls == [(key, 37) for key in asked]
+
+
+@pytest.mark.parametrize("typed,asked", [
+    ("Zelmas Pizza", ["ZELMAS PIZZA", "ZELMA S PIZZA"]),                  # the register stores ZELMA'S PIZZA as ZELMA S PIZZA
+    ("Zelma's Pizza", ["ZELMA S PIZZA", "ZELMAS PIZZA"]),                 # and a typed 'S looks for the name without it
+    ("Zelma\u2019s Pizza", ["ZELMA S PIZZA", "ZELMAS PIZZA"]),            # the curly apostrophe of a phone
+    ("ZQS Pizza", ["ZQS PIZZA", "ZQ S PIZZA"]),
+    ("Zelmas and Finch", ["ZELMAS AND FINCH", "ZELMAS FINCH", "ZELMA S AND FINCH", "ZELMA S FINCH"]),   # in every spelling of the "and"
+    ("Zelma's & Finch", ["ZELMA S FINCH", "ZELMA S AND FINCH", "ZELMAS FINCH", "ZELMAS AND FINCH"]),
+    ("Zephyr Services", ["ZEPHYR SERVICES"]),                             # a plain plural costs no lookup, and it is the slowest one
+    ("Zephyr Glass", ["ZEPHYR GLASS"]), ("S Zephyr", ["S ZEPHYR"]),       # GLAS'S is no name, and a lone S has nothing before it
+    ("JS Zephyr", ["JS ZEPHYR"]), ("J's Zephyr", ["J S ZEPHYR", "JS ZEPHYR"]),   # two letters are not split: initials are the slowest lookup. Closing up is quick
+    ("O'Shea Pizza", ["O SHEA PIZZA"]),                                   # only an 'S at the end of a word: Andres was asked about JOE'S
+])
+def test_step_1_is_asked_for_a_name_with_and_without_its_apostrophe(typed, asked):
+    backend = FakeBackend([HEAD_OFFICE], [trade_name(OPERATOR, "SUNNY SUBS")])
+    search_pool(backend, typed, pool=37)
+    assert backend.calls == backend.trade_name_calls == [(key, 37) for key in asked]
+
+
+@pytest.mark.parametrize("typed,registered", [
+    ("zelmas pizza", "ZELMA'S PIZZA, LLC"), ("Zelma's Pizza", "ZELMAS PIZZA INC"), ("Zelma\u2019s Pizza", "ZELMAS PIZZA"), ("zelmas pizza", "ZELMA\u2019S PIZZA"),
+    ("zelma s pizza", "ZELMA'S PIZZA"),                                   # still the same name, as it was before
+    ("zelmas and finch", "ZELMA'S & FINCH LLC"), ("zelma's & finch", "ZELMAS AND FINCH"),
+])
+def test_a_name_with_and_without_its_apostrophe_is_one_name(typed, registered):
+    # Andres's answer of Dec 24, 2026: "joes" and "joe's" are the same word. Before it, JOE'S was the two words JOE S.
+    [found] = rank([company("T00000000601", registered)], typed)
+    assert found.exact_name and found.every_word and match_level(found, city_given=False) == "Strong"
+    [traded] = rank([], typed, trade_names=[trade_name(company("T00000000602", "INVENTED HOLDINGS LLC"), registered)])
+    assert traded.trade_every_word
+
+
+def test_only_an_s_after_the_apostrophe_closes_up():
+    assert not same_name("OSheas Pizza", "O'SHEA'S PIZZA") and not same_name("DAngelo Roofing", "D'ANGELO ROOFING")
+    assert same_name("O'Sheas Pizza", "O'SHEA'S PIZZA")                   # the first apostrophe is read as it was
+    assert not same_name("Zelma Pizza", "ZELMA'S PIZZA") and not same_name("Zelmaspa", "ZELMA'SPA")
+
+
+def test_a_name_registered_with_its_apostrophe_is_found_and_takes_its_place_by_zip_code():
+    registered, elsewhere = zipped("T00000000611", "ZELMA'S EAST INC.", "32259"), zipped("T00000000612", "ZELMAS PIZZA LLC", "33130")
+    brand = placed(company("T00000000613", "INVENTED HOLDINGS LLC"), "ZELMA'S", "X26000900613", zip_code="32259")
+    backend = AnswersByKey({"ZELMAS": [elsewhere], "ZELMA S": [registered]}, {"ZELMA S": [brand]})
+    assert set(numbers(search_pool(backend, "zelmas"))) == {"T00000000611", "T00000000612", "T00000000613"}
+    assert set(numbers(search_pool(backend, "zelmas", zip_code="32259"))[:2]) == {"T00000000611", "T00000000613"}   # ahead of the name typed letter for letter in another place
+
+
+def test_a_number_beside_an_apostrophe_is_read_as_a_part_of_the_name():
+    backend = AnswersByKey({"ZELMA S 33109": [company("T00000000621", "ZELMA'S 33109 LLC")]})
+    assert name_or_zip_code(backend, "zelmas", "33109", "zelmas 33109") == ("zelmas 33109", "")
+
+
+@pytest.mark.parametrize("typed,registered,joins", [
+    ("zelmas pizza", "ZELMA'S PIZZA", True), ("zelmmas pizza", "ZELMA'S PIZZA", True),   # with a slip too
+    ("zelma's pizza", "ZELMAS PIZZA OF INVENTVILLE", True),
+    ("zelmas pizza", "ZELMA'S ROOFING", False),                           # a typed word is missing from it
+    ("zelma pizza", "ZELMA'S PIZZA", False),                              # nothing typed ends in S, so no apostrophe was left out
+    ("zelmas pizza", "ZELMAS PIZZA", False),                              # neither has one: the typed spelling finds it already
+    ("zelmas pizza", "ZELMAS PIZZA AT QUIMBY'S", False),                  # its 'S belongs to another word
+])
+def test_which_names_join_from_the_lookup_with_the_apostrophe(typed, registered, joins):
+    assert fits_but_for_the_apostrophe(typed, registered) is joins
+
+
+def test_the_other_spelling_of_an_and_does_not_bring_in_names_with_an_apostrophe():
+    # Found by comparing the saved notes on Dec 24, 2026: "Rupp and Company" is asked for as RUPP COMPANY too, and every kind of RUPP'S came with it.
+    backend = AnswersByKey({"ZELMA COMPANY": [company("T00000000631", "ZELMA'S ROOFING INC")], "ZELMA S COMPANY": [company("T00000000632", "ZELMA'S PAINTING INC")]})
+    assert search_pool(backend, "Zelma and Company") == [] and search_pool(backend, "Zelmas and Company") == []
 
 
 def test_everything_that_the_typed_spelling_finds_is_kept_and_so_are_the_answers_of_every_other_spelling():

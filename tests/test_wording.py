@@ -62,7 +62,7 @@ def test_a_sentence_about_a_count_says_what_the_count_covers():
     assert wording.not_shown_text(0) == ""
     assert wording.not_shown_text(1) == "1 more company matches at the level Strong and is not on this list."
     assert wording.not_shown_text(3) == "3 more companies match at the level Strong and are not on this list."
-    ignoring = "ignoring capitals and legal endings such as LLC, INC or CORP, counting the word AND and the sign & as the same, and reading anything that is not a letter A to Z or a digit as a space"
+    ignoring = "ignoring capitals and legal endings such as LLC, INC or CORP, counting the word AND and the sign & as the same, and JOE'S and JOES too, and reading anything else that is not a letter A to Z or a digit as a space"
     assert wording.EVIDENCE_EXACT_NAME == f"name matches ({ignoring})" and wording.EVIDENCE_CITY_MATCHES == "principal city on record begins with the city you gave"
     every = [value for name, value in vars(wording).items() if name.isupper() and isinstance(value, str)]
     # Phrases that claimed more than the comparison behind them does. None may come back.
@@ -276,9 +276,9 @@ def test_the_rule_of_a_shortlists_check_marks_is_held_here_as_literal_text():
     # search's heading. The sentences are typed out here, so a changed word fails. The last line of the group says that each mark stands
     # for one test and that a company can be listed with none: without it the heading would read as "every company below meets all of these".
     exact = ("its registered name is the business name you typed, ignoring capitals and legal endings such as LLC, INC or CORP, "
-             "counting the word AND and the sign & as the same, and reading anything that is not a letter A to Z or a digit as a space")
+             "counting the word AND and the sign & as the same, and JOE'S and JOES too, and reading anything else that is not a letter A to Z or a digit as a space")
     trade = ("a name it is registered with the state to trade under holds every word of the business name you typed, "
-             "leaving out legal endings and the words AND and THE")
+             "leaving out legal endings and the words AND and THE, and counting JOE'S and JOES as the same")
     place = "that trade name's registration names a county with the same name as the city you gave, or gives a mailing address in that city"
     city = "its principal city on record begins with the city you gave"
     in_name = "every word of the city you gave is in its registered name"
@@ -363,7 +363,7 @@ def test_the_words_of_the_redesigned_card_are_held_here_as_literal_text_and_hold
     assert [wording.LEVEL_TAG.format(level=level) for level in ("Strong", "Likely", "Possible")] == ["Strong match", "Likely match", "Possible match"]
     assert (wording.LABEL_TRADES_AS, wording.FOLD_WHY_MATCHED) == ("Trades as", "Why this matched")
     sentences = {
-        "WHY_EXACT_NAME": "Its registered name is the business name you typed, ignoring capitals and legal endings such as LLC, INC or CORP, counting the word AND and the sign & as the same, and reading anything that is not a letter A to Z or a digit as a space.",
+        "WHY_EXACT_NAME": "Its registered name is the business name you typed, ignoring capitals and legal endings such as LLC, INC or CORP, counting the word AND and the sign & as the same, and JOE'S and JOES too, and reading anything else that is not a letter A to Z or a digit as a space.",
         "WHY_SIMILAR_NAME": "Its registered name is similar to the business name you typed: {similarity} out of 100.",
         "WHY_NAME_NOT_FOUND": "The search did not find this company by its registered name. Compared with the business name you typed, that name measures {similarity} out of 100.",
         "WHY_TRADE_NAME_TYPED": "You typed {trade_name}, which is a trade name this company registered with the state (registration {registration_number}).",
