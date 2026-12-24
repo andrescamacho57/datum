@@ -58,7 +58,8 @@ Four rules shape this file (docs/prompts/florida_master.md, section 6):
 Two spending caps guard the extraction step, the one part of a search that is billed (Dec 17, 2026,
 for the public beta): a number of searches per network address in a sliding window, and a number of
 calls a day for the whole app. When either is reached the page says to try again later and no call
-is made. src/datum/web/limits.py holds both and the settings that size them.
+is made. src/datum/web/limits.py holds both and the settings that size them. It also holds the time one
+request may keep the database busy, after which Postgres stops the question it is on (Dec 24, 2026).
 
 Everything the app depends on is PASSED IN to create_app(): the extraction step, and a
 function that opens the two backends. That is called dependency injection, and it is why
@@ -385,9 +386,10 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                 except Exception as error:
                     log.warning("the license read failed: %s", type(error).__name__)
                     licenses = {}
-        except Exception as error:          # the database cannot be reached
+        except Exception as error:          # the database cannot be reached, or the search took too long
             log.warning("the search failed: %s", type(error).__name__)
-            return page(request, "message.html", status=503, heading=wording.SEARCH_HEADING, message=wording.SEARCH_UNAVAILABLE, form=True)
+            message = site_text.LIMIT_TIME if isinstance(error, limits.SearchTookTooLong) else wording.SEARCH_UNAVAILABLE
+            return page(request, "message.html", status=503, heading=wording.SEARCH_HEADING, message=message, form=True)
         typed = wording.name_typed(business_name, city, street, zip_code)
         read_as = wording.READ_AS.format(fields=", ".join(typed))
         if not short.candidates:
@@ -472,6 +474,7 @@ def create_app_from_environment() -> FastAPI:
     @contextmanager
     def open_backends():
         with psycopg.connect(dsn) as conn:  # one connection per request, closed when the request is answered
+            conn = limits.TimeLimited(conn)
             yield PostgresBackend(conn), PostgresReportBackend(conn)
 
     local_only = not other_machines_allowed(os.environ.get("APP_ALLOW_OTHER_MACHINES"))
