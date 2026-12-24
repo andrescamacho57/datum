@@ -123,7 +123,7 @@ def test_a_closed_federal_lien_is_shown_and_left_out_of_the_summarys_count():
     assert [flag.is_closed_lien for flag in left_out + still_counted] == [True] * len(left_out) + [False] * len(still_counted)
     assert [a_report([flag]).summary for flag in left_out] == ["No open flags found in the sources checked. 1 closed lien is shown below."] * len(left_out)
     assert a_report(left_out).summary == "No open flags found in the sources checked. 4 closed liens are shown below."
-    assert a_report([a_flag(), *left_out, a_lien(status="open")]).summary == "2 flags found in 2 sources checked."
+    assert a_report([a_flag(), *left_out, a_lien(status="open")]).summary == "2 flags found in 2 sources checked. 4 closed liens are shown below."
     assert len(a_report([a_flag(), *left_out]).flags) == 5                # the closed liens are still among the report's flags, so their cards are shown
 
 
