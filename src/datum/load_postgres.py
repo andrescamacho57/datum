@@ -2,7 +2,7 @@
 
 Where this sits (decision d18: lookups read Postgres, builds run in Snowflake):
 
-    Snowflake marts ── snowflake/23_export_marts.sql, 28_export_report_trade_names.sql and 29_export_licenses.sql ──▶ data/export/*.csv.gz ── this module ──▶ Postgres
+    Snowflake marts ── snowflake/23_export_marts.sql, 28_export_report_trade_names.sql, 29_export_licenses.sql and 31_export_places.sql ──▶ data/export/*.csv.gz ── this module ──▶ Postgres
 
 (Until leg F3 the second script was 26_export_trade_names.sql, and until leg J1 it was
 27_export_trade_name_places.sql. Their files have nine and twelve columns for company_trade_names,
@@ -32,9 +32,10 @@ What it does, in order:
                  every ACTIVE registration that has an expiration date. Then check that it
                  holds exactly those registrations, and that every trade name belongs to a
                  company company_search holds. One difference stops the run here.
-       licenses  check that every row of company_licenses (leg K1) belongs to a company
-                 company_search holds. The table is loaded in step 2 like the others and has no
-                 narrow table. One license without its company stops the run here.
+       licenses  check that every row of company_licenses (leg K1), and every row of
+       and sites company_places that names a company (leg N2), belongs to a company
+                 company_search holds. Both tables are loaded in step 2 like the others and have
+                 no narrow table. One row without its company stops the run here.
     7. index     build the indexes on the new tables, including the trigram indexes the search uses.
     8. swap      in ONE transaction: drop each old table and give the new one its name. A
                  transaction is all-or-nothing, so the app sees the old tables until the
@@ -85,10 +86,16 @@ that name a company and are current and active in DBPR's file (Snowflake script 
 load reads it with the rest, and `--only-licenses` loads it alone (load_licenses_only below),
 which is also how the table is made the first time.
 
-Run from ~/datum with the project's virtual environment active, after scripts 23, 28 and 29 and their downloads:
+Since leg N2 it has a seventh, company_places: the sites of businesses that the state's food
+store permits and the counties' business property tax roll list (Snowflake script 31). A full
+load reads it with the rest, and `--only-places` loads it alone, which is also how the table
+is made the first time.
+
+Run from ~/datum with the project's virtual environment active, after scripts 23, 28, 29 and 31 and their downloads:
     python src/datum/load_postgres.py                       # every table
     python src/datum/load_postgres.py --only-trade-names    # company_trade_names and its narrow table alone, after script 28
     python src/datum/load_postgres.py --only-licenses       # company_licenses alone, after script 29
+    python src/datum/load_postgres.py --only-places         # company_places alone, after script 31
 """
 
 import argparse                             # reads --only-trade-names from the command line
@@ -240,6 +247,44 @@ TABLES = (
         # This is the second lock on that door. The mart writes the status words only for a record that is current and
         # active in DBPR's file, so a record that got past its WHERE arrives here with an empty status, and NOT NULL
         # refuses it. The CHECK refuses any other words, which only a file made by hand could hold.
+    ),
+    Table(
+        name="company_places",                          # leg N2: the sites of businesses that the food store permits and the business property tax roll list
+        columns=(
+            ("place_id", "text not null"),
+            ("source", "text not null"),
+            ("source_record_id", "text not null"),
+            ("place_name", "text not null"),            # the name of a business. Ruling R33 keeps every other name out of the mart
+            ("name_key", "text not null"),              # the words of that name a typed name is compared with
+            ("street", "text not null"),                # without its unit
+            ("unit", "text"),
+            ("house_number", "text"),
+            ("city", "text"),
+            ("zip5", "text"),
+            ("zip_from", "text"),                       # 'record', or which other official record gave the ZIP code (ruling R35)
+            ("county", "text"),
+            ("latitude", "double precision"),
+            ("longitude", "double precision"),
+            ("position_from", "text"),                  # 'record' or 'same_address': whose position this is (ruling R35)
+            ("document_number", "text"),                # the company, on a CONFIRMED link only. NULL when the record's company is not settled
+            ("link_status", "text not null"),
+            ("source_url", "text not null"),            # CLAUDE.md rule 3: the page of the record, or of the roll (ruling R34) ...
+            ("citation", "text not null"),
+            ("source_file", "text not null"),
+            ("fetched_at", "timestamptz not null"),     # ... and when the file was fetched
+            ("fetched_at_is_approximate", "boolean not null"),
+        ),
+        primary_key="place_id",
+        indexes=(
+            ("document_number", "(document_number)"),   # the sites of one company
+            ("house_number", "(house_number)"),         # the businesses at a typed address
+            ("zip5", "(zip5)"),                         # the middle of a ZIP code and of a city, worked out from the positions of their permits
+            ("city", "(city)"),
+            ("name_words", "using gin (string_to_array(name_key, ' '))"),   # the sites whose name holds every typed word. The search asks with this same expression
+        ),
+        check="(link_status = 'CONFIRMED') = (document_number is not null) and source in ('fdacs', 'tax_roll') and (zip5 is null or zip5 ~ '^[0-9]{5}$') and (zip5 is null) = (zip_from is null)",
+        # The first condition is rule 3 once more: a company stands here exactly when the link is CONFIRMED, so an AMBIGUOUS
+        # record can never carry one of its candidates onto a page.
     ),
 )
 
@@ -459,6 +504,16 @@ LICENSES_CHECK_SQL = licenses_check_sql(f"company_search{NEW}")    # a full load
 LICENSES_ONLY_CHECK_SQL = licenses_check_sql("company_search")     # the licenses alone: against the companies the app reads now
 
 
+def places_check_sql(companies: str) -> str:
+    """The same for the sites (leg N2): how many name a company that is not in `companies`. A site without a company is fine."""
+    return (f"select count(*) from company_places{NEW} p where p.document_number is not null and not exists "
+            f"(select 1 from {companies} c where c.document_number = p.document_number)")
+
+
+PLACES_CHECK_SQL = places_check_sql(f"company_search{NEW}")
+PLACES_ONLY_CHECK_SQL = places_check_sql("company_search")
+
+
 class ExportError(ValueError):
     """The export on disk is not what this module expects. Nothing has been swapped in when it is raised."""
 
@@ -624,6 +679,15 @@ def load(conn, export_dir: Path = EXPORT_DIR) -> dict:
             "nothing was swapped in"
         )
 
+    places_without_a_company = conn.execute(PLACES_CHECK_SQL).fetchone()[0]   # leg N2: the same for every site that names a company
+    if places_without_a_company:
+        for table in TABLES + (NAMES, ADDRESSES, TRADE_NAMES):
+            conn.execute(f"drop table if exists {table.name}{NEW}")
+        raise ExportError(
+            f"{places_without_a_company} rows of company_places belong to a company that company_search does not hold, "
+            "nothing was swapped in"
+        )
+
     index_seconds = {}
     for table in TABLES + (NAMES, ADDRESSES, TRADE_NAMES):         # step 7: indexes, on the temporary tables
         for statement in index_statements(table):
@@ -708,18 +772,19 @@ def load_trade_names_only(conn, export_dir: Path = EXPORT_DIR) -> dict:
     return {"expected": {table.name: expected}, "loaded": {table.name: loaded}, "index_seconds": index_seconds, "trade_names": trade_names}
 
 
-def load_licenses_only(conn, export_dir: Path = EXPORT_DIR) -> dict:
-    """Load company_licenses from the export and swap that one table in. No other table is touched (leg K1).
+def load_one_table(conn, name: str, check_sql: str, export_dir: Path = EXPORT_DIR) -> dict:
+    """Load one table of the export and swap that one table in. No other table is touched.
 
     It is load() cut down to one table, with the same order and the same refusals: inspect
     the files, load under a temporary name, compare the row count with Snowflake's, check
-    that every license hangs on a company the app holds, and swap inside a transaction. The
-    check reads the live company_search, because no copy of it is being loaded. The first
-    run creates the table: dropping a table that is not there yet is not an error.
+    that every row's company is one the app holds, and swap inside a transaction. `check_sql`
+    counts the rows without their company. It reads the live company_search, because no copy
+    of it is being loaded. The first run creates the table: dropping a table that is not
+    there yet is not an error.
 
     conn is an open psycopg connection in autocommit mode, as for load().
     """
-    table = next(table for table in TABLES if table.name == "company_licenses")   # the one exported table this load reads
+    table = next(table for table in TABLES if table.name == name)
     expected = read_expected_counts(export_dir, (table.name,))[table.name]
     files = export_files(table.name, export_dir)
     if expected > 0 and not files:                                 # Snowflake exported rows and no file arrived
@@ -736,17 +801,32 @@ def load_licenses_only(conn, export_dir: Path = EXPORT_DIR) -> dict:
     if loaded != expected:                                         # verify, and stop before the swap
         conn.execute(f"drop table if exists {table.name}{NEW}")
         raise ExportError(f"row counts differ, nothing was swapped in. {table.name}: loaded {loaded}, Snowflake exported {expected}")
-    without_a_company = conn.execute(LICENSES_ONLY_CHECK_SQL).fetchone()[0]
-    if without_a_company:                                          # the licenses and the companies are of two different builds
+    without_a_company = conn.execute(check_sql).fetchone()[0]
+    if without_a_company:                                          # the rows and the companies are of two different builds
         conn.execute(f"drop table if exists {table.name}{NEW}")
         raise ExportError(
             f"{without_a_company} rows of {table.name} belong to a company that company_search does not hold, nothing was swapped in"
         )
+    index_seconds = {}
+    for statement in index_statements(table):
+        started = time.perf_counter()
+        conn.execute(statement)
+        index_seconds[statement.split()[2].replace(NEW, "")] = time.perf_counter() - started
     conn.execute(f"analyze {table.name}{NEW}")                     # refresh the statistics the query planner uses
     with conn.transaction():                                       # the swap, all or nothing
         for statement in swap_statements(table):
             conn.execute(statement)
-    return {"expected": {table.name: expected}, "loaded": {table.name: loaded}, "index_seconds": {}}
+    return {"expected": {table.name: expected}, "loaded": {table.name: loaded}, "index_seconds": index_seconds}
+
+
+def load_licenses_only(conn, export_dir: Path = EXPORT_DIR) -> dict:
+    """Load company_licenses alone (leg K1)."""
+    return load_one_table(conn, "company_licenses", LICENSES_ONLY_CHECK_SQL, export_dir)
+
+
+def load_places_only(conn, export_dir: Path = EXPORT_DIR) -> dict:
+    """Load company_places alone (leg N2)."""
+    return load_one_table(conn, "company_places", PLACES_ONLY_CHECK_SQL, export_dir)
 
 
 def sizes(conn) -> list[tuple[str, str, str]]:
@@ -779,14 +859,18 @@ def main(argv: list[str] | None = None) -> int:
                         help="load company_trade_names and its narrow table alone, and leave every other table as it is")
     parser.add_argument("--only-licenses", action="store_true",
                         help="load company_licenses alone, and leave every other table as it is")
+    parser.add_argument("--only-places", action="store_true",
+                        help="load company_places alone, and leave every other table as it is")
     args = parser.parse_args(argv)
-    if args.only_trade_names and args.only_licenses:               # each loads one thing alone: both together is a full load's job, or two runs
-        parser.error("give --only-trade-names or --only-licenses, not both")
+    if args.only_trade_names + args.only_licenses + args.only_places > 1:   # each loads one thing alone: two together are two runs, or a full load's job
+        parser.error("give one of --only-trade-names, --only-licenses and --only-places, not two")
     import psycopg                                                 # imported here so the tests, which never open a database, don't need the driver loaded
     with psycopg.connect(os.environ.get("DATUM_PG_DSN", DEFAULT_DSN), autocommit=True) as conn:
         try:
             if args.only_licenses:
                 result = load_licenses_only(conn)
+            elif args.only_places:
+                result = load_places_only(conn)
             elif args.only_trade_names:
                 result = load_trade_names_only(conn)
             else:
@@ -797,14 +881,14 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{'table':<26}{'Snowflake exported':>20}{'Postgres loaded':>18}")
         for name in result["loaded"]:                              # every exported table of a full load, or the one table of a load of one alone
             print(f"{name:<26}{result['expected'][name]:>20,}{result['loaded'][name]:>18,}")
-        if not args.only_trade_names and not args.only_licenses:   # the two narrow tables a load of one table alone does not build
+        if "names" in result:                                      # the two narrow tables only a full load builds
             narrow = result["names"]
             print(f"{NAMES.name}: {narrow['rows']:,} rows built from company_search's {narrow['company_rows']:,}; "
                   f"{narrow['only_in_names']} only in {NAMES.name}, {narrow['only_in_companies']} only in company_search")
             cut = result["addresses"]
             print(f"{ADDRESSES.name}: {cut['rows']:,} rows built from company_search's {cut['company_rows']:,}; "
                   f"{cut['only_in_addresses']} only in {ADDRESSES.name}, {cut['only_in_companies']} only in company_search")
-        if not args.only_licenses:                                 # a load of the licenses alone builds no narrow table of trade names
+        if "trade_names" in result:                                # a load of the licenses or the sites alone builds no narrow table of trade names
             trade = result["trade_names"]
             print(f"{TRADE_NAMES.name}: {trade['rows']:,} rows built from company_trade_names' {trade['active_rows']:,} active registrations with an expiration date; "
                   f"{trade['only_in_narrow']} only in {TRADE_NAMES.name}, {trade['only_in_trade_names']} only in company_trade_names, "
