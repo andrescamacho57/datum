@@ -419,7 +419,7 @@
     {#- An address line in capitals, without the contact that some counties type into it: what
         stands in brackets, and everything from ATTN, C/O or % on. NULL when nothing
         is left. -#}
-    nullif(trim(regexp_replace(regexp_replace(upper({{ column }}), '[(][^)]*[)]?', ' '), '(%.*|(^|[^A-Z])(ATTN|ATT:|ATTENTION|C/O|CARE OF)([^A-Z].*)?)$', ''), ' ,'), '')
+    nullif(trim(regexp_replace(regexp_replace(upper({{ column }}), '[(][^)]*[)]?', ' '), '(%.*|(^|[^A-Z])((ATT:|C/O).*|(ATTN|ATTENTION|CARE OF)([^A-Z].*)?))$', ''), ' ,'), '')
 {%- endmacro %}
 
 

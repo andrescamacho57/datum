@@ -321,6 +321,8 @@ with lines as (
         ('is_in_a_home', '10 APTOS ST 5', 'false'),
         ('street_line', '10 PALM RD % JANE DOE', '10 PALM RD'),
         ('street_line', '10 PALM RD ATT: JANE', '10 PALM RD'),
+        ('street_line', '10 PALM RD ATT:JANE', '10 PALM RD'),
+        ('street_line', '10 PALM RD C/OJANE', '10 PALM RD'),
         ('street_line', '10 ATT DR', '10 ATT DR'),
         ('business_part', 'MARIA DOE -ACME LLC', null),
         ('business_part', 'MARIA DOE & SONS L.L.C.', 'MARIA DOE & SONS L.L.C.'),
