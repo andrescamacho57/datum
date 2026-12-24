@@ -153,6 +153,7 @@ In run 2 the second fault failed its test and stopped nothing, and that led to t
 
 **The review itself**
 - No reviewer read the commit that replaces the branch names in `docs/review_log.csv` with the numbers of the pull requests.
+- No reviewer read the commit that joins this branch with `main` after pull request 137 had merged. It settles the Next list and the review log, which both had changed, and takes two finished steps off the list.
 
 ### The review
 
