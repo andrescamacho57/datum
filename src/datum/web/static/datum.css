@@ -27,8 +27,9 @@
         ordinary ways of styling one label apart, and scripts/preview_pages.py compares 31
         computed properties of every outlined label on every page.
      2. A phone first. The rules outside any `@media` block are the phone layout. A wider
-        screen adds to them inside `@media (width >= 40rem)`. A browser too old to read that
-        spelling keeps the phone layout, which works at every width.
+        screen adds to them inside `@media (width >= 40rem)`, and the home page's four header
+        links wait for `@media (width >= 60rem)`, where the row has room for them. A browser
+        too old to read that spelling keeps the phone layout, which works at every width.
      3. Nothing leaves the app. The fonts are files in fonts/, and no rule names another site.
      4. A report can be printed. The last block lays a page out for paper. */
 
@@ -211,8 +212,8 @@ a:hover { text-decoration-thickness: 2px; }
 
 /* --- The header and the footer, on every page ------------------------------------------------ */
 
-.site-header { border-bottom: 1px solid var(--rule); }
-.site-header .wrap { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); max-width: none; padding-block: var(--space-2); }   /* the row runs the width of the window on every page (Dec 23, 2026), so the name and the button stay in one place from the home page to a report */
+.site-header { border-bottom: 1px solid var(--rule); overflow-wrap: normal; }   /* the page may break a long name anywhere. The header's few words are never cut in two */
+.site-header .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4); max-width: none; padding-block: var(--space-2); }   /* the row runs the width of the window on every page (Dec 23, 2026), so the name and the button stay in one place from the home page to a report. Where the two do not fit beside each other, in a very narrow window or with the text set large, the button goes under the name */
 .brand {
   display: inline-flex;
   align-items: center;
@@ -629,8 +630,6 @@ th[scope="row"] { width: 34%; padding-right: var(--space-4); font-weight: 600; }
 .closing p a { display: inline-block; padding-block: 0.7rem; color: var(--panel-link); }
 
 @media (width >= 40rem) {
-  .site-nav .section-link { display: inline-flex; padding-inline: var(--space-3); background: transparent; color: var(--ink); font-weight: 400; }
-  .site-nav .section-link:hover { background: transparent; text-decoration: underline; }
   .home .hero { padding-top: var(--space-7); }
   .land { padding-top: var(--space-7); }
   .band { padding-block: 4.5rem; }
@@ -639,6 +638,10 @@ th[scope="row"] { width: 34%; padding-right: var(--space-4); font-weight: 600; }
   .steps { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
   .offers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .about { grid-template-columns: auto minmax(0, 1fr); gap: var(--space-6); }
+}
+@media (width >= 60rem) {                       /* the name, the four links and the button need a window 888 pixels wide. A narrower one, such as a tablet held upright, shows what a phone does */
+  .site-nav .section-link { display: inline-flex; padding-inline: var(--space-3); background: transparent; color: var(--ink); font-weight: 400; }
+  .site-nav .section-link:hover { background: transparent; text-decoration: underline; }
 }
 
 /* The home page's movement (leg H1). static/motion.js puts the class `motion` on the page only when the
