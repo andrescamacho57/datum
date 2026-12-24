@@ -7,11 +7,13 @@ network.
 Run from ~/datum:  pytest
 """
 
+import re                                   # finds the import lines in the program's own text
 from dataclasses import replace             # makes a copy of a frozen dataclass with some fields changed
 from pathlib import Path                    # file paths
 
 import pytest                               # the test runner; pytest.raises checks that an error IS raised
 
+from datum import dbpr
 from datum.dbpr import (
     DISCIPLINE_FILES, DISCIPLINE_HEADER, LICENSE_FILE, DbprFile, DbprValidationError, backfill_manifest, looks_like_header, main,
 )
@@ -103,10 +105,23 @@ def test_backfill_adds_an_approximate_row_for_each_file_on_disk(tmp_path):
     assert (record.file_name, record.source_url, record.is_approximate) == (LICENSE_FILE.file_name, LICENSE_FILE.url, True)
 
 
-def test_there_is_no_command_that_downloads(capsys):
-    # No program of Datum's asks DBPR's server for a file (question Q138).
-    assert main(["dbpr.py", "download"]) == 2
-    assert "usage" in capsys.readouterr().out
+def test_the_program_cannot_ask_a_server_for_a_file():
+    # No program of Datum's asks DBPR's server (question Q138). This only reads the program's text, so it sends nothing, also on the day it fails.
+    imported = re.findall(r"^\s*(?:from|import) +(\S+)", Path(dbpr.__file__).read_text(encoding="utf-8"), re.MULTILINE)
+    assert set(imported) == {"csv", "sys", "dataclasses", "pathlib", "datum.manifest", "manifest"}   # none of them can open a connection
+
+
+def test_validate_reports_each_file_and_fails_when_one_is_broken(monkeypatch, capsys):
+    # An absolute path as the name points main() at a fixture and away from data/raw/dbpr/.
+    whole, cut_off = (license_spec(str(FIXTURES / name)) for name in ("construction_license_20.csv", "construction_license_truncated.csv"))
+    monkeypatch.setattr(dbpr, "FILES", (whole,))
+    assert main(["dbpr.py", "validate"]) == 0
+    assert "OK " in capsys.readouterr().out
+    monkeypatch.setattr(dbpr, "FILES", (cut_off, whole))
+    assert main(["dbpr.py", "validate"]) == 1                      # so whoever loads next can tell
+    printed = capsys.readouterr().out
+    assert "FAIL" in printed and "OK " in printed                  # it goes on to the next file
+    assert main(["dbpr.py"]) == 2 and "usage" in capsys.readouterr().out
 
 
 def test_specs_match_what_the_state_publishes():
