@@ -38,8 +38,8 @@ manifest_files as (
     -- Every fetched file, labelled with the coverage source it belongs to.
     select
         case
-            when source = 'dbpr' and file_name ilike 'CONSTRUCTIONLICENSE%' then 'dbpr_license'
-            when source = 'dbpr' and file_name ilike 'contractor_disc%'     then 'dbpr_discipline'
+            when source = 'dbpr' and file_name ilike '%CONSTRUCTIONLICENSE%' then 'dbpr_license'     -- % in front: a dated name fits too
+            when source = 'dbpr' and file_name ilike '%contractor_disc%'     then 'dbpr_discipline'
             when source = 'dbpr' then 'a DBPR file this test does not know: ' || file_name
             else source
         end as coverage_source,

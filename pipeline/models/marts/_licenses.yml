@@ -10,7 +10,7 @@
 #   assert_every_company_license_traces_to_a_confirmed_link.sql   (and to a current, active contractor license)
 #   assert_every_confirmed_current_active_license_is_in_company_licenses.sql   (the other direction: no such license is lost)
 #   assert_company_licenses_is_not_empty.sql                      (a mart with no row would pass every other test)
-#   assert_company_licenses_read_each_license_from_one_file.sql   (a second snapshot of DBPR's file stops the build)
+#   assert_company_licenses_read_each_license_from_one_file.sql   (a license that stands twice in staging stops the build)
 #   assert_company_licenses_one_row_per_company_and_license.sql   (the grain)
 #   assert_company_licenses_hold_only_the_approved_columns.sql    (twelve columns and no others: no name can be added)
 #   assert_company_licenses_cite_the_approved_search_page.sql     (the address a page links is on the approved list)

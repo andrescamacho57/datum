@@ -28,6 +28,7 @@
     ['sunbiz', 'sunbiz_flr_secured'],
     ['sunbiz', 'sunbiz_fic_filings'],
     ['sunbiz', 'sunbiz_fic_events'],
+    ['dbpr',   'dbpr_licenses'],
 ] %}
 
 with list_files as (

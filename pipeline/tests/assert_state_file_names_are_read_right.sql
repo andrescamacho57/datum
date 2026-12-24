@@ -6,8 +6,8 @@
 -- themselves. It reads no table, so it covers names that no load has brought
 -- yet, such as the lists of January 2027.
 --
--- A NULL date is a right answer for the last four names. The staging models
--- then hold a row with no published_on, and the build stops.
+-- A NULL date is a right answer for the names at the end. The staging models
+-- then hold a row with no date, and the build stops.
 -- ---------------------------------------------------------------------------
 
 with names as (
@@ -24,11 +24,16 @@ with names as (
     union all select 'FICEVT.TXT.gz',                  'quarterly', '2026-10-03'::date
     union all select 'cordata0.txt.gz',                'quarterly', '2026-10-07'::date
     union all select 'cordata9.txt.gz',                'quarterly', '2026-10-07'::date
+    union all select 'CONSTRUCTIONLICENSE_1.csv.gz',   'quarterly', '2026-11-12'::date                 -- DBPR's files, downloaded on Nov 12, 2026
+    union all select 'contractor_disc_lic_2526.csv.gz', 'quarterly', '2026-11-12'::date
     union all select '20270103_FLRF.TXT.gz',           'quarterly', '2027-01-03'::date                 -- a list stored under a dated name
     union all select '20270103_FICEVT.TXT.gz',         'quarterly', '2027-01-03'::date
     union all select '20270107_cordata0.txt.gz',       'quarterly', '2027-01-07'::date
+    union all select '20270105_CONSTRUCTIONLICENSE_1.csv.gz', 'quarterly', '2027-01-05'::date
     union all select 'FLRF_2.TXT.gz',                  'quarterly', null                               -- no date, and not one of October's names
     union all select 'cordata10.txt.gz',               'quarterly', null
+    union all select 'contractor_disc_lic_2627.csv.gz', 'quarterly', null                               -- a fiscal year that was not on DBPR's page yet on Nov 12, 2026
+    union all select 'CONSTRUCTIONLICENSE_1 (1).csv.gz', 'quarterly', null                              -- the name a browser gives a second download
     union all select '20271345_FLRF.TXT.gz',           'quarterly', null                               -- eight digits that are no day
     union all select '202701031_FLRF.TXT.gz',          'quarterly', null                               -- nine digits
 )

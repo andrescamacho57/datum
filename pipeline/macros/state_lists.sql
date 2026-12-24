@@ -111,8 +111,9 @@
 
 {% macro list_date_is_wrong(list_date, fetched_on) -%}
     {#- TRUE when a list is dated after the day we fetched it, or more than
-        180 days before. The state replaces a list every quarter, so it is
-        about three months old at most when we fetch it. Last year's number in
+        180 days before. The state replaces a Sunbiz list every quarter, so it
+        is about three months old at most when we fetch it, and a DBPR file
+        carries the day we fetched it. Last year's number in
         a January name would put the newest list behind the old one, and every
         new lien would count as closed. TRUE as well when no fetch day is
         known, because the date is then checked against nothing. -#}
@@ -146,6 +147,31 @@
       and (r.runs_out_on is null or r.runs_out_on >= l.list_date)
     group by l.list_date
     having count(*) > 0.01 * max(l.listed)
+{% endmacro %}
+
+
+{% macro kinds_that_shrank(kinds) %}
+    {#- One row per kind of license that lost more than 20% and more than 50
+        lines from one DBPR file to the next, one that is gone included. kinds
+        is the name of a CTE with file_date, occupation_code and line_count,
+        one row per kind per file. -#}
+    select
+        f.file_date,
+        b.occupation_code,
+        b.line_count                                 as lines_before,
+        coalesce(n.line_count, 0)                    as line_count
+    from (
+        -- Each file, with the date of the file before it.
+        select file_date, lag(file_date) over (order by file_date) as file_before
+        from (select distinct file_date from {{ kinds }}) as dates
+        where file_date is not null                  -- a name with no date is stopped by dbpr_licenses_lists_are_whole
+    ) as f
+    inner join {{ kinds }} as b                      -- every kind of the file before
+        on b.file_date = f.file_before
+    left join {{ kinds }} as n                       -- the same kind in this file, if it is there
+        on n.file_date = f.file_date and n.occupation_code = b.occupation_code
+    where coalesce(n.line_count, 0) < 0.8 * b.line_count
+      and b.line_count - coalesce(n.line_count, 0) > 50
 {% endmacro %}
 
 

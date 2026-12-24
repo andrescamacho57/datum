@@ -27,8 +27,10 @@ sources:
       - name: dbpr_licenses
         # datum.raw.dbpr_licenses.
         description: >
-          One row per line of DBPR's construction licensee file
-          (CONSTRUCTIONLICENSE_1.csv), one text column per field, untouched.
+          One row per line of DBPR's construction licensee file, one text
+          column per field, untouched. Every download is kept, and staging
+          reads the newest. From the second on, a name starts with the day of
+          the download (20270105_CONSTRUCTIONLICENSE_1.csv).
           The state leaves out null-and-void, delinquent and involuntarily
           inactive licenses, so "not in this table" does not mean "never licensed".
 
@@ -36,5 +38,8 @@ sources:
         # datum.raw.dbpr_discipline.
         description: >
           One row per data line of DBPR's licensed-contractor discipline files
-          (contractor_disc_lic_<fiscal year>.csv, five fiscal years), one text
-          column per field, untouched. Respondents are individuals.
+          (contractor_disc_lic_<fiscal year>.csv), one text column per field,
+          untouched. Every download of a fiscal year is kept, and staging reads
+          the newest of each. Respondents are individuals. No test compares a
+          year with its older file: no page shows these records (ruling R12),
+          and that test has to be there before one does.

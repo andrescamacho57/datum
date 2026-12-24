@@ -67,6 +67,24 @@ two_records as (
     select * from records where last_seen_on = '2027-01-03'
 ),
 
+kinds as (
+    -- Three DBPR files, and how many lines each kind of license has in them.
+    select '2026-11-12'::date as file_date, 'GONE' as occupation_code, 100 as line_count
+    union all select '2026-11-12'::date, 'SMALL', 50                                 -- gone too, and too small to say so
+    union all select '2026-11-12'::date, 'SHORT', 300
+    union all select '2026-12-12'::date, 'SHORT', 239                                -- 61 fewer, and under 80%
+    union all select '2027-01-12'::date, 'SHORT', 239
+    union all select '2026-11-12'::date, 'EXACT', 300
+    union all select '2026-12-12'::date, 'EXACT', 240                                -- exactly 80%: right
+    union all select '2027-01-12'::date, 'EXACT', 200                                -- under 80% of the first file, not of the one before
+    union all select '2026-11-12'::date, 'FEW',   60
+    union all select '2026-12-12'::date, 'FEW',   10                                 -- exactly 50 fewer: right
+    union all select '2026-11-12'::date, 'MORE',  60
+    union all select '2026-12-12'::date, 'MORE',  9                                  -- 51 fewer
+    union all select '2027-01-12'::date, 'NEW',   500                                -- a new kind: right
+    union all select null,               'EXACT', 1                                  -- a name with no date has its own check
+),
+
 found as (
     select 'from lines' as lists, list_date, problem
     from ({{ state_list_faults('lists_from_lines', 'FLRF[.]TXT[.]gz', 1, 0.9) }}) as faults
@@ -83,6 +101,9 @@ found as (
     select 'both tables', list_date, problem
     from ({{ lists_on_one_side('one_file_lists', 'two_file_lists') }}) as faults
     where list_date in ('2026-10-03', '2026-10-07')
+    union all
+    select 'kinds', file_date, occupation_code
+    from ({{ kinds_that_shrank('kinds') }}) as faults
     union all
     select 'dates', list_date, 'wrong'
     from (
@@ -113,6 +134,9 @@ expected as (
     union all select 'no lists',    null,               'this table holds no list'
     union all select 'both tables', '2026-10-03'::date, 'only this table holds this list'
     union all select 'both tables', '2026-10-07'::date, 'only the other table holds this list'
+    union all select 'kinds',       '2026-12-12'::date, 'GONE'
+    union all select 'kinds',       '2026-12-12'::date, 'MORE'
+    union all select 'kinds',       '2026-12-12'::date, 'SHORT'
     union all select 'dates',       '2027-01-02'::date, 'wrong'
     union all select 'dates',       '2027-01-05'::date, 'wrong'
     union all select 'dates',       '2027-01-06'::date, 'wrong'
