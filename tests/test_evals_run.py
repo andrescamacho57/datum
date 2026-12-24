@@ -16,13 +16,16 @@ from pathlib import Path                    # the repo's root folder
 
 import pytest                               # the test runner; pytest.raises checks that an error IS raised
 
+from datum.places import FakePlaces, PostgresPlaces
 from datum.search import COMPANY_COLUMNS, Company, FakeBackend, by_city_then_words, by_similarity_then_city, by_words_then_city, name_key
 from datum.search import PostgresBackend, search_pool
+from evals import run as evals_run
 from evals.run import (
     ASK, DRAW_ADDRESS_SQL, DRAW_SQL, EXTRACTED, LATENCY_SEED, NO_DRAFTS, ORDERS, RETRIEVERS, TEST_SET, Case, SnowflakeBackend, WideTableBackend, compare_backends, draw_company_names,
     evaluate, fingerprint, made_worse, moved, movement, percentile, place_text, print_before_and_after, print_comparison, print_draft_results, print_results,
-    page_text, read_cases, read_draft_cases, run_cases, score_case, summarize, time_address_searches,
+    page_text, read_cases, read_draft_cases, run_cases, score_case, stores_of, summarize, time_address_searches, time_searches,
 )
+from report_fixtures import a_location
 
 
 def company(document_number, entity_name, address="1 INVENTED WAY", status="A"):
@@ -570,3 +573,72 @@ def test_the_whole_evaluation_fails_only_when_a_checked_case_is_made_worse(tmp_p
     drafts_table = printed[printed.index("with no search by address, and now: draft cases"):]   # only what follows the drafts' own heading
     assert ["g", "1", "0", "1", "0"] in [line.split() for line in drafts_table.splitlines()]   # the draft is counted as moved down, in the drafts' own table
     assert ["checked", "cases", "made", "worse:", "none"] in [line.split() for line in printed.splitlines()]
+
+
+def test_a_case_uses_the_locations_on_record_as_the_app_does():
+    # Leg N2. A location by the typed name brings its company in, and the page of an address lists the typed unit's business first.
+    backend = FakeBackend([company("T1", "ACME ROOFING LLC", address="77 QUARTZ PKWY"), company("T2", "MERIDIAN EAST LLC")])
+    stores = FakePlaces([a_location("p1", "QUILL & FERN #1", "T2", "77 QUARTZ PKWY", unit="8", city="JACKSONVILLE")], [company("T2", "MERIDIAN EAST LLC")])
+    named = a_case("T2", name="Quill and Fern", is_specific=True, case_id=1)
+    by_address = a_case("T2", name="", is_specific=False, street="77 quartz pkwy #8", case_id=2)
+    unknown = a_case("T2", name="Claire Plaza Center", is_specific=True, street="77 quartz pkwy #8", case_id=3)
+
+    class NobodyByName(FakeBackend):
+        def nearest(self, search_key, limit):
+            return []
+
+    nobody = NobodyByName([])
+    (found,) = run_cases([named], nobody, address_backend=backend, store_backend=stores)
+    assert (found.searched, found.answered) == ("name", ("T2",))
+    (there,) = run_cases([by_address], backend, address_backend=backend, store_backend=stores)
+    assert (there.searched, there.answered) == ("address", ("T2", "T1"))
+    closed = FakePlaces(stores.held, [company("T2", "MERIDIAN EAST LLC", status="I")])
+    (without,) = run_cases([by_address], backend, address_backend=backend, store_backend=closed)
+    assert without.answered == ("T1",)       # the page counts the location of an inactive company and does not list it, so it scores as absent
+    (fallback,) = run_cases([unknown], nobody, address_backend=nobody, store_backend=stores)      # no company has that principal address, and a location there does
+    assert (fallback.searched, fallback.answered) == ("address", ("T2",))
+    assert [result.answered for result in run_cases([named], nobody, address_backend=nobody)] == [()]
+    # Every run of evaluate() is handed the locations, and only a case whose company they bring in can tell.
+    drafts = [replace(named, case_id=101)]
+    assert evaluate([named], drafts, nobody, "fake", address_backend=nobody, before=True, try_order="v1", store_backend=stores) == 0
+
+
+def test_the_timed_searches_read_the_locations_too():
+    asked = []
+
+    class Watched(FakePlaces):
+        def named(self, *given):
+            asked.append("named")
+            return super().named(*given)
+
+        def at_house_number(self, *given):
+            asked.append("at an address")
+            return super().at_house_number(*given)
+
+    backend, stores = FakeBackend([company("T1", "ACME ROOFING LLC", address="77 QUARTZ PKWY")]), Watched([])
+    assert len(time_searches(backend, [("acme roofing", "")], stores)) == 1 and asked == ["named"]
+    assert len(time_address_searches(backend, [("77 quartz pkwy", "")], stores)[0]) == 1 and asked == ["named", "at an address"]
+    time_searches(backend, [("acme roofing", "")])
+    time_address_searches(backend, [("77 quartz pkwy", "")])
+    assert len(asked) == 2                   # with no stores table the search alone is timed
+
+
+def test_every_run_of_the_evaluation_reads_the_locations(monkeypatch):
+    handed = []
+    monkeypatch.setattr(evals_run, "run_cases", lambda cases, backend, **given: handed.append(given.get("store_backend")) or [])
+    for name in ("print_results", "print_draft_results", "print_before_and_after"):
+        monkeypatch.setattr(evals_run, name, lambda *given, **more: 0)
+    evaluate([], [], None, "fake", before=True, try_order="v1", store_backend="the stores")
+    assert handed == ["the stores"] * 6
+
+
+@pytest.mark.parametrize("found, backend", [("company_places", PostgresPlaces), (None, type(None))])
+def test_a_database_with_no_stores_table_is_scored_without_one(found, backend):
+    class Connection:
+        def execute(self, sql):
+            assert "to_regclass('company_places')" in sql
+            return self
+
+        def fetchone(self):
+            return (found,)
+    assert type(stores_of(Connection())) is backend
