@@ -2,7 +2,7 @@
 and the model it names is the one the model policy names.
 
 .claude/settings.json is strict JSON, so it cannot explain itself in comments, and one wrong character
-in it switches a guardrail off without any error. This test reads the file and checks four things:
+in it switches a guardrail off without any error. This test reads the file and checks five things:
 
 1. The secrets hook runs exactly block-secrets.sh, and that script exists and may be run. Claude Code
    treats a hook that cannot start as a non-blocking error and lets the tool call go ahead
@@ -24,14 +24,17 @@ in it switches a guardrail off without any error. This test reads the file and c
    Fifteen pull requests were built mostly on another model than the policy named, and nothing showed it
    until the commits were counted on Dec 23, 2026. The level is also checked against the four that a
    settings file may hold (https://code.claude.com/docs/en/settings-reference, "effortLevel").
+5. The file holds no key beyond the four that this test reads. Some other keys would undo the checks above
+   while each of them still passed: "modelSettings", "maxEffortLevel" and "env" can change the model or the
+   level, and "disableAllHooks" stops the secrets hook.
 
 It checks the settings as written. It cannot prove how Claude Code applies them: that is Claude Code's
 own behaviour, and the pages above are the source for it. Two things were observed and not just read.
 On Nov 19, 2026, on this Mac, Claude Code refused to write a file whose name ended in capitals (.P8)
 under the lower-case rule for private keys, so the path rules ignored letter case that day. On Dec 23,
-2026, in a cloud container, Claude Code 2.1.357 read "max", or a mistyped level, in a repo's settings
-file as no level at all. It said nothing about it in an unattended run, and it used the level saved on
-the computer instead.
+2026, in a cloud container, an unattended run of Claude Code 2.1.357 took "max", or a mistyped level, in a
+repo's settings file for no level at all. It printed nothing about it, and it used the level saved on the
+computer instead.
 
 Run from the repo root:  pytest tests/test_claude_settings.py
 """
@@ -120,3 +123,7 @@ def test_a_session_starts_on_the_model_and_effort_the_policy_names_for_building(
 
 def test_the_effort_level_is_one_that_a_settings_file_may_hold():
     assert SETTINGS["effortLevel"] in ("low", "medium", "high", "xhigh")
+
+
+def test_no_other_key_can_undo_these_checks():
+    assert set(SETTINGS) == {"model", "effortLevel", "permissions", "hooks"}
