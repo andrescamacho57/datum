@@ -126,7 +126,7 @@ seeds:
           # One approved address per source.
           - accepted_values:
               arguments:
-                values: ['sunbiz_flr', 'dbpr', 'duval', 'sunbiz_cor', 'sunbiz_fic']
+                values: ['sunbiz_flr', 'dbpr', 'duval', 'sunbiz_cor', 'sunbiz_fic', 'tax_roll']
       - name: ruling
         data_tests:
           - not_null

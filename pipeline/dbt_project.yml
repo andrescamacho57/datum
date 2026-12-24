@@ -14,10 +14,15 @@ vars:                                   # project-wide settings a model reads wi
   sunbiz_lien_search_url: "https://dos.fl.gov/sunbiz/search/"                # ruling R9: where a reader looks up a federal lien by its filing number
   dbpr_license_search_url: "https://www.myfloridalicense.com/portalsearches/VerifyLicensee"   # ruling R27: DBPR's own "verify a license" search, by license number. The address DBPR gives in its ReadMe (docs/access/dbpr.md)
   duval_official_records_url: "https://or.duvalclerk.com/"                   # ruling R21: the Clerk's Official Records search, by instrument number or book and page
+  fdacs_permit_url_start: "https://gis.fdacs.gov/mapping/rest/services/DFS/DFS_FOOD_SAFETY_FACILITIES_PUBLIC_VIEW/MapServer/0/query?where=FOOD_ENTITY_NUM%3D%27"   # ruling R34: the state's own page of ONE food store permit, whose number goes between this and the next line (docs/access/fdacs-food-permits.md)
+  fdacs_permit_url_end: "%27&outFields=FOOD_ENTITY_NUM%2CFOOD_ENTITY_NAME%2CADDRESS_LINE_1%2CCITY%2CZIP%2CCOUNTY&returnGeometry=false&f=html"   # it names the six fields to show, so the page shows no contact and no risk word
+  duval_tax_account_url: "https://paopropertysearch.coj.net/Tangible/Detail.aspx?TPP="   # ruling R34: Jacksonville's own page of ONE tax account, whose number goes at the end. A person opens it; no program does (docs/access/tax-roll.md)
+  tax_roll_page_url: "https://floridarevenue.com/property/Pages/DataPortal_RequestAssessmentRollGISData.aspx"   # ruling R34: the state's page about the roll, for the 66 counties without a page per account that is known
   sunbiz_company_search_url: "https://search.sunbiz.org/Inquiry/CorporationSearch/ByDocumentNumber"   # ruling R9, applied to the company record: Sunbiz's search by document number (docs/access/sunbiz.md). Read by company_search
   sunbiz_fictitious_name_search_url: "https://dos.fl.gov/sunbiz/search/"     # ruling R9, applied to a fictitious name: the state's search page, which lists "Fictitious Name: Detail by Registration Number". Read by company_trade_names
-  # The five addresses above are also rows of seeds/search_page_sources.csv, the list that tests check shown flags,
-  # company records and trade names against. Changing one means changing it in both places.
+  # The search pages above are also rows of seeds/search_page_sources.csv, the list that tests check shown flags, company
+  # records and trade names against. Changing one means changing it in both places. The pages of ONE permit and of ONE
+  # account are no search pages and are not on that list: tests/assert_company_places_cite_the_record.sql holds them.
 
 models:
   datum:                                # settings for models in this project

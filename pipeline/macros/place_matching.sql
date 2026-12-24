@@ -123,6 +123,90 @@
 {%- endmacro %}
 
 
+{% macro clear_legal_words() -%}
+    {#- The legal words that cannot be read as anything else. CO, PA, PC, PL and LC
+        are left out, because in DOE JANE PA they can be initials. -#}
+    P L L C|L L C|L L L P|L L P|INCORPORATED|CORPORATION|COMPANY|LIMITED|LLLP|PLLC|LLC|LLP|INC|CORP|LTD|LP|PLC
+{%- endmacro %}
+
+
+{% macro points_to_someone(column) -%}
+    {#- TRUE when a word in the line says that another name stands beside it, as in
+        DOE JANE DBA ACME LLC or ACME LLC C/O JANE DOE. Such a line is never shown,
+        because either name can be a person's. -#}
+    regexp_like(' ' || {{ name_key(column) }} || ' ',
+        '.* (DBA|D B A|AKA|A K A|FKA|F K A|NKA|N K A|T A|C O|ATTN|ATTENTION|TRUSTEE|TRUSTEES|TTEE|TTE|TR|CUST|ESTATE|EST|ET AL|ETAL|ET UX|JTRS|H W) .*')
+{%- endmacro %}
+
+
+{% macro folded_words(column) -%}
+    {#- The words of a name as an array, without numbers and with the accents
+        folded, because JOSÉ is JOSE. -#}
+    split({{ name_key("regexp_replace(translate(upper(" ~ column ~ "), 'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÑÇ', 'AAAAAEEEEIIIIOOOOOUUUUNC'), '[0-9]+', ' ')") }}, ' ')
+{%- endmacro %}
+
+
+{% macro business_part(column, given_names) -%}
+    {#- The part of a name that a clear legal word vouches for, or NULL when there is
+        none (ruling R33). What stands behind the legal word can be a person, and so
+        can what stands in front of a second party:
+          ACME FOODS LLC                 the whole line
+          ACME FOODS LLC #12             the whole line, a store number behind it
+          ACME FOODS INC OF FLORIDA      the whole line: one or two words behind OF
+          ACME FOODS LLC, JANE DOE       ACME FOODS LLC
+          ACME FOODS LLC JANE DOE LLC    ACME FOODS LLC. COMPANY, CORPORATION, LIMITED
+                                         and LP do not cut, because they stand inside
+                                         names too: ACME CORPORATION OF AMERICA INC
+          JANE DOE & ACME FOODS LLC      NULL, and so are DOE, JANE & ACME FOODS LLC and
+                                         DOE J & ACME FOODS LLC. JANE DOE & SONS INC
+                                         is the whole line -#}
+    {%- set key = name_key(column) -%}
+    {%- set shorter = name_before_tail(column) -%}
+    {#- What stands before the first legal word, split at its last separator. -#}
+    {%- set parties = "regexp_replace(upper(" ~ column ~ "), ' AND | -|- |[,/%;+|]', '&')" -%}
+    {%- set legal = clear_legal_words() | trim | replace(' ', '[ .]+') -%}
+    {%- set named = "regexp_replace(split_part(regexp_replace(" ~ parties ~ " || ' ', '[^A-Z0-9](" ~ legal ~ ")[^A-Z0-9]', '|'), '|', 1), '[& ]+$', '')" -%}
+    {%- set front = "iff(contains(" ~ named ~ ", '&'), regexp_replace(" ~ named ~ ", '&[^&]*$', ''), '')" -%}
+    {%- set back = "regexp_replace(" ~ named ~ ", '^.*&', '')" -%}
+    {%- set enders = "L L C|L L P|INCORPORATED|LLLP|PLLC|LLC|LLP|INC|CORP|LTD|PLC" -%}
+    case
+        when {{ points_to_someone(column) }} then null
+        when ((array_size({{ folded_words(front) }}) >= 2 and {{ may_be_a_person(front, given_names) }})
+              or {{ may_be_a_surname_with_initials(front) }})
+         and not regexp_like({{ name_key(back) }}, '((ASSOC|ASSOCIATES|SON|SONS|CO|PARTNERS) ?)+( [0-9]+)?')
+            then null
+        when regexp_like({{ key }}, '.+ ({{ enders }}) .*[A-Z]{3}.* ({{ clear_legal_words() }})')
+            then split_part(regexp_replace({{ key }}, '( ({{ enders }})) ', '\\1|'), '|', 1)
+        when regexp_like({{ key }}, '.+ ({{ clear_legal_words() }})(( STORE| STR| NO| UNIT)? [A-Z]{0,2} ?[0-9]+[A-Z]?)*') then {{ column }}
+        when regexp_like({{ key }}, '.+ ({{ clear_legal_words() }}) OF( [^ ]+){1,2}')
+         and not arrays_overlap(split(regexp_replace({{ key }}, '^.* OF ', ''), ' '), {{ given_names }})
+            then {{ column }}
+        when regexp_like({{ key }}, '.+ ({{ clear_legal_words() }}) OF .*')
+            then split_part(regexp_replace({{ key }}, '( ({{ clear_legal_words() }})) OF ', '\\1|'), '|', 1)
+        when regexp_like({{ shorter }}, '.+ ({{ clear_legal_words() }})') then {{ shorter }}
+    end
+{%- endmacro %}
+
+
+{% macro may_be_a_person(column, given_names) -%}
+    {#- TRUE when a name holds a common given name and no possessive S: MARIA
+        GARCIA, GARCÍA MARÍA J #2, and not MICHAEL'S. Some companies register such a
+        name as a trade name, and then this is wrong. That hides a store's name and
+        shows no person's. -#}
+    (arrays_overlap({{ folded_words(column) }}, {{ given_names }})
+     and not regexp_like(upper({{ column }}), '.*''S([^A-Z].*)?'))
+{%- endmacro %}
+
+
+{% macro may_be_a_surname_with_initials(column) -%}
+    {#- TRUE for one word beside one or two initials: J QUILLBY, O'SHEA J. R. #2.
+        T MOBILE has that form too, so a trade name or three permits outweigh this.
+        H&R BLOCK and T-MOBILE do not have it. -#}
+    {%- set surname = "([A-Z]+[''-])?[A-Z]{2,}" -%}
+    regexp_like(upper({{ column }}), ' *(([A-Z][. ] *){1,2}{{ surname }}|{{ surname }},?( +[A-Z][.]?){1,2})[ #0-9]*')
+{%- endmacro %}
+
+
 {% macro house_number(column) -%}
     {#- The number an address line begins with, NULL when it begins with none.
         PO BOX 7 and SUITE 5 are no house numbers, and neither is the 1 of
@@ -142,17 +226,23 @@
 {%- endmacro %}
 
 
-{% macro sign_key(column) -%}
-    {#- The name on a store's sign, or on a record, squeezed for comparing: no
+{% macro sign_words(column) -%}
+    {#- The words of the name on a store's sign, or on a record, for comparing: no
         store number and nothing behind one ("CIRCLE K # 8507", "PUBLIX STORE
-        1245"), no legal ending, no AND, and no spaces or punctuation. So
-        BARNES & NOBLE #2796 and BARNES AND NOBLE are one. A name that is only
-        a store number ("#24726", "STORE 24726") is kept whole, because STORE
-        alone would be found inside PLAZA STORES. -#}
+        1245"), no legal ending and no AND. A name that is only a store number
+        ("#24726", "STORE 24726") is kept whole, because STORE alone would be
+        found inside PLAZA STORES. -#}
     {%- set without_number = "regexp_replace(upper(" ~ column ~ "), '((#| STORE| STR| NO[.]| UNIT) *#? *[A-Z]{0,3}-?[0-9].*| [0-9]{2,6})$', '')" -%}
-    replace({{ match_key("trim(replace(' ' || " ~ name_key(
+    {{ match_key("trim(replace(' ' || " ~ name_key(
         "iff(regexp_like(" ~ name_key(without_number) ~ ", '(STORE|STR|NO|UNIT|LOCATION)?'), upper(" ~ column ~ "), " ~ without_number ~ ")"
-    ) ~ " || ' ', ' AND ', ' '))") }}, ' ', '')
+    ) ~ " || ' ', ' AND ', ' '))") }}
+{%- endmacro %}
+
+
+{% macro sign_key(column) -%}
+    {#- The sign_words() without the spaces, so that BARNES & NOBLE #2796 and
+        BARNES AND NOBLE are one, and so are WINN DIXIE and WINNDIXIE. -#}
+    replace({{ sign_words(column) }}, ' ', '')
 {%- endmacro %}
 
 
@@ -286,6 +376,21 @@
 {%- endmacro %}
 
 
+{% macro exact_street(column) -%}
+    {#- A street line with its direction and its type: 10|PALM|W|ST. For taking a
+        fact from one record to another, where same_street() is too generous. -#}
+    {{ street_key(column) }} || '|' || coalesce({{ street_direction(column) }}, '') || '|' || coalesce({{ street_type(column) }}, '')
+{%- endmacro %}
+
+
+{% macro is_in_a_home(column) -%}
+    {#- TRUE when the line has the word APT or APARTMENT, or a trailer's number:
+        APT 5, #APT 5B, APT REAR, TRLR LOT 5, MOBILE HOME 5. The 10 TRAILER ST is
+        a street, and so is 10 APTOS ST. -#}
+    coalesce(regexp_like(upper({{ column }}), '.*[^A-Z]((APT|APARTMENT)([A-Z]{0,3}[0-9].*|[A-Z]?([^A-Z].*)?)|(TRLR|TRAILER|MOBILE HOME)[^A-Z0-9]*((NO|NUMBER|LOT|UNIT|SPACE)[^A-Z0-9]+)?([A-Z]{0,3}-?[0-9][A-Z0-9-]*|[A-Z])([^A-Z0-9].*)?)'), false)
+{%- endmacro %}
+
+
 {% macro same_street(one, other) -%}
     {#- For two lines with one street_key(). FALSE when both lines give a direction, or both a type, and they differ:
         1000 NW 7TH AVE and 1000 SW 7TH ST. A part that one line leaves out says
@@ -307,6 +412,45 @@
         when {{ one }}.zip5 <> {{ other }}.zip5 or {{ one }}.town_key <> {{ other }}.town_key then false
         else true
     end
+{%- endmacro %}
+
+
+{% macro street_line(column) -%}
+    {#- An address line in capitals, without the contact that some counties type into it: what
+        stands in brackets, and everything from ATTN, C/O or % on. NULL when nothing
+        is left. -#}
+    nullif(trim(regexp_replace(regexp_replace(upper({{ column }}), '[(][^)]*[)]?', ' '), '(%.*|(^|[^A-Z])(ATTN|ATT:|ATTENTION|C/O|CARE OF)([^A-Z].*)?)$', ''), ' ,'), '')
+{%- endmacro %}
+
+
+{% macro street_without_unit(column) -%}
+    {#- A street line in capitals without its unit:
+          11112 San Jose Blvd Ste 8   11112 SAN JOSE BLVD
+          6001-24 ARGYLE FOREST BLVD  6001 ARGYLE FOREST BLVD
+          11112 SAN JOSE BLVD 8       11112 SAN JOSE BLVD
+        A bare number at the end is a unit only behind a street type, so 300 US
+        HIGHWAY 1 and 9 STATE RD 13 stay whole. BAY, LOT and SPACE need a number
+        behind them, because BAY ST is a street. -#}
+    {%- set kinds = street_types().values() | sum(start=[]) | reject('in', ['HWY', 'HIGHWAY']) | join('|') -%}
+    {%- set k = "regexp_replace(upper(" ~ column ~ "), '^ *([0-9]+)-[0-9A-Z]{1,4} ', '\\\\1 ')" -%}
+    {%- set k = "regexp_replace(" ~ k ~ ", '[ ,]+((STE|SUITE|UNIT|BLDG|BUILDING|APT|RM|ROOM)([ .#:]+[A-Z0-9]|[0-9])|(BAY|LOT|SPACE|SP|STORE)[ .#:]*[0-9]|#).*$', '')" -%}
+    trim(iff(regexp_like({{ k }}, '.* (STATE|COUNTY|CO|ST) (RD|ROAD) .*'), {{ k }},
+        regexp_replace({{ k }}, '( ({{ kinds }})( (N|S|E|W|NE|NW|SE|SW))?),? [A-Z]?[0-9]+[A-Z]?$', '\\1')), ' ,')
+{%- endmacro %}
+
+
+{% macro unit_of_street(column) -%}
+    {#- What street_without_unit() takes off, without the word before it: 8, 24
+        and 8 in its three examples. NULL when there is no unit, and when it does
+        not look like one: at most eight letters and digits with a digit among
+        them, or one or two letters. A line can go on with a contact's name. -#}
+    {%- set unit = "case
+        when regexp_like(upper(" ~ column ~ "), ' *[0-9]+-[0-9A-Z]{1,4} .*')
+            then regexp_replace(upper(" ~ column ~ "), '^ *[0-9]+-([0-9A-Z]{1,4}) .*$', '\\\\1')
+        else trim(regexp_replace(substr(upper(" ~ column ~ "), length(" ~ street_without_unit(column) ~ ") + 1),
+            '^[ ,]*(STE|SUITE|UNIT|BLDG|BUILDING|APT|RM|ROOM|BAY|LOT|SPACE|SP|STORE)?[ .#:]*', ''), ' ,.#')
+    end" -%}
+    iff(regexp_like({{ unit }}, '[A-Z0-9-]{1,8}') and (regexp_like({{ unit }}, '.*[0-9].*') or length({{ unit }}) <= 2), {{ unit }}, null)
 {%- endmacro %}
 
 
