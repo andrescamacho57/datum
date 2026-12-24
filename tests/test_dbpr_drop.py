@@ -304,6 +304,17 @@ def test_a_copy_or_an_unpacked_file_is_not_taken_in(places, monkeypatch, downloa
     assert_not_taken_in(places, LICENSES, "it looks like a copy or like a file from a zip")
 
 
+def test_a_file_waits_when_its_note_cannot_be_looked_up(places, monkeypatch):
+    def no_program(*_, **__):
+        raise OSError("no more programs can start")
+
+    drop(places, lines=19)
+    monkeypatch.setattr(dbpr_drop, "saved_from", saved_from)
+    monkeypatch.setattr(dbpr_drop.subprocess, "run", no_program)
+    assert run(places) == 1
+    assert names(places.drop) == [LICENSES] and "DBPR file is waiting" in places.log.read_text()
+
+
 def test_the_address_on_record_is_the_one_the_browser_noted(places, monkeypatch):
     moved = "https://www2.myfloridalicense.com/a-new%5Cfolder/CONSTRUCTIONLICENSE_1.csv"   # Snowflake reads a bare backslash as an escape
     path = drop(places, lines=19)

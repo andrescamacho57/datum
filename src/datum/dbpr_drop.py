@@ -166,11 +166,12 @@ def saved_from(path: Path, spec: DbprFile) -> str:
 
     A copy keeps the note, and a zip can bring one of its own (both measured on Dec 24, 2026). So
     the second note counts too, which says what app downloaded the file and when: that has to be
-    within a day of the file's creation. One case still passes: a zip that was made on the day of
-    its download and holds a false note.
+    within a day of the file's creation. One case still passes: a file from a zip that brings a false
+    note and a date within a day of its download.
     """
+    note = kept_beside(path, "com.apple.metadata:kMDItemWhereFroms", "-px")
     try:
-        address = urlsplit(plistlib.loads(bytes.fromhex(kept_beside(path, "com.apple.metadata:kMDItemWhereFroms", "-px")))[0])
+        address = urlsplit(plistlib.loads(bytes.fromhex(note))[0])
         from_dbpr = address[:2] == urlsplit(spec.url)[:2]          # https and the host
     except Exception:                       # there is no note, or none that can be read: it can hold anything
         from_dbpr = False
