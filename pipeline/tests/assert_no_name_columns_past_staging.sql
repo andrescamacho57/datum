@@ -69,6 +69,7 @@
 -- depends_on: {{ ref('company_trade_names') }}
 -- depends_on: {{ ref('company_licenses') }}
 -- depends_on: {{ ref('int_tax_account_links') }}
+-- depends_on: {{ ref('int_food_permit_links') }}
 
 {% set an_intermediate_model = ref('int_company_match_keys') %}
 {% set a_mart_model = ref('company_flags') %}
