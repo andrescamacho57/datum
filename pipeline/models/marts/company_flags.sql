@@ -71,7 +71,7 @@ with manifest as (
 -- ===========================================================================
 
 lien_files_through as (
-    -- The date of the newest federal lien file loaded: "open" is only known
+    -- The last day the federal lien files loaded cover: "open" is only known
     -- up to this day. One row, one column. The SELECT is the macro
     -- lien_files_through_rows in macros/flag_rules.sql.
     {{ lien_files_through_rows() }}

@@ -24,8 +24,8 @@
       manifest             source, source_file, fetched_at_utc and
                            is_approximate: one row per fetched file. Its
                            body is the macro fetch_manifest_rows
-      lien_files_through   one row, one column, through_date: the date of
-                           the newest federal lien file loaded. Its body is
+      lien_files_through   one row, one column, through_date: the last day
+                           the federal lien files loaded cover. Its body is
                            the macro lien_files_through_rows
   (CTE = common table expression, a named step inside one query.)
   So a calling model starts like this, with each call inside double curly
@@ -64,9 +64,17 @@
 
 
 {% macro lien_files_through_rows() %}
-    {#- The date of the newest federal lien file loaded. The lien caveat says
-        "published through" this date, so both marts must read one value. -#}
-    select max(published_on) as through_date
+    {#- The last day the federal lien files loaded cover. The lien caveat says
+        "published through" this date, so both marts must read one value.
+        For a daily file that is its own date. For a full list it is the day
+        of the newest event in it, because a list can be dated a few days after
+        the last thing it holds: the one dated 2026-10-03 stops at Oct 1. The
+        inner case leaves out an event date mistyped into the future. -#}
+    select max(case
+        when source_kind = 'quarterly'
+            then case when event_filing_date <= published_on then event_filing_date end
+        else published_on
+    end) as through_date
     from {{ ref('stg_sunbiz__flr_events') }}
 {% endmacro %}
 

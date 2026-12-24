@@ -118,7 +118,7 @@ data_through as (
     select
         'sunbiz_flr',
         t.through_date,
-        'The date of the newest federal lien file loaded. A lien or a release filed after that date is not covered.'
+        'The last day covered by the federal lien files loaded. A lien or a release filed after that date is not covered.'
         -- The same date the lien caveat in company_flags prints, from the
         -- same macro (macros/flag_rules.sql), so the two cannot drift apart.
     from (
