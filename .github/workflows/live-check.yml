@@ -1,28 +1,40 @@
 # live-check.yml: after every release, GitHub types known searches into the live site (scripts/live_check.py).
 # It runs on GitHub's machine and not in a Claude thread, because a thread can be stopped by a usage limit right after it merged.
+# The alarm is the issue it opens, and the run itself stays green: Railway skips a release when its commit has a red run, so a red
+# one here could block the very release that repairs the site.
 name: live check
 
 on:
-  deployment_status:                           # Railway reports each release to GitHub. The job's `if` waits for the one that says "success"
+  deployment_status:                           # Railway reports each release to GitHub. The job's `if` waits for its result
   workflow_dispatch:                           # and a button on GitHub's Actions page, to run it by hand
 
 permissions:
   contents: read
-  issues: write                                # to open an issue when something fails, which GitHub also emails to Andres
+  issues: write                                # to open an issue when something fails
 
 jobs:
   live-check:
-    if: github.event_name == 'workflow_dispatch' || (github.event.deployment_status.state == 'success' && endsWith(github.event.deployment.environment, 'production'))
+    if: github.event_name == 'workflow_dispatch' || (contains(fromJSON('["success", "failure", "error"]'), github.event.deployment_status.state) && endsWith(github.event.deployment.environment, 'production'))
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    concurrency:                               # a newer release stops the check of an older one, which is no longer live
+      group: live-check
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false           # no step needs to push
       - name: Type the known searches into the live site
+        id: check
+        continue-on-error: true                # see the top of this file; the next step reads the result
+        timeout-minutes: 12
+        env:
+          RELEASE_STATE: ${{ github.event.deployment_status.state }}
         run: python3 scripts/live_check.py --report live-check.md
       - name: Open an issue when something failed
-        if: failure()
+        if: steps.check.outcome == 'failure'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh issue create --repo "$GITHUB_REPOSITORY" --title "Live check failed after release ${GITHUB_SHA::7}" --body-file live-check.md
+        run: |
+          test -s live-check.md || echo "The check stopped before it could write its report. Read the run in the Actions tab." > live-check.md
+          gh issue create --repo "$GITHUB_REPOSITORY" --assignee "$GITHUB_REPOSITORY_OWNER" --title "Live check failed at ${GITHUB_SHA::7}" --body-file live-check.md

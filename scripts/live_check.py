@@ -21,6 +21,7 @@ Exit status: 0 when everything passed, 1 when anything failed.
 
 import argparse
 import csv
+import http.client
 import os
 import re
 import sys
@@ -36,7 +37,9 @@ CHECKED = ROOT / "pipeline" / "seeds" / "test_set.csv"
 ONCE_BROKEN = ROOT / "scripts" / "live_searches.csv"
 LIVE = "https://datumriskservices.com"
 NO_COMPANY = "NEEDS_MORE_INFO"              # test_set.csv's word for a note that must get a question back and no company
-SECOND_TRIES = 2                            # the app allows 20 searches in 10 minutes, and tests/test_live_check.py keeps the total under that
+ASKS_FOR_A_NAME = "Add its name"            # the words of the page that asks the question
+STOP_AFTER = 420                            # seconds. A site that hangs would outlast the workflow's own limit, and then no report is written
+SECOND_TRIES = 2                            # for all searches together: the app allows 20 searches in 10 minutes, and tests/test_live_check.py keeps the total under that
 
 # Each page, and words that must be on it. The tests read the same words off the pages this code renders.
 PAGES = (
@@ -68,11 +71,13 @@ def ask(url: str, note: str | None = None, timeout: float = 45) -> tuple[int, st
     data = None if note is None else urllib.parse.urlencode({"note": note}).encode()
     request = urllib.request.Request(url, data=data, headers={"User-Agent": "datum-live-check"})
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as answer:
+        try:
+            answer = urllib.request.urlopen(request, timeout=timeout)
+        except urllib.error.HTTPError as error:
+            answer = error                  # an error page is an answer too, and it is read the same way
+        with answer:
             return answer.status, answer.read().decode("utf-8", "replace")
-    except urllib.error.HTTPError as error:
-        return error.code, error.read().decode("utf-8", "replace")
-    except OSError as error:                # no connection, a refused certificate or no answer in time
+    except (OSError, http.client.HTTPException) as error:      # no connection, no answer in time, or an answer that was cut off
         return 0, str(error)
 
 
@@ -87,45 +92,64 @@ def problem_with(search: Search, status: int, page: str) -> str:
         return f"answered {status or 'nothing'} and not 200"
     shown = companies_on(page)
     if search.document_number == NO_COMPANY:
-        return f"showed {len(shown)} companies, and it should ask for a name" if shown else ""
+        return "" if ASKS_FOR_A_NAME in page and not shown else f"showed {len(shown)} companies and did not ask for a name"
     if search.document_number not in shown[:search.within]:
         place = f"at place {shown.index(search.document_number) + 1}" if search.document_number in shown else f"not among the {len(shown)} shown"
         return f"{search.document_number} is {place}, and it belongs in the first {search.within}"
     return ""
 
 
-def check(base: str, searches: list[Search], pause: float = 1.0, wait: float = 15.0) -> tuple[list[str], int]:
+def problem_with_page(words: tuple[str, ...], status: int, page: str) -> str:
+    """What is wrong with a page, in one sentence, or an empty text."""
+    if status != 200:
+        return f"answered {status or 'nothing'} and not 200"
+    missing = [word for word in words if word not in page]
+    return f"no longer says {missing}" if missing else ""
+
+
+def check(base: str, searches: list[Search], pause: float = 1.0, wait: float = 15.0, stop_after: float = STOP_AFTER) -> tuple[list[str], int]:
     """Open every page and type every search. Returns one line for each failure, and how many things were checked."""
     failures = []
-    for path, words in PAGES:
-        status, page = ask(base + path)
-        missing = [word for word in words if word not in page]
-        if status != 200 or missing:
-            failures.append(f"The page {path} " + (f"answered {status or 'nothing'} and not 200." if status != 200 else f"no longer says {missing}."))
-        print(f"{'FAIL' if status != 200 or missing else 'pass'}  page {path}", flush=True)
+    stop_at = time.monotonic() + stop_after
 
-    # A model reads each note, and it can read one differently now and then, so a failed search is typed once more.
+    def record(name: str, problem: str) -> None:
+        if problem:
+            failures.append(f"{name} {problem}.")
+        print(f"{'FAIL' if problem else 'pass'}  {name}" + (f" {problem}" if problem else ""), flush=True)
+
+    # Each failure gets a second try. A page can be cut off while the next release replaces this one, and a model
+    # reads each note, so it can read one differently now and then.
+    for path, words in PAGES:
+        problem = problem_with_page(words, *ask(base + path))
+        if problem:
+            time.sleep(wait)
+            problem = problem_with_page(words, *ask(base + path))
+        record(f"The page {path}", problem)
+
     tries_left = SECOND_TRIES
     for search in searches:
+        name = f'The search "{search.typed}"'
+        if time.monotonic() > stop_at:
+            record(name, "was not typed, because the site had already taken too long")
+            continue
         problem = problem_with(search, *ask(base + "/search", search.typed))
         if problem and tries_left:
             tries_left -= 1
             time.sleep(wait)
             problem = problem_with(search, *ask(base + "/search", search.typed))
-        if problem:
-            failures.append(f'The search "{search.typed}" {problem}.')
-        print(f"{'FAIL' if problem else 'pass'}  {search.typed}" + (f": {problem}" if problem else ""), flush=True)
+        record(name, problem)
         time.sleep(pause)
     return failures, len(PAGES) + len(searches)
 
 
 def as_markdown(base: str, failures: list[str], checked: int) -> str:
-    """The result for a GitHub issue: what failed, and the one step that takes the release back."""
-    commit, repository = os.environ.get("GITHUB_SHA", ""), os.environ.get("GITHUB_REPOSITORY", "")
+    """The result for a GitHub issue: what failed, and what to do. RELEASE_STATE is empty when a person started the check by hand."""
+    commit, repository, state = (os.environ.get(name, "") for name in ("GITHUB_SHA", "GITHUB_REPOSITORY", "RELEASE_STATE"))
     lines = [f"{len(failures)} of {checked} checks failed on {base}.", ""] + [f"- {failure}" for failure in failures]
-    if commit and repository:
-        lines += ["", f"The release is [this commit](https://github.com/{repository}/commit/{commit}).",
-                  "To take it back, open the pull request named there, press Revert, and merge the new pull request once its checks are green.",
+    if state:
+        lines += ["", f"The newest release is [this commit](https://github.com/{repository}/commit/{commit}).",
+                  f"When others went live just before it, the fault may be in one of them: [all releases](https://github.com/{repository}/deployments).",
+                  "To take a release back, open its pull request, press Revert, and merge the new pull request once its checks are green.",
                   "When every search answers 503, look at https://status.claude.com first, because the model that reads the notes may be down."]
     return "\n".join(lines) + "\n"
 
@@ -138,6 +162,9 @@ def main(argv: list[str] | None = None) -> int:
     base = options.base.rstrip("/")
     started = time.monotonic()
     failures, checked = check(base, load_searches())
+    state = os.environ.get("RELEASE_STATE", "")
+    if state not in ("", "success"):        # the site may still answer with the version before, so the pages alone would not show it
+        failures, checked = [f"Railway reported this release as '{state}', so it may not be live."] + failures, checked + 1
     print(f"{checked - len(failures)} of {checked} passed on {base} in {time.monotonic() - started:.0f} seconds.")
     if options.report:
         options.report.write_text(as_markdown(base, failures, checked))
