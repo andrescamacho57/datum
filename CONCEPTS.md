@@ -1174,3 +1174,73 @@ phone first and is all Python. A report does not change while somebody reads it,
 - **The tradeoff.** All the code that builds a page stays in one language, Python, and a page carries very little
   JavaScript. In return, every search loads a whole new page, and a page cannot update by itself. Decision d20 says
   to look again when the watchlist, a planned list of companies to keep an eye on, needs live updates.
+
+---
+
+## Look a Name Up in Both Spellings, Then Check What the Second One Brings (Dec 23)
+
+- This is the "&" of the Nov 26 section again, one step earlier in the search. Datum stores a name without its
+  punctuation, and so the invented company IBIS & REED ROOFING, LLC is stored as IBIS REED ROOFING LLC. The fix of Nov
+  26 taught step 2, the ranking, to ignore a typed "and". Step 1, the lookup, still compared every letter.
+- **Why the lookup missed it.** Step 1 compares trigrams, which are three characters in a row. The typed "Ibis and
+  Reed" breaks into 14 different ones. Four of them belong to the word AND, and the stored name holds only the other
+  10. That is 10 out of 14, or 0.71, and step 1 asks for at least 0.75. So the company never reached the ranking, and
+  no ranking rule could have brought it back.
+- **How many it hid.** Of the 242,991 active companies registered with an "&" between two words, 16,708 could not be
+  found by typing the full name with "and". Longer names mostly passed, because four trigrams weigh less among many.
+- **The fix (pull request 127).** A name with "and" or "&" is now looked up in both spellings, and the two answers are
+  joined.
+- **Why the second answer is checked.** The second question can be much broader than the first. "Marlow and Company"
+  is also looked up as MARLOW COMPANY. The lookup leaves out a legal ending such as COMPANY, and so that question
+  brings back every kind of Marlow. The first version of the fix kept them all, and companies registered under the
+  very name that was typed left the page. Now two rules hold the second answer back. A company joins only when its
+  name has the typed words, each exact or nearly so, with an "and" or an "&" between the same two. And it never takes
+  the place of a company that is already on the page under the typed name.
+- **The lesson.** When a stored key has dropped a symbol, look the name up in every way that a person can type that
+  symbol. Then check each extra answer against what was typed, because the second question can bring back far more
+  than the company it was meant to find.
+- **The tradeoff.** The database has to answer one more question for such a name. In the speed check, 95 of 100
+  searches for names with "and" or "&" finished within 1.4 seconds, where it was 0.7. A name with neither is looked up
+  once, as before.
+
+---
+
+## A Saved Test Set Shows Only the Harm It Holds (Dec 23)
+
+- Pull request 127 changed how names with "and" are looked up. It was scored on 1,714 saved test notes, each stored
+  with the company that it means, and none of them lost that company from the first five.
+- That says little by itself. Only 99 of the 1,714 notes hold "and" or "&". For the other 1,615 the new code changes
+  nothing, and so they could not have shown any harm.
+- **There had been some.** Two earlier versions of the change pushed companies off the page although their exact name
+  had been typed, and no saved note showed it. The reviewers found it by taking names from the real register, typing
+  them in several ways, and comparing the old page with the new one.
+- **The check that could show it.** The last version was run on 12,043 such searches, all with names that hold "and"
+  or "&". In one of them the right company left the first five.
+- Chip Huyen's *AI Engineering* advises slicing the test data, which means scoring each kind of case by itself,
+  because an average over everything can hide a group that got worse ([notes on chapter
+  4](https://alexstrick.com/posts/2025-01-22-notes-on-ai-engineering-chip-huyen-chapter-4.html)). Names with "and" are
+  such a slice.
+- **The lesson.** Before you trust "no score changed", count how many test cases the change can touch at all. When
+  they are few, draw new cases from the real data, and aim them at the names that the change puts most at risk.
+- **The tradeoff.** A script typed these names. The check shows whether the change harms such names, and it does not
+  show how often a contractor would type one.
+
+---
+
+## Mutation Testing: Plant a Fault and See Whether a Test Fails (Dec 23)
+
+- Green tests say that the code passes them. They do not say that the tests would notice a mistake. Mutation testing
+  finds out. You put one fault into a copy of the code on purpose, run the tests, and see whether one fails. The
+  planted fault is called a mutant. A mutant that makes a test fail is "killed", and one that no test notices has
+  "survived" ([Stryker](https://stryker-mutator.io/docs/), a tool that plants the faults by itself).
+- For pull request 127, 218 faults were planted one at a time, and the tests caught 209. One of them was "every answer
+  of the other spelling is kept", which is the fault that the first version of the change really had.
+- **The 9 that survived were read one by one.** Two change nothing that the code does, and so no test could catch
+  them. Three move a cut-off of 80 to 77, 78 or 79, and no pair of words in the tests scores in that gap. Four are
+  small gaps, such as a name that begins with "&", and the pull request lists them.
+- An earlier section, "A Check That Can't Fail Proves Nothing", says to ask what input would make a check fail. This
+  turns the question around: the fault goes into the code, and the tests have to answer.
+- **The lesson.** A fault that survives is a question. Either it changes nothing, or a test is missing, or the gap is
+  small enough to accept and write down.
+- **The tradeoff.** It takes one run of the tests for each fault. And it tries the tests only against faults that
+  somebody thought of. When the rule itself is wrong, the tests guard the wrong rule just as firmly.
