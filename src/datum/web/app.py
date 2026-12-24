@@ -89,7 +89,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException   # wha
 from datum import wording
 from datum.models import Identification, read_extracted
 from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, with_licenses
-from datum.search import SearchBackend, address_search, evidence, has_zip_code, name_or_zip_code, search_kind, search_pool, shortlist, trade_name_evidence
+from datum.search import AddressMatches, SearchBackend, address_search, evidence, has_zip_code, name_or_zip_code, search_kind, search_pool, shortlist, trade_name_evidence
 from datum.web import limits, site_text
 
 HERE = Path(__file__).resolve().parent                     # src/datum/web/
@@ -307,6 +307,21 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
     def privacy(request: Request):
         return page(request, "legal.html", title=site_text.PRIVACY_TITLE, intro=site_text.PRIVACY_INTRO, updated=site_text.PRIVACY_UPDATED, sections=site_text.PRIVACY_SECTIONS)
 
+    def address_page(request: Request, found: AddressMatches, street: str, city: str, read_as: str) -> Response:
+        """The page that lists the active companies an address search found, and counts the others."""
+        identifications = {
+            company.document_number: Identification(found_by="address", street=street, city=city, tied_others=len(found.active) - 1)
+            for company in found.active     # only a listed company can be opened from this page
+        }
+        not_listed = address_counts(found)  # each count is a Fact, so it cites the records it was made from. The terminal takes its counts from the same function
+        return page(
+            request, "address.html", read_as=read_as, token=picks.put(identifications),
+            groups=wording.address_rule_groups(street, city, found.house_number),
+            active_line=wording.count_text(len(found.active), wording.ADDRESS_ACTIVE_ONE, wording.ADDRESS_ACTIVE_MANY) or wording.ADDRESS_NO_ACTIVE,
+            candidates=[address_candidate_for_page(company, found.house_number, city_given=bool(city)) for company in found.active], not_listed=not_listed,
+            only_inactive=wording.only_inactive_text(len(found.active), len(found.inactive)),   # rule S16: no active company and at least one inactive one
+        )
+
     def by_address(request: Request, street: str, city: str) -> Response:
         """The page for a note that names no business and gives a street with a house number (working rules S5, S6 and S8).
 
@@ -329,18 +344,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.ADDRESS_TOO_MANY, read_as=read_as, form=True)
         if not (found.active or found.inactive or found.no_status):
             return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.address_not_found_text(found.house_number, city_given=bool(city)), read_as=read_as, form=True)
-        identifications = {
-            company.document_number: Identification(found_by="address", street=street, city=city, tied_others=len(found.active) - 1)
-            for company in found.active     # only a listed company can be opened from this page
-        }
-        not_listed = address_counts(found)  # each count is a Fact, so it cites the records it was made from. The terminal takes its counts from the same function
-        return page(
-            request, "address.html", read_as=read_as, token=picks.put(identifications),
-            groups=wording.address_rule_groups(street, city, found.house_number),
-            active_line=wording.count_text(len(found.active), wording.ADDRESS_ACTIVE_ONE, wording.ADDRESS_ACTIVE_MANY) or wording.ADDRESS_NO_ACTIVE,
-            candidates=[address_candidate_for_page(company, found.house_number, city_given=bool(city)) for company in found.active], not_listed=not_listed,
-            only_inactive=wording.only_inactive_text(len(found.active), len(found.inactive)),   # rule S16: no active company and at least one inactive one
-        )
+        return address_page(request, found, street, city, read_as)
 
     @app.post("/search")
     def search(request: Request, note: str = Form("")):
