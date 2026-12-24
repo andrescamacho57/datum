@@ -120,6 +120,34 @@
 {%- endmacro %}
 
 
+{% macro too_many_left_the_list(lists, records) %}
+    {#- One row when too many records are missing from the newest list for no
+        reason that we know. Both arguments are names of CTEs.
+        lists: one row per list, with list_date and listed (how many records
+          it holds).
+        records: one row per record, with last_seen_on (the date of the newest
+          file that holds it), runs_out_on, and has_reason (TRUE when we know
+          why it could be missing).
+        The limit is 1% of the newest list. It is a guess until a second list
+        has arrived. -#}
+    select l.list_date, count(*) as gone_without_a_reason, max(l.listed) as listed
+    from (
+        -- lag looks one row back, in the order of the dates. While there is
+        -- one list it gives NULL, and then nothing is found.
+        select list_date, listed, lag(list_date) over (order by list_date) as list_before
+        from {{ lists }}
+        qualify row_number() over (order by list_date desc) = 1
+    ) as l
+    inner join {{ records }} as r
+        on  r.last_seen_on < l.list_date                 -- not in the newest list
+        and r.last_seen_on >= l.list_before              -- one that had left an older list already is not counted again
+    where not r.has_reason
+      and (r.runs_out_on is null or r.runs_out_on >= l.list_date)
+    group by l.list_date
+    having count(*) > 0.01 * max(l.listed)
+{% endmacro %}
+
+
 {% test whole_state_list(model, raw_table, name_pattern, files_expected=1, smallest_share=0.8) %}
     with list_files as (
         select * from {{ model }} where raw_table = '{{ raw_table }}'
