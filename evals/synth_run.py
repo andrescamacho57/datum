@@ -32,7 +32,7 @@ sys.path.insert(0, str(REPO_ROOT / "src"))                 # so `import datum.se
 sys.path.insert(0, str(REPO_ROOT))                         # and so does `import evals.run`
 
 from datum.search import holds_every_word, name_key  # noqa: E402  (the path lines above have to come first)
-from evals.run import Case, CaseResult, percentile, read_cases, run_cases  # noqa: E402
+from evals.run import Case, CaseResult, percentile, read_cases, run_cases, stores_of  # noqa: E402
 from evals.synth_build import CASES, COMPANIES, PANEL_CASES, STYLES  # noqa: E402
 
 EXTRACTED = REPO_ROOT / "evals" / "synth_extracted.csv"
@@ -53,7 +53,7 @@ CAUSES = {                                  # where a case that is not first on 
     "address_not_usable": "the note was an address, and the extraction step returned no street the address search can use",
     "address_none": "the address search found no active company",
     "address_others": "the address search listed other companies and not the expected one",
-    "address_not_first": "the expected company is on the address list, below the first (the list is in document-number order)",
+    "address_not_first": "the expected company is on the address list, below the first (of several companies with that principal address, the lowest document number comes first)",
     "no_candidates": "the name search found no candidate at all",
     "not_a_candidate": "the name search found candidates, and the expected company was not among them",
     "below_fifth": "the expected company was a candidate, ranked below the fifth",
@@ -130,12 +130,12 @@ def read_synth(cases_file: Path, extracted_file: Path, companies_file: Path = CO
     return cases
 
 
-def score(cases: list[Synth], backend, clock: Callable[[], float] = time.perf_counter) -> list[Synth]:
+def score(cases: list[Synth], backend, clock: Callable[[], float] = time.perf_counter, store_backend=None) -> list[Synth]:
     """Every case with its result and the time its search took. One case at a time, so that each can be timed."""
     scored = []
     for synth in cases:
         started = clock()
-        result = run_cases([synth.case], backend, address_backend=backend)[0]   # the app's own path: name search, address search or ask
+        result = run_cases([synth.case], backend, address_backend=backend, store_backend=store_backend)[0]   # the app's own path: name search, address search or ask
         scored.append(Synth(**{**synth.__dict__, "result": result, "seconds": clock() - started}))
     return scored
 
@@ -245,10 +245,11 @@ def main(argv: list[str] | None = None) -> int:
     from datum.search import PostgresBackend
     with psycopg.connect(os.environ.get("DATUM_PG_DSN", "dbname=datum_dev")) as conn:
         backend = PostgresBackend(conn)     # the backend the web app passes to the search
-        main_rows = score(read_synth(args.cases, args.extracted, args.companies), backend)
+        stores = stores_of(conn)            # and the one it reads the locations on record from
+        main_rows = score(read_synth(args.cases, args.extracted, args.companies), backend, store_backend=stores)
         has_panel = args.panel.exists() and args.panel_extracted.exists()
-        panel_rows = score(read_synth(args.panel, args.panel_extracted, args.companies), backend) if has_panel else None
-        checked = run_cases(read_cases(), backend, address_backend=backend)
+        panel_rows = score(read_synth(args.panel, args.panel_extracted, args.companies), backend, store_backend=stores) if has_panel else None
+        checked = run_cases(read_cases(), backend, address_backend=backend, store_backend=stores)
         first = sorted({row.result.answered[0] for row in main_rows + (panel_rows or []) if row.result.answered})
         names = dict(conn.execute("select document_number, entity_name from company_search where document_number = any(%s)", (first,)).fetchall())
     lines = report(main_rows, panel_rows, checked)

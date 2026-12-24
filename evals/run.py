@@ -37,7 +37,7 @@ note: datum.search.search_kind() reads the extracted fields and answers "name" (
 search), "address" (the search by address, when the note names no business and its street
 begins with a house number) or "ask" (no company is shown). A name search that finds nobody
 goes on to the address in the note, as the app's does (question Q153). An address search answers with
-the active companies at the address in document-number order, so its first five are scored
+the active companies at the address in the page's own order, so its first five are scored
 the way the name search's best five are. One thing is left out: a case has no field for a
 typed ZIP code, so the rule that an exact ZIP code ranks first (question Q105) is not
 scored here, and a note that holds one is searched without it.
@@ -112,9 +112,10 @@ from pathlib import Path                    # file paths that work on any operat
 REPO_ROOT = Path(__file__).resolve().parents[1]            # this file is evals/run.py → go up 1 folder to the repo root
 sys.path.insert(0, str(REPO_ROOT / "src"))                 # so `import datum.search` works when this is run as python -m evals.run
 
-from datum.search import (  # noqa: E402  (the path line above has to come first)
-    COMPANY_COLUMNS, CANDIDATE_POOL, RANK_ORDER, SHORTLIST_SIZE, AddressBackend, Candidate, Company, PostgresBackend, SearchBackend, address_after_no_name, address_search,
-    by_city_then_words, by_similarity_then_city, by_words_then_city, company_from_row, search, search_kind, search_pool, shortlist,
+from datum.places import AtAddress, PlacesBackend, PostgresPlaces, address_order, companies_of, sites_at, with_sites, without_inactive  # noqa: E402  (the path line above has to come first)
+from datum.search import (  # noqa: E402
+    COMPANY_COLUMNS, CANDIDATE_POOL, RANK_ORDER, SHORTLIST_SIZE, AddressBackend, AddressMatches, Candidate, Company, PostgresBackend, SearchBackend, address_after_no_name, address_search,
+    by_city_then_words, by_similarity_then_city, by_words_then_city, company_from_row, search_kind, search_pool, shortlist,
 )
 
 TEST_SET = REPO_ROOT / "pipeline" / "seeds" / "test_set.csv"
@@ -220,8 +221,21 @@ ORDERS = {                                  # --try-order: another order of the 
 }
 
 
+def at_the_address(found: AddressMatches, case: Case, store_backend: PlacesBackend | None) -> list[str]:
+    """The companies an address page can open, top to bottom. The app stops each section at 50 locations and this does not, so only a place far below the first five can differ."""
+    if store_backend is None:
+        return address_order(found.active, AtAddress())
+    at = sites_at(store_backend, case.street, case.city)
+    return address_order(found.active, without_inactive(at, companies_of(store_backend, at.in_unit + at.others)))
+
+
+def stores_of(conn) -> PostgresPlaces | None:
+    """The backend of the locations on record, or None on a database that has no stores table yet."""
+    return PostgresPlaces(conn) if conn.execute("select to_regclass('company_places')").fetchone()[0] else None
+
+
 def run_cases(cases: list[Case], backend: SearchBackend, order: Callable[[Candidate], tuple] = RANK_ORDER,
-              address_backend: AddressBackend | None = None) -> list[CaseResult]:
+              address_backend: AddressBackend | None = None, store_backend: PlacesBackend | None = None) -> list[CaseResult]:
     """Send every case down the path the app would send its note, and score it.
 
     search_kind() picks the path from the extracted fields, exactly as the web app does:
@@ -229,20 +243,23 @@ def run_cases(cases: list[Case], backend: SearchBackend, order: Callable[[Candid
                  best five. The five are what is scored. The expected company's place in the
                  whole pool is kept as well, because "it is 6th" and "the search never saw
                  it" are different faults with different fixes.
-      "address"  the search by address. It answers with the active companies at the address
-                 in document-number order, and the first five of those are scored.
+      "address"  the search by address. It answers with the active companies at the address,
+                 in the order of the address page, and the first five of those are scored.
       "ask"      no search runs and no company is shown.
     A name search that finds nobody goes on to the address in the note, as in the app
     (search.address_after_no_name, question Q153). When a company is active there, the case
     is scored as the address search it became.
     `order` is the app's own order (rule S2 since leg D3) unless --try-order asks for another. With no
     address_backend there is no search by address, and a note that names no business is
-    asked about, as every such note was before Phase D.
+    asked about, as every such note was before Phase D. With no store_backend no location on
+    record is read, as before leg N2. With one, both searches use the locations as the app does
+    (places.with_sites and places.address_order). No case holds a ZIP code, so the part of the
+    order that reads one is measured elsewhere (docs/legs/n2-stores-to-companies.md).
 
     Two places are kept for the expected company. `place` is its place by rank among all
     the candidates. `page_place` is its place on the page: the name search's page shows the
     best five by rank, in rank order (search.shortlist, Phase D rule S12), and the address
-    page lists the active companies in document-number order.
+    page lists the companies in the order of places.address_order.
     """
     results = []
     for case in cases:
@@ -253,14 +270,17 @@ def run_cases(cases: list[Case], backend: SearchBackend, order: Callable[[Candid
             results.append(score_case(case, [], searched="ask"))
             continue
         if kind == "address":
-            numbers = [company.document_number for company in address_search(address_backend, case.street, case.city).active]
+            numbers = at_the_address(address_search(address_backend, case.street, case.city), case, store_backend)
             on_page = numbers               # the address page lists every active company it found, in this order
         else:
             pool = search_pool(backend, case.business_name, case.city, order=order)
+            if store_backend is not None:
+                pool = with_sites(store_backend, pool, case.business_name, case.city, street=case.street).pool
             numbers = [c.company.document_number for c in pool]
             at_address = address_after_no_name(address_backend, case.street, case.city) if not pool and address_backend is not None else None
-            if at_address is not None and at_address.active:
-                kind, numbers = "address", [company.document_number for company in at_address.active]
+            there = at_the_address(at_address, case, store_backend) if at_address is not None else []
+            if there:
+                kind, numbers = "address", there
             on_page = numbers if kind == "address" else [c.company.document_number for c in shortlist(pool, city_given=bool(case.city)).candidates]   # exactly what the app's page shows, top to bottom: the best five by rank, in rank order
         expected = case.expected_document_number
         place = numbers.index(expected) + 1 if expected in numbers else None
@@ -506,23 +526,27 @@ def print_draft_results(results: list[CaseResult] | None) -> None:
     print_summary(results)
 
 
-def time_address_searches(backend: AddressBackend, inputs: list[tuple[str, str]]) -> tuple[list[float], int]:
+def time_address_searches(backend: AddressBackend, inputs: list[tuple[str, str]], store_backend: PlacesBackend | None = None) -> tuple[list[float], int]:
     """(seconds taken by each search by address, how many of them answered "too many to list")."""
     seconds, too_many = [], 0
     for street, city in inputs:
         started = time.perf_counter()
         found = address_search(backend, street, city)
+        if store_backend is not None:
+            at = sites_at(store_backend, street, city)
+            companies_of(store_backend, at.in_unit + at.others)
         seconds.append(time.perf_counter() - started)
         too_many += found.too_many
     return seconds, too_many
 
 
-def time_searches(backend: SearchBackend, inputs: list[tuple[str, str]]) -> list[float]:
-    """Seconds taken by each search, both steps included."""
+def time_searches(backend: SearchBackend, inputs: list[tuple[str, str]], store_backend: PlacesBackend | None = None) -> list[float]:
+    """Seconds taken by each search, both steps and the read of the locations on record included."""
     seconds = []
     for business_name, city in inputs:
         started = time.perf_counter()                              # a clock for measuring durations
-        search(backend, business_name, city)
+        pool = search_pool(backend, business_name, city)
+        shortlist(with_sites(store_backend, pool, business_name, city).pool if store_backend is not None else pool, city_given=bool(city))
         seconds.append(time.perf_counter() - started)
     return seconds
 
@@ -669,7 +693,7 @@ def fingerprint(drawn: list[tuple[str, str]]) -> str:
 
 
 def evaluate(cases: list[Case], drafts: list[Case] | None, backend: SearchBackend, backend_name: str,
-             address_backend: AddressBackend | None = None, before: bool = False, try_order: str | None = None) -> int:
+             address_backend: AddressBackend | None = None, before: bool = False, try_order: str | None = None, store_backend: PlacesBackend | None = None) -> int:
     """Score the checked cases and the draft cases, print the tables, and return the command's exit code.
 
     This is the whole of what decides pass or fail, kept apart from main() so that a test
@@ -680,19 +704,19 @@ def evaluate(cases: list[Case], drafts: list[Case] | None, backend: SearchBacken
                  order ORDERS[try_order].
     The drafts are scored and printed, and never decide anything (working rule S1).
     """
-    checked_now = run_cases(cases, backend, address_backend=address_backend)
-    drafts_now = run_cases(drafts, backend, address_backend=address_backend) if drafts is not None else None
+    checked_now = run_cases(cases, backend, address_backend=address_backend, store_backend=store_backend)
+    drafts_now = run_cases(drafts, backend, address_backend=address_backend, store_backend=store_backend) if drafts is not None else None
     print_results(checked_now, backend_name)
     print_draft_results(drafts_now)
     exit_code = 0
     if before:
-        checked_before = run_cases(cases, backend)                         # no address_backend: before Phase D there was no search by address
-        drafts_before = run_cases(drafts, backend) if drafts is not None else None
+        checked_before = run_cases(cases, backend, store_backend=store_backend)                         # no address_backend: before Phase D there was no search by address
+        drafts_before = run_cases(drafts, backend, store_backend=store_backend) if drafts is not None else None
         exit_code |= print_before_and_after(checked_before, checked_now, drafts_before, drafts_now)
     if try_order:
         order = ORDERS[try_order]
-        checked_tried = run_cases(cases, backend, order=order, address_backend=address_backend)
-        drafts_tried = run_cases(drafts, backend, order=order, address_backend=address_backend) if drafts is not None else None
+        checked_tried = run_cases(cases, backend, order=order, address_backend=address_backend, store_backend=store_backend)
+        drafts_tried = run_cases(drafts, backend, order=order, address_backend=address_backend, store_backend=store_backend) if drafts is not None else None
         exit_code |= print_before_and_after(checked_now, checked_tried, drafts_now, drafts_tried, first="the app's order", second=f"the order {try_order}")
     return exit_code
 
@@ -724,7 +748,7 @@ def main(argv: list[str] | None = None) -> int:
         with psycopg.connect(os.environ.get("DATUM_PG_DSN", "dbname=datum_dev")) as conn:
             backend_class, label = RETRIEVERS[args.retrieve]
             backend = backend_class(conn)
-            exit_code = evaluate(cases, drafts, backend, f"postgres ({label})", address_backend=backend, before=args.before, try_order=args.try_order)
+            exit_code = evaluate(cases, drafts, backend, f"postgres ({label})", address_backend=backend, before=args.before, try_order=args.try_order, store_backend=stores_of(conn))
             test_inputs = [(c.business_name, c.city) for c in cases if c.is_specific]
 
             def with_random_names(count: int) -> list[tuple[str, str]]:
@@ -738,7 +762,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.latency:
                 inputs = with_random_names(args.latency)
                 random_names = inputs[len(test_inputs):]
-                seconds = time_searches(backend, inputs)
+                seconds = time_searches(backend, inputs, stores_of(conn))
                 print(f"\nlatency over {len(inputs)} searches ({len(inputs) - len(random_names)} test inputs + {len(random_names)} random company names, pool of {CANDIDATE_POOL}):")
                 print(f"  p50 {percentile(seconds, 0.50) * 1000:.0f} ms   p95 {percentile(seconds, 0.95) * 1000:.0f} ms   slowest {max(seconds) * 1000:.0f} ms")
                 over = sum(1 for value in seconds if value > 1.0)
@@ -746,7 +770,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  fingerprint of the random names: {fingerprint(random_names)}")
             if args.address_latency:
                 addresses = draw_company_names(conn, args.address_latency, DRAW_ADDRESS_SQL)
-                seconds, too_many = time_address_searches(backend, addresses)
+                seconds, too_many = time_address_searches(backend, addresses, stores_of(conn))
                 print(f"\nlatency of the search by address over {len(addresses)} principal addresses drawn at random:")
                 print(f"  p50 {percentile(seconds, 0.50) * 1000:.0f} ms   p95 {percentile(seconds, 0.95) * 1000:.0f} ms   slowest {max(seconds) * 1000:.0f} ms")
                 print(f"  searches over 1 second: {sum(1 for value in seconds if value > 1.0)} of {len(seconds)}")
