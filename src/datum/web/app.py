@@ -90,9 +90,9 @@ from starlette.exceptions import HTTPException as StarletteHTTPException   # wha
 
 from datum import wording
 from datum.models import Fact, Identification, SiteOnPage, read_extracted
-from datum.places import AtAddress, Found, PlacesBackend, Site, companies_of, sites_at, with_sites, without_inactive
+from datum.places import ELSEWHERE, AtAddress, Found, PlacesBackend, Site, companies_of, only_fit, sites_at, what_fits, with_sites, without_inactive
 from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, site_for_page, with_licenses, with_locations
-from datum.search import AddressMatches, SearchBackend, address_after_no_name, address_search, evidence, has_zip_code, name_or_zip_code, search_kind, search_pool, shortlist, trade_name_evidence
+from datum.search import AddressMatches, SearchBackend, address_after_no_name, address_search, evidence, has_zip_code, name_or_zip_code, search_kind, search_pool, shortlist, street_parts, trade_name_evidence
 from datum.web import limits, site_text
 
 HERE = Path(__file__).resolve().parent                     # src/datum/web/
@@ -467,37 +467,47 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         sites = {found.company.document_number: found_sites.sites.get(found.company.document_number, ()) for found in short.candidates}
         place_given = bool(city or zip_code)
 
+        def labelled(shown):
+            return shown.model_copy(update={"label": wording.MATCH_LABELS[said[shown.document_number]]})
+
         def card(level, found):
             number = found.company.document_number
-            made = with_licenses(candidate_for_page(found, level, short.city_given), licenses.get(number, []), on)
+            made = labelled(with_licenses(candidate_for_page(found, level, short.city_given), licenses.get(number, []), on))
             return or_else(lambda: with_locations(made, sites[number], business_name, zip_code, place_given, found_sites.measured_from, found_sites.all_read, found.zip_match), made)
 
-        cards = [card(level, found) for level, found in zip(short.levels, short.candidates)]
+        fits = what_fits(found_sites, business_name, city, zip_code, street)
+        # The label says that a place agrees only when one was typed: a street with its house number, a city or a ZIP code.
+        compared = place_given or bool(street_parts(street)[0])
+        said = {number: (fit.name, fit.place < ELSEWHERE if compared else None) for number, fit in fits.items()}
+        alone = only_fit(found_sites.pool, fits)
+        in_order = sorted(zip(short.levels, short.candidates), key=lambda pair: pair[1].company.document_number != alone)   # that company first, the others as they were
+        cards = [card(level, found) for level, found in in_order]
+        labels = [said[shown.document_number] for shown in cards]
         any_sites = any(shown.sites for shown in cards) or bool(without_a_company)
         in_zip = any(shown.sites and shown.sites.in_zip for shown in cards) or bool(without_a_company) and any(has_zip(site, zip_code) for site in no_company)
         near_by = found_sites.measured_from == zip_code and any(site.near for site in (*(found[0] for found in sites.values() if found), *no_company))   # near the ZIP code itself, not near a city typed with it
         identifications = {}
-        for level, found, shown in zip(short.levels, short.candidates, cards):
-            same = short.tied_at_top if level == short.top_level else short.levels.count(level)   # the rule of report.others_at_the_same_level
+        for (level, found), label in zip(in_order, labels):
             identifications[found.company.document_number] = Identification(
                 business_name=business_name, city=city, zip_code=zip_code, registration_zip_agrees=found.trade_zip_agrees, street=street, level=level,
-                location_agrees=bool(shown.sites and shown.sites.agrees),
-                evidence=tuple(evidence(found, short.city_given)), tied_others=same - 1,
+                name_fits=label[0], place_fits=label[1],
+                evidence=tuple(evidence(found, short.city_given)), tied_others=labels.count(label) - 1,
                 found_by_registered_name=found.found_by_registered_name,
                 trade_registration=found.trade_name.registration_number if trade_name_evidence(found) else "",   # the same test that gives a card its pill
             )
         return page(
             request, "shortlist.html", token=picks.put(identifications),
-            candidates=cards, any_sites=any_sites, without_a_company=without_a_company, more_without_a_company=more_without_a_company,
+            alone=bool(alone), candidates=cards, any_sites=any_sites, without_a_company=without_a_company, more_without_a_company=more_without_a_company,
             sites_hint=wording.SITES_HINT if not place_given and any(shown.sites and shown.sites.others for shown in cards) else "",
-            tie=wording.tie_text(short.tied_at_top, short.top_level),
+            tie="" if alone else wording.label_tie_text(labels),   # rule W7
             no_zip=wording.no_zip_text(zip_code, in_zip or near_by or any(has_zip_code(found, zip_code) for found in short.candidates), any_sites,
                                        any(shown.sites for shown in cards) and all(shown.sites.nearest for shown in cards if shown.sites)),   # question Q105: a typed ZIP code that nobody on the list has
-            search_order=wording.search_order_text(short.lower_level_above_higher, bool(zip_code)),   # rule S12: said once, under the list, when a lower level stands above a higher one
+            search_order=wording.page_order_text(labels),   # rule S12: said once, in the fold, when a company that agrees with less stands above one that agrees with more
             typed=typed,
             matches_when=wording.name_rule_group(short.city_given, bool(zip_code)),   # question Q136: the rule the fold's check marks stand under, above them
-            not_shown_line=wording.not_shown_text(short.tied_not_shown),
-            not_shown=[candidate_for_page(found, "Strong", short.city_given, with_street=False) for found in short.not_shown],   # only a Strong candidate is ever in not_shown. No street: these cannot be picked (Q140)
+            labels_mean=wording.label_rule_group(compared, bool(zip_code)),
+            not_shown_line=wording.more_namesakes_text(short.tied_not_shown, short.city_given),
+            not_shown=[labelled(candidate_for_page(found, "Strong", short.city_given, with_street=False)) for found in short.not_shown],   # only a Strong candidate is ever in not_shown. No street: these cannot be picked (Q140)
         )
 
     @app.get("/company/{document_number}")

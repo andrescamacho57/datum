@@ -211,7 +211,7 @@ TRADE_NAMES_LABEL = "Also registered to trade under"
 
 # --- How the company was identified (rules W6 and W7) -------------------------------------
 LABEL_IDENTIFIED = "How this company was identified"
-IDENTIFIED_BY_SEARCH = "from {fields} · match level {level} ({evidence}) · chosen by the user from a shortlist."
+IDENTIFIED_BY_SEARCH = "from {fields} · {matched} ({evidence}) · chosen by the user from a shortlist."     # `matched` is the card's label, or in the terminal "match level Strong"
 IDENTIFIED_BY_NUMBER = "opened by its document number, so no match level applies."
 # It does not say "no search was made". The builder cannot know that: it only knows that it
 # was handed no identification.
@@ -223,6 +223,8 @@ TIED_ONE = "1 other company matched equally well."
 TIED_MANY = "{count} other companies matched equally well."
 TIED_ON_LIST_ONE = "1 other company on the shortlist matched equally well."
 TIED_ON_LIST_MANY = "{count} other companies on the shortlist matched equally well."
+TIED_SAME_LABEL_ONE = "1 other company on the shortlist had the same label."
+TIED_SAME_LABEL_MANY = "{count} other companies on the shortlist had the same label."
 TIED_WITH_ZIP_ONE = "1 other company{on_list} is at the same match level, which does not count the ZIP code."
 TIED_WITH_ZIP_MANY = "{count} other companies{on_list} are at the same match level, which does not count the ZIP code."
 # With a ZIP code typed (question Q105), "equally well" could be untrue: two companies at one level can differ in it.
@@ -409,7 +411,7 @@ INACTIVE_MARK = "Inactive with the state"
 #   ACTIVE_TAG and INACTIVE_MARK   the status on the company's record, as a tag. NO_STATUS_TAG stands there when the
 #                                  record has none, so the gap is said and not filled in. With the tag on the card,
 #                                  no reason of the fold repeats the status.
-#   LEVEL_TAG                      a match level with the word "match" after it. The three levels are unchanged.
+#   match_label()                  what of the typed name and place agrees (decision d42). Until Dec 24, 2026 the match level stood there.
 #   LABEL_TRADES_AS                Andres's label for the pill. The name after it is the registration's, as the state
 #                                  writes it, and the fold's sentence under it says what the register says: the
 #                                  company registered the name. Whether the label says more than that is Q146.
@@ -431,8 +433,26 @@ INACTIVE_MARK = "Inactive with the state"
 # EVIDENCE_NAME_NOT_FOUND does. No sentence uses the word rule W4 bans for that number.
 ACTIVE_TAG = "Active with the state"
 NO_STATUS_TAG = "Status not on record"
-LEVEL_TAG = "{level} match"
 LABEL_TRADES_AS = "Trades as"                                  # the style sheet draws it in capitals; a screen reader reads the words
+# What a card says matched (decision d42, Dec 24, 2026). "Possible match" on an active company with a store in the typed ZIP code
+# stood above "Strong match" on a closed one in Dallas, because a level never counted a ZIP code or a store. A label says what agrees and gives no grade.
+# They stand from the most that agrees to the least, and the tie line and the line about the order read that. The keys are places.Fit: does a name fit, and does a place fit (None when no place was typed).
+MATCH_LABELS = {
+    (True, True): "Name and place match", (True, False): "Only the name matches", (True, None): "Name matches",
+    (False, True): "Similar name, place matches", (False, False): "Similar name only", (False, None): "Similar name",
+}
+MATCH_CAUTIONS = {
+    (True, False): "Only the name matches what you typed, not the place. Check that this is the company you mean.",
+    (True, None): "The name matches, and you gave no place to compare. Check that this is the company you mean.",
+    (False, True): "The place matches, and the name is only similar to the one you typed. Check that this is the company you mean.",
+    (False, False): "The name is only similar to the one you typed, and the place does not match. Check that this is the company you mean.",
+    (False, None): "The name is only similar to the one you typed, and you gave no place to compare. Check that this is the company you mean.",
+}
+GROUP_LABELS = "What the labels mean"
+LABEL_NAME = "The name matches when a registered name, a trade name or the name of a location on record holds every word you typed, or differs from it by a typing slip. Otherwise it is only similar."
+LABEL_PLACE = "The place matches when a principal address, a trade name's registration or a location on record is at the street address or in the city you typed."
+LABEL_PLACE_ZIP = ("The place matches when a principal address, a trade name's registration or a location on record is at the street address, in the ZIP code or in the city you typed, "
+                   "or when a location is within 25 miles of that ZIP code.")      # places.NEAR_MILES
 FOLD_WHY_MATCHED = "Why this matched, and the sources"
 FOLD_SOURCES = "Sources"                        # the fold of a card that gives no reasons: a business at a typed address, or a location with no company named
 WHY_EXACT_NAME = f"Its registered name is the business name you typed, {NAME_IGNORING}."
@@ -453,6 +473,12 @@ WHY_OTHER_CITY = "Its principal city on record is {city}, and that spelling does
 WHY_NO_CITY = "No principal city is on record for this company."
 WHY_CITY_IN_NAME = "Every word of the city you gave is in the company's name."
 TIE_STRONG = "{count} companies match at the level Strong. Check which one you mean before you open a report."
+TIE_BY_LABEL = {
+    (True, True): "{count} companies on this list match the name and the place you typed. Check which one you mean before you open a report.",
+    (True, False): "{count} companies on this list match the name you typed. Check which one you mean before you open a report.",
+    (False, True): "{count} companies on this list match the place you typed and have a similar name. Check which one you mean before you open a report.",
+    (False, False): "{count} companies on this list have a name similar to the one you typed. Check which one you mean before you open a report.",
+}
 TIE_ON_LIST = "{count} companies on this list match at the level {level}. Check which one you mean before you open a report."
 # Shown ABOVE the shortlist when more than one company shares the top level (rule W7). Each
 # says what it counts, as the tie sentences on a report do: at Strong every candidate the
@@ -461,6 +487,7 @@ TIE_ON_LIST = "{count} companies on this list match at the level {level}. Check 
 # tell them apart": it stood under the whole list, so "these" took in companies that were not
 # tied, and it asked for a city when one had been given and for a street the search never uses.
 SHORTLIST_SEARCH_ORDER = "The list is in search order. The level beside each company says how much of the record agrees with what you typed."
+PAGE_SEARCH_ORDER = "The list is in search order. The label beside each company says what of the name and place you typed agrees with its records."
 LEVEL_WITHOUT_ZIP = "A level does not count the ZIP code."     # follows that line when a ZIP code was typed (question Q105)
 # Phase D rule S12 (leg D3), word for word. A shortlist shows its companies in the order the
 # search ranked them, and no longer best level first. The sentence is shown once, UNDER the
@@ -468,9 +495,8 @@ LEVEL_WITHOUT_ZIP = "A level does not count the ZIP code."     # follows that li
 # because only then could the order be read as a mistake. It gives no reason to prefer one
 # company: it says what the order is and what a level is.
 POSSIBLE_CAUTION = "This is only a POSSIBLE match: the name is similar, and nothing else confirms it is the company you mean."
-# On the shortlist under a company rated Possible, and at the top of a report whose company
-# was picked at that level, unless the company gets POSSIBLE_CAUTION_NOT_BY_NAME below (leg F2). The terminal has asked "Make the report anyway?" since October.
-# A web page cannot ask before it opens, so it says this where the contractor will read it.
+# At the top of a report the TERMINAL makes for a company picked at that level, unless the company gets
+# POSSIBLE_CAUTION_NOT_BY_NAME below (leg F2). A page says it with MATCH_CAUTIONS since decision d42.
 POSSIBLE_CAUTION_NOT_BY_NAME = "This is only a POSSIBLE match: the search did not find this company by its registered name, and nothing confirms it is the company you mean."
 # Leg F2. The caution for a company that only the trade-name step brought back and whose
 # registered name does not hold every typed word, so the sentence above, "the name is
@@ -485,8 +511,8 @@ POSSIBLE_CAUTION_NOT_BY_NAME = "This is only a POSSIBLE match: the search did no
 
 POSSIBLE_CAUTION_ZIP = "This is only a POSSIBLE match: the name is similar and the ZIP code agrees, and nothing else confirms it is the company you mean."
 POSSIBLE_CAUTION_ZIP_NOT_BY_NAME = "This is only a POSSIBLE match: the search did not find this company by its registered name. The ZIP code agrees, and nothing else confirms it is the company you mean."
-# Question Q105: the same two, for a company with the typed ZIP code, which the reasons beside them say. A card counts the principal one
-# and the one of the trade name's registration. A report counts the principal one alone, because it does not give the registration's line.
+# Question Q105: the same two, for a company with the typed ZIP code, which the reasons beside them say. It is the principal one,
+# because a report does not give the line about the trade name's registration.
 
 
 POSSIBLE_CAUTION_SHORT = "This is only a POSSIBLE match: the name is similar."
@@ -496,9 +522,8 @@ POSSIBLE_CAUTION_SHORT_NOT_BY_NAME = "This is only a POSSIBLE match: the search 
 def possible_caution(found_by_registered_name: bool, zip_agrees: bool = False, more_agrees: bool = False) -> str:
     """The caution for a company rated Possible: the usual one, or the one for a company that only a trade name brought back and whose registered name lacks a typed word. Each has a second form for a company with the typed ZIP code.
 
-    `more_agrees` stops the caution before the words that nothing else confirms the company, which something beside it would contradict. On a
-    report that is a ZIP code on the trade name's registration, or a location on record: the card showed it and the report does not print it.
-    On a card it is a location in or near the place typed."""
+    `more_agrees` stops the caution before the words that nothing else confirms the company, which something beside it would contradict: a ZIP code on
+    the trade name's registration, which the list showed and the report does not print."""
     if more_agrees:                         # asked first, because the caution for a ZIP code says that nothing beside it confirms the company
         return POSSIBLE_CAUTION_SHORT if found_by_registered_name else POSSIBLE_CAUTION_SHORT_NOT_BY_NAME
     if zip_agrees:
@@ -507,9 +532,6 @@ def possible_caution(found_by_registered_name: bool, zip_agrees: bool = False, m
 
 
 EVERY_WORD_BUT = "every word of the business name you typed, apart from a location's number and what stands behind it, a legal ending, \"the\" and \"and\""
-POSSIBLE_CAUTION_SITE = "This is only a POSSIBLE match: the business name you typed fits one of this company's locations on record. Check that it is the company you mean."
-# How it fits is a reason of its own in the card's fold (WHY_SITE), with that location's record.
-# Leg N2. On a card alone, where the location stands under the name with its source. A report does not list locations, so it keeps the four above.
 
 NO_ZIP_ON_LIST = ("No company on this list has the ZIP code {zip_code} in its principal address, or in the mailing address of the trade name listed with it. "
                   "A store's own address can be on neither.")
@@ -538,6 +560,9 @@ def no_zip_text(zip_code: str, agrees: bool, locations: bool = False, nearest: b
     return NO_ZIP_BUT_LOCATIONS.format(zip_code=zip_code) + (f" {NEAREST_IS_SHOWN}" if nearest else "")
 
 
+MORE_NAMESAKES_ONE = "1 more company has the {what} you typed and is not on this list."
+MORE_NAMESAKES_MANY = "{count} more companies have the {what} you typed and are not on this list."
+# The page's form of the two sentences below, which the terminal keeps: they count the candidates rated Strong that did not fit on the list.
 SHORTLIST_NOT_SHOWN_ONE = "1 more company matches at the level Strong and is not on this list."
 SHORTLIST_NOT_SHOWN_MANY = "{count} more companies match at the level Strong and are not on this list."
 # The sentence names the LEVEL, because that is exactly what is counted: the candidates rated
@@ -594,6 +619,10 @@ SEARCH_HINT = "A business name and its city, or a street address that begins wit
 SEARCH_BUTTON = "Search"
 SEARCH_AGAIN = "Search again"
 SHORTLIST_HEADING = "Which company do you mean?"
+ONE_COMPANY_HEADING = "Is this the company you mean?"
+ONE_COMPANY_MORE_ONE = "No, show 1 more company with a similar name"
+ONE_COMPANY_MORE_MANY = "No, show {count} more companies with a similar name"
+# Decision d42: when one company alone fits both the typed name and the typed place, the page asks about that one, and the rest of the list waits behind one tap.
 NOTE_EMPTY = "Nothing was typed. Type the business's name and its city, or a street address that begins with its house number."
 NOTE_TOO_LONG = "That is too long to search for. Type the business's name and its city, or a street address that begins with its house number."
 ASK_FOR_A_BUSINESS_ON_A_PAGE = "That describes a business but doesn't name one. Add its name, or its street address beginning with the house number."
@@ -952,6 +981,30 @@ def tie_text(count: int, level: str | None) -> str:
     return TIE_STRONG.format(count=count) if level == "Strong" else TIE_ON_LIST.format(count=count, level=level)
 
 
+def label_tie_text(labels: list[tuple[bool, bool | None]]) -> str:
+    """The line above a page's shortlist when the companies that agree with the most of what was typed are more than one (rule W7). Empty when there is one."""
+    best = min(labels, key=list(MATCH_LABELS).index)
+    count = labels.count(best)
+    return TIE_BY_LABEL[best[0], bool(best[1])].format(count=count) if count > 1 else ""
+
+
+def page_order_text(labels: list[tuple[bool, bool | None]]) -> str:
+    """The line that says a page's shortlist is in search order (rule S12). Empty when the labels already go from the most that agrees to the least."""
+    places = [list(MATCH_LABELS).index(label) for label in labels]
+    return "" if places == sorted(places) else PAGE_SEARCH_ORDER
+
+
+def more_namesakes_text(count: int, city_given: bool) -> str:
+    """A page's line for the companies with the typed name that did not fit on its list. Empty when there are none."""
+    what = "name and city" if city_given else "name"
+    return count_text(count, MORE_NAMESAKES_ONE.replace("{what}", what), MORE_NAMESAKES_MANY.replace("{what}", what))
+
+
+def label_rule_group(place_given: bool, zip_given: bool) -> tuple[str, tuple[str, ...]]:
+    """What the labels on a page's cards mean, as one group of its fold. It speaks of a place, and of a ZIP code, only when one was typed."""
+    return GROUP_LABELS, (LABEL_NAME,) + ((LABEL_PLACE_ZIP if zip_given else LABEL_PLACE,) if place_given else ())
+
+
 def search_order_text(lower_level_above_higher: bool, zip_given: bool = False) -> str:
     """The line under a shortlist that says its order is the search's (rule S12). Empty when the levels already go from best to worst."""
     if not lower_level_above_higher:
@@ -1052,9 +1105,9 @@ def identified_by_address_text(street: str, city: str, others_listed: int, house
     return " ".join(part for part in (line, others, address_compared_text(house_number, city_given=bool(city))) if part)
 
 
-def identified_text(business_name: str, city: str, street: str, level: str, evidence: tuple[str, ...], tied_others: int, zip_code: str = "") -> str:
-    """The identification line, built from the EXTRACTED fields only. The typed note is not an input (rule W6)."""
+def identified_text(business_name: str, city: str, street: str, level: str, evidence: tuple[str, ...], tied_others: int, zip_code: str = "", label: str = "") -> str:
+    """The identification line, built from the EXTRACTED fields only. The typed note is not an input (rule W6). `label` is what the card said matched, when a page led here."""
     fields = name_typed(business_name, city, street, zip_code)
-    line = IDENTIFIED_BY_SEARCH.format(fields=", ".join(fields), level=level, evidence="; ".join(evidence))
-    tied = tied_text(tied_others, level, bool(zip_code))
+    line = IDENTIFIED_BY_SEARCH.format(fields=", ".join(fields), matched=label[:1].lower() + label[1:] if label else f"match level {level}", evidence="; ".join(evidence))
+    tied = count_text(tied_others, TIED_SAME_LABEL_ONE, TIED_SAME_LABEL_MANY) if label else tied_text(tied_others, level, bool(zip_code))
     return f"{line} {tied}" if tied else line

@@ -70,9 +70,9 @@ def test_each_state_shows_the_thing_it_is_named_for():
     assert states["01_home"].html.count('<form method="post" action="/search">') == 1            # the search box in the hero is the real one, and the only one
     for page_name in ("09_ask_for_more", "10_search_unavailable"):
         assert "<h1>Check a company</h1>" in states[page_name].html and "Know who you" not in text[page_name]   # a message page keeps the plain heading and gets no home section
-    assert "2 companies match at the level Strong." in text["02_shortlist_tie"]
+    assert "2 companies on this list match the name and the place you typed." in text["02_shortlist_tie"]
     assert "The list is in search order." in text["03_shortlist_rank_order"]
-    assert "Inactive with the state" in text["04_shortlist_mixed"] and "This is only a POSSIBLE match" in text["04_shortlist_mixed"]
+    assert "Inactive with the state" in text["04_shortlist_mixed"] and "Similar name" in text["04_shortlist_mixed"]
     assert "3 active companies match." in text["05_address_results"] and "1 inactive company also matches and is not listed." in text["05_address_results"]
     assert "No active company matches." in text["06_address_only_inactive"] and "Type the business's name to look for it" in text["06_address_only_inactive"]
     assert "too many companies to list them" in text["07_address_too_many"]
@@ -92,7 +92,7 @@ def test_each_state_shows_the_thing_it_is_named_for():
     assert "30 Florida locations found on record" in text["22_shortlist_no_place"] and "Add a city or a ZIP code" in text["22_shortlist_no_place"]
     assert "Matches in unit 8 INVENTED AIR #1" in text["23_address_with_a_unit"] and "Other matching locations on record INVENTED NAILS" in text["23_address_with_a_unit"]
     assert "on record under" in text["24_locations_without_a_company"] and "under this name with no company named INVENTED NAILS" in text["24_locations_without_a_company"]
-    assert "match level Possible" in text["18_report_possible_match"] and "This is only a POSSIBLE match" in text["18_report_possible_match"]
+    assert "similar name" in text["18_report_possible_match"] and "Check that this is the company you mean." in text["18_report_possible_match"]
 
 
 def test_the_contrast_ratio_is_the_one_wcag_defines():

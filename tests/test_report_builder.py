@@ -461,7 +461,7 @@ def test_a_search_result_becomes_a_page_candidate_whose_name_and_place_are_facts
     assert street_only.place is None and street_only.street.text == "12  INVENTED TRACK RD STE 4"
     # A company found through its trade name alone is a card that can be picked like any other, and carries its street.
     by_trade_name = candidate_for_page(replace(found, found_by_registered_name=False), "Possible", city_given=True)
-    assert by_trade_name.street.text == "1 INVENTED WAY" and not by_trade_name.found_by_registered_name
+    assert by_trade_name.street.text == "1 INVENTED WAY"
     # The companies listed under a shortlist cannot be picked from there, and carry none (question Q140). Everything else on them is the same.
     under_the_list = candidate_for_page(found, "Strong", city_given=True, with_street=False)
     assert under_the_list.street is None and candidate.model_copy(update={"street": None}) == under_the_list
@@ -1106,8 +1106,8 @@ def test_the_head_of_a_report_carries_the_matched_trade_name_with_its_registrati
     assert (report.head_trade_name.text, report.head_trade_name.source_url, report.head_trade_name.fetched_at, report.head_trade_name.fetched_at_is_approximate) == (
         "INVENTED SUBS", "https://example.test/registration", fetched, True)
     assert report.head_trade_name.source_url != company.source_url and "X26000900001" in report.head_trade_name.citation
-    assert report.head_level == "Possible" and report.head_status.text == "Active with the state" and report.head_status.source_url == company.source_url
-    assert build(fx.NO_FLAG_COMPANY, None).head_trade_name is None and build(fx.NO_FLAG_COMPANY, None).head_level is None   # opened by its number
+    assert report.head_label == "" and report.head_status.text == "Active with the state" and report.head_status.source_url == company.source_url
+    assert build(fx.NO_FLAG_COMPANY, None).head_trade_name is None and build(fx.NO_FLAG_COMPANY, Identification(business_name="Invented Subs", level="Possible", name_fits=True)).head_label == "Name matches"
     assert build(fx.NO_FLAG_COMPANY, Identification(business_name="Invented Subs", level="Possible", trade_registration="X26000900009")).head_trade_name is None
     for code, said in ((None, "Status not on record"), ("", "Status not on record"), ("X", "Status not on record"), ("I", "Inactive with the state")):
         other = ReportBuilder(FakeReportBackend([replace(company, status_code=code)], [], fx.load_sources()), today=lambda: fx.BUILT_ON).build(fx.NO_FLAG_COMPANY, None)

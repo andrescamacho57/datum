@@ -18,8 +18,10 @@ import pytest
 from datum import places as places_module
 from datum.load_postgres import REPO_ROOT, TABLES
 from datum.places import (
-    DIRECTIONS, PLACE_COLUMNS, STREET_KINDS, AtAddress, FakePlaces, Place, PostgresPlaces, Sign, Site, Typed, address_order, at_typed_address, companies_of, merge, nearest_first, place_from_row, place_typed, road, road_on_record,
-    sites_at, split_unit, with_sites, without_inactive,
+    AT_THE_ADDRESS, DIRECTIONS, ELSEWHERE, IN_THE_PLACE, NEAR_THE_PLACE, PLACE_COLUMNS, STREET_KINDS, AtAddress,
+    FakePlaces, Found, Place, PostgresPlaces, Sign, Site, Typed, address_order, at_typed_address, companies_of, merge,
+    nearest_first, only_fit, place_from_row, place_typed, road, road_on_record, sites_at, split_unit, what_fits,
+    with_sites, without_inactive,
 )
 from datum.search import COMPANY_COLUMNS, Company, rank
 
@@ -609,3 +611,78 @@ def test_an_address_names_no_company_that_is_not_active_and_keeps_its_sites_apar
     assert (left.unit, left.in_unit, left.others) == ("8", (a_site("T1", "8"),), (a_site(None, "3"),))
     assert left.left_out == (a_site("T3", "8"), a_site("T3", "2"), a_site("T9", "4")) and left.left_out_in_unit
     assert not without_inactive(AtAddress("8", (a_site("T1", "8"),), (a_site("T3", "2"),)), {"T1": BRAND, "T3": OLD}).left_out_in_unit
+
+
+# --- What fits what was typed (decision d42) ------------------------------------------------------
+
+def fits_for(typed_name, companies, places=(), city="", zip_code="", street="", more=()):
+    """(the company a page would show alone, or "", and each company's Fit as a pair)"""
+    found = found_for(typed_name, companies, list(places), city, zip_code, street, more)
+    fits = what_fits(found, typed_name, city, zip_code, street)
+    return only_fit(found.pool, fits), {number: (fit.name, fit.place) for number, fit in fits.items()}
+
+
+HERE, NEAR, FAR = "32223", "32257", "33101"                 # MIDDLES puts the second a few miles from the first, and the third in Miami
+
+
+def test_the_one_company_with_the_typed_name_and_a_place_in_the_typed_zip_code_stands_alone():
+    head_office, namesake = company("F1", "QUILL AND FERN INC"), company("F2", "QUILL AND FERN SUPPLY LLC")
+    store = place("1", "QUILL & FERN #4", "F1", zip5=HERE)
+    assert fits_for("quill and fern", [head_office, namesake], [store], zip_code=HERE) == ("F1", {"F1": (True, IN_THE_PLACE), "F2": (True, ELSEWHERE)})
+    assert fits_for("quill and fern", [head_office, namesake], [store], city="Jacksonville") == ("F1", {"F1": (True, IN_THE_PLACE), "F2": (True, ELSEWHERE)})
+    # A second one that fits as closely, by its principal address this time, and neither stands alone.
+    there_too = replace(namesake, principal_zip=HERE)
+    assert fits_for("quill and fern", [head_office, there_too], [store], zip_code=HERE)[0] == ""
+    # With no place typed, and with a name nobody has, there is nothing to stand alone on.
+    assert fits_for("quill and fern", [head_office, namesake], [store])[0] == "" and fits_for("quill farm", [head_office], [store], zip_code=HERE)[0] == ""
+
+
+def test_the_closest_place_decides_the_typed_address_before_the_zip_code_before_a_place_nearby():
+    one, two = company("F1", "QUILL AND FERN INC"), company("F2", "QUILL AND FERN SUPPLY LLC")
+    near, inside = place("1", "QUILL & FERN #1", "F1", zip5=NEAR, at=(30.20, -81.62)), place("2", "QUILL & FERN #2", "F2", street="9 OTHER RD", zip5=HERE)
+    alone, fits = fits_for("quill and fern", [one, two], [near, inside], zip_code=HERE)
+    assert alone == "F2" and fits == {"F1": (True, NEAR_THE_PLACE), "F2": (True, IN_THE_PLACE)}
+    assert fits_for("quill and fern", [one, two], [near], zip_code=HERE)[0] == "F1"            # nobody is in it, and one is near
+    alone, fits = fits_for("quill and fern", [one, two], [near, inside], zip_code=HERE, street="11112 Invented Blvd")
+    assert alone == "F1" and fits["F1"] == (True, AT_THE_ADDRESS)
+    # A principal address counts as a site does, and a city beside a ZIP code counts as near, because the ZIP code is the more exact.
+    at_it = replace(two, principal_address_1="11112 INVENTED BLVD STE 9")
+    assert fits_for("quill and fern", [one, at_it], street="11112 Invented Blvd")[0] == "F2"
+    in_town = replace(two, principal_city="JACKSONVILLE", principal_zip=NEAR)
+    assert fits_for("quill and fern", [in_town], city="Jacksonville", zip_code=HERE)[1] == {"F2": (True, NEAR_THE_PLACE)}
+
+
+def test_a_closed_company_never_stands_alone_and_one_with_the_very_name_typed_is_not_folded_away():
+    closed, active = company("F1", "QUILLIX CORP", status="I", zip_code=HERE), company("F2", "QUILLIX ENTERPRISE LLC", zip_code=HERE)
+    assert fits_for("quillix", [closed], zip_code=HERE)[0] == ""
+    assert fits_for("quillix", [closed, active], zip_code=HERE)[0] == ""                       # the reader may well mean the closed one, and has to see it
+    assert fits_for("quillix", [replace(closed, principal_zip=FAR), active], zip_code=HERE)[0] == "F2"   # it is somewhere else, as its card in the fold says
+    assert fits_for("quillix", [closed, replace(active, entity_name="QUILLIX LLC", name_key="QUILLIX LLC")], zip_code=HERE)[0] == "F2"   # both have that very name: the active one
+    assert fits_for("quillix", [replace(closed, entity_name="QUILLIX HAIR INC", name_key="QUILLIX HAIR INC"), active], zip_code=HERE)[0] == "F2"
+    no_status = replace(active, status_code=None)
+    assert fits_for("quillix", [no_status], zip_code=HERE)[0] == ""                            # a gap in the record is not an active company
+
+
+def test_a_company_the_list_does_not_show_never_stands_alone_and_still_counts_as_a_second():
+    five = [company(f"F{n}", "QUILLIX LLC", zip_code=FAR) for n in range(1, 6)]
+    sixth = company("F6", "QUILLIX SUPPLY LLC", zip_code=HERE)
+    pool = rank(five, "quillix", "", limit=None) + rank([sixth], "quillix", "", limit=None, zip_code=HERE)
+    fits = what_fits(Found(pool), "quillix", zip_code=HERE)
+    assert fits["F6"].both and only_fit(pool, fits) == "" and only_fit(pool[1:], fits) == "F6"
+    on_the_list = rank([company("F0", "QUILLIX INC", zip_code=HERE)], "quillix", "", limit=None, zip_code=HERE)
+    fits = what_fits(Found(on_the_list + pool), "quillix", zip_code=HERE)
+    assert only_fit(on_the_list + pool, fits) == "" and only_fit(on_the_list + pool[:5], fits) == "F0"
+
+
+def test_a_company_known_by_the_name_of_one_store_does_not_get_the_place_of_its_other_stores():
+    owner = company("F1", "LEGAL NAME HOLDINGS INC")
+    typed_one, other = place("1", "QUILL & FERN #4", "F1", zip5=FAR, city="MIAMI", at=(25.77, -80.20)), place("2", "NAIL BAR", "F1", street="9 OTHER RD", zip5=HERE)
+    assert fits_for("quill and fern", [owner], [typed_one, other], zip_code=HERE) == ("", {"F1": (True, ELSEWHERE)})
+    named = replace(owner, entity_name="QUILL AND FERN INC", name_key="QUILL AND FERN INC")
+    assert fits_for("quill and fern", [named], [typed_one, other], zip_code=HERE) == ("F1", {"F1": (True, IN_THE_PLACE)})   # its own name: every site is its place
+
+
+def test_without_the_table_of_sites_the_principal_addresses_decide():
+    pool = rank([company("F1", "QUILL AND FERN INC", zip_code=HERE), company("F2", "QUILL AND FERN SUPPLY LLC")], "quill and fern", "", limit=None, zip_code=HERE)
+    fits = what_fits(Found(pool), "quill and fern", zip_code=HERE)
+    assert only_fit(pool, fits) == "F1" and not fits["F2"].both

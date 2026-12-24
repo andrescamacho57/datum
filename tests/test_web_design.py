@@ -248,10 +248,10 @@ def test_a_cards_tags_are_styled_by_one_rule_and_only_the_active_tag_has_the_sof
         assert not re.findall(r"<strong[^>]*>(Strong|Likely|Possible)( match)?</strong>", state.html), state.name   # a level is a tag, and no longer a bare <strong>
         for classes, words in re.findall(r'<span class="([^"]*\btag\b[^"]*)">([^<]*)</span>', state.html):
             assert classes == ("tag soft" if words == "Active with the state" else "tag"), (state.name, classes, words)   # only the active tag is soft, and no tag has a third class
-            assert words in ("Active with the state", "Inactive with the state", "Status not on record", "Strong match", "Likely match", "Possible match"), (state.name, words)
+            assert words in ("Active with the state", "Inactive with the state", "Status not on record", *wording.MATCH_LABELS.values()), (state.name, words)
             tags_seen.add(words)
         assert len(re.findall(r"\bsoft\b", state.html)) == state.html.count('<span class="tag soft">Active with the state</span>'), state.name   # the class stands nowhere else on a page
-    assert {"Active with the state", "Inactive with the state", "Strong match", "Likely match", "Possible match"} <= tags_seen   # the pages really show the tags
+    assert {"Active with the state", "Inactive with the state", "Name and place match", "Only the name matches", "Similar name only"} <= tags_seen   # the pages really show the tags
 
 
 def test_a_card_reads_top_to_bottom_in_the_order_andres_gave_and_its_fold_is_closed():
@@ -271,7 +271,7 @@ def test_a_card_reads_top_to_bottom_in_the_order_andres_gave_and_its_fold_is_clo
     head = [report.index(part) for part in ("<h1>", '<p class="trades-as"><span class="trade-name"><span class="trade-label">{{ w.LABEL_TRADES_AS }}</span>',
                                             "links.address_row(report.head_street, report.head_place)", '<p class="tags"><span class="tag{% if report.head_status.text == w.ACTIVE_TAG %} soft{% endif %}">',
                                             '<section class="summary">')]
-    assert head == sorted(head) and report.count('<span class="tag') == 2 and "{{ w.LEVEL_TAG.format(level=report.head_level) }}" in report
+    assert head == sorted(head) and report.count('<span class="tag') == 2 and "{{ report.head_label }}" in report
     row = re.search(r"\{% macro address_row\(street, place, aloud=w\.LABEL_ADDRESS\) -%\}(.*?)\{%- endmacro %\}", (WEB / "templates" / "_links.html").read_text(), flags=re.DOTALL).group(1)
     row = row[row.index('<p class="where">'):]                                # the markup, after the line that builds the map link from the same two values
     assert row.index("<svg") < row.index("street.text") < row.index("place.text") and 'aria-hidden="true"' in row   # the pin, the street, the city and state; the pin is not read aloud

@@ -139,35 +139,33 @@ def test_a_company_found_through_its_store_says_why_it_is_on_the_list_and_cites_
                   companies=companies, by_name=[], places=FakePlaces([store], companies, MIDDLES))
     page = client_for(app).post("/search", data={"note": "a note"})
     card, text = cards(page.text)[0], words(page.text)
-    assert "LEGAL NAME HOLDINGS INC" in text and "Trades as QUILL & FERN #4" in text and "Possible match" in text
-    assert "This is only a POSSIBLE match: the business name you typed fits one of this company's locations on record. Check that it is the company you mean." in text
+    assert "LEGAL NAME HOLDINGS INC" in text and "Trades as QUILL & FERN #4" in text and "Name and place match" in text and "Is this the company you mean?" in text
     why = card[card.index('<details class="fold why">'):]
     assert "The name QUILL & FERN #4 holds every word of the business name you typed, apart from" in words(why) and "It is the name on record for one of this company's locations." in words(why)
     assert 'href="https://gis.fdacs.gov/9001"' in why.split("</ul>")[0]      # the reason is the store record's statement, so it cites that record
 
 
-@pytest.mark.parametrize("sign, zip_code, on_the_card, denied_on_the_report", [
-    ("QUILL & FERN #4", "33426", "POSSIBLE_CAUTION_SITE", False),              # the location's name holds every typed word
-    ("QUILL SUPPLIES", "33426", "POSSIBLE_CAUTION_SHORT", False),              # another name, in the typed ZIP code
-    ("QUILL SUPPLIES", "32399", "POSSIBLE_CAUTION", True),                     # another name in another town: nothing on the card agrees
+@pytest.mark.parametrize("sign, zip_code, label, caution", [
+    ("QUILL & FERN #4", "33426", "Name and place match", ""),              # the location's name holds every typed word
+    ("QUILL SUPPLIES", "33426", "Similar name, place matches", "The place matches, and the name is only similar"),              # another name, in the typed ZIP code
+    ("QUILL SUPPLIES", "32399", "Similar name only", "The name is only similar to the one you typed, and the place does not match."),   # another name in another town: nothing on the card agrees
 ])
-def test_neither_the_card_nor_its_report_denies_a_location_that_agrees(sign, zip_code, on_the_card, denied_on_the_report):
-    owner = replace(next(c for c in fx.load_companies() if c.document_number == CHAIN), entity_name="QUILL FERNS HOLDINGS LLC", name_key="QUILL FERNS HOLDINGS LLC", principal_zip="10001")
+def test_neither_the_card_nor_its_report_denies_a_location_that_agrees(sign, zip_code, label, caution):
+    owner = replace(next(c for c in fx.load_companies() if c.document_number == CHAIN), entity_name="QUILL FARMS HOLDINGS LLC", name_key="QUILL FARMS HOLDINGS LLC", principal_zip="10001")
     app, _ = make(extract=lambda typed: {"business_name": "quill and fern", "city": "", "street": "", "is_specific": True, "zip_code": zip_code},
                   companies=[owner], places=FakePlaces([fx.a_location("9001", sign, CHAIN)], [owner], {**MIDDLES, "32399": (30.44, -84.28)}))
     browser = client_for(app)
     page = browser.post("/search", data={"note": "a note"}).text
-    said = [wording.POSSIBLE_CAUTION_SITE, wording.POSSIBLE_CAUTION_SHORT, wording.POSSIBLE_CAUTION]
-    assert [line for line in said if line in words(cards(page)[0])] == [getattr(wording, on_the_card)]
+    assert f'<span class="tag">{label}</span>' in cards(page)[0]
     report = words(browser.get(re.search(r'href="(/company/[^"]+)"', page).group(1)).text)
-    assert (wording.POSSIBLE_CAUTION in report) is denied_on_the_report and (wording.POSSIBLE_CAUTION_SHORT in report) is not denied_on_the_report
+    assert caution in report and ("Check that this is" in report) is bool(caution)
 
 
 def test_a_location_at_the_typed_street_address_agrees_though_its_name_and_its_town_do_not():
-    owner = replace(next(c for c in fx.load_companies() if c.document_number == CHAIN), entity_name="QUILL FERNS HOLDINGS LLC", name_key="QUILL FERNS HOLDINGS LLC", principal_zip="10001")
+    owner = replace(next(c for c in fx.load_companies() if c.document_number == CHAIN), entity_name="QUILL FARMS HOLDINGS LLC", name_key="QUILL FARMS HOLDINGS LLC", principal_zip="10001")
     store = replace(MIAMI, place_name="QUILL SUPPLIES", name_key="QUILL SUPPLIES")
     text = words(page_for([store], companies=[owner], business_name="quill and fern", street="7 invented ave", zip_code="33426").text)
-    assert wording.SITE_HERE in text and wording.POSSIBLE_CAUTION_SHORT in text and wording.POSSIBLE_CAUTION not in text
+    assert wording.SITE_HERE in text and "Similar name, place matches" in text
 
 
 def test_the_name_of_a_location_stands_in_the_pill_only_when_it_is_not_the_companys_own():
@@ -177,13 +175,13 @@ def test_the_name_of_a_location_stands_in_the_pill_only_when_it_is_not_the_compa
     assert card.sites.trades_as.text == "INVENTED AIR #1" and card.sites.trades_as.citation == "Florida food store permit 9001"
     for own_name, key in (("invented air conditioning, llc", "INVENTED AIR CONDITIONING"), ("INVENTED AIR CONDITIONING INC #4", "INVENTED AIR CONDITIONING"), ("THE INVENTED AIR CONDITIONING LLC", "THE INVENTED AIR CONDITIONING")):   # the company's own name, on its tax account, says nothing new and confirms nothing
         same = with_locations(candidate_for_page(found, "Possible", False), (Site((replace(STORE, place_name=own_name, name_key=key),)),), "Invented Air")
-        assert same.sites.trades_as is None and not same.sites.named_as_typed and same.why == candidate_for_page(found, "Possible", False).why and not same.sites.agrees
+        assert same.sites.trades_as is None and same.why == candidate_for_page(found, "Possible", False).why
     inactive = replace(found, company=replace(found.company, status_code="I"))
     gone = with_locations(candidate_for_page(inactive, "Possible", False), (Site((STORE,)),), "Invented Air")
     assert gone.sites.trades_as is None and gone.sites.first.name.text == "INVENTED AIR #1"   # a company that is not active trades as nothing today
     assert with_locations(card, (), "Invented Air") is card
     other = with_locations(candidate_for_page(found, "Possible", False), (Site((replace(STORE, name_key="OTHER NAME"),)),), "Invented Air")
-    assert not other.sites.named_as_typed and other.sites.trades_as is None and other.why == candidate_for_page(found, "Possible", False).why   # a location under another name is no reason
+    assert other.sites.trades_as is None and other.why == candidate_for_page(found, "Possible", False).why   # a location under another name is no reason
 
 
 @pytest.mark.parametrize("legal_name, key, typed", [("OSCAR'S MARKET, INC.", "OSCARS MARKET", "oscars market"), ("SUNNY SUBS #4 LLC", "SUNNY SUBS", "sunny subs"), ("QUILL AND FERN CO", "QUILL FERN", "quill fern")])
@@ -191,9 +189,9 @@ def test_a_companys_own_name_is_read_as_the_mart_reads_a_locations_name(legal_na
     """key is what the mart makes of that name on a tax account."""
     found = rank(elsewhere(entity_name=legal_name, name_key=" ".join(re.sub("[^A-Z0-9]", " ", legal_name).split())), typed, "", limit=None)[0]
     card = with_locations(candidate_for_page(found, "Possible", False), (Site((replace(ACCOUNT, place_name=legal_name, name_key=key),)),), typed)
-    assert card.sites.trades_as is None and not card.sites.named_as_typed and not card.sites.agrees
+    assert card.sites.trades_as is None and not any("on record for one of" in reason.text for reason in card.why)
     sign = with_locations(candidate_for_page(found, "Possible", False), (Site((replace(STORE, place_name=f"{key} EXPRESS", name_key=f"{key} EXPRESS"),)),), typed)
-    assert sign.sites.trades_as.text == f"{key} EXPRESS" and sign.sites.agrees
+    assert sign.sites.trades_as.text == f"{key} EXPRESS"
 
 
 def test_a_registered_trade_name_stands_in_the_pill_before_the_name_of_a_location():
@@ -355,34 +353,44 @@ def test_a_location_in_the_fold_is_printed_with_the_typed_zip_code_too():
     assert shown_zip(two).zip5 == "33427" and shown_zip(two, "33426").zip5 == "33426"                                            # with no ZIP code typed, the first record's
 
 
-@pytest.mark.parametrize("first, other, agrees", [(Site((MIAMI,)), Site((MIAMI,)), False), (Site((MIAMI,), near=True), Site((MIAMI,)), True), (Site((MIAMI,), here=True), Site((MIAMI,)), True),
-                                                  (Site((MIAMI,)), Site((replace(MIAMI, place_name="QUILL & FERN #9", name_key="QUILL FERN"),)), True)])
-def test_a_card_agrees_by_a_location_near_the_typed_place_or_at_the_address_or_by_the_typed_name(first, other, agrees):
-    owner = elsewhere(entity_name="QUILL FERNS HOLDINGS LLC", name_key="QUILL FERNS HOLDINGS LLC")
-    card = with_locations(candidate_for_page(rank(owner, "quill and fern", "", limit=None)[0], "Possible", False), (first, other), "quill and fern", "33426", place_given=True)
-    assert card.sites.agrees is agrees
-
-
 def test_a_location_that_is_only_near_stands_under_a_principal_address_in_the_typed_zip_code():
     # The reader typed the ZIP code of the principal address, so that address is the one they know.
     near = replace(MIAMI, place_name="INVENTED AIR #3", name_key="INVENTED AIR", street="1 INVENTED AVE", zip5="33427", city="BOCA RATON", latitude=26.60, longitude=-80.08)
     text = words(cards(page_for([near], zip_code="33426").text)[0])
-    assert text.index("Principal address 1 Invented Way") < text.index("1 Invented Ave")
+    assert "Name and place match" in text and text.index("Principal address 1 Invented Way") < text.index("1 Invented Ave")
     inside = words(cards(page_for([replace(near, zip5="33426")], zip_code="33426").text)[0])
     assert inside.index("1 Invented Ave") < inside.index("Principal address 1 Invented Way")   # one in that very ZIP code stands first, as before
 
 
-def test_a_location_in_the_fold_with_the_typed_zip_code_softens_the_caution():
+def test_the_other_companies_wait_in_one_closed_fold_with_their_links_when_one_fits_alone():
+    companies = fx.load_companies()
+    note = {"business_name": "Invented Air", "city": "", "street": "", "is_specific": True, "zip_code": "33426"}
+    app, _ = make(extract=lambda typed: dict(note), companies=companies, places=FakePlaces([STORE], companies, MIDDLES))
+    page = client_for(app).post("/search", data={"note": "a note"}).text
+    fold = page[page.index('<details class="fold more">'):]
+    assert "<h1>Is this the company you mean?</h1>" in page and "Check which one you mean" not in page
+    others = page.count("<article>") - 1
+    assert f"<summary>No, show {others} more companies with a similar name</summary>" in fold and others > 1
+    assert page[:page.index(fold)].count("<article>") == 1 and CHAIN in page[:page.index(fold)]
+    assert len(re.findall(r'<h2><a href="/company/T\d{11}\?from=', fold)) == others           # each can still be picked, with the same token
+    one_other = [company for company in companies if company.document_number in (CHAIN, "T26000000005")]
+    app, _ = make(extract=lambda typed: dict(note), companies=one_other, places=FakePlaces([STORE], one_other, MIDDLES))
+    assert "<summary>No, show 1 more company with a similar name</summary>" in client_for(app).post("/search", data={"note": "a note"}).text
+    app, _ = make(extract=lambda typed: dict(note), companies=one_other[:1], places=FakePlaces([STORE], one_other[:1], MIDDLES))
+    assert "No, show" not in client_for(app).post("/search", data={"note": "a note"}).text      # nobody else was found, so nothing is offered
+
+
+def test_a_location_in_the_fold_with_the_typed_zip_code_answers_for_it():
     owner = elsewhere(entity_name="QUILL FERNS HOLDINGS LLC", name_key="QUILL FERNS HOLDINGS LLC")
     at_the_address = replace(MIAMI, place_name="QUILL SUPPLIES", name_key="QUILL SUPPLIES")
     in_the_zip = replace(STORE, place_name="QUILL NAILS", name_key="QUILL NAILS")
     card = with_locations(candidate_for_page(rank(owner, "quill and fern", "", limit=None)[0], "Possible", False), (Site((at_the_address,)), Site((in_the_zip,))), "quill and fern", "33426", place_given=True)
-    assert card.sites.in_zip and card.sites.agrees and not card.sites.named_as_typed
+    assert card.sites.in_zip
     many = tuple(Site((replace(at_the_address, place_id=str(n)),)) for n in range(MOST_IN_FOLD + 1))
     hidden = with_locations(candidate_for_page(rank(owner, "quill and fern", "", limit=None)[0], "Possible", False), (*many, Site((in_the_zip,))), "quill and fern", "33426", place_given=True)
     just_full = with_locations(candidate_for_page(rank(owner, "quill and fern", "", limit=None)[0], "Possible", False), many, "quill and fern", "33426", place_given=True)
     assert not card.sites.not_listed and not just_full.sites.not_listed and hidden.sites.not_listed == "1 more not listed here."
-    assert not hidden.sites.in_zip and not hidden.sites.agrees                                                           # what the card does not list answers for nothing
+    assert not hidden.sites.in_zip                                                           # what the card does not list answers for nothing
 
 
 # --- What a sentence may not claim -----------------------------------------------------------------
@@ -701,7 +709,7 @@ def test_without_the_stores_table_every_page_is_what_it_was_and_the_log_names_on
 
 
 def test_the_new_sentences_hold_no_banned_word_and_never_say_that_a_business_is_open():
-    names = ("SITE", "OTHER_SITES", "NOTHING_LISTED", "EVERY_WORD", "HEADING_SITES", "HEADING_SITE_", "HEADING_AT", "HEADING_IN", "HEADING_PRINCIPAL", "HEADING_OTHER", "NOTHING_IN_UNIT", "NEAREST_IS", "NO_ACTIVE_PRINCIPAL", "TOO_MANY_PRINCIPAL", "NO_ZIP_BUT", "NO_COMPANY_FOUND_BUT", "POSSIBLE_CAUTION_SITE", "ON_RECORD")
+    names = ("SITE", "OTHER_SITES", "NOTHING_LISTED", "EVERY_WORD", "HEADING_SITES", "HEADING_SITE_", "HEADING_AT", "HEADING_IN", "HEADING_PRINCIPAL", "HEADING_OTHER", "NOTHING_IN_UNIT", "NEAREST_IS", "NO_ACTIVE_PRINCIPAL", "TOO_MANY_PRINCIPAL", "NO_ZIP_BUT", "NO_COMPANY_FOUND_BUT", "MATCH_", "ONE_COMPANY", "PAGE_SEARCH", "MORE_NAMESAKES", "TIED_SAME", "LABEL_NAME", "TIE_BY", "ON_RECORD")
     texts = {name: value for name, value in vars(wording).items() if name.startswith(names) and isinstance(value, str)}
     assert len(texts) >= 40
     for name, text in texts.items():

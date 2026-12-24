@@ -5,10 +5,10 @@
 <p class="built"><small>{{ w.BUILT_ON.format(day=day(report.built_on)) }}</small></p>
 {# The principal address under the title, laid out as a shortlist card lays it out (Dec 18, 2026): the same record as the row of the company's record
    further down, which carries its source. No street line that a card would not show either (a care-of mark, or no digit); the city and state then stand alone.
-   Above it the "Trades as" pill of the card the report was opened from, and under it the card's tags: the status always, the match level when a name search led here. #}
+   Above it the "Trades as" pill of the card the report was opened from, and under it the card's tags: the status always, what matched when a name search led here. #}
 {% if report.head_trade_name %}<p class="trades-as"><span class="trade-name"><span class="trade-label">{{ w.LABEL_TRADES_AS }}</span> <span class="as-recorded">{{ report.head_trade_name.text }}</span></span></p>
 {% endif %}{{ links.address_row(report.head_street, report.head_place) }}
-{% if report.head_status %}<p class="tags"><span class="tag{% if report.head_status.text == w.ACTIVE_TAG %} soft{% endif %}">{{ report.head_status.text }}</span>{% if report.head_level %} <span class="dot">·</span> <span class="tag">{{ w.LEVEL_TAG.format(level=report.head_level) }}</span>{% endif %}</p>
+{% if report.head_status %}<p class="tags"><span class="tag{% if report.head_status.text == w.ACTIVE_TAG %} soft{% endif %}">{{ report.head_status.text }}</span>{% if report.head_label %} <span class="dot">·</span> <span class="tag">{{ report.head_label }}</span>{% endif %}</p>
 {% endif %}<section class="summary">
 {% if report.caution %}<p class="caution"><strong>{{ report.caution }}</strong></p>{% endif %}
 <p><strong>{% for fact in report.headline %}{{ fact.text }} {% endfor %}{{ report.summary }}</strong></p>

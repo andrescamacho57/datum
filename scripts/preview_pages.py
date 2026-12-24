@@ -148,7 +148,7 @@ def page_states() -> list[State]:
     add("01_home", "The home page: the search box in its hero, and the sections that say what Datum is", client().get("/"))
     add("02_shortlist_tie", "A shortlist whose two companies tie at the level Strong", search(client(companies=tied_pair())))
     add("03_shortlist_rank_order", "A shortlist in search order, with the sentence of rule S12 under it", search(client(companies=out_of_level_order(), fields=ACME)))
-    add("04_shortlist_mixed", "A shortlist of five: an inactive company, and companies rated Possible with their caution", search(client()))
+    add("04_shortlist_mixed", "A shortlist of five: one that fits the name and the city, and an inactive company and three others behind the tap", search(client()))
     add("05_address_results", "An address search that lists three active companies and counts one inactive one", search(client(companies=at_one_address(3, 1), fields=BY_ADDRESS)))
     add("06_address_only_inactive", "An address where only inactive companies match", search(client(companies=at_one_address(0, 2), fields=BY_ADDRESS)))
     add("07_address_too_many", "An address with too many companies to list", search(client(companies=at_one_address(40, 11), fields=BY_ADDRESS)))
@@ -164,7 +164,7 @@ def page_states() -> list[State]:
     browser = client()
     add("17_report_from_shortlist", "A report opened from a shortlist, which says how its company was identified", report_from_shortlist(browser, fx.LIEN_COMPANY))
     browser = client(fields={"business_name": "Invented Air Cooling", "city": "", "street": "", "is_specific": True})
-    add("18_report_possible_match", "A report on a company picked at the level Possible, with its caution", report_from_shortlist(browser, fx.LIEN_COMPANY))
+    add("18_report_possible_match", "A report on a company whose name is only similar, with its caution", report_from_shortlist(browser, fx.LIEN_COMPANY))
     add("19_terms", "The terms of use, with Beta at the top", client().get("/terms"))
     add("20_privacy", "What the app keeps about a visit, and for how long", client().get("/privacy"))
     in_a_zip = {"business_name": "Invented Air", "city": "", "street": "", "is_specific": True, "zip_code": "33426"}

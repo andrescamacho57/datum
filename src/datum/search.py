@@ -1570,11 +1570,6 @@ def trade_zip_evidence(candidate: Candidate) -> str | None:
     return wording.EVIDENCE_TRADE_ZIP.format(zip_code=candidate.trade_name.mailing_zip)
 
 
-def zip_code_agrees(candidate: Candidate) -> bool:
-    """True when a line on the card says that the typed ZIP code agrees: the company's principal one, or the mailing one of a trade name that fits. It picks the caution, which may not say then that nothing agrees."""
-    return candidate.zip_match or candidate.trade_zip_agrees
-
-
 def has_zip_code(candidate: Candidate, zip_code: str) -> bool:
     """True when a record a card shows has the ZIP code: the company's principal address, or the mailing address of the trade name on the card, however close that name is."""
     return candidate.zip_match or candidate.trade_name is not None and zip_code_matches(zip_code, candidate.trade_name.mailing_zip)

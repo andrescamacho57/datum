@@ -34,7 +34,7 @@ from typing import Protocol
 
 from datum.search import (
     COMPANY_COLUMNS, ORDINAL, SHORTLIST_SIZE, Candidate, Company, city_key, city_matches, company_from_row,
-    holds_every_word_for_order, name_key, place_for_order, rank, typed_words,
+    holds_every_word_for_order, name_fits, name_key, place_for_order, rank, typed_words,
 )
 
 NEAR_MILES = 25                                            # a site this close to the middle of the typed ZIP code counts as being there: about the reach of one job
@@ -107,6 +107,7 @@ class Found:
     all_read: bool = True                                  # False when the database holds more sites of these companies than were read. No page may then count them or call one the nearest
     by_site_alone: frozenset[str] = frozenset()            # the companies that only the name of a site brought in
     without_a_company: tuple[Site, ...] = ()               # sites by the typed name whose record names no company Datum could settle
+    by_name: dict[str, tuple[Site, ...]] = field(default_factory=dict)   # for EVERY company in the list, its sites by the typed name (what_fits)
     measured_from: str = ""                                # what "nearest" is nearest to: the typed ZIP code, or the typed city when nothing is on record in that ZIP code. "" for neither
 
 
@@ -453,7 +454,74 @@ def with_sites(backend: PlacesBackend, pool: list[Candidate], business_name: str
     for site in nearest_first(list(together.values()), place_typed(backend, of_shown, city, zip_code, street), sign):
         sites[site.document_number] = sites.get(site.document_number, ()) + (site,)
     return Found(ordered, sites, len(read) < MOST_SITES, len(of_shown) < MOST_SITES, frozenset(candidate.company.document_number for candidate in added),
-                 tuple(site for site in by_typed_name if not site.document_number and (not typed.is_given or site.near or site.here)), typed.measured_from)
+                 tuple(site for site in by_typed_name if not site.document_number and (not typed.is_given or site.near or site.here)),
+                 {number: tuple(found) for number, found in by_company.items()}, typed.measured_from)
+
+
+# --- What fits what was typed (decision d42) -----------------------------------------------------
+
+AT_THE_ADDRESS, IN_THE_PLACE, NEAR_THE_PLACE, ELSEWHERE = range(4)
+
+
+@dataclass(frozen=True)
+class Fit:
+    """What of a typed name and place one company's records agree with. It gives a card its label and decides whether a page shows one company alone. It moves nobody in the list."""
+
+    name: bool                              # a name of the company fits the typed one: its registered name, the trade name the search found, or the name of a site
+    place: int                              # how close it comes to the typed place: one of the four above. ELSEWHERE too when no place was typed
+
+    @property
+    def both(self) -> bool:
+        return self.name and self.place < ELSEWHERE
+
+
+def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = "", street: str = "") -> dict[str, Fit]:
+    """The Fit of every company the name search found, by document number.
+
+    It is worked out apart from with_sites(), so that it still answers when the table of
+    sites cannot be read: then the principal addresses and the trade names decide.
+    """
+    typed, sign, typed_road = Typed(city, zip_code, street), Sign.read(business_name), road(split_unit(street)[0])
+    in_city = NEAR_THE_PLACE if zip_code else IN_THE_PLACE     # the ZIP code is the more exact of the two
+
+    def fit(candidate: Candidate) -> Fit:
+        company, number = candidate.company, candidate.company.document_number
+        named = name_fits(business_name, company.entity_name) or candidate.trade_name is not None and name_fits(business_name, candidate.trade_name.trade_name)
+        by_name = found.by_name.get(number, ()) + tuple(site for site in found.sites.get(number, ()) if any(sign.fit(record) < 2 for record in site.records))
+        # A company known here only by the name of one store does not get the place of its other stores, which have other names.
+        sites = by_name if by_name and not named else by_name + found.sites.get(number, ())
+        steps = [ELSEWHERE]
+        if at_typed_address([split_unit(company.principal_address_1 or "")[0]], typed_road):
+            steps.append(AT_THE_ADDRESS)
+        if candidate.zip_match or candidate.trade_zip_agrees:
+            steps.append(IN_THE_PLACE)
+        if candidate.city_match or candidate.trade_place_agrees:
+            steps.append(in_city)
+        for site in sites:
+            in_zip = bool(zip_code) and any(record.zip5 == zip_code for record in site.records)
+            steps.append(AT_THE_ADDRESS if site.here else IN_THE_PLACE if in_zip else in_city if typed.holds(site) else NEAR_THE_PLACE if site.near else ELSEWHERE)
+        return Fit(named or bool(by_name), min(steps))
+
+    return {candidate.company.document_number: fit(candidate) for candidate in found.pool}
+
+
+def only_fit(pool: list[Candidate], fits: dict[str, Fit]) -> str:
+    """The document number of the one active company that fits both the typed name and the typed place, and comes closer to that place than any other. "" when there is none.
+
+    The whole pool is asked and not only the five a page lists, so that a tie with a company
+    further down counts too. The one that wins has to be on the list, because the search put
+    the others in front of it for a reason: of 7 winners from further down, measured on Dec 24,
+    2026, none was right. A closed company whose registered name is exactly the typed one
+    stops it as well, unless the winner has that very name too: folding that company away
+    could hide the one thing a contractor needs to know.
+    """
+    active = [candidate for candidate in pool if candidate.company.status_code == "A" and fits[candidate.company.document_number].both]
+    best = min((fits[candidate.company.document_number].place for candidate in active), default=ELSEWHERE)
+    closest = [candidate for candidate in active if fits[candidate.company.document_number].place == best]
+    if len(closest) != 1 or closest[0] not in pool[:SHORTLIST_SIZE]:
+        return ""
+    closed_namesake = any(candidate.exact_name and candidate.company.status_code != "A" and fits[candidate.company.document_number].place <= best for candidate in pool)
+    return "" if closed_namesake and not closest[0].exact_name else closest[0].company.document_number
 
 
 def group_of(candidate: Candidate, by_company: dict[str, list[Site]], typed: Typed) -> tuple[bool, int]:

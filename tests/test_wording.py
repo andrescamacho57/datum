@@ -360,7 +360,7 @@ def test_the_words_of_the_redesigned_card_are_held_here_as_literal_text_and_hold
     assert (wording.ACTIVE_TAG, wording.INACTIVE_MARK, wording.NO_STATUS_TAG) == ("Active with the state", "Inactive with the state", "Status not on record")
     assert [wording.status_tag(code) for code in ("A", "I", None, "", "X")] == [
         "Active with the state", "Inactive with the state", "Status not on record", "Status not on record", "Status not on record"]   # a code that is neither is a gap, never "inactive"
-    assert [wording.LEVEL_TAG.format(level=level) for level in ("Strong", "Likely", "Possible")] == ["Strong match", "Likely match", "Possible match"]
+    assert list(wording.MATCH_LABELS.values()) == ["Name and place match", "Only the name matches", "Name matches", "Similar name, place matches", "Similar name only", "Similar name"]   # decision d42
     assert (wording.LABEL_TRADES_AS, wording.FOLD_WHY_MATCHED) == ("Trades as", "Why this matched, and the sources")
     sentences = {
         "WHY_EXACT_NAME": "Its registered name is the business name you typed, ignoring capitals and legal endings such as LLC, INC or CORP, counting the word AND and the sign & as the same, and JOE'S and JOES too, and reading anything else that is not a letter A to Z or a digit as a space.",
@@ -380,7 +380,7 @@ def test_the_words_of_the_redesigned_card_are_held_here_as_literal_text_and_hold
         "WHY_SITE": 'The name {name} holds every word of the business name you typed, apart from a location\'s number and what stands behind it, a legal ending, "the" and "and". It is the name on record for one of this company\'s locations.',   # leg N2
     }
     assert {name: getattr(wording, name) for name in vars(wording) if name.startswith("WHY_")} == sentences   # these fifteen, and no sixteenth
-    for text in list(sentences.values()) + [wording.ACTIVE_TAG, wording.NO_STATUS_TAG, wording.LEVEL_TAG, wording.LABEL_TRADES_AS, wording.FOLD_WHY_MATCHED]:
+    for text in list(sentences.values()) + [wording.ACTIVE_TAG, wording.NO_STATUS_TAG, *wording.MATCH_LABELS.values(), wording.LABEL_TRADES_AS, wording.FOLD_WHY_MATCHED]:
         assert not [word for word in wording.BANNED_WORDS if re.search(rf"\b{word}", text, flags=re.I)], text   # rule W4
         assert not re.search(r"\b(owner|shop|store|located|operates|runs|uses)\b", text, flags=re.I), text      # what the register says, and nothing about where or how the business works
     for text in sentences.values():

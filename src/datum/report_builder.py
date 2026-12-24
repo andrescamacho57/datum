@@ -32,7 +32,7 @@ from typing import Protocol                 # a Protocol describes an interface:
 from datum import wording                   # every fixed sentence and label
 from datum.models import AddressCandidate, Candidate, Fact, Flag, Identification, Report, SiteOnPage, SitesOnCard
 from datum.places import AtAddress, Place, Sign, Site
-from datum.search import COMPANY_COLUMNS, AddressMatches, Company, city_matches, company_from_row, evidence, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, why_matched, zip_code_agrees, zip_code_matches
+from datum.search import COMPANY_COLUMNS, AddressMatches, Company, city_matches, company_from_row, evidence, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, why_matched, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
 DOCUMENT_NUMBER = re.compile(r"[A-Z0-9]{5,12}")
@@ -304,7 +304,6 @@ def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool,
         place=fact(place) if company.principal_city else None,   # no city on record: no place is shown, and none is made up
         street=fact(street) if street and with_street else None,   # the same for the street line: shown as the state has it, or not at all
         level=level, evidence=reasons, matched=tuple(reason for reason in reasons if reason.text in agreeing),
-        found_by_registered_name=candidate.found_by_registered_name, zip_agrees=zip_code_agrees(candidate),
         trade_source=trade_source_fact() if trade_name_line else None,   # said once under the reasons, in place of a link after each trade-name line
         status=fact(wording.status_tag(company.status_code)),      # the card's tag: said for every company, a record with no status included
         trade_name=from_the_registration(candidate.trade_name.trade_name) if trade_name_line else None,   # the pill: the matched name alone, with the registration's source
@@ -474,7 +473,6 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
         others_line=wording.count_text(len(others), one, many) if all_read else some,
         not_listed="" if not_listed <= 0 else wording.SITES_NOT_LISTED.format(count=not_listed) if all_read else wording.SITES_NOT_LISTED_SOME,
         nearest=nearest, in_zip=in_zip, trades_as=trades_as,
-        named_as_typed=named is not None, agrees=named is not None or in_zip or bool(first and (first.near or first.here)),
     )
     why = candidate.why + ((place_fact(named, wording.WHY_SITE.format(name=named.place_name)),) if named else ())
     return candidate.model_copy(update={"sites": on_card, "why": why})
@@ -620,6 +618,8 @@ class ReportBuilder:
 
         identified_more = ""                # the sentence of the line that states the search's rule, which the page folds. Only an address search has one
         identified_groups, identified_matched = (), ()
+        matched = (identification.name_fits, identification.place_fits) if identification is not None else (None, None)
+        label = wording.MATCH_LABELS.get(matched, "")   # "" when no page led here
         if identification is None:
             identified = fact(wording.IDENTIFIED_BY_NUMBER)
         elif identification.found_by == "address":
@@ -633,15 +633,22 @@ class ReportBuilder:
         else:
             identified = fact(wording.identified_text(
                 identification.business_name, identification.city, identification.street,
-                identification.level, identification.evidence, identification.tied_others, identification.zip_code,
+                identification.level, identification.evidence, identification.tied_others, identification.zip_code, label,
             ))
+        if label:                           # a page led here: it says what matched, and the terminal says it by the level
+            the_very_name = matched == (True, None) and identification.level != "Possible"
+            caution = "" if the_very_name else wording.MATCH_CAUTIONS.get(matched, "")
+        elif identification is not None and identification.level == "Possible":
+            caution = wording.possible_caution(identification.found_by_registered_name, zip_code_matches(identification.zip_code, company.principal_zip), identification.registration_zip_agrees)
+        else:
+            caution = ""
         return Report(
             document_number=company.document_number, built_on=built_on, name=company.entity_name,
             headline=headline, company=rows, company_source=company_source, flags=flags,
             sources_checked=checked, sources_not_checked=not_checked, identification=identified,
             sources_checked_more=tuple(row.data_through_note.strip() for row in sources if row.is_shown), identification_more=identified_more,
             identification_groups=identified_groups, identification_matched=identified_matched, trade_names=trade_names, licenses=licenses,
-            caution=wording.possible_caution(identification.found_by_registered_name, zip_code_matches(identification.zip_code, company.principal_zip), identification.registration_zip_agrees or identification.location_agrees) if identification is not None and identification.level == "Possible" else "",
+            caution=caution,
             # The head of the page repeats the address for a reader telling namesakes apart, laid out as a card lays it out and
             # under a card's rule: a street line with a care-of mark or no digit is not repeated, and the city and state then
             # stand alone (question Q140). The row below still shows the record whole.
@@ -654,7 +661,7 @@ class ReportBuilder:
             head_trade_name=next((name for name in trade_names if identification is not None and identification.trade_registration
                                   and name.citation == wording.TRADE_NAME_CITATION.format(registration_number=identification.trade_registration)), None),
             head_status=fact(wording.status_tag(company.status_code)),
-            head_level=identification.level if identification is not None else None,
+            head_label=label,
         )
 
     @staticmethod
