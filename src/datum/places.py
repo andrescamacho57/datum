@@ -1,0 +1,651 @@
+"""places.py: the sites of a company, beside the companies the name search finds (leg N2).
+
+    note ──▶ search.search_pool() ──▶ with_sites() ──▶ the shortlist, each company with its sites
+    note ──▶ search.address_search() ┐
+         └─▶ sites_at()              ┴──▶ the page of one address
+
+A company has one principal address on Sunbiz, which for a chain is a head office. Where its
+stores are is in two other public records, the state's food store permits and the counties'
+business property tax roll. The mart company_places holds one row per record. This module
+reads those rows and does four things with them:
+
+  1. puts the rows of one site together (merge): a store has a permit AND a tax account
+  2. works out which site is nearest to the city or ZIP code that was typed (nearest_first)
+  3. moves a company up the list when a site by the typed name supports it (with_sites)
+  4. lists the businesses at a typed address, the typed unit first (sites_at)
+
+What it never does. A site never raises a company's match level (rule S4): the level is a
+claim about the company's own record. A site has a company only when its record's link is
+CONFIRMED, and a record without one never borrows it from the record beside it. Nothing here
+says a site is open: a record says it was on file. Distances are straight lines between
+public positions, good enough to put two stores in order and shown to nobody.
+
+It changes nothing in search.py. It takes the ordered list that module made and moves only
+the companies a site supports, so every rule of that order holds for the rest.
+"""
+
+import re                                                  # takes a typed street and a store's name apart
+from collections.abc import Iterable
+from dataclasses import dataclass, field, replace          # small records, and copies of them with one field changed
+from datetime import datetime, timezone
+from functools import lru_cache                            # a chain's records repeat their streets, and each is taken apart once
+from math import cos, hypot, radians                       # the distance between two positions
+from typing import Protocol
+
+from datum.search import (
+    COMPANY_COLUMNS, ORDINAL, SHORTLIST_SIZE, Candidate, Company, city_key, city_matches, company_from_row,
+    holds_every_word_for_order, name_key, place_for_order, rank, typed_words,
+)
+
+NEAR_MILES = 25                                            # a site this close to the middle of the typed ZIP code counts as being there: about the reach of one job
+MOST_SITES = 5000                                          # how many records one question may bring back. The largest chains have about 1,600 permits and as many tax accounts
+MOST_ADDED = 50                                            # how many companies the names of sites may add to the list
+CHAIN_SITES = 3                                            # from this many sites by the typed name on, one company can be the chain behind it (chain_first)
+MILES_IN_A_DEGREE = 69.0                                   # of latitude. A degree of longitude is shorter, by the cosine of the latitude
+
+
+@dataclass(frozen=True)
+class Place:
+    """One row of company_places: what one permit or one tax account says about one site."""
+
+    place_id: str
+    source: str                             # 'fdacs' (a food store permit) or 'tax_roll' (a business property tax account)
+    place_name: str                         # the business's name as that record has it
+    name_key: str                           # its words for comparing: no store number, no legal ending, no apostrophe
+    street: str                             # without its unit
+    unit: str | None
+    house_number: str | None
+    city: str | None
+    zip5: str | None
+    zip_from: str | None                    # 'record', or which other official record of the same address gave the ZIP code (ruling R35)
+    latitude: float | None
+    longitude: float | None
+    document_number: str | None             # the company, on a CONFIRMED link only
+    source_url: str
+    citation: str
+    fetched_at: datetime
+    fetched_at_is_approximate: bool
+
+    def __post_init__(self) -> None:        # refuse a place that breaks rule 3 of CLAUDE.md, as search.Company does
+        if "://" not in (self.source_url or ""):
+            raise ValueError(f"{self.place_id}: a place needs a full source address, got {self.source_url!r}")
+        offset = self.fetched_at.utcoffset() if isinstance(self.fetched_at, datetime) else None
+        if offset is None or offset.total_seconds() != 0:
+            raise ValueError(f"{self.place_id}: fetched_at must be a time-zone-aware UTC datetime")
+
+
+PLACE_COLUMNS = tuple(Place.__dataclass_fields__)          # the columns are asked for in the order the fields are declared
+
+
+@dataclass(frozen=True)
+class Site:
+    """One site, with every record that lists it. The first record is the one whose name and address a page shows."""
+
+    records: tuple[Place, ...]              # a permit before a tax account: a permit has the name on the sign and a position
+    miles: float | None = None              # from the middle of the typed ZIP code or city, for the order only. None when either position is unknown
+    has_position: bool = False              # True when `miles` is from a position on record, and False when it is from the middle of the site's ZIP code. Only the first can make a site the nearest
+    near: bool = False                      # in the typed ZIP code or city, or near the typed ZIP code (Typed.step)
+    here: bool = False                      # at the typed house number and street, in whatever town: a mistyped ZIP code must not hide it
+
+    def first(self, name: str) -> str:
+        """The first of the records that has this field, or ""."""
+        return next((getattr(record, name) for record in self.records if getattr(record, name)), "")
+
+    @property
+    def document_number(self) -> str:
+        return self.first("document_number")
+
+
+@dataclass(frozen=True)
+class Found:
+    """What the name search found once the sites are read."""
+
+    pool: list[Candidate]                                  # the companies in the order they are shown
+    sites: dict[str, tuple[Site, ...]] = field(default_factory=dict)   # for each company that can be on the shortlist, ALL its sites, whatever name they go by, in the order of nearest_first()
+    all_named: bool = True                                 # False when more sites have the typed name than were read. No page may then count them
+    all_read: bool = True                                  # False when the database holds more sites of these companies than were read. No page may then count them or call one the nearest
+    by_site_alone: frozenset[str] = frozenset()            # the companies that only the name of a site brought in
+    without_a_company: tuple[Site, ...] = ()               # sites by the typed name whose record names no company Datum could settle
+    measured_from: str = ""                                # what "nearest" is nearest to: the typed ZIP code, or the typed city when nothing is on record in that ZIP code. "" for neither
+
+
+class PlacesBackend(Protocol):
+    """Anything that can answer the five questions about sites. The first three give at most MOST_SITES records, the ones in the typed ZIP code or city before the others."""
+
+    def named(self, words: list[str], city: str, zip_code: str) -> list[Place]: ...                    # the places whose name holds every one of these words
+    def of_companies(self, document_numbers: list[str], city: str, zip_code: str) -> list[Place]: ...
+    def at_house_number(self, house_number: str, words: list[str]) -> list[Place]: ...                 # those whose street has at least one of these words. More may come back: sites_at() decides
+    def companies(self, document_numbers: list[str]) -> list[Company]: ...
+    def middles(self, zip_codes: list[str], city: str) -> dict[str, tuple[float, float]]: ...          # the middle of each ZIP code, and of the city under ""
+
+
+# --- Names ---------------------------------------------------------------------------------------
+
+STORE_NUMBER = re.compile(r"(?:(#| STORE| STR| NO[.]| UNIT) *#? *[A-Z]{0,3}-?[0-9].*| [0-9]{2,6})$")   # macros/place_matching.sql, sign_words(): what the mart takes off a name
+
+
+@dataclass(frozen=True)
+class Sign:
+    """A typed business name, taken apart as the mart takes the name of a site apart."""
+
+    words: tuple[str, ...]                  # no legal ending, no AND and no store number. An apostrophe closes up: MACY'S and MACYS are one
+    number: str = ""                        # the number at its end: 1245 in "Publix #1245", 21 in "Forever 21"
+    is_store_number: bool = False           # True when a # or a word such as STORE says so. A number alone can belong to the name
+
+    @classmethod
+    def read(cls, name: str) -> "Sign":
+        name = re.sub("['\u2019]", "", name).upper()
+        found = STORE_NUMBER.search(name)
+        rest = name[:found.start()] if found else name
+        if not found or name_key(rest) in ("", "STORE", "STR", "NO", "UNIT", "LOCATION"):   # a name that is only a number is kept whole
+            return cls(tuple(typed_words(name_key(name))))
+        return cls(tuple(typed_words(name_key(rest))), next(word for word in name_key(found.group()).split() if re.search("[0-9]", word)), bool(found.group(1)))
+
+    def fit(self, place: Place) -> int:
+        """0 when the place's name holds every word and the number, 1 when it is another store by that name, and 2 when it is another name.
+
+        STUDIO ONE is not a store of STUDIO 54, because nothing says that 54 is a store's number.
+        """
+        if not self.words or not set(self.words) <= set(place.name_key.split()):
+            return 2
+        if not self.number or self.number in name_key(place.place_name).split():
+            return 0
+        return 1 if self.is_store_number else 2
+
+
+# --- Streets -------------------------------------------------------------------------------------
+
+# The same lists as street_types() and street_directions() in macros/place_matching.sql, which the mart compares addresses with.
+STREET_KINDS = {spelling: spellings[0] for spellings in (
+    ("ST", "STREET"), ("AVE", "AVENUE", "AV"), ("RD", "ROAD"), ("BLVD", "BV", "BL", "BOULEVARD"), ("DR", "DRIVE"), ("LN", "LANE"), ("CT", "COURT"),
+    ("WAY", "WY"), ("CIR", "CIRCLE"), ("HWY", "HIGHWAY"), ("PKWY", "PARKWAY"), ("PL", "PLACE"), ("TER", "TERRACE"), ("TRL", "TRAIL"),
+    ("PLZ", "PLAZA"), ("SQ", "SQUARE"), ("EXPY", "EXPRESSWAY"),
+) for spelling in spellings}
+DIRECTIONS = {spelling: short for short, spelled_out in (
+    ("N", "NORTH"), ("S", "SOUTH"), ("E", "EAST"), ("W", "WEST"), ("NE", "NORTHEAST"), ("NW", "NORTHWEST"), ("SE", "SOUTHEAST"), ("SW", "SOUTHWEST"),
+) for spelling in (short, spelled_out)}
+
+HIGHWAYS = (                                               # a highway's many names, each read as one word
+    (re.compile(r"\b(?:(?:STATE ROAD|STATE RD|STATE HWY|STATE HIGHWAY|ST RD|S R|SR|US HWY|US HIGHWAY|HWY|HIGHWAY|FL) )+A1A\b"), "A1A"),
+    (re.compile(r"\b(?:STATE ROAD|STATE RD|STATE HWY|STATE HIGHWAY|STATE ROUTE|STATE RTE|ST RD|S R|SR|FL) (?=[0-9]+[A-Z]?\b)"), "SR"),
+    (re.compile(r"\b(?:COUNTY ROAD|COUNTY RD|COUNTY HWY|C R|CR) (?=[0-9]+[A-Z]?\b)"), "CR"),
+    (re.compile(r"\b(?:US HIGHWAY|US HWY|U S HIGHWAY|U S HWY|HIGHWAY US|HWY US|U S|US) (?=[0-9]+\b)"), "US"),
+    (re.compile(r"\b(?:HWY|HIGHWAY|ROUTE|RTE) (?=[0-9]+[A-Z]?\b)"), "HWY"),   # a highway of any kind
+)
+HIGHWAY = re.compile("(SR|CR|US|HWY)([0-9]+[A-Z]?)")
+WHOLE_NAME = re.compile(f"BROADWAY|A1A|{HIGHWAY.pattern}")   # a street that needs no kind behind its name
+
+
+def same_word(one: str, other: str) -> bool:
+    """HWY17 is SR17, CR17 or US17, because it does not say which."""
+    if one == other:
+        return True
+    first, second = HIGHWAY.fullmatch(one), HIGHWAY.fullmatch(other)
+    return bool(first and second) and first.group(2) == second.group(2) and "HWY" in (first.group(1), second.group(1))
+
+
+@dataclass(frozen=True)
+class Reading:
+    """One way to read a street line: its name in order, its kind and its direction."""
+
+    name: tuple[str, ...]
+    kind: str = ""                          # ST, AVE, RD ... or ""
+    direction: str = ""                     # N, SW ... or ""
+
+    @classmethod
+    def of(cls, words: list[str]) -> "Reading":
+        """The last kind of street goes, and a direction before the name or after it, as in the mart's street_key(). One inside the name stays: PARK PLACE BLVD is not PARK BLVD, and NORTH ST keeps its name."""
+        kind = direction = ""
+        if len(words) > 1 and words[-1] in DIRECTIONS:
+            *words, direction = words
+        if len(words) > 1 and words[-1] in STREET_KINDS:
+            *words, kind = words
+        if len(words) > 1 and words[0] in DIRECTIONS:
+            direction, *words = words
+        return cls(tuple(words), kind, direction)
+
+    def fits(self, other: "Reading") -> bool:
+        """False when both have a direction, or both a kind of street, and they differ: 1000 NW 7TH AVE and 1000 SW 7TH ST. A part that one of them leaves out says nothing."""
+        return all(not one or not two or one == two for one, two in ((self.kind, other.kind), (self.direction, other.direction)))
+
+    def agrees(self, other: "Reading") -> bool:
+        return len(self.name) == len(other.name) and all(map(same_word, self.name, other.name)) and self.fits(other)
+
+
+@dataclass(frozen=True)
+class Road:
+    """A street line taken apart for comparing. SAINT is ST in it, STREET too, and 7TH is 7."""
+
+    number: str = ""                        # the house number, or ""
+    whole: Reading = Reading(())            # the whole line as one street, which is what a record's line is
+    others: tuple[Reading, ...] = ()        # a typed line can go on with the plaza's name, so it is also read up to each kind of street in it, and up to each highway
+    said: frozenset[str] = frozenset()      # every word of the line
+
+    def is_on(self, typed: "Road") -> bool:
+        """The looser rule S5, for a line that is not typed exactly: the house number, and every word of the record's name was typed."""
+        return bool(self.number) and self.number == typed.number and all(any(same_word(word, said) for said in typed.said) for word in self.whole.name)
+
+    def fits(self, typed: "Road") -> bool:
+        """False when the typed line has a direction, or a kind of street, and not the one of this record."""
+        return all(not word or word in typed.said or not typed.said & set(listed) for word, listed in ((self.whole.kind, STREET_KINDS), (self.whole.direction, DIRECTIONS)))
+
+
+def road(street: str) -> Road:
+    """A street line without its unit (split_unit), taken apart. A line that begins with a numbered street, such as 1ST AVENUE N, has no house number, and one with a number alone is no road."""
+    line = name_key(street)
+    for pattern, name in HIGHWAYS:
+        line = pattern.sub(name, line)
+    number, *rest = line.split() or [""]
+    if not number[:1].isdigit() or ORDINAL.fullmatch(number) or not rest:
+        return Road()
+    words = ["ST" if word == "SAINT" else STREET_KINDS.get(word) or DIRECTIONS.get(word) or (word[:-2] if ORDINAL.fullmatch(word) else word) for word in rest]
+    ends = [at + 2 if words[at + 1:at + 2] and words[at + 1] in DIRECTIONS else at + 1 for at, word in enumerate(words)
+            if at and word in STREET_KINDS or WHOLE_NAME.fullmatch(word) and not set(words[at + 1:at + 2]) & set(STREET_KINDS)]
+    return Road(number, Reading.of(words), tuple(Reading.of(words[:end]) for end in ends if end < len(words)), frozenset(words))
+
+
+@lru_cache(maxsize=50_000)
+def road_on_record(street: str) -> Road:
+    """road() for the street of a record, kept. Never for a typed one, because nothing that was typed stays in the app's memory."""
+    return road(street)
+
+
+def at_typed_address(streets: Iterable[str], typed: Road) -> set[str]:
+    """Which of these lines of records are the typed address: the house number, and the longest way to read the typed line that any of them agrees with. So 10 Park Place Blvd is 10 PARK PL only when no record has the whole of it."""
+    lines = {street for street in streets if typed.number and road_on_record(street).number == typed.number}
+    for reading in (typed.whole, *reversed(typed.others)):
+        if found := {street for street in lines if road_on_record(street).whole.agrees(reading)}:
+            return found
+    return set()
+
+
+UNIT_IN_THE_NUMBER = re.compile(r"^\s*([0-9]+)-([0-9A-Z]{1,4})\s")                      # 6001-24 ARGYLE is house 6001, unit 24
+UNIT = re.compile(r"(?:[ ,]+(?:STE|SUITE|UNIT|BLDG|BUILDING|APT|APARTMENT|RM|ROOM)(?:[ .#:]+|(?=[0-9]))|[ ,]*#\s*)((?=[A-Z-]*[0-9])[A-Z0-9-]{1,8}|[A-Z]{1,2})\b.*$"
+                  r"|[ ,]+(?:BAY|LOT|SPACE|SP|STORE)[ .#:]*([0-9][A-Z0-9-]{0,7})\b.*$")   # these five are street names too (N BAY ST), so they need a number behind them
+BARE_UNIT = re.compile(r"(?<= )(?:" + "|".join(word for word in STREET_KINDS if word not in ("HWY", "HIGHWAY")) + r")(?: (?:N|S|E|W|NE|NW|SE|SW))?,? +([A-Z]?[0-9]{1,4}[A-Z]?)$")   # 11112 SAN JOSE BLVD 8
+
+
+def split_unit(street: str) -> tuple[str, str]:
+    """(the street line without its unit, the unit or ""): "11112 San Jose Blvd #8" gives 8, as the mart's street_without_unit() and unit_of_street() do for a record."""
+    line = street.upper().rstrip(" .,")
+    if found := UNIT_IN_THE_NUMBER.search(line):
+        return f"{found.group(1)} {line[found.end():]}", found.group(2)
+    if found := UNIT.search(line):
+        return line[:found.start()], found.group(1) or found.group(2)
+    if (found := BARE_UNIT.search(line)) and not re.search(r"\b(?:STATE|COUNTY|CO|ST) (?:RD|ROAD)\b", line):   # 9 STATE RD 13 has no unit
+        return line[:found.start(1)].rstrip(" ,"), found.group(1)
+    return line, ""
+
+
+def unit_key(unit: str | None) -> str:
+    """A unit for comparing: A-1 is A1, and 08 is 8."""
+    return re.sub("[^A-Z0-9]", "", (unit or "").upper()).lstrip("0")
+
+
+# --- Sites and distances -------------------------------------------------------------------------
+
+def same_town(one: Place, other: Place) -> bool:
+    """Whether two records stand in one town: their ZIP codes agree, or their towns do, or neither can be compared (same_town() in the macros)."""
+    zips, towns = {one.zip5, other.zip5}, {city_key(one.city or ""), city_key(other.city or "")}
+    if None not in zips and len(zips) == 1 or "" not in towns and len(towns) == 1:
+        return True
+    return None in zips and "" in towns
+
+
+def alike(one: Place, other: Place) -> bool:
+    """True when the shorter name is the whole beginning of the longer one: QUILL FERN and QUILL FERN BOOKS. JACKSONVILLE BAGELS and JACKSONVILLE NAILS are two shops."""
+    short, long = sorted((one.name_key.split(), other.name_key.split()), key=len)
+    return long[:len(short)] == short or "".join(long) == "".join(short)
+
+
+def same_site(one: Place, other: Place) -> bool:
+    """True when two records are of one site. merge() asks it only of two records with the same company, or with none, at one house number and road.
+
+    Never when they name two units, two towns or two sides of a street, and never two
+    records of one source under two names: PUBLIX and PUBLIX LIQUORS in one plaza are two
+    stores. Without a company the names have to be alike.
+    """
+    if one.unit and other.unit and unit_key(one.unit) != unit_key(other.unit):
+        return False
+    if one.source == other.source and one.place_name != other.place_name:
+        return False
+    return road_on_record(one.street).whole.fits(road_on_record(other.street).whole) and same_town(one, other) and (bool(one.document_number) or alike(one, other))
+
+
+def merge(places: list[Place]) -> list[Site]:
+    """The records of each site put together. The order they arrive in changes nothing.
+
+    A record with no company is never put with one that has a company: its own link was
+    AMBIGUOUS or found nobody, and standing beside the other would settle it by a guess.
+    A name of fewer than four letters is only ever put with the same name, because it
+    begins too many others.
+    """
+    at: dict[tuple, list[list[Place]]] = {}                # each road, company and start of a name, with the sites found there so far. An address can hold hundreds of records, so only these few are compared
+    for place in sorted(places, key=lambda place: (not place.unit, place.source, place.place_id)):
+        where = road_on_record(place.street)
+        name = "" if place.document_number else place.name_key.replace(" ", "")[:4]
+        sites = at.setdefault((where.number, where.whole.name or place.street, place.document_number, name), [])
+        home = next((records for records in sites if all(same_site(place, record) for record in records)), None)
+        if home is None:
+            sites.append([place])
+        else:
+            home.append(place)
+    return [Site(tuple(sorted(records, key=lambda record: (record.source, record.place_id)))) for sites in at.values() for records in sites]
+
+
+def miles_between(one: tuple[float, float] | None, other: tuple[float, float] | None) -> float | None:
+    """A straight line on a flat map, which inside Florida is within one mile in a hundred. None when either position is unknown."""
+    if one is None or other is None:
+        return None
+    up, across = one[0] - other[0], (one[1] - other[1]) * cos(radians((one[0] + other[0]) / 2))
+    return MILES_IN_A_DEGREE * hypot(up, across)
+
+
+@dataclass(frozen=True)
+class Typed:
+    """The place a note named, and the middles that distances are measured with."""
+
+    city: str = ""
+    zip_code: str = ""
+    street: str = ""
+    middles: dict[str, tuple[float, float]] = field(default_factory=dict)
+
+    @property
+    def is_given(self) -> bool:
+        return bool(self.zip_code or self.city.strip())
+
+    @property
+    def measured_from(self) -> str:
+        """The typed place that distances are measured from, in the words that were typed: the ZIP code, or the city when no ZIP code was typed or nothing is on record in it. "" when neither has a middle."""
+        if self.zip_code and self.zip_code in self.middles:
+            return self.zip_code
+        return self.city.strip() if "" in self.middles else ""
+
+    def miles(self, place: Place) -> float | None:
+        """How far a record's site is. A record with no position of its own is put in the middle of its ZIP code, and one with neither is nowhere."""
+        own = (place.latitude, place.longitude) if place.latitude is not None and place.longitude is not None else self.middles.get(place.zip5)
+        return miles_between(self.middles.get(self.zip_code) or self.middles.get(""), own)
+
+    def holds(self, site: Site) -> bool:
+        """True when a record puts the site in the typed ZIP code or in the typed city."""
+        return any(self.zip_code and record.zip5 == self.zip_code or self.city.strip() and city_matches(self.city, record.city) for record in site.records)
+
+    def step(self, site: Site) -> int:
+        """Where a site puts its company in step (2) of rule S2: 0 in the typed ZIP code, 1 near it or in the typed city, 2 anywhere else (search.place_for_order)."""
+        if self.zip_code:
+            if any(record.zip5 == self.zip_code for record in site.records):
+                return 0
+            return 1 if site.miles is not None and site.miles <= NEAR_MILES else 2
+        return 1 if self.holds(site) else 2
+
+
+def place_typed(backend: PlacesBackend, places: list[Place], city: str, zip_code: str, street: str = "") -> Typed:
+    """The typed place, with the middle of every ZIP code these records need."""
+    if not (zip_code or city.strip()):
+        return Typed(street=street)
+    zip_codes = sorted({place.zip5 for place in places if place.zip5 and place.latitude is None} | ({zip_code} if zip_code else set()))
+    return Typed(city, zip_code, street, backend.middles(zip_codes, city))
+
+
+def nearest_first(places: list[Place], typed: Typed, sign: Sign = Sign(())) -> list[Site]:
+    """The sites of these records: one at the typed address first, then the ones by the typed name when a `sign` is given, then the ones in the typed ZIP code or city, then the nearest. With no place typed, by city and street."""
+    here = at_typed_address((place.street for place in places), road(split_unit(typed.street)[0]))
+
+    def seen(site: Site) -> Site:                          # the site with what the typed place says about it
+        placed = [record for record in site.records if record.latitude is not None and record.longitude is not None]
+        site = replace(site, miles=min((miles for miles in map(typed.miles, placed or site.records) if miles is not None), default=None), has_position=bool(placed))
+        return replace(site, near=typed.step(site) < 2, here=any(record.street in here for record in site.records))
+
+    def order(site: Site) -> tuple:
+        return (not site.here, min(map(sign.fit, site.records)), typed.step(site), site.miles is None, site.miles or 0,
+                not site.first("city"), site.first("city"), site.records[0].street, site.records[0].place_id)
+
+    return sorted(map(seen, merge(places)), key=order)
+
+
+# --- The name search with sites ------------------------------------------------------------------
+
+def with_sites(backend: PlacesBackend, pool: list[Candidate], business_name: str, city: str = "", zip_code: str = "", street: str = "") -> Found:
+    """The name search's list, with each company's sites, and with the companies that a site by the typed name supports moved up.
+
+    `pool` is what search.search_pool() returned, in its order. A site supports a company
+    when its name holds every typed word. That does what a trade name's registration does in
+    rules S2 and P6, for the ORDER alone:
+      - the company joins the ones whose name holds every typed word;
+      - when the site is in the place typed, it joins the ones whose city agrees.
+    A company moved up this way stands behind the ones that were in that group already
+    (behind_its_group). One company can then pass them: the one that has most of the sites by
+    the typed name (chain_first). A company that is not active is never moved.
+    """
+    sign = Sign.read(business_name)
+    read = backend.named(list(sign.words), city, zip_code) if sign.words else []
+    named = [place for place in read if sign.fit(place) < 2]
+    typed = place_typed(backend, named, city, zip_code, street)
+    by_typed_name = nearest_first(named, typed, sign)
+    by_company: dict[str, list[Site]] = {}
+    for site in by_typed_name:
+        if site.document_number:
+            by_company.setdefault(site.document_number, []).append(site)
+
+    in_pool = {candidate.company.document_number for candidate in pool}
+    most_sites_first = sorted(by_company, key=lambda number: (not any(site.near for site in by_company[number]), -len(by_company[number]), number))
+    missing = [number for number in most_sites_first if number not in in_pool][:MOST_ADDED]
+    added = [candidate if candidate.every_word else replace(candidate, found_by_registered_name=False)   # its card may not say that its registered name was found
+             for candidate in rank(backend.companies(missing), business_name, city, limit=None, zip_code=zip_code)] if missing else []
+
+    ordered = behind_its_group(pool, added, by_company, typed)
+    if len(read) < MOST_SITES:                             # with some of the sites unread, nobody can say who has most of them
+        ordered = chain_first(ordered, by_company, typed, len(by_typed_name))
+    shown = [candidate.company.document_number for candidate in ordered[:SHORTLIST_SIZE]]
+    of_shown = backend.of_companies(shown, city, zip_code) if shown else []
+    together = {place.place_id: place for place in of_shown + [place for place in named if place.document_number in shown]}
+    sites: dict[str, tuple[Site, ...]] = {}
+    for site in nearest_first(list(together.values()), place_typed(backend, of_shown, city, zip_code, street), sign):
+        sites[site.document_number] = sites.get(site.document_number, ()) + (site,)
+    return Found(ordered, sites, len(read) < MOST_SITES, len(of_shown) < MOST_SITES, frozenset(candidate.company.document_number for candidate in added),
+                 tuple(site for site in by_typed_name if not site.document_number and (not typed.is_given or site.near or site.here)), typed.measured_from)
+
+
+def group_of(candidate: Candidate, by_company: dict[str, list[Site]], typed: Typed) -> tuple[bool, int]:
+    """The first two steps of rule S2 with sites counted. The smaller sorts first, as in search.by_words_then_city."""
+    sites = by_company.get(candidate.company.document_number, []) if candidate.company.status_code == "A" else []
+    return (not (holds_every_word_for_order(candidate) or sites), min([place_for_order(candidate), *map(typed.step, sites)]))
+
+
+def behind_its_group(pool: list[Candidate], added: list[Candidate], by_company: dict[str, list[Site]], typed: Typed) -> list[Candidate]:
+    """The list with every company that sites lift moved to the end of the group it joins. Nobody else changes places with anybody.
+
+    A company that only a site brought in and that is not active stands last: its store is
+    on record, so it is shown when there is room, and it passes nobody.
+    """
+    lifted = [candidate for candidate in pool if group_of(candidate, by_company, typed) < group_of(candidate, {}, typed)]
+    moving = {candidate.company.document_number for candidate in lifted}
+    ordered = [candidate for candidate in pool if candidate.company.document_number not in moving]
+    movers = lifted + [candidate for candidate in added if candidate.company.status_code == "A"]
+    for candidate in sorted(movers, key=lambda candidate: -len(by_company[candidate.company.document_number])):   # the most sites first. sorted() keeps equals in order
+        group = group_of(candidate, by_company, typed)
+        after = max((place for place, other in enumerate(ordered, start=1) if group_of(other, by_company, typed) <= group), default=0)
+        ordered.insert(after, candidate)
+    return ordered + [candidate for candidate in added if candidate.company.status_code != "A"]
+
+
+def chain_first(ordered: list[Candidate], by_company: dict[str, list[Site]], typed: Typed, total: int) -> list[Candidate]:
+    """The one active company that has more than half of the `total` sites by the typed name, and at least CHAIN_SITES, moves to the top of its group.
+
+    A chain's stores often belong to a company with a longer name than the brand's, while an
+    old or idle company still has the brand's name to itself. Where many companies run a
+    brand's stores, none has half of them, and this moves nobody. The sites whose company
+    nobody could settle are in the total too, because they may be another company's.
+    """
+    for place, candidate in enumerate(ordered):
+        sites = len(by_company.get(candidate.company.document_number, ()))
+        if candidate.company.status_code == "A" and sites >= CHAIN_SITES and sites * 2 > total:
+            group = group_of(candidate, by_company, typed)
+            top = next(at for at, other in enumerate(ordered) if group_of(other, by_company, typed) == group)
+            return ordered[:top] + [candidate] + ordered[top:place] + ordered[place + 1:]
+    return ordered
+
+
+# --- The businesses at a typed address -----------------------------------------------------------
+
+@dataclass(frozen=True)
+class AtAddress:
+    unit: str = ""                          # the unit that was typed, or ""
+    in_unit: tuple[Site, ...] = ()          # the sites on record in that unit
+    others: tuple[Site, ...] = ()           # every other site at the address, in the order of their units
+    left_out: tuple[Site, ...] = ()         # the sites whose company is not active, which a page counts and does not list (without_inactive)
+    left_out_in_unit: bool = False          # True when one of those is in the typed unit, so that no page says nothing is on record there
+
+
+def words_on_record(line: str) -> list[str]:
+    """The words of a typed street as any record may write them: 7 and 7TH, SR13 and 13, ST and SAINT. A kind of street or a direction only when the name has nothing else, because most streets share those."""
+    typed = road(line)
+    kinds_and_directions = set(STREET_KINDS) | set(DIRECTIONS)
+    words = set(name_key(line).split()[1:]) | typed.said
+    words |= {found.group(2) for word in words if (found := HIGHWAY.fullmatch(word))}
+    words |= {f"{kind}{word}" for word in words if re.fullmatch("[0-9]+[A-Z]?", word) for kind in ("SR", "CR", "US", "HWY")}
+    words |= {f"{word}{ending}" for word in words if word.isdigit() for ending in ("ST", "ND", "RD", "TH")}
+    own = {reading.name for reading in (typed.whole, *typed.others)}
+    if any(set(name) <= kinds_and_directions for name in own):   # 10 PLAZA DR and 20 N ST: the name itself is such a word
+        return sorted(words | {spelling for listed in (STREET_KINDS, DIRECTIONS) for spelling, short in listed.items() if short in typed.said})
+    return sorted(words - kinds_and_directions)
+
+
+def sites_at(backend: PlacesBackend, street: str, city: str = "", zip_code: str = "") -> AtAddress:
+    """The sites on record at a typed street address. The road is compared as address_search() compares one (rule S5).
+
+    When a site is at exactly the typed address, only those are listed. Without one, the
+    sites that fit the typed kind of street and direction, and then the others, for a note
+    with a wrong word. Every site is shown with its own address. The town works the same way: the sites in the typed city or ZIP code, with
+    those that share a ZIP code with them, because one record can say JACKSONVILLE and
+    another SAINT JOHNS for the same block. When none is there, the sites within NEAR_MILES.
+    """
+    line, unit = split_unit(street)
+    typed_road = road(line)
+    if not typed_road.number:
+        return AtAddress(unit)
+    places = [place for place in backend.at_house_number(typed_road.number, words_on_record(line)) if road_on_record(place.street).is_on(typed_road)]
+    exactly = at_typed_address((place.street for place in places), typed_road)
+    places = ([place for place in places if place.street in exactly]
+              or [place for place in places if road_on_record(place.street).fits(typed_road)] or places)
+    typed = place_typed(backend, places, city, zip_code)
+    sites = nearest_first(places, typed)
+    if typed.is_given:
+        there = [site for site in sites if typed.holds(site)]
+        zip_codes = {record.zip5 for site in there for record in site.records} - {None}
+        sites = [site for site in sites if (site in there or any(record.zip5 in zip_codes for record in site.records) if there else site.miles is not None and site.miles <= NEAR_MILES)]
+
+    def by_unit(site: Site) -> tuple:
+        digits = re.sub("[^0-9]", "", site.first("unit"))
+        return (not site.first("unit"), not digits, int(digits or 0), site.first("unit"), site.records[0].place_name, site.records[0].place_id)
+
+    in_unit = tuple(site for site in sites if unit_key(unit) and any(unit_key(record.unit) == unit_key(unit) for record in site.records))
+    return AtAddress(unit, in_unit, tuple(sorted((site for site in sites if site not in in_unit), key=by_unit)))
+
+
+def companies_of(backend: PlacesBackend, sites: tuple[Site, ...]) -> dict[str, Company]:
+    """The companies that run these sites, each under its document number."""
+    numbers = sorted({site.document_number for site in sites} - {""})
+    return {company.document_number: company for company in backend.companies(numbers)} if numbers else {}
+
+
+def without_inactive(at: AtAddress, companies: dict[str, Company]) -> AtAddress:
+    """The address without the sites whose company is not active, and those apart. A search by address lists active companies and counts the others (rule S6)."""
+    def stays(site: Site) -> bool:
+        return not site.document_number or site.document_number in companies and companies[site.document_number].status_code == "A"
+    in_unit, others = tuple(filter(stays, at.in_unit)), tuple(filter(stays, at.others))
+    left_out = tuple(site for site in at.in_unit + at.others if not stays(site))
+    return AtAddress(at.unit, in_unit, others, left_out, len(in_unit) < len(at.in_unit))
+
+
+def address_order(active: tuple[Company, ...], at: AtAddress) -> list[str]:
+    """The companies an address page can open, top to bottom: the ones in the typed unit, the ones with that principal address, and the ones that run another site there."""
+    numbers = [site.document_number for site in at.in_unit] + [company.document_number for company in active] + [site.document_number for site in at.others]
+    return list(dict.fromkeys(filter(None, numbers)))
+
+
+# --- Postgres ------------------------------------------------------------------------------------
+
+def place_from_row(row) -> Place:
+    """One row in PLACE_COLUMNS order, its fetch time in UTC. A time with no zone is left as it is, and Place refuses it."""
+    values = list(row)
+    at = PLACE_COLUMNS.index("fetched_at")
+    if isinstance(values[at], datetime) and values[at].tzinfo is not None:
+        values[at] = values[at].astimezone(timezone.utc)
+    return Place(*values)
+
+
+def spellings_of(city: str) -> list[str]:
+    """A typed city as the records may write it: ST JOHNS, ST. JOHNS and SAINT JOHNS."""
+    saint = city_key(city)
+    return sorted({city.strip().upper(), saint, saint.replace("SAINT ", "ST "), saint.replace("SAINT ", "ST. ")} - {""})
+
+
+class PostgresPlaces:
+    """The five questions, asked of the app's database. Every value travels as a parameter."""
+
+    SELECT = f"select {', '.join(PLACE_COLUMNS)} from company_places "
+    TYPED_PLACE_FIRST = "order by coalesce(zip5 = %(zip_code)s, false) desc, coalesce(city = any(%(cities)s), false) desc, place_id limit %(limit)s"
+    NAMED_SQL = SELECT + f"where string_to_array(name_key, ' ') @> %(words)s::text[] {TYPED_PLACE_FIRST}"   # the expression of the loader's index name_words
+    OF_COMPANIES_SQL = SELECT + f"where document_number = any(%(numbers)s) {TYPED_PLACE_FIRST}"
+    AT_HOUSE_NUMBER_SQL = SELECT + "where house_number = %(house_number)s and regexp_split_to_array(upper(street), '[^A-Z0-9]+') && %(words)s::text[] order by place_id limit %(limit)s"
+    COMPANIES_SQL = f"select {', '.join(COMPANY_COLUMNS)} from company_search where document_number = any(%(numbers)s) order by document_number"
+    MIDDLE = ("percentile_cont(0.5) within group (order by latitude), percentile_cont(0.5) within group (order by longitude) "
+              "from company_places where position_from = 'record' and ")
+    ZIP_MIDDLES_SQL = f"select zip5, {MIDDLE} zip5 = any(%(zip_codes)s) group by zip5"
+    CITY_MIDDLE_SQL = f"select '', {MIDDLE} city = any(%(cities)s) having count(*) > 0"
+    # percentile_cont(0.5) is the median, so one record with a wrong position does not move a middle.
+
+    def __init__(self, conn):
+        self.conn = conn                    # the connection of a search.PostgresBackend, which sets UTC
+
+    def rows(self, sql: str, **values) -> list:
+        """The rows of one question, asked inside a savepoint: when it fails, such as before the table is loaded, the connection can still answer the questions after it."""
+        with self.conn.transaction():
+            return self.conn.execute(sql, values).fetchall()
+
+    def places(self, sql: str, **values) -> list[Place]:
+        return [place_from_row(row) for row in self.rows(sql, limit=MOST_SITES, **values)]
+
+    def named(self, words: list[str], city: str, zip_code: str) -> list[Place]:
+        return self.places(self.NAMED_SQL, words=words, cities=spellings_of(city), zip_code=zip_code)
+
+    def of_companies(self, document_numbers: list[str], city: str, zip_code: str) -> list[Place]:
+        return self.places(self.OF_COMPANIES_SQL, numbers=document_numbers, cities=spellings_of(city), zip_code=zip_code)
+
+    def at_house_number(self, house_number: str, words: list[str]) -> list[Place]:
+        return self.places(self.AT_HOUSE_NUMBER_SQL, house_number=house_number, words=words)
+
+    def companies(self, document_numbers: list[str]) -> list[Company]:
+        return [company_from_row(row) for row in self.rows(self.COMPANIES_SQL, numbers=document_numbers)]
+
+    def middles(self, zip_codes: list[str], city: str) -> dict[str, tuple[float, float]]:
+        rows = self.rows(self.ZIP_MIDDLES_SQL, zip_codes=zip_codes) if zip_codes else []
+        rows = rows + self.rows(self.CITY_MIDDLE_SQL, cities=spellings_of(city)) if city.strip() else rows
+        return {name: (latitude, longitude) for name, latitude, longitude in rows}
+
+
+class FakePlaces:
+    """The five questions for the tests: places and companies held in memory, and a middle for each place name. It answers as the statements above do, the limit included."""
+
+    def __init__(self, places: list[Place] | None = None, companies: list[Company] | None = None, middles: dict[str, tuple[float, float]] | None = None):
+        self.held, self.held_companies, self.held_middles = list(places or []), list(companies or []), dict(middles or {})   # a city's middle stands under one of spellings_of(city)
+
+    def typed_place_first(self, places: list[Place], city: str, zip_code: str) -> list[Place]:
+        return sorted(places, key=lambda place: (place.zip5 != zip_code, place.city not in spellings_of(city), place.place_id))[:MOST_SITES]
+
+    def named(self, words: list[str], city: str, zip_code: str) -> list[Place]:
+        return self.typed_place_first([place for place in self.held if set(words) <= set(place.name_key.split())], city, zip_code)
+
+    def of_companies(self, document_numbers: list[str], city: str, zip_code: str) -> list[Place]:
+        return self.typed_place_first([place for place in self.held if place.document_number in document_numbers], city, zip_code)
+
+    def at_house_number(self, house_number: str, words: list[str]) -> list[Place]:
+        return [place for place in self.held if place.house_number == house_number and set(re.split("[^A-Z0-9]+", place.street.upper())) & set(words)][:MOST_SITES]
+
+    def companies(self, document_numbers: list[str]) -> list[Company]:
+        return [company for company in self.held_companies if company.document_number in document_numbers]
+
+    def middles(self, zip_codes: list[str], city: str) -> dict[str, tuple[float, float]]:
+        found = {zip_code: self.held_middles[zip_code] for zip_code in zip_codes if zip_code in self.held_middles}
+        return found | {"": self.held_middles[name] for name in spellings_of(city) if name in self.held_middles}
