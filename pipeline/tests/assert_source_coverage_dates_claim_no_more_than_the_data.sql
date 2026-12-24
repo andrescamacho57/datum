@@ -89,7 +89,7 @@ from coverage as c
 inner join {{ ref('company_flags') }} as f
     on f.flag_type = 'federal_tax_lien'
 where c.source = 'sunbiz_flr'
-  and not contains(f.caveat, 'published through ' || to_char(c.data_through, 'YYYY-MM-DD') || '.')
+  and not contains(f.caveat, 'lien files through ' || to_char(c.data_through, 'YYYY-MM-DD') || '.')
 group by c.source                                -- one row, not one per flag
 -- contains(text, piece) is TRUE when the piece appears anywhere in the text.
 
