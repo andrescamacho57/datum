@@ -3,8 +3,8 @@
 Why it exists: a page's look can only be judged by looking at it, and most page states are
 hard to reach by hand (a tie, an address with fifty companies, a search that is down). This
 script builds each state from the same invented fixture companies the tests use, so it needs
-no API key, no database and no network, and then photographs each one on a phone-wide and a
-desktop-wide screen, in the light and in the dark theme.
+no API key, no database and no network, and then photographs each one at the widths of a phone
+zoomed to 150%, a phone, a tablet and a laptop, in the light and in the dark theme.
 
     python scripts/preview_pages.py                 # screenshots under data/screens/e1/after/
     python scripts/preview_pages.py --label round1  # ... under data/screens/e1/round1/
@@ -18,11 +18,13 @@ the HTML and says that no screenshot was taken.
 
 It has two halves, and tests/test_preview_pages.py imports the first one:
     page_states()   every state as (name, what it shows, status, html). Pure Python, no browser.
-    main()          the browser half: screenshots, four measurements of each page (sideways
-                    overflow, tap targets under 44 pixels, requests to another site, and whether
-                    every match level and inactive mark is drawn the same way), the Search
-                    button while a search waits for its answer, with scripts on and off, and
-                    each report as a PDF, to count the sheets of paper it prints on.
+    main()          the browser half: screenshots, seven measurements of each page (sideways
+                    overflow, a word of the header cut in two, a header that takes two rows
+                    where one has room, a header or a landscape that stops short of an edge of
+                    the window, tap targets under 44 pixels, requests to another site, and
+                    whether every match level and inactive mark is drawn the same way), the
+                    Search button while a search waits for its answer, with scripts on and off,
+                    and each report as a PDF, to count the sheets of paper it prints on.
 
 data/ is git-ignored, so no screenshot is ever committed.
 """
@@ -49,7 +51,7 @@ from datum.web.app import create_app        # noqa: E402
 
 STATIC = ROOT / "src" / "datum" / "web" / "static"
 CODE = "a-throwaway-code-for-previews"      # not a secret: the app is never served, it is only called inside this process
-WIDTHS = (390, 1280)                        # a phone and a laptop, in CSS pixels
+WIDTHS = (240, 390, 768, 1280)              # a phone zoomed to 150%, a phone, a tablet held upright and a laptop, in CSS pixels
 SCHEMES = ("light", "dark")
 MIN_TAP = 44                                # the smallest side of something a thumb is meant to tap, in CSS pixels
 PREVIEW_HOST = "https://datum.preview"      # a made-up address. The browser's requests for it are answered from memory, never sent
@@ -240,7 +242,20 @@ MEASURE = """
     .map((el) => el.tagName.toLowerCase() + (el.className ? '.' + el.className : '')).slice(0, 8);
   const look = (el) => { const s = getComputedStyle(el); return LOOK.map((name) => s[name]).join(' | '); };
   const labels = [...document.querySelectorAll('.tag:not(.soft)')].filter(visible).map(look);
-  return {scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth, height: document.documentElement.scrollHeight, small, wide,
+  const cut = [];
+  const texts = document.createTreeWalker(document.querySelector('.site-header'), NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) {
+    for (const word of texts.currentNode.data.matchAll(/[^ \\n]+/g)) {
+      const range = document.createRange();
+      range.setStart(texts.currentNode, word.index);
+      range.setEnd(texts.currentNode, word.index + word[0].length);
+      if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) { cut.push(word[0]); }
+    }
+  }
+  const box = (name) => document.querySelector(name)?.getBoundingClientRect();
+  const under = box('.site-nav').top >= box('.brand-line').bottom;
+  const short = ['.site-header .wrap', '.land'].filter((name) => box(name) && (box(name).left > 0 || box(name).right < document.documentElement.clientWidth));
+  return {scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth, height: document.documentElement.scrollHeight, small, wide, cut, under, short,
           labels: labels.length, labelLooks: [...new Set(labels)]};
 }
 """.replace("MIN_TAP", str(MIN_TAP)).replace("LOOK", json.dumps([
@@ -356,6 +371,12 @@ def problems(measured: dict) -> list[str]:
     for name, page in measured["pages"].items():
         if page["scrollWidth"] > page["innerWidth"]:
             found.append(f"{name}: the page is {page['scrollWidth']} pixels wide on a {page['innerWidth']}-pixel screen, past the edge: {', '.join(page['wide'])}")
+        if page["cut"]:                     # one word of the header drawn on two lines, as "Conta" over "ct"
+            found.append(f"{name}: the header cuts a word in two: {', '.join(page['cut'])}")
+        if page["under"] and page["innerWidth"] >= 390:   # at 390 pixels and wider there is room for the name and the button on one row
+            found.append(f"{name}: the header takes two rows")
+        if page["short"]:                   # both are meant to run from edge to edge at every width
+            found.append(f"{name}: this stops short of an edge of the window: {', '.join(page['short'])}")
         if len(page["labelLooks"]) > 1:     # a match level or "Inactive with the state" drawn differently from another outlined tag on the same page.
                                             # "Active with the state" is not read: it alone has the soft teal behind it (question Q146)
             found.append(f"{name}: the labels on this page are drawn in {len(page['labelLooks'])} different ways: {page['labelLooks']}")

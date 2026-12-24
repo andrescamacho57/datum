@@ -376,7 +376,57 @@ def test_nothing_sets_a_width_wider_than_a_phone_also_not_through_a_variable():
         pixels = re.fullmatch(r"(\d+)px", value)
         assert value in ("100%", "34%", "auto") or (pixels and int(pixels.group(1)) <= 390), (name, value)
     breakpoints = re.findall(r"@media[^{]*\bwidth\s*[<>]=?\s*([\w.]+)", css)
-    assert set(breakpoints) == {"40rem"} and "100vw" not in css                                     # one breakpoint, and nothing as wide as the window plus its scroll bar
+    assert set(breakpoints) == {"40rem", "60rem"} and "100vw" not in css                            # two breakpoints, the second for the header's four links alone (a test below), and nothing as wide as the window plus its scroll bar
+
+
+def declared(name: str, properties: str) -> list[tuple[str, str, str]]:
+    # Every declaration of these properties, as (selector, property, value), in each rule whose selector ends in this name. The rules
+    # inside an @media block count too. Only those for paper do not, because paper has a layout of its own.
+    screen = without_comments(CSS).split("@media print")[0]
+    rules = [(selector.strip(), body) for group, body in re.findall(r"([^{};]+)\{([^{}]*)\}", screen) for selector in group.split(",")]
+    return [(selector, prop, value.strip()) for selector, body in rules if selector.endswith(name)
+            for prop, value in re.findall(rf"(?<![\w-])({properties})\s*:\s*([^;]+)", body)]
+
+
+def test_the_header_and_the_landscape_reach_both_edges_of_the_window():
+    # Dec 23, 2026 (Andres). Both stood in a centered column, and on a laptop the page looked cut off. A browser decides how wide a
+    # thing is drawn, so this test measures nothing. It reads the widths, side margins, side padding and `border-radius` that the sheet
+    # gives the header, its row, the home page's main part, the hero and the landscape, in each rule whose selector ends in one of
+    # those five names. They are typed out here, so a new one fails the test. It does not see a rule that reaches one of the five under
+    # another name, such as `.home .wrap` or `body`, or another property that moves an edge, such as `align-self` or `transform`.
+    # scripts/preview_pages.py, which is run by hand, measures the edges themselves in Chrome.
+    keeps_away = r"(?:min-|max-)?(?:width|inline-size)|(?:margin|padding)(?:-left|-right|-inline[a-z-]*)?|border-radius"
+    assert declared(".site-header", keeps_away) == [] and declared(".hero", keeps_away) == []
+    assert declared(".site-header .wrap", keeps_away) == [(".site-header .wrap", "max-width", "none")]   # which lifts the ceiling that .wrap gives every column
+    assert declared(".home main", keeps_away) == [(".home main", "max-width", "none"), (".home main", "padding", "0")]
+    assert declared(".land", keeps_away) == [(".land", "padding", "var(--space-6) var(--gutter) 5.5rem")]   # this holds the search box away from the edges, and not the color behind it
+    home = next(state for state in preview_pages.page_states() if state.name == "01_home").html
+    hero = home[home.index('<section class="hero" id="search">'):home.index('<section class="band tint" id="checks">')]
+    assert re.match(r'<section class="hero" id="search">\s*<div class="wrap wide">(?:(?!</?div).)*</div>\s*<div class="land" ', hero, flags=re.DOTALL)   # the hero's one column is closed before the landscape opens
+
+
+def test_the_heading_and_its_sentence_have_the_column_that_gives_them_two_lines_and_one():
+    # In the mockup Andres approved on Dec 17, 2026 the heading takes two lines on a laptop and the sentence under it takes one. In
+    # Chrome this column gives them that. The app had 46rem for the heading and 40rem for the sentence, and they took three and two.
+    # A browser counts the lines, so this test only holds the width.
+    assert declared(":root", "--measure-heading") == [(":root", "--measure-heading", "56rem")]
+    assert declared(".hero h1", "max-width") == [(".home .hero h1", "max-width", "var(--measure-heading)")]
+    assert declared(".lede", "max-width") == [(".lede", "max-width", "var(--measure-heading)")]
+
+
+def test_the_header_cuts_no_word_and_its_row_makes_room_in_two_ways():
+    # A page may break a long name anywhere, and until Dec 23, 2026 the header could too, so a window 640 to 887 pixels wide squeezed
+    # the four links and the button until "Contact" stood on two lines, as "Conta" over "ct". Now that no word of the header may break,
+    # a full row would push the page sideways, so it makes room in two ways. The four links wait for 60rem, because with the name and
+    # the button they need a window 888 pixels wide. And where the name and the button do not fit beside each other, in a very narrow
+    # window or with the text set large, the button goes under the name. This test reads the sheet. scripts/preview_pages.py, which is
+    # run by hand, measures the words and the page's width in Chrome.
+    assert declared(".site-header", "overflow-wrap") == [(".site-header", "overflow-wrap", "normal")]
+    assert declared(".site-header .wrap", "flex-wrap") == [(".site-header .wrap", "flex-wrap", "wrap")]
+    sheet = without_comments(CSS)
+    wide = re.search(r"@media \(width >= 60rem\) \{(.*?)\n\}", sheet, flags=re.DOTALL).group(1)
+    assert [selector.strip() for selector in re.findall(r"([^{}]+)\{", wide)] == [".site-nav .section-link", ".site-nav .section-link:hover"]   # the second breakpoint is for the four links and nothing else
+    assert re.findall(r"\.section-link[^{}]*\{([^{}]*)\}", sheet.replace(wide, "")) == [" display: none; "]   # and below it they are not drawn
 
 
 class Outline(HTMLParser):
