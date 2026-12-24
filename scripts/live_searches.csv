@@ -1,0 +1,5 @@
+typed,document_number,within,why
+barnes and noble,F06000001039,5,"Andres, Dec 23, 2026: ""and"" in place of ""&"" found nobody (pull request 127)"
+trader joes 32259,F12000003528,5,"Andres, Dec 23, 2026: the ZIP code was read as part of the name (pull request 138). TRADER JOE'S EAST INC. (F08000004915) is listed too when the model writes the apostrophe, and it is missing when the model leaves it out, so this row holds only the company that always comes"
+chick-fil-a 32259,P15000053384,5,A typed ZIP code puts the company that has it first (pull request 138)
+sinsations jacksonville,P94000000900,5,"Andres, Dec 17, 2026: a trade name registered in the typed city came too low (pull request 90)"

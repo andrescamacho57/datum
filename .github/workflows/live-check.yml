@@ -1,0 +1,28 @@
+# live-check.yml: after every release, GitHub types known searches into the live site (scripts/live_check.py).
+# It runs on GitHub's machine and not in a Claude thread, because a thread can be stopped by a usage limit right after it merged.
+name: live check
+
+on:
+  deployment_status:                           # Railway reports each release to GitHub. The job's `if` waits for the one that says "success"
+  workflow_dispatch:                           # and a button on GitHub's Actions page, to run it by hand
+
+permissions:
+  contents: read
+  issues: write                                # to open an issue when something fails, which GitHub also emails to Andres
+
+jobs:
+  live-check:
+    if: github.event_name == 'workflow_dispatch' || (github.event.deployment_status.state == 'success' && endsWith(github.event.deployment.environment, 'production'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false           # no step needs to push
+      - name: Type the known searches into the live site
+        run: python3 scripts/live_check.py --report live-check.md
+      - name: Open an issue when something failed
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh issue create --repo "$GITHUB_REPOSITORY" --title "Live check failed after release ${GITHUB_SHA::7}" --body-file live-check.md
