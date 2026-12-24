@@ -1468,7 +1468,7 @@ def test_markup_in_any_value_a_page_shows_is_escaped_and_no_template_can_switch_
 def test_an_address_that_names_no_company_gets_a_plain_404_that_repeats_nothing(browser, address):
     answer = browser.get(address)
     # Since leg E1 every page has the header (the link past it, the name, the link to a new search) and the footer (the disclaimer). Between them the 404 says what it did.
-    # Since leg H1 the footer ends with the three lines of the public page's footer: the year, the place and Datum's own contact address.
+    # Since leg H1 the footer also holds the year, the place and Datum's own contact address, and since Dec 17, 2026 it ends with the links to the terms and the privacy page.
     assert answer.status_code == 404 and seen(answer.text) == ("Datum Skip to content Datum Beta New search Not found Nothing was found at this address. Search again "
                                                                 "Sourced public-record facts, not advice. Verify on the official record before relying on them. "
                                                                 "© 2026 Datum Jacksonville, Florida hello@datumriskservices.com Terms Privacy")
@@ -2217,8 +2217,8 @@ def test_a_private_app_lets_none_of_its_pages_be_listed(browser):
             assert answer.headers["x-robots-tag"] == "noindex, nofollow", path
 
 
-def test_a_search_result_and_a_shared_link_show_the_words_of_the_public_page(browser):
-    # Typed out from the head of site/index.html, the page that search engines list today, so that the result reads the same when the app takes its place.
+def test_a_search_result_and_a_shared_link_show_the_words_of_the_old_public_page(browser):
+    # Typed out from the head of the static page that search engines listed until the app took its place on Dec 23, 2026, so that the result reads the same.
     home = browser.get("/").text
     assert "<title>Datum | Public-records checks for trade contractors</title>" in home
     assert ('<meta name="description" content="Datum checks public records on commercial clients so small trade and construction contractors can see '
