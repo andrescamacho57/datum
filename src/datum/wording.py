@@ -436,9 +436,9 @@ NO_STATUS_TAG = "Status not on record"
 LABEL_TRADES_AS = "Trades as"                                  # the style sheet draws it in capitals; a screen reader reads the words
 # What a card says matched (decision d42, Dec 24, 2026). "Possible match" on an active company with a store in the typed ZIP code
 # stood above "Strong match" on a closed one in Dallas, because a level never counted a ZIP code or a store. A label says what agrees and gives no grade.
-# They stand from the most that agrees to the least, and the tie line and the line about the order read that. The keys are places.Fit: does a name fit, and does a place fit (None when no place was typed).
+# They stand from the most that agrees to the least, and the tie line and the line about the order read that. The keys are places.Fit: does a name fit, and does a place fit (None when no place was typed, "apart" when the place is that of another location).
 MATCH_LABELS = {
-    (True, True): "Name and place match", (True, False): "Only the name matches", (True, None): "Name matches",
+    (True, True): "Name and place match", (True, "apart"): "Name and place match different locations", (True, False): "Only the name matches", (True, None): "Name matches",
     (False, True): "Similar name, place matches", (False, False): "Similar name only", (False, None): "Similar name",
 }
 LABEL_MATCHED_BY = "Trade name registration that matched"
@@ -447,6 +447,7 @@ MATCHED_BY_CITY = "The registration of the trade name {trade_name} gives a maili
 MATCHED_BY_COUNTY = "The registration of the trade name {trade_name} names {county} as its county."
 LABEL_MATCHED_AT = "Location on record that matched"      # on a report that a card's label led to, when a location decided it: the claim stands beside its record
 MATCH_CAUTIONS = {
+    (True, "apart"): "The name you typed is on record for one location of this company, and its location in the place you typed has another name. Check that this is the company you mean.",
     (True, False): "The name matches what you typed, but nothing Datum compared puts this company in the place you typed. Check that this is the company you mean.",
     (True, None): "The name matches, and you gave no house number, city or ZIP code to compare. Check that this is the company you mean.",
     (False, True): "The place matches, and the name is only similar to the one you typed. Check that this is the company you mean.",
@@ -457,8 +458,8 @@ GROUP_LABELS = "What the labels mean"
 LABEL_NAME = ("The name matches when a registered name, a trade name or the name of a location on record holds every word you typed, "
               "apart from a legal ending, \"the\" and \"and\". "
               "Otherwise it is only similar.")
-LABEL_PLACE = "The place matches when a principal address, the registration of the trade name that was found or a location on record is at the street address or in the city you typed, or when that registration names it as its county. When you typed a city, the same street address in another one does not count."
-LABEL_PLACE_ZIP = ("The place matches when a principal address, the registration of the trade name that was found or a location on record is at the street address, in the ZIP code or in the city you typed, "
+LABEL_PLACE = "The place matches when a principal address, the registration of the trade name that was found or a location on record is at the street address or in a city that begins with the one you typed, or when that registration names it as its county. When you typed a city, the same street address in another one does not count."
+LABEL_PLACE_ZIP = ("The place matches when a principal address, the registration of the trade name that was found or a location on record is at the street address, in the ZIP code or in a city that begins with the one you typed, "
                    "when that registration names that city as its county, or when a location is within 25 miles of that ZIP code. "
                    "The same street address elsewhere counts only within those 25 miles, or when its ZIP code begins with the same three digits.")      # places.NEAR_MILES
 FOLD_WHY_MATCHED = "Why this matched, and the sources"
@@ -990,14 +991,14 @@ def tie_text(count: int, level: str | None) -> str:
     return TIE_STRONG.format(count=count) if level == "Strong" else TIE_ON_LIST.format(count=count, level=level)
 
 
-def label_tie_text(labels: list[tuple[bool, bool | None]]) -> str:
+def label_tie_text(labels: list[tuple[bool, bool | str | None]]) -> str:
     """The line above a page's shortlist when the companies that agree with the most of what was typed are more than one (rule W7). Empty when there is one."""
     best = min(labels, key=list(MATCH_LABELS).index)
     count = labels.count(best)
-    return TIE_BY_LABEL[best[0], bool(best[1])].format(count=count) if count > 1 else ""
+    return TIE_BY_LABEL[best[0], best[1] is True].format(count=count) if count > 1 else ""
 
 
-def page_order_text(labels: list[tuple[bool, bool | None]], moved_up: bool = False) -> str:
+def page_order_text(labels: list[tuple[bool, bool | str | None]], moved_up: bool = False) -> str:
     """The line that says a page's shortlist is in search order (rule S12), but for the one company that decision d42 moved up. Empty when the labels already go from the most that agrees to the least."""
     if moved_up:
         return PAGE_FIT_FIRST

@@ -18,7 +18,7 @@ import pytest
 from datum import places as places_module
 from datum.load_postgres import REPO_ROOT, TABLES
 from datum.places import (
-    AT_THE_ADDRESS, DIRECTIONS, ELSEWHERE, IN_THE_PLACE, NEAR_THE_PLACE, PLACE_COLUMNS, STREET_KINDS, AtAddress,
+    AT_THE_ADDRESS, DIRECTIONS, ELSEWHERE, IN_THE_PLACE, NEAR_THE_PLACE, UNDER_ANOTHER_NAME, PLACE_COLUMNS, STREET_KINDS, AtAddress,
     FakePlaces, Found, Place, PostgresPlaces, Sign, Site, Typed, address_order, at_typed_address, companies_of, merge,
     nearest_first, only_fit, place_from_row, place_typed, road, road_on_record, sites_at, split_unit, what_fits,
     with_sites, without_inactive,
@@ -671,13 +671,14 @@ def test_every_typed_word_has_to_be_in_the_name_a_number_too():
     assert fits_for("osheas market", [owner], [place("1", "O'SHEA'S MARKET #4", "F1", zip5=HERE, key="OSHEAS MARKET")], zip_code=HERE)[0] == "F1"
 
 
-def registered(owner, name, **place):
-    """The fit of a company that the search found by this trade name alone."""
+def registered(owner, name, sites=(), **place):
+    """The fit of a company that the search found by this trade name alone, with the sites it has on record."""
     trade = TradeName(document_number=owner.document_number, trade_name=name, registration_number="X26000900009", status="active", filed_date=date(2024, 1, 1), expiration_date=date(2031, 1, 1),
                       source_url="https://dos.sunbiz.org/ficinam.html", fetched_at=owner.fetched_at, fetched_at_is_approximate=False, **place)
 
     def fit(typed_name, city="", zip_code=""):
-        found = what_fits(Found(rank([], typed_name, city, limit=None, zip_code=zip_code, trade_names=[(owner, trade)])), typed_name, city, zip_code)[owner.document_number]
+        pool = rank([], typed_name, city, limit=None, zip_code=zip_code, trade_names=[(owner, trade)])
+        found = what_fits(replace(found_for(typed_name, [owner], list(sites), city, zip_code), pool=pool), typed_name, city, zip_code)[owner.document_number]
         return found.name, found.place, found.by_registration
     return fit
 
@@ -690,6 +691,12 @@ def test_the_place_of_a_registration_is_judged_apart_from_its_name():
         assert fit(typed, city="Jacksonville") == (named, IN_THE_PLACE, in_city), typed
         assert fit(typed, city="Duval County") == (named, IN_THE_PLACE, "The registration of the trade name ZENTRIQ PLUMBING names DUVAL as its county."), typed
         assert fit(typed, city="Jacksonville", zip_code=FAR) == (named, NEAR_THE_PLACE, in_city), typed      # beside a ZIP code that is another, the city is only near
+
+
+def test_a_registration_in_the_typed_place_counts_before_a_store_there_that_has_another_name():
+    stores = place("1", "ZENTRIQ PLUMBING #4", "F1", zip5=FAR, city="MIAMI", at=(25.77, -80.20)), place("2", "NAIL BAR", "F1", street="9 OTHER RD", zip5=HERE)
+    fit = registered(company("F1", "LEGAL HOLDINGS LLC"), "ZENTRIQ PLUMBNG", stores, mailing_zip=HERE)
+    assert fit("zentriq plumbing", zip_code=HERE) == (True, IN_THE_PLACE, f"The registration of the trade name ZENTRIQ PLUMBNG gives a mailing address in ZIP code {HERE}.")
 
 
 def test_the_typed_street_in_another_town_is_not_the_typed_place():
@@ -756,10 +763,23 @@ def test_a_company_the_list_does_not_show_never_stands_alone_and_still_counts_as
 def test_a_company_known_by_the_name_of_one_store_does_not_get_the_place_of_its_other_stores():
     owner = company("F1", "LEGAL NAME HOLDINGS INC")
     typed_one, other = place("1", "QUILL & FERN #4", "F1", zip5=FAR, city="MIAMI", at=(25.77, -80.20)), place("2", "NAIL BAR", "F1", street="9 OTHER RD", zip5=HERE)
-    assert fits_for("quill and fern", [owner], [typed_one, other], zip_code=HERE) == ("", {"F1": (False, IN_THE_PLACE)})      # the store there has another name, so the name is not said to match and the place is not denied
+    assert fits_for("quill and fern", [owner], [typed_one, other], zip_code=HERE) == ("", {"F1": (True, UNDER_ANOTHER_NAME)})
+    assert fits_for("quill and fern", [owner], [typed_one, other], zip_code="32399") == ("", {"F1": (True, ELSEWHERE)})      # no store of any name is there
+    # A tax account carries the legal name whatever the sign says, and it can be cut. It counts for the place, and so does any store at the typed address.
+    for listed in ("LEGAL NAME HOLDINGS INC", "LEGAL NAME HOLDINGS OF QUILLIX"):
+        legal = replace(owner, entity_name="LEGAL NAME HOLDINGS OF QUILLIX COUNTY INC", name_key="LEGAL NAME HOLDINGS OF QUILLIX COUNTY INC") if "OF" in listed else owner
+        account = place("tax-1", listed, "F1", street="661 INVENTED BLVD", zip5=HERE)
+        rival = company("F2", "OTHER VENTURES INC"), place("3", "QUILL & FERN #9", "F2", street="9 OTHER RD", zip5=HERE)
+        assert fits_for("quill and fern", [legal], [typed_one, account], zip_code=HERE) == ("F1", {"F1": (True, IN_THE_PLACE)}), listed
+        assert fits_for("quill and fern", [legal, rival[0]], [typed_one, account, rival[1]], zip_code=HERE, street="661 Invented Blvd")[0] == "F1", listed
+    beginning = place("tax-1", "LEGAL NAME", "F1", zip5=HERE)                                                                # too short to be a name that was cut
+    assert fits_for("quill and fern", [owner], [typed_one, beginning], zip_code=HERE) == ("", {"F1": (True, UNDER_ANOTHER_NAME)})
+    assert fits_for("quill and fern", [owner], [typed_one, other], zip_code=HERE, street="9 Other Rd") == ("F1", {"F1": (True, AT_THE_ADDRESS)})
     nearby = replace(typed_one, zip5=NEAR, city="JACKSONVILLE", latitude=30.20, longitude=-81.62)
     assert fits_for("quill and fern", [owner], [nearby, other], zip_code=HERE) == ("F1", {"F1": (True, NEAR_THE_PLACE)})      # as near as the store by that name, and no nearer
     assert fits_for("quill and fern", [replace(owner, principal_zip=HERE)], [typed_one, other], zip_code=HERE) == ("F1", {"F1": (True, IN_THE_PLACE)})   # its head office is there
+    near_head_office = what_fits(found_for("quill and fern", [replace(owner, principal_zip=HERE)], [typed_one, other], zip_code=HERE), "quill and fern", zip_code=HERE)["F1"]
+    assert near_head_office.site.records[0].place_name == "QUILL & FERN #4"                                                   # the record that has the name, for the report to cite
     assert fits_for("!!", [owner], [other], zip_code=HERE)[1] == {"F1": (False, IN_THE_PLACE)}                                # a name of signs only is in no name
     named = replace(owner, entity_name="QUILL AND FERN INC", name_key="QUILL AND FERN INC")
     assert fits_for("quill and fern", [named], [typed_one, other], zip_code=HERE) == ("F1", {"F1": (True, IN_THE_PLACE)})   # its own name: every site is its place

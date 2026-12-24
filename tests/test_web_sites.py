@@ -212,6 +212,23 @@ def test_a_card_says_what_the_registration_says_when_its_name_is_only_similar():
     assert "Similar name, place matches" in card and "The registration of the trade name ZENTRIQ PLUMBING names PALM BEACH as its county." in card
 
 
+def test_a_company_whose_store_in_the_typed_place_has_another_name_says_so_and_is_not_called_similar():
+    owner = elsewhere(entity_name="LEGAL HOLDINGS LLC", name_key="LEGAL HOLDINGS LLC")[0]
+    typed_one = replace(MIAMI, place_name="QUILL & FERN #4", name_key="QUILL FERN")
+    note = {"business_name": "quill and fern", "city": "", "street": "", "is_specific": True, "zip_code": "33426"}
+
+    def pages(there):
+        browser = client_for(make(extract=lambda typed: dict(note), companies=[owner], places=FakePlaces([typed_one, there], [owner], MIDDLES))[0])
+        page = browser.post("/search", data={"note": "a note"}).text
+        return words(page), words(browser.get(re.search(r'href="(/company/[^"]+)"', page).group(1)).text)
+
+    page, report = pages(replace(STORE, place_name="NAIL BAR", name_key="NAIL BAR"))
+    assert "Which company do you mean?" in page and "Name and place match different locations" in page
+    assert "its location in the place you typed has another name" in report and f"{wording.LABEL_MATCHED_AT}: NAIL BAR" in report
+    page, report = pages(replace(ACCOUNT, place_name="LEGAL HOLDINGS LLC", name_key="LEGAL HOLDINGS"))        # a tax account under the legal name
+    assert "Is this the company you mean?" in page and "imilar name" not in page and "Check that this is" not in report
+
+
 def test_the_companies_with_the_typed_name_that_did_not_fit_on_the_list_wait_in_the_fold_too():
     chain = elsewhere(entity_name="QUILLIX LLC", name_key="QUILLIX LLC")[0]
     companies = [chain] + [replace(chain, document_number=f"T2700000000{n}", status_code="I") for n in range(8)]

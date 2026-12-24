@@ -114,7 +114,7 @@ NAME_RULE_WITH_A_CITY = NAME_RULE_WITH_NO_CITY.replace(
     "its principal city on record begins with the city you gave every word of the city you gave is in its registered name Each check mark below")
 LABEL_RULE = ("What the labels mean The name matches when a registered name, a trade name or the name of a location on record holds every word you typed, "
               "apart from a legal ending, \"the\" and \"and\". Otherwise it is only similar.")
-LABEL_RULE_WITH_A_CITY = LABEL_RULE + (" The place matches when a principal address, the registration of the trade name that was found or a location on record is at the street address or in the city you typed, or when that registration names it as its county. When you typed a city, the same street address in another one does not count.")
+LABEL_RULE_WITH_A_CITY = LABEL_RULE + (" The place matches when a principal address, the registration of the trade name that was found or a location on record is at the street address or in a city that begins with the one you typed, or when that registration names it as its county. When you typed a city, the same street address in another one does not count.")
 assert NAME_RULE_WITH_A_CITY != NAME_RULE_WITH_NO_CITY   # the replace above really found its place
 
 

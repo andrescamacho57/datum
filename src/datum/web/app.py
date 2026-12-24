@@ -90,7 +90,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException   # wha
 
 from datum import wording
 from datum.models import Fact, Identification, SiteOnPage, read_extracted
-from datum.places import ELSEWHERE, AtAddress, Found, PlacesBackend, Site, companies_of, only_fit, sites_at, what_fits, with_sites, without_inactive
+from datum.places import AtAddress, Found, PlacesBackend, Site, companies_of, only_fit, sites_at, what_fits, with_sites, without_inactive
 from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, registration_fact, site_for_page, with_licenses, with_locations
 from datum.search import AddressMatches, SearchBackend, address_after_no_name, address_search, evidence, has_zip_code, name_or_zip_code, search_kind, search_pool, shortlist, street_parts, trade_name_evidence
 from datum.web import limits, site_text
@@ -484,7 +484,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         fits = what_fits(found_sites, business_name, city, zip_code, street)
         # The label says that a place agrees only when one was typed: a street with its house number, a city or a ZIP code.
         compared = place_given or bool(street_parts(street)[0])
-        said = {number: (fit.name, fit.place < ELSEWHERE if compared else None) for number, fit in fits.items()}
+        said = {number: (fit.name, ("apart" if fit.agrees is None else fit.agrees) if compared else None) for number, fit in fits.items()}
         alone = only_fit(found_sites.pool, fits)
         in_order = sorted(zip(short.levels, short.candidates), key=lambda pair: pair[1].company.document_number != alone)   # that company first, the others as they were
         cards = [card(level, found) for level, found in in_order]

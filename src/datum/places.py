@@ -461,7 +461,8 @@ def with_sites(backend: PlacesBackend, pool: list[Candidate], business_name: str
 
 # --- What fits what was typed (decision d42) -----------------------------------------------------
 
-AT_THE_ADDRESS, IN_THE_PLACE, NEAR_THE_PLACE, ELSEWHERE = range(4)
+AT_THE_ADDRESS, IN_THE_PLACE, NEAR_THE_PLACE, UNDER_ANOTHER_NAME, ELSEWHERE = range(5)
+NAME_CUT_AT = 28                                           # the shortest length at which a county's file cuts an owner's name (docs/access/tax-roll.md)
 
 
 @dataclass(frozen=True)
@@ -470,13 +471,19 @@ class Fit:
 
     name: bool                              # a name of the company holds every typed word: its registered name, the trade name the search found, or the name of a site. A name that is one
                                             # slip away is only similar, because MARTINEZ is as near to MARTIN as POOLS is to POOLZ, and no score tells the two apart
-    place: int                              # how close it comes to the typed place: one of the four above. ELSEWHERE too when no place was typed
+    place: int                              # how close it comes to the typed place: one of the five above. ELSEWHERE too when no place was typed. UNDER_ANOTHER_NAME when only the name of
+                                            # one of its sites fits, and what the company has in the typed place is a site with a name of its own: QUILL PIZZA in Miami, and here a nail bar
     site: Site | None = None                # the site that decided the place, or the name when only a site has it. A report shows its record (CLAUDE.md rule 3). None when the company's own records decided both
     by_registration: str = ""               # what a trade name's registration says of its place, when that place is the one that decided. A report cites the registration for the same reason
 
     @property
     def both(self) -> bool:
-        return self.name and self.place < ELSEWHERE
+        return self.name and self.agrees is True
+
+    @property
+    def agrees(self) -> bool | None:
+        """Whether the place agrees, as a label says it. None when it does at a site that has another name."""
+        return None if self.place == UNDER_ANOTHER_NAME else self.place < UNDER_ANOTHER_NAME
 
 
 def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = "", street: str = "") -> dict[str, Fit]:
@@ -507,6 +514,10 @@ def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = 
             step = in_city if typed.holds(site) else NEAR_THE_PLACE if site.near and from_the_zip else ELSEWHERE
         return min(step, at_the_street(typed.holds(site), (record.zip5 for record in site.records), step < ELSEWHERE)) if site.here else step
 
+    def is_legal_name(record: Place, company: Company) -> bool:
+        listed, legal = (" ".join(typed_words(name_key(name))) for name in (record.place_name, company.entity_name))
+        return bool(listed) and (listed == legal or len(record.place_name) >= NAME_CUT_AT and legal.startswith(listed))
+
     def registered_place(trade: TradeName) -> tuple[int, str]:
         """How close the place on a trade name's registration comes, and the sentence that says so. search.rank() asks this only for a name that fits, because there it moves a company up. Here the name is judged apart."""
         if zip_code_matches(zip_code, trade.mailing_zip):
@@ -528,12 +539,13 @@ def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = 
         if candidate.city_match:
             steps.append(in_city)
         own, (registered, sentence) = min(steps), registered_place(candidate.trade_name) if candidate.trade_name else (ELSEWHERE, "")
-        # A company known here only by the name of one store: when none of the stores by that name is in the place and another one is, the store there has another name.
-        closest, by_that_name = min(by_name + found.sites.get(number, ()), key=of_site, default=None), min(by_name, key=of_site, default=None)
-        if by_that_name and not named:
-            if min(of_site(by_that_name), own, registered) == ELSEWHERE and of_site(closest) < ELSEWHERE:
-                return Fit(False, of_site(closest), closest)
-            closest = by_that_name
+        by_that_name = min(by_name, key=of_site, default=None)
+        sites = by_name + found.sites.get(number, ())
+        # A company known here only by the name of a site gets the place of a site with that name, of one that its record lists under the legal name, which says nothing of the sign, and of one at the typed address.
+        ones = sites if named or not by_name else [site for site in sites if site in by_name or of_site(site) == AT_THE_ADDRESS or any(is_legal_name(record, company) for record in site.records)]
+        closest = min(ones, key=of_site, default=None)
+        if len(ones) < len(sites) and min(own, registered, of_site(closest)) == ELSEWHERE and of_site(another := min(sites, key=of_site)) < ELSEWHERE:
+            return Fit(True, UNDER_ANOTHER_NAME, another)
         if closest and of_site(closest) < min(own, registered):
             return Fit(named or bool(by_name), of_site(closest), closest)
         return Fit(named or bool(by_name), min(own, registered), by_that_name if not named else None, sentence if registered < own else "")

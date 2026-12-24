@@ -209,7 +209,7 @@ class Identification(Frozen):
     street: str = ""
     level: Level | None = None              # the match level of the name search. None when found by address
     name_fits: bool | None = None           # places.Fit of the card this company was picked from, and None when the terminal picked it: does a name fit,
-    place_fits: bool | None = None          # and does a place (None too when no place was typed). They say what matched on the report, in place of the level
+    place_fits: bool | Literal["apart"] | None = None   # and does a place (None too when no place was typed, "apart" when only a location with another name is there). They say what matched on the report, in place of the level
     matched_at: SiteOnPage | None = None    # the location on record that decided one of the two, with its sources, when no record of the company's own did
     matched_by: Fact | None = None          # what a trade name's registration says, with its source, when its place is the one that matched
     evidence: tuple[str, ...] = ()
