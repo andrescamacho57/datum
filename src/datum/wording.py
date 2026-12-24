@@ -11,7 +11,7 @@ dbt wrote them, so that the text a contractor reads was reviewed with the rule t
 
 Three rules shape these words (docs/prompts/florida_master.md, section 6):
     W2  the summary line counts flags, and a report that shows a flag never says "No flags found".
-        Since question Q36 a released federal lien is shown on its card and left out of the count
+        A closed federal lien is shown on its card and left out of the count (questions Q36 and Q101)
     W4  a report never reassures. The words in BANNED_WORDS never appear on a page
     W6  the app never asks for an owner's name, and never shows the typed note back
 """
@@ -30,9 +30,9 @@ NO_OPEN_FLAGS = "No open flags found in the sources checked."
 CLOSED_LIENS_ONE = "1 closed lien is shown below."
 CLOSED_LIENS_MANY = "{count} closed liens are shown below."
 # Question Q36, answered by Andres on Dec 10 or 11, 2026, with these sentences given on Dec 11: a released federal lien is not
-# counted in the summary, and its card still shows as closed. When such liens are a report's only flags, NO_FLAGS would stand
-# above a lien card (rule W2 forbids that), and a count would call a released lien a flag found. So the summary then reads
-# NO_OPEN_FLAGS and one of the two sentences after it.
+# counted in the summary, and its card still shows as closed. Since Dec 24, 2026 that holds for every closed federal lien
+# (question Q101). When such liens are a report's only flags, NO_FLAGS would stand above a lien card (rule W2 forbids that),
+# and a count would call a closed lien a flag found. So the summary then reads NO_OPEN_FLAGS and one of the two sentences after it.
 CONFIRMED_ONLY = (
     "Datum shows a record only when it can confirm that the record belongs to this company. "
     "A record filed under a similar name or at a different address is not shown."
@@ -756,8 +756,8 @@ def summary_record_text(entity_type: str | None, on_record: date | None, built_o
 def summary_line(flag_count: int, sources_checked: int, closed_liens: int = 0) -> str:
     """The summary line (rule W2). With no flag shown it is exactly NO_FLAGS, and with a flag shown it never is.
 
-    flag_count is the flags a report shows that are not released federal liens, and closed_liens
-    is how many of those it shows (question Q36: models.Flag.is_released_lien says which they are). The count in the sentence is flag_count
+    flag_count is the flags a report shows that are not closed federal liens, and closed_liens
+    is how many of those it shows (models.Flag.is_closed_lien says which they are). The count in the sentence is flag_count
     alone. When closed liens are the only flags, the line says that no open flag was found
     and how many closed liens are shown below, so it never reads as an all-clear above a card.
     """

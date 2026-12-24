@@ -7,15 +7,13 @@ a bug in the type, and so each way of breaking it has a test that fails if the t
 Run from ~/datum:  pytest
 """
 
-import csv                                  # reads the report fixture's flag rows
 from datetime import date, datetime, timedelta, timezone   # fetch times with and without a time zone
-from pathlib import Path                    # the macro file and the fixture
 
 import pytest                               # the test runner; pytest.raises checks that an error IS raised
 from pydantic import ValidationError        # the error Pydantic raises when a value breaks a model's rules
 
 from datum import wording
-from datum.models import RELEASE_NOTE, AddressCandidate, Candidate, Extracted, Fact, Flag, Identification, Report, read_extracted
+from datum.models import AddressCandidate, Candidate, Extracted, Fact, Flag, Identification, Report, read_extracted
 
 FETCHED = datetime(2026, 10, 22, 19, 31, 31, tzinfo=timezone.utc)
 SUNBIZ = "https://search.sunbiz.org/Inquiry/CorporationSearch/ByDocumentNumber"
@@ -107,48 +105,25 @@ def a_lien(status="closed", flag_type="federal_tax_lien", kind="linked_record", 
                 status=status, status_note=note, caveat="an invented caveat")
 
 
-def test_a_released_federal_lien_is_shown_and_left_out_of_the_summarys_count():
-    # Question Q36. Only a linked federal lien that is closed with a release on file leaves the count. The summary still cannot be stored.
-    assert a_lien().is_released_lien is True
-    assert a_lien(note="Certificate of release filed 2026-11-16. Certificate of discharge recorded on 2022-09-21.").is_released_lien is True
+def test_a_closed_federal_lien_is_shown_and_left_out_of_the_summarys_count():
+    # Questions Q36 and Q101. A linked federal lien that is closed leaves the count, whatever closed it. The summary still cannot be stored.
+    left_out = [
+        a_lien(),                                                         # closed by a certificate of release
+        a_lien(note="Not on the state's list of active federal liens of 2027-01-03."),   # closed because the newest list leaves it out
+        a_lien(note=None),                                                # closed, and the mart named no reason: the state's file said it lapsed
+    ]
     still_counted = [
         a_lien(status="open"), a_lien(status=None),
-        a_lien(status="open", note="Certificate of discharge recorded on 2022-09-21."),   # a discharge is not a release, and the lien is open
-        a_lien(note=None),                                                # closed, and the mart named no release: closed another way, or a release with no date
-        a_lien(note="Certificate of discharge recorded on 2022-09-21."),  # closed, with a note that is not a release
-        a_lien(note="Not on the state's list of active federal liens of 2027-01-03."),   # closed because the list leaves it out: no release (question Q101)
-        a_lien(note="Note. Certificate of release filed 2026-11-16."),    # the note has to BEGIN with the mart's words, capitals and all
+        a_lien(status="open", note="Certificate of discharge recorded on 2022-09-21."),   # a discharge does not close a lien
         a_lien(flag_type="dbpr_discipline"),                              # a closed record that is not a lien
         a_lien(flag_type="duval_lien"),                                   # a county lien is a lien and can be closed, and it is not a FEDERAL lien
         a_lien(kind="company_record"), a_flag(),
     ]
-    assert [flag.is_released_lien for flag in still_counted] == [False] * len(still_counted)
-    assert a_report([a_lien()]).summary == "No open flags found in the sources checked. 1 closed lien is shown below."
-    assert a_report([a_lien(), a_lien()]).summary == "No open flags found in the sources checked. 2 closed liens are shown below."
-    assert a_report([a_flag(), a_lien(), a_lien(status="open")]).summary == "2 flags found in 2 sources checked."
-    assert a_report([a_lien(note=None)]).summary == "1 flag found in 2 sources checked."   # a lien closed with no release named is still a flag found
-    assert len(a_report([a_flag(), a_lien()]).flags) == 2                 # the released lien is still one of the report's flags, so its card is shown
-
-
-def test_the_release_note_is_the_marts_own_wording():
-    # is_released_lien reads the start of a note the flags mart writes. If the macro stops writing these words, every released lien
-    # would be counted again without any other test failing, so the macro's text is read here.
-    macro = (Path(__file__).resolve().parents[1] / "pipeline" / "macros" / "flag_rules.sql").read_text()
-    assert f"'{RELEASE_NOTE}'" in macro and RELEASE_NOTE == "Certificate of release filed "
-    # The release has to be the FIRST thing the note says. The macro builds the note from a list, and a clause put ahead of the
-    # release, such as the discharge, would make a released lien's note begin with other words.
-    note_list = macro[macro.index("array_construct_compact("):macro.index("as status_note")]
-    first_text = note_list[note_list.index("'"):]
-    assert first_text.startswith(f"'{RELEASE_NOTE}'") and note_list.count("array_construct_compact(") == 1
-    assert note_list.index(f"'{RELEASE_NOTE}'") < note_list.index("'Certificate of discharge recorded on '")
-    # And nothing at all may stand ahead of it, quoted or not: the note's expression, with its line breaks and spaces squeezed,
-    # begins with the release clause.
-    squeezed = " ".join(macro[macro.rindex("nullif(", 0, macro.index("as status_note")):macro.index("as status_note")].split())
-    assert squeezed.startswith("nullif(array_to_string(array_construct_compact( case when s.released_on is not null "
-                               f"then '{RELEASE_NOTE}' || to_char(s.released_on, 'YYYY-MM-DD') || '.' end,")
-    released = next(row for row in csv.DictReader((Path(__file__).parent / "fixtures" / "report" / "company_flags.csv").open(newline=""))
-                    if row["flag_type"] == "federal_tax_lien" and row["status"] == "closed")
-    assert released["status_note"].startswith(RELEASE_NOTE)               # and the report fixture's closed lien carries it
+    assert [flag.is_closed_lien for flag in left_out + still_counted] == [True] * len(left_out) + [False] * len(still_counted)
+    assert [a_report([flag]).summary for flag in left_out] == ["No open flags found in the sources checked. 1 closed lien is shown below."] * len(left_out)
+    assert a_report(left_out).summary == "No open flags found in the sources checked. 3 closed liens are shown below."
+    assert a_report([a_flag(), *left_out, a_lien(status="open")]).summary == "2 flags found in 2 sources checked."
+    assert len(a_report([a_flag(), *left_out]).flags) == 4                # the closed liens are still among the report's flags, so their cards are shown
 
 
 def test_the_summary_line_is_worked_out_from_the_flags_and_cannot_be_stored():

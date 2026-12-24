@@ -74,11 +74,6 @@ class Fact(Frozen):
         return wording.fetched_text(self.fetched_at, self.fetched_at_is_approximate)
 
 
-RELEASE_NOTE = "Certificate of release filed "
-# How the flags mart begins the status note of a federal lien with a release on file (pipeline/macros/flag_rules.sql,
-# federal_lien_flag_rows). A test reads the macro's text and fails if it stops writing these very words, or stops writing them first.
-
-
 class Flag(Frozen):
     """A fact shown under "Flags": something on the public record that a contractor would want to see before a job."""
 
@@ -92,20 +87,16 @@ class Flag(Frozen):
     caveat: str                             # what this line cannot tell the reader
 
     @property
-    def is_released_lien(self) -> bool:
-        """True for a federal tax lien that is closed and has a certificate of release on file: it is shown on its card, and the summary does not count it (question Q36).
+    def is_closed_lien(self) -> bool:
+        """True for a federal tax lien that is closed: it is shown on its card, and the summary does not count it (questions Q36 and Q101).
 
-        The app reads the mart's status and its status note, and no code for why a lien was
-        closed. The mart begins the note with RELEASE_NOTE whenever a dated
-        release was filed after the lien, whichever of its three ways closed the lien. So
-        the test is: a closed federal lien whose note names a release. It is not "closed BY
-        a release": a lien that lapsed or left the state's file, and has a dated release as
-        well, passes it. A closed lien with no dated release has no such note, or one that
-        says the state's list no longer holds it, and stays in the count, which says more
-        and never less (question Q101).
+        The flags mart closes such a lien in three ways: a certificate of release was filed,
+        the state's file says that it lapsed or was terminated, or the state's newest list of
+        active liens leaves it out. All three leave the count, because the card says "closed" and the
+        summary's own sentence says "closed lien". A closed record of any other kind, a
+        county lien included, stays in the count.
         """
-        return (self.kind == "linked_record" and self.flag_type == "federal_tax_lien" and self.status == "closed"
-                and (self.status_note or "").startswith(RELEASE_NOTE))
+        return self.kind == "linked_record" and self.flag_type == "federal_tax_lien" and self.status == "closed"
 
 
 class Candidate(Frozen):
@@ -297,9 +288,9 @@ class Report(Frozen):
 
     @property
     def summary(self) -> str:
-        """The summary line. It counts the flags this report shows, released federal liens aside, and says so when those are all it shows (question Q36)."""
-        released = sum(flag.is_released_lien for flag in self.flags)
-        return wording.summary_line(len(self.flags) - released, len(self.sources_checked), released)
+        """The summary line. It counts the flags this report shows, closed federal liens aside, and says so when those are all it shows (questions Q36 and Q101)."""
+        closed = sum(flag.is_closed_lien for flag in self.flags)
+        return wording.summary_line(len(self.flags) - closed, len(self.sources_checked), closed)
 
     @property
     def confirmed_only(self) -> str:
