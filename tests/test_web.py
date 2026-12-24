@@ -104,7 +104,7 @@ class Text(HTMLParser):
 
 NAME_RULE_WITH_NO_CITY = (   # the rule a shortlist's check marks stand under (question Q136), typed out: a changed word fails
     "A company matches when its registered name is the business name you typed, ignoring capitals and legal endings such as LLC, INC or CORP, "
-    "and reading anything that is not a letter A to Z or a digit as a space "
+    "counting the word AND and the sign & as the same, and reading anything that is not a letter A to Z or a digit as a space "
     "a name it is registered with the state to trade under holds every word of the business name you typed, leaving out legal endings and the words AND and THE "
     "Each check mark below stands for one of these. A company can be on the list with none of them.")
 NAME_RULE_WITH_A_CITY = NAME_RULE_WITH_NO_CITY.replace(
