@@ -2264,8 +2264,11 @@ def test_the_real_app_stops_a_search_that_takes_too_long_and_limits_the_report_p
     monkeypatch.setitem(sys.modules, "datum.extract", types.SimpleNamespace(extract_fields=lambda client, note: dict(FIELDS)))
     monkeypatch.setattr(anthropic, "Anthropic", lambda **options: object())
     monkeypatch.setenv("APP_ACCESS_CODE", CODE)
+    one_allowance, made = limits.TimeLimited, []
+    monkeypatch.setattr(limits, "TimeLimited", lambda conn: made.append("one") or one_allowance(conn))
     browser = client_for(web.create_app_from_environment())
     answer = browser.post("/search", data={"note": NOTE})
+    assert made == ["one"]                                                # both backends share it. With one each, a search would have twice the time
 
     def questions():
         """What was asked, once it is certain that a limit went out before each thing sent."""
