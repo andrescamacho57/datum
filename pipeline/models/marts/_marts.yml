@@ -387,3 +387,54 @@ unit_tests:
       rows:
           - {document_number: T01, flag_type: dbpr_license_inactive, status: inactive, status_note: 'License CGC0000001: inactive, expires 2028-08-31.', source_record_id: CGC0000001, is_shown: true}
           # CGC0000002 has no row: on probation. CGC0000003 has none: suspended. CGC0000004 has none: current and active.
+
+  - name: a_closed_lien_says_what_closed_it
+    description: >
+      Four liens on CONFIRMED links. T11 is open. T12 was released. T13 is
+      closed because the state's list of Jan 3, 2027 no longer holds it, so
+      its note names that list and its fetch time is the list's. T14 is closed
+      the same way and had a discharge before, and the note gives both, the
+      discharge first. The first list's fetch time is an estimate, so every
+      row that rests on it says so.
+    model: company_flags
+    given:
+      - input: ref('int_federal_lien_links')
+        rows:
+          - {source_record_id: L1, document_number: T11, link_status: CONFIRMED}
+          - {source_record_id: L2, document_number: T12, link_status: CONFIRMED}
+          - {source_record_id: L3, document_number: T13, link_status: CONFIRMED}
+          - {source_record_id: L4, document_number: T14, link_status: CONFIRMED}
+      - input: ref('int_federal_liens_status')
+        rows:
+          - {filing_doc_number: L1, filing_date: 2020-01-01, lien_status: open,   is_unexplained: false, filing_source_file: 20270103_FLRF.TXT.gz}
+          - {filing_doc_number: L2, filing_date: 2020-01-01, lien_status: closed, is_unexplained: false, filing_source_file: FLRF.TXT.gz, released_on: 2026-11-04, release_source_file: 20261104flre.txt.gz}
+          - {filing_doc_number: L3, filing_date: 2016-12-01, lien_status: closed, is_unexplained: false, filing_source_file: FLRF.TXT.gz, missing_from_snapshot_on: 2027-01-03, missing_from_snapshot_file: 20270103_FLRF.TXT.gz}
+          - {filing_doc_number: L4, filing_date: 2016-12-01, lien_status: closed, is_unexplained: false, filing_source_file: FLRF.TXT.gz, missing_from_snapshot_on: 2027-01-03, missing_from_snapshot_file: 20270103_FLRF.TXT.gz, discharge_recorded_on: 2022-09-21}
+      - input: ref('stg_sunbiz__flr_events')
+        rows:
+          - {published_on: 2027-01-08}
+      - input: ref('stg_datum__fetch_manifest')
+        rows:
+          - {source: sunbiz_flr, source_file: FLRF.TXT.gz,          fetched_at_utc: '2026-11-05 18:15:00', is_approximate: true}
+          - {source: sunbiz_flr, source_file: 20261104flre.txt.gz,  fetched_at_utc: '2026-11-18 04:00:00', is_approximate: false}
+          - {source: sunbiz_flr, source_file: 20270103_FLRF.TXT.gz, fetched_at_utc: '2027-01-04 08:00:00', is_approximate: false}
+      - input: ref('int_dbpr_license_links')
+        rows: []
+      - input: ref('stg_dbpr__licenses')
+        rows: []
+      - input: ref('stg_dbpr__discipline')
+        rows: []
+      - input: ref('int_dbpr_discipline_links')
+        rows: []
+      - input: ref('int_duval_party_links')
+        rows: []
+      - input: ref('int_duval_document_status')
+        rows: []
+      - input: ref('search_page_sources')
+        rows: []
+    expect:
+      rows:
+          - {document_number: T11, status: open,   status_note: null, source_file: 20270103_FLRF.TXT.gz, fetched_at: '2027-01-04 08:00:00', fetched_at_is_approximate: false}
+          - {document_number: T12, status: closed, status_note: 'Certificate of release filed 2026-11-04.', source_file: FLRF.TXT.gz, fetched_at: '2026-11-18 04:00:00', fetched_at_is_approximate: true}
+          - {document_number: T13, status: closed, status_note: "Not on the state's list of active federal liens of 2027-01-03.", source_file: FLRF.TXT.gz, fetched_at: '2027-01-04 08:00:00', fetched_at_is_approximate: true}
+          - {document_number: T14, status: closed, status_note: "Certificate of discharge recorded on 2022-09-21. Not on the state's list of active federal liens of 2027-01-03.", source_file: FLRF.TXT.gz, fetched_at: '2027-01-04 08:00:00', fetched_at_is_approximate: true}

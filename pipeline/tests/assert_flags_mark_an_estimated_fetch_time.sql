@@ -13,7 +13,7 @@
 -- compares.
 --
 -- What it does not recompute: a closed lien and a closed Duval document also
--- depend on the file their release came from, and the mart marks the flag
+-- depend on the file that closes them, and the mart marks the flag
 -- when EITHER file's time is an estimate. So the mark may be TRUE while this
 -- test's file is measured, and that is allowed. The opposite is not: the
 -- mark may never be FALSE while the record's own file is estimated.

@@ -92,12 +92,16 @@
             case when s.released_on is not null
                  then 'Certificate of release filed ' || to_char(s.released_on, 'YYYY-MM-DD') || '.' end,
             case when s.discharge_recorded_on is not null
-                 then 'Certificate of discharge recorded on ' || to_char(s.discharge_recorded_on, 'YYYY-MM-DD') || '.' end
+                 then 'Certificate of discharge recorded on ' || to_char(s.discharge_recorded_on, 'YYYY-MM-DD') || '.' end,
+            case when s.missing_from_snapshot_on is not null
+                 then 'Not on the state''s list of active federal liens of ' || to_char(s.missing_from_snapshot_on, 'YYYY-MM-DD') || '.' end
         ), ' '), '')                                 as status_note,
         -- The events on the lien, as facts. array_construct_compact builds a
         -- list and drops the NULLs; array_to_string joins what is left with
         -- a space; nullif turns an empty result into NULL. A discharge is
-        -- stated, not interpreted (ruling R6).
+        -- stated, not interpreted (ruling R6). The third line is why a lien
+        -- with no release is closed, and which list says so. The release
+        -- stays first, because the report reads the start of this note.
 
         'sunbiz_flr'                                 as source,
         s.filing_doc_number                          as source_record_id,
@@ -109,9 +113,10 @@
 
         greatest(mf.fetched_at_utc, coalesce(mr.fetched_at_utc, mf.fetched_at_utc)) as fetched_at,
         -- The later of two fetch times: the file the lien came from and, if
-        -- the lien is closed, the file its release came from. greatest
-        -- returns NULL if either side is NULL, so coalesce gives it the
-        -- first value again when there is no release.
+        -- the lien is closed, the file that closes it. That is the file its
+        -- release came from, or the list that no longer holds the lien.
+        -- greatest returns NULL if either side is NULL, so coalesce gives it
+        -- the first value again when there is no such file.
 
         'Open or closed is read from the state''s federal lien files published through '
             || to_char(t.through_date, 'YYYY-MM-DD')
@@ -130,11 +135,11 @@
         mf.is_approximate or coalesce(mr.is_approximate, false) as fetched_at_is_approximate
         {%- if possible_match %},{% endif %}
         -- TRUE when the fetch time above rests on an estimate: the file the
-        -- lien came from, or the file its release came from, has a fetch
-        -- time taken from a modification time (ruling R23). Either one is
-        -- enough, because the fact rests on both files. coalesce turns the
-        -- NULL of "no release" into FALSE, so an open lien is judged on its
-        -- own file alone.
+        -- lien came from, or the file that closes it, has a fetch time taken
+        -- from a modification time (ruling R23). Either one is enough,
+        -- because the fact rests on both files. coalesce turns the NULL of
+        -- "no such file" into FALSE, so an open lien is judged on its own
+        -- file alone.
         {% if possible_match -%}
         l.link_reason
         -- WHY the link is AMBIGUOUS (zip_differs, before_company_filed ...).
@@ -146,7 +151,9 @@
     left join manifest as mf
         on mf.source = 'sunbiz_flr' and mf.source_file = s.filing_source_file
     left join manifest as mr
-        on mr.source = 'sunbiz_flr' and mr.source_file = s.release_source_file
+        on mr.source = 'sunbiz_flr'
+        and mr.source_file = coalesce(s.release_source_file, s.missing_from_snapshot_file)
+        -- Never both: a lien with a later release is closed by the release.
     {% if possible_match -%}
     left join {{ ref('possible_match_reasons') }} as pr
         on pr.link_reason = l.link_reason
