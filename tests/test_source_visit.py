@@ -214,17 +214,15 @@ def refuse() -> None:
     raise OSError("refused")
 
 
-@pytest.mark.parametrize("connect, code", [(lambda: FileServer(listing()), 0), (refuse, 1)])
-def test_the_command_prints_the_visit_and_its_exit_code_says_whether_all_answered(monkeypatch, capsys, connect, code):
+@pytest.mark.parametrize("connect, last_line", [(lambda: FileServer(listing()), "Every publisher answered."), (refuse, "At least one publisher did not answer.")])
+def test_the_command_prints_the_visit_and_ends_without_an_error_when_a_publisher_refuses(monkeypatch, capsys, connect, last_line):
     monkeypatch.setattr("datum.sunbiz_flr.connect", connect)
     monkeypatch.setattr("datum.http_fetch.fetch", web)
     monkeypatch.setattr(tax_roll, "DUVAL_MAX_AGE", timedelta.max)         # the command goes by today's date, and the page is of December 2026
     monkeypatch.delitem(sys.modules, "datum.source_visit")                # or Python warns that the module is loaded already
-    with pytest.raises(SystemExit) as ended:
-        runpy.run_module("datum.source_visit", run_name="__main__")
+    runpy.run_module("datum.source_visit", run_name="__main__")           # a SystemExit with an error code would fail the test
     said = capsys.readouterr().out.splitlines()
-    assert ended.value.code == code and said[0].startswith("Visit of ")
-    assert said[-1] == ("Every publisher answered." if code == 0 else "At least one publisher did not answer.")
+    assert said[0].startswith("Visit of ") and said[-1] == last_line
 
 
 def test_four_publishers_take_twenty_minutes_at_most():

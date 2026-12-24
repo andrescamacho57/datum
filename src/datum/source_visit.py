@@ -18,12 +18,14 @@ terms are an open question (Q4). It writes nothing to disk and needs no secret.
 
 Run from ~/datum with the project's virtual environment active:
     PYTHONPATH=src python -m datum.source_visit
-Exit code 0 means that every publisher answered, and 1 that at least one did not.
+A publisher that does not answer is a result of the visit and not a fault of the program, so the exit
+code is 0 all the same, and the log names the publisher. Any other code means that the program itself
+broke. Railway tells GitHub about a run that ends with another code as if a release had failed, and
+that sets off the live check's alarm about the web app (issue 166, Dec 24, 2026).
 """
 
 import re
 import signal
-import sys
 from collections.abc import Callable
 from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
@@ -153,4 +155,4 @@ def visit(connect: Callable = sunbiz_flr.connect, ask: Ask = fetch, say: Say = p
 
 
 if __name__ == "__main__":
-    sys.exit(0 if visit() else 1)
+    visit()
