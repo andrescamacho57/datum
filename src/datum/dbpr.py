@@ -1,47 +1,36 @@
-"""dbpr.py: download and validate the DBPR construction license files.
+"""dbpr.py: what a healthy DBPR construction license file looks like, and the check of one.
 
 DBPR = Florida Department of Business and Professional Regulation. It publishes free CSV
 files of construction licensees and of discipline cases against licensed contractors.
 Where the files live, their layouts and the site's terms: docs/access/dbpr.md.
 
-What this module does, in order:
-    1. download: one HTTPS request per file, saved under data/raw/dbpr/ (gitignored). Every
-       downloaded file gets one row in the fetch manifest (manifest.py, ruling R23).
-    2. validate: BEFORE anything is loaded into Snowflake, check the file is the shape we
-       expect: the right header (or NO header, for the license file, which must start
-       with data), the right number of columns on every row, enough rows, and a complete
-       last line. A file that fails is reported loudly and must not be loaded.
+BEFORE anything is loaded into Snowflake, validate() checks that a file is the shape we
+expect: the right header (or NO header, for the license file, which must start with data),
+the right number of columns on every row, enough rows, and a complete last line. A file
+that fails is reported loudly and must not be loaded.
+
+Nothing here downloads. DBPR's server turns programs away, and Datum never works around
+that (question Q138). A person downloads a file, and dbpr_drop.py takes it in.
 
 Run from ~/datum with the project's virtual environment active:
-    python src/datum/dbpr.py download     # fetch every file in FILES, then validate each
-    python src/datum/dbpr.py validate     # validate the files already on disk (no network)
-
-No secrets are needed: the files are public and need no login.
+    python src/datum/dbpr.py validate     # check the first files, the ones of Nov 12, 2026
 """
 
 import csv                                  # reads quote/comma delimited text the way the state writes it
-import ssl                                  # builds the settings for a verified HTTPS connection
 import sys                                  # command-line arguments and the exit code
-import time                                 # a short pause between downloads, to be polite to the server
-import urllib.request                       # Python's built-in HTTP client: no extra package to install
 from collections.abc import Iterator        # the type of a function that hands over its results one at a time
 from dataclasses import dataclass           # a decorator that writes __init__ and friends for a class of plain fields
 from pathlib import Path                    # file paths that work on any operating system
 
-import truststore                           # verifies HTTPS certificates against the operating system's trusted list (already in the venv)
-
 try:                                        # imported as datum.dbpr (pytest puts src/ on the import path)
-    from datum.manifest import MANIFEST_PATH, backfill, record_fetch
+    from datum.manifest import MANIFEST_PATH, backfill
 except ModuleNotFoundError:                 # run as a script: Python puts src/datum/ on the path, so the sibling module is plain `manifest`
-    from manifest import MANIFEST_PATH, backfill, record_fetch
+    from manifest import MANIFEST_PATH, backfill
 
 # --- Settings -------------------------------------------------------------------------
 SOURCE = "dbpr"                                            # this source's name in the fetch manifest
 REPO_ROOT = Path(__file__).resolve().parents[2]            # this file is src/datum/dbpr.py → go up 2 folders to ~/datum
-RAW_DIR = REPO_ROOT / "data" / "raw" / "dbpr"              # where downloads land; data/ is gitignored
-USER_AGENT = "datum-dbpr/0.1 (andres@datumriskservices.com)"  # tells the state who is downloading and how to reach us
-TIMEOUT_SECONDS = 120                                      # give up on a stalled download instead of hanging forever
-PAUSE_SECONDS = 2                                          # wait between files: sequential and unhurried
+RAW_DIR = REPO_ROOT / "data" / "raw" / "dbpr"              # where the files we hold are kept; data/ is gitignored
 ENCODING = "latin-1"                                       # one byte = one character, so no byte can fail to decode
 
 LICENSE_BASE = "https://www2.myfloridalicense.com/sto/file_download/extracts/"   # licensee extracts folder
@@ -86,19 +75,6 @@ class DbprFile:
     def path(self, raw_dir: Path = RAW_DIR) -> Path:
         """Where this file lives on disk."""
         return raw_dir / self.file_name     # e.g. data/raw/dbpr/CONSTRUCTIONLICENSE_1.csv
-
-    def download(self, raw_dir: Path = RAW_DIR, manifest_path: Path = MANIFEST_PATH) -> Path:
-        """Fetch the file with ONE request, save it and add its fetch-manifest row. No retry: a failure is reported, not hidden."""
-        raw_dir.mkdir(parents=True, exist_ok=True)                 # create data/raw/dbpr/ if it isn't there yet
-        target = self.path(raw_dir)                                # the final file name
-        partial = target.with_name(target.name + ".part")          # download under a temporary name first
-        request = urllib.request.Request(self.url, headers={"User-Agent": USER_AGENT})   # the request, with our identity attached
-        tls = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)      # verify the server's certificate with the system's trusted list (this Python ships without its own)
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS, context=tls) as response:   # open the connection (raises on HTTP errors like 404)
-            partial.write_bytes(response.read())                   # write the bytes exactly as received: raw stays raw
-        partial.replace(target)                                    # rename only after the whole file arrived, so a half file never has the real name
-        record_fetch(SOURCE, target, self.url, manifest_path=manifest_path)   # one manifest row: address, UTC time now, size, checksum
-        return target                                              # hand back the path for the next step
 
     def rows(self, text: str) -> Iterator[list[str]]:
         """The rows of the file. One that cannot be read as rows, such as a file with a quote mark that never closes, is broken too."""
@@ -172,7 +148,7 @@ def discipline_file(fiscal_year: str) -> DbprFile:
 
 
 DISCIPLINE_FILES = tuple(discipline_file(fiscal_year) for fiscal_year in DISCIPLINE_FISCAL_YEARS)
-FILES: tuple[DbprFile, ...] = (LICENSE_FILE, *DISCIPLINE_FILES)     # everything `download` and `validate` work through, in order
+FILES: tuple[DbprFile, ...] = (LICENSE_FILE, *DISCIPLINE_FILES)     # everything `validate` works through, in order
 
 
 def backfill_manifest(raw_dir: Path = RAW_DIR, manifest_path: Path = MANIFEST_PATH) -> int:
@@ -182,21 +158,16 @@ def backfill_manifest(raw_dir: Path = RAW_DIR, manifest_path: Path = MANIFEST_PA
 
 
 def main(argv: list[str]) -> int:
-    """Command line: `download` fetches then validates; `validate` only checks what's on disk."""
-    command = argv[1] if len(argv) > 1 else ""                     # the word after the script name
-    if command not in ("download", "validate"):                    # anything else: show how to use it
-        print("usage: python src/datum/dbpr.py download|validate")
+    """Command line: `validate` checks the files that are on disk under DBPR's own names."""
+    if argv[1:] != ["validate"]:                                   # anything else: show how to use it
+        print("usage: python src/datum/dbpr.py validate")
         return 2                                                   # 2 = "you called me wrong", by Unix convention
     failures = 0                                                   # how many files failed
-    for index, dbpr_file in enumerate(FILES):                      # one file at a time, in order
+    for dbpr_file in FILES:                                        # one file at a time, in order
         try:
-            if command == "download":
-                if index > 0:                                      # no pause before the first file
-                    time.sleep(PAUSE_SECONDS)
-                dbpr_file.download()                               # one request for this file
-            report = dbpr_file.validate()                          # shape check, always
+            report = dbpr_file.validate()
             print(f"OK    {report.file_name}: {report.file_lines} lines, {report.data_rows} data rows")
-        except (DbprValidationError, OSError) as error:            # OSError covers network and disk failures
+        except (DbprValidationError, OSError) as error:            # OSError covers disk failures
             failures += 1
             print(f"FAIL  {dbpr_file.file_name}: {error}")         # loud, and we carry on to the next file
     return 1 if failures else 0                                    # a non-zero exit code tells the shell something failed

@@ -34,7 +34,7 @@ The starting points in the brief were both correct. A fiscal year runs July to J
 
 - The page has **no clause on automated download, redistribution or commercial use**, allowing or forbidding. The site's general Disclaimer page (<https://www2.myfloridalicense.com/disclaimer/>) has no such clause either; it covers email addresses as public records.
 - **robots.txt** (<https://www2.myfloridalicense.com/robots.txt>, fetched 2026-11-12T06:47Z) disallows only `/wp-admin/`, `/wp-includes/`, `/wp-content/`, `/xmlrpc.php` and `/author/*`. The download folders `/sto/` and `/pro/` are not disallowed. No `Crawl-delay`.
-- **No published rate limit.** `src/datum/dbpr.py` makes one request per file, in sequence, with a 2-second pause and no retry, and sends a User-Agent with a contact address. A weekly refresh is six requests.
+- **No published rate limit.** On 2026-11-12 `src/datum/dbpr.py` made one request per file, in sequence, with a 2-second pause and no retry. That command is gone since 2026-12-24, because the host turns programs away (question Q138).
 
 Nothing forbids the download, so the leg went ahead. Whether silence is enough for showing this data in a paid product is a question for Andres and counsel, not answered here.
 

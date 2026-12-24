@@ -5,13 +5,14 @@
 --   discipline  contractor_disc_lic_<years>.csv    one header row, 17 fields per row, one file per fiscal year
 -- Where they come from, layouts and terms: docs/access/dbpr.md.
 --
--- Before this script: download and VALIDATE the files (nothing is loaded that failed validation):
---     python src/datum/dbpr.py download
+-- The first 6 files were downloaded on 2026-11-12. Before they are loaded again, VALIDATE them (nothing is loaded
+-- that failed validation):
+--     python src/datum/dbpr.py validate
 --
 -- This script is safe to rerun, and it is meant to be run TWICE (same pattern as script 13):
 --   1. Run it once to create the formats, stages and tables (the COPYs find no files).
 --        snow sql -c datum -f snowflake/14_dbpr_raw.sql
---   2. Upload the 6 files from the VS Code terminal:
+--   2. Upload the first 6 files from the VS Code terminal:
 --        cd ~/datum/data/raw/dbpr
 --        snow sql -c datum -q "PUT file://$PWD/CONSTRUCTIONLICENSE_1.csv @datum.raw.dbpr_licenses_stage AUTO_COMPRESS=TRUE"
 --        snow sql -c datum -q "PUT file://$PWD/contractor_disc_lic_*.csv @datum.raw.dbpr_discipline_stage AUTO_COMPRESS=TRUE"
