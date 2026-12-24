@@ -689,16 +689,17 @@ estimate is Dec 25, 2026.
 9. Copy seven DBPR license type names into the seed by hand.
 10. Answer question Q125 on a shortlist of inactive exact names.
 11. Say in the app design brief that a shortlist has a rule group.
-12. Read dotted legal endings such as P.A. and L.L.P. in a name search.
-13. Take each DBPR license from its newest file before weekly loads.
-14. Load a newer DBPR construction file before Aug 31, 2027.
-15. Tag version 0.1.0; refresh README.md and docs/PROJECT_CONTEXT.md.
-16. Correct three untrue sentences on the public page under site/.
-17. Check the 11 new draft cases and grow the test set toward 50.
-18. Keep customer outreach running beside the build.
-19. Decide whether a report or address card may print a care-of name.
-20. Revisit question Q145 with the lawyer review.
-21. Google Maps listing as a confirmation hint (after launch).
+12. Say in both app briefs and the MVP plan which pages may be listed.
+13. Read dotted legal endings such as P.A. and L.L.P. in a name search.
+14. Take each DBPR license from its newest file before weekly loads.
+15. Load a newer DBPR construction file before Aug 31, 2027.
+16. Tag version 0.1.0; refresh README.md and docs/PROJECT_CONTEXT.md.
+17. Correct three untrue sentences on the public page under site/.
+18. Check the 11 new draft cases and grow the test set toward 50.
+19. Keep customer outreach running beside the build.
+20. Decide whether a report or address card may print a care-of name.
+21. Revisit question Q145 with the lawyer review.
+22. Google Maps listing as a confirmation hint (after launch).
 
 Later: a lawyer's review of the questions under "Needs a lawyer before launch", which is no longer a launch
 step because on Dec 10, 2026 Andres decided the MVP needs no paid legal review; dissolutions between

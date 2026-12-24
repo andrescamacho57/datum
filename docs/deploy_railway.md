@@ -189,10 +189,11 @@ pgrep cloudflared
 
 **Why.** The bare domain today serves the static page from the Cloudflare Workers project `datum-site` (`site/README.md`). The app's home page replaces it.
 
-1. In https://dash.cloudflare.com, **Compute** > **Workers & Pages**, open `datum-site`, the **Domains** tab, and remove `datumriskservices.com` 🟡. That frees the name.
-2. In Railway, add a second custom domain, `datumriskservices.com`, to the app service.
-3. Add Railway's two records in Cloudflare's **DNS** tab: the `CNAME` with the name `@`, and the `TXT`. ✅ "Railway supports CNAME Flattening", which Cloudflare does for a `CNAME` at the root. Set it to **DNS only** as in step 7 🟡 (Railway's own example for a root domain shows the orange cloud; the grey one should work the same, with Railway's certificate).
-4. Wait for Railway's certificate.
+1. Check that search engines may list the app's home page, because Google lists the static page at this address today (question Q135). First, https://app.datumriskservices.com/robots.txt must say `Allow: /`. Second, open https://app.datumriskservices.com, right-click the page, choose **View Page Source** and search the source for `noindex`, which must not be there. If either check fails, stop here, because the move would put that Google result at risk.
+2. In https://dash.cloudflare.com, **Compute** > **Workers & Pages**, open `datum-site`, the **Domains** tab, and remove `datumriskservices.com` 🟡. That frees the name.
+3. In Railway, add a second custom domain, `datumriskservices.com`, to the app service.
+4. Add Railway's two records in Cloudflare's **DNS** tab: the `CNAME` with the name `@`, and the `TXT`. ✅ "Railway supports CNAME Flattening", which Cloudflare does for a `CNAME` at the root. Set it to **DNS only** as in step 7 🟡 (Railway's own example for a root domain shows the orange cloud; the grey one should work the same, with Railway's certificate).
+5. Wait for Railway's certificate.
 
 `www.datumriskservices.com` is not covered here. Add it the same way if you want it.
 
