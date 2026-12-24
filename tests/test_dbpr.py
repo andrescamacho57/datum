@@ -96,6 +96,13 @@ def test_empty_file_is_rejected(tmp_path):
         LICENSE_FILE.validate(tmp_path)
 
 
+def test_a_file_whose_rows_cannot_be_read_is_rejected(tmp_path):
+    # After a quote mark that never closes, the rest of the file is one field, and Python reads no field over 131,072 characters.
+    (tmp_path / LICENSE_FILE.file_name).write_bytes(b'"' + b"06,QB,ACME BUILDERS INC\n" * 10_000)
+    with pytest.raises(DbprValidationError, match="field larger than field limit"):
+        LICENSE_FILE.validate(tmp_path)
+
+
 def test_backfill_adds_an_approximate_row_for_each_file_on_disk(tmp_path):
     # Only the license file is "on disk" here; the five discipline files are absent and get no row.
     (tmp_path / LICENSE_FILE.file_name).write_bytes((FIXTURES / "construction_license_20.csv").read_bytes())
@@ -108,7 +115,7 @@ def test_backfill_adds_an_approximate_row_for_each_file_on_disk(tmp_path):
 def test_the_program_cannot_ask_a_server_for_a_file():
     # No program of Datum's asks DBPR's server (question Q138). This only reads the program's text, so it sends nothing, also on the day it fails.
     imported = re.findall(r"^\s*(?:from|import) +(\S+)", Path(dbpr.__file__).read_text(encoding="utf-8"), re.MULTILINE)
-    assert set(imported) == {"csv", "sys", "dataclasses", "pathlib", "datum.manifest", "manifest"}   # none of them can open a connection
+    assert set(imported) == {"csv", "sys", "collections.abc", "dataclasses", "pathlib", "datum.manifest", "manifest"}   # none of them can open a connection
 
 
 def test_validate_reports_each_file_and_fails_when_one_is_broken(monkeypatch, capsys):
