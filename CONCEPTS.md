@@ -1186,13 +1186,14 @@ phone first and is all Python. A report does not change while somebody reads it,
 
 ## Look a Name Up in Both Spellings, Then Check What the Second One Brings (Dec 23)
 
-- This is the "&" of the Nov 26 section again, one step earlier in the search. Datum stores a name without its
-  punctuation, and so the invented company IBIS & REED ROOFING, LLC is stored as IBIS REED ROOFING LLC. The fix of Nov
-  26 taught step 2, the ranking, to ignore a typed "and". Step 1, the lookup, still compared every letter.
-- **Why the lookup missed it.** Step 1 compares trigrams, which are three characters in a row. The typed "Ibis and
-  Reed" breaks into 14 different ones. Four of them belong to the word AND, and the stored name holds only the other
-  10. That is 10 out of 14, or 0.71, and step 1 asks for at least 0.75. So the company never reached the ranking, and
-  no ranking rule could have brought it back.
+- This is the "&" of the Nov 26 section again, one step earlier in the search. Datum searches a copy of each name
+  without its punctuation, called its key, and so the invented company IBIS & REED ROOFING, LLC has the key IBIS REED
+  ROOFING LLC. The fix of Nov 26 taught one test, whether a name holds every typed word, to leave out a typed "and".
+  The cut-off of step 1, the lookup, still compared every letter.
+- **Why the lookup missed it.** Step 1 compares trigrams, which are three characters in a row. Postgres first adds two
+  spaces before each word and one after it, and so the word AND alone gives four. The typed "Ibis and Reed" gives 14
+  different ones, and the key holds only the 10 that do not come from AND. That is 10 out of 14, or 0.71, and step 1
+  asks for at least 0.75. So the company never reached the ranking, and no ranking rule could have brought it back.
 - **How many it hid.** Of the 242,991 active companies registered with an "&" between two words, 16,708 could not be
   found by typing the full name with "and". Longer names mostly passed, because four trigrams weigh less among many.
 - **The fix (pull request 127).** A name with "and" or "&" is now looked up in both spellings, and the two answers are
@@ -1206,9 +1207,9 @@ phone first and is all Python. A report does not change while somebody reads it,
 - **The lesson.** When a stored key has dropped a symbol, look the name up in every way that a person can type that
   symbol. Then check each extra answer against what was typed, because the second question can bring back far more
   than the company it was meant to find.
-- **The tradeoff.** The database has to answer one more question for such a name. In the speed check, 95 of 100
-  searches for names with "and" or "&" finished within 1.4 seconds, where it was 0.7. A name with neither is looked up
-  once, as before.
+- **The tradeoff.** The database has to answer one more question for such a name. When 60 such names were timed on a
+  test machine, 95 of 100 searches finished within 1.4 seconds, where it was 0.7. A name with neither is looked up
+  once, as before. Over all kinds of names, 95 of 100 finish within 0.6 seconds, and the target is 1.
 
 ---
 
@@ -1243,14 +1244,15 @@ phone first and is all Python. A report does not change while somebody reads it,
 - For pull request 127, 218 faults were planted one at a time, and the tests caught 209. One of them was "every answer
   of the other spelling is kept", which is the fault that the first version of the change really had.
 - **The 9 that survived were read one by one.** Two change nothing that the code does, and so no test could catch
-  them. Three move a cut-off of 80 to 77, 78 or 79, and no pair of words in the tests scores in that gap. Four are
-  small gaps, such as a name that begins with "&", and the pull request lists them.
+  them. Three move the similarity from which two words count as the same, which is 80 out of 100, to 77, 78 or 79, and
+  no pair of words in the tests scores in that gap. Four are small gaps, such as a name that begins with "&", and the
+  pull request lists them.
 - An earlier section, "A Check That Can't Fail Proves Nothing", says to ask what input would make a check fail. This
   turns the question around: the fault goes into the code, and the tests have to answer.
 - **The lesson.** A fault that survives is a question. Either it changes nothing, or a test is missing, or the gap is
   small enough to accept and write down.
-- **The tradeoff.** It takes one run of the tests for each fault. And it tries the tests only against faults that
-  somebody thought of. When the rule itself is wrong, the tests guard the wrong rule just as firmly.
+- **The tradeoff.** It takes one run of the tests for each fault. And it tries the tests only against the faults that
+  were planted. When the rule itself is wrong, the tests guard the wrong rule just as firmly.
 
 ---
 
@@ -1272,7 +1274,7 @@ phone first and is all Python. A report does not change while somebody reads it,
 
 - dbt can keep such a table by itself. It calls the table a snapshot and names the two dates `dbt_valid_from` and
   `dbt_valid_to` ([dbt docs](https://docs.getdbt.com/docs/build/snapshots)). Datum has none yet. The word has a second
-  meaning in these notes: a snapshot file is the state's full list on one day.
+  meaning in these notes: a snapshot file is the state's list as it stood on one day.
 - **The lesson.** Choose before the first change comes. An overwritten value is gone from the table, and only an older
   copy can bring it back.
 - **The tradeoff.** A type 2 table grows with every change, and every query has to say which date it asks about. A

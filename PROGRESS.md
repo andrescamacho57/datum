@@ -680,7 +680,7 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
   wrote the rule and a dated history of each choice into `docs/model_policy.md`. Pull request 123 took the
   model's name out of the Florida brief. Pull request 124 put the model and its effort level, which is how much
   it thinks before it answers, into `.claude/settings.json`. So a new Claude Code session that starts in the
-  repo's top folder uses them.
+  repo's top folder uses them, in the terminal and in the VS Code panel.
 - **The documents.** Pull request 113 shortened the project instructions, and pull request 114 brought older
   documents in step with the launch rule (decisions d32 and d36). Pull requests 115 and 116 did the same for
   the Florida brief, the file Claude Code builds from, and for the MVP plan, the plan for the first version,
@@ -695,8 +695,8 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
 ### Day 15, later — 2026-12-24, just after midnight: a typed "and" finds "&", and three answers on the search
 
 - **Two merges.** Andres said yes to pull requests 127 and 128, and Railway had each one live within two minutes
-  of its merge. The search that had found nobody was then repeated in the live app, the bookstore chain's name
-  with "and" and an extra s, and it listed five companies of the chain.
+  of its merge. The name typed with "and" on Dec 23, a bookstore chain's with an extra s, was then searched again
+  in the live app, and it listed five companies of the chain.
 - **Pull request 127.** A name typed with "and" now also finds a company registered with "&", and the other way
   round. The launch numbers did not move: the right company is among the first five for 783 of the 1,000 test
   notes, and 99 of 100 companies are found in five tries. Names with either of the two are slower. On the test
@@ -706,7 +706,7 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
 - **Three answers from Andres.** "And" and "&" will count as the same word when companies are put in order
   (question Q152). When a name finds nobody, the app will search the address that was typed (question Q153).
   Among names that fit, a company with exactly the typed ZIP code will come first (question Q105). None of the
-  three is in the app yet.
+  three is in the app yet. The pull requests that build them will also mark the questions as answered.
 - **The study notes.** `CONCEPTS.md` gains five sections, on two spellings of one name, what a saved test set
   cannot show, mutation testing, slowly changing dimensions, and `robots.txt` against `noindex`. It also corrects
   a sentence that said hooks always run. `UNIX_COMMANDS.md` gains the flags that choose a model for one session.
