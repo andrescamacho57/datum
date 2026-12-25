@@ -414,5 +414,13 @@
   "why": "Andres's answer of Dec 25, 2026 to question Q81. 60,084 of the 477,133 trade names that a search can find run out on Dec 31, 2026, the renewed ones included, because Datum learns of a renewal only from the state's next whole list, in January. Leaving them out would have hidden many shops that are still registered. The note claims only what the state's list says.",
   "status": "Approved",
   "revisit": "When the January 2027 list is loaded: count how many of the 60,084 were renewed. If few were, leaving them out is the better rule for the end of 2027."
+ },
+ {
+  "id": "d52",
+  "date": "Dec 25, 2026",
+  "decision": "Review rounds alone no longer bring a change to Andres. When the third review still finds an Important problem, the author steps back and chooses a different approach, a smaller change, or dropping it. One new attempt gets three reviews of its own, and if it ends the same way, it is dropped. A dropped change gets one line in the day's message. This replaces the answer to question Q65.",
+  "why": "Andres's answers of Dec 25, 2026: they agreed to remove the limit on rounds as a reason to wait for them, because it is on none of the six items of the owner's list. They asked that a dead end can't use up the allowance, and that the rule follows best practice. Anthropic's Claude Code team has its reviewer ask the author to step back and reconsider the approach after three rounds, because an agent that writes and an agent that reviews can keep each other busy without end (https://claude.dev/blog/solving-code-review-at-anthropic/). That article names no limit on new attempts. The limit of one is Datum's own, kept from the rule before.",
+  "status": "Approved",
+  "revisit": "With the scorecard: how many changes needed a new attempt, and how many were dropped."
  }
 ]
