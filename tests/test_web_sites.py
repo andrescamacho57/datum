@@ -1114,6 +1114,17 @@ def test_an_address_counts_what_it_leaves_out_beside_the_companies_it_lists():
     assert counted in words(client_for(app).post("/search", data={"note": "a note"}).text)
 
 
+def test_the_count_of_more_sources_is_of_records_and_not_of_locations():
+    companies = [replace(company, principal_address_1="100 INVENTED PLAZA") if company.document_number == fx.NO_FLAG_COMPANY else company for company in fx.load_companies()]
+    sign = [fx.a_location(number, "INVENTED SIGN", fx.NO_FLAG_COMPANY, unit="3") for number in ("9003", "tax-3")]                   # one location, two records
+    lamp = fx.a_location("9004", "INVENTED LAMP", fx.NO_FLAG_COMPANY, unit="4")
+    page = an_address([STORE, *sign, lamp], companies=companies).text
+    fold = next(card for card in cards(page) if "INVENTED SIGN" in card).split('<details class="fold more-sources">')[1]
+    assert words(fold).startswith("3 more sources") and fold.count('<p class="source">') == fold.count("Fetched") == 3
+    unit = next(card for card in cards(page) if "INVENTED AIR #1" in card)
+    assert "Sources Florida food store permit 9001" in words(unit) and "<details" not in unit      # its own record and its company's are two sources, both in view
+
+
 def test_an_address_page_says_only_what_its_lists_hold():
     companies = [replace(company, principal_address_1="100 INVENTED PLAZA") if company.document_number in (CHAIN, fx.NO_FLAG_COMPANY) else company for company in fx.load_companies()]
     sign = fx.a_location("9003", "INVENTED SIGN", fx.NO_FLAG_COMPANY, unit="3")
