@@ -1330,7 +1330,7 @@ warehouse in between, that would be plain ETL.
 - **The lesson.** Postgres holds a copy, so nobody corrects a record there. A mistake is fixed in Snowflake and loaded
   again, because the next load would overwrite a fix made in the copy.
 - **The tradeoff.** Lookups are fast and never wake the warehouse, but the app is only as fresh as the last load, and
-  a full load needs room for two copies of the data (`docs/adr/0001-serving-layer.md`).
+  a full load needs room for two copies of the data (`docs/hosting_options.md`).
 - **How strict the word is.** *Fundamentals of Data Engineering* describes reverse ETL as sending data back to the
   data sources ([chapter 9](https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch09.html)). Datum
   sends nothing back to the state. Databricks also uses the word for copying warehouse tables into Postgres for an app
