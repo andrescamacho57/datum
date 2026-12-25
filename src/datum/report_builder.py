@@ -585,7 +585,7 @@ def with_difference(card: Candidate, search: Found, found: SearchCandidate, fit:
         return card
     typed = ", ".join(part for part in (wording.title_case(street) if another_street else "", wording.title_case(city) if another_city else "") if part)
     recorded = ", ".join(part for part in (wording.title_case(line) if another_street else "", wording.place_title_case(place) if another_city else "") if part)
-    text = (wording.DIFFERENT_LOCATION if location else wording.DIFFERENT_PRINCIPAL).format(typed=typed, recorded=recorded)
+    text = (wording.DIFFERENT_LOCATION if location else wording.DIFFERENT_PRINCIPAL).format(typed=typed.rstrip("."), recorded=recorded.rstrip("."))   # the sentence brings its own period: "700 UNIVERSE BLVD."
     return card.model_copy(update={"different": Difference(
         headline=wording.MAY_BE_DIFFERENT[another_street, another_city],
         detail=(location.place if another_city else on_record).model_copy(update={"text": text}) if location else company_fact(company, text),
