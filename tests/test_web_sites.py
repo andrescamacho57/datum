@@ -495,7 +495,7 @@ def test_a_report_lists_the_company_s_locations_each_with_its_record():
     many = [replace(MIAMI, place_id=str(n), place_name=f"INVENTED AIR #{n}", street=f"{n} INVENTED AVE", house_number=str(n), citation=f"Florida food store permit {n}", latitude=25.77 - n / 1000) for n in range(100, 131)]
     listed = section(report_for([*many, STORE, ACCOUNT], zip_code="33426"))
     text = words(listed)
-    assert "<h2>32 Florida locations found on record</h2>" in listed and wording.SITES_ORDER in text
+    assert "<h2>32 Florida locations found on record</h2>" in listed
     before, fold = listed.split('<details class="fold sites">')
     assert before.count('<div class="site">') == 3 and fold.count('<div class="site">') == MOST_IN_FOLD
     assert "<summary>29 more locations</summary>" in fold and "4 more not listed here." in words(fold)
@@ -514,21 +514,15 @@ def test_a_report_lists_the_company_s_locations_each_with_its_record():
 def test_a_report_s_locations_are_sorted_by_what_was_typed(fields, first):
     other = replace(MIAMI, place_id="1", place_name="QUARTZ GRILL", name_key="QUARTZ GRILL", street="8 INVENTED AVE", house_number="8", city="AVENTURA")
     listed = section(report_for([other, STORE, MIAMI], **fields))
-    assert first in words(listed.split('<div class="site">')[1]) and words(listed).count(wording.SITES_ORDER) == 1
+    assert first in words(listed.split('<div class="site">')[1])
     if first != "QUARTZ GRILL":
         assert "QUARTZ GRILL" in words(listed.split('<div class="site">')[3])                    # the ones under another name are last
-    # Two reviews found "the nearest come first" untrue for some searches (question Q163), so the page doesn't say it.
-    assert "nearest" not in words(listed).lower()
+    assert not re.search("nearest|come first|sorted", words(listed), flags=re.IGNORECASE)            # reviews found every such sentence untrue in rare cases (question Q163)
 
 
-@pytest.mark.parametrize("fields, said", [({}, False), ({"zip_code": ""}, True)])
-def test_a_report_says_that_its_locations_are_sorted_only_when_something_was_typed(fields, said):
-    assert (wording.SITES_ORDER in words(section(report_for([STORE, MIAMI], **fields)))) is said
-
-
-def test_a_report_with_one_location_has_no_order_and_no_fold():
+def test_a_report_with_one_location_has_no_fold():
     listed = section(report_for([STORE], zip_code="33426"))
-    assert "<h2>1 Florida location found on record</h2>" in listed and wording.SITES_ORDER not in words(listed) and "<details" not in listed
+    assert "<h2>1 Florida location found on record</h2>" in listed and "<details" not in listed
     assert "<summary>1 more location</summary>" in section(report_for([STORE, MIAMI, *(replace(MIAMI, place_id=str(n), street=f"{n} INVENTED AVE", house_number=str(n)) for n in (50, 60))], zip_code="33426"))
 
 

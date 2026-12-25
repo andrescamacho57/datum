@@ -44,8 +44,7 @@
 {% endif %}
 {% if report.sites %}<section class="locations">
 <h2>{{ report.sites.heading }}</h2>
-{% if report.sites.order %}<p>{{ report.sites.order }}</p>
-{% endif %}{% set sources_below = false %}{% for site in report.sites.first %}<div class="site">
+{% set sources_below = false %}{% for site in report.sites.first %}<div class="site">
 {% include "_site.html" %}</div>
 {% endfor %}{% if report.sites.others %}<details class="fold sites"><summary>{{ report.sites.others_line }}</summary>
 {% for site in report.sites.others %}<div class="site">

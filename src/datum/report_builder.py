@@ -486,7 +486,9 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
 
 
 def sites_in_report(backend: PlacesBackend, document_number: str, identification: Identification | None) -> SitesInReport | None:
-    """The company's locations on record for its report, in the order of its card, with the first MOST_OPEN standing open. None when no record lists one."""
+    """The company's locations on record for its report, in the order of its card, with the first MOST_OPEN standing open. None when no record lists one.
+
+    The page doesn't say how they are sorted: three reviews found such a sentence untrue in rare cases (question Q163)."""
     business_name, city, zip_code, street = (identification.business_name, identification.city, identification.zip_code, identification.street) if identification else ("", "", "", "")
     records = backend.of_companies([document_number], city, zip_code)
     if not records:
@@ -496,7 +498,7 @@ def sites_in_report(backend: PlacesBackend, document_number: str, identification
     not_listed = len(sites) - len(first) - len(others)
     return SitesInReport(
         heading=wording.count_text(len(sites), wording.SITES_ONE, wording.SITES_MANY) if all_read else wording.SITES_SOME,
-        order=wording.SITES_ORDER if len(sites) > 1 and any((business_name, city, zip_code, street)) else "", first=first, others=others,
+        first=first, others=others,
         others_line="" if not others else wording.count_text(len(sites) - len(first), wording.REPORT_SITES_ONE_MORE, wording.REPORT_SITES_MORE) if all_read else wording.REPORT_SITES_SOME_MORE,
         not_listed="" if not_listed <= 0 else wording.SITES_NOT_LISTED.format(count=not_listed) if all_read else wording.SITES_NOT_LISTED_SOME,
     )
