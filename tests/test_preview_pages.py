@@ -26,7 +26,7 @@ BANNED = re.compile(r"\b(" + "|".join(W4_WORDS) + ")", re.IGNORECASE)
 EXPECTED = {
     "01_home": 200, "02_shortlist_tie": 200, "03_shortlist_rank_order": 200, "04_shortlist_mixed": 200, "04b_shortlist_another_street": 200,
     "05_address_results": 200, "06_address_only_inactive": 200, "07_address_too_many": 200, "08_address_not_found": 200,
-    "09_ask_for_more": 200, "10_search_unavailable": 503, "11_not_found": 404,
+    "09_ask_for_more": 200, "09b_license_number": 200, "10_search_unavailable": 503, "11_not_found": 404,
     "12_report_federal_lien": 200, "13_report_inactive_license": 200, "14_report_inactive_company": 200,
     "15_report_new_company": 200, "16_report_no_flags": 200, "17_report_from_shortlist": 200, "17b_report_with_locations": 200, "17c_report_another_street": 200, "18_report_possible_match": 200,
     "19_terms": 200, "20_privacy": 200,
@@ -80,6 +80,7 @@ def test_each_state_shows_the_thing_it_is_named_for():
     assert "too many companies to list them" in text["07_address_too_many"]
     assert "No company matches." in text["08_address_not_found"]
     assert "That describes a business but doesn't name one." in text["09_ask_for_more"]
+    assert "That looks like a license number." in text["09b_license_number"] and '<p class="action"><a href="https://www.myfloridalicense.com/' in states["09b_license_number"].html
     assert "The search is unavailable right now, so no company is shown." in text["10_search_unavailable"]
     assert "Nothing was found at this address." in text["11_not_found"]
     assert "1 flag found in 3 sources checked. 1 closed lien is shown below." in text["12_report_federal_lien"]   # one open lien is counted, and the closed one is named (questions Q36 and Q101)

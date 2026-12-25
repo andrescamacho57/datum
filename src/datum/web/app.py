@@ -6,6 +6,7 @@
                                                               └▶ neither: ask for a business name or an address, and show no company
                                      A name search that finds nobody goes on to the companies at the address, when the note gives one (question Q153).
                                      A page that lists companies is answered with its own address, the next line, and not with the page (decision d44).
+    GET  /search                     goes to the home page, where the search box is
     GET  /results/{code}             that page, as it was made, for an hour at most. So the Back button finds it again
     GET  /company/{document_number}  the report for one company
     GET  /matching                   how Datum matches companies: the rules that are the same for every search
@@ -61,7 +62,7 @@ Four rules shape this file (docs/prompts/florida_master.md, section 6):
 
 Two spending caps guard the extraction step, the one part of a search that is billed (Dec 17, 2026,
 for the public beta): a number of searches per network address in a sliding window, and a number of
-calls a day for the whole app. When either is reached the page says to try again later and no call
+calls a day for the whole app. When either is reached the page says so, and how long the wait is for the first, and no call
 is made. src/datum/web/limits.py holds both and the settings that size them. It also holds the time one
 request may keep the database busy, after which Postgres stops the question it is on (Dec 24, 2026).
 
@@ -75,6 +76,7 @@ the home page's sections and the footer's contact address, is in datum.web.site_
 
 import base64                               # decodes the "Authorization: Basic ..." header
 import logging                              # the app's log. It never receives the note
+import re                                   # the shape of a license number
 import secrets                              # compare_digest (a comparison that takes the same time for any input) and random tokens
 import threading                            # a lock, because requests are answered on several threads
 import time                                 # a clock for forgetting old shortlists
@@ -127,6 +129,11 @@ SECURITY_HEADERS = {
     # number, because the search answers a document number only by POST (docs/access/sunbiz.md, tested 2026-09-15).
 }
 SUNBIZ_DOCUMENT_SEARCH = "https://search.sunbiz.org/Inquiry/CorporationSearch/ByDocumentNumber"   # the form's action; its host is the one form-action allows
+DBPR_LICENSE_SEARCH = "https://www.myfloridalicense.com/portalsearches/VerifyLicensee"   # the page a license line of a report links to (dbpr_license_search_url in pipeline/dbt_project.yml, ruling R27)
+LICENSE_NUMBER = re.compile(r"((dbpr|florida|license|lic|number|no)\b[\s.:#]*)*#?\s*[a-z]{2,3}[\s-]?\d{6,8}", re.IGNORECASE)
+# A note that is a license number and nothing else: two or three letters, then six to eight digits, such as CGC0000001. Five digits would
+# take in a state and a ZIP code, FL 32202. A note that also names a business is searched by that name. The pattern also takes a few notes
+# that are no license, such as "tel 5550100", which name nothing to search for either. The page says "looks like" and keeps the search box.
 SITE_ADDRESS = "https://datumriskservices.com"   # the site's one address. A listed page gives it as its canonical address, so that a search engine does not list the same page again at app.datumriskservices.com
 # It is typed out here and never read from a request, because a request can name any host it likes.
 MAPS_SEARCH = "https://www.google.com/maps/search/?api=1&query="   # Google's documented Maps URLs search form; api=1 is required and 1 is its only value
@@ -457,17 +464,24 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.address_not_found_text(found.house_number, city_given=bool(city)), read_as=read_as, form=True, counts=left_out)
         return address_page(request, found, at, shown, left_out, street, city, zip_code, read_as, typed=typed)
 
+    @app.get("/search")
+    def search_box():
+        """Somebody opened the search's own address, from the address bar or a bookmark. Anything written after it in the address is dropped, not searched."""
+        return RedirectResponse("/", status_code=303)
+
     @app.post("/search")
     def search(request: Request, note: str = Form("")):
         """The note comes in the BODY of a POST. From here it goes to the extraction step and nowhere else."""
         visitor = limits.visitor_address(request.client.host if request.client else "", request.headers, caps.client_ip_header)
         if not caps.searches.allow(visitor):    # checked before anything else, so a script that sends empty notes is slowed down too
-            return page(request, "message.html", status=429, heading=wording.SEARCH_HEADING, message=site_text.LIMIT_VISITOR, form=False)
+            return page(request, "message.html", status=429, heading=wording.SEARCH_HEADING, message=site_text.limit_visitor_text(caps.searches.minutes_to_wait(visitor)), form=False)
         note = note.strip()
         if not note:
             return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.NOTE_EMPTY, form=True)
         if len(note) > MAX_NOTE:
             return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.NOTE_TOO_LONG, form=True)
+        if LICENSE_NUMBER.fullmatch(note):      # Datum has no search by license number, and a pattern can tell, so no model call is spent
+            return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.LOOKS_LIKE_A_LICENSE_NUMBER, license_search=DBPR_LICENSE_SEARCH, form=True)
         if not caps.model_calls.take():         # the day's allowance is spent: no call is made, so nothing more is billed
             return page(request, "message.html", status=429, heading=wording.SEARCH_HEADING, message=site_text.LIMIT_TODAY, form=False)
         try:

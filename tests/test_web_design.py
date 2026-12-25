@@ -488,7 +488,7 @@ def test_every_page_has_one_main_heading_headings_in_order_a_labelled_box_and_th
 def test_the_new_interface_text_is_held_in_wording_and_says_nothing_about_a_company():
     # Typed out here, so a change to any of them is a change to this test too. The home page shows the example once, under the box.
     new_text = (wording.NAV_NEW_SEARCH, wording.SKIP_TO_CONTENT, wording.SEARCH_EXAMPLE, wording.SEARCH_BUSY)
-    assert new_text == ("New search", "Skip to content", "For example: acme roofing jacksonville", "Searching…")
+    assert new_text == ("New search", "Skip to content", "For example: florida power and light juno beach", "Searching…")
     banned = re.compile(r"\b(" + "|".join(W4_WORDS) + ")", re.IGNORECASE)
     for text in new_text:
         assert not banned.findall(text), text
@@ -554,7 +554,7 @@ def test_the_motion_script_reads_nothing_typed_sends_nothing_holds_no_word_and_i
     home = (WEB / "templates" / "index.html").read_text()
     assert home.count('<script src="/static/motion.js" defer></script>') == 1 and "data-typing=\"{{ s.TYPING_EXAMPLES|join('|') }}\"" in home
     assert [path.name for path in TEMPLATES if "motion.js" in path.read_text()] == ["index.html"]   # only the home page loads it
-    assert site_text.TYPING_EXAMPLES == ("acme roofing jacksonville", "acme plumbing saint augustine")   # typed out: made-up names, and no bar inside one
+    assert site_text.TYPING_EXAMPLES == ("florida power and light juno beach", "publix super markets lakeland")   # typed out, with no bar inside one. Real companies, so that whoever types one finds it (question Q124)
     assert wording.SEARCH_EXAMPLE.endswith(site_text.TYPING_EXAMPLES[0])
     css = without_comments(CSS)
     still = re.findall(r"@media \(prefers-reduced-motion: reduce\)\s*\{((?:[^{}]*\{[^{}]*\})+)\s*\}", css)
