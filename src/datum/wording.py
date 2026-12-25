@@ -856,8 +856,6 @@ TAX_ROLL_PAGE_LINK = "the state's tax roll page"
 # Outside Jacksonville a tax account has no page of its own, so its link is named for what it opens, and the citation gives the county and the account number.
 HEADING_AT_ADDRESS = "Businesses on record that match this address"
 HEADING_IN_UNIT = "Matches in unit {unit}"
-NOTHING_IN_UNIT = "No location that matches is on record in unit {unit}."
-NOTHING_LISTED_IN_UNIT = "What is on record in unit {unit} is not listed, because Datum found no active company that runs it."
 HEADING_PRINCIPAL_HERE = "Companies with a matching principal address"
 HEADING_SITES_HERE = "Businesses with a matching location on record"
 HEADING_OTHER_SITES_HERE = "Other matching locations on record"

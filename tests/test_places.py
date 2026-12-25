@@ -442,6 +442,8 @@ def test_the_typed_unit_comes_first_and_the_others_follow_in_the_order_of_their_
     nobody = sites_at(backend, "11112 Invented Blvd #99", "Jacksonville")
     assert nobody.unit == "99" and nobody.in_unit == () and len(nobody.others) == 5       # the unit is not on record: the page can say so and list the rest
     assert len(sites_at(backend, "11112 Invented Blvd").others) == 6                      # no place typed: every city
+    assert sites_at(backend, "11112 Invented Boulevard", "Jacksonville", "32223", "suite 8") == at                      # the unit beside the street, as the extraction step hands it on
+    assert sites_at(backend, "11112 Invented Blvd #14", typed_unit="#8").unit == "14" and sites_at(backend, "11112 Invented Blvd", typed_unit="").unit == ""
     assert sites_at(backend, "11112 Invented Blvd #0").in_unit == ()                      # a unit of nothing but zeros is not the lack of one
 
 
@@ -618,8 +620,7 @@ def test_an_address_names_no_company_that_is_not_active_and_keeps_its_sites_apar
     at = AtAddress("8", (a_site("T1", "8"), a_site("T3", "8")), (a_site("T3", "2"), a_site(None, "3"), a_site("T9", "4")))
     left = without_inactive(at, {"T1": BRAND, "T3": OLD})                  # T3 is inactive, and T9 is not among the companies the app holds
     assert (left.unit, left.in_unit, left.others) == ("8", (a_site("T1", "8"),), (a_site(None, "3"),))
-    assert left.left_out == (a_site("T3", "8"), a_site("T3", "2"), a_site("T9", "4")) and left.left_out_in_unit
-    assert not without_inactive(AtAddress("8", (a_site("T1", "8"),), (a_site("T3", "2"),)), {"T1": BRAND, "T3": OLD}).left_out_in_unit
+    assert left.left_out == (a_site("T3", "8"), a_site("T3", "2"), a_site("T9", "4"))
 
 
 # --- What fits what was typed (decision d42) ------------------------------------------------------
