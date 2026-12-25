@@ -42,17 +42,12 @@
 {% endfor %}</ul>
 {% endfor %}
 {%- endmacro %}
-{# The one source line for a company's trade-name lines (Dec 18, 2026). The registration's number stands as text, in the citation, and
-   the link says what it opens: the state's general search page, where the reader enters that number. A card and a fold's list each say
-   it once, where before every trade-name line ended in a link of its own that was worded as if it opened the registration. #}
-{# Question Q79 (Dec 18, 2026): when the fact carries the sentence about the registration's own page, the link is named as that page.
-   The link's words follow the sentence and never the address, so the two cannot disagree. #}
-{% macro trade_source(fact) -%}
-<small>{{ w.LABEL_TRADE_NAME_SOURCE }}: {{ fact.citation }} · {{ fact.fetched_text }} · {{ record_link(fact, text=(w.TRADE_NAME_PAGE_LINK if fact.text == w.TRADE_NAME_PAGE_NOTE else w.TRADE_NAME_SOURCE_LINK)) }}. {{ fact.text }}</small>
+{# The source of a sentence that states another record than the ones a card lists in view: a location's. Nothing for the company's own record and for the trade name's. #}
+{% macro other_source(fact, candidate) -%}
+{% if fact.citation != candidate.source.citation and not (candidate.trade_source and fact.citation == candidate.trade_name.citation) %} <small>({{ w.LABEL_SOURCE }}: {{ record_link(fact) }} · {{ fact.fetched_text }})</small>{% endif %}
 {%- endmacro %}
-{% macro matched(facts, company_source=None, trade=None) -%}
+{% macro matched(facts) -%}
 <ul class="matched">
-{% for fact in facts %}<li><span class="agree" aria-hidden="true">{{ w.CHECK_MARK }}</span> {{ fact.text }}{% if company_source and fact.citation != company_source.citation and not (trade and fact.citation == trade.citation) %} <small>({{ w.LABEL_SOURCE }}: {{ record_link(fact) }} · {{ fact.fetched_text }})</small>{% endif %}</li>
-{% endfor %}{% if trade and facts | selectattr("citation", "equalto", trade.citation) | list %}<li class="trade-source">{{ trade_source(trade) }}</li>
-{% endif %}</ul>
+{% for fact in facts %}<li><span class="agree" aria-hidden="true">{{ w.CHECK_MARK }}</span> {{ fact.text }}</li>
+{% endfor %}</ul>
 {%- endmacro %}

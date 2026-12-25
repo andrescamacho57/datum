@@ -256,16 +256,17 @@ def test_a_cards_tags_are_styled_by_one_rule_and_only_the_active_tag_has_the_sof
 
 def test_a_card_reads_top_to_bottom_in_the_order_andres_gave_and_its_fold_is_closed():
     # Dec 18 and 24, 2026: name, the trade-name pill, the addresses beside a pin (a location in or near the typed place first, else the principal one), the fold of the other locations, the tags, the
-    # license line, and one closed fold with the reasons, the document number and every source. It fails if a part of the card is moved, if the reasons stand open on the card again, or if
-    # the pin is drawn with a fill or a color of its own. The template is read, so the order holds for every card.
+    # license line, one sentence when nothing above it explains the match, and the sources in view, each with the day it was fetched. A license's source and a location's wait in one closed fold.
+    # It fails if a part of the card is moved, if the company's own source goes behind a tap again, or if the reasons come back onto the card. The template is read, so the order holds for every card.
     card = (WEB / "templates" / "_candidate.html").read_text()
     parts = ["<h2>", '<p class="trades-as">', '(("location", "principal") if leads else ("principal", "location"))', '<p class="where-label">{{ candidate.sites.label }}</p>', "links.address_row(candidate.street, candidate.place, ", '<details class="fold sites">', '<p class="tags">',
-             '<p class="license">', '<details class="fold why">', '<ul class="reasons">', '<p class="docnum">', '<p class="source license-source">', '<p class="source site-records">', '<p class="source">', '<p class="source trade-source">']
+             '<p class="license">', '<p class="reason as-recorded">', '<div class="card-sources">', "links.record_link(candidate.source, candidate.document_number)", "{{ candidate.source.fetched_line }}", "{{ candidate.trade_source.fetched_line }}",
+             '<details class="fold more-sources">', "{{ candidate.licenses[0].fetched_line }}", "{{ record.fetched_line }}"]
     places = [card.index(part) for part in parts]
     assert places == sorted(places) and all(card.count(part) == 1 for part in parts)
-    assert card.count("<ul") == 1 and card.index('<details class="fold why">') < card.index('<ul class="reasons">') < card.rindex("</details>")   # every reason is inside the last fold
-    assert card.rindex('<p class="source') < card.rindex("</details>") and "LABEL_SOURCE" not in card[:card.index('<details class="fold why">')]   # and so is every source
-    assert "candidate.evidence" not in card and "candidate.mark" not in card  # the old bullets, with the status among them, and the mark beside the name are gone
+    in_view = card[card.index('<div class="card-sources">'):card.index('<details class="fold more-sources">')]
+    assert "<details" not in in_view and card.count("<details") == 2 and card.count("fetched_line") == 4   # the company's own record and its trade name's stand open, and every source has its day
+    assert "candidate.why" not in card and "candidate.evidence" not in card and "candidate.mark" not in card   # the reasons are in the page's one fold, and the old bullets and the mark beside the name are gone
     # The head of a report lays the name, the pill and the address out in the same order, with the card's own classes, so one set of rules styles both (Dec 18, 2026).
     report = (WEB / "templates" / "report.html").read_text()
     head = [report.index(part) for part in ('<h1 class="company">', '<p class="trades-as"><span class="trade-name"><span class="trade-label">{{ w.LABEL_TRADES_AS }}</span>',
@@ -301,7 +302,7 @@ def test_a_card_reads_top_to_bottom_in_the_order_andres_gave_and_its_fold_is_clo
     assert all(part in road for part in ("text-decoration: underline", "text-decoration-color: var(--rule)", "text-decoration-thickness: 1.5px", "text-underline-offset: 4px"))
     assert re.search(r"\narticle \{[^}]*border: 1px solid var\(--rule\);", screen)   # the card's own line is that color
     assert "fill: none" in arrow and "stroke: var(--teal)" in arrow and "text-decoration" not in rules[".where .place"]
-    assert "color: var(--muted)" in rules[".docnum"] and "font-size: var(--text-xs)" in rules[".docnum"]
+    assert "font-size: var(--text-sm)" in rules[".card-sources"] and "display: block" in rules[".fetched"]   # the day has a line of its own
 
 
 def test_no_color_in_the_style_sheet_is_green_or_red():
@@ -726,7 +727,7 @@ def test_a_folds_summary_row_is_at_least_44_pixels_tall_and_every_fold_starts_cl
     assert re.search(r"--tap:\s*2\.75rem;", CSS)                          # 2.75 times the browser's 16-pixel text: 44 pixels
     folded = [path for path in TEMPLATES if 'class="fold"' in path.read_text()]
     assert sorted(path.name for path in folded) == ["address.html", "report.html", "shortlist.html"]
-    assert '<details class="fold why">' in (WEB / "templates" / "_candidate.html").read_text()   # a card's own fold has a second class, and is held to the same rules
+    assert '<details class="fold more-sources">' in (WEB / "templates" / "_candidate.html").read_text()   # a card's own fold has a second class, and is held to the same rules
     folded.append(WEB / "templates" / "_candidate.html")
     for path in folded:
         text = path.read_text()

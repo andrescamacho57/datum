@@ -181,6 +181,7 @@ def page_states() -> list[State]:
         search(client(fields=plaza, places=FakePlaces(locations(fx.LIEN_COMPANY) + [fx.a_location("9100", "INVENTED NAILS", unit="2")], companies))))
     add("24_locations_without_a_company", "A name that no company has and a location on record does",
         search(client(companies=[], fields={**in_a_zip, "business_name": "Invented Nails"}, places=FakePlaces([fx.a_location("9100", "INVENTED NAILS")], [], MIDDLES))))
+    add("25_matching", "How Datum matches companies, the page behind the link in a list's fold", client().get("/matching"))
     return made
 
 

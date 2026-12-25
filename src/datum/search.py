@@ -562,6 +562,20 @@ FILLER_WORDS = frozenset({"AND", "THE"})
 # either word put any name that spells it out above the company meant (review of Nov 26, 2026).
 
 
+def words_as_written(name: str) -> list[str]:
+    """The words of a name as it is written, sign for sign, without the legal ending and FILLER_WORDS, and with a full stop or a comma left off.
+
+    It is for what a page SAYS about a name, never for matching. The comparisons above read
+    A+ as A and JOE'S as JOE S, which is right for finding a company and wrong for a
+    sentence such as "the name you typed". Here A+ stays A+, so a sentence that rests on
+    this can only say too little.
+    """
+    words = [word.strip(".") for word in re.split(r"[\s,]+", name.upper().replace("\u2019", "'")) if word.strip(".")]
+    while len(words) > 1 and SUFFIX_PATTERN.fullmatch(" " + words[-1].replace(".", "")):
+        words.pop()
+    return [word for word in words if word not in FILLER_WORDS | {"&"}]
+
+
 def typed_words(search_key: str) -> list[str]:
     """The words of a typed name that the every-word test looks for: trailing legal suffixes and FILLER_WORDS left out.
 
@@ -1533,49 +1547,6 @@ def evidence(candidate: Candidate, city_given: bool, status_marked: bool = False
     status = candidate.company.status_code
     if not (status_marked and status == "I"):   # on a shortlist an inactive company's status is the mark beside its name, so it is not said a second time
         reasons.append(wording.EVIDENCE_ACTIVE if status == "A" else wording.EVIDENCE_INACTIVE if status == "I" else wording.EVIDENCE_NO_STATUS)
-    return reasons
-
-
-def why_matched(candidate: Candidate, city_given: bool) -> list[tuple[str, bool]]:
-    """The reasons of evidence() as whole sentences, for the fold of a shortlist card: (sentence, whether it is the trade-name registration's statement).
-
-    The same tests as evidence() in the same order, with two differences. The status is
-    left out whatever it is, because the card says it in a tag above the fold. And the
-    trade-name sentence is one of three, by how close the carried trade name is to the
-    typed name: equal (trade_similarity of 100), holding every typed word, or only close.
-    The second part of each pair is True for a sentence that states the fictitious-name
-    registration, which has its own source and fetch time, so the caller can give the
-    sentence that record's provenance and not the company's (CLAUDE.md rule 3).
-    """
-    if candidate.exact_name:
-        reasons = [(wording.WHY_EXACT_NAME, False)]
-    elif candidate.found_by_registered_name:
-        reasons = [(wording.WHY_SIMILAR_NAME.format(similarity=candidate.similarity), False)]
-    else:
-        reasons = [(wording.WHY_NAME_NOT_FOUND.format(similarity=candidate.similarity), False)]
-    trade_name = candidate.trade_name
-    if trade_name is not None:
-        sentence = (wording.WHY_TRADE_NAME_TYPED if candidate.trade_similarity == 100
-                    else wording.WHY_TRADE_NAME_EVERY_WORD if candidate.trade_every_word else wording.WHY_TRADE_NAME_CLOSE)
-        reasons.append((sentence.format(trade_name=trade_name.trade_name, registration_number=trade_name.registration_number), True))
-        if candidate.trade_place_agrees:
-            reasons.append((wording.WHY_TRADE_PLACE_COUNTY.format(county=trade_name.registration_county) if candidate.trade_place_by_county
-                            else wording.WHY_TRADE_PLACE_CITY.format(city=trade_name.mailing_city), True))
-        if candidate.trade_zip_agrees:
-            reasons.append((wording.WHY_TRADE_ZIP.format(zip_code=trade_name.mailing_zip), True))
-    if candidate.zip_match:
-        reasons.append((wording.WHY_ZIP_MATCHES, False))
-    if city_given:
-        if candidate.city_match:
-            reasons.append((wording.WHY_CITY_MATCHES, False))
-        elif candidate.city_in_short:
-            reasons.append((wording.WHY_CITY_IN_SHORT.format(city=candidate.company.principal_city), False))
-        elif candidate.company.principal_city:
-            reasons.append((wording.WHY_OTHER_CITY.format(city=candidate.company.principal_city), False))
-        else:
-            reasons.append((wording.WHY_NO_CITY, False))
-        if candidate.city_in_name:
-            reasons.append((wording.WHY_CITY_IN_NAME, False))
     return reasons
 
 

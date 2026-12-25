@@ -81,6 +81,42 @@ TERMS_SECTIONS = (
     # The two caps of src/datum/web/limits.py, from the pull request that adds them.
 )
 
+# --- How Datum matches companies: /matching, one tap from every list of companies (Andres, Dec 24, 2026) ---
+# What is the same for every search. A list says only why ITS companies are on it (wording.WHY_NAME and the lines under it).
+MATCHING_TITLE = "How Datum matches companies"
+MATCHING_INTRO = "Datum compares the name and place you type with Florida's public records. These rules are the same for every search."
+MATCHING_SECTIONS = (
+    ("When a name matches",
+     ("A name matches when a registered name, a trade name or the name of a location on record holds every word you typed. "
+      "Legal endings such as LLC, INC and CORP don't count, and neither do \"the\" and \"and\". So compare the ending yourself: a name with LLC and the same name with INC can be two companies.",
+      "Capital letters don't matter. \"And\" and \"&\" are the same, and so are JOE'S and JOES. Any other sign is read as a space, so A+ ROOFING counts as A ROOFING. When a word is missing or spelled another way, the name is only similar.")),
+    # places.what_fits(), holds_it(): search.name_holds_every_word() and the readings of an apostrophe; Fit.name.
+    ("When a place matches",
+     ("Datum compares the place you typed with a company's principal address, its locations on record and the registration of its trade name. One match is enough.",
+      "A principal address or a location matches when it is in the ZIP code, in the city, or at the house number and street you typed. "
+      "The city on record may be longer, so Ponte Vedra also finds Ponte Vedra Beach. With a ZIP code, a location within 25 miles of it matches too, when Datum knows where that ZIP code is.",
+      "When you typed a city or a ZIP code, the same house number and street in another town matches in two cases only: "
+      "its ZIP code begins with the same three digits as the one you typed, or it is a location within those 25 miles.",
+      "The registration of a trade name matches when its mailing address is in the ZIP code or the city you typed, or when it names that city as its county.")),
+    # places.what_fits(), at_the_street(), registered_place() and places.NEAR_MILES. tests/test_places.py puts each of these sentences beside the code.
+    ("What the labels mean",
+     ("Name and place match: the name and the place both match.",
+      "Name and place match different records: the name is on one record of the company, and the location that matches the place you typed is on record under another name.",
+      "Only the name matches: no record that Datum compared puts the company in the place you typed.",
+      "Similar name, place matches: the place matches, and the name is only close.",
+      "Similar name only: the name is close, and no record that Datum compared puts the company in the place you typed.",
+      "Name matches, and Similar name: you gave no house number, city or ZIP code to compare, so only the name was compared.")),
+    # wording.MATCH_LABELS, every one of the seven.
+    ("Why other companies are listed",
+     ("Two companies can have almost the same name, and one wrong letter can point to another company. So Datum lists the closest names it found, active or not, and you choose.",)),
+    # search.shortlist(): five at most, and a company known by a location can join them.
+    ("What the sources and dates are",
+     ("Datum reads files that the state and the counties publish. The date is the day Datum fetched the file, and \"about\" means that the day is an estimate. "
+      "A change made after that day is not shown, so open the link to see the record as it is now.",
+      "When the link of a trade name registration opens the state's own page for it, Datum built that link from the registration's number and does not check what the page shows.")),
+    # rule W1 (models.Fact), question Q79 and wording.TRADE_NAME_PAGE_ADDRESS.
+)
+
 PRIVACY_TITLE = "Privacy"
 PRIVACY_INTRO = "This page says what the Datum app keeps about a visit, and for how long."
 PRIVACY_SECTIONS = (

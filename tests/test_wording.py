@@ -121,16 +121,9 @@ def test_the_sentence_every_report_carries_and_the_banned_words_are_held_here_as
     assert (wording.possible_caution(True), wording.possible_caution(False)) == (wording.POSSIBLE_CAUTION, wording.POSSIBLE_CAUTION_NOT_BY_NAME)
     assert wording.EVIDENCE_NAME_NOT_FOUND == "not found by its registered name (similarity {similarity}/100)"
     assert wording.EVIDENCE_TRADE_NAME == "registered with the state to trade under the name {trade_name} (fictitious name registration {registration_number})"
-    assert (wording.LABEL_TRADE_NAME_SOURCE, wording.TRADE_NAME_SOURCE_LINK) == ("Trade name source", "the state's search page")
-    assert wording.TRADE_NAME_SOURCE_NOTE == ('The link opens the state\'s search page and not this registration. On Dec 3, 2026 that page listed a search named '
-                                              '"Fictitious Name: Detail by Registration Number".')   # Dec 18, 2026: the link says what it opens, and no more of that page than was read
-    # Question Q79 (Dec 18, 2026): the words for a link to the registration's own page. The sentence claims only that the link is built.
+    assert wording.TRADE_NAME_SOURCE_LINK == "the state's search page"   # Dec 18, 2026: the link says what it opens
+    # Question Q79 (Dec 18, 2026): the address of the registration's own page. The page of matching rules says that the link is built and never checked.
     assert wording.TRADE_NAME_PAGE_ADDRESS == "https://dos.sunbiz.org/scripts/ficidet.exe?action=DETREG&docnum={registration_number}&rdocnum={registration_number}"
-    assert wording.TRADE_NAME_PAGE_LINK == "the state's page for this registration"
-    assert wording.TRADE_NAME_PAGE_NOTE == ("The link is built from this registration's number to open the state's own page for it. "
-                                            "The fetch date is the day Datum fetched the state's bulk file, which is where Datum takes this registration from. "
-                                            "Datum does not check what the state's page shows.")
-    assert "never" not in wording.TRADE_NAME_PAGE_NOTE                    # one such page was opened once, on Sept 15, 2026 (docs/access/sunbiz.md), so the sentence may not say none was
     assert wording.TRADE_NAME_CITATION == "Florida Division of Corporations fictitious name registration {registration_number}"
     assert wording.IDENTIFIED_BY_NUMBER == "opened by its document number, so no match level applies."
     assert wording.NOTE_NOT_ON_COMMAND_LINE == ("What you typed after the command was not used. A shell usually keeps each command line in its history file, "
@@ -271,32 +264,10 @@ def test_the_two_sentences_about_a_registrations_place_say_what_the_record_gives
             assert claim not in sentence.lower(), claim
 
 
-def test_the_rule_of_a_shortlists_check_marks_is_held_here_as_literal_text():
-    # Question Q136, answered by Andres on Dec 17, 2026: the fold of a shortlist names the test each marked line uses, under the address
-    # search's heading. The sentences are typed out here, so a changed word fails. The last line of the group says that each mark stands
-    # for one test and that a company can be listed with none: without it the heading would read as "every company below meets all of these".
-    exact = ("its registered name is the business name you typed, ignoring capitals and legal endings such as LLC, INC or CORP, "
-             "counting the word AND and the sign & as the same, and JOE'S and JOES too, and reading anything else that is not a letter A to Z or a digit as a space")
-    trade = ("a name it is registered with the state to trade under holds every word of the business name you typed, "
-             "leaving out legal endings and the words AND and THE, and counting JOE'S and JOES as the same")
-    place = "that trade name's registration names a county with the same name as the city you gave, or gives a mailing address in that city"
-    city = "its principal city on record begins with the city you gave"
-    in_name = "every word of the city you gave is in its registered name"
-    alone = "Each check mark below stands for one of these. A company can be on the list with none of them."
-    assert wording.name_rule_group(city_given=True) == ("A company matches when", (exact, trade, place, city, in_name, alone))
-    assert wording.name_rule_group(city_given=False) == ("A company matches when", (exact, trade, alone))   # no city given: no test about a city is named
-    assert wording.name_rule_group(True)[0] == wording.address_rule_groups("1 invented way", "", "1")[1][0]   # the one heading, on both kinds of search
-    for sentence in wording.name_rule_group(True)[1]:
-        assert not set(re.findall(r"[a-z]+", sentence.lower())) & set(wording.BANNED_WORDS), sentence    # rule W4
-
-
 def test_the_sentences_about_a_typed_zip_code_are_held_here_as_literal_text():
     # Question Q105 (Dec 24, 2026). It fails if a sentence starts to say where a store is, or that no company with the ZIP code exists.
     assert wording.EVIDENCE_ZIP_MATCHES == "principal ZIP code on record is the one you gave"
     assert wording.EVIDENCE_TRADE_ZIP == "that registration gives a mailing address in ZIP code {zip_code}, which is the one you gave"
-    test = "its principal ZIP code on record is the one you gave, or that trade name's registration gives a mailing address in that ZIP code"
-    with_zip, without = wording.name_rule_group(False, True)[1], wording.name_rule_group(False)[1]
-    assert with_zip == without[:2] + (test,) + without[2:] and test in wording.name_rule_group(True, True)[1]
     assert wording.no_zip_text("32259", False) == (
         "No company on this list has the ZIP code 32259 in its principal address, or in the mailing address of the trade name listed with it. "
         "A store's own address can be on neither.")
@@ -316,7 +287,7 @@ def test_the_sentences_about_a_typed_zip_code_are_held_here_as_literal_text():
     assert wording.possible_caution(True, False, True) == "This is only a POSSIBLE match: the name is similar."
     assert wording.possible_caution(False, False, True) == "This is only a POSSIBLE match: the search did not find this company by its registered name."
     assert wording.possible_caution(True, True, True) == wording.POSSIBLE_CAUTION_SHORT   # the longer one would deny the second thing that agrees (leg N2)
-    for text in (wording.EVIDENCE_ZIP_MATCHES, wording.EVIDENCE_TRADE_ZIP, test, wording.NO_ZIP_ON_LIST, wording.LEVEL_WITHOUT_ZIP, wording.TIED_WITH_ZIP_ONE,
+    for text in (wording.EVIDENCE_ZIP_MATCHES, wording.EVIDENCE_TRADE_ZIP, wording.NO_ZIP_ON_LIST, wording.LEVEL_WITHOUT_ZIP, wording.TIED_WITH_ZIP_ONE,
                  wording.TIED_WITH_ZIP_MANY, wording.POSSIBLE_CAUTION_ZIP, wording.POSSIBLE_CAUTION_ZIP_NOT_BY_NAME):
         assert not [word for word in wording.BANNED_WORDS if re.search(rf"\b{word}", text, flags=re.I)], text   # rule W4
 
@@ -361,31 +332,55 @@ def test_the_words_of_the_redesigned_card_are_held_here_as_literal_text_and_hold
     assert [wording.status_tag(code) for code in ("A", "I", None, "", "X")] == [
         "Active with the state", "Inactive with the state", "Status not on record", "Status not on record", "Status not on record"]   # a code that is neither is a gap, never "inactive"
     assert list(wording.MATCH_LABELS.values()) == ["Name and place match", "Name and place match different records", "Only the name matches", "Name matches", "Similar name, place matches", "Similar name only", "Similar name"]   # decision d42
-    assert (wording.LABEL_TRADES_AS, wording.FOLD_WHY_MATCHED) == ("Trades as", "Why this matched, and the sources")
-    sentences = {
-        "WHY_EXACT_NAME": "Its registered name is the business name you typed, ignoring capitals and legal endings such as LLC, INC or CORP, counting the word AND and the sign & as the same, and JOE'S and JOES too, and reading anything else that is not a letter A to Z or a digit as a space.",
-        "WHY_SIMILAR_NAME": "Its registered name is similar to the business name you typed: {similarity} out of 100.",
-        "WHY_NAME_NOT_FOUND": "The search did not find this company by its registered name. Compared with the business name you typed, that name measures {similarity} out of 100.",
-        "WHY_TRADE_NAME_TYPED": "You typed {trade_name}, which is a trade name this company registered with the state (registration {registration_number}).",
-        "WHY_TRADE_NAME_EVERY_WORD": "Every word of the business name you typed, leaving out legal endings and the words AND and THE, and counting JOE'S and JOES as the same, is in {trade_name}, a trade name this company registered with the state (registration {registration_number}).",
-        "WHY_TRADE_NAME_CLOSE": "This company registered the trade name {trade_name} with the state, and that name is close to the business name you typed (registration {registration_number}).",
-        "WHY_TRADE_PLACE_COUNTY": "That registration names {county} as its county, which is the same name as the place you gave.",
-        "WHY_TRADE_PLACE_CITY": "That registration gives a mailing address in {city}, which is the place you gave.",
-        "WHY_ZIP_MATCHES": "Its principal ZIP code on record is the one you gave.",
-        "WHY_TRADE_ZIP": "That registration gives a mailing address in ZIP code {zip_code}, which is the one you gave.",
-        "WHY_CITY_MATCHES": "Its principal city on record begins with the city you gave.",
-        "WHY_CITY_IN_SHORT": "Its principal city on record is {city}, which is the city you gave in another spelling.",
-        "WHY_OTHER_CITY": "Its principal city on record is {city}, and that spelling does not begin with the city you gave.",
-        "WHY_NO_CITY": "No principal city is on record for this company.",
-        "WHY_CITY_IN_NAME": "Every word of the city you gave is in the company's name.",
-        "WHY_SITE": 'The name {name} holds every word of the business name you typed, apart from a location\'s number and what stands behind it, a legal ending, "the" and "and". It is the name on record for one of this company\'s locations.',   # leg N2
+    assert (wording.LABEL_TRADES_AS, wording.FOLD_HOW_MATCHED, wording.MATCHING_RULES_LINK) == ("Trades as", "How we matched these", "Read the matching rules")
+    assert (wording.count_text(1, wording.ONE_COMPANY_MORE_ONE, wording.ONE_COMPANY_MORE_MANY), wording.count_text(4, wording.ONE_COMPANY_MORE_ONE, wording.ONE_COMPANY_MORE_MANY)) == ("No, show 1 other company", "No, show 4 other companies")
+    # Andres, Dec 24, 2026: short sentences, and no number for how alike two names are.
+    assert wording.WHY_NAME == {
+        "typed": "The name you typed.", "holds": "Its name holds every word you typed.", "matches": "Its name matches the one you typed.", "similar": "A similar name.",
+        "trade typed": "Its trade name is the name you typed.", "trade holds": "Its trade name holds every word you typed.", "trade matches": "Its trade name matches the one you typed.", "trade similar": "Its trade name is similar.",
+        "site typed": "The name {name}, on record for one of its locations, is the name you typed.", "site matches": "The name {name}, on record for one of its locations, matches the one you typed.",
+        "site holds": "The name {name}, on record for one of its locations, holds every word you typed.", "site similar": "The name {name}, on record for one of its locations, is similar.",
     }
-    assert {name: getattr(wording, name) for name in vars(wording) if name.startswith("WHY_")} == sentences   # these fifteen, and no sixteenth
-    for text in list(sentences.values()) + [wording.ACTIVE_TAG, wording.NO_STATUS_TAG, *wording.MATCH_LABELS.values(), wording.LABEL_TRADES_AS, wording.FOLD_WHY_MATCHED]:
+    assert wording.WHY_TRADE_NAME_AND_PLACE == {
+        "trade typed": "Its trade name is the name you typed, and is registered {registered}.",
+        "trade holds": "Its trade name holds every word you typed, and is registered {registered}.",
+        "trade matches": "Its trade name matches the one you typed, and is registered {registered}.",
+        "trade similar": "Its trade name is similar, and is registered {registered}.",
+    }
+    sentences = {
+        "WHY_NAME_AND_PLACE": "The name you typed, and its principal address is in {place}.",
+        "WHY_PLACE": "Its principal address is in {place}.",
+        "WHY_PLACE_STREET": "Its principal address is at the house number and street you typed{in_place}.",
+        "WHY_PLACE_TRADE": "Its trade name is registered {registered}.",
+        "WHY_PLACE_SITE": "It has a location on record in {place}.",
+        "WHY_PLACE_SITE_NEAR": "It has a location on record near the place you typed.",
+        "WHY_PLACE_SITE_STREET": "It has a location on record at the house number and street you typed{in_place}.",
+        "WHY_PLACE_APART": "It has a location on record in {place}, under another name.",
+        "WHY_PLACE_APART_NEAR": "It has a location on record near the place you typed, under another name.",
+        "WHY_NO_PLACE": "No principal city is on record.",
+        "WHY_CITY_IN_NAME": "Its name holds every word of the city you typed.",
+    }
+    assert {name: text for name, text in vars(wording).items() if name.startswith("WHY_") and isinstance(text, str)} == sentences   # these, and no other
+    assert wording.REASONS_LEAVE_OUT == 'The reasons below leave out "the", "and" and legal endings such as LLC, INC and COMPANY.'
+    on_the_card = {"CARD_PLACE_BY_TRADE": "The place matches through its trade name, which is registered {registered}.", "CARD_PLACE_BY_SITE": "The place matches through another location on record.",
+                   "CARD_NAME_BY_SITE": "The name matches through {name}, a location on record.", "CARD_SIMILAR_BY_SITE": "The similar name is {name}, a location on record."}
+    assert {name: text for name, text in vars(wording).items() if name.startswith("CARD_")} == on_the_card
+    assert (wording.MAILS_TO_ZIP, wording.MAILS_TO_CITY, wording.NAMES_COUNTY) == ("with a mailing address in ZIP code {zip_code}", "with a mailing address in {city}", "with {county} as its county")
+    whole = [*wording.WHY_NAME.values(), *wording.WHY_TRADE_NAME_AND_PLACE.values(), *sentences.values(), *on_the_card.values()]
+    for text in whole + [wording.ACTIVE_TAG, wording.NO_STATUS_TAG, *wording.MATCH_LABELS.values(), wording.LABEL_TRADES_AS, wording.FOLD_HOW_MATCHED]:
         assert not [word for word in wording.BANNED_WORDS if re.search(rf"\b{word}", text, flags=re.I)], text   # rule W4
         assert not re.search(r"\b(owner|shop|store|located|operates|runs|uses)\b", text, flags=re.I), text      # what the register says, and nothing about where or how the business works
-    for text in sentences.values():
-        assert text[0].isupper() and text.endswith(".")                    # whole sentences, where the old reasons were fragments
+    for text in whole:
+        assert text[0].isupper() and text.endswith(".") and len(text.split()) <= 16, text   # whole sentences, and short ones
+
+
+def test_a_source_line_gives_its_day_in_words_and_says_when_the_day_is_an_estimate():
+    at = datetime(2026, 12, 3, 20, 41, tzinfo=timezone.utc)
+    assert (wording.fetched_line(at, False), wording.fetched_line(at, True)) == ("Fetched Dec 3, 2026", "Fetched about Dec 3, 2026")   # rule W1
+
+
+def test_what_was_typed_is_listed_as_a_sentence_lists_things():
+    assert [wording.joined(parts) for parts in ((), ("a",), ("a", "b"), ("a", "b", "c"))] == ["", "a", "a and b", "a, b and c"]
 
 
 def test_an_address_line_in_title_case_changes_the_case_of_letters_and_nothing_else():
