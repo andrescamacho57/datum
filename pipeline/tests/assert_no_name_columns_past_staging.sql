@@ -60,6 +60,7 @@
 
 -- depends_on: {{ ref('int_company_match_keys') }}
 -- depends_on: {{ ref('int_federal_lien_links') }}
+-- depends_on: {{ ref('int_federal_lien_streets') }}
 -- depends_on: {{ ref('int_dbpr_license_links') }}
 -- depends_on: {{ ref('int_dbpr_discipline_links') }}
 -- depends_on: {{ ref('int_duval_party_links') }}

@@ -32,6 +32,7 @@ where e.document_number is null
    or e.filing_type         is distinct from s.filing_type
    or e.file_date           is distinct from s.file_date
    or e.principal_address_1 is distinct from s.principal_address_1
+   or e.principal_address_2 is distinct from s.principal_address_2
    or e.principal_city      is distinct from s.principal_city
    or e.principal_state     is distinct from s.principal_state
    or e.principal_zip       is distinct from s.principal_zip

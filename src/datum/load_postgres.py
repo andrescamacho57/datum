@@ -157,6 +157,7 @@ TABLES = (
             ("filing_type", "text"),
             ("file_date", "date"),
             ("principal_address_1", "text"),
+            ("principal_address_2", "text"),   # the report alone reads it (report_builder.py)
             ("principal_city", "text"),
             ("principal_state", "text"),
             ("principal_zip", "text"),

@@ -373,6 +373,8 @@ unit_tests:
         rows: []
       - input: ref('int_federal_lien_links')
         rows: []
+      - input: ref('int_federal_lien_streets')
+        rows: []
       - input: ref('int_federal_liens_status')
         rows: []
       - input: ref('stg_dbpr__discipline')
@@ -412,6 +414,8 @@ unit_tests:
           - {source_record_id: L3, document_number: T13, link_status: CONFIRMED}
           - {source_record_id: L4, document_number: T14, link_status: CONFIRMED}
           - {source_record_id: L5, document_number: T15, link_status: CONFIRMED}
+      - input: ref('int_federal_lien_streets')
+        rows: []
       - input: ref('int_federal_liens_status')
         rows:
           - {filing_doc_number: L1, filing_date: 2020-01-01, lien_status: open,   is_unexplained: false, filing_source_file: 20270103_FLRF.TXT.gz}
@@ -479,6 +483,8 @@ unit_tests:
           - {source_record_id: L4, document_number: T34, link_status: CONFIRMED}
           - {source_record_id: L5, document_number: T35, link_status: CONFIRMED}
           - {source_record_id: L6, document_number: T36, link_status: CONFIRMED}
+      - input: ref('int_federal_lien_streets')
+        rows: []
       - input: ref('int_federal_liens_status')
         rows:
           - {filing_doc_number: L1, filing_date: 2020-01-01, lien_status: open,   is_unexplained: false, is_refiled: false, expiration_date: 2029-12-30, filing_source_file: FLRF.TXT.gz}
@@ -519,6 +525,55 @@ unit_tests:
           - {document_number: T35, status: closed, fetched_at: '2026-11-05 18:15:00', fetched_at_is_approximate: false, status_note: 'Certificate of release filed 2026-11-04.'}
           - {document_number: T36, status: closed, fetched_at: '2026-11-05 18:15:00', fetched_at_is_approximate: false, status_note: "Not on the state's list of active federal liens of 2027-01-03. The state's file gives 2026-12-20 as its expiration date."}
 
+  - name: a_lien_says_when_its_street_number_is_another_one
+    description: >
+      Ruling R40 in the words of the report. T41's lien has another street
+      number than the company, and the first sentence of the caveat says so. T42's
+      lien has the same number, and T43's lien has none to compare: neither says
+      anything about it. The three stay flags with the same status.
+    model: company_flags
+    given:
+      - input: ref('int_federal_lien_links')
+        rows:
+          - {source_record_id: L1, document_number: T41, link_status: CONFIRMED}
+          - {source_record_id: L1, document_number: T42, link_status: CONFIRMED}
+          - {source_record_id: L2, document_number: T43, link_status: CONFIRMED}
+      - input: ref('int_federal_lien_streets')
+        rows:
+          - {source_record_id: L1, document_number: T41, is_other_number: true}
+          - {source_record_id: L1, document_number: T42, is_other_number: false}
+      - input: ref('int_federal_liens_status')
+        rows:
+          - {filing_doc_number: L1, filing_date: 2024-01-01, lien_status: open, is_unexplained: false, is_refiled: false, filing_source_file: FLRF.TXT.gz}
+          - {filing_doc_number: L2, filing_date: 2024-01-01, lien_status: open, is_unexplained: false, is_refiled: false, filing_source_file: FLRF.TXT.gz}
+      - input: ref('stg_sunbiz__flr_events')
+        rows:
+          - {source_kind: daily, published_on: 2026-11-16, event_filing_date: 2026-11-16, source_file: 20261116flre.txt.gz}
+      - input: ref('stg_sunbiz__flr_filings')
+        rows: []
+      - input: ref('stg_datum__fetch_manifest')
+        rows:
+          - {source: sunbiz_flr, source_file: FLRF.TXT.gz, fetched_at_utc: '2026-11-05 18:15:00', is_approximate: false}
+      - input: ref('int_dbpr_license_links')
+        rows: []
+      - input: ref('stg_dbpr__licenses')
+        rows: []
+      - input: ref('stg_dbpr__discipline')
+        rows: []
+      - input: ref('int_dbpr_discipline_links')
+        rows: []
+      - input: ref('int_duval_party_links')
+        rows: []
+      - input: ref('int_duval_document_status')
+        rows: []
+      - input: ref('search_page_sources')
+        rows: []
+    expect:
+      rows:
+          - {document_number: T41, status: open, caveat: "The street number on this lien differs from the one in the company's principal address. Open or closed is read from the state's federal lien files through 2026-11-16. A release or a refiling filed after that date is not reflected. The state's files carry no dollar amount."}
+          - {document_number: T42, status: open, caveat: "Open or closed is read from the state's federal lien files through 2026-11-16. A release or a refiling filed after that date is not reflected. The state's files carry no dollar amount."}
+          - {document_number: T43, status: open, caveat: "Open or closed is read from the state's federal lien files through 2026-11-16. A release or a refiling filed after that date is not reflected. The state's files carry no dollar amount."}
+
   - name: the_lien_caveat_goes_through_the_newest_daily_file
     description: >
       The newest list goes through Dec 30, 2026, and a daily file of Jan 8,
@@ -529,6 +584,8 @@ unit_tests:
       - input: ref('int_federal_lien_links')
         rows:
           - {source_record_id: L1, document_number: T21, link_status: CONFIRMED}
+      - input: ref('int_federal_lien_streets')
+        rows: []
       - input: ref('int_federal_liens_status')
         rows:
           - {filing_doc_number: L1, filing_date: 2020-01-01, lien_status: open, is_unexplained: false, filing_source_file: 20270103_FLRF.TXT.gz}

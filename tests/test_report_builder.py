@@ -27,7 +27,7 @@ from datum.report_builder import (
     LICENSE_COLUMNS, SHOWN_LICENSE_STATUS, LicenseRow, license_facts, with_licenses,
 )
 from datum.search import Candidate as SearchCandidate
-from datum.search import TradeName, match_level, rank
+from datum.search import COMPANY_COLUMNS, TradeName, match_level, rank
 
 W4_WORDS = ("clean", "safe", "risky", "trustworthy", "reliable", "credit", "score", "recommend")   # typed out, NOT read from wording.py: the test must not take its list from the module it checks
 BANNED = re.compile(r"\b(" + "|".join(W4_WORDS) + ")", re.IGNORECASE)   # each banned word at the START of a word, so "scores" is caught too
@@ -462,6 +462,24 @@ def test_a_search_result_becomes_a_page_candidate_whose_name_and_place_are_facts
         no_street = [replace(company, principal_address_1=missing) if company.document_number == fx.LIEN_COMPANY else company for company in fx.load_companies()]
         bare = ReportBuilder(FakeReportBackend(no_street, fx.load_flags(), fx.load_sources()), lambda: fx.BUILT_ON).build(fx.LIEN_COMPANY, None)
         assert bare.head_street is None and bare.head_place.text == "BOYNTON BEACH, FL" and dict(bare.company)[wording.LABEL_ADDRESS].text.endswith("BOYNTON BEACH, FL 33426")
+    # The second address line (decision d43): the row shows both lines as the state has them. The head shows each line that a card
+    # could show, so a suite stands behind its street, and the street is found when the first line is a care-of line or a building's name.
+    # A name can run on from a care-of line into the second, so a second line that begins with a word stays out, unless it is a unit behind a street.
+    for first, second, head, row in (
+        ("1 INVENTED WAY", "SUITE 400", "1 INVENTED WAY, SUITE 400", "1 INVENTED WAY, SUITE 400, BOYNTON BEACH, FL 33426"),
+        ("C/O INVENTED PERSON", "1 INVENTED WAY", "1 INVENTED WAY", "C/O INVENTED PERSON, 1 INVENTED WAY, BOYNTON BEACH, FL 33426"),
+        ("INVENTED PLAZA", "1 INVENTED WAY", "1 INVENTED WAY", "INVENTED PLAZA, 1 INVENTED WAY, BOYNTON BEACH, FL 33426"),
+        ("1 INVENTED WAY", "#400", "1 INVENTED WAY, #400", "1 INVENTED WAY, #400, BOYNTON BEACH, FL 33426"),
+        ("C/O", "INVENTED PERSON 12 INVENTED WAY", None, "C/O, INVENTED PERSON 12 INVENTED WAY, BOYNTON BEACH, FL 33426"),
+        ("1 INVENTED WAY C/O INVENTED", "PERSON 2ND FLOOR", None, "1 INVENTED WAY C/O INVENTED, PERSON 2ND FLOOR, BOYNTON BEACH, FL 33426"),
+        ("1 INVENTED WAY", "INVENTED PERSON 7", "1 INVENTED WAY", "1 INVENTED WAY, INVENTED PERSON 7, BOYNTON BEACH, FL 33426"),
+        ("1 INVENTED WAY", "LOTTE PERSON 7", "1 INVENTED WAY", "1 INVENTED WAY, LOTTE PERSON 7, BOYNTON BEACH, FL 33426"),
+        ("INVENTED TOWER", "SUITE 400", None, "INVENTED TOWER, SUITE 400, BOYNTON BEACH, FL 33426"),   # a suite alone is no street
+        ("1 INVENTED WAY", "ATTN: I PERSON 7", "1 INVENTED WAY", "1 INVENTED WAY, ATTN: I PERSON 7, BOYNTON BEACH, FL 33426"),
+    ):
+        two_lines = [replace(company, principal_address_1=first, principal_address_2=second) if company.document_number == fx.LIEN_COMPANY else company for company in fx.load_companies()]
+        both = ReportBuilder(FakeReportBackend(two_lines, fx.load_flags(), fx.load_sources()), lambda: fx.BUILT_ON).build(fx.LIEN_COMPANY, None)
+        assert (both.head_street and both.head_street.text, dict(both.company)[wording.LABEL_ADDRESS].text) == (head, row)
     # And a street never waits on a city at the head either. A state alone is no place, on a card or at the head.
     cityless = [replace(company, principal_city=None) if company.document_number == fx.LIEN_COMPANY else company for company in fx.load_companies()]
     streeted = ReportBuilder(FakeReportBackend(cityless, fx.load_flags(), fx.load_sources()), lambda: fx.BUILT_ON).build(fx.LIEN_COMPANY, None)
@@ -603,7 +621,7 @@ class RecordingConnection:
 
 def test_the_postgres_backend_sends_the_document_number_as_a_value_and_asks_for_shown_flags_only():
     for sql in (PostgresReportBackend.COMPANY_SQL, PostgresReportBackend.FLAGS_SQL):
-        assert sql.count("%(document_number)s") == 1 and "'" not in sql and "{" not in sql
+        assert sql.count("%(document_number)s") == 1 and "'" not in sql.replace("'principal_address_2'", "") and "{" not in sql
     assert PostgresReportBackend.FLAGS_SQL.endswith("from company_flags where document_number = %(document_number)s and is_shown")
     assert "company_possible_matches" not in PostgresReportBackend.COMPANY_SQL + PostgresReportBackend.FLAGS_SQL + PostgresReportBackend.SOURCES_SQL
     lien = next(row for row in fx.load_flags() if row.document_number == fx.LIEN_COMPANY)
@@ -615,6 +633,15 @@ def test_the_postgres_backend_sends_the_document_number_as_a_value_and_asks_for_
     assert backend.flags("T1'; drop table company_flags; --") == [lien]   # the columns map onto FlagRow's fields in order
     assert conn.asked[-1][1] == {"document_number": "T1'; drop table company_flags; --"} and "drop table" not in conn.asked[-1][0]
     assert PostgresReportBackend(RecordingConnection([])).company("T26000000001") is None
+
+
+def test_a_report_reads_the_second_address_line_and_still_opens_on_a_database_loaded_before_it():
+    company = next(c for c in fx.load_companies() if c.document_number == fx.LIEN_COMPANY)
+    row = tuple(getattr(company, column) for column in COMPANY_COLUMNS)
+    assert PostgresReportBackend(RecordingConnection([row + ("SUITE 400",)])).company(fx.LIEN_COMPANY) == replace(company, principal_address_2="SUITE 400")
+    assert PostgresReportBackend(RecordingConnection([row + (None,)])).company(fx.LIEN_COMPANY) == company   # what to_jsonb gives for a column that is not there
+    assert "to_jsonb(company_search) ->> 'principal_address_2'" in PostgresReportBackend.COMPANY_SQL          # a plain column name would be an error there
+    assert "principal_address_2" not in COMPANY_COLUMNS                   # the search would read it for every company, and it would fail before the load
 
 
 def test_a_company_found_by_its_address_says_so_on_its_report_and_claims_no_match_level():
