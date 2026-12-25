@@ -1,0 +1,258 @@
+"""test_name_ranking.py: the last step of the name search, with invented companies and a lookup that lives in memory.
+
+The step is judged on whole searches, never on one weight: the weights are fitted
+(evals/fit_name_ranking.py), so a test that pinned one would fail at every new fit. A test here says
+which company belongs first, and would fail if the code stopped looking in the typed place,
+stopped weighing it, or lost what the search before had found.
+
+Run from ~/datum:  pytest
+"""
+
+import json
+from contextlib import contextmanager
+from dataclasses import replace
+
+import pytest
+from rapidfuzz import fuzz
+
+from datum import name_ranking as ranking
+from datum.name_lookup import NAME_PLACES_COLUMNS, core_key, town_key
+from datum.name_ranking import MORE_IN_NAME, TOWN_SPLIT, NameRow, PostgresNameLookup, Typed, held, in_order, read_fields, readings_of, street_likeness, weigh, word_likeness, words_of
+from datum.search import TRADE_NAME_COLUMNS, TradeName
+
+MIDDLES = {"32259": (30.08, -81.55), "32256": (30.22, -81.55), "33101": (25.77, -80.20)}
+
+
+def row(number, name, zip5="32259", town="SAINT JOHNS", street="1 MAIN ST", source="r", record_id=None, active=True):
+    return NameRow(number, source, record_id, name, core_key(name), town_key(town), zip5, street, active)
+
+
+class FakeNameLookup:
+    """The lookup tables as a list, compared the way Postgres compares them: loosely in a place, closely in the whole state."""
+
+    def __init__(self, rows, trades=(), towns=("SAINT JOHNS", "MIAMI", "OCALA"), common=("ROOFING", "SERVICES", "GROUP", "FLORIDA")):
+        self.table, self.trades, self.towns, self.common = list(rows), list(trades), {town_key(town) for town in towns}, common
+        self.asked, self.conn = [], self
+
+    @contextmanager
+    def transaction(self):
+        self.asked.append("savepoint")
+        yield
+
+    def like(self, rows, name_key, least):
+        return [one for one in rows if fuzz.ratio(ranking.squeezed(name_key), ranking.squeezed(one.name_key)) >= least]
+
+    def in_place(self, column, place, name_key):
+        self.asked.append(column)
+        return self.like([one for one in self.table if getattr(one, column) == place], name_key, 45)
+
+    def anywhere(self, name_key):
+        self.asked.append("anywhere")
+        return self.like(self.table, name_key, 75)
+
+    def exactly(self, squeezed):
+        return [one for one in self.table if ranking.squeezed(one.name_key) == squeezed]
+
+    def at_house(self, house_number, zip5, town, street, name_key):
+        return [one for one in self.table if (one.street or "").split(" ")[0] == house_number and (not zip5 or one.zip5 == zip5)]
+
+    def of_companies(self, document_numbers):
+        return [one for one in self.table if one.document_number in document_numbers]
+
+    def towns_among(self, keys):
+        return self.towns & set(keys)
+
+    def names_with(self, words):
+        return {word: 100_000 if word in self.common else 5 for word in words}
+
+    def middles(self, zip_codes, town):
+        return {zip5: MIDDLES[zip5] for zip5 in zip_codes if zip5 in MIDDLES} or ({"": MIDDLES["33101"]} if town == "MIAMI" else {})
+
+    def trade_names(self, registrations):
+        return [trade for trade in self.trades if (trade.document_number, trade.registration_number) in registrations]
+
+
+def first(rows, name="", zip_code="", city="", street="", before=()):
+    """The document numbers in the new order."""
+    lookup = FakeNameLookup(rows)
+    typed = read_fields(lookup, name, city, zip_code, street)
+    return [one.row.document_number for one in in_order(weigh(lookup, typed, [one for one in rows if one.document_number in before], list(before)))]
+
+
+# --- which company stands first ---
+
+@pytest.mark.parametrize("name, zip_code, city, street, expected, why", [
+    ("Quil and Furn", "32259", "", "", "T1", "a misspelled name in the typed ZIP code beats the right spelling far away"),
+    ("Quill Fern", "", "Miami", "", "T2", "the typed city decides between two companies of one name"),
+    ("Quill Fern", "32256", "", "", "T1", "with nobody in the typed ZIP code, the nearer one"),
+    ("Quill Fern", "", "", "77 Harbor Rd", "T2", "the typed street and house number"),
+    ("Quill Fern Miami", "", "", "", "T2", "a city typed behind the name, which the model left in the name"),
+    ("Fern Quill", "32259", "", "", "T1", "the words in another order"),
+    ("QuillFern", "32259", "", "", "T1", "two words written as one"),
+])
+def test_the_company_that_agrees_most_stands_first(name, zip_code, city, street, expected, why):
+    rows = [row("T2", "QUILL & FERN, INC.", "33101", "MIAMI", "77 HARBOR RD"), row("T1", "QUILL & FERN LLC"), row("T3", "QUILT FARM, LLC", "33101", "MIAMI", "5 HARBOR RD"), row("T4", "BROOK SERVICES, LLC")]
+    assert first(rows, name, zip_code, city, street)[0] == expected, why
+
+
+def test_a_trade_name_registered_with_a_mailing_address_in_the_typed_zip_code_beats_the_same_name_elsewhere():
+    """Andres, Dec 25, 2026: a misspelled chain with its ZIP code listed the local store fifth, below four namesakes from other cities."""
+    others = [row(f"T{at}", "QUIK-FERN-A", "33101", "MIAMI", source="t", record_id=f"G{at}") for at in range(1, 5)]
+    local = row("T9", "QUIK-FERN-A ORANGE PARK", source="m", record_id="G9")
+    assert first([*others, local], "Quic Fern A", "32259", before=("T1", "T2", "T3", "T4", "T9"))[0] == "T9"
+
+
+def test_an_inactive_company_stands_behind_an_active_one_of_the_same_name_and_is_still_listed():
+    rows = [row("T1", "QUILL & FERN LLC", active=False), row("T2", "QUILL & FERN, INC.")]
+    assert first(rows, "Quill Fern", "32259", before=("T1", "T2")) == ["T2", "T1"]
+
+
+def test_a_closed_company_leads_only_with_its_own_full_name_in_the_typed_place():
+    closed, near = row("T1", "QUILL FERN LLC", active=False), row("T2", "QUILL FERN MARKET LLC", "32256", "JACKSONVILLE")
+    assert first([closed, near], "Quill Fern", "32259", before=("T1", "T2"))[0] == "T1"
+    assert first([closed, near], "Quill Fern", "32256", before=("T1", "T2"))[0] == "T2"
+
+
+def test_two_equal_companies_keep_the_order_from_before():
+    rows = [row("T1", "QUILL & FERN LLC"), row("T2", "QUILL & FERN, INC.")]
+    assert first(rows, "Quill Fern", "32259", before=("T2", "T1")) == ["T2", "T1"]
+    assert first(rows, "Quill Fern", "32259", before=("T1", "T2")) == ["T1", "T2"]
+
+
+def test_the_order_never_depends_on_the_order_the_database_answered_in():
+    rows = [row("T1", "QUILL & FERN LLC"), row("T2", "QUILL & FERN, INC."), row("T3", "QUILL FERN CORP"), row("T3", "QUILL & FERN", source="t", record_id="G1")]
+    assert first(rows, "Quill Fern", "32259") == first(rows[::-1], "Quill Fern", "32259")
+    assert first(rows, "Quill Fern") == first(rows[::-1], "Quill Fern")
+
+
+def test_a_company_at_the_typed_house_number_is_found_by_that_alone():
+    rows = [row("T1", "QUILL & FERN LLC", street="77 HARBOR RD"), row("T2", "HARBOR FERNS LLC", street="9 MAIN ST")]
+    assert first(rows, "Qxill & Partners", street="77 Harbor Rd")[:1] == ["T1"]
+    assert "T1" not in first(rows, "Qxill & Partners", street="78 Harbor Rd")
+
+
+def test_a_store_near_the_typed_zip_code_beats_the_exact_name_far_away():
+    """A chain without a store in the typed ZIP code: the shop a few miles away trades under a longer name, and an exact name stands at the other end of the state."""
+    far = [row(f"T{at}", "QUILL FERN", "33101", "MIAMI", source="t", record_id=f"G{at}") for at in range(1, 5)]
+    near = row("T9", "HAGAN QUILL FERN OF THE BEACHES", "32256", "JACKSONVILLE", source="p", record_id="9")
+    assert first([*far, near], "Quill Fern", "32259", before=("T1", "T2", "T3", "T4", "T9"))[0] == "T9"
+
+
+def test_a_head_office_nearby_is_no_shop_nearby():
+    office = [row("T1", "QUILL FERN", "32256", "JACKSONVILLE", source="t", record_id="G1"), row("T1", "QUILL FERN #4", "33101", "MIAMI", source="p", record_id="4")]
+    shop = [row("T2", "HARBOR FOODS", "33101", "MIAMI"), row("T2", "HARBOR QUILL FERN", "32256", "JACKSONVILLE", source="p", record_id="5")]
+    assert first(office + shop, "Quill Fern", "32259", before=("T1", "T2"))[0] == "T2"
+    assert first(office[:1] + shop, "Quill Fern", "32259", before=("T1", "T2"))[0] == "T1", "with no location on record, the address of the company is where it is"
+
+
+def test_nothing_typed_or_nothing_found_gives_an_empty_list():
+    assert first([], "Quill Fern", "32259") == []
+    assert first([row("T1", "QUILL & FERN LLC")]) == []
+
+
+# --- the pieces ---
+
+def test_the_fields_are_read_in_more_than_one_way_and_the_note_is_never_one_of_them():
+    plain = readings_of("QUILL FERN MIAMI", "", "", "", {"MIAMI"})
+    assert [(one.name, one.town, one.how) for one in plain] == [("QUILL FERN MIAMI", "", "as typed"), ("QUILL FERN", "MIAMI", TOWN_SPLIT)]
+    assert ("QUILL FERN MIAMI", MORE_IN_NAME) in [(one.name, one.how) for one in readings_of("QUILL FERN", "MIAMI", "", "", set())]
+    assert readings_of("", "", "77 Harbor Rd", "", set())[0].name == core_key("77 Harbor Rd")
+
+
+def test_a_word_is_like_another_only_when_it_is_nearly_the_same():
+    assert word_likeness("SERVICES", "SVC") == 1
+    assert .6 <= word_likeness("ROOFNG", "ROOFING") < 1
+    assert word_likeness("ROOFING", "PLUMBING") == 0
+    assert word_likeness("54", "55") == 0                   # another store
+    assert not hasattr(word_likeness, "cache_info")         # a cache here would keep typed words in the app's memory (the privacy page says how long they stay)
+
+
+def test_single_letters_that_stand_together_are_one_word():
+    assert words_of("A B C ROOFING") == words_of("ABC ROOFING") == ["ABC", "ROOFING"]
+
+
+def test_a_rare_word_counts_for_more_than_a_common_one():
+    rarity = ranking.Rarity({"ROOFING": 100_000, "QUILLFERN": 1})
+    assert held(["QUILLFERN", "ROOFING"], ["QUILLFERN"], rarity)[0] > .7 > .3 > held(["QUILLFERN", "ROOFING"], ["ROOFING"], rarity)[0]
+
+
+def test_another_house_number_is_another_street():
+    assert street_likeness("77 Harbor Road", "77 HARBOR RD") == 1
+    assert street_likeness("77 Harbor Road", "79 HARBOR RD") == street_likeness("", "77 HARBOR RD") == 0
+
+
+def test_the_whole_state_is_asked_only_when_the_typed_place_gave_no_close_name_and_the_name_has_letters_of_its_own():
+    rows = [row("T1", "QUILL & FERN LLC")]
+
+    def asked(name, zip_code=""):
+        lookup = FakeNameLookup(rows)
+        ranking.find(lookup, read_fields(lookup, name, "", zip_code))
+        return "anywhere" in lookup.asked
+    assert asked("Quill Fern") and asked("Brook Harbor", "32259")
+    assert asked("Quill Fern", "33101"), "the exact name far away says nothing about the names near the typed place"
+    assert not asked("Quill Fern", "32259")
+    assert not asked("TSS Group"), "a question about one short word and a common one reads 100,000 names"
+
+
+def test_the_weights_file_holds_one_weight_for_each_measure():
+    kept = json.loads(ranking.WEIGHTS_FILE.read_text(encoding="utf-8"))["weights"]
+    assert list(kept) == [*ranking.MEASURES, *("*".join(pair) for pair in ranking.TOGETHER)]
+    assert len(ranking.weights()) == len(kept) and kept["todayrr"] >= 0
+
+
+# --- Postgres ---
+
+class Connection:
+    """Records what is asked and answers with nothing."""
+
+    def __init__(self):
+        self.asked = []
+
+    def execute(self, sql, values=()):
+        self.asked.append((sql, values))
+        return self
+
+    def fetchall(self):
+        return []
+
+    def fetchone(self):
+        return None
+
+
+def test_nothing_typed_is_ever_part_of_a_question_and_every_column_is_one_the_loader_fills():
+    conn = Connection()
+    lookup, typed = PostgresNameLookup(conn), "ZQX'; DROP"
+    for ask in (lambda: lookup.in_place("zip5", typed, typed), lambda: lookup.in_place("town", typed, "ZQX"), lambda: lookup.anywhere(typed), lambda: lookup.exactly(typed), lambda: lookup.at_house(typed, typed, "", typed, typed),
+                lambda: lookup.at_house(typed, "", typed, typed, typed), lambda: lookup.of_companies([typed]), lambda: lookup.towns_among([typed]), lambda: lookup.names_with([typed]), lambda: lookup.middles([typed], typed),
+                lambda: lookup.trade_names([(typed, typed)])):
+        assert not ask()
+    assert all(" order by " in sql for sql, _ in conn.asked if " limit " in sql and "percentile" not in sql)     # rows that are cut off are cut in one order
+    assert "expiration_date >= (fetched_at at time zone 'UTC')::date" in conn.asked[-1][0]                       # decision d51: a name that had run out when the list was read is not shown
+    assert conn.asked and all("ZQX" not in sql and sql.count("%s") == len(values) for sql, values in conn.asked)
+    assert set(ranking.ROW_COLUMNS) <= {column for column, *_ in NAME_PLACES_COLUMNS}
+    assert set(TRADE_NAME_COLUMNS) <= set(TradeName.__dataclass_fields__)
+
+
+def test_the_loose_comparison_of_the_whole_state_is_put_back_for_the_questions_after_it():
+    conn = Connection()
+    PostgresNameLookup(conn).anywhere("QUILL FERN")
+    assert [values for sql, values in conn.asked if "similarity_threshold" in sql] == [("0.55",), ("0.3",)]
+
+    class Slow(Connection):
+        def execute(self, sql, values=()):
+            super().execute(sql, values)
+            if "name_key %%" in sql:
+                raise TimeoutError
+            return self
+    conn = Slow()
+    with pytest.raises(TimeoutError):
+        PostgresNameLookup(conn).anywhere("QUILL FERN")
+    assert conn.asked[-1][1] == ("0.3",)
+
+
+def test_a_typed_place_is_two_things_at_once():
+    lookup = FakeNameLookup([])
+    typed = read_fields(lookup, "Quill Fern", "Jax", "32259-1234", "")
+    assert (typed.town, typed.zip5, typed.middle) == ("JACKSONVILLE", "32259", MIDDLES["32259"])
+    assert read_fields(lookup, "Quill Fern", "", "", "32259 main st").zip5 == "32259"
+    assert isinstance(typed, Typed) and replace(typed, zip5="").zip5 == ""

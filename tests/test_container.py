@@ -209,7 +209,7 @@ def pins(path: Path) -> list[str]:
 
 def test_every_package_of_the_image_is_pinned_exactly_as_requirements_txt_pins_it():
     app, everything = pins(ROOT / "requirements-app.txt"), pins(ROOT / "requirements.txt")
-    assert len(app) == 27 and len(set(app)) == 27
+    assert len(app) == 28 and len(set(app)) == 28
     assert set(app) <= set(everything), sorted(set(app) - set(everything))   # a version is chosen in one place only
     lines = [line for line in (ROOT / "requirements-app.txt").read_text().splitlines() if line.strip() and not line.startswith("#")]
     assert lines == app                                                   # nothing but exact pins: no range, no address, no option
