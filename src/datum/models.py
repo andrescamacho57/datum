@@ -241,6 +241,7 @@ class Identification(Frozen):
     matched_by: Fact | None = None          # what a trade name's registration says, with its source, when its place is the one that matched
     evidence: tuple[str, ...] = ()
     tied_others: int = 0                    # how many OTHER companies matched equally well (rule W7)
+    tied_on_list: bool = False              # True when tied_others counts only companies on the list, whatever the level (search.listed_only)
     found_by_registered_name: bool = True   # False when only the trade-name step brought the company back and its registered name lacks a typed word (leg F2). It picks the caution a report shows at the level Possible
     trade_registration: str = ""            # the registration number of the trade name the search matched for this company, the one in its card's pill. "" when
                                             # none. A number of the state's register, never typed text: the report looks the name up among its own trade names

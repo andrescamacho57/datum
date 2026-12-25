@@ -35,7 +35,7 @@ import datum.web.app as web
 from datum import wording
 from datum.places import NEAR_MILES, FakePlaces
 from datum.report_builder import FakeReportBackend, LicenseRow, TradeNameRow
-from datum.search import FakeBackend, TradeName
+from datum.search import FakeBackend, TradeName, name_key
 from datum.web import limits, site_text
 from datum.web.app import Picks, code_given, create_app, florida_today, other_machines_allowed
 
@@ -557,6 +557,45 @@ def test_a_vague_note_asks_for_a_business_and_shows_no_company():
     assert "INVENTED" not in answer.text and "/company/" not in answer.text and "Document number" not in text   # no company at all
     assert "race track" not in answer.text.lower() and "pool" not in answer.text.lower()   # and nothing of the note or of what was read from it
     assert '<form method="post" action="/search">' in answer.text and box(answer.text) is None   # the box is there to try again, and empty
+
+
+def test_a_description_that_is_a_registered_name_keeps_the_question_and_lists_who_goes_by_it():
+    # Decision d50. THE PAINTER is a registered name and a description, so the page asks and lists. It fails if the question goes,
+    # if a company with a longer name or an inactive one is listed, or if a street, or no name at all, still starts the lookup.
+    base = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
+    def company(number, name, **changed):
+        return replace(base, document_number=f"T2600000040{number}", entity_name=name, name_key=name_key(name), **changed)
+    people = [company(1, "THE ZENTRIQ PAINTER LLC"), company(2, "ZENTRIQ PAINTER, INC."), company(3, "ZENTRIQ PAINTER SUPPLY LLC"), company(4, "ZENTRIQ PAINTER CORP", status_code="I")]
+    def answer(people=people, **fields):
+        read = {"business_name": "Zentriq painter", "city": "", "street": "", "is_specific": False, **fields}
+        return client_for(make(extract=lambda note: read, companies=people, by_name=people)[0]).post("/search", data={"note": "a note"})
+    page = answer()
+    assert set(re.findall(r'href="/company/(T\d+)', page.text)) == {"T26000000401", "T26000000402"}
+    text = seen(page.text)
+    assert f"{wording.MAYBE_ITS_NAME_HEADING} " in text and wording.MAYBE_ITS_NAME_MANY in text and page.text.index("add its name or its street address") < page.text.index("<article>")
+    assert "Read as: Zentriq painter" in text and "match the name you typed" not in text and wording.PLACE_HINT not in text   # the question stands in for the line about a tie and for the one about a place
+    assert wording.MAYBE_ITS_NAME_ONE in seen(answer(people[:1]).text)
+    for asked in (answer(street="Race Track Rd"), answer(business_name=""), answer(business_name="Pool guy"), answer(business_name="<UNKNOWN>", people=[company(5, "UNKNOWN LLC")])):
+        assert wording.ASK_FOR_A_BUSINESS_ON_A_PAGE in seen(asked.text) and "/company/" not in asked.text
+
+
+def test_a_list_under_the_question_says_that_more_active_companies_go_by_the_name_and_counts_nobody():
+    # Seven active and three inactive companies of one name. The first version said "2 more companies have the name you typed", and there were five.
+    base = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
+    people = [replace(base, document_number=f"T2600000070{n}", entity_name="ZENTRIQ PAINTER LLC", name_key="ZENTRIQ PAINTER LLC", status_code="I" if n > 6 else "A") for n in range(10)]
+    def answer(people, **fields):
+        read = {"business_name": "Zentriq painter", "city": "", "street": "", "is_specific": False, **fields}
+        return seen(client_for(make(extract=lambda note: read, companies=people, by_name=people)[0]).post("/search", data={"note": "a note"}).text)
+    more = "At least 1 more active company has that name, or one very close to it, and is not on this list."
+    assert f"{more} {wording.PLACE_HINT}" in answer(people) and "more companies" not in answer(people)
+    assert more in answer(people, city="Miami") and wording.PLACE_HINT not in answer(people, city="Miami")   # a place was typed, so none is asked for
+    assert more not in answer(people[:5]) and more not in answer(people[:5] + people[7:])                    # five active ones: nobody is left out
+
+
+def test_a_description_is_still_asked_about_when_the_database_is_down():
+    app, _ = make(extract=lambda note: {"business_name": "Painter", "city": "", "street": "", "is_specific": False}, failing_database=True)
+    answer = client_for(app).post("/search", data={"note": "the painter"})
+    assert answer.status_code == 200 and wording.ASK_FOR_A_BUSINESS_ON_A_PAGE in seen(answer.text)
 
 
 def test_the_note_is_on_no_page_whatever_goes_wrong(caplog, capfd):

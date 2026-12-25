@@ -111,8 +111,9 @@ MATCHING_SECTIONS = (
       "Name matches, and Similar name: you gave no house number, city or ZIP code to compare, so only the name was compared.")),
     # wording.MATCH_LABELS, every one of the eleven.
     ("Why other companies are listed",
-     ("Two companies can have almost the same name, and one wrong letter can point to another company. So Datum lists the closest names it found, active or not, and you choose.",)),
-    # search.shortlist(): five at most, and a company known by a location can join them.
+     ("Two companies can have almost the same name, and one wrong letter can point to another company. So Datum lists the closest names it found, active or not, and you choose.",
+      "When your words may only describe a business, such as \"the painter\", Datum asks for its name. Under the question it lists only active companies that have those words as their name, or a name very close to it.")),
+    # search.shortlist(): five at most, and a company known by a location can join them. The second: search.companies_that_go_by() (decision d50).
     ("What the sources and dates are",
      ("Datum reads files that the state and the counties publish. The date is the day Datum fetched the file, and \"about\" means that the day is an estimate. "
       "A change made after that day is not shown, so open the link to see the record as it is now.",

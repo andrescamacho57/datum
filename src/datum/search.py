@@ -79,7 +79,7 @@ No names of people are involved: every name here is a registered business name.
 
 import re                                   # regular expressions, for the simplified name and the legal suffixes
 from collections.abc import Callable        # the type of "a function that gives a candidate its sort key"
-from dataclasses import dataclass           # dataclass writes __init__ and friends for a class of plain fields
+from dataclasses import dataclass, replace  # dataclass writes __init__ and friends for a class of plain fields
 from datetime import date, datetime, timezone   # the types of a company's dates and fetch time, and the UTC zone
 from fractions import Fraction              # exact fractions, so a score never depends on rounding error
 from typing import Protocol                 # a Protocol describes an interface: "anything with these methods"
@@ -2063,12 +2063,59 @@ def search_kind(business_name: str, street: str, is_specific: bool) -> str:
                  a direction) or an office unit ("12 ste 100").
                  "the pool guy off race track rd" stays here: a street alone matches thousands of
                  companies. So does "4th st south", whose first word is a street and not a house.
+                 The question can still have companies under it: companies_that_go_by().
     The note itself is never read here, only the extracted fields (working rule W6).
     """
     if is_specific and business_name.strip():
         return "name"
     house_number, typed_words = street_parts(street)
     return "address" if house_number and typed_words else "ask"   # with no word to compare, a search would look nothing up, and a page could only say "none found" about nothing
+
+
+LONG_ENOUGH_FOR_A_SLIP = 6    # letters and spaces: in a shorter name one other letter makes another name, such as ACE and ACT
+
+
+def one_letter_apart(first: str, second: str) -> bool:
+    """True when two names are equal, or differ by one letter that was added, left out or changed: REALY GOOD BEER and REALLY GOOD BEER."""
+    if first == second:
+        return True
+    shorter, longer = sorted((first, second), key=len)
+    if len(shorter) < LONG_ENOUGH_FOR_A_SLIP or len(longer) - len(shorter) > 1 or re.sub(r"\D", "", first) != re.sub(r"\D", "", second):   # another number is another store
+        return False
+    at = next((at for at, (a, b) in enumerate(zip(shorter, longer)) if a != b), len(shorter))   # where they first differ
+    return shorter[at + (len(shorter) == len(longer)):] == longer[at + 1:]
+
+
+def goes_by(typed_name: str, candidate: Candidate) -> bool:
+    """True for an ACTIVE company whose registered name, or active trade name, is the typed name but for one letter, by one of their readings(). The legal ending and a THE in front are left out of both."""
+    def without_the(name: str) -> str:
+        return re.sub(r"^\s*the\s+", "", name, flags=re.IGNORECASE)
+    names = [candidate.company.entity_name, *([candidate.trade_name.trade_name] if candidate.trade_name else [])]
+    return candidate.company.status_code == "A" and any(
+        one_letter_apart(without_suffixes(typed), without_suffixes(known)) for name in names for typed, known in readings(without_the(typed_name), without_the(name)))
+
+
+def companies_that_go_by(backend: SearchBackend, business_name: str, city: str, street: str, zip_code: str = "") -> list[Candidate]:
+    """For a note that search_kind() answers with "ask": the active companies that go by the very words the model read as a name, in rank order (decision d50).
+
+    The model takes some real names for a description: of 2,952 names picked at random from
+    the register on Dec 25, 2026, it did so with 55, such as "really good beer". The register
+    can tell that a company has that name. It can't tell that the company is the one meant,
+    because THE PAINTER is a registered name too. So a page shows these UNDER its question
+    and never in place of it.
+
+    With a street, or with no name in the reply, there is nobody to show: "the pool guy off
+    race track rd" describes somebody. The note itself is never looked up (rule W6, question Q99).
+    """
+    name = business_name.strip()
+    if street.strip() or not name or name.startswith("<") and name.endswith(">"):    # "<UNKNOWN>" is the model saying that it read none
+        return []
+    return [found for found in search_pool(backend, business_name, city, zip_code=zip_code) if goes_by(business_name, found)]
+
+
+def listed_only(short: Shortlist) -> Shortlist:
+    """The same list, with nothing counted beyond it. For the companies under a question: companies_that_go_by() leaves the inactive ones out, so a count of everyone with that name can't be made from them."""
+    return replace(short, not_shown=(), tied_at_top=short.levels.count(short.top_level))
 
 
 def names_an_address(street: str) -> bool:

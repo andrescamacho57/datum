@@ -245,7 +245,8 @@ def run_cases(cases: list[Case], backend: SearchBackend, order: Callable[[Candid
                  it" are different faults with different fixes.
       "address"  the search by address. It answers with the active companies at the address,
                  in the order of the address page, and the first five of those are scored.
-      "ask"      no search runs and no company is shown.
+      "ask"      no search runs and no company is shown. Since decision d50 the app can list the
+                 companies that go by those words under its question. They are not counted here.
     A name search that finds nobody goes on to the address in the note, as in the app
     (search.address_after_no_name, question Q153). When a company is active there, the case
     is scored as the address search it became.

@@ -637,6 +637,12 @@ NOTE_TOO_LONG = "That is too long to search for. Type the business's name with i
 ASK_FOR_A_BUSINESS_ON_A_PAGE = "That describes a business but doesn't name one. Add its name, or its street address beginning with the house number."
 # Acceptance test A2. Since leg D4 the terminal asks this very sentence too (rule S18), because it
 # has the search by address now, so the page and the terminal cannot drift apart.
+MAYBE_ITS_NAME_HEADING = "Is that the business's name?"
+MAYBE_ITS_NAME_ONE = "If so, look at the company below: it has that name, or one very close to it. If not, add its name or its street address."
+MAYBE_ITS_NAME_MANY = "If so, look for it below: these companies have that name, or one very close to it. If not, add its name or its street address."
+MAYBE_ITS_NAME_MORE = "At least 1 more active company has that name, or one very close to it, and is not on this list."
+# Decision d50: the same question, when active companies go by the words that were read as a description (search.companies_that_go_by).
+# It asks and does not say that a listed company is the one meant: "the painter" describes somebody, and is a registered name as well.
 LOOKS_LIKE_A_LICENSE_NUMBER = "That looks like a license number. Datum searches by a business's name or its street address. DBPR, the state's licensing agency, has a search by license number."
 # DBPR stands for the Department of Business and Professional Regulation. The page links to that search under this sentence.
 NO_COMPANY_FOUND = "No company with a name close to that was found. Check the spelling of the business's name."
@@ -835,7 +841,7 @@ REPORT_SITES_MORE = "{count} more locations"
 REPORT_SITES_SOME_MORE = "More locations"
 SITES_HINT = "Add a city or a ZIP code to your search to see the nearest location."
 PLACE_HINT = "To find the right one faster, add its city or ZIP code to your search."
-# Above a list of two or more companies, when the search gave no place to compare. SITES_HINT asks for the same thing, so the page shows one of the two.
+# Above a list of two or more companies, when the search gave no place to compare. SITES_HINT asks for the same thing, so the page shows one of the two. maybe_more_text() ends with it too.
 SITES_NOTE = ("A location is on record when a state food store permit or a county's business property tax roll lists it. "
               "The record does not say whether the business is open there today.")
 SITE_WITHOUT_A_COMPANY = "The record does not settle which company runs this location, so Datum names none."
@@ -1021,17 +1027,18 @@ def joined(parts: tuple[str, ...]) -> str:
     return " and ".join(filter(None, (", ".join(parts[:-1]), parts[-1]))) if parts else ""
 
 
-def tied_text(others: int, level: str, zip_given: bool = False) -> str:
+def tied_text(others: int, level: str, zip_given: bool = False, on_list: bool = False) -> str:
     """How many other companies matched equally well (rule W7). Empty when there is no tie.
 
     The level decides the wording, because it decides what was counted: at Strong the whole
-    pool of candidates, and at Likely or Possible the companies on the shortlist.
+    pool of candidates, and at Likely or Possible the companies on the shortlist. With
+    `on_list` only those on the shortlist were counted at Strong too (search.listed_only).
     """
     if others <= 0:
         return ""
     if zip_given:
-        return (TIED_WITH_ZIP_ONE if others == 1 else TIED_WITH_ZIP_MANY).format(count=others, on_list="" if level == "Strong" else " on the shortlist")
-    if level == "Strong":
+        return (TIED_WITH_ZIP_ONE if others == 1 else TIED_WITH_ZIP_MANY).format(count=others, on_list="" if level == "Strong" and not on_list else " on the shortlist")
+    if level == "Strong" and not on_list:
         return TIED_ONE if others == 1 else TIED_MANY.format(count=others)
     return TIED_ON_LIST_ONE if others == 1 else TIED_ON_LIST_MANY.format(count=others)
 
@@ -1062,6 +1069,11 @@ def more_namesakes_text(count: int, city_given: bool) -> str:
     """A page's line for the companies with the typed name that did not fit on its list. Empty when there are none."""
     what = "name and city" if city_given else "name"
     return count_text(count, MORE_NAMESAKES_ONE.replace("{what}", what), MORE_NAMESAKES_MANY.replace("{what}", what))
+
+
+def maybe_more_text(more: bool, place_given: bool) -> str:
+    """For the companies under a question: says that some did not fit on the list, and asks for a place when none was typed. It gives no count, because the search reads only so many."""
+    return "" if not more else MAYBE_ITS_NAME_MORE if place_given else f"{MAYBE_ITS_NAME_MORE} {PLACE_HINT}"
 
 
 def search_order_text(lower_level_above_higher: bool, zip_given: bool = False) -> str:
@@ -1158,9 +1170,9 @@ def identified_by_address_text(street: str, city: str, others_listed: int, house
     return " ".join(part for part in (line, others, address_compared_text(house_number, city_given=bool(city))) if part)
 
 
-def identified_text(business_name: str, city: str, street: str, level: str, evidence: tuple[str, ...], tied_others: int, zip_code: str = "", label: str = "") -> str:
+def identified_text(business_name: str, city: str, street: str, level: str, evidence: tuple[str, ...], tied_others: int, zip_code: str = "", label: str = "", tied_on_list: bool = False) -> str:
     """The identification line, built from the EXTRACTED fields only. The typed note is not an input (rule W6). `label` is what the card said matched, when a page led here."""
     fields = name_typed(business_name, city, street, zip_code)
     line = IDENTIFIED_BY_SEARCH.format(fields=", ".join(fields), matched=label[:1].lower() + label[1:] if label else f"match level {level}", evidence="; ".join(evidence))
-    tied = count_text(tied_others, TIED_SAME_LABEL_ONE, TIED_SAME_LABEL_MANY) if label else tied_text(tied_others, level, bool(zip_code))
+    tied = count_text(tied_others, TIED_SAME_LABEL_ONE, TIED_SAME_LABEL_MANY) if label else tied_text(tied_others, level, bool(zip_code), tied_on_list)
     return f"{line} {tied}" if tied else line

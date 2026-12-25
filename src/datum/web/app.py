@@ -100,7 +100,7 @@ from datum import wording
 from datum.models import Fact, Identification, SiteOnPage, read_extracted
 from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, on_second_line, only_fit, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
 from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_reasons
-from datum.search import AddressMatches, SearchBackend, address_after_no_name, address_search, everyone_by_that_name, evidence, has_zip_code, name_or_zip_code, search_kind, search_pool, shortlist, street_parts, trade_name_evidence
+from datum.search import AddressMatches, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, name_or_zip_code, search_kind, search_pool, shortlist, street_parts, trade_name_evidence
 from datum.web import limits, site_text
 
 HERE = Path(__file__).resolve().parent                     # src/datum/web/
@@ -492,18 +492,31 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         except Exception as error:          # the API is down, the key is wrong, the reply is malformed
             log.warning("the extraction step failed: %s", type(error).__name__)   # the class name only. The message could quote the note
             return page(request, "message.html", status=503, heading=wording.SEARCH_HEADING, message=wording.SEARCH_UNAVAILABLE, form=True)
-        if kind == "ask":                   # no business, and no street that begins with a house number: ask, and show no company at all (acceptance test A2)
+        def ask():
             return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.ASK_FOR_A_BUSINESS_ON_A_PAGE, form=True)
+
+        asked = kind == "ask"               # no business, and no street that begins with a house number: ask (acceptance test A2)
+        if asked and (street or not business_name):
+            return ask()                    # nothing to look up, so no company at all
         if kind == "address":               # no business, and a street with a house number: the companies whose principal address that is
             return by_address(request, street, city, zip_code)
         try:
             with open_backends() as (search_backend, report_backend, places_backend):
                 business_name, zip_code = name_or_zip_code(search_backend, business_name, zip_code, extracted.name_with_zip)
-                pool = search_pool(search_backend, business_name, city, zip_code=zip_code)
-                found_sites = or_else(lambda: with_sites(places_backend, pool, business_name, city, zip_code, street), Found(pool))   # leg N2
+                if asked:                   # the question stays, and the active companies that go by those very words stand under it (decision d50)
+                    pool = companies_that_go_by(search_backend, business_name, city, street, zip_code)
+                    if not pool:
+                        return ask()
+                    # Their locations are read, so that a card compares the typed place with them as every card does. A company that only a location's name brings in stays out.
+                    found_sites = or_else(lambda: with_sites(places_backend, pool, business_name, city, zip_code, street, add_companies=False), Found(pool))
+                else:
+                    pool = search_pool(search_backend, business_name, city, zip_code=zip_code)
+                    found_sites = or_else(lambda: with_sites(places_backend, pool, business_name, city, zip_code, street), Found(pool))   # leg N2
                 short = shortlist(found_sites.pool, city_given=bool(city))
+                if asked:
+                    short = listed_only(short)
                 fits = what_fits(found_sites, business_name, city, zip_code, street)
-                alone = only_fit(found_sites.pool, fits)
+                alone = "" if asked else only_fit(found_sites.pool, fits)
                 if alone and not or_else(lambda: stands_alone(alone, found_sites, fits, everyone_by_that_name(search_backend, business_name), places_backend.middles, business_name, city, zip_code, street), False):
                     alone = ""                                     # when the register cannot be asked, the page shows the list, which claims less
                 at_address = None if short.candidates else address_after_no_name(search_backend, street, city)   # question Q153: the name found nobody, so the address in the note is tried
@@ -521,6 +534,8 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                 second_lines = {} if not street else or_else(lambda: {number: full.principal_address_2 for found in short.candidates if (full := report_backend.company(number := found.company.document_number))}, {})
         except Exception as error:          # the database cannot be reached, or the search took too long
             log.warning("the search failed: %s", type(error).__name__)
+            if asked:                       # the question needs no database
+                return ask()
             message = site_text.LIMIT_TIME if isinstance(error, limits.SearchTookTooLong) else wording.SEARCH_UNAVAILABLE
             return page(request, "message.html", status=503, heading=wording.SEARCH_HEADING, message=message, words_read=wording.words_read(business_name, city, street, zip_code), form=True)
         typed = wording.name_typed(business_name, city, street, zip_code)
@@ -590,8 +605,9 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             request, "shortlist.html", identifications,
             words_read=words,
             alone=bool(alone), candidates=cards, any_sites=any_sites, without_a_company=without_a_company, more_without_a_company=more_without_a_company,
-            place_hint=wording.SITES_HINT if not place_given and any(shown.sites and shown.sites.others for shown in cards) else wording.PLACE_HINT if not (compared or alone) and len(cards) > 1 else "",
-            tie="" if alone else wording.label_tie_text(labels),   # rule W7
+            place_hint=more if asked and (more := wording.maybe_more_text(len(found_sites.pool) > len(cards), place_given)) else wording.SITES_HINT if not place_given and any(shown.sites and shown.sites.others for shown in cards) else wording.PLACE_HINT if not (compared or alone or asked) and len(cards) > 1 else "",
+            question=wording.count_text(len(cards), wording.MAYBE_ITS_NAME_ONE, wording.MAYBE_ITS_NAME_MANY) if asked else "",
+            tie="" if alone or asked else wording.label_tie_text(labels),   # rule W7. The question already asks which one is meant
             no_zip=wording.no_zip_text(zip_code, in_zip or near_by or any(has_zip_code(found, zip_code) for found in short.candidates), any_sites,
                                        any(shown.sites for shown in cards) and all(shown.sites.nearest for shown in cards if shown.sites)),   # question Q105: a typed ZIP code that nobody on the list has
             search_order=wording.page_order_text(labels, moved_up=in_order[0][1] is not listed[0]),   # rule S12: said once, in the fold, when a company that agrees with less stands above one that agrees with more

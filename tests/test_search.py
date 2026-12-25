@@ -22,7 +22,7 @@ from datum.search import (
     TRADE_NAME_COLUMNS, Company, FakeBackend, fits_but_for_the_apostrophe, PostgresBackend, signs_restored, TradeName,
     RANK_ORDER, address_search, best_trade_names, by_city_then_words, by_similarity_then_city, by_words_then_city, city_in_name, city_key, city_matches, company_from_row, evidence, fits_but_for_the_and, fits_the_typed_name, has_zip_code, holds_every_word, jaro_winkler_similarity, match_level, name_key, name_or_zip_code, name_similarity, rank, readings, same_name, search,
     search_kind, search_pool, shortlist, similarity_for_order, street_matches, street_parts, through_a_trade_name_alone, trade_name_evidence, trade_name_from_row, typed_words, without_office_units, city_agrees_for_order, place_for_order, place_key, trade_place_agreement, trade_place_evidence, trade_zip_evidence, words_as_written,
-    ACTIVE_FIRST_WITHIN, active_before_inactive,
+    ACTIVE_FIRST_WITHIN, active_before_inactive, one_letter_apart, companies_that_go_by,
     TRADE_NAME_FIRST_WITHIN, typed_trade_names_first,
 )
 from datum import wording
@@ -2913,3 +2913,33 @@ def test_a_card_has_the_zip_code_when_either_of_its_two_records_does_however_clo
 def test_what_a_page_says_of_a_name_rests_on_its_words_as_written(name, words):
     # It fails if a sign is read away, as the matching does: A ROOFING is not "the name you typed" for A+ Roofing.
     assert words_as_written(name) == words
+
+
+def test_one_letter_apart_takes_one_letter_and_no_more_and_leaves_short_names_alone():
+    for first, second, expected in (("REALY GOOD BEER", "REALLY GOOD BEER", True), ("GOOD BEERS", "GOOD BEER", True), ("ZENTRIQ", "ZENTRIX", True), ("ZENTRIQ", "ZENTRIQ", True),
+                                    ("ACE", "ACT", False), ("GOOD BEER", "GOOD BEER CO", False), ("ZENTRIQ", "ZANTRIX", False), ("GOODBEER", "GOOBDEER", False)):
+        assert one_letter_apart(first, second) is expected and one_letter_apart(second, first) is expected, (first, second)
+
+
+@pytest.mark.parametrize("typed, name, trade_name, status, expected", [
+    ("really good beer", "REALLY GOOD BEER LLC", None, "A", True),
+    ("realy good beer", "REALLY GOOD BEER LLC", None, "A", True),
+    ("really good beer", "REALLY GOOD BEER LLC", None, "I", False),              # only active companies
+    ("really good beer", "REALLY GOOD BEER STORES LLC", None, "A", False),       # a longer name is not that name
+    ("the painter", "INVENTED HOLDINGS LLC", "PAINTER", "A", True),              # by its trade name
+    ("the paint and body shop", "PAINT & BODY SHOP LLC", None, "A", True),       # a THE and an "&" together
+    ("paint and body shop", "THE PAINT & BODY SHOP LLC", None, "A", True),
+    ("joes good beer", "JOE'S GOOD BEER INC", None, "A", True),
+    ("painter 1", "PAINTER 2 LLC", None, "A", False),                            # another number is another store
+    ("painter 1", "PAINTER 1 LLC", None, "A", True),
+    ("<UNKNOWN>", "UNKNOWN LLC", None, "A", False),                              # the model's way to say that it read no name
+])
+def test_who_goes_by_the_words_that_were_read_as_a_description(typed, name, trade_name, status, expected):
+    # Decision d50. Each row is one thing that search.goes_by() may or may not leave out of a name.
+    base = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
+    company = replace(base, entity_name=name, name_key=name_key(name), status_code=status)
+    trades = [(company, TradeName(document_number=company.document_number, trade_name=trade_name, registration_number="X26000900001", status="active", filed_date=date(2020, 1, 1), expiration_date=date(2029, 12, 31),
+                                  source_url="https://dos.fl.gov/sunbiz/search/", fetched_at=datetime(2026, 12, 3, tzinfo=timezone.utc), fetched_at_is_approximate=False))] if trade_name else []
+    backend = FakeBackend([company], trade_names=trades)
+    assert bool(companies_that_go_by(backend, typed, "", "")) is expected
+    assert companies_that_go_by(backend, typed, "", "Race Track Rd") == []       # a street describes a place, so nobody is looked up
