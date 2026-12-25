@@ -3,7 +3,7 @@
 {% block content %}
 <p class="legal-beta">{{ s.LEGAL_BETA }}</p>
 <h1>{{ title }}</h1>
-<p>{{ intro }} {{ updated }}</p>
+<p>{{ intro }}{% if updated %} {{ updated }}{% endif %}</p>
 {% for heading, paragraphs in sections %}
 <section>
 <h2>{{ heading }}</h2>

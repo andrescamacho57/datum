@@ -21,7 +21,7 @@ from datum.search import (
     ADDRESS_FETCH, CANDIDATE_POOL, COMPANY_COLUMNS, DIRECTIONS, HOME_UNIT_WORDS, IGNORED_STREET_WORDS, MOST_AT_AN_ADDRESS, OFFICE_UNIT_PATTERN, OFFICE_UNIT_WORDS, STREET_TYPES, SUFFIX_PATTERN,
     TRADE_NAME_COLUMNS, Company, FakeBackend, fits_but_for_the_apostrophe, PostgresBackend, signs_restored, TradeName,
     RANK_ORDER, address_search, best_trade_names, by_city_then_words, by_similarity_then_city, by_words_then_city, city_in_name, city_key, city_matches, company_from_row, evidence, fits_but_for_the_and, fits_the_typed_name, has_zip_code, holds_every_word, jaro_winkler_similarity, match_level, name_key, name_or_zip_code, name_similarity, rank, readings, same_name, search,
-    search_kind, search_pool, shortlist, similarity_for_order, street_matches, street_parts, through_a_trade_name_alone, trade_name_evidence, trade_name_from_row, typed_words, without_office_units, city_agrees_for_order, place_for_order, place_key, trade_place_agreement, trade_place_evidence, trade_zip_evidence, why_matched,
+    search_kind, search_pool, shortlist, similarity_for_order, street_matches, street_parts, through_a_trade_name_alone, trade_name_evidence, trade_name_from_row, typed_words, without_office_units, city_agrees_for_order, place_for_order, place_key, trade_place_agreement, trade_place_evidence, trade_zip_evidence,
     ACTIVE_FIRST_WITHIN, active_before_inactive,
     TRADE_NAME_FIRST_WITHIN, typed_trade_names_first,
 )
@@ -2765,7 +2765,6 @@ def test_the_zip_code_of_a_trade_names_registration_counts_and_chooses_the_name_
     assert trade_zip_evidence(first) == line and trade_zip_evidence(second) is None
     reasons = evidence(first, city_given=True, trade_name=True)
     assert reasons[reasons.index(line) - 1] == trade_name_evidence(first) and line not in evidence(first, city_given=True)   # another record's statement: only a caller that cites it gets it
-    assert (wording.WHY_TRADE_ZIP.format(zip_code="32259"), True) in why_matched(first, True)
     # A registration whose trade name does not fit the typed one says nothing about it. SUBZ is 88 to SUBS, under TYPING_SLIP.
     near = search_pool(FakeBackend([], [placed(owner, "SUNNY SUBZ", "X26000900504", zip_code="32259")]), "Sunny Subs", zip_code="32259")[0]
     assert not near.trade_every_word and not near.trade_zip_agrees and trade_zip_evidence(near) is None
@@ -2775,8 +2774,7 @@ def test_a_companys_own_zip_code_is_said_as_its_own_records_statement_and_only_w
     here = rank([zipped("T00000000508", "ZEPHYR ROOFING LLC", "32259")], "Zephyr Roofing", zip_code="32259")[0]
     there = rank([zipped("T00000000508", "ZEPHYR ROOFING LLC", "33130")], "Zephyr Roofing", zip_code="32259")[0]
     assert "principal ZIP code on record is the one you gave" in evidence(here, city_given=False)
-    assert (wording.WHY_ZIP_MATCHES, False) in why_matched(here, False)
-    assert not [text for text in evidence(there, city_given=False) + [text for text, _ in why_matched(there, False)] if "ZIP" in text]
+    assert not [text for text in evidence(there, city_given=False) if "ZIP" in text]
     assert match_level(here, False) == match_level(there, False) == "Strong"
 
 
@@ -2897,9 +2895,8 @@ def test_only_a_company_whose_name_fits_passes_the_ones_under_the_typed_name_by_
 def test_every_reason_for_a_place_is_said_the_zip_code_beside_the_city_and_the_trade_name():
     owner = zipped("T00000000544", "INVENTED HOLDINGS LLC", "32259", city="ELSEWHERE")
     (found,) = rank([], "Sunny Subs", "Inventville", trade_names=[placed(owner, "SUNNY SUBS", "X26000900544", "OTHERLAND", "INVENTVILLE", "32259")], zip_code="32259")
-    said, why = evidence(found, city_given=True, trade_name=True), [text for text, _ in why_matched(found, True)]
+    said = evidence(found, city_given=True, trade_name=True)
     assert trade_place_evidence(found) in said and trade_zip_evidence(found) in said and wording.EVIDENCE_ZIP_MATCHES in said
-    assert wording.WHY_TRADE_PLACE_CITY.format(city="INVENTVILLE") in why and wording.WHY_TRADE_ZIP.format(zip_code="32259") in why and wording.WHY_ZIP_MATCHES in why
 
 
 def test_a_card_has_the_zip_code_when_either_of_its_two_records_does_however_close_the_trade_name_is():

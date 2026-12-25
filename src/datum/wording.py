@@ -138,17 +138,14 @@ NOT_CHECKED_ALWAYS = (                      # what no table of flags lists. Datu
 FOLD_HOW_MATCHED = "How we matched these"
 FOLD_MORE_ABOUT_SOURCE = "More about this source"
 # Inside a "How we matched these" fold the rule stands as short bulleted groups, under these headings in this order
-# (approved by Andres on Dec 17, 2026, with E.M.R.O. CORPORATION, INC. as the example). An address search uses the
-# first five; a name search uses GROUP_YOU_TYPED, GROUP_MATCHES_WHEN (question Q136, name_rule_group() below),
-# GROUP_LIST_ORDER and GROUP_WHY_EACH. A check mark stands before each
-# typed part that agrees with a company's record, and each says only what the record holds.
+# (approved by Andres on Dec 17, 2026, with E.M.R.O. CORPORATION, INC. as the example), on an address search and on a
+# report. A check mark stands before each typed part that agrees with a company's record, and each says only what the
+# record holds. A name search has no groups and no marks since Dec 24, 2026 (decision d45): one short reason for each company.
 GROUP_YOU_TYPED = "You typed"
 GROUP_MATCHES_WHEN = "A company matches when"
 GROUP_LEFT_OUT = "Ignored when comparing street names"
 GROUP_STILL_COMPARED = "Still compared, so type them if you have them"
 GROUP_WHY = "Why this company matched"
-GROUP_LIST_ORDER = "How the list is ordered"
-GROUP_WHY_EACH = "Why each company matched"
 MATCHED_HOUSE = "house number {house_number}"
 MATCHED_STREET = "street name {words}"
 MATCHED_CITY = "city {city}"
@@ -327,37 +324,16 @@ EVIDENCE_TRADE_ZIP = "that registration gives a mailing address in ZIP code {zip
 # lines are reasons for the company's place on the list and change no match level. Like EVIDENCE_TRADE_PLACE_CITY, the second
 # says where the registration's mail goes and not that a shop stands there.
 TRADE_NAME_CITATION = "Florida Division of Corporations fictitious name registration {registration_number}"
-LABEL_TRADE_NAME_SOURCE = "Trade name source"
-TRADE_NAME_SOURCE_LINK = "the state's search page"
-TRADE_NAME_SOURCE_NOTE = ('The link opens the state\'s search page and not this registration. On Dec 3, 2026 that page listed a search named '
-                          '"Fictitious Name: Detail by Registration Number".')
-# The one source line a shortlist card gives for its trade-name lines (Andres, Dec 18, 2026).
-# Before, each trade-name line on a card ended in a link of its own, so a card with a line
-# about the name and a line about the registration's place linked the same page twice, and
-# the link's words were TRADE_NAME_CITATION, which reads as if the link opened that one
-# registration. It does not: the address the register's rows carry is the state's general
-# Search Records page (ruling R9). So the link now says what it opens, the sentence after it
-# names the search that takes the number, which stands right before the link, in the
-# citation. The sentence says only what docs/access/sunbiz.md records of the state's page,
-# and it carries the day that page was read: the date beside the citation is the fetch date
-# of the register's file, which is another thing. It does not say what the search asks for,
-# because nobody opened it. The register's own page for one registration is on
-# dos.sunbiz.org, and until Andres answered question Q79 on Dec 18, 2026 no card linked to it.
+TRADE_NAME_SOURCE_LINK = "the state's search page"             # what the register's own address opens: a general search, and not one registration (ruling R9)
 TRADE_NAME_PAGE_ADDRESS = "https://dos.sunbiz.org/scripts/ficidet.exe?action=DETREG&docnum={registration_number}&rdocnum={registration_number}"
-TRADE_NAME_PAGE_LINK = "the state's page for this registration"
-TRADE_NAME_PAGE_NOTE = ("The link is built from this registration's number to open the state's own page for it. "
-                        "The fetch date is the day Datum fetched the state's bulk file, which is where Datum takes this registration from. "
-                        "Datum does not check what the state's page shows.")
 # Question Q79, answered by Andres on Dec 18, 2026: a person may tap a direct link to a
 # registration's own page. That site's robots file disallows every automated client, and a
 # tap is a request from the person's own browser, so the link is allowed and no program of
 # Datum's requests the address: not to check it, and not in a test. The form of the address
 # is the one docs/access/sunbiz.md recorded on Sept 15, 2026, when one such page was opened
-# once in a browser to document the site. So the sentence does not say that nobody has
-# opened the page. It says what holds for every card: the link is built, the fetch date
-# beside it is the day Datum fetched the bulk file and not the page, and Datum does not check the page. Only a
-# number in the register's own shape gets it (report_builder.registration_page); any other
-# keeps the search page and the two lines above.
+# once in a browser to document the site. The page of matching rules says that the link is
+# built and that Datum does not check the page. Only a number in the register's own shape
+# gets it (report_builder.registration_page); any other keeps the search page, and the card says so.
 # What a page writes as the source of the three lines above. Each is a statement of the
 # fictitious-name register, which is another record than the company's own, fetched at
 # another time, and so its Fact carries this citation and that register's fetch time.
@@ -372,41 +348,6 @@ EVIDENCE_NO_STATUS = "status not on record"
 # reads (EVIDENCE_NAME_NOT_FOUND says the same of the level as EVIDENCE_SIMILAR_NAME: the name is not exact). The three about the status are facts about the company. EVIDENCE_CITY_IN_NAME is a
 # reason for the company's place on the list, and the level does not read it (rule S4).
 # EVIDENCE_TRADE_NAME is the same kind of reason, and so are leg F3's two, EVIDENCE_TRADE_PLACE_COUNTY and EVIDENCE_TRADE_PLACE_CITY.
-# --- The rule a shortlist's check marks stand under (question Q136) ------------------------
-# Andres answered question Q130 on Dec 17, 2026: a check mark means "matched under the rule shown above it". An
-# address result and a report had that rule above their marks, in the group GROUP_MATCHES_WHEN, and a shortlist had
-# none. He answered Q136 the same day: the shortlist's fold gets the same group, naming the test each of its six
-# marked lines uses. The six are the EVIDENCE_ lines that report_builder.candidate_for_page() marks.
-# Each sentence says what the code compares and nothing about the business:
-#   NAME_MATCH_EXACT        search.rank(): the two names are equal once name_key() and without_suffixes() have read both,
-#                           which is what NAME_IGNORING says. It is the test of EVIDENCE_EXACT_NAME.
-#   NAME_MATCH_TRADE        search.best_trade_names(): holds_every_word() of the typed name and an ACTIVE trade name. That
-#                           test leaves legal endings out of both names, and AND and THE out of what was typed (search.
-#                           FILLER_WORDS). EVIDENCE_TRADE_NAME states no test of its own, which is what Q136 was raised for.
-#   NAME_MATCH_CITY         search.city_matches(), in the words of EVIDENCE_CITY_MATCHES.
-#   NAME_MATCH_CITY_IN_NAME search.city_in_name(), in the words of EVIDENCE_CITY_IN_NAME.
-#   NAME_MATCH_TRADE_PLACE  search.trade_place_agreement(), asked only of a trade name that holds every typed word (rule
-#                           P6), which "that trade name" says. One sentence for the two lines EVIDENCE_TRADE_PLACE_COUNTY
-#                           and EVIDENCE_TRADE_PLACE_CITY. "The same name as" is question Q106's answer.
-# Four things the sentences leave unsaid, as the lines they stand above do. The three about a place do not say that ST,
-# ST. and SAINT are read as one word, and NAME_MATCH_TRADE_PLACE does not say that a last word COUNTY is left off what
-# was typed: they use the words of the marked lines and of the address search's rule. A typed name made only of legal
-# endings, AND or THE keeps those words (search.typed_words), which NAME_MATCH_TRADE does not say. And the two about a
-# name say legal endings are left out, where the search does not yet read a dotted one such as P.A. as an ending
-# (search.SUFFIX_PATTERN), which is older than these sentences and a step of its own in PROGRESS.md.
-# NAME_MATCH_EACH_ALONE is there because the group's heading is the address search's, where every bullet must hold at
-# once. On a shortlist each bullet is the test of one mark, and a company with a merely similar name is listed with no
-# mark at all, so the group says so and never lets its heading mean "every company below meets all of these".
-NAME_MATCH_EXACT = f"its registered name is the business name you typed, {NAME_IGNORING}"
-NAME_MATCH_TRADE = ("a name it is registered with the state to trade under holds every word of the business name you typed, "
-                    "leaving out legal endings and the words AND and THE, and counting JOE'S and JOES as the same")
-NAME_MATCH_CITY = "its principal city on record begins with the city you gave"
-NAME_MATCH_CITY_IN_NAME = "every word of the city you gave is in its registered name"
-NAME_MATCH_TRADE_PLACE = ("that trade name's registration names a county with the same name as the city you gave, "
-                          "or gives a mailing address in that city")
-NAME_MATCH_EACH_ALONE = "Each check mark below stands for one of these. A company can be on the list with none of them."
-NAME_MATCH_ZIP = "its principal ZIP code on record is the one you gave, or that trade name's registration gives a mailing address in that ZIP code"
-# Shown only when a ZIP code was typed (question Q105): the test of EVIDENCE_ZIP_MATCHES and of EVIDENCE_TRADE_ZIP.
 INACTIVE_MARK = "Inactive with the state"
 # Working rule S10 (leg D2): the shortlist says this BESIDE an inactive company's name. Until
 # then the only sign was the last of its reasons, EVIDENCE_INACTIVE above, which Andres did not
@@ -416,31 +357,15 @@ INACTIVE_MARK = "Inactive with the state"
 # The mark is the status on the record and nothing more.
 # --- The shortlist card as redesigned on Dec 18, 2026 (question Q146) -----------------------
 # Andres gave the card's order and its words on Dec 18, 2026: the name, the trade name the search matched in a small
-# pill, the address beside a map pin, one row of tags, the document number, the license line, a closed fold named
-# "Why this matched", and the source. Four things about the words:
+# pill, the address beside a map pin, one row of tags and the license line. Since Dec 24, 2026 the sources stand on
+# the card and the reasons in the page's one fold. Four things about the words:
 #   ACTIVE_TAG and INACTIVE_MARK   the status on the company's record, as a tag. NO_STATUS_TAG stands there when the
 #                                  record has none, so the gap is said and not filled in. With the tag on the card,
 #                                  no reason of the fold repeats the status.
 #   match_label()                  what of the typed name and place agrees (decision d42). Until Dec 24, 2026 the match level stood there.
 #   LABEL_TRADES_AS                Andres's label for the pill. The name after it is the registration's, as the state
-#                                  writes it, and the fold's sentence under it says what the register says: the
-#                                  company registered the name. Whether the label says more than that is Q146.
-#   the WHY_ sentences             the reasons a card listed as bullets until now (the EVIDENCE_ lines above), each as
-#                                  a whole sentence. Each says what its EVIDENCE_ line says and what the code compared,
-#                                  and nothing about the business. search.why_matched() picks them, by the same tests
-#                                  as search.evidence(). The terminal and a report's line keep the EVIDENCE_ lines.
-# Three sentences are about a trade name, by how close it is to the typed name (search.Candidate):
-#   WHY_TRADE_NAME_TYPED       trade_similarity is 100, which the measure reaches only for two equal texts: the two
-#                              names are the same once search.name_key() has read both, so up to capitals,
-#                              punctuation, an 'S for an S, and "and" for "&" (search.readings). A legal ending is NOT left out here: a typed "Sunny Subs LLC" is not the
-#                              trade name SUNNY SUBS, and gets the next sentence. The sentence prints the name in
-#                              the REGISTRATION's spelling, so "You typed" is true up to those things only.
-#   WHY_TRADE_NAME_EVERY_WORD  the trade name holds every typed word (search.holds_every_word, which leaves legal
-#                              endings, AND and THE out of what was typed, and the sentence says so, as
-#                              NAME_MATCH_TRADE does).
-#   WHY_TRADE_NAME_CLOSE       neither: the search kept the name because it is close to the typed one.
-# WHY_NAME_NOT_FOUND gives the registered name's measured number without calling the name similar, as
-# EVIDENCE_NAME_NOT_FOUND does. No sentence uses the word rule W4 bans for that number.
+#                                  writes it. Whether the label says more than that is Q146.
+#   the WHY_ sentences             further down. The terminal and a report's line keep the EVIDENCE_ lines.
 ACTIVE_TAG = "Active with the state"
 NO_STATUS_TAG = "Status not on record"
 LABEL_TRADES_AS = "Trades as"                                  # the style sheet draws it in capitals; a screen reader reads the words
@@ -464,34 +389,41 @@ MATCH_CAUTIONS = {
     (False, False): "The name is only similar to the one you typed, and nothing Datum compared puts this company in the place you typed. Check that this is the company you mean.",
     (False, None): "The name is only similar to the one you typed, and you gave no house number, city or ZIP code to compare. Check that this is the company you mean.",
 }
-GROUP_LABELS = "What the labels mean"
-LABEL_NAME = ("The name matches when a registered name, a trade name or the name of a location on record holds every word you typed, "
-              "apart from a legal ending, \"the\" and \"and\". "
-              "Otherwise it is only similar.")
-LABEL_PLACE = "The place matches when a principal address, the registration of the trade name that was found or a location on record is at the street address or in a city that begins with the one you typed (FT counts as Fort), or when that registration names it as its county. When you typed a city, the same street address in another one does not count."
-LABEL_PLACE_ZIP = ("The place matches when a principal address, the registration of the trade name that was found or a location on record is at the street address, in the ZIP code or in a city that begins with the one you typed (FT counts as Fort), "
-                   "when that registration names that city as its county, or when a location is within 25 miles of that ZIP code. "
-                   "The same street address elsewhere counts only within those 25 miles, or when its ZIP code begins with the same three digits.")      # places.NEAR_MILES
-FOLD_WHY_MATCHED = "Why this matched, and the sources"
 FOLD_SOURCES = "Sources"                        # the fold of a card that gives no reasons: a business at a typed address, or a location with no company named
-WHY_EXACT_NAME = f"Its registered name is the business name you typed, {NAME_IGNORING}."
-WHY_SIMILAR_NAME = "Its registered name is similar to the business name you typed: {similarity} out of 100."
-WHY_NAME_NOT_FOUND = ("The search did not find this company by its registered name. "
-                      "Compared with the business name you typed, that name measures {similarity} out of 100.")
-WHY_TRADE_NAME_TYPED = "You typed {trade_name}, which is a trade name this company registered with the state (registration {registration_number})."
-WHY_TRADE_NAME_EVERY_WORD = ("Every word of the business name you typed, leaving out legal endings and the words AND and THE, and counting JOE'S and JOES as the same, is in {trade_name}, "
-                             "a trade name this company registered with the state (registration {registration_number}).")
-WHY_TRADE_NAME_CLOSE = ("This company registered the trade name {trade_name} with the state, "
-                        "and that name is close to the business name you typed (registration {registration_number}).")
-WHY_TRADE_PLACE_COUNTY = "That registration names {county} as its county, which is the same name as the place you gave."
-WHY_TRADE_PLACE_CITY = "That registration gives a mailing address in {city}, which is the place you gave."
-WHY_ZIP_MATCHES = "Its principal ZIP code on record is the one you gave."
-WHY_TRADE_ZIP = "That registration gives a mailing address in ZIP code {zip_code}, which is the one you gave."
-WHY_CITY_MATCHES = "Its principal city on record begins with the city you gave."
-WHY_CITY_IN_SHORT = "Its principal city on record is {city}, which is the city you gave in another spelling."
-WHY_OTHER_CITY = "Its principal city on record is {city}, and that spelling does not begin with the city you gave."
-WHY_NO_CITY = "No principal city is on record for this company."
-WHY_CITY_IN_NAME = "Every word of the city you gave is in the company's name."
+# Why a company is on a page's list, in one or two short sentences (Andres, Dec 24, 2026, on a draft). They stand in the one fold under the list,
+# and each follows from places.Fit, the comparison behind the card's label, so the two cannot disagree. The rules themselves, which are the same for
+# every search, are on the page "How Datum matches companies" (site_text.MATCHING_SECTIONS).
+WHY_NAME = {
+    "typed": "The name you typed.", "holds": "Its name holds every word you typed.", "similar": "A similar name.",
+    "trade typed": "Its trade name is the name you typed.", "trade holds": "Its trade name holds every word you typed.", "trade similar": "Its trade name is similar.",
+    "site": "The name {name}, on record for one of its locations, holds every word you typed.",
+}
+WHY_NAME_AND_PLACE = "The name you typed, and its principal address is in {place}."          # both on the company's own record, so one sentence and one source
+WHY_TRADE_NAME_AND_PLACE = {
+    "trade typed": "Its trade name is the name you typed, and is registered {registered}.",
+    "trade holds": "Its trade name holds every word you typed, and is registered {registered}.",
+    "trade similar": "Its trade name is similar, and is registered {registered}.",
+}
+WHY_PLACE = "Its principal address is in {place}."
+WHY_PLACE_ADDRESS = "Its principal address is at the house number and street you typed."
+WHY_PLACE_TRADE = "Its trade name is registered {registered}."
+WHY_PLACE_SITE = "It has a location on record in or near the place you typed."
+WHY_PLACE_APART = "It has a location in or near the place you typed, on record under another name."
+WHY_NO_PLACE = "No principal city is on record."
+WHY_CITY_IN_NAME = "Its name holds the city you typed."                                       # rule S14: a reason for the company's place on the list
+MAILS_TO_ZIP = "with a mailing address in ZIP code {zip_code}"
+MAILS_TO_CITY = "with a mailing address in {city}"
+NAMES_COUNTY = "with {county} as its county"
+# The one line on the card itself, shown only when the address on the card does not explain the label. A search for a chain and a ZIP code
+# can find an owner two towns away, because the trade name's registration has a mailing address in that ZIP code.
+CARD_PLACE_BY_TRADE = "The place matches through its trade name, which is registered {registered}."
+CARD_NAME_BY_SITE = "The name matches through {name}, a location on record."
+MATCHING_RULES_LINK = "Read the matching rules"
+YOU_TYPED = "You typed {fields}."
+MORE_SOURCES_ONE = "1 more source"
+MORE_SOURCES_MANY = "{count} more sources"
+LABEL_SOURCES = "Sources"
+TRADE_NAME_SOURCE = "Trade name registration {registration_number}"
 TIE_STRONG = "{count} companies match at the level Strong. Check which one you mean before you open a report."
 TIE_BY_LABEL = {
     (True, True): "{count} companies on this list match the name and the place you typed. Check which one you mean before you open a report.",
@@ -640,8 +572,8 @@ SEARCH_BUTTON = "Search"
 SEARCH_AGAIN = "Search again"
 SHORTLIST_HEADING = "Which company do you mean?"
 ONE_COMPANY_HEADING = "Is this the company you mean?"
-ONE_COMPANY_MORE_ONE = "No, show 1 more company with a similar name"
-ONE_COMPANY_MORE_MANY = "No, show {count} more companies with a similar name"
+ONE_COMPANY_MORE_ONE = "No, show 1 other company"
+ONE_COMPANY_MORE_MANY = "No, show {count} other companies"
 # Decision d42: when one company alone fits both the typed name and the typed place, the page asks about that one, and the rest of the list waits behind one tap.
 NOTE_EMPTY = "Nothing was typed. Type the business's name and its city, or a street address that begins with its house number."
 NOTE_TOO_LONG = "That is too long to search for. Type the business's name and its city, or a street address that begins with its house number."
@@ -847,7 +779,6 @@ HEADING_SITE_WITHOUT_A_COMPANY = "A location under this name with no company nam
 EVERY_WORD_BUT = "every word of the business name you typed, apart from a location's number and what stands behind it, a legal ending, \"the\" and \"and\""
 NO_COMPANY_FOUND_BUT_LOCATION = f"No company with a name close to that was found. This location is on record under a name that holds {EVERY_WORD_BUT}."
 NO_COMPANY_FOUND_BUT_LOCATIONS = f"No company with a name close to that was found. These locations are on record under names that hold {EVERY_WORD_BUT}."
-WHY_SITE = f"The name {{name}} holds {EVERY_WORD_BUT}. It is the name on record for one of this company's locations."
 TAX_ROLL_PAGE = "https://floridarevenue.com/"
 TAX_ROLL_PAGE_LINK = "the state's tax roll page"
 # Outside Jacksonville a tax account has no page of its own, so its link is named for what it opens, and the citation gives the county and the account number.
@@ -981,6 +912,17 @@ def fetched_text(fetched_at: datetime, is_approximate: bool) -> str:
     return (FETCHED_ABOUT if is_approximate else FETCHED).format(day=day_text(fetched_at))
 
 
+def fetched_line(fetched_at: datetime, is_approximate: bool) -> str:
+    """fetched_text() as a line of its own on a card: "Fetched about Oct 22, 2026"."""
+    text = (FETCHED_ABOUT if is_approximate else FETCHED).format(day=long_day_text(fetched_at))
+    return text[0].upper() + text[1:]
+
+
+def joined(parts: tuple[str, ...]) -> str:
+    """Parts as a sentence lists them: "a", "a and b", "a, b and c"."""
+    return " and ".join(filter(None, (", ".join(parts[:-1]), parts[-1]))) if parts else ""
+
+
 def tied_text(others: int, level: str, zip_given: bool = False) -> str:
     """How many other companies matched equally well (rule W7). Empty when there is no tie.
 
@@ -1024,11 +966,6 @@ def more_namesakes_text(count: int, city_given: bool) -> str:
     return count_text(count, MORE_NAMESAKES_ONE.replace("{what}", what), MORE_NAMESAKES_MANY.replace("{what}", what))
 
 
-def label_rule_group(place_given: bool, zip_given: bool) -> tuple[str, tuple[str, ...]]:
-    """What the labels on a page's cards mean, as one group of its fold. It speaks of a place, and of a ZIP code, only when one was typed."""
-    return GROUP_LABELS, (LABEL_NAME,) + ((LABEL_PLACE_ZIP if zip_given else LABEL_PLACE,) if place_given else ())
-
-
 def search_order_text(lower_level_above_higher: bool, zip_given: bool = False) -> str:
     """The line under a shortlist that says its order is the search's (rule S12). Empty when the levels already go from best to worst."""
     if not lower_level_above_higher:
@@ -1062,17 +999,6 @@ def address_rule_groups(street: str, city: str, house_number: str, typed: tuple[
         (GROUP_LEFT_OUT, ADDRESS_LEFT_OUT + (ADDRESS_EMPTY_STREET,)),
         (GROUP_STILL_COMPARED, (ADDRESS_PUNCTUATION, ADDRESS_HOME_UNITS)),   # in the order of the sentence
     )
-
-
-def name_rule_group(city_given: bool, zip_given: bool = False) -> tuple[str, tuple[str, ...]]:
-    """The rule of a name search's check marks as one (heading, bullets) group of its fold (question Q136).
-
-    One bullet for each test a marked line of the shortlist uses, in the order search.evidence() puts the lines under
-    a company. The three about a city are left out when no city was given, because no line about a city can be marked then, and so is the one about a ZIP code.
-    """
-    about_the_zip = (NAME_MATCH_ZIP,) if zip_given else ()
-    about_the_city = (NAME_MATCH_TRADE_PLACE, NAME_MATCH_CITY, NAME_MATCH_CITY_IN_NAME) if city_given else ()
-    return GROUP_MATCHES_WHEN, (NAME_MATCH_EXACT, NAME_MATCH_TRADE) + about_the_zip + about_the_city + (NAME_MATCH_EACH_ALONE,)
 
 
 def name_typed(business_name: str, city: str, street: str, zip_code: str = "") -> tuple[str, ...]:

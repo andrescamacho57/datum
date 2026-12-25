@@ -8,6 +8,7 @@
                                      A page that lists companies is answered with its own address, the next line, and not with the page (decision d44).
     GET  /results/{code}             that page, as it was made, for an hour at most. So the Back button finds it again
     GET  /company/{document_number}  the report for one company
+    GET  /matching                   how Datum matches companies: the rules that are the same for every search
     GET  /terms, /privacy            the terms of use and what the app keeps about a visit, linked from the footer (Dec 17, 2026)
     GET  /healthz                    "ok", and nothing else
     GET  /robots.txt                 tells search engines to stay out, or lets them in when the app is public. Needs no code when the app is hosted
@@ -94,7 +95,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException   # wha
 from datum import wording
 from datum.models import Fact, Identification, SiteOnPage, read_extracted
 from datum.places import AtAddress, Found, PlacesBackend, Site, companies_of, only_fit, sites_at, stands_alone, what_fits, with_sites, without_inactive
-from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, registration_fact, site_for_page, with_licenses, with_locations
+from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, registration_fact, site_for_page, with_licenses, with_locations, with_reasons
 from datum.search import AddressMatches, SearchBackend, address_after_no_name, address_search, everyone_by_that_name, evidence, has_zip_code, name_or_zip_code, search_kind, search_pool, shortlist, street_parts, trade_name_evidence
 from datum.web import limits, site_text
 
@@ -359,6 +360,10 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
     def privacy(request: Request):
         return page(request, "legal.html", title=site_text.PRIVACY_TITLE, intro=site_text.PRIVACY_INTRO, updated=site_text.PRIVACY_UPDATED, sections=site_text.PRIVACY_SECTIONS)
 
+    @app.get("/matching")
+    def matching(request: Request):
+        return page(request, "legal.html", title=site_text.MATCHING_TITLE, intro=site_text.MATCHING_INTRO, updated="", sections=site_text.MATCHING_SECTIONS)
+
     def or_else(read: Callable, otherwise):
         """What `read` gives, or `otherwise` when it fails. For what a page can do without: the locations, their Facts included, and the last question before one company stands alone. One bad row must not cost the page.
 
@@ -523,9 +528,11 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         def card(level, found):
             number = found.company.document_number
             made = labelled(with_licenses(candidate_for_page(found, level, short.city_given), licenses.get(number, []), on))
-            if (reason := by_registration(found)) and not (found.trade_zip_agrees or found.trade_place_agrees):   # with either, the card has a sentence for it
-                made = made.model_copy(update={"why": made.why + (reason,)})
-            return or_else(lambda: with_locations(made, sites[number], business_name, zip_code, place_given, found_sites.measured_from, found_sites.all_read, found.zip_match), made)
+            made = or_else(lambda: with_locations(made, sites[number], business_name, zip_code, place_given, found_sites.measured_from, found_sites.all_read, found.zip_match), made)
+            return explained(made, found)
+
+        def explained(made, found):         # why it is on the list, from the same comparison as its label
+            return with_reasons(made, found, fits[found.company.document_number], business_name, compared, short.city_given)
 
         def by_registration(found):         # the registration whose place decided a label, as a Fact
             sentence = fits[found.company.document_number].by_registration
@@ -558,11 +565,9 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             no_zip=wording.no_zip_text(zip_code, in_zip or near_by or any(has_zip_code(found, zip_code) for found in short.candidates), any_sites,
                                        any(shown.sites for shown in cards) and all(shown.sites.nearest for shown in cards if shown.sites)),   # question Q105: a typed ZIP code that nobody on the list has
             search_order=wording.page_order_text(labels, moved_up=in_order[0][1] is not short.candidates[0]),   # rule S12: said once, in the fold, when a company that agrees with less stands above one that agrees with more
-            typed=typed,
-            matches_when=wording.name_rule_group(short.city_given, bool(zip_code)),   # question Q136: the rule the fold's check marks stand under, above them
-            labels_mean=wording.label_rule_group(compared, bool(zip_code)),
+            you_typed=wording.YOU_TYPED.format(fields=wording.joined(typed)),
             not_shown_line=wording.more_namesakes_text(short.tied_not_shown, short.city_given),
-            not_shown=[labelled(candidate_for_page(found, "Strong", short.city_given, with_street=False)) for found in short.not_shown],   # only a Strong candidate is ever in not_shown. No street: these cannot be picked (Q140)
+            not_shown=[explained(labelled(candidate_for_page(found, "Strong", short.city_given, with_street=False)), found) for found in short.not_shown],   # only a Strong candidate is ever in not_shown. No street: these cannot be picked (Q140)
         )
 
     @app.get("/results/{code}")

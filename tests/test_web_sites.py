@@ -72,11 +72,11 @@ def test_a_card_shows_the_principal_address_and_the_nearest_location_with_every_
     assert "Trades as INVENTED AIR #1 In ZIP code 33426 100 Invented Plaza Unit 8 Boynton Beach, FL 33426 Principal address 1 Invented Way" in text
     assert "1 other Florida location found on record INVENTED AIR #2 7 Invented Ave Miami, FL 33101" in text
     assert 'href="https://gis.fdacs.gov/9001"' in card and "Florida food store permit 9001" in text and "fetched 2026-12-24" in text
-    in_view, fold = card.split('<details class="fold why">')
-    assert "Source" not in words(re.sub(r'<details class="fold sites">.*?</details>', "", in_view, flags=re.DOTALL))      # the sources of what the card shows are one tap away, in the closed fold
-    assert "In ZIP code 33426: 100 Invented Plaza Unit 8. Source: Florida food store permit 9001" in words(fold)
+    in_view, fold = card.split('<details class="fold more-sources">')
+    assert "Sources Florida Division of Corporations (Sunbiz) record, document number T26000000001" in words(in_view) and "Fetched about Oct 22, 2026" in words(in_view)   # the company's own record, in view with its day (Dec 24, 2026)
+    assert words(fold).startswith("2 more sources Florida food store permit 9001")                                       # and the two records of its location one tap away
     # An account outside Jacksonville has no page of its own: the citation is text, and the link says what it opens.
-    assert "Invented County business property tax account tax-1, 2026 roll, the state's tax roll page" in text and "fetched about 2026-12-24" in text
+    assert "Invented County business property tax account tax-1, 2026 roll the state's tax roll page" in text and "Fetched about Dec 24, 2026" in text
     assert "query=100+INVENTED+PLAZA+UNIT+8%2C+BOYNTON+BEACH%2C+FL+33426" in card
     assert wording.SITES_NOTE in words(page.text) and "No address on this page" not in words(page.text)
     assert " mile" not in text and not re.search(r"\bopen\b", text)            # no distance, and no word on whether the store is open
@@ -124,7 +124,7 @@ def test_a_card_lists_twenty_five_other_locations_and_counts_the_rest():
     many = [fx.a_location(str(n), f"INVENTED AIR #{n}", CHAIN, f"{n} INVENTED AVE") for n in range(1, 31)]
     text = words(cards(page_for(many, zip_code="33426").text)[0])
     assert "29 other Florida locations found on record" in text and "4 more not listed here." in text
-    assert text.count("Florida food store permit") == 26 + 1               # the first, the 25 in the fold, and the reason that names one of them
+    assert text.count("Florida food store permit") == 26                   # the first and the 25 in the fold
 
 
 def test_a_zip_code_nothing_is_on_record_in_is_said_above_the_list():
@@ -144,9 +144,11 @@ def test_a_company_found_through_its_store_says_why_it_is_on_the_list_and_cites_
     page = client_for(app).post("/search", data={"note": "a note"})
     card, text = cards(page.text)[0], words(page.text)
     assert "LEGAL NAME HOLDINGS INC" in text and "Trades as QUILL & FERN #4" in text and "Name and place match" in text and "Is this the company you mean?" in text
-    why = card[card.index('<details class="fold why">'):]
-    assert "The name QUILL & FERN #4 holds every word of the business name you typed, apart from" in words(why) and "It is the name on record for one of this company's locations." in words(why)
-    assert 'href="https://gis.fdacs.gov/9001"' in why.split("</ul>")[0]      # the reason is the store record's statement, so it cites that record
+    assert '<p class="reason' not in card                                     # the pill and the address on the card explain the label already
+    why = page.text[page.text.index('<p class="why">'):].split("</p>")[0]
+    assert words(why).startswith("The name QUILL & FERN #4, on record for one of its locations, holds every word you typed. (Source:")
+    assert why.count('href="https://gis.fdacs.gov/9001"') == 1               # the store record's statement, so it cites that record
+    assert "Its principal address is in Boynton Beach, ZIP code 33426." in words(why)   # and the company's own record, whose source is on the card
 
 
 @pytest.mark.parametrize("sign, zip_code, label, caution", [
@@ -170,7 +172,7 @@ def test_a_location_at_the_typed_street_address_agrees_though_its_name_does_not_
     store = replace(MIAMI, place_name="QUILL SUPPLIES", name_key="QUILL SUPPLIES")
     for zip_code, label in (("33101", "Similar name, place matches"), ("33426", "Similar name only")):      # 7 Invented Ave stands in many towns
         text = words(page_for([store], companies=[owner], business_name="quill and fern", street="7 invented ave", zip_code=zip_code).text)
-        assert wording.SITE_HERE in text and label in text and "The same street address elsewhere counts only within those 25 miles" in text
+        assert wording.SITE_HERE in text and label in text
 
 
 def test_a_report_shows_the_location_that_decided_what_the_card_said():
@@ -213,7 +215,7 @@ def test_a_card_says_what_the_registration_says_when_its_name_is_only_similar():
     note = {"business_name": "Zentriq Plumbng", "city": "Palm Beach", "street": "", "is_specific": True}
     page = client_for(make(extract=lambda typed: dict(note), companies=[owner], by_name=[], trade_names=[(owner, trade)], places=FakePlaces([], [owner], MIDDLES))[0]).post("/search", data={"note": "a note"}).text
     card = words(cards(page)[0])
-    assert "Similar name, place matches" in card and "The registration of the trade name ZENTRIQ PLUMBING names PALM BEACH as its county." in card
+    assert "Similar name, place matches" in card and "The place matches through its trade name, which is registered with Palm Beach as its county." in card
 
 
 def test_a_company_whose_store_in_the_typed_place_has_another_name_says_so_and_is_not_called_similar():
@@ -291,11 +293,9 @@ def test_the_state_s_short_form_of_a_city_is_the_city():
     fits = what_fits(Found(rank([here], "quill builders", "Fort Pierce", trade_names=[(signed, trade)])), "quill builders", "Fort Pierce")
     assert fits[here.document_number].both and fits["T2"].both
     in_words = searched_for_quill([here], {"city": "Fort Pierce"})
-    assert "Name and place match" in in_words and "Its principal city on record is FT PIERCE, which is the city you gave in another spelling." in in_words and "does not begin with" not in in_words
-    assert "which is the city you gave" not in searched_for_quill([replace(here, principal_city="FT MYERS")], {"city": "Fort Pierce"})
+    assert "Name and place match" in in_words and "The name you typed, and its principal address is in Ft Pierce." in in_words
+    assert "Name and place match" not in searched_for_quill([replace(here, principal_city="FT MYERS")], {"city": "Fort Pierce"})
     assert wording.EVIDENCE_CITY_IN_SHORT.format(city="FT PIERCE") in evidence(rank([here], "quill builders", "Fort Pierce")[0], city_given=True)
-    shown = candidate_for_page(rank([here], "quill builders", "Fort Pierce")[0], "Strong", True)
-    assert wording.EVIDENCE_CITY_IN_SHORT.format(city="FT PIERCE") in [reason.text for reason in shown.matched]          # it gets its check mark
     store = Site((replace(STORE, city="FT PIERCE", zip5=None),))
     away = replace(here, principal_city="TAMPA")
     assert what_fits(Found(rank([away], "quill builders", "Fort Pierce"), {here.document_number: (store,)}), "quill builders", "Fort Pierce")[here.document_number].both
@@ -354,7 +354,7 @@ def test_the_companies_with_the_typed_name_that_did_not_fit_on_the_list_wait_in_
     app, _ = make(extract=lambda typed: {"business_name": "quillix", "city": "", "street": "", "is_specific": True, "zip_code": "33426"},
                   companies=companies, places=FakePlaces([STORE], companies, MIDDLES))
     page = client_for(app).post("/search", data={"note": "a note"}).text
-    assert "<h1>Is this the company you mean?</h1>" in page and "<summary>No, show 8 more companies with a similar name</summary>" in page
+    assert "<h1>Is this the company you mean?</h1>" in page and "<summary>No, show 8 other companies</summary>" in page
     before, fold = page.split('<details class="fold more">')
     assert before.count("<article>") == 1 and fold.count("<article>") == 8                # nothing but the one company stands open
 
@@ -574,12 +574,12 @@ def test_the_other_companies_wait_in_one_closed_fold_with_their_links_when_one_f
     fold = page[page.index('<details class="fold more">'):]
     assert "<h1>Is this the company you mean?</h1>" in page and "Check which one you mean" not in page
     others = page.count("<article>") - 1
-    assert f"<summary>No, show {others} more companies with a similar name</summary>" in fold and others > 1
+    assert f"<summary>No, show {others} other companies</summary>" in fold and others > 1
     assert page[:page.index(fold)].count("<article>") == 1 and CHAIN in page[:page.index(fold)]
     assert len(re.findall(r'<h2><a href="/company/T\d{11}\?from=', fold)) == others           # each can still be picked, with the same token
     one_other = [company for company in companies if company.document_number in (CHAIN, "T26000000005")]
     app, _ = make(extract=lambda typed: dict(note), companies=one_other, places=FakePlaces([STORE], one_other, MIDDLES))
-    assert "<summary>No, show 1 more company with a similar name</summary>" in client_for(app).post("/search", data={"note": "a note"}).text
+    assert "<summary>No, show 1 other company</summary>" in client_for(app).post("/search", data={"note": "a note"}).text
     app, _ = make(extract=lambda typed: dict(note), companies=one_other[:1], places=FakePlaces([STORE], one_other[:1], MIDDLES))
     assert "No, show" not in client_for(app).post("/search", data={"note": "a note"}).text      # nobody else was found, so nothing is offered
 
@@ -624,7 +624,7 @@ def test_with_more_locations_than_are_read_the_card_gives_no_count_and_calls_non
     monkeypatch.setattr("datum.places.MOST_SITES", 3)
     many = [fx.a_location(str(n), f"INVENTED AIR #{n}", CHAIN, f"{n} INVENTED AVE", zip5="33101", city="MIAMI", at=(25.77, -80.20)) for n in range(1, 31)]
     text = words(cards(page_for(many, zip_code="33426").text)[0])
-    assert "Other Florida locations found on record" in text and "Nearest" not in text and not re.search(r"\d+ (other|more|Florida)", text)
+    assert "Other Florida locations found on record" in text and "Nearest" not in text and not re.search(r"\d+ (other|more|Florida) (?!source)", text)
     unplaced = words(page_for(many).text)
     assert "Florida locations found on record" in unplaced and not re.search(r"\d+ (other|more|Florida locations)", unplaced)
     monkeypatch.setattr("datum.places.MOST_SITES", 30)
@@ -861,8 +861,8 @@ def test_no_page_draws_an_empty_part_and_a_source_is_introduced_once():
     for html in pages:
         assert not re.search(r"<(p|small|h1|h2|h3|section)[^>]*>\s*</\1>", html) and 'href="/company/"' not in html and '<span class="unseen">: </span>' not in html
     assert "INVENTED DESK: Source:" in words(at_address) and words(at_address).count(wording.SITE_ZIP_FROM["mailing_address"]) == 1
-    site = pages[1][pages[1].index('class="source site-records"'):]
-    assert words(site[:site.index("</small>")]).count("Source:") == 1                                                   # two records, one word before them
+    card = cards(pages[1])[0]
+    assert len(re.findall(r"\bSources?\b", words(card))) == 1                                                            # three records, one word before them
 
 
 def test_a_location_with_no_company_shows_the_typed_zip_code_when_one_of_its_records_has_it():

@@ -482,6 +482,10 @@ class Fit:
     site: Site | None = None                # the site that decided the place, or the name when only a site has it. A report shows its record (CLAUDE.md rule 3). None when the company's own records decided both
     own_name: bool = False                  # True when the name that fits is the company's own, registered with the state, and not only on the record of a site
     by_registration: str = ""               # what a trade name's registration says of its place, when that place is the one that decided. A report cites the registration for the same reason
+    registered_with: str = ""               # the same place in the few words a card has room for: "with a mailing address in ZIP code 32259"
+    registered_name: bool = False           # True when the company's registered name fits, and not only its trade name
+    place_of_site: bool = False             # True when `site` decided the place. False when it is here for its name alone
+    name_site: Site | None = None           # the site whose name fits, for a company that has the typed name on no record of its own
 
     @property
     def both(self) -> bool:
@@ -530,19 +534,21 @@ def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = 
             step = in_city if holds(site) else NEAR_THE_PLACE if site.near and from_the_zip else ELSEWHERE
         return min(step, at_the_street(holds(site), (record.zip5 for record in site.records), step < ELSEWHERE)) if site.here else step
 
-    def registered_place(trade: TradeName) -> tuple[int, str]:
-        """How close the place on a trade name's registration comes, and the sentence that says so. search.rank() asks this only for a name that fits, because there it moves a company up. Here the name is judged apart."""
+    def registered_place(trade: TradeName) -> tuple[int, str, str]:
+        """How close the place on a trade name's registration comes, the sentence that says so, and the same place in a few words. search.rank() asks this only for a name that fits, because there it moves a company up. Here the name is judged apart."""
         if zip_code_matches(zip_code, trade.mailing_zip):
-            return IN_THE_PLACE, wording.MATCHED_BY_ZIP.format(trade_name=trade.trade_name, zip_code=trade.mailing_zip)
+            return IN_THE_PLACE, wording.MATCHED_BY_ZIP.format(trade_name=trade.trade_name, zip_code=trade.mailing_zip), wording.MAILS_TO_ZIP.format(zip_code=trade.mailing_zip)
         if agrees := trade_place_agreement(city, trade) or (long_form(city) and long_form(city) == long_form(trade.mailing_city) and "city"):
-            return in_city, (wording.MATCHED_BY_COUNTY.format(trade_name=trade.trade_name, county=trade.registration_county) if agrees == "county"
-                             else wording.MATCHED_BY_CITY.format(trade_name=trade.trade_name, city=trade.mailing_city))
-        return ELSEWHERE, ""
+            if agrees == "county":
+                return in_city, wording.MATCHED_BY_COUNTY.format(trade_name=trade.trade_name, county=trade.registration_county), wording.NAMES_COUNTY.format(county=wording.place_title_case(trade.registration_county))
+            return in_city, wording.MATCHED_BY_CITY.format(trade_name=trade.trade_name, city=trade.mailing_city), wording.MAILS_TO_CITY.format(city=wording.place_title_case(trade.mailing_city))
+        return ELSEWHERE, "", ""
 
     def fit(candidate: Candidate) -> Fit:
         company, number = candidate.company, candidate.company.document_number
         in_the_city = same_city(city, company.principal_city)
-        named = holds_it(company.entity_name) or candidate.trade_name is not None and holds_it(candidate.trade_name.trade_name)
+        by_own_name = holds_it(company.entity_name)
+        named = by_own_name or candidate.trade_name is not None and holds_it(candidate.trade_name.trade_name)
         by_name = tuple(site for site in found.by_name.get(number, ()) + found.sites.get(number, ()) if site_holds_it(site))
         steps = [ELSEWHERE]
         if at_typed_address([split_unit(company.principal_address_1 or "")[0]], typed_road):
@@ -551,18 +557,20 @@ def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = 
             steps.append(IN_THE_PLACE)
         if in_the_city:
             steps.append(in_city)
-        own, (registered, sentence) = min(steps), registered_place(candidate.trade_name) if candidate.trade_name else (ELSEWHERE, "")
+        own, (registered, sentence, words) = min(steps), registered_place(candidate.trade_name) if candidate.trade_name else (ELSEWHERE, "", "")
         sites = by_name + found.sites.get(number, ())
         # A company known here only by the name of a site gets the place of sites with that name. What its other sites say is a doubt, and a doubt is shown as one.
         ones = by_name if by_name and not named else sites
         closest, another = min(ones, key=of_site, default=None), min(sites + found.unlisted.get(number, ()), key=of_site, default=None)
+        name_site = closest if by_name and not named else None
         place = min(own, registered, of_site(closest) if closest else ELSEWHERE)
         reach = min(place, of_site(another) if another else ELSEWHERE)
         if place == ELSEWHERE > reach:
-            return Fit(True, UNDER_ANOTHER_NAME, reach, another)
+            return Fit(True, UNDER_ANOTHER_NAME, reach, another, named, registered_name=by_own_name, name_site=name_site)
         if closest and of_site(closest) < min(own, registered):
-            return Fit(named or bool(by_name), place, reach, closest, named)
-        return Fit(named or bool(by_name), place, reach, closest if by_name and not named else None, named, sentence if registered < own else "")
+            return Fit(named or bool(by_name), place, reach, closest, named, registered_name=by_own_name, place_of_site=True, name_site=name_site)
+        by_trade = registered < own
+        return Fit(named or bool(by_name), place, reach, name_site, named, sentence if by_trade else "", words if by_trade else "", by_own_name, name_site=name_site)
 
     fits = {candidate.company.document_number: fit(candidate) for candidate in found.pool}
     # A common word such as SALON stands on the stores of hundreds of companies, and MOST_ADDED of them join the list. The others fit all the same, so only_fit() has to know of them.

@@ -73,6 +73,11 @@ class Fact(Frozen):
         """"fetched 2026-11-18", or "fetched about 2026-10-22" when the time is an estimate (rule W1)."""
         return wording.fetched_text(self.fetched_at, self.fetched_at_is_approximate)
 
+    @property
+    def fetched_line(self) -> str:
+        """The same as a line of its own on a card: "Fetched about Oct 22, 2026"."""
+        return wording.fetched_line(self.fetched_at, self.fetched_at_is_approximate)
+
 
 class Flag(Frozen):
     """A fact shown under "Flags": something on the public record that a contractor would want to see before a job."""
@@ -149,13 +154,14 @@ class Candidate(Frozen):
     label: str = ""                         # what of the typed name and place agrees with this company's records (wording.MATCH_LABELS, decision d42)
     mark: Fact | None = None                # "Inactive with the state", shown beside the name of an inactive company (rule S10). None for any other company
     evidence: tuple[Fact, ...]              # the reasons behind the level, from search.evidence()
-    matched: tuple[Fact, ...] = ()          # the reasons above that say a typed part agrees with the record: the fold's "why" group (Dec 17, 2026)
-    trade_source: Fact | None = None        # where the card's trade-name lines can be looked up: what to do on the state's page, with that register's address and
-                                            # fetch time. None when no reason is about a trade name. A card links it once, under the reasons (Dec 18, 2026)
+    trade_source: Fact | None = None        # where the trade name on the card can be looked up. The text is "Trade name registration G26000121587", with that register's
+                                            # address and fetch time. None when the card has no trade name
+    trade_source_opens: str = ""            # what that link opens when it is not the registration's own page: "the state's search page". "" when it is
     status: Fact | None = None              # the card's status tag (Dec 18, 2026): active, inactive, or that the record has no status, with the company record's source
     trade_name: Fact | None = None          # the trade name the search matched for this company, as the registration writes it and with the registration's
                                             # source: the card's "Trades as" pill. None when the search found none. A company's other trade names are not here
-    why: tuple[Fact, ...] = ()              # the reasons as whole sentences, for the card's fold (search.why_matched). No sentence states the status: the tag does
+    why: tuple[Fact, ...] = ()              # why it is on the list, in one or two short sentences for the page's one fold (report_builder.with_reasons)
+    reason: Fact | None = None              # the one sentence on the card itself, when nothing else on it explains the label. None for most cards
     licenses: tuple[Fact, ...] = ()         # leg K1: the DBPR contractor licenses that name the company and are current and active, each citing its license. () when none
     sites: SitesOnCard | None = None        # leg N2: its locations on record. None when Datum holds none
     # The reasons are Facts too. "ACTIVE" and "principal city on record is TAMPA, ..." are
@@ -171,7 +177,7 @@ class Candidate(Frozen):
         One reason can be a statement of another record, the line about a trade name (leg
         F2), and it carries its own citation, address and fetch time. Whatever shows the
         reasons must show that one's source too: the terminal says it beside the line, and a
-        card gives it once under the reasons, from trade_source.
+        card lists it with its own source, from trade_source.
         """
         return self.name
 

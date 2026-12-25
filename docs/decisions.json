@@ -358,5 +358,13 @@
   "why": "Andres's decision of Dec 24, 2026. After opening a report, Back showed Chrome's error page \"Confirm Form Resubmission\", so a contractor who had opened the wrong company had to type the search again.",
   "status": "Approved",
   "revisit": "When the app runs as more than one process or on more than one machine, because a list is known only to the one that made it. Also when Datum gets accounts or saved searches."
+ },
+ {
+  "id": "d45",
+  "date": "Dec 24, 2026",
+  "decision": "A result card of a name search shows its sources in view: the company's own record and its trade name's, each as a link with the day it was fetched. The records of a license and of a location wait behind one tap on the card. Why each company is on the list is said once, in one closed fold under the list, in one or two short sentences for each company. A card has a sentence of its own only when nothing on it shows what matched, as with a trade name registered in the typed ZIP code by a company in another town. The rules that are the same for every search have their own page, /matching, which opens in a new tab.",
+  "why": "Andres's decision of Dec 24, 2026, on a draft. The card hid its source in a fold, and three long texts on one page explained the same match. A contractor needs to see at a glance whether it is the right company and where to check it.",
+  "status": "Approved",
+  "revisit": "When a contractor asks why a company is on the list, or opens the wrong one. Also when search results by address are brought to the same card."
  }
 ]

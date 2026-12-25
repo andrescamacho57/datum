@@ -371,7 +371,7 @@ button.as-link {                                /* a company record link: a form
   cursor: pointer;
 }
 button.as-link:hover { text-decoration-thickness: 2px; }
-.count a, .source a, .site-records a, .site-company small a, .reasons a, td a, .checked a, .source .as-link, td .as-link, .checked .as-link, .flags .source .as-link { padding-block: 0.85rem; text-decoration-color: var(--edge); }
+.count a, .source a, .site-records a, .site-company small a, .reason a, .why a, td a, .checked a, .source .as-link, td .as-link, .checked .as-link, .flags .source .as-link { padding-block: 0.85rem; text-decoration-color: var(--edge); }
 .count a:focus-visible, .source a:focus-visible, .site-records a:focus-visible, .site-company small a:focus-visible, td a:focus-visible, .checked a:focus-visible, .as-link:focus-visible { outline-offset: calc(2px - 0.85rem); }   /* the ring hugs the words, and does not cross the lines above and below */   /* a link inside a line keeps its place in the line, and this makes the part a thumb can hit 44 pixels tall */
 .action a {
   display: inline-flex;
@@ -443,18 +443,23 @@ article h2 a, article h3 a, .site-company > a { display: inline-block; padding-b
 .site-company { margin-bottom: var(--space-2); font-size: var(--text-sm); }
 .site-company .label { color: var(--muted); }
 .section { margin-top: var(--space-6); }
-.docnum { margin-bottom: var(--space-2); color: var(--muted); font-size: var(--text-xs); }
-article > .fold { margin-bottom: var(--space-2); }   /* a card's own fold, "Why this matched": close above the source line */
+article > .fold { margin-bottom: var(--space-2); }   /* a card's own fold, such as its other locations: close above the next line */
+.reason { margin-bottom: var(--space-3); font-size: var(--text-sm); }   /* the one sentence of a card whose address does not explain its label */
+.card-sources { margin-top: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--rule); font-size: var(--text-sm); }   /* where to check the card, and when each record was fetched: in view, by Andres's wish of Dec 24, 2026 */
+.sources-label { margin: 0 0 calc(-1 * var(--space-2)); color: var(--muted); font-size: var(--text-xs); }
+.card-sources .source { padding-top: 0; border-top: 0; }
+.card-sources .source a, .card-sources .source .as-link { display: inline-block; }   /* a link and a form's button take the same room, so the line under them stands clear of both */
+.fetched { display: block; margin-top: calc(-1 * var(--space-2)); padding-bottom: var(--space-2); font-size: var(--text-xs); }   /* close under the link, whose tall tap area ends in empty space */
+.card-sources .which-record { display: block; margin-bottom: calc(-1 * var(--space-2)); }   /* which record it is, when the link opens a page where many can be looked up */
+.more-sources { margin: 0; }
+.why { color: var(--muted); font-size: var(--text-sm); }
+.rules-link { display: inline-block; padding-block: 0.7rem; font-size: var(--text-sm); }
 .dot { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* the dot between a name and its mark is still read aloud and copied. On the screen the label's outline does its work */
 .meta { margin-bottom: var(--space-3); color: var(--muted); font-size: var(--text-sm); }
 .part { display: inline-block; }                /* a dot stays with the words after it, and is never left alone at the end of a line */
 .caution { padding-left: var(--space-3); border-left: 4px solid var(--edge); }
 .caution strong { font-size: var(--text-sm); }
-.reasons { font-size: var(--text-sm); }
-.reasons li { margin-bottom: var(--space-1); }
 .source { margin: 0; padding-top: var(--space-2); border-top: 1px solid var(--rule); color: var(--muted); }
-.source.trade-source { padding-top: var(--space-1); border-top: 0; }   /* the second source line of a card: the same block as the first, so no second rule */
-.fold .trade-source { color: var(--muted); }
 
 /* --- A report ------------------------------------------------------------------------------------- */
 
@@ -730,7 +735,7 @@ th[scope="row"] { width: 34%; padding-right: var(--space-4); font-weight: 600; }
   .flags, .sources, .not-checked { margin-block: 0 8pt; }
   .sources { display: block; }                  /* a grid moves to the next sheet whole, and left the first one half empty */
   th, td, .record li, .checked li, .not-checked li { padding-block: 2.5pt; }
-  small, .meta, .reasons, .checked li, .identified, .record .source { font-size: 8.5pt; }
+  small, .meta, .reason, .card-sources, .checked li, .identified, .record .source { font-size: 8.5pt; }
   a { padding: 0; text-decoration: none; }
   .motion .reveal { opacity: 1; transform: none; }   /* a piece of the home page that had not faded in yet is still printed */
   a[href^="http"]::after { content: " <" attr(href) ">"; }   /* paper cannot follow a link, so a source's address is printed beside it */

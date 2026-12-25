@@ -21,13 +21,14 @@ from datum import report as terminal        # src/datum/report.py, the terminal 
 from datum import report_builder as builder_module
 from datum import wording
 from datum.models import Identification
+from datum.places import Found, Site, what_fits
 from datum.report_builder import (
     CompanyNotFound, FakeReportBackend, NoHouseNumber, NoSourceChecked, PostgresReportBackend, ReportBuilder, TradeNameRow, address_candidate_for_page, address_text, candidate_for_page,
     address_counts, count_fact, looks_like_a_document_number, one_year_before, registration_page, render_markdown, street_for_card,
-    LICENSE_COLUMNS, SHOWN_LICENSE_STATUS, LicenseRow, license_facts, with_licenses,
+    LICENSE_COLUMNS, SHOWN_LICENSE_STATUS, LicenseRow, license_facts, with_licenses, with_locations, with_reasons,
 )
 from datum.search import Candidate as SearchCandidate
-from datum.search import TradeName, match_level, rank
+from datum.search import TradeName, rank
 
 W4_WORDS = ("clean", "safe", "risky", "trustworthy", "reliable", "credit", "score", "recommend")   # typed out, NOT read from wording.py: the test must not take its list from the module it checks
 BANNED = re.compile(r"\b(" + "|".join(W4_WORDS) + ")", re.IGNORECASE)   # each banned word at the START of a word, so "scores" is caught too
@@ -478,19 +479,12 @@ def test_a_search_result_becomes_a_page_candidate_whose_name_and_place_are_facts
     assert [reason.text for reason in no_city.evidence] == ["name is similar (90/100)", "no principal city on record for this company", "ACTIVE"]
 
 
-def test_a_card_carries_its_status_tag_its_matched_trade_name_and_its_reasons_as_sentences_each_with_its_own_source():
-    # The redesigned card (Dec 18, 2026, question Q146). The tag, the pill and every sentence of the fold are Facts. The tag and
-    # the sentences about the company cite the company's record. The pill and the sentences about a trade name cite the
-    # registration, which is another record with another fetch time. This fails if a sentence loses its source, takes the wrong
-    # one, or states the status, which the tag says.
+def test_a_card_carries_its_status_tag_and_its_matched_trade_name_each_with_its_own_source():
+    # The card's tag and pill are Facts (Dec 18, 2026, question Q146). The tag cites the company's record. The pill cites the registration,
+    # which is another record with another fetch time. This fails if one loses its source or takes the wrong one.
     companies = {c.document_number: c for c in fx.load_companies()}
     company = companies[fx.NO_FLAG_COMPANY]
-    registered = TradeName(
-        document_number=company.document_number, trade_name="INVENTED SUNNY SUBS", registration_number="X26000900001", status="active",
-        filed_date=date(2026, 8, 31), expiration_date=date(2031, 12, 31), source_url="https://dos.fl.gov/sunbiz/search/",
-        fetched_at=datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc), fetched_at_is_approximate=False,
-        registration_county="DUVAL", mailing_city="JACKSONVILLE",
-    )
+    registered = sunny_subs(company)
     found = SearchCandidate(company=company, similarity=41, city_match=False, exact_name=False, every_word=False, trade_name=registered,
                             trade_every_word=True, trade_similarity=100, found_by_registered_name=False, trade_place_agrees=True, trade_place_by_county=True)
     card = candidate_for_page(found, "Possible", city_given=True)
@@ -498,41 +492,106 @@ def test_a_card_carries_its_status_tag_its_matched_trade_name_and_its_reasons_as
     assert card.trade_name.text == "INVENTED SUNNY SUBS"                   # the matched name alone, as the registration writes it
     assert card.trade_name.citation == "Florida Division of Corporations fictitious name registration X26000900001"
     assert card.trade_name.fetched_at == registered.fetched_at and card.trade_name.source_url == registered.source_url
-    assert [reason.text for reason in card.why] == [
-        "The search did not find this company by its registered name. Compared with the business name you typed, that name measures 41 out of 100.",
-        "You typed INVENTED SUNNY SUBS, which is a trade name this company registered with the state (registration X26000900001).",
-        "That registration names DUVAL as its county, which is the same name as the place you gave.",
-        f"Its principal city on record is {company.principal_city}, and that spelling does not begin with the city you gave.",
-    ]
-    assert [reason.citation == card.trade_name.citation for reason in card.why] == [False, True, True, False]   # the two about the registration cite it
-    assert [reason.citation == card.name.citation for reason in card.why] == [True, False, False, True]         # and the other two cite the company's record
-    assert not any("ACTIVE" in reason.text.upper().split() for reason in card.why)   # the status is the tag's, and no sentence repeats it
     assert [reason.text for reason in card.evidence][-1] == "ACTIVE"      # the terminal's reasons are unchanged
-    # The trade-name sentence is one of three, by how close the name is to the typed one.
-    holds = candidate_for_page(replace(found, trade_similarity=88, trade_place_agrees=False), "Possible", city_given=False)
-    assert [reason.text for reason in holds.why][1:] == ["Every word of the business name you typed, leaving out legal endings and the words AND and THE, and counting JOE'S and JOES as the same, is in INVENTED SUNNY SUBS, a trade name this company registered with the state (registration X26000900001)."]
-    close = candidate_for_page(replace(found, trade_similarity=88, trade_every_word=False, trade_place_agrees=False, found_by_registered_name=True), "Possible", city_given=False)
-    assert [reason.text for reason in close.why] == [
-        "Its registered name is similar to the business name you typed: 41 out of 100.",
-        "This company registered the trade name INVENTED SUNNY SUBS with the state, and that name is close to the business name you typed (registration X26000900001).",
-    ]
-    by_mail = candidate_for_page(replace(found, trade_place_by_county=False), "Possible", city_given=True)
-    assert by_mail.why[2].text == "That registration gives a mailing address in JACKSONVILLE, which is the place you gave."
     # A company the search matched by no trade name has no pill, and the three statuses give the three tags.
     plain = SearchCandidate(company=companies[fx.LIEN_COMPANY], similarity=100, city_match=True, exact_name=True, every_word=True, city_in_name=True)
     exact = candidate_for_page(plain, "Strong", city_given=True)
-    assert exact.trade_name is None and exact.trade_source is None
-    assert [reason.text for reason in exact.why] == [
-        "Its registered name is the business name you typed, ignoring capitals and legal endings such as LLC, INC or CORP, counting the word AND and the sign & as the same, and JOE'S and JOES too, and reading anything else that is not a letter A to Z or a digit as a space.",
-        "Its principal city on record begins with the city you gave.",
-        "Every word of the city you gave is in the company's name.",
-    ]
+    assert exact.trade_name is None and exact.trade_source is None and exact.trade_source_opens == ""
     inactive = candidate_for_page(replace(plain, company=companies[fx.INACTIVE_COMPANY]), "Likely", city_given=False)
-    assert inactive.status.text == inactive.mark.text == "Inactive with the state" and len(inactive.why) == 1
+    assert inactive.status.text == inactive.mark.text == "Inactive with the state"
     no_status = candidate_for_page(replace(plain, company=replace(companies[fx.LIEN_COMPANY], status_code=None)), "Strong", city_given=False)
     assert no_status.status.text == "Status not on record"                # a gap in the record is said, and never filled in
-    no_city = candidate_for_page(replace(plain, city_match=False, city_in_name=False, company=replace(companies[fx.LIEN_COMPANY], principal_city=None)), "Likely", city_given=True)
-    assert no_city.why[-1].text == "No principal city is on record for this company." and no_city.place is None
+    assert candidate_for_page(replace(plain, company=replace(companies[fx.LIEN_COMPANY], principal_city=None)), "Likely", city_given=True).place is None
+
+
+def sunny_subs(company, **changes):
+    """An invented trade name of this company, registered in Duval County with a mailing address in Jacksonville."""
+    return replace(TradeName(
+        document_number=company.document_number, trade_name="INVENTED SUNNY SUBS", registration_number="X26000900001", status="active",
+        filed_date=date(2026, 8, 31), expiration_date=date(2031, 12, 31), source_url="https://dos.fl.gov/sunbiz/search/",
+        fetched_at=datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc), fetched_at_is_approximate=False,
+        registration_county="DUVAL", mailing_city="JACKSONVILLE", mailing_zip="32259"), **changes)
+
+
+def reasoned(company, typed, city="", zip_code="", street="", trade_name=None, sites=()):
+    """The card of one company with its reasons, through the real ranking, the real comparison behind the label and the real sentences."""
+    found = rank([] if trade_name else [company], typed, city, limit=None, trade_names=[(company, trade_name)] if trade_name else [], zip_code=zip_code)
+    fit = what_fits(Found(found, {company.document_number: sites} if sites else {}), typed, city, zip_code, street=street)[company.document_number]
+    compared = bool(city or zip_code or street)
+    card = with_locations(candidate_for_page(found[0], "Possible", bool(city)), sites, typed)
+    return with_reasons(card, found[0], fit, typed, compared, bool(city)), wording.MATCH_LABELS[fit.name, ("apart" if fit.agrees is None else fit.agrees) if compared else None]
+
+
+def test_each_reason_is_short_follows_the_label_and_cites_the_record_it_states():
+    # Andres, Dec 24, 2026. Every kind of match, with the label a card shows, the sentences of the fold and the one line a card may need. The
+    # words are typed out. It fails if a sentence and a label disagree, if a sentence cites another record than the one it states, or if the
+    # card says more than it needs: it has a line of its own only when the place comes from a record that the address on it doesn't show.
+    own = replace(next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY), entity_name="INVENTED HARBOR LLC", name_key="INVENTED HARBOR LLC",
+                  principal_address_1="12 QUARTZ RD", principal_city="ST. AUGUSTINE", principal_state="FL", principal_zip="320841234")
+    trade, company, by_name = sunny_subs(own), "company", "registration"
+    both, only, close, place_only = "Name and place match", "Only the name matches", "Similar name only", "Similar name, place matches"
+    cases = [
+        (dict(typed="Invented Harbor"), "Name matches", [("The name you typed.", company)], None),
+        (dict(typed="Invented Harbor", city="Saint Augustine"), both, [("The name you typed, and its principal address is in St. Augustine.", company)], None),
+        (dict(typed="Invented Harbor", zip_code="32084"), both, [("The name you typed, and its principal address is in St. Augustine, ZIP code 32084.", company)], None),
+        (dict(typed="Invented Harbor", street="12 Quartz Rd", city="Saint Augustine"), both,
+         [("The name you typed.", company), ("Its principal address is at the house number and street you typed.", company)], None),
+        (dict(typed="Harbor", city="Saint Augustine"), both, [("Its name holds every word you typed.", company), ("Its principal address is in St. Augustine.", company)], None),
+        (dict(typed="Invented Harbor", city="Tampa"), only, [("The name you typed.", company), ("Its principal address is in St. Augustine.", company)], None),
+        (dict(typed="Invented Harbr", city="Tampa"), close, [("A similar name.", company), ("Its principal address is in St. Augustine.", company)], None),
+        (dict(typed="Invented Harbr", city="Saint Augustine"), place_only, [("A similar name.", company), ("Its principal address is in St. Augustine.", company)], None),
+        (dict(typed="Invented Sunny Subs", trade_name=trade), "Name matches", [("Its trade name is the name you typed.", by_name)], None),
+        (dict(typed="Sunny Subs", trade_name=trade, city="Tampa"), only, [("Its trade name holds every word you typed.", by_name), ("Its principal address is in St. Augustine.", company)], None),
+        (dict(typed="Invented Sunny Subs", trade_name=trade, zip_code="32259"), both,
+         [("Its trade name is the name you typed, and is registered with a mailing address in ZIP code 32259.", by_name)],
+         "The place matches through its trade name, which is registered with a mailing address in ZIP code 32259."),
+        (dict(typed="Sunny Subs", trade_name=trade, city="Duval"), both, [("Its trade name holds every word you typed, and is registered with Duval as its county.", by_name)],
+         "The place matches through its trade name, which is registered with Duval as its county."),
+        (dict(typed="Invented Suny Sub", trade_name=trade, city="Jacksonville"), place_only, [("Its trade name is similar, and is registered with a mailing address in Jacksonville.", by_name)],
+         "The place matches through its trade name, which is registered with a mailing address in Jacksonville."),
+    ]
+    for asked, label, sentences, line in cases:
+        card, shown = reasoned(own, **asked)
+        cites = {card.source.citation: company, "Florida Division of Corporations fictitious name registration X26000900001": by_name}
+        assert (shown, [(reason.text, cites[reason.citation]) for reason in card.why]) == (label, sentences), asked
+        assert (card.reason.text if card.reason else None) == line, asked
+        assert not card.reason or (cites[card.reason.citation] == by_name and card.reason.fetched_at == trade.fetched_at)
+    away, _ = reasoned(replace(own, principal_city="ATLANTA", principal_state="GA"), "Invented Harbor", city="Tampa")
+    assert away.why[1].text == "Its principal address is in Atlanta, GA."  # another state is said, because the page is about Florida
+    blank, _ = reasoned(replace(own, principal_city=None), "Invented Harbor", city="Tampa")
+    assert blank.why[1].text == "No principal city is on record."          # a gap is said as a gap
+    in_name, _ = reasoned(replace(own, entity_name="INVENTED HARBOR TAMPA LLC", name_key="INVENTED HARBOR TAMPA LLC"), "Invented Harbor", city="Tampa")
+    assert [reason.text for reason in in_name.why][1:] == ["Its principal address is in St. Augustine.", "Its name holds the city you typed."]
+
+
+def test_a_reason_that_rests_on_a_location_cites_the_location_and_the_card_says_it_only_when_no_location_is_in_view():
+    own = replace(next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY), entity_name="LEGAL HOLDINGS LLC", name_key="LEGAL HOLDINGS LLC", principal_city="TAMPA", principal_zip="33601")
+    permit = "Florida food store permit 9001"
+
+    def lines(typed, *stores, **asked):
+        card, label = reasoned(own, typed, sites=tuple(Site((store,)) for store in stores), **asked)
+        return label, [(reason.text, reason.citation) for reason in card.why], card
+
+    sign = fx.a_location("9001", "QUILL & FERN #4", own.document_number)    # in Boynton Beach, ZIP code 33426
+    label, why, card = lines("quill and fern", sign, zip_code="33426")
+    assert label == "Name and place match" and why == [("The name QUILL & FERN #4, on record for one of its locations, holds every word you typed.", permit), ("It has a location on record in or near the place you typed.", permit)]
+    assert card.reason is None and card.sites.trades_as.text == "QUILL & FERN #4"   # the pill says it
+    label, why, card = lines("quill and fern", fx.a_location("9002", "QUILL & FERN #5", own.document_number, "7 INVENTED AVE", zip5="33101", city="MIAMI"), fx.a_location("9001", "OTHER SIGN", own.document_number), zip_code="33426")
+    assert label == "Name and place match different records" and why == [("The name QUILL & FERN #5, on record for one of its locations, holds every word you typed.", "Florida food store permit 9002"),
+                                                                        ("It has a location in or near the place you typed, on record under another name.", permit)]
+    assert card.sites.first is None and card.reason.text == "The name matches through QUILL & FERN #5, a location on record."   # nothing in view has that name
+    # The location in view has another name than the typed one, and the one with the typed name is in another town: the card has to say where the name came from.
+    found = rank([own], "quill and fern", "", limit=None, zip_code="33426")
+    stores = (Site((fx.a_location("9001", "OTHER SIGN", own.document_number),)), Site((fx.a_location("9002", "QUILL & FERN #5", own.document_number, "7 INVENTED AVE", zip5="33101", city="MIAMI"),)))
+    card = with_locations(candidate_for_page(found[0], "Possible", False), stores, "quill and fern", "33426", place_given=True)
+    card = with_reasons(card, found[0], what_fits(Found(found, {own.document_number: stores}), "quill and fern", zip_code="33426")[own.document_number], "quill and fern", True, False)
+    assert card.sites.first.name.text == "OTHER SIGN" and card.sites.trades_as is None and card.reason.text == "The name matches through QUILL & FERN #5, a location on record."
+    # A company that is not active trades as nothing today, so it has no pill and may show no location. Then the card itself says where the name came from.
+    gone = replace(own, status_code="I")
+    card, _ = reasoned(gone, "quill and fern", sites=(Site((sign,)),))
+    out_of_view = with_reasons(card.model_copy(update={"sites": None}), rank([gone], "quill and fern", "", limit=None)[0],
+                               what_fits(Found(rank([gone], "quill and fern", "", limit=None), {gone.document_number: (Site((sign,)),)}), "quill and fern")[gone.document_number], "quill and fern", False, False)
+    assert out_of_view.reason.text == "The name matches through QUILL & FERN #4, a location on record." and out_of_view.reason.citation == permit
 
 
 def test_the_line_about_a_trade_name_is_a_fact_with_the_registrations_own_source_and_fetch_time():
@@ -549,18 +608,19 @@ def test_the_line_about_a_trade_name_is_a_fact_with_the_registrations_own_source
     candidate = candidate_for_page(found, "Possible", city_given=False)
     name_line, trade_line, status_line = candidate.evidence
     assert trade_line.text == "registered with the state to trade under the name INVENTED SUNNY SUBS (fictitious name registration X26000900001)"
-    # Dec 18, 2026. What a card says once under its reasons: the sentence about the link, as a Fact of the REGISTRATION (its address, its
-    # citation with the number, its fetch time). It fails if the card's one source line takes the company record's source or loses the number.
-    assert candidate.trade_source == trade_line.model_copy(update={"text": wording.TRADE_NAME_SOURCE_NOTE})
+    # The registration as a source of the card: its number, its address, its citation and its fetch time. It fails if the line takes the company
+    # record's source or loses the number. The address is the state's search page, so the card says what the link opens.
+    assert candidate.trade_source == trade_line.model_copy(update={"text": "Trade name registration X26000900001"})
+    assert candidate.trade_source_opens == "the state's search page"
     assert candidate_for_page(replace(found, trade_name=None, trade_every_word=False, trade_similarity=0), "Possible", city_given=False).trade_source is None
     # Question Q79 (Dec 18, 2026). A number in the register's shape, G and eleven digits (this one is invented), gets the address of the
-    # registration's own page, typed out here. Only the card's one source line changes: its address and its sentence. The citation and the
+    # registration's own page, typed out here. Only the card's source line changes: its address and its number. The citation and the
     # fetch time stay the registration's, and each reason line keeps the address the register's row carries.
     invented = "G" + "00" + "999" + "123456"   # built from pieces and not written out: no file of the repo may hold a number of the real shape.
                                                # Mixed digits, so a rule for zeros alone fails
     page = "https://dos.sunbiz.org/scripts/ficidet.exe?action=DETREG&docnum=" + invented + "&rdocnum=" + invented
     direct = candidate_for_page(replace(found, trade_name=replace(registered, registration_number=invented)), "Possible", city_given=False)
-    assert direct.trade_source == direct.evidence[1].model_copy(update={"text": wording.TRADE_NAME_PAGE_NOTE, "source_url": page})
+    assert direct.trade_source == direct.evidence[1].model_copy(update={"text": "Trade name registration " + invented, "source_url": page}) and direct.trade_source_opens == ""
     assert direct.evidence[1].source_url == "https://dos.fl.gov/sunbiz/search/" and invented in direct.evidence[1].citation
     assert registration_page(invented) == page
     # Anything that is not exactly G and eleven digits builds no address, so no other text can reach the link.
@@ -856,112 +916,6 @@ def test_an_address_match_states_the_house_number_the_street_words_compared_and_
     assert [fact.text for fact in builder_module.address_matched(company, "8586", city_given=False)] == ["house number 8586", "street name OCEAN APT 305"]
     assert builder_module.address_matched(company, "", city_given=True) == ()
 
-
-def test_a_shortlist_card_marks_as_matched_only_the_reasons_that_say_a_typed_part_agrees():
-    # It fails if "another city" or a status line is put among what matched, or if the name or the city that did agree is left out.
-    company = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
-    found = SearchCandidate(company=company, similarity=100, exact_name=True, every_word=True, city_match=False)
-    card = builder_module.candidate_for_page(found, "Likely", city_given=True)
-    assert [fact.text for fact in card.matched] == [wording.EVIDENCE_EXACT_NAME]
-    agrees = builder_module.candidate_for_page(replace(found, city_match=True), "Strong", city_given=True)
-    assert [fact.text for fact in agrees.matched] == [wording.EVIDENCE_EXACT_NAME, wording.EVIDENCE_CITY_MATCHES]
-    assert set(agrees.matched) <= set(agrees.evidence)                    # the same Facts as the card's reasons, with their sources
-
-
-def test_a_similar_name_gets_no_mark_and_a_city_in_the_name_does():
-    # Review round 2. "name is similar (N/100)" is not agreement, however close; "every word of the city you gave is in the company's name" is.
-    company = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
-    similar = SearchCandidate(company=company, similarity=61, exact_name=False, every_word=False, city_match=False, city_in_name=True)
-    card = builder_module.candidate_for_page(similar, "Possible", city_given=True)
-    assert wording.EVIDENCE_SIMILAR_NAME.format(similarity=61) in [fact.text for fact in card.evidence]
-    assert [fact.text for fact in card.matched] == [wording.EVIDENCE_CITY_IN_NAME]
-
-
-def marked_lines(business_name, city, companies, trade_names):
-    """Every line a shortlist's fold would mark for a search, through the real ranking (search.rank) and the real card (candidate_for_page)."""
-    found = rank(companies, business_name, city, limit=None, trade_names=trade_names)
-    return [fact.text for candidate in found for fact in candidate_for_page(candidate, match_level(candidate, bool(city)), bool(city)).matched]
-
-
-def harbor_subs():
-    """Four invented companies and two trade names that between them earn each of the six marks for "Invented Harbor Subs" in "Saint Johns"."""
-    base = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
-
-    def company(number, name, city):
-        return replace(base, document_number=number, entity_name=name, name_key=name, principal_city=city)
-
-    def registration(owner, number, county, mailing_city):
-        return owner, TradeName(document_number=owner.document_number, trade_name="INVENTED HARBOR SUBS", registration_number=number, status="active",
-                                filed_date=date(2020, 1, 1), expiration_date=date(2029, 12, 31), source_url=FIC_SEARCH, fetched_at=FIC_FETCHED,
-                                fetched_at_is_approximate=False, registration_county=county, mailing_city=mailing_city)
-
-    same_name = company("T26000000701", "INVENTED HARBOR SUBS LLC", "SAINT JOHNS")                    # the name typed, in the city given
-    city_in_its_name = company("T26000000702", "INVENTED HARBOR SUBS SAINT JOHNS INC", "ORLANDO")     # the city's words in the name, another city on record
-    by_county, by_mailing_city = company("T26000000703", "INVENTED HOLDINGS ONE LLC", "TAMPA"), company("T26000000704", "INVENTED HOLDINGS TWO LLC", "TAMPA")
-    trade_names = [registration(by_county, "X26000900011", "ST. JOHNS", "TAMPA"), registration(by_mailing_city, "X26000900012", "DUVAL", "SAINT JOHNS")]
-    return [same_name, city_in_its_name, by_county, by_mailing_city], trade_names
-
-
-def test_every_line_a_shortlist_marks_has_its_test_named_in_the_rule_group_above_the_marks():
-    # Question Q136, answered by Andres on Dec 17, 2026: a check mark means "matched under the rule shown above it" (Q130), so each marked
-    # line needs a bullet for its test in wording.name_rule_group(). The pairs below are typed out here. It fails if a line is marked that
-    # no pair names (a seventh marked line with no rule), if a line's bullet is left out of the group, if one of the six marks is no longer
-    # earned by these companies (so the test cannot pass on nothing), or if a line about a city is marked when no city was given.
-    rule_of = (
-        (wording.EVIDENCE_EXACT_NAME, wording.NAME_MATCH_EXACT),
-        ("registered with the state to trade under the name ", wording.NAME_MATCH_TRADE),
-        ("that registration names ", wording.NAME_MATCH_TRADE_PLACE),
-        ("that registration gives a mailing address in ", wording.NAME_MATCH_TRADE_PLACE),
-        (wording.EVIDENCE_CITY_MATCHES, wording.NAME_MATCH_CITY),
-        (wording.EVIDENCE_CITY_IN_NAME, wording.NAME_MATCH_CITY_IN_NAME),
-    )
-    companies, trade_names = harbor_subs()
-    for city, kinds_expected in (("Saint Johns", 6), ("", 2)):
-        bullets = wording.name_rule_group(city_given=bool(city))[1]
-        kinds = set()
-        for line in marked_lines("Invented Harbor Subs", city, companies, trade_names):
-            starts = [start for start, _ in rule_of if line.startswith(start)]
-            assert len(starts) == 1, (city, line)                       # every marked line is one of the six kinds, and only one
-            assert dict(rule_of)[starts[0]] in bullets, (city, line)    # and the group above the marks names its test
-            kinds.add(starts[0])
-        assert len(kinds) == kinds_expected, (city, kinds)              # with a city all six are earned; with none, the name and the trade name only
-        assert set(bullets) == {rule for start, rule in rule_of if start in kinds} | {wording.NAME_MATCH_EACH_ALONE}   # and the group names no test that nothing here could earn
-    by_hand = SearchCandidate(company=companies[0], similarity=100, exact_name=True, every_word=True, city_match=True, city_in_name=True)
-    assert [fact.text for fact in candidate_for_page(by_hand, "Strong", city_given=False).matched] == [wording.EVIDENCE_EXACT_NAME]   # with no city given no line about a city
-    # is marked, whatever the candidate says, so the shorter group still names every test. Two locks hold that: search.evidence() gives no line
-    # about a city then, and the card marks none. This line fails only when both are gone.
-
-
-def test_the_rule_sentences_of_a_shortlist_say_what_the_marks_really_take():
-    # The same question. Each sentence of the group is a claim about the code, so each is tried against it. It fails if the trade-name
-    # sentence stops being true about legal endings, AND and THE, if a missing word still earns the mark, or if the place of a
-    # registration is marked for a trade name that lacks a typed word, where the sentence says "that trade name".
-    companies, trade_names = harbor_subs()
-    trade = "registered with the state to trade under the name INVENTED HARBOR SUBS"
-    left_out = marked_lines("The Invented Harbor and Subs LLC", "", companies[2:], trade_names)        # THE, AND and the legal ending are not looked for
-    assert len(left_out) == 2 and all(line.startswith(trade) for line in left_out)
-    assert marked_lines("Invented Harbor Subs Bakery", "Saint Johns", companies[2:], trade_names) == []   # one typed word is missing: no mark, and none for the place either
-    assert wording.EVIDENCE_EXACT_NAME in marked_lines("invented harbor-subs, inc.", "", companies[:1], [])   # capitals, a hyphen, a comma and the ending are read away
-    assert wording.EVIDENCE_EXACT_NAME not in marked_lines("Invented Harbor Sub", "", companies[:1], [])      # a shorter word is another name
-    places = [line for line in marked_lines("Invented Harbor Subs", "Saint Johns County", companies[2:], trade_names) if line.startswith("that registration")]
-    assert places == ["that registration names ST. JOHNS as its county, which is the same name as the place you gave"]   # the county's name: the last word COUNTY
-                                                                                        # is left off what was typed, and ST. is read as SAINT
-
-
-def test_a_trade_name_that_lacks_a_typed_word_is_shown_on_the_card_and_gets_no_mark():
-    # Verifier of review round 2. A near trade name still stands among a card's reasons, with its registration's source, but it is not
-    # agreement, so the fold gives it no check mark (Q129). It fails if the trade_every_word guard is dropped.
-    company = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
-    registered = TradeName(document_number=company.document_number, trade_name="INVENTED SUNNY SUBS", registration_number="X26000900001", status="active",
-                           filed_date=date(2020, 1, 1), expiration_date=date(2029, 12, 31), source_url=FIC_SEARCH, fetched_at=FIC_FETCHED,
-                           fetched_at_is_approximate=False)
-    near = SearchCandidate(company=company, similarity=70, exact_name=False, every_word=False, city_match=False,
-                           trade_name=registered, trade_every_word=False, trade_similarity=88)
-    card = builder_module.candidate_for_page(near, "Possible", city_given=False)
-    line = next(fact for fact in card.evidence if fact.text.startswith("registered with the state to trade under the name INVENTED SUNNY SUBS"))
-    assert line not in card.matched and card.matched == ()
-    every = builder_module.candidate_for_page(replace(near, trade_every_word=True), "Possible", city_given=False)
-    assert [fact.text for fact in every.matched] == [line.text]           # the same line, once it holds every typed word, is marked
 
 
 # --- The license line (leg K1) --------------------------------------------------------------

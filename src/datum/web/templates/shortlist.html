@@ -16,11 +16,11 @@
 {% if without_a_company %}{% include "_sites_without_a_company.html" %}{% endif %}
 {% if any_sites %}<p class="note">{{ w.SITES_NOTE }}</p>{% endif %}
 <details class="fold"><summary>{{ w.FOLD_HOW_MATCHED }}</summary>
-{{ links.groups([(w.GROUP_YOU_TYPED, typed), matches_when, labels_mean] + ([(w.GROUP_LIST_ORDER, [search_order])] if search_order else []), 2) }}
-<h2 class="group">{{ w.GROUP_WHY_EACH }}</h2>
+<p>{{ you_typed }}{% if search_order %} {{ search_order }}{% endif %}</p>
 {% for candidate in candidates + not_shown %}<p class="matched-name">{{ candidate.name.text }}</p>
-{{ links.matched(candidate.matched, candidate.source, candidate.trade_source) }}
-{% endfor %}</details>
+<p class="why">{% for reason in candidate.why %}{{ reason.text }}{{ links.other_source(reason, candidate) }}{% if not loop.last %} {% endif %}{% endfor %}</p>
+{% endfor %}<p><a class="rules-link" href="/matching" target="_blank" rel="noopener">{{ w.MATCHING_RULES_LINK }}<span class="new-tab" aria-hidden="true">{{ w.NEW_TAB_MARK }}</span><span class="unseen">{{ w.NEW_TAB }}</span></a></p>
+</details>
 {% if not alone %}{{ namesakes }}{% endif %}
 <section class="again">
 <h2>{{ w.SEARCH_AGAIN }}</h2>

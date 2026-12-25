@@ -14,6 +14,7 @@ Run from ~/datum:  pytest
 """
 
 import ast                                  # parses source code into its structure, without running it
+import html as markup                        # turns &amp; back into &, under a name no test uses for a page
 import hashlib                              # the checksums of the two font files
 import inspect                              # reads the source of the module under test
 import logging                              # the level at which the logs are captured
@@ -32,7 +33,7 @@ from starlette.datastructures import Headers   # request headers as the app rece
 import report_fixtures as fx                # tests/report_fixtures.py: the fixture rows as objects
 import datum.web.app as web
 from datum import wording
-from datum.places import FakePlaces
+from datum.places import NEAR_MILES, FakePlaces
 from datum.report_builder import FakeReportBackend, LicenseRow, TradeNameRow
 from datum.search import FakeBackend, TradeName
 from datum.web import limits, site_text
@@ -57,12 +58,18 @@ MAP_CUE = '<span class="unseen"> (opens in Google Maps)</span>'   # read aloud a
 MAP_ARROW = '<svg class="out" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M3 9l6-6M4.25 3H9v4.75"/></svg>'
 
 
-def trade_source_line(number: str, fetched: str = "fetched 2026-12-03") -> str:
-    """The one source line a card and a fold's list give for a company's trade-name lines since Dec 18, 2026, typed out here and never read from wording.py."""
-    return ("<small>Trade name source: Florida Division of Corporations fictitious name registration " + number + " · " + fetched + " · "
-            + '<a href="https://dos.fl.gov/sunbiz/search/" target="_blank" rel="noopener noreferrer">the state&#39;s search page' + CUE + "</a>. "
-            "The link opens the state&#39;s search page and not this registration. On Dec 3, 2026 that page listed a search named "
-            "&#34;Fictitious Name: Detail by Registration Number&#34;.</small>")
+def trade_source_line(number: str, fetched: str = "Fetched Dec 3, 2026") -> str:
+    """The source line a card gives for its trade name when the link opens the state's search page, typed out here and never read from wording.py."""
+    return (f'<p class="source"><span class="which-record">Trade name registration {number}</span> '
+            + '<a href="https://dos.fl.gov/sunbiz/search/" target="_blank" rel="noopener noreferrer">the state&#39;s search page' + CUE + f'</a><span class="fetched">{fetched}</span></p>')
+
+
+def why_of(page: str) -> dict[str, str]:
+    """What the page's one fold says of each company, by its name. Two companies with one name keep the first."""
+    said: dict[str, str] = {}
+    for name, why in re.findall(r'<p class="matched-name">([^<]+)</p>\n<p class="why">(.*?)</p>', page_fold(page), flags=re.DOTALL):
+        said.setdefault(markup.unescape(name), " ".join(seen(why).split()))
+    return said
 
 
 def map_link(query: str) -> str:
@@ -101,21 +108,6 @@ class Text(HTMLParser):
     def handle_data(self, data):
         if not any(self.spans):
             self.parts.append(data)
-
-
-NAME_RULE_WITH_NO_CITY = (   # the rule a shortlist's check marks stand under (question Q136), typed out: a changed word fails
-    "A company matches when its registered name is the business name you typed, ignoring capitals and legal endings such as LLC, INC or CORP, "
-    "counting the word AND and the sign & as the same, and JOE'S and JOES too, and reading anything else that is not a letter A to Z or a digit as a space "
-    "a name it is registered with the state to trade under holds every word of the business name you typed, leaving out legal endings and the words AND and THE, and counting JOE'S and JOES as the same "
-    "Each check mark below stands for one of these. A company can be on the list with none of them.")
-NAME_RULE_WITH_A_CITY = NAME_RULE_WITH_NO_CITY.replace(
-    " Each check mark below",
-    " that trade name's registration names a county with the same name as the city you gave, or gives a mailing address in that city "
-    "its principal city on record begins with the city you gave every word of the city you gave is in its registered name Each check mark below")
-LABEL_RULE = ("What the labels mean The name matches when a registered name, a trade name or the name of a location on record holds every word you typed, "
-              "apart from a legal ending, \"the\" and \"and\". Otherwise it is only similar.")
-LABEL_RULE_WITH_A_CITY = LABEL_RULE + (" The place matches when a principal address, the registration of the trade name that was found or a location on record is at the street address or in a city that begins with the one you typed (FT counts as Fort), or when that registration names it as its county. When you typed a city, the same street address in another one does not count.")
-assert NAME_RULE_WITH_A_CITY != NAME_RULE_WITH_NO_CITY   # the replace above really found its place
 
 
 def seen(html: str) -> str:
@@ -280,7 +272,7 @@ def test_a_start_with_no_access_code_in_the_environment_fails(monkeypatch):
         web.app
 
 
-EVERY_ADDRESS = [("GET", "/"), ("GET", "/terms"), ("GET", "/privacy"), ("POST", "/search"), ("GET", "/search"), ("GET", "/company/T26000000001"), ("GET", "/company/nonsense"), ("GET", "/results/a-code"),
+EVERY_ADDRESS = [("GET", "/"), ("GET", "/terms"), ("GET", "/privacy"), ("GET", "/matching"), ("POST", "/search"), ("GET", "/search"), ("GET", "/company/T26000000001"), ("GET", "/company/nonsense"), ("GET", "/results/a-code"),
                  ("GET", "/robots.txt"), ("GET", "/static/pico.min.css"), ("GET", "/static/datum.css"), ("GET", "/static/README.md"),
                  ("GET", "/no-such-page"), ("GET", "/docs"), ("GET", "/openapi.json"), ("GET", "/healthz/extra"),
                  ("POST", "/healthz"), ("PUT", "/healthz"), ("OPTIONS", "/healthz"), ("DELETE", "/healthz"), ("HEAD", "/healthz"),   # only a plain GET of /healthz is open
@@ -451,17 +443,16 @@ def test_a_note_that_names_a_business_gives_a_shortlist_with_the_right_company_f
     assert names[0][0] == fx.LIEN_COMPANY and names[0][2] == "INVENTED AIR CONDITIONING, LLC" and len(names) == 5
     assert len({token for _, token, _ in names}) == 1                     # one random token for the whole shortlist
     text = seen(answer.text)
-    assert "Is this the company you mean?" in text and "No, show 4 more companies with a similar name" in text   # the name and the city fit this company alone (decision d42)
-    assert "I read that as" not in text and 'You typed the business name "Invented Air Conditioning" the city "Boynton Beach"' in text   # once, in the closed fold under the list
-    # The card as redesigned on Dec 18, 2026: the address beside a pin, the street in title case over the city and state, then the two tags. Since Dec 24 the number stands in the closed fold.
-    assert "INVENTED AIR CONDITIONING, LLC 1 Invented Way Boynton Beach, FL Active with the state · Name and place match Why this matched, and the sources" in text and "Document number T26000000001" in text
+    assert "Is this the company you mean?" in text and "No, show 4 other companies" in text   # the name and the city fit this company alone (decision d42)
+    assert "I read that as" not in text and 'You typed the business name "Invented Air Conditioning" and the city "Boynton Beach".' in text   # once, in the closed fold under the list
+    # The card as redesigned on Dec 18, 2026: the address beside a pin, the street in title case over the city and state, then the two tags. Since Dec 24 the source stands on the card with the day it was fetched, and no reason does.
+    assert "INVENTED AIR CONDITIONING, LLC 1 Invented Way Boynton Beach, FL Active with the state · Name and place match Source Florida Division of Corporations (Sunbiz) record, document number T26000000001 Fetched about Oct 22, 2026" in text
     assert (map_street("1 Invented Way") + '<span class="unseen">, </span><span class="place as-recorded">Boynton Beach, FL</span>' + MAP_CUE + '</span></a></p>') in answer.text
     assert answer.text.count('<span class="street as-recorded">') == 4    # four of the five cards: the fifth company's record has no address, and its card says nothing of one
     assert answer.text.count('<p class="where">') == 4 and answer.text.count('<svg class="pin"') == 4   # no pin without an address beside it
-    assert "Its principal city on record begins with the city you gave." in text
     assert "ACTIVE" not in re.sub(r"INVENTED [A-Z ,]+", "", text)        # the status is a tag now, and no reason says it in capitals
     # Rule W1: each company on the list is followed by where to check it and when it was fetched.
-    assert text.count("Source: Florida Division of Corporations (Sunbiz) record, document number T") == 5 and text.count("fetched about 2026-10-22") == 5
+    assert text.count("Source Florida Division of Corporations (Sunbiz) record, document number T") == 5 and text.count("Fetched about Oct 22, 2026") == 5
 
 
 def test_the_typed_note_is_never_shown_back_and_never_part_of_an_address(browser):
@@ -670,19 +661,16 @@ def test_a_company_found_through_a_trade_name_says_so_on_its_card_with_the_regis
     # The redesign of Dec 18, 2026: the matched trade name stands under the company's name in a pill, as the registration writes it, and no other trade name does.
     assert '<p class="trades-as"><span class="trade-name"><span class="trade-label">Trades as</span> <span class="as-recorded">SUNNY SUBS BARTRAM PARK</span></span></p>' in first_card
     assert first_card.index("</h2>") < first_card.index('<p class="trades-as">') < first_card.index('<p class="where">') < first_card.index('<p class="tags">')
-    line = "You typed SUNNY SUBS BARTRAM PARK, which is a trade name this company registered with the state (registration X26000900001)."
-    why = first_card.split('<details class="fold why">')[1].split("</details>")[0]
-    assert f'<li class="as-recorded">{line}</li>' in why                  # the reason is a sentence inside the card's closed fold, and ends at the number: no link of its own
-    assert "<summary>Why this matched, and the sources</summary>" in why and line not in first_card.replace(why, "")
+    assert why_of(shortlist.text)[owner.entity_name] == "Its trade name is the name you typed."   # said once, in the page's one fold
+    assert "<details" not in first_card and '<p class="reason' not in first_card   # the pill explains the label, so the card has no sentence, and its sources are in view
     assert "https://" not in seen(first_card)                             # no address stands as text anywhere on the card
-    assert f'<p class="source trade-source">{trade_source_line("X26000900001")}</p>' in first_card   # the registration's citation, its OWN fetch date, and a link that says what it opens
+    assert trade_source_line("X26000900001") in first_card                # the registration's number, its OWN fetch date, and a link that says what it opens
     assert first_card.count('href="https://dos.fl.gov/sunbiz/search/"') == 1   # the state's search page is linked once
-    assert seen(first_card).count("fetched") == 2 and seen(first_card).count("fetched 2026-12-03") == 1   # and the company record's, another date, on the line above it
-    assert "The search did not find this company by its registered name. Compared with the business name you typed, that name measures" in seen(why)
+    assert seen(first_card).count("Fetched") == 2 and seen(first_card).count("Fetched Dec 3, 2026") == 1   # and the company record's, another date, on the line above it
     assert "is similar" not in seen(first_card) and "not found by its registered name" not in seen(first_card)   # only the trade name brought it back, so its own name is not called similar,
-    assert "measures" not in seen(first_card.replace(why, "")) and "out of 100" not in seen(first_card.replace(why, ""))   # and the number stands inside the fold alone, not on the open card
+    assert "out of 100" not in seen(shortlist.text)                       # and no page gives a number for how alike two names are
     other_cards = [card.split("</article>")[0] for card in shortlist.text.split("<article>")[2:]]
-    assert other_cards and all("trade name" not in card and "trades-as" not in card for card in other_cards)   # no other company gets the pill or the sentence
+    assert other_cards and all("rade name" not in card and "trades-as" not in card for card in other_cards)   # no other company gets the pill or the sentence
     assert app.state.search_backend.trade_name_calls == [("SUNNY SUBS BARTRAM PARK", 200), ("SUNNY SUB S BARTRAM PARK", 200)]   # the second question looks for a registered SUB'S
     report = seen(browser.get(re.search(r'href="(/company/' + fx.NO_FLAG_COMPANY + r'[^"]+)"', shortlist.text).group(1)).text)
     assert "· name matches (" in report and "not found by its registered name" in report
@@ -698,7 +686,7 @@ def test_an_inactive_company_is_marked_beside_its_name_on_the_shortlist_and_the_
     # Working rule S10 (leg D2). On Nov 24 the first company on Andres's shortlist was inactive, and the only sign of it was the
     # last line of its reasons. The fixture's roofing company is inactive and the other four on this list are active.
     answer = client_for(make()[0]).post("/search", data={"note": NOTE})
-    cards = {re.search(r"Document number (T\d{11})", card).group(1): card for card in answer.text.split("<article>")[1:]}
+    cards = {re.search(r"document number (T\d{11})", card).group(1): card for card in answer.text.split("<article>")[1:]}
     assert len(cards) == 5
     inactive = cards[fx.INACTIVE_COMPANY]
     assert re.search(r'<h2><a href="/company/T26000000003\?from=[^"]+">INVENTED ROOFING CORP</a></h2>', inactive)
@@ -736,7 +724,7 @@ def test_a_value_is_shown_with_the_spaces_the_record_holds():
     app, _ = make(companies=[replace(base, principal_city="FORT  LAUDERDALE")], extract=lambda note: {**FIELDS, "city": "Lauderdale"})
     answer = client_for(app).post("/search", data={"note": NOTE})
     assert '<span class="place as-recorded">Fort  Lauderdale, FL</span>' in answer.text   # in title case since Dec 18, 2026, and still with the record's two spaces
-    assert '<li class="as-recorded">Its principal city on record is FORT  LAUDERDALE, and that spelling does not begin with the city you gave.</li>' in answer.text
+    assert '<p class="why">The name you typed. Its principal address is in Fort  Lauderdale.</p>' in answer.text
     assert re.search(r"\.as-recorded\s*\{\s*white-space:\s*pre-wrap;", (WEB / "static" / "datum.css").read_text())
     # The report repeats that reason in the line that says how the company was identified, so that line keeps the spacing too.
     report = client_for(app).get(re.search(r'href="(/company/[^"]+)"', client_for(app).post("/search", data={"note": NOTE}).text).group(1))
@@ -758,8 +746,7 @@ def test_what_a_page_says_beside_a_city_that_agrees_only_since_question_q41():
         card = answer.text.split("<article>")[1]
         assert '<span class="tag">Name and place match</span>' in card, (typed, on_record)
         assert f'<span class="place as-recorded">{wording.title_case(on_record)}, FL</span>' in card   # the record's spelling, in title case, every space and full stop kept
-        assert '<li class="as-recorded">Its principal city on record begins with the city you gave.</li>' in card
-        assert "does not begin with the city you gave" not in card
+        assert why_of(answer.text)[base.entity_name] == " ".join(f"The name you typed, and its principal address is in {wording.place_title_case(on_record)}.".split())
     # The search by address filters by the same comparison and says so in one sentence, on the list and in the report.
     by_address, _ = make(companies=[replace(base, principal_address_1="12 INVENTED WAY", principal_city="ST. AUGUSTINE")],
                          extract=lambda note: {"business_name": "", "city": "Saint Augustine", "street": "12 invented way", "is_specific": False})
@@ -801,7 +788,7 @@ def test_strong_companies_that_did_not_fit_on_the_list_are_shown_under_it_with_t
     assert "2 more companies have the name you typed and are not on this list." in text
     assert len(re.findall(r'href="/company/T\d{11}\?from=', answer.text)) == 5      # five can be picked
     assert "<h2>INVENTED AIR LTD</h2>" in answer.text and "<h2>INVENTED AIR CORP</h2>" in answer.text   # the two others are named, with no link
-    assert text.count("Source: Florida Division of Corporations (Sunbiz) record, document number T") == 7   # and all seven cite their source
+    assert text.count("Source Florida Division of Corporations (Sunbiz) record, document number T") == 7   # and all seven cite their source
     # The street (Dec 18, 2026) is on the five cards that can be picked and on neither of the two that cannot (question Q140):
     # a search can list up to 200 such companies under its shortlist, and a street is there to help pick one.
     cards = re.findall(r"<article>.*?</article>", answer.text, flags=re.DOTALL)
@@ -852,7 +839,7 @@ def test_a_list_with_a_lower_level_above_a_higher_one_is_in_rank_order_and_says_
     tie = "2 companies on this list match the name you typed."
     assert tie in text            # rule W7 reads the BEST label on the list, not the first card's
     assert text.count(S12_SENTENCE) == 1
-    assert text.rindex("Source: Florida Division of Corporations") < text.index(S12_SENTENCE) < text.index("Search again")   # under the whole list
+    assert text.rindex("Source Florida Division of Corporations") < text.index(S12_SENTENCE) < text.index("Search again")   # under the whole list
     # The report of a company counts the others with its label, and only those.
     browser = client_for(make(companies=five_out_of_level_order(), extract=lambda note: dict(acme))[0])
     link = re.search(r'href="(/company/T26000000202\?from=[^"]+)"', browser.post("/search", data={"note": "acme roofing jacksonville"}).text).group(1)
@@ -875,7 +862,6 @@ def test_a_list_with_a_lower_level_above_a_higher_one_is_in_rank_order_and_says_
 def test_a_place_that_is_in_a_companys_name_puts_it_first_and_the_card_and_the_report_say_why():
     # Phase D rule S14 (leg D3), through the web app, on the shape of checked case 12 with invented companies. The extraction step
     # read the place as the city, and the company's principal city is Orlando. Before rule S14 the shorter namesake came first.
-    in_name = "Every word of the city you gave is in the company's name."   # typed out, not read from wording.py
     base = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
     rows = (("Q PIZZA WP LLC", "WINTER PARK"), ("Q PIZZA DURBIN, LLC", "SAINT JOHNS"), ("Q PIZZA LAKE BUENA VISTA LLC", "ORLANDO"))
     pizzas = [replace(base, document_number=f"T2600000030{n}", entity_name=name, name_key=name.replace(",", ""), principal_city=city) for n, (name, city) in enumerate(rows, start=1)]
@@ -883,8 +869,10 @@ def test_a_place_that_is_in_a_companys_name_puts_it_first_and_the_card_and_the_r
     answer = browser.post("/search", data={"note": "q pizza lake buena vista"})
     cards = [seen(card.split("</article>")[0]) for card in answer.text.split("<article>")[1:]]
     assert [re.search(r"T\d{11}", card).group(0) for card in cards] == ["T26000000303", "T26000000301", "T26000000302"]   # the company with the place in its name is first
-    assert in_name in cards[0] and in_name not in cards[1] and in_name not in cards[2]
-    assert "Its principal city on record is ORLANDO, and that spelling does not begin with the city you gave." in cards[0]   # the principal city is still said, beside it
+    assert why_of(answer.text) == {                                       # the principal city is still said, beside the place in the name
+        "Q PIZZA LAKE BUENA VISTA LLC": "Its name holds every word you typed. Its principal address is in Orlando. Its name holds the city you typed.",
+        "Q PIZZA WP LLC": "Its name holds every word you typed. Its principal address is in Winter Park.",
+        "Q PIZZA DURBIN, LLC": "Its name holds every word you typed. Its principal address is in Saint Johns."}
     assert cards[0].startswith("Q PIZZA LAKE BUENA VISTA LLC 5 Invented Way Orlando, FL Active with the state · Only the name matches")   # the place is in its name, and no address of it is there
     report = seen(browser.get(re.search(r'href="(/company/T26000000303\?from=[^"]+)"', answer.text).group(1)).text)
     assert "· only the name matches (" in report and "; every word of the city you gave is in the company's name; ACTIVE) · chosen by the user from a shortlist." in report   # the report's line keeps its own words
@@ -1492,8 +1480,7 @@ def test_a_shortlist_and_an_address_page_fold_each_rule_paragraph_and_keep_the_c
     answer = client_for(make(companies=five_out_of_level_order(), extract=lambda note: dict(acme))[0]).post("/search", data={"note": "acme roofing jacksonville"})
     page = folds_of(answer.text)
     assert len(page.folds) == 1 and page.folds[0]["summary"] == HOW and not page.folds[0]["open"]   # one fold, under the list, closed
-    assert page.folds[0]["text"].startswith('You typed the business name "Acme Roofing" the city "Jacksonville" ' + NAME_RULE_WITH_A_CITY + f" {LABEL_RULE_WITH_A_CITY} How the list is ordered "
-                                            + S12_SENTENCE + " Why each company matched ")   # the rule of the marks (Q136), then rule S12's sentence under its own heading
+    assert page.folds[0]["text"].startswith(f'You typed the business name "Acme Roofing" and the city "Jacksonville". {S12_SENTENCE} ')   # then why each company is listed
     assert "I read that as" not in answer.text                             # the fold above says it
     assert "2 companies on this list match the name you typed." in page.outside and page.articles_inside == 0
     assert all(f"/company/T2600000020{n}" in " ".join(page.links_outside) for n in range(1, 6))   # all five cards, with their links
@@ -1554,7 +1541,7 @@ def test_markup_in_any_value_a_page_shows_is_escaped_and_no_template_can_switch_
     report = browser.get(re.search(r'href="(/company/[^"]+)"', shortlist.text).group(1))
     under, _ = make(companies=seven, extract=lambda note: {"business_name": "Invented Air", "city": "", "street": "", "is_specific": True})
     under_the_list = client_for(under).post("/search", data={"note": "invented air"})
-    for answer, times in ((shortlist, 3), (report, 9), (under_the_list, 7)):
+    for answer, times in ((shortlist, 2), (report, 9), (under_the_list, 7)):
         assert "<i>" not in answer.text and answer.text.count("&lt;i&gt;x&lt;/i&gt;") >= times, (answer.url, answer.text.count("&lt;i&gt;x&lt;/i&gt;"))
     for path in sorted((WEB / "templates").glob("*.html")):               # and no template may opt out of escaping, for any value
         text = path.read_text()
@@ -1768,15 +1755,15 @@ def test_a_card_says_when_a_registrations_county_is_the_place_typed_and_the_repo
     assert owner.document_number in first_card and other.document_number in second_card
     no_place = client_for(make(extract=lambda note: dict(fields, city=""), trade_names=names, by_name=[])[0]).post("/search", data={"note": "sunny subs"})
     assert other.document_number in no_place.text.split("<article>")[1]   # with no city given, and so no place to agree, the other company is first
-    line = "That registration names ST. JOHNS as its county, which is the same name as the place you gave."
-    text = seen(first_card)
-    assert line in text and text.index("(registration X26000900002)") < text.index(line)   # under the sentence that names the registration
-    # Dec 18, 2026. The card has two lines from the registration, the one about the name and the one about its county, and each used to end in
-    # the same link. The card now gives the registration's source once, under the reasons. It fails if a line gets its own link back.
+    # Dec 24, 2026. The address on this card is in another town, so the card says why the place matches. It is the one kind of card with a sentence of its own.
+    line = "The place matches through its trade name, which is registered with St. Johns as its county."
+    assert f'<p class="reason as-recorded">{line}</p>' in first_card and "The place matches" not in second_card
+    assert why_of(shortlist.text)[owner.entity_name] == "Its trade name is the name you typed, and is registered with St. Johns as its county."
+    assert why_of(shortlist.text)[other.entity_name] == "Its trade name is the name you typed. Its principal address is in Miami."
+    # The registration's source stands on the card once, and it covers the sentence.
     assert first_card.count('href="https://dos.fl.gov/sunbiz/search/"') == 1 and first_card.count(trade_source_line("X26000900002")) == 1
-    assert "<small>(Source:" not in first_card.split('<ul class="reasons">')[1].split("</ul>")[0]
+    assert "<small>(Source:" not in first_card
     assert second_card.count(trade_source_line("X26000900001")) == 1      # the other company's card names its own registration
-    assert "hat registration" not in seen(second_card)                    # the other company's registration names no such place, so its card has no such line
     assert "99990" not in shortlist.text                                  # no ZIP code was typed, so the registration's is not shown (question Q105)
     assert '<span class="tag">Name and place match</span>' in first_card and '<span class="tag">Only the name matches</span>' in second_card   # the registration has the name, and its county is the place
     report = seen(browser.get(re.search(r'href="(/company/' + owner.document_number + r'[^"]+)"', shortlist.text).group(1)).text)
@@ -1853,7 +1840,8 @@ def test_every_link_to_an_official_record_opens_in_a_new_tab_and_says_so():
             assert inner.endswith(CUE), (name, url, inner)                # the small arrow, and "(opens in a new tab)" for a screen reader
         for number, inner in buttons:
             assert inner.endswith(CUE), (name, number, inner)
-        assert page.count('aria-hidden="true">↗</span>') == len(outside) + len(buttons), name   # no arrow without its link
+        rules = page.count('<a class="rules-link" href="/matching" target="_blank" rel="noopener">')   # the app's own page of matching rules, the one page of ours that opens in a new tab (Dec 24, 2026)
+        assert page.count('aria-hidden="true">↗</span>') == len(outside) + len(buttons) + rules and rules == ("shortlist" in name), name   # no arrow without its link
     assert kinds == {"link", "form"}                                      # both kinds were read
     css = (WEB / "static" / "datum.css").read_text()
     assert ".unseen { position: absolute;" in css and ".new-tab {" in css   # the words are kept from sight, and the arrow is drawn small
@@ -1939,39 +1927,39 @@ def test_no_rule_sentence_was_lost_when_the_folds_became_bulleted_groups():
                                 "Still compared, so type them if you have them", "Why this company matched"], (name, headings)   # in the order Andres approved
 
 
-def test_the_shortlist_fold_says_what_was_typed_how_the_list_is_ordered_and_why_each_company_matched():
-    # The name search's fold, under headings that fit a name search. It fails if rule S12's sentence is lost or shown when it does not apply,
-    # or if a check mark stands beside a reason that says a typed part does NOT agree (another city, a status).
+def test_the_one_fold_says_what_was_typed_how_the_list_is_ordered_and_why_each_company_is_on_it_in_a_line():
+    # Andres, Dec 24, 2026: the matching sentences were too long and stood on the page three times. It fails if a rule comes back into the fold,
+    # if rule S12's sentence is lost or shown when it does not apply, or if a company on the list has no reason.
     acme = {"business_name": "Acme Roofing", "city": "Jacksonville", "street": "", "is_specific": True}
     page = client_for(make(companies=five_out_of_level_order(), extract=lambda note: dict(acme))[0]).post("/search", data={"note": "acme roofing jacksonville"}).text
-    fold = page_fold(page)
-    assert re.findall(r'<h2 class="group">([^<]+)</h2>', fold) == ["You typed", "A company matches when", "What the labels mean", "How the list is ordered", "Why each company matched"]
-    assert f"<li>{S12_SENTENCE}</li>" in fold
-    checked = re.findall(r'<li><span class="agree" aria-hidden="true">✓</span> ([^<(]+)', fold)
-    assert checked and all(not text.startswith(("principal city on record is", "ACTIVE", "INACTIVE", "status not on record", "not found by its registered name"))
-                           for text in checked)
-    plain = client_for(make()[0]).post("/search", data={"note": NOTE}).text          # levels in order: no S12 sentence, and so no heading for it
-    plain_fold = page_fold(plain)
-    assert "How the list is ordered" not in plain_fold and S12_SENTENCE not in plain
-    assert re.findall(r'<h2 class="group">([^<]+)</h2>', plain_fold) == ["You typed", "A company matches when", "What the labels mean", "Why each company matched"]
+    fold = seen(page_fold(page))
+    assert f'You typed the business name "Acme Roofing" and the city "Jacksonville". {S12_SENTENCE}' in fold
+    said = why_of(page)
+    assert len(said) == 5 and all(0 < len(why.split()) <= 20 for why in said.values()), said
+    assert "✓" not in fold and "out of 100" not in fold and "ignoring capitals" not in fold and "legal ending" not in fold
+    assert '<a class="rules-link" href="/matching" target="_blank" rel="noopener">Read the matching rules' + CUE + "</a>" in page_fold(page)
+    plain = client_for(make()[0]).post("/search", data={"note": NOTE}).text          # labels in order: no S12 sentence
+    assert S12_SENTENCE not in plain
+    assert why_of(plain) == {
+        "INVENTED AIR CONDITIONING, LLC": "The name you typed, and its principal address is in Boynton Beach.",
+        "INVENTED POOLS INC": "A similar name. Its principal address is in Jacksonville.",
+        "INVENTED HOLDINGS TRUST": "A similar name. No principal city is on record.",
+        "INVENTED ROOFING CORP": "A similar name. Its principal address is in Tampa.",
+        "INVENTED GLASS LLC": "A similar name. Its principal address is in Orlando.",
+    }
+    no_city = client_for(make(extract=lambda note: {**FIELDS, "city": ""})[0]).post("/search", data={"note": NOTE}).text
+    assert set(why_of(no_city).values()) == {"The name you typed.", "A similar name."}   # no place was typed, so no reason speaks of one
 
 
-def test_the_shortlist_fold_shows_the_rule_of_its_check_marks_above_them():
-    # Question Q136, answered by Andres on Dec 17, 2026. A check mark means "matched under the rule shown above it" (Q130), so the fold of a
-    # shortlist names the test of each line it marks, under the heading an address search uses, before the first mark. It fails if the group
-    # is lost, moved below the marks or shown outside the fold, if a test about a city is named when no city was read, or if the group
-    # stops saying that each mark stands for one test and that a company can be listed with none.
-    with_city = folds_of(client_for(make()[0]).post("/search", data={"note": NOTE}).text)
-    assert FIELDS["city"] and len(with_city.folds) == 1
-    text = with_city.folds[0]["text"]
-    assert f'You typed the business name "{FIELDS["business_name"]}" the city "{FIELDS["city"]}" {NAME_RULE_WITH_A_CITY} {LABEL_RULE_WITH_A_CITY} Why each company matched ' in text
-    assert "✓" in text and text.index(NAME_RULE_WITH_A_CITY) < text.index("✓")                # the marks are there, and the rule stands above the first of them
-    assert "A company matches when" not in with_city.outside and "Each check mark below" not in with_city.outside
-
-    no_city = folds_of(client_for(make(extract=lambda note: {**FIELDS, "city": ""})[0]).post("/search", data={"note": NOTE}).text)
-    text = no_city.folds[0]["text"]
-    assert f'You typed the business name "{FIELDS["business_name"]}" {NAME_RULE_WITH_NO_CITY} {LABEL_RULE} Why each company matched ' in text
-    assert "the city you gave" not in text and "county" not in text                        # no test about a place is named, and no line about one is marked
+def test_the_page_of_matching_rules_opens_for_everyone_and_names_every_label():
+    app, _ = make(public=True, local_only=False)
+    page = client_for(app, signed_in=False, address="203.0.113.9").get("/matching")
+    text = seen(page.text)
+    assert page.status_code == 200 and "<h1>How Datum matches companies</h1>" in page.text
+    for label in wording.MATCH_LABELS.values():
+        assert label in text, label                                       # a label on a card that this page does not explain would be a word nobody defines
+    assert f"within {NEAR_MILES} miles" in text                           # the number the page states is the one the code holds
+    assert BANNED.findall(text) == [] and "http" not in text
 
 
 def test_a_check_mark_stands_only_inside_a_fold_beside_a_typed_part_that_agrees_with_the_record():
@@ -1994,26 +1982,6 @@ def test_a_flag_from_the_companys_own_record_cites_it_with_the_form_that_opens_i
         assert f'<li class="source">Source: <button type="submit" class="as-link" form="sunbiz-{number}">' in card, (number, card)
 
 
-def test_the_shortlist_fold_marks_a_trade_name_that_holds_every_typed_word_and_cites_its_registration():
-    # Review round 2. The trade-name line is a statement of the registration, so inside the fold its list keeps the registration's own source and
-    # fetch date (CLAUDE.md rule 3). Since Dec 18, 2026 that source closes the company's list once, where each line had a link of its own. The
-    # fold is a list of its own, read apart from the cards, so the card's line does not stand in for it. It fails if the line loses its mark,
-    # if the list loses the registration's source or date, or if the company's name, which is only similar, gets a mark.
-    companies = fx.load_companies()
-    owner = next(c for c in companies if c.document_number == fx.NO_FLAG_COMPANY)
-    registered = TradeName(document_number=owner.document_number, trade_name="SUNNY SUBS BARTRAM PARK", registration_number="X26000900001", status="active",
-                           filed_date=date(2020, 1, 1), expiration_date=date(2029, 12, 31), source_url="https://dos.fl.gov/sunbiz/search/",
-                           fetched_at=datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc), fetched_at_is_approximate=False)
-    fields = {"business_name": "Sunny Subs Bartram Park", "city": "", "street": "", "is_specific": True}
-    app, _ = make(extract=lambda note: dict(fields), trade_names=[(owner, registered)], by_name=[c for c in companies if c is not owner])
-    page = client_for(app).post("/search", data={"note": "sunny subs bartram park"}).text
-    fold = page_fold(page)
-    line = ('<li><span class="agree" aria-hidden="true">✓</span> registered with the state to trade under the name SUNNY SUBS BARTRAM PARK (fictitious name registration '
-            'X26000900001)</li>\n<li class="trade-source">' + trade_source_line("X26000900001") + "</li>\n</ul>")
-    assert line in fold and fold.count('href="https://dos.fl.gov/sunbiz/search/"') == 1
-    assert "✓</span> name is similar" not in fold and "✓</span> not found by its registered name" not in fold   # a similar name is not agreement
-
-
 def test_a_registration_number_in_the_registers_shape_links_to_the_registrations_own_page_on_a_card_and_in_its_fold():
     # Question Q79, answered Dec 18, 2026: a person may tap a link to a registration's own page. The number here is invented, in the
     # shape the state's register uses, with mixed digits so that a rule for zeros alone would fail. The address is typed out and never read from the app. Nothing requests it.
@@ -2028,49 +1996,37 @@ def test_a_registration_number_in_the_registers_shape_links_to_the_registrations
     fields = {"business_name": "Sunny Subs Bartram Park", "city": "", "street": "", "is_specific": True}
     app, _ = make(extract=lambda note: dict(fields), trade_names=[(owner, registered)], by_name=[c for c in companies if c is not owner])
     page = client_for(app).post("/search", data={"note": "sunny subs bartram park"}).text
-    source = ("<small>Trade name source: Florida Division of Corporations fictitious name registration " + number + " · fetched 2026-12-03 · "
-              + f'<a href="{direct}" target="_blank" rel="noopener noreferrer">the state&#39;s page for this registration' + CUE + "</a>. "
-              "The link is built from this registration&#39;s number to open the state&#39;s own page for it. "
-              "The fetch date is the day Datum fetched the state&#39;s bulk file, which is where Datum takes this registration from. "
-              "Datum does not check what the state&#39;s page shows.</small>")
+    source = (f'<p class="source"><a href="{direct}" target="_blank" rel="noopener noreferrer">Trade name registration {number}' + CUE
+              + '</a><span class="fetched">Fetched Dec 3, 2026</span></p>')
     card = next(card.split("</article>")[0] for card in page.split("<article>")[1:] if fx.NO_FLAG_COMPANY in card)
-    assert f'<p class="source trade-source">{source}</p>' in card
+    assert source in card
     assert card.count("dos.sunbiz.org") == 1 and "dos.fl.gov" not in card   # one link, to the registration's page, and none to the search page beside it
     assert "search page" not in seen(card) and "https://" not in seen(card)   # nothing still describes the search page, and no address stands as text
-    fold = page_fold(page)
-    assert f'<li class="trade-source">{source}</li>' in fold and fold.count("dos.sunbiz.org") == 1 and "dos.fl.gov" not in fold
+    # The note about that link stands on the page of matching rules since Dec 24, 2026: the link is built, and Datum does not check the page.
+    assert "The link of a trade name registration is built from its number to open the state's own page for it. Datum does not check what that page shows." in seen(client_for(app).get("/matching").text)
     # A number in any other shape keeps the state's search page and the sentence about it: the fixture's X number, as every other test here shows.
     other = replace(registered, registration_number="X26000900001")
     plain = client_for(make(extract=lambda note: dict(fields), trade_names=[(owner, other)], by_name=[c for c in companies if c is not owner])[0]).post(
         "/search", data={"note": "sunny subs bartram park"}).text
-    assert "dos.sunbiz.org" not in plain and plain.count(trade_source_line("X26000900001")) == 2   # once on the card and once in the fold
+    assert "dos.sunbiz.org" not in plain and plain.count(trade_source_line("X26000900001")) == 1
 
 
-def test_a_fold_list_with_no_line_from_the_registration_gets_no_trade_name_source():
-    # Dec 18, 2026 (first review round). The typed name has a word the trade name lacks, so the trade-name line is a reason on the card and is
-    # NOT among the lines the fold marks as agreeing. The card still gives the registration's source once. The fold's list for the company holds
-    # no statement of the registration, so it must not end in that source: it fails if the fold shows the line whenever a company has a trade name.
+def test_a_trade_name_that_is_only_close_is_called_similar_and_its_registration_is_still_a_source_of_the_card():
     companies = fx.load_companies()
     owner = next(c for c in companies if c.document_number == fx.NO_FLAG_COMPANY)
     registered = TradeName(document_number=owner.document_number, trade_name="SUNNY SUBS BARTRAM PARK", registration_number="X26000900001", status="active",
                            filed_date=date(2020, 1, 1), expiration_date=date(2029, 12, 31), source_url="https://dos.fl.gov/sunbiz/search/",
                            fetched_at=datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc), fetched_at_is_approximate=False)
-    fields = {"business_name": "Sunny Subs Bartram Parkway", "city": "", "street": "", "is_specific": True}
+    fields = {"business_name": "Sunny Subs Bartram Parkway", "city": "", "street": "", "is_specific": True}   # a word the trade name lacks
     app, _ = make(extract=lambda note: dict(fields), trade_names=[(owner, registered)], by_name=[])   # the trade-name step alone brings a company back
     page = client_for(app).post("/search", data={"note": "sunny subs bartram parkway"}).text
-    card = next(card.split("</article>")[0] for card in page.split("<article>")[1:] if fx.NO_FLAG_COMPANY in card)
-    assert ("This company registered the trade name SUNNY SUBS BARTRAM PARK with the state, and that name is close to the business name you typed "
-            "(registration X26000900001).</li>") in card                  # close, and not every typed word: the card's sentence claims no more than that
-    assert card.count(trade_source_line("X26000900001")) == 1
-    fold = page_fold(page)
-    assert owner.entity_name in seen(fold)                               # the company is named in the fold,
-    assert "trade under the name" not in fold and 'class="trade-source"' not in fold and "Trade name source" not in fold   # with no line from the registration and so no source for one
+    assert why_of(page) == {owner.entity_name: "Its trade name is similar."}
+    assert page.count(trade_source_line("X26000900001")) == 1
 
 
-def test_a_reason_from_a_third_record_keeps_its_own_source_beside_it_on_a_card_and_in_a_fold():
-    # Dec 18, 2026 (first review round). A card leaves the per-line source off a reason only when it is the company's own record, covered by the
-    # line under the reasons, or the registration's, covered by the trade-name source line. No page has a reason from a third record today, so
-    # this card is built by hand: it fails if a card or a fold stops citing a reason that neither of those two lines covers.
+def test_a_reason_from_a_third_record_keeps_its_own_source_beside_it():
+    # A sentence of the company's own record or of its trade name's is covered by a source in view on the card. One that states another record,
+    # a location's, is not, so its source stands beside it, on the card and in the fold. The card is built by hand, so each of the three is there.
     from jinja2 import Environment, FileSystemLoader                     # the app's own templates, rendered without the app
     from datum.models import Candidate, Fact
     fetched = datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc)
@@ -2078,27 +2034,26 @@ def test_a_reason_from_a_third_record_keeps_its_own_source_beside_it_on_a_card_a
     def fact(text, citation, url="https://example.test/record"):
         return Fact(text=text, source_url=url, citation=citation, fetched_at=fetched, fetched_at_is_approximate=False)
 
-    own, trade, third = fact("ACTIVE", "company record 1"), fact("trades as INVENTED NAME", "registration 2"), fact("an invented line", "third record 3", "https://example.test/third")
-    candidate = Candidate(document_number="T26000000001", name=fact("INVENTED LLC", "company record 1"), place=None, level="Likely",
-                          evidence=(own, trade, third), why=(own, trade, third), matched=(trade, third), trade_source=fact("an invented note", "registration 2"))
+    own, trade, third = fact("An own line.", "company record 1"), fact("A trade line.", "registration 2"), fact("An invented line.", "third record 3", "https://example.test/third")
+    candidate = Candidate(document_number="T26000000001", name=fact("INVENTED LLC", "company record 1"), place=None, level="Likely", evidence=(own,), reason=third,
+                          why=(own, trade, third), trade_name=fact("INVENTED NAME", "registration 2"), trade_source=fact("Trade name registration 2", "registration 2"))
     templates = Environment(loader=FileSystemLoader(Path(web.__file__).parent / "templates"), autoescape=True)
     context = {"w": wording, "sunbiz": "https://example.test/sunbiz", "candidate": candidate, "token": ""}
+    cited = '<small>(Source: <a href="https://example.test/third" target="_blank" rel="noopener noreferrer">third record 3' + CUE + "</a> · fetched 2026-12-03)</small>"
     card = templates.get_template("_candidate.html").render(context)
-    fold = templates.from_string('{% import "_links.html" as links with context %}{{ links.matched(candidate.matched, candidate.source, candidate.trade_source) }}').render(context)
-    cited = ' <small>(Source: <a href="https://example.test/third" target="_blank" rel="noopener noreferrer">third record 3' + CUE + "</a> · fetched 2026-12-03)</small></li>"
-    assert '<li class="as-recorded">an invented line' + cited in card
-    assert '<li class="as-recorded">trades as INVENTED NAME</li>' in card and '<li class="as-recorded">ACTIVE</li>' in card   # the two that a line under the reasons covers
-    assert "</span> an invented line" + cited in fold and "</span> trades as INVENTED NAME</li>" in fold
-    assert card.count("Trade name source: registration 2") == 1 and fold.count("Trade name source: registration 2") == 1
+    assert f'<p class="reason as-recorded">An invented line. {cited}</p>' in card
+    each = '{% import "_links.html" as links with context %}{% for reason in candidate.why %}[{{ reason.text }}{{ links.other_source(reason, candidate) }}]{% endfor %}'
+    assert templates.from_string(each).render(context) == f"[An own line.][A trade line.][An invented line. {cited}]"
 
 
 def test_the_shortlist_fold_lists_what_was_typed_and_the_strong_companies_it_left_off_the_list():
-    # Review round 2. "You typed" holds the street when one was read, and "Why each company matched" names the companies counted below the list too.
+    # Review round 2. "You typed" holds the street when one was read, and the fold names the companies counted below the list too.
     many = [replace(c, document_number=f"T2600000040{n}", entity_name="INVENTED AIR CONDITIONING LLC", name_key="INVENTED AIR CONDITIONING LLC", principal_city="BOYNTON BEACH")
             for n, c in enumerate([next(c for c in fx.load_companies() if c.document_number == fx.LIEN_COMPANY)] * 7)]
     page = client_for(make(companies=many, extract=lambda note: {**FIELDS, "street": "1 invented way"})[0]).post("/search", data={"note": NOTE}).text
     fold = page_fold(page)
-    assert '<li>the street &#34;1 invented way&#34;</li>' in fold or '<li>the street "1 invented way"</li>' in fold
+    assert 'You typed the business name "Invented Air Conditioning", the city "Boynton Beach" and the street "1 invented way".' in seen(fold)
+    assert "The name you typed. Its principal address is at the house number and street you typed." in seen(fold)
     assert fold.count('<p class="matched-name">INVENTED AIR CONDITIONING LLC</p>') == 7   # five on the list and the two Strong ones left off it
 
 
@@ -2520,12 +2475,13 @@ def test_a_shortlist_card_says_its_companys_license_once_with_dbprs_search_page_
                 "T26000000913": [a_license("CCC0000009", status="current, probation")]}
     app, _ = make(companies=[one, three, none, hidden, lapsed], report_trade_names={"licenses": licenses})
     page = client_for(app).post("/search", data={"note": NOTE}).text
-    cards = {re.search(r"Document number (\S+?)<", card).group(1): card for card in re.findall(r"<article>.*?</article>", page, flags=re.DOTALL)}
+    cards = {re.search(r"document number (\S+?)<", card).group(1): card for card in re.findall(r"<article>.*?</article>", page, flags=re.DOTALL)}
     assert len(cards) == 5
     link = record_link(DBPR_SEARCH, "DBPR&#39;s license search page")
     assert ('<p class="license"><strong>Licensed as:</strong> <span class="as-recorded">certified roofing contractor (DBPR license CCC0000001, current, active, expiration date 2027-08-31)</span>'
             ' <small>(Each license here names this company and is held by a person.)</small></p>') in cards["T26000000910"]
-    assert f'<p class="source license-source"><small>Florida DBPR license CCC0000001. Source: {link} · fetched about 2026-11-12</small></p>' in cards["T26000000910"].split('<details class="fold why">')[1]   # its source, in the closed fold
+    behind_the_tap = cards["T26000000910"].split('<details class="fold more-sources"><summary>1 more source</summary>')[1]
+    assert f'<p class="source"><span class="which-record">Florida DBPR license CCC0000001</span> {link}<span class="fetched">Fetched about Nov 12, 2026</span></p>' in behind_the_tap
     # Three licenses: the first by number, how many more, one link. The kind is DBPR's words in lower case, escaped, never markup.
     assert ('<span class="as-recorded">certified air conditioning contractor (DBPR license CAC0000004, current, active, expiration date 2027-08-31)</span> and 2 more licenses <small>'
             in cards["T26000000911"])
@@ -2533,7 +2489,7 @@ def test_a_shortlist_card_says_its_companys_license_once_with_dbprs_search_page_
     for number in ("T26000000910", "T26000000911"):
         card = cards[number]
         assert card.count("Licensed as:") == 1 and card.count(DBPR_SEARCH) == 1
-        assert card.index('<p class="tags">') < card.index('<p class="license">') < card.index('<details class="fold why">') < card.index('<p class="docnum">') < card.index(DBPR_SEARCH) < card.index('<p class="source">')   # above the fold, which holds the number and every source (Dec 24, 2026)
+        assert card.index('<p class="tags">') < card.index('<p class="license">') < card.index('<div class="card-sources">') < card.index(f"document number {number}") < card.index('<details class="fold more-sources">') < card.index(DBPR_SEARCH)   # the company's own record in view, the license's behind one tap (Dec 24, 2026)
     # No license in the data, only one whose status a page may not print, or only ones past their date or with none:
     # no line, and no sentence about licenses at all.
     for number in ("T26000000912", "T26000000913", "T26000000914"):
@@ -2542,7 +2498,8 @@ def test_a_shortlist_card_says_its_companys_license_once_with_dbprs_search_page_
     # The line changes no level and no order: the same search without licenses gives the same cards but for the line.
     plain = client_for(make(companies=[one, three, none, hidden, lapsed])[0]).post("/search", data={"note": NOTE}).text
     assert "Licensed" not in plain
-    assert re.sub(r'<p class="(license|source license-source)">.*?</p>\n', "", re.sub(r"from=[^\"]+", "from=", page)) == re.sub(r"from=[^\"]+", "from=", plain)
+    without = re.sub(r'<p class="license">.*?</p>\n|<details class="fold more-sources">.*?</details>\n', "", re.sub(r"from=[^\"]+", "from=", page), flags=re.DOTALL).replace(">Sources<", ">Source<")
+    assert without == re.sub(r"from=[^\"]+", "from=", plain)
 
 
 def test_the_companies_under_a_shortlist_get_no_license_line_and_none_is_read_for_them():
@@ -2816,13 +2773,14 @@ def test_a_typed_zip_code_puts_its_company_first_and_the_page_and_the_report_say
     page = browser.post("/search", data={"note": "zentriq plumbing 32259"}).text
     cards = [card.split("</article>")[0] for card in page.split("<article>")[1:]]
     assert [re.search(r"T2600000030\d", card).group() for card in cards] == ["T26000000302", "T26000000303", "T26000000301"]
-    assert 'You typed the business name "Zentriq Plumbing" the ZIP code "32259"' in seen(page) and "No company on this list has the ZIP code" not in seen(page)
-    own, registered = "Its principal ZIP code on record is the one you gave.", "That registration gives a mailing address in ZIP code 32259, which is the one you gave."
-    assert [(own in seen(card), registered in seen(card)) for card in cards] == [(True, False), (False, True), (False, False)]
-    assert cards[1].count(trade_source_line("X26000900001")) == 1 and "<small>(Source:" not in cards[1].split('<ul class="reasons">')[1].split("</ul>")[0]
+    assert 'You typed the business name "Zentriq Plumbing" and the ZIP code "32259".' in seen(page) and "No company on this list has the ZIP code" not in seen(page)
+    line = "The place matches through its trade name, which is registered with a mailing address in ZIP code 32259."
+    assert [line in seen(card) for card in cards] == [False, True, False]   # only on the card whose address is somewhere else
+    assert cards[1].count(trade_source_line("X26000900001")) == 1 and "<small>(Source:" not in cards[1]
     fold = seen(page_fold(page))
-    assert "✓ principal ZIP code on record is the one you gave" in fold and "✓ that registration gives a mailing address in ZIP code 32259" in fold
-    assert fold.index("its principal ZIP code on record is the one you gave, or that trade name's registration") < fold.index("✓")   # the rule stands above its marks (Q136)
+    reasons = ["The name you typed, and its principal address is in Miami, ZIP code 32259.",
+               "Its trade name is the name you typed, and is registered with a mailing address in ZIP code 32259.", "The name you typed. Its principal address is in Miami."]
+    assert [fold.index(reason) for reason in reasons] == sorted(fold.index(reason) for reason in reasons)
     report = seen(browser.get(re.search(r'href="(/company/T26000000302[^"]+)"', page).group(1)).text)
     assert 'the business name "Zentriq Plumbing", the ZIP code "32259"' in report and "principal ZIP code on record is the one you gave" in report
 
@@ -2854,7 +2812,7 @@ def test_a_list_never_denies_a_zip_code_that_a_record_on_a_card_holds(trade_name
     app, _ = make(extract=lambda note: dict(BY_ZIP), companies=[owner, *exact], by_name=exact, trade_names=[zentriq_trade_name(owner, trade_name)])
     text = seen(client_for(app).post("/search", data={"note": "a note"}).text)
     assert "T26000000321" in text and "No company on this list has the ZIP code" not in text
-    assert 'You typed the business name "Zentriq Plumbing" the ZIP code "32259"' in text   # the fold's group says it was typed
+    assert 'You typed the business name "Zentriq Plumbing" and the ZIP code "32259".' in text   # the fold's group says it was typed
 
 
 def test_a_tie_a_label_and_a_caution_count_the_zip_code():
@@ -2878,7 +2836,7 @@ def test_a_tie_a_label_and_a_caution_count_the_zip_code():
     assert "Similar name, place matches" in seen(far) and "Which company do you mean?" in far   # it lacks a typed word, so it does not stand alone, and its label still may not deny its ZIP code
 
 
-def test_a_trade_name_a_slip_away_gets_its_check_mark_and_the_label_that_its_name_is_similar():
+def test_a_trade_name_a_slip_away_says_where_it_is_registered_and_that_its_name_is_similar():
     owner = zentriq("35", "INVENTED HOLDINGS LLC")
     app = make(extract=lambda note: {**BY_ZIP, "business_name": "Zentriq Plumbng"}, companies=[owner], by_name=[], trade_names=[zentriq_trade_name(owner)])[0]
     browser = client_for(app)
@@ -2886,7 +2844,7 @@ def test_a_trade_name_a_slip_away_gets_its_check_mark_and_the_label_that_its_nam
     assert '<span class="tag">Similar name, place matches</span>' in page   # a slip and another name look alike, so it is not called a match
     report = seen(browser.get(re.search(r'href="(/company/T26000000335[^"]+)"', page).group(1)).text)
     assert "The place matches, and the name is only similar to the one you typed." in report
-    assert "✓ that registration gives a mailing address in ZIP code 32259" in seen(page_fold(page))
+    assert why_of(page) == {"INVENTED HOLDINGS LLC": "Its trade name is similar, and is registered with a mailing address in ZIP code 32259."}
 
 
 def test_a_number_that_belongs_to_a_name_is_read_back_as_a_part_of_it_and_no_page_speaks_of_a_zip_code():
@@ -2900,7 +2858,7 @@ def test_a_number_that_belongs_to_a_name_is_read_back_as_a_part_of_it_and_no_pag
     assert 'from the business name "Zentriq Plumbing 32259"' in report and "ZIP code" not in report.split("How this company was identified")[1].split("Source")[0]
     for reply, companies in ((in_name, [other]), (BY_ZIP, [other, meant])):   # no name holds the number, or it was typed somewhere else than in the name
         read = client_for(make(extract=lambda note, reply=reply: dict(reply), companies=companies)[0]).post("/search", data={"note": "a note"}).text
-        assert 'You typed the business name "Zentriq Plumbing" the ZIP code "32259"' in seen(read) and re.findall(r"T2600000033\d", read)[0] == "T26000000337"
+        assert 'You typed the business name "Zentriq Plumbing" and the ZIP code "32259".' in seen(read) and re.findall(r"T2600000033\d", read)[0] == "T26000000337"
 
 
 def test_the_privacy_page_gives_the_day_its_words_last_changed_and_the_terms_page_its_own():
