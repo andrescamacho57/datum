@@ -342,5 +342,13 @@
   "why": "Andres's decision of Dec 24, 2026, on a picture. A search for Cinemark in 32259 called a closed company in Dallas a strong match and the company with the theater a possible one, because a level never counted a ZIP code or a location, and four companies that shared only the name stood under the right one. Measured before the change on a copy with 32 counties: in 1,026 of 1,405 searches one company fits alone, and in all of those it is the right one.",
   "status": "Approved",
   "revisit": "When a contractor opens the report of a wrong company that stood alone, or when a checked case has the right company behind the tap."
+ },
+ {
+  "id": "d43",
+  "date": "Dec 24, 2026",
+  "decision": "Five corrections to what a report says, found by the bug hunt of Dec 24, 2026. (1) The sentence under the summary says what is compared, a name and a ZIP code, and no longer promises that a record at a different address is left out; a lien whose street differs says so. (2) A federal lien past the expiration date in the state's file shows that date and is not counted as open, unless the file holds a refiling. (3) A company formed outside Florida whose Florida registration is under 12 months old is called \"Newly registered in Florida\" and not \"New company\". (4) A license is not shown on a company when another company has exactly the name on the license, and the word INDIVIDUAL is no business name. (5) A report shows both lines of the principal address.",
+  "why": "Andres's decision of Dec 24, 2026, on a table of the hunt's findings. In each case a report said something that the state's record does not say. 1,259 of 9,926 shown liens had another house number than the company, 252 lien flags stood as open past their expiration date, about 21,000 out-of-state companies were called new, and 86 license lines stood on a company while another had the license's exact name.",
+  "status": "Approved",
+  "revisit": "When a contractor misreads one of the new lines, or when the state's own pages show that a lien past its expiration date is still in force."
  }
 ]

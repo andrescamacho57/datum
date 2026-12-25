@@ -136,7 +136,7 @@ How to read it:
 | Flag | Source | Rule | Example wording | Caveat shown |
 |---|---|---|---|---|
 | Inactive with the state | Sunbiz company record (loaded) | `status_code = 'I'` | "Inactive with the Florida Division of Corporations" | Data as of the snapshot date; changes since then aren't covered until the events file is loaded |
-| New company | Sunbiz (loaded) | Date on record within 12 months | "On record since 2026-03-14" | "May be an effective date" |
+| New company | Sunbiz (loaded) | Date on record within 12 months. For a company formed outside Florida the card is titled "Newly registered in Florida" (decision d43) | "On record since 2026-03-14" | "May be an effective date" |
 | IRS federal tax lien | Sunbiz federal lien files (Day 2) | CONFIRMED link to a lien filing | "IRS federal tax lien filed 2025-03-14, filing #…, status: active" | Release status from the events file |
 | Recorded claim of lien / judgment (pilot) | Duval Official Records (Day 4) | CONFIRMED link, company named as property owner or judgment debtor | "Claim of lien recorded 2026-05-02 by ACME ROOFING LLC, instrument #…" | "Florida construction liens generally expire 1 year after recording unless a lawsuit to enforce them is filed 🟡 (confirm with counsel). Check for a release." |
 | License inactive / discipline | DBPR (Day 3) | Linked license with an inactive status, or any discipline record | "Certified general contractor license CGC…: inactive" / "Discipline case closed 2025-01-10" | "The DBPR file leaves out delinquent and involuntarily inactive licenses, so 'not found' doesn't mean 'never licensed'" ✅ (DBPR page) |

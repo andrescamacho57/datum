@@ -34,11 +34,14 @@ CLOSED_LIENS_MANY = "{count} closed liens are shown below."
 # (question Q101). When such liens are a report's only flags, NO_FLAGS would stand above a lien card (rule W2 forbids that),
 # and a count would call a closed lien a flag found. So the summary then reads NO_OPEN_FLAGS and one of the two sentences after it.
 CONFIRMED_ONLY = (
-    "Datum shows a record only when it can confirm that the record belongs to this company. "
-    "A record filed under a similar name or at a different address is not shown."
+    "Datum shows a lien or a license only when it has this company's name and ZIP code, or no ZIP code and a name that only one Florida company has. "
+    "The street is not compared, and neither is an ending such as LLC or INC. "
+    "A record with another name or ZIP code is not shown, even if it belongs to this company."
 )
 # Rule W4: on EVERY report, with or without flags, in the same words. It says what the report
-# cannot see, and because it never changes it hints at nothing about one company.
+# cannot see, and because it never changes it hints at nothing about one company. Until Dec 24, 2026 it
+# promised that a record "at a different address" is not shown. Rulings R1 and R3 never read the street,
+# and 1,259 of the 9,926 liens shown that night had another house number (decision d43).
 DISCLAIMER = "Sourced public-record facts, not advice. Verify on the official record before relying on them."
 # Word for word the disclaimer report.py has printed since October.
 
@@ -80,6 +83,12 @@ FLAG_INACTIVE_CAVEAT = "Data as of the snapshot date; changes since then aren't 
 FLAG_NEW_TITLE = "New company"
 FLAG_NEW_TEXT = "On record since {day}"
 FLAG_NEW_CAVEAT = "May be an effective date"
+OUT_OF_STATE_TYPES = frozenset({"FORP", "FORL", "FORNP", "FORLP"})   # formed in another state or country, and registered here
+FLAG_NEW_IN_FLORIDA_TITLE = "Newly registered in Florida"
+FLAG_NEW_IN_FLORIDA_TEXT = "On record in Florida since {day}"
+FLAG_NEW_IN_FLORIDA_CAVEAT = "This company was formed outside Florida and may be older. The date is from its Florida record and may be an effective date"
+# Decision d43: for a company from another state the date on record is its Florida registration, and the state's file has no date
+# of formation. "New company" stood on a bank and on a university that are not new.
 NEW_COMPANY_MONTHS = 12                     # "Date on record within 12 months", from the same table
 
 # --- The summary at the top of a report (Phase D, leg D2; working rule S9) ----------------
