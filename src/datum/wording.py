@@ -619,11 +619,12 @@ SEARCH_UNAVAILABLE = "The search is unavailable right now, so no company is show
 APP_NAME = "Datum"
 SEARCH_HEADING = "Check a company"
 SEARCH_LABEL = "Describe the client"
-SEARCH_HINT = "A business name and its city, or a street address that begins with its house number."
+SEARCH_HINT = "A business name with its city or ZIP code works best. No name? Type the street address, house number first."
 # Rule W6: the app never asks for an owner's name. Until leg D1 this line asked for "a street or
 # a city", and the search used no street (question Q42). It now says what the two searches use:
 # the name search reads the name and the city, and the address search reads a street that
-# begins with a house number, when the note names no business.
+# begins with a house number, when the note names no business. The ZIP code joined it on Dec 25, 2026: the search has read one
+# since the day before (question Q105), the search box did not say so, and Andres asked to tell people "very simply" that a place helps.
 SEARCH_BUTTON = "Search"
 SEARCH_AGAIN = "Search again"
 SHORTLIST_HEADING = "Which company do you mean?"
@@ -631,8 +632,8 @@ ONE_COMPANY_HEADING = "Is this the company you mean?"
 ONE_COMPANY_MORE_ONE = "No, show 1 other company"
 ONE_COMPANY_MORE_MANY = "No, show {count} other companies"
 # Decision d42: when one company alone fits both the typed name and the typed place, the page asks about that one, and the rest of the list waits behind one tap.
-NOTE_EMPTY = "Nothing was typed. Type the business's name and its city, or a street address that begins with its house number."
-NOTE_TOO_LONG = "That is too long to search for. Type the business's name and its city, or a street address that begins with its house number."
+NOTE_EMPTY = "Nothing was typed. Type the business's name with its city or ZIP code, or a street address that begins with its house number."
+NOTE_TOO_LONG = "That is too long to search for. Type the business's name with its city or ZIP code, or a street address that begins with its house number."
 ASK_FOR_A_BUSINESS_ON_A_PAGE = "That describes a business but doesn't name one. Add its name, or its street address beginning with the house number."
 # Acceptance test A2. Since leg D4 the terminal asks this very sentence too (rule S18), because it
 # has the search by address now, so the page and the terminal cannot drift apart.
@@ -833,6 +834,8 @@ REPORT_SITES_ONE_MORE = "1 more location"
 REPORT_SITES_MORE = "{count} more locations"
 REPORT_SITES_SOME_MORE = "More locations"
 SITES_HINT = "Add a city or a ZIP code to your search to see the nearest location."
+PLACE_HINT = "To find the right one faster, add its city or ZIP code to your search."
+# Above a list of two or more companies, when the search gave no place to compare. SITES_HINT asks for the same thing, so the page shows one of the two.
 SITES_NOTE = ("A location is on record when a state food store permit or a county's business property tax roll lists it. "
               "The record does not say whether the business is open there today.")
 SITE_WITHOUT_A_COMPANY = "The record does not settle which company runs this location, so Datum names none."

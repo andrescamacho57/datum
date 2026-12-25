@@ -590,7 +590,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             request, "shortlist.html", identifications,
             words_read=words,
             alone=bool(alone), candidates=cards, any_sites=any_sites, without_a_company=without_a_company, more_without_a_company=more_without_a_company,
-            sites_hint=wording.SITES_HINT if not place_given and any(shown.sites and shown.sites.others for shown in cards) else "",
+            place_hint=wording.SITES_HINT if not place_given and any(shown.sites and shown.sites.others for shown in cards) else wording.PLACE_HINT if not (compared or alone) and len(cards) > 1 else "",
             tie="" if alone else wording.label_tie_text(labels),   # rule W7
             no_zip=wording.no_zip_text(zip_code, in_zip or near_by or any(has_zip_code(found, zip_code) for found in short.candidates), any_sites,
                                        any(shown.sites for shown in cards) and all(shown.sites.nearest for shown in cards if shown.sites)),   # question Q105: a typed ZIP code that nobody on the list has

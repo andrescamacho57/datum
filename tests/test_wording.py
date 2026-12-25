@@ -218,8 +218,8 @@ def test_no_text_that_wording_defines_holds_the_retired_phrase_made_only_of_word
 
 def test_the_pages_ask_for_what_the_two_searches_use_and_no_longer_for_a_street_beside_a_name():
     # Question Q42: until leg D1 the pages asked for "a street or a city", and the search used no street.
-    asked = "the business's name and its city, or a street address that begins with its house number."
-    assert wording.SEARCH_HINT == "A business name and its city, or a street address that begins with its house number."
+    asked = "the business's name with its city or ZIP code, or a street address that begins with its house number."
+    assert wording.SEARCH_HINT == "A business name with its city or ZIP code works best. No name? Type the street address, house number first."
     assert wording.NOTE_EMPTY == "Nothing was typed. Type " + asked and wording.NOTE_TOO_LONG == "That is too long to search for. Type " + asked
     assert wording.ASK_FOR_A_BUSINESS_ON_A_PAGE == "That describes a business but doesn't name one. Add its name, or its street address beginning with the house number."
     for page_sentence in (wording.SEARCH_HINT, wording.NOTE_EMPTY, wording.NOTE_TOO_LONG, wording.ASK_FOR_A_BUSINESS_ON_A_PAGE):

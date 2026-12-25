@@ -115,6 +115,7 @@ def test_with_no_place_typed_the_locations_stand_in_a_closed_fold_and_the_page_s
     assert "2 Florida locations found on record" in text and wording.SITES_HINT in text
     assert "Nearest" not in text and "Trades as" not in text              # no one of them is the location that was meant
     assert '<details class="fold sites"><summary>' in page.text
+    assert wording.PLACE_HINT not in text                                 # one request for a place is enough
     alone = page_for([STORE])                                             # the only one is said in the open
     assert "Trades as INVENTED AIR #1 Principal address 1 Invented Way Boynton Beach, FL Location on record INVENTED AIR #1 100 Invented Plaza Unit 8" in words(alone.text)
     assert wording.SITES_HINT not in words(alone.text) and '<details class="fold sites">' not in alone.text

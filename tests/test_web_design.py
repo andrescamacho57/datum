@@ -557,7 +557,7 @@ def test_the_motion_script_reads_nothing_typed_sends_nothing_holds_no_word_and_i
     home = (WEB / "templates" / "index.html").read_text()
     assert home.count('<script src="/static/motion.js" defer></script>') == 1 and "data-typing=\"{{ s.TYPING_EXAMPLES|join('|') }}\"" in home
     assert [path.name for path in TEMPLATES if "motion.js" in path.read_text()] == ["index.html"]   # only the home page loads it
-    assert site_text.TYPING_EXAMPLES == ("florida power and light juno beach", "publix super markets lakeland")   # typed out, with no bar inside one. Real companies, so that whoever types one finds it (question Q124)
+    assert site_text.TYPING_EXAMPLES == ("florida power and light juno beach", "publix super markets 33811")   # typed out, with no bar inside one. Real companies, so that whoever types one finds it (question Q124)
     assert wording.SEARCH_EXAMPLE.endswith(site_text.TYPING_EXAMPLES[0])
     css = without_comments(CSS)
     still = re.findall(r"@media \(prefers-reduced-motion: reduce\)\s*\{((?:[^{}]*\{[^{}]*\})+)\s*\}", css)
