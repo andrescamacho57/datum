@@ -464,15 +464,22 @@ def test_a_search_result_becomes_a_page_candidate_whose_name_and_place_are_facts
         assert bare.head_street is None and bare.head_place.text == "BOYNTON BEACH, FL" and dict(bare.company)[wording.LABEL_ADDRESS].text.endswith("BOYNTON BEACH, FL 33426")
     # The second address line (decision d43): the row shows both lines as the state has them. The head shows each line that a card
     # could show, so a suite stands behind its street, and the street is found when the first line is a care-of line or a building's name.
+    # A name can run on from a care-of line into the second, so a second line that begins with a word stays out, unless it is a unit behind a street.
     for first, second, head, row in (
         ("1 INVENTED WAY", "SUITE 400", "1 INVENTED WAY, SUITE 400", "1 INVENTED WAY, SUITE 400, BOYNTON BEACH, FL 33426"),
         ("C/O INVENTED PERSON", "1 INVENTED WAY", "1 INVENTED WAY", "C/O INVENTED PERSON, 1 INVENTED WAY, BOYNTON BEACH, FL 33426"),
         ("INVENTED PLAZA", "1 INVENTED WAY", "1 INVENTED WAY", "INVENTED PLAZA, 1 INVENTED WAY, BOYNTON BEACH, FL 33426"),
+        ("1 INVENTED WAY", "#400", "1 INVENTED WAY, #400", "1 INVENTED WAY, #400, BOYNTON BEACH, FL 33426"),
+        ("C/O", "INVENTED PERSON 12 INVENTED WAY", None, "C/O, INVENTED PERSON 12 INVENTED WAY, BOYNTON BEACH, FL 33426"),
+        ("1 INVENTED WAY C/O INVENTED", "PERSON 2ND FLOOR", None, "1 INVENTED WAY C/O INVENTED, PERSON 2ND FLOOR, BOYNTON BEACH, FL 33426"),
+        ("1 INVENTED WAY", "INVENTED PERSON 7", "1 INVENTED WAY", "1 INVENTED WAY, INVENTED PERSON 7, BOYNTON BEACH, FL 33426"),
+        ("1 INVENTED WAY", "LOTTE PERSON 7", "1 INVENTED WAY", "1 INVENTED WAY, LOTTE PERSON 7, BOYNTON BEACH, FL 33426"),
+        ("INVENTED TOWER", "SUITE 400", None, "INVENTED TOWER, SUITE 400, BOYNTON BEACH, FL 33426"),   # a suite alone is no street
         ("1 INVENTED WAY", "ATTN: I PERSON 7", "1 INVENTED WAY", "1 INVENTED WAY, ATTN: I PERSON 7, BOYNTON BEACH, FL 33426"),
     ):
         two_lines = [replace(company, principal_address_1=first, principal_address_2=second) if company.document_number == fx.LIEN_COMPANY else company for company in fx.load_companies()]
         both = ReportBuilder(FakeReportBackend(two_lines, fx.load_flags(), fx.load_sources()), lambda: fx.BUILT_ON).build(fx.LIEN_COMPANY, None)
-        assert (both.head_street.text, dict(both.company)[wording.LABEL_ADDRESS].text) == (head, row)
+        assert (both.head_street and both.head_street.text, dict(both.company)[wording.LABEL_ADDRESS].text) == (head, row)
     # And a street never waits on a city at the head either. A state alone is no place, on a card or at the head.
     cityless = [replace(company, principal_city=None) if company.document_number == fx.LIEN_COMPANY else company for company in fx.load_companies()]
     streeted = ReportBuilder(FakeReportBackend(cityless, fx.load_flags(), fx.load_sources()), lambda: fx.BUILT_ON).build(fx.LIEN_COMPANY, None)

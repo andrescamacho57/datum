@@ -182,8 +182,10 @@ unit_tests:
       differently, and an older list with another address does not count. S3
       agrees on the second lines. S4 has a PO box and S5 no address, so there
       is nothing to compare. S6's lien names the company twice, once at its own
-      address. S7 has numbered streets and no street number. A debtor with no
-      company gives no row.
+      address. S7 has numbered streets and no street number. S8 and S9 agree
+      across the lines, and S10 and S11 differ across them. S12's lien has a
+      second debtor at S12's address, and that debtor is linked to no company,
+      so it says nothing about S12. A debtor with no company gives no row.
     model: int_federal_lien_streets
     given:
       - input: ref('int_federal_lien_links')
@@ -196,6 +198,11 @@ unit_tests:
           - {source_record_id: LS6, party_seq: 1, document_number: S6, link_status: CONFIRMED}
           - {source_record_id: LS6, party_seq: 2, document_number: S6, link_status: CONFIRMED}
           - {source_record_id: LS7, party_seq: 1, document_number: S7, link_status: CONFIRMED}
+          - {source_record_id: LS8, party_seq: 1, document_number: S8, link_status: CONFIRMED}
+          - {source_record_id: LS9, party_seq: 1, document_number: S9, link_status: CONFIRMED}
+          - {source_record_id: LS10, party_seq: 1, document_number: S10, link_status: CONFIRMED}
+          - {source_record_id: LS11, party_seq: 1, document_number: S11, link_status: CONFIRMED}
+          - {source_record_id: LS12, party_seq: 1, document_number: S12, link_status: CONFIRMED}
           - {source_record_id: LS2, party_seq: 9, document_number: null, link_status: NO_MATCH}
       - input: ref('stg_sunbiz__flr_debtors')
         rows:
@@ -207,6 +214,12 @@ unit_tests:
           - {filing_doc_number: LS6, debtor_seq: 1, address_1: '9500 INVENTED BLVD', address_2: null, published_on: 2026-10-03, loaded_at: '2026-11-18 00:00:00'}
           - {filing_doc_number: LS6, debtor_seq: 2, address_1: '1200 INVENTED BLVD', address_2: null, published_on: 2026-10-03, loaded_at: '2026-11-18 00:00:00'}
           - {filing_doc_number: LS7, debtor_seq: 1, address_1: '1ST AVENUE N', address_2: null, published_on: 2026-10-03, loaded_at: '2026-11-18 00:00:00'}
+          - {filing_doc_number: LS8, debtor_seq: 1, address_1: '1200 INVENTED BLVD', address_2: null, published_on: 2026-10-03, loaded_at: '2026-11-18 00:00:00'}
+          - {filing_doc_number: LS9, debtor_seq: 1, address_1: 'C/O INVENTED HOLDINGS', address_2: '1200 INVENTED BLVD', published_on: 2026-10-03, loaded_at: '2026-11-18 00:00:00'}
+          - {filing_doc_number: LS10, debtor_seq: 1, address_1: 'C/O INVENTED HOLDINGS', address_2: '9500 INVENTED BLVD', published_on: 2026-10-03, loaded_at: '2026-11-18 00:00:00'}
+          - {filing_doc_number: LS11, debtor_seq: 1, address_1: '9500 INVENTED BLVD', address_2: null, published_on: 2026-10-03, loaded_at: '2026-11-18 00:00:00'}
+          - {filing_doc_number: LS12, debtor_seq: 1, address_1: '9500 INVENTED BLVD', address_2: null, published_on: 2026-10-03, loaded_at: '2026-11-18 00:00:00'}
+          - {filing_doc_number: LS12, debtor_seq: 2, address_1: '1200 INVENTED BLVD', address_2: null, published_on: 2026-10-03, loaded_at: '2026-11-18 00:00:00'}
           - {filing_doc_number: LS2, debtor_seq: 1, address_1: '9500 INVENTED BLVD', address_2: null, published_on: 2026-07-03, loaded_at: '2026-11-18 00:00:00'}
       - input: ref('entity_lookup')
         rows:
@@ -217,6 +230,11 @@ unit_tests:
           - {document_number: S5, principal_address_1: null, principal_address_2: null}
           - {document_number: S6, principal_address_1: '1200 INVENTED BLVD', principal_address_2: null}
           - {document_number: S7, principal_address_1: '2ND AVENUE N', principal_address_2: null}
+          - {document_number: S8, principal_address_1: 'C/O INVENTED HOLDINGS', principal_address_2: '1200 INVENTED BLVD'}
+          - {document_number: S9, principal_address_1: '1200 INVENTED BLVD', principal_address_2: null}
+          - {document_number: S10, principal_address_1: '1200 INVENTED BLVD', principal_address_2: null}
+          - {document_number: S11, principal_address_1: 'C/O INVENTED HOLDINGS', principal_address_2: '1200 INVENTED BLVD'}
+          - {document_number: S12, principal_address_1: '1200 INVENTED BLVD', principal_address_2: null}
     expect:
       rows:
           - {source_record_id: LS1, document_number: S1, is_other_number: true}
@@ -226,6 +244,11 @@ unit_tests:
           - {source_record_id: LS5, document_number: S5, is_other_number: false}
           - {source_record_id: LS6, document_number: S6, is_other_number: false}
           - {source_record_id: LS7, document_number: S7, is_other_number: false}
+          - {source_record_id: LS8, document_number: S8, is_other_number: false}
+          - {source_record_id: LS9, document_number: S9, is_other_number: false}
+          - {source_record_id: LS10, document_number: S10, is_other_number: true}
+          - {source_record_id: LS11, document_number: S11, is_other_number: true}
+          - {source_record_id: LS12, document_number: S12, is_other_number: true}
 
   - name: match_key_strips_one_trailing_legal_suffix
     description: >

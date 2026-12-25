@@ -32,7 +32,7 @@ from typing import Protocol                 # a Protocol describes an interface:
 from datum import wording                   # every fixed sentence and label
 from datum.models import AddressCandidate, Candidate, Fact, Flag, Identification, Report, SiteOnPage, SitesOnCard
 from datum.places import AtAddress, Place, Sign, Site
-from datum.search import COMPANY_COLUMNS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, why_matched, zip_code_matches
+from datum.search import COMPANY_COLUMNS, HOME_UNIT_WORDS, OFFICE_UNIT_WORDS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, why_matched, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
 DOCUMENT_NUMBER = re.compile(r"[A-Z0-9]{5,12}")
@@ -218,12 +218,20 @@ def street_for_card(line: str | None) -> str:
     return street
 
 
+UNIT_LINE = re.compile(r"#|(" + "|".join(OFFICE_UNIT_WORDS + HOME_UNIT_WORDS) + r")([^A-Z]|$)", re.IGNORECASE)   # how a line that is only a suite or a unit begins
+
+
 def street_for_head(company: Company) -> str:
-    """The street under a report's title: each of the two address lines that street_for_card lets through, or "" when neither passes.
+    """The street under a report's title: the address lines that street_for_card lets through, or "" when there is none.
 
     On about 1 in 7 records with a second line, the first is a care-of line or has no digit, and the street is the second.
+    But the name of a care-of line can run on into the second ("C/O", then a person and the street), and the head's street
+    also goes to the map link. So the second line has to begin with a number, or name a unit behind a first line that is shown.
     """
-    return ", ".join(line for line in (street_for_card(company.principal_address_1), street_for_card(company.principal_address_2)) if line)
+    first, second = street_for_card(company.principal_address_1), street_for_card(company.principal_address_2)
+    if not (second[:1].isdigit() or first and UNIT_LINE.match(second)):
+        second = ""
+    return ", ".join(line for line in (first, second) if line)
 
 
 def place_for_card(company: Company) -> str:
