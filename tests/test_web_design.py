@@ -297,6 +297,8 @@ def test_a_card_reads_top_to_bottom_in_the_order_andres_gave_and_its_fold_is_clo
     # On paper the address is printed in words and nothing more: a source's address is printed beside its link, and a map is no source.
     paper = without_comments(CSS).split("@media print")[1]
     printed = {selector.strip(): body for selector, body in re.findall(r"([^{}]+?)\s*\{([^{}]*)\}", paper)}
+    hidden = next(selector for selector, body in printed.items() if ".site-nav" in selector and "display: none" in body)
+    assert {".open-report", ".read-back a", ".open-record"} <= {part.strip() for part in hidden.split(",")}   # a button and Edit are no use on paper
     assert "content: none" in printed[".map-link[href]::after"] and "display: none" in printed[".out"] and "text-decoration: none" in printed[".map-link .road"]
     assert paper.index('a[href^="http"]::after') < paper.index(".map-link[href]::after")
     assert all(part in road for part in ("text-decoration: underline", "text-decoration-color: var(--rule)", "text-decoration-thickness: 1.5px", "text-underline-offset: 4px"))

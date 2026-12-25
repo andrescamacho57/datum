@@ -524,6 +524,14 @@ def test_the_search_comes_back_as_it_was_read_in_the_box_and_above_the_results(f
             assert f'<p class="open-report"><a href="{name[1]}">Open the report<span class="unseen"> for {name[2]}</span></a></p>' in card
 
 
+def test_the_box_holds_the_words_after_every_other_answer_to_a_search():
+    by_address = {"business_name": "", "city": "", "street": "8586 palm pwwy", "is_specific": False}
+    crowded = client_for(make(extract=lambda note: dict(by_address), companies=at_palm_pkwy(active=40, inactive=11))[0]).post("/search", data={"note": "x"})
+    failed = client_for(make(extract=lambda note: dict(by_address), failing_database=True)[0]).post("/search", data={"note": "x"})
+    assert wording.ADDRESS_TOO_MANY in seen(crowded.text) and failed.status_code == 503
+    assert box(crowded.text) == box(failed.text) == "8586 palm pwwy"
+
+
 def test_the_box_is_empty_when_nothing_was_read_and_filled_when_the_search_failed_after_that():
     assert box(client_for(make()[0]).get("/").text) is None
     def broken(note):

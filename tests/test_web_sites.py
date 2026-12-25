@@ -1062,6 +1062,7 @@ def test_an_address_lists_the_typed_unit_then_the_companies_there_and_then_the_o
     assert words(re.sub(SOURCES, "", page.text, flags=re.DOTALL)).count("INVENTED SIGN") == 1    # said on its company's card, and not a second time below
     unit, *_, last = cards(page.text)
     assert f'<a href="/company/{CHAIN}">INVENTED AIR CONDITIONING, LLC</a>' in unit and "Active with the state" in unit
+    assert f'<p class="open-report"><a href="/company/{CHAIN}">Open the report<span class="unseen"> for INVENTED AIR CONDITIONING, LLC</span></a></p>' in unit and "open-report" not in last   # the company's name, and no token
     assert 'form="sunbiz-unit-1"' in unit and 'id="sunbiz-unit-1"' in unit   # its own form, so two links to one company never share an id
     assert wording.SITE_WITHOUT_A_COMPANY in words(last) and "/company/" not in last
     ids = re.findall(r'id="([^"]+)"', page.text)
@@ -1234,6 +1235,7 @@ def test_a_location_whose_company_is_not_settled_is_shown_apart_and_at_most_five
     apart = text[text.index("Locations under this name with no company named"):]
     assert apart.count("Florida food store permit") == 5 and "2 more not listed here." in apart and wording.SITES_WITHOUT_A_COMPANY in apart
     alone = words(page_for(shops[:1], companies=[], zip_code="33426").text)
+    assert 'value="Invented Air, 33426"' in page_for(shops[:1], companies=[], zip_code="33426").text   # the box holds what was read (decision d48)
     assert "No company with a name close to that was found. This location is on record under a name that holds every word of the business name you typed, apart from" in alone
     assert "A location under this name with no company named" in alone and "These locations" in words(page_for(shops[:2], companies=[], zip_code="33426").text)
     assert "INVENTED AIR 1" in alone and wording.SITES_NOTE in alone and wording.SITE_WITHOUT_A_COMPANY in alone and "more not listed" not in alone

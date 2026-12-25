@@ -386,7 +386,7 @@
  {
   "id": "d48",
   "date": "Dec 24, 2026",
-  "decision": "Every card that leads to a report has an \"Open the report\" button. A page with results shows the search as Datum read it (\"Read as: Invented Air Conditioning, Boynton Beach\") with an Edit link to the search box, which holds the same words. After a search that found nobody, or that failed after the note was read, the box holds them too. The words are the business name, street, city and ZIP code that the extraction step read, never the typed note. A note that names no business gets an empty box, as before, because nothing read from such a note is shown.",
+  "decision": "Every card that leads to a report has an \"Open the report\" button. A page with results shows the search as Datum read it (\"Read as: Invented Air Conditioning, Boynton Beach\") with an Edit link to the search box, which holds the same words. After a search that found nobody, or that failed after the note was read, the box holds them too. The words are the business name, street, city and ZIP code that the extraction step read, never the typed note. A note that names no business and no street address gets an empty box, as before, because nothing read from such a note is shown.",
   "why": "Andres's decision of Dec 24, 2026, on a picture. The only way into a report was the company's name, which many people don't see as a link, and somebody with a typing slip had to type everything again.",
   "status": "Approved",
   "revisit": "When fewer than four of five contractors open a report without help."
