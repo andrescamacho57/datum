@@ -184,9 +184,9 @@ HERO_HEADING = "Know who you're working for"
 HERO_HEADING_ACCENT = "before you take the job"
 HERO_LEDE = "One search of Florida's public business records on your commercial client."
 # Florida and commercial clients only: decision d3 in docs/decisions.json.
-TYPING_EXAMPLES = ("florida power and light juno beach", "publix super markets lakeland")
+TYPING_EXAMPLES = ("florida power and light juno beach", "publix super markets 33811")
 # What static/motion.js types into the search box as its placeholder, one after the other, when a browser allows
-# movement. The first is the example under the box (wording.SEARCH_EXAMPLE), which says why they are real companies.
+# movement. One has a city and the other a ZIP code, because either helps. The first is the example under the box (wording.SEARCH_EXAMPLE), which says why they are real companies.
 # A bar may not stand in an example, because the page joins them with one.
 
 # What Datum checks. The three records a report can show (docs/PROJECT_CONTEXT.md, "Version one
@@ -231,7 +231,7 @@ HOW_EYEBROW = "How it works"
 HOW_HEADING = "Four steps"
 # The mockup's heading ends "about a minute". No file measures the whole visit, so the page gives no time.
 HOW_STEPS = (
-    ("Type what you know", "The Florida business's name and its city, or a street address that begins with its house number."),
+    ("Type what you know", "The Florida business's name with its city or ZIP code, or a street address that begins with its house number."),
     # What the two searches use, as wording.SEARCH_HINT says.
     ("Pick the company you mean",
      "Names are messy. For a name, Datum lists the registered companies closest to what you typed and says how much of each record agrees. "

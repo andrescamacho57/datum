@@ -630,9 +630,9 @@ def test_a_database_that_cannot_be_reached_says_unavailable_and_never_shows_an_e
 def test_an_empty_or_far_too_long_note_is_never_sent_to_the_extraction_step():
     app, handed = make()
     browser = client_for(app)
-    for note, sentence in (("", "Nothing was typed. Type the business's name and its city, or a street address that begins with its house number."),
-                           ("   ", "Nothing was typed. Type the business's name and its city, or a street address that begins with its house number."),
-                           ("x" * 501, "That is too long to search for. Type the business's name and its city, or a street address that begins with its house number.")):
+    for note, sentence in (("", "Nothing was typed. Type the business's name with its city or ZIP code, or a street address that begins with its house number."),
+                           ("   ", "Nothing was typed. Type the business's name with its city or ZIP code, or a street address that begins with its house number."),
+                           ("x" * 501, "That is too long to search for. Type the business's name with its city or ZIP code, or a street address that begins with its house number.")):
         answer = browser.post("/search", data={"note": note})
         assert answer.status_code == 200 and sentence in seen(answer.text) and "x" * 40 not in answer.text
     assert browser.post("/search").status_code == 200                     # a POST with no field at all is an empty note, not an error page
@@ -1153,7 +1153,7 @@ def test_the_fallback_compares_the_city_and_says_that_it_did_not_compare_the_zip
     assert 'How this company was identified: from the street "8586 palm pwwy", the city "Orlando" · found by its principal address on record' in report
     fields["zip_code"] = ""
     without = seen(browser.post("/search", data={"note": "claire plaza center 8586 palm pwwy orlando"}).text)
-    assert "so Datum looked for the street address you gave." in without and "ZIP code" not in without
+    assert "so Datum looked for the street address you gave." in without and "ZIP code" not in without.replace(wording.SEARCH_HINT, "")
 
 
 def test_an_address_search_with_no_name_does_not_say_that_a_name_was_searched():
@@ -2869,6 +2869,22 @@ def test_the_address_on_a_card_and_at_the_head_of_a_report_is_one_link_to_a_map_
         assert "google." not in held and "map-link" not in held and 'class="out"' not in held
 
 
+def test_a_list_of_companies_asks_for_a_city_or_zip_code_only_when_the_search_gave_no_place():
+    # Andres, Dec 25, 2026: tell people, very simply, that a place helps. It fails if the line is missing from a list with no place
+    # typed, stands under a search that gave one, or stands above a single company, where there is nothing to tell apart.
+    base = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
+    two = [replace(base, document_number=f"T2600000030{n}", entity_name="ZENTRIQ PLUMBING LLC", name_key="ZENTRIQ PLUMBING LLC") for n in (1, 2)]
+    def page(companies=two, **typed):
+        fields = {"business_name": "Zentriq Plumbing", "city": "", "street": "", "is_specific": True, "zip_code": "", **typed}
+        return client_for(make(extract=lambda note: fields, companies=companies, by_name=companies)[0]).post("/search", data={"note": "a note"}).text
+    asked = page()
+    assert asked.count("To find the right one faster, add its city or ZIP code to your search.") == 1
+    assert asked.index(wording.PLACE_HINT) < asked.index("<article>")
+    for typed in ({"city": "Miami"}, {"zip_code": "33130"}, {"street": "12 Invented Way"}):
+        assert "<article>" in page(**typed) and wording.PLACE_HINT not in page(**typed)
+    assert page(two[:1]).count("<article>") == 1 and wording.PLACE_HINT not in page(two[:1])
+
+
 def test_a_typed_zip_code_puts_its_company_first_and_the_page_and_the_report_say_why():
     # Question Q105. Two companies with one name. It fails if the ZIP code stops deciding, if a card or the fold does not say so
     # with the right record behind it, or if a list where nobody has the ZIP code does not say that.
@@ -2898,7 +2914,7 @@ def test_a_typed_zip_code_puts_its_company_first_and_the_page_and_the_report_say
     nobody = client_for(make(extract=lambda note: dict(fields), companies=[first])[0]).post("/search", data={"note": "zentriq plumbing 32259"}).text
     line = "No company on this list has the ZIP code 32259 in its principal address"
     assert line in seen(nobody) and nobody.index("No company on this list") < nobody.index("<article>")
-    assert "ZIP" not in client_for(make()[0]).post("/search", data={"note": NOTE}).text   # none was typed, so no page speaks of one
+    assert "ZIP" not in client_for(make()[0]).post("/search", data={"note": NOTE}).text.replace(wording.SEARCH_HINT, "")   # none was typed, so only the hint at the search box speaks of one
 
 
 def zentriq(number, name="ZENTRIQ PLUMBING LLC", zip_code="33130", **changed):
@@ -2963,7 +2979,7 @@ def test_a_number_that_belongs_to_a_name_is_read_back_as_a_part_of_it_and_no_pag
     in_name = {**BY_ZIP, "name_with_zip": "Zentriq Plumbing 32259"}
     browser = client_for(make(extract=lambda note: dict(in_name), companies=[other, meant])[0])
     page = browser.post("/search", data={"note": "a note"}).text
-    assert 'You typed the business name "Zentriq Plumbing 32259"' in seen(page) and "ZIP" not in page
+    assert 'You typed the business name "Zentriq Plumbing 32259"' in seen(page) and "ZIP" not in page.replace(wording.SEARCH_HINT, "").replace(wording.PLACE_HINT, "")
     assert page.index("T26000000336") < page.index("T26000000337")
     report = seen(browser.get(re.search(r'href="(/company/T26000000336[^"]+)"', page).group(1)).text)
     assert 'from the business name "Zentriq Plumbing 32259"' in report and "ZIP code" not in report.split("How this company was identified")[1].split("Source")[0]
