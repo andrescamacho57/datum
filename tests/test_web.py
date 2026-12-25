@@ -46,7 +46,8 @@ FIELDS = {"business_name": "Invented Air Conditioning", "city": "Boynton Beach",
 W4_WORDS = ("clean", "safe", "risky", "trustworthy", "reliable", "credit", "score", "recommend")   # typed out, not read from wording.py
 BANNED = re.compile(r"\b(" + "|".join(W4_WORDS) + ")", re.IGNORECASE)
 W4_SENTENCE = ("Datum links a lien or a license to a company by its name and ZIP code, or by the name alone when the record has no ZIP code. "
-               "The street is not compared, and an ending such as LLC or INC can differ. A lien or a license with another name or ZIP code, or with more than one possible match, is not shown, so this report can miss one.")
+               "The street is not compared, and an ending such as LLC or INC can differ. A lien or a license with another name or ZIP code, or with more than one possible match, is not shown, so this report can miss one."
+              " A federal tax lien whose status the state's files leave unclear is not shown either.")
 WEB = Path(web.__file__).resolve().parent   # src/datum/web/
 
 
@@ -2973,7 +2974,7 @@ def test_a_number_that_belongs_to_a_name_is_read_back_as_a_part_of_it_and_no_pag
 
 def test_the_privacy_page_gives_the_day_its_words_last_changed_and_the_terms_page_its_own():
     browser = client_for(make()[0])
-    assert "Last updated December 24, 2026." in seen(browser.get("/privacy").text)     # the day it began to name a typed ZIP code
+    assert "Last updated December 25, 2026." in seen(browser.get("/privacy").text)     # the day it began to say that the words read are shown back
     assert "Last updated December 17, 2026." in seen(browser.get("/terms").text)
 
 
