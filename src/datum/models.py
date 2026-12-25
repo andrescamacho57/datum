@@ -155,6 +155,7 @@ class Difference(Frozen):
 
     headline: str                           # one of wording.DIFFERENT or MAY_BE_DIFFERENT
     detail: Fact                            # both addresses, with the source of the one on record. The typed one is what the extraction step read
+    says_the_place: bool                    # True when the two show that the whole place differs, and not the street alone beside a typed ZIP code
 
 
 class Candidate(Frozen):

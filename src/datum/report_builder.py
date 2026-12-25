@@ -31,7 +31,7 @@ from typing import Protocol                 # a Protocol describes an interface:
 
 from datum import wording                   # every fixed sentence and label
 from datum.models import AddressCandidate, Candidate, Difference, Fact, Flag, Glance, Identification, Report, SiteOnPage, SitesInReport, SitesOnCard
-from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, nearest_first, on_typed_street, place_typed, split_unit, surely_another_city, surely_another_number
+from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, names_an_area, nearest_first, on_typed_street, place_that_fits, place_typed, principal_lines, split_unit, surely_another_number
 from datum.search import COMPANY_COLUMNS, HOME_UNIT_WORDS, OFFICE_UNIT_WORDS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, same_city, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, words_as_written, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
@@ -560,29 +560,34 @@ def with_difference(card: Candidate, search: Found, found: SearchCandidate, fit:
 
     The typed address stands beside the one the card shows first: a location in or near the
     typed place, or else the principal address. A street line the card leaves out (a care-of
-    mark, or no digit) is not printed here either.
+    mark, or no digit) is not printed here either. A city is never more than "may be"
+    different, because people type a neighborhood or the town next door: Mandarin is in Jacksonville.
     """
     on_street, company = has_typed_street(search, found, city, zip_code, street), found.company
     if on_street or on_street is None and fit.agrees is not False:
         return card
     location = card.sites.first if card.sites and card.sites.leads else None
+    if location and location.street and on_street is False and on_typed_street([split_unit(location.street.text)[0]], street):
+        location = None                     # the typed street, and in another town: the principal address says more
     if location:
         on_record, place = location.street, location.place.text if location.place else ""
         town = next((record.city for record in search.sites[company.document_number][0].records if record.city), "")
+        line, lines = on_record.text if on_record else "", [split_unit(on_record.text)[0]] if on_record else []
     else:
         on_record, place, town = card.street, place_for_card(company), company.principal_city or ""
-    line = on_record.text if on_record else ""
-    another_street = on_street is False and bool(line) and not on_typed_street([split_unit(line)[0]], street)
-    another_city = bool(city.strip() and town) and not same_city(city, town) and "COUNTY" not in city.upper().split()   # a county is no city, so the two can't be compared
+        line, lines = street_for_head(company) if on_record else "", principal_lines(company)
+    another_street = on_street is False and bool(line) and not on_typed_street(lines, street)
+    another_city = bool(city.strip() and town) and not (same_city(city, town) or names_an_area(city) or place_that_fits(search, found, fit, city, zip_code, street) == "city")
     if not (another_street or another_city):
         return card
-    sure = another_city and surely_another_city(city, town) or another_street and search.all_read and surely_another_number(street, line)
+    sure = another_street and search.all_read and surely_another_number(street, line)
     typed = ", ".join(part for part in (wording.title_case(street) if another_street else "", wording.title_case(city) if another_city else "") if part)
     recorded = ", ".join(part for part in (wording.title_case(line) if another_street else "", wording.place_title_case(place) if another_city else "") if part)
     text = (wording.DIFFERENT_LOCATION if location else wording.DIFFERENT_PRINCIPAL).format(typed=typed, recorded=recorded)
     return card.model_copy(update={"different": Difference(
         headline=(wording.DIFFERENT if sure else wording.MAY_BE_DIFFERENT)[another_street, another_city],
-        detail=on_record.model_copy(update={"text": text}) if location else company_fact(company, text))})
+        detail=on_record.model_copy(update={"text": text}) if location else company_fact(company, text),
+        says_the_place=another_city or not (city.strip() or zip_code))})
 
 
 def sites_in_report(backend: PlacesBackend, document_number: str, identification: Identification | None) -> SitesInReport | None:
@@ -809,7 +814,7 @@ class ReportBuilder:
             ))
         if label:                           # a page led here: it says what matched, and the terminal says it by the level
             the_very_name = matched == (True, None) and identification.level != "Possible"
-            both_shown = matched == (True, False) and identification.different is not None   # the line that shows both addresses says it already
+            both_shown = matched == (True, False) and identification.different is not None and identification.different.says_the_place   # the line that shows both addresses says it already
             caution = "" if the_very_name or both_shown else wording.MATCH_CAUTIONS.get(matched, "")
         elif identification is not None and identification.level == "Possible":
             caution = wording.possible_caution(identification.found_by_registered_name, zip_code_matches(identification.zip_code, company.principal_zip), identification.registration_zip_agrees)

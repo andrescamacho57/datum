@@ -632,7 +632,7 @@ def test_a_possible_match_carries_a_caution_on_the_shortlist_and_on_its_report()
     for number in labels:
         report = seen(browser.get(re.search(rf'href="(/company/{number}[^"]+)"', page).group(1)).text)
         if number == fx.LIEN_COMPANY:       # the line with both cities says what the caution would, so it stands alone (decision d47)
-            assert "The city is different. You typed Tampa. The state has Boynton Beach, FL." in report and "Check that this is" not in report
+            assert "The city may be different. You typed Tampa. The state has Boynton Beach, FL." in report and "Check that this is" not in report
             continue
         assert said.get(number, "The name is only similar to the one you typed, and nothing Datum compared puts this company in the place you typed.") + " Check that this is the company you mean." in report, number
     # The very name, typed with no place: nothing was left out of what could be compared, so the report has no caution, as before.

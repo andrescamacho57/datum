@@ -622,6 +622,17 @@ def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = 
     return fits | {number: Fit(True, of_site(site), of_site(site), site) for number, site in cut_off.items()}
 
 
+# What people type for a city that is a county or a region: Florida's counties (pipeline/seeds/florida_counties.csv) with the older DADE, and the parts of the state.
+# PALM BEACH, SARASOTA, OKEECHOBEE and MADISON are left out, because each is a city too.
+AREAS = frozenset(name_key(name) for name in """
+    Alachua, Baker, Bay, Bradford, Brevard, Broward, Calhoun, Charlotte, Citrus, Clay, Collier, Columbia, Miami-Dade, Dade, DeSoto, De Soto, Dixie, Duval, Escambia,
+    Flagler, Franklin, Gadsden, Gilchrist, Glades, Gulf, Hamilton, Hardee, Hendry, Hernando, Highlands, Hillsborough, Holmes, Indian River, Jackson, Jefferson,
+    Lafayette, Lake, Lee, Leon, Levy, Liberty, Manatee, Marion, Martin, Monroe, Nassau, Okaloosa, Orange, Osceola, Pasco, Pinellas, Polk, Putnam, St. Johns, Saint Johns,
+    St. Lucie, Saint Lucie, Santa Rosa, Seminole, Sumter, Suwannee, Taylor, Union, Volusia, Wakulla, Walton, Washington,
+    Florida, FL, North Florida, South Florida, Central Florida, Northeast Florida, Northwest Florida, Southeast Florida, Southwest Florida, East Florida, West Florida,
+    Panhandle, Florida Panhandle, Tampa Bay, Florida Keys, First Coast, Space Coast, Treasure Coast, Gold Coast, Emerald Coast, Nature Coast, Forgotten Coast, Suncoast
+""".split(","))
+
 LEADS_TO_A_ROAD = re.compile(r"^(?:(?:OFF|ON|AT|NEAR|BY|ALONG) (?:OF )?)+", re.IGNORECASE)   # "off Race Track Rd"
 
 
@@ -638,6 +649,11 @@ def on_typed_street(streets: Iterable[str], street: str) -> set[str]:
     return {line for line in streets if any(road_on_record(line).whole.agrees(reading) for reading in named_road(street))}
 
 
+def principal_lines(company: Company) -> list[str]:
+    """The lines of a principal address, each without its unit. The street can be on the second, below a suite or a building."""
+    return [split_unit(line)[0] for line in (company.principal_address_1, company.principal_address_2) if line]
+
+
 def has_typed_street(found: Found, candidate: Candidate, city: str, zip_code: str, street: str) -> bool | None:
     """True when a record of this company is on the typed street, and in or near the typed place. None when the note gave no street that can be compared.
 
@@ -647,10 +663,22 @@ def has_typed_street(found: Found, candidate: Candidate, city: str, zip_code: st
     company, number = candidate.company, candidate.company.document_number
     if not (road(split_unit(street)[0]).number or named_road(street)):
         return None
-    known = [(split_unit(company.principal_address_1 or "")[0], company.principal_city, company.principal_zip)]
-    known += [(record.street, record.city, record.zip5) for site in found.sites.get(number, ()) + found.by_name.get(number, ()) + found.unlisted.get(number, ()) for record in site.records]
-    here = on_typed_street([line for line, _, _ in known], street)
-    return any(line in here and (not (city.strip() or zip_code) or same_city(city, town) or bool(zip_code) and (zip5 or "")[:3] == zip_code[:3]) for line, town, zip5 in known)
+    known = [(line, company.principal_city, company.principal_zip, False) for line in principal_lines(company)]
+    for site in found.sites.get(number, ()) + found.by_name.get(number, ()) + found.unlisted.get(number, ()):
+        near = site.near and found.measured_from == zip_code or any(same_city(city, record.city) for record in site.records)   # as what_fits() counts a location
+        known += [(record.street, record.city, record.zip5, near) for record in site.records]
+    here = on_typed_street([line for line, *_ in known], street)
+    return any(line in here and (near or not (city.strip() or zip_code) or same_city(city, town) or bool(zip_code) and (zip5 or "")[:3] == zip_code[:3]) for line, town, zip5, near in known)
+
+
+def on_second_line(fit: Fit, found: Found, candidate: Candidate, city: str, zip_code: str, street: str) -> Fit:
+    """The same Fit, or one that is at the typed street when only the second line of the principal address says so.
+
+    The search doesn't read that line, so it can't move a company (d47). It keeps the label
+    and the reasons from saying that no record is there.
+    """
+    on_it = candidate.company.principal_address_2 and has_typed_street(found, candidate, city, zip_code, street)
+    return replace(fit, place=AT_THE_ADDRESS, reach=AT_THE_ADDRESS, at_street=True) if on_it and fit.agrees is False else fit
 
 
 def place_that_fits(found: Found, candidate: Candidate, fit: Fit, city: str = "", zip_code: str = "", street: str = "") -> bool | str:
@@ -669,15 +697,19 @@ def place_that_fits(found: Found, candidate: Candidate, fit: Fit, city: str = ""
     return "city" if any(same_city(city, town) for town in towns if town) else "area"
 
 
+ONE_NUMBER = re.compile(r"\s*(\d+)\s+(?!(?:[-&/,+]|(?:AND|TO|THRU|THROUGH)\b|\d+(?:[\s/]|$)))", re.IGNORECASE)   # a line that begins with one plain house number: not 100-110, 100 & 102 or 950 1/2
+
+
 def surely_another_number(typed: str, on_record: str) -> bool:
-    """True when both lines begin with a plain house number and the typed one stands nowhere in the record's. 100-110 PALM RD may be 110, and ONE TOWER CT may be 1."""
-    numbers = [road(split_unit(line)[0]).number for line in (typed, on_record)]
-    return all(number.isdigit() for number in numbers) and numbers[0] not in re.findall("[0-9]+", on_record)
+    """True when both lines begin with one plain house number, and the typed one stands nowhere in the record's. 104 may be in 100-110 PALM RD, and ONE TOWER CT may be 1."""
+    numbers = [ONE_NUMBER.match(line) for line in (typed, on_record)]
+    return all(numbers) and int(numbers[0][1]) not in map(int, re.findall("[0-9]+", on_record))
 
 
-def surely_another_city(typed: str, on_record: str) -> bool:
-    """True when two town names are not one name with a typing slip in it, as the state's PLAM BEACH is."""
-    return jaro_winkler_similarity(long_form(typed), long_form(on_record)) < TYPING_SLIP
+def names_an_area(place: str) -> bool:
+    """True when what was typed as a city is a county or a region, which no city on record can be compared with."""
+    words = name_key(place).removeprefix("THE ")
+    return "COUNTY" in words.split() or words in AREAS
 
 
 def only_fit(pool: list[Candidate], fits: dict[str, Fit]) -> str:

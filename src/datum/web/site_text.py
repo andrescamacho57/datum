@@ -101,7 +101,7 @@ MATCHING_SECTIONS = (
     # places.what_fits(), at_the_street(), registered_place() and places.NEAR_MILES. tests/test_places.py puts each of these sentences beside the code.
     ("What the labels mean",
      ("Name and place match: the name and the place both match.",
-      "Name and city match: you typed a street too, and no record that Datum compared puts the company on it. The card then shows both addresses.",
+      "Name and city match: you typed a street too, and no record that Datum compared puts the company on it in or near that place. The card shows the typed street beside the one on record when the record has a street line it can show.",
       "Name and area match: the same, when it is the ZIP code, the county or a location within 25 miles that matches.",
       "Name and place match different records: the name is on one record of the company, and the location that matches the place you typed is on record under another name.",
       "Only the name matches: no record that Datum compared puts the company in the place you typed.",

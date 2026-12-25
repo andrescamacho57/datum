@@ -335,7 +335,7 @@ def test_the_words_of_the_redesigned_card_are_held_here_as_literal_text_and_hold
         "Name and place match", "Name and city match", "Name and area match", "Name and place match different records", "Only the name matches", "Name matches",
         "Similar name, place matches", "Similar name, city matches", "Similar name, area matches", "Similar name only", "Similar name"]   # decisions d42 and d47
     assert (wording.DIFFERENT, wording.MAY_BE_DIFFERENT) == (
-        {(True, False): "The street is different.", (False, True): "The city is different.", (True, True): "The address is different."},
+        {(True, False): "The street is different.", (True, True): "The address is different."},
         {(True, False): "The street may be different.", (False, True): "The city may be different.", (True, True): "The address may be different."})
     assert (wording.DIFFERENT_PRINCIPAL, wording.DIFFERENT_LOCATION) == ("You typed {typed}. The state has {recorded}.", "You typed {typed}. Its location on record is at {recorded}.")
     assert (wording.LABEL_TRADES_AS, wording.FOLD_HOW_MATCHED, wording.MATCHING_RULES_LINK) == ("Trades as", "How we matched these", "Read the matching rules")

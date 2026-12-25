@@ -78,6 +78,7 @@ import logging                              # the app's log. It never receives t
 import secrets                              # compare_digest (a comparison that takes the same time for any input) and random tokens
 import threading                            # a lock, because requests are answered on several threads
 import time                                 # a clock for forgetting old shortlists
+from dataclasses import replace                # a copy of a company with its second address line
 from collections import OrderedDict         # a dict that remembers the order things were added in, to drop the oldest first
 from collections.abc import Callable        # the types of the functions passed in
 from contextlib import AbstractContextManager   # the type of "something you open with `with`"
@@ -95,7 +96,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException   # wha
 
 from datum import wording
 from datum.models import Fact, Identification, SiteOnPage, read_extracted
-from datum.places import AtAddress, Found, PlacesBackend, Site, companies_of, only_fit, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
+from datum.places import AtAddress, Found, PlacesBackend, Site, companies_of, on_second_line, only_fit, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
 from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_reasons
 from datum.search import AddressMatches, SearchBackend, address_after_no_name, address_search, everyone_by_that_name, evidence, has_zip_code, name_or_zip_code, search_kind, search_pool, shortlist, street_parts, trade_name_evidence
 from datum.web import limits, site_text
@@ -484,7 +485,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             with open_backends() as (search_backend, report_backend, places_backend):
                 business_name, zip_code = name_or_zip_code(search_backend, business_name, zip_code, extracted.name_with_zip)
                 pool = search_pool(search_backend, business_name, city, zip_code=zip_code)
-                found_sites = or_else(lambda: with_sites(places_backend, pool, business_name, city, zip_code, street), Found(pool))   # leg N2
+                found_sites = or_else(lambda: with_sites(places_backend, pool, business_name, city, zip_code, street), Found(pool, all_read=False))   # leg N2
                 short = shortlist(found_sites.pool, city_given=bool(city))
                 fits = what_fits(found_sites, business_name, city, zip_code, street)
                 alone = only_fit(found_sites.pool, fits)
@@ -501,6 +502,8 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                 except Exception as error:
                     log.warning("the license read failed: %s", type(error).__name__)
                     licenses = {}
+                # A street can stand on the second address line, which the search doesn't read (decision d47). A failed read costs only this comparison.
+                second_lines = {} if not street else or_else(lambda: {number: full.principal_address_2 for found in short.candidates if (full := report_backend.company(number := found.company.document_number))}, {})
         except Exception as error:          # the database cannot be reached, or the search took too long
             log.warning("the search failed: %s", type(error).__name__)
             message = site_text.LIMIT_TIME if isinstance(error, limits.SearchTookTooLong) else wording.SEARCH_UNAVAILABLE
@@ -520,6 +523,8 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             message = wording.nobody_found_text(at_address is not None, at_address is not None and at_address.too_many, bool(city))
             return page(request, "message.html", heading=wording.SEARCH_HEADING, message=message, read_as=read_as, form=True, counts=left_out)
 
+        listed = [replace(found, company=replace(found.company, principal_address_2=second_lines.get(found.company.document_number))) for found in short.candidates]
+        fits |= {found.company.document_number: on_second_line(fits[found.company.document_number], found_sites, found, city, zip_code, street) for found in listed}
         sites = {found.company.document_number: found_sites.sites.get(found.company.document_number, ()) for found in short.candidates}
         place_given = bool(city or zip_code)
 
@@ -544,10 +549,10 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         # The label says that a place agrees only when one was typed: a street with its house number, a city or a ZIP code.
         compared = place_given or bool(street_parts(street)[0])
         said = {}
-        for found in (*short.candidates, *short.not_shown):
+        for found in (*listed, *short.not_shown):
             fit = fits[found.company.document_number]
             said[found.company.document_number] = (fit.name, place_that_fits(found_sites, found, fit, city, zip_code, street) if compared else None)
-        in_order = sorted(zip(short.levels, short.candidates), key=lambda pair: pair[1].company.document_number != alone)   # that company first, the others as they were
+        in_order = sorted(zip(short.levels, listed), key=lambda pair: pair[1].company.document_number != alone)   # that company first, the others as they were
         cards = [card(level, found) for level, found in in_order]
         labels = [said[shown.document_number] for shown in cards]
         any_sites = any(shown.sites for shown in cards) or bool(without_a_company)
@@ -570,7 +575,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             tie="" if alone else wording.label_tie_text(labels),   # rule W7
             no_zip=wording.no_zip_text(zip_code, in_zip or near_by or any(has_zip_code(found, zip_code) for found in short.candidates), any_sites,
                                        any(shown.sites for shown in cards) and all(shown.sites.nearest for shown in cards if shown.sites)),   # question Q105: a typed ZIP code that nobody on the list has
-            search_order=wording.page_order_text(labels, moved_up=in_order[0][1] is not short.candidates[0]),   # rule S12: said once, in the fold, when a company that agrees with less stands above one that agrees with more
+            search_order=wording.page_order_text(labels, moved_up=in_order[0][1] is not listed[0]),   # rule S12: said once, in the fold, when a company that agrees with less stands above one that agrees with more
             you_typed=wording.YOU_TYPED.format(fields=wording.joined(typed)),
             not_shown_line=wording.more_namesakes_text(short.tied_not_shown, short.city_given),
             not_shown=[explained(labelled(candidate_for_page(found, "Strong", short.city_given, with_street=False)), found) for found in short.not_shown],   # only a Strong candidate is ever in not_shown. No street: these cannot be picked (Q140)
