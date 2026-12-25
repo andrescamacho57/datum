@@ -44,8 +44,8 @@ PRIVATE = ("Jane", "Doe", "904-555-0100", "ask for the owner", "cell")   # words
 FIELDS = {"business_name": "Invented Air Conditioning", "city": "Boynton Beach", "street": "", "is_specific": True}
 W4_WORDS = ("clean", "safe", "risky", "trustworthy", "reliable", "credit", "score", "recommend")   # typed out, not read from wording.py
 BANNED = re.compile(r"\b(" + "|".join(W4_WORDS) + ")", re.IGNORECASE)
-W4_SENTENCE = ("Datum shows a record only when it can confirm that the record belongs to this company. "
-               "A record filed under a similar name or at a different address is not shown.")
+W4_SENTENCE = ("Datum links a lien or a license to a company by its name and ZIP code, or by the name alone when the record has no ZIP code. "
+               "The street is not compared, and neither is an ending such as LLC or INC. A lien or a license with another name or ZIP code, or with more than one possible match, is not shown, so this report can miss one.")
 WEB = Path(web.__file__).resolve().parent   # src/datum/web/
 
 

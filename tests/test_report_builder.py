@@ -31,8 +31,8 @@ from datum.search import TradeName, match_level, rank
 
 W4_WORDS = ("clean", "safe", "risky", "trustworthy", "reliable", "credit", "score", "recommend")   # typed out, NOT read from wording.py: the test must not take its list from the module it checks
 BANNED = re.compile(r"\b(" + "|".join(W4_WORDS) + ")", re.IGNORECASE)   # each banned word at the START of a word, so "scores" is caught too
-W4_SENTENCE = ("Datum shows a record only when it can confirm that the record belongs to this company. "
-               "A record filed under a similar name or at a different address is not shown.")
+W4_SENTENCE = ("Datum links a lien or a license to a company by its name and ZIP code, or by the name alone when the record has no ZIP code. "
+               "The street is not compared, and neither is an ending such as LLC or INC. A lien or a license with another name or ZIP code, or with more than one possible match, is not shown, so this report can miss one.")
 ALL_COMPANIES = (fx.LIEN_COMPANY, fx.LICENSE_COMPANY, fx.INACTIVE_COMPANY, fx.NEW_COMPANY, fx.NO_FLAG_COMPANY, fx.GAPS_COMPANY)
 PICKED = Identification(business_name="Invented Air Conditioning", city="Boynton Beach", level="Strong",
                         evidence=("name matches (ignoring capitals and legal endings such as LLC, INC or CORP, counting the word AND and the sign & as the same, and JOE'S and JOES too, and reading anything else that is not a letter A to Z or a digit as a space)", "principal city on record begins with the city you gave", "ACTIVE"))
@@ -95,6 +95,16 @@ def test_a_company_on_record_within_twelve_months_is_flagged_as_new_and_one_outs
         flags = ReportBuilder(backend, today=lambda: fx.BUILT_ON).build(fx.NEW_COMPANY, None).flags
         assert [flag.flag_type for flag in flags] == (["new_company"] if flagged else []), on_record
     assert one_year_before(date(2024, 2, 29)) == date(2023, 2, 28)        # the year before a leap day has no Feb 29
+
+
+@pytest.mark.parametrize("filing_type", ["FORP", "FORL", "FORNP", "FORLP"])
+def test_a_company_formed_elsewhere_is_newly_registered_in_florida_and_never_called_new(filing_type):
+    # Decision d43. The hunt of Dec 24, 2026 found "New company" on a bank and a university whose Florida registration alone was new.
+    company = replace(next(c for c in fx.load_companies() if c.document_number == fx.NEW_COMPANY), filing_type=filing_type)
+    report = ReportBuilder(FakeReportBackend([company], [], fx.load_sources()), today=lambda: fx.BUILT_ON).build(fx.NEW_COMPANY, None)
+    assert [(flag.title, flag.fact.text) for flag in report.flags] == [("Newly registered in Florida", "On record in Florida since 2026-06-15")]
+    assert "may be older" in report.flags[0].caveat
+    assert "New company" not in render_markdown(report)
 
 
 def test_a_company_with_no_flag_says_exactly_the_no_flags_line():

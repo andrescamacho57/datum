@@ -110,8 +110,8 @@ def test_the_not_checked_list_names_what_the_brief_says_datum_never_looked_at():
 
 def test_the_sentence_every_report_carries_and_the_banned_words_are_held_here_as_literal_text():
     # A test that compares a sentence with the constant it came from passes when the constant is emptied. These are typed out.
-    assert wording.CONFIRMED_ONLY == ("Datum shows a record only when it can confirm that the record belongs to this company. "
-                                      "A record filed under a similar name or at a different address is not shown.")   # rule W4, word for word
+    assert wording.CONFIRMED_ONLY == ("Datum links a lien or a license to a company by its name and ZIP code, or by the name alone when the record has no ZIP code. "
+                                      "The street is not compared, and neither is an ending such as LLC or INC. A lien or a license with another name or ZIP code, or with more than one possible match, is not shown, so this report can miss one.")   # rule W4, word for word
     assert wording.BANNED_WORDS == ("clean", "safe", "risky", "trustworthy", "reliable", "credit", "score", "recommend")   # rule W4's eight words
     assert wording.SEARCH_UNAVAILABLE == "The search is unavailable right now, so no company is shown."
     assert wording.REPORT_UNAVAILABLE == "The report is unavailable right now."
