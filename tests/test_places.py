@@ -852,7 +852,24 @@ def test_the_word_store_at_the_end_of_a_typed_name_puts_no_sign_before_a_nearer_
     other = place("p0", "FERN", "D1", "3 INVENTED ST")
     assert in_order([other, far], typed_place("", "32223"), "Quill Tree Store") == ["p1", "p0"]            # the name still goes before the place
     assert Sign.read("Quill Tree Store").fit(near) == 2                                                    # but no page says that this sign holds every typed word
+    assert in_order([place("p1", "FERN", "D1", "0 INVENTED ST"), near], typed_place("", "32223"), "Quill Tree Stores") == ["p2", "p1"]     # as a chain's registered name writes it
     assert Sign.read("Store").for_order().words == ("STORE",) and Sign.read("Store Quill").for_order().words == ("STORE", "QUILL")
+
+
+def test_a_far_town_that_begins_with_the_typed_one_still_counts_for_the_order_of_the_companies():
+    """The head office of the closed namesake counts there at any distance, so the chain's store has to as well. Between the stores of one company the nearer town leads."""
+    chain, closed = company("D1", "FERN HOLDINGS LLC"), company("D2", "QUILL LLC", status="I", city="JACKSONVILLE PARK", zip_code="33101")
+    park = place("p1", "QUILL # 1", "D1", "1 INVENTED ST", city="JACKSONVILLE PARK", zip5="33101", at=(27.80, -81.66))
+    nobodys = replace(park, place_id="p3", document_number=None, street="3 INVENTED ST")
+    here = place("p2", "QUILL # 2", "D1", "2 INVENTED ST")
+    found = found_for("Quill", [closed], [park, nobodys], city="jacksonville", more=[chain])
+    assert order(found) == ["D2", "D1"] and [site.records[0].place_id for site in found.without_a_company] == ["p3"]
+    idle = company("D3", "QUILL FERN LLC", city="MIAMI")
+    assert order(found_for("Quill", [idle, chain], [park], city="jacksonville"))[0] == "D1"
+    assert [(site.records[0].place_id, site.near) for site in found_for("Quill", [chain], [park, here], city="jacksonville").sites["D1"]] == [("p2", True), ("p1", False)]
+    typed = typed_place("jacksonville")
+    assert [typed.step(Site((park,))), typed.step_of_company(Site((park,)))] == [2, 1]
+    assert typed_place("jacksonville", "32223").step_of_company(replace(Site((park,)), miles=175.0)) == 2          # a typed ZIP code is measured from
 
 
 def test_an_address_in_a_far_town_that_begins_with_the_typed_one_is_still_found():

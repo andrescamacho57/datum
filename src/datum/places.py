@@ -157,8 +157,8 @@ class Sign:
         return 1 if self.is_store_number else 2
 
     def for_order(self) -> "Sign":
-        """The name without a STORE at its end. The mart takes "STORE #5406" off a sign, so for "Dollar Tree Store" the one sign that keeps the word would pass every nearer one."""
-        return replace(self, words=self.words[:-1]) if self.words[1:] and self.words[-1] == "STORE" else self
+        """The name without a STORE or STORES at its end. The mart takes "STORE #5406" off a sign, so for "Dollar Tree Store" the one sign that keeps the word would pass every nearer one."""
+        return replace(self, words=self.words[:-1]) if self.words[1:] and self.words[-1] in ("STORE", "STORES") else self
 
 
 # --- Streets -------------------------------------------------------------------------------------
@@ -403,6 +403,14 @@ class Typed:
             return 1 if site.miles is not None and site.miles <= NEAR_MILES else 2
         return 1 if self.holds(site) else 2
 
+    def names_the_town(self, site: Site) -> bool:
+        """True when a town on record is the typed city or begins with it, however far. It decides which companies and businesses a page shows, as search.city_matches does for a head office, and in_the_city() decides which of one company's sites comes first."""
+        return bool(self.city.strip()) and any(city_matches(self.city, record.city) for record in site.records)
+
+    def step_of_company(self, site: Site) -> int:
+        """step() for the order of the companies. With the city alone, a town that begins with it counts at any distance, as it does for the head office of the company beside it."""
+        return 1 if not self.zip_code and self.names_the_town(site) else self.step(site)
+
 
 def place_typed(backend: PlacesBackend, places: list[Place], city: str, zip_code: str, street: str = "") -> Typed:
     """The typed place, with the middle of every ZIP code these records need."""
@@ -464,7 +472,7 @@ def with_sites(backend: PlacesBackend, pool: list[Candidate], business_name: str
             by_company.setdefault(site.document_number, []).append(site)
 
     in_pool = {candidate.company.document_number for candidate in pool}
-    most_sites_first = sorted(by_company, key=lambda number: (not any(site.near for site in by_company[number]), -len(by_company[number]), number))
+    most_sites_first = sorted(by_company, key=lambda number: (not any(typed.step_of_company(site) < 2 for site in by_company[number]), -len(by_company[number]), number))
     missing = [number for number in most_sites_first if number not in in_pool][:MOST_ADDED]
     added = [candidate if candidate.every_word else replace(candidate, found_by_registered_name=False)   # its card may not say that its registered name was found
              for candidate in rank(backend.companies(missing), business_name, city, limit=None, zip_code=zip_code)] if missing else []
@@ -484,7 +492,7 @@ def with_sites(backend: PlacesBackend, pool: list[Candidate], business_name: str
         for site in nearest_first(of_rest, place_typed(backend, of_rest, city, zip_code, street), sign):
             unlisted[site.document_number] = unlisted.get(site.document_number, ()) + (site,)
     return Found(ordered, sites, len(read) < MOST_SITES, len(of_shown) < MOST_SITES, frozenset(candidate.company.document_number for candidate in added),
-                 tuple(site for site in by_typed_name if not site.document_number and (not typed.is_given or site.near or site.here)),
+                 tuple(site for site in by_typed_name if not site.document_number and (not typed.is_given or typed.step_of_company(site) < 2 or site.here)),
                  {number: tuple(found) for number, found in by_company.items()}, unlisted, typed.measured_from)
 
 
@@ -661,7 +669,7 @@ def stands_alone(number: str, found: Found, fits: dict[str, Fit], everyone: list
 def group_of(candidate: Candidate, by_company: dict[str, list[Site]], typed: Typed) -> tuple[bool, int]:
     """The first two steps of rule S2 with sites counted. The smaller sorts first, as in search.by_words_then_city."""
     sites = by_company.get(candidate.company.document_number, []) if candidate.company.status_code == "A" else []
-    return (not (holds_every_word_for_order(candidate) or sites), min([place_for_order(candidate), *map(typed.step, sites)]))
+    return (not (holds_every_word_for_order(candidate) or sites), min([place_for_order(candidate), *map(typed.step_of_company, sites)]))
 
 
 def behind_its_group(pool: list[Candidate], added: list[Candidate], by_company: dict[str, list[Site]], typed: Typed) -> list[Candidate]:
@@ -743,8 +751,7 @@ def sites_at(backend: PlacesBackend, street: str, city: str = "", zip_code: str 
               or [place for place in places if road_on_record(place.street).fits(typed_road)] or places)
     sites = nearest_first(places, typed)
     if typed.is_given:
-        # At one typed address any town that begins with the typed one will do, however far: 10 Main St, Oakland can only mean the one in OAKLAND PARK when no other is on record.
-        there = [site for site in sites if typed.holds(site) or any(city_matches(city, record.city) for record in site.records)]
+        there = [site for site in sites if typed.holds(site) or typed.names_the_town(site)]
         zip_codes = {record.zip5 for site in there for record in site.records} - {None}
         sites = [site for site in sites if (site in there or any(record.zip5 in zip_codes for record in site.records) if there else site.miles is not None and site.miles <= NEAR_MILES)]
 
