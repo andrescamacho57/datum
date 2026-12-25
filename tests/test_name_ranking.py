@@ -19,7 +19,7 @@ from rapidfuzz import fuzz
 from datum import name_ranking as ranking
 from datum.name_lookup import NAME_PLACES_COLUMNS, core_key, town_key
 from datum.name_ranking import (
-    MORE_IN_NAME, MOST_COMPANIES, MOST_OF_A_STREET, MOST_WORDS, TOWN_SPLIT, NameRow, PostgresNameLookup, Typed, held, in_order, read_fields, readings_of, street_likeness, weigh,
+    MORE_IN_NAME, MOST_COMPANIES, MOST_OF_A_STREET, MOST_ROWS_OF_A_COMPANY, MOST_WORDS, TOWN_SPLIT, NameRow, PostgresNameLookup, Typed, held, in_order, read_fields, readings_of, street_likeness, weigh,
     word_likeness, words_of,
 )
 from datum.search import TRADE_NAME_COLUMNS, TradeName
@@ -138,8 +138,12 @@ def test_a_company_at_the_typed_house_number_is_found_by_that_alone():
 def test_the_far_stores_of_a_chain_never_push_out_the_one_in_the_typed_place_or_a_company_of_the_list_from_before():
     """Culvers with a Tallahassee ZIP code, Dec 25, 2026: 120 far stores filled the list, and the one in that ZIP code was not on the page."""
     far = [row(f"F{at:03}", "QUILL FERN", "33101", "MIAMI", source=source, record_id=f"{source}{at}") for at in range(MOST_COMPANIES + 10) for source in "tp"]
-    order = first([*far, row("T1", "HAGAN QUILL FERN OF THE BEACHES"), row("T2", "FERN CO", "33101", "MIAMI")], "Quill Fern", "32259", before=("F000", "T2"))
-    assert order[0] == "T1" and "T2" in order and len(order) == MOST_COMPANIES + 2
+    before, local = row("T2", "FERN CO", "33101", "MIAMI"), row("T1", "HAGAN QUILL FERN OF THE BEACHES")
+    order = first([*far, local, before], "Quill Fern", "32259", before=("F000", "T2"))
+    assert order[0] == "T1" and {"F000", "T2"} <= set(order) and len(order) == MOST_COMPANIES + 3
+    # The same shop, when its own company has more shops elsewhere than are kept of one company, each with a closer name.
+    its_others = [row("T1", "QUILL FERN", "33101", "MIAMI", source="p", record_id=f"q{at}") for at in range(MOST_ROWS_OF_A_COMPANY + 2)]
+    assert first([*far, *its_others, local, before], "Quill Fern", "32259", before=("F000", "T2"))[0] == "T1"
 
 
 def test_only_a_record_in_the_typed_zip_code_or_the_very_town_is_in_the_typed_place():
@@ -163,6 +167,9 @@ def test_the_rarest_word_is_judged_apart_so_that_a_town_in_the_name_can_not_carr
     lookup = FakeNameLookup([row("T1", "SAINT JOHNS ROOFING LLC"), row("T2", "ZORBLAT ROOFING LLC")])
     held = {one.row.document_number: one.own for one in weigh(lookup, read_fields(lookup, "Zorblatt Roofing", "", "32259"), [], ["T1", "T2"])}
     assert held["T1"].rarest == 0 < held["T1"].words and held["T2"].rarest > .8
+    lookup = FakeNameLookup([row("T1", "QUILLFERN ROOFING LLC")])
+    one, = weigh(lookup, read_fields(lookup, "Quill Fern", "", "32259"), [], ["T1"])
+    assert one.own.rarest == 1                                            # written as one word on the register
 
 
 def test_nothing_typed_or_nothing_found_gives_an_empty_list():

@@ -44,7 +44,7 @@ from datum.search import TRADE_NAME_COLUMNS, Company, TradeName, trade_name_from
 NAMES_COUNTED = 4_000_000                                   # about how many names the word counts were made from: it only sets the scale of "rare"
 STANDS_FOR_RARE = 2                                         # what an unlisted word counts as (name_lookup.RAREST_COUNTED)
 NOT_ACTIVE = 3.0                                            # what a company that is not active loses. Set by hand: the test notes were drawn from active companies, so they can't teach it
-MOST_COMPANIES = 120                                        # how many companies are weighed in the end, beside the ones that are never left out (weigh)
+MOST_COMPANIES = 120                                        # how many companies are weighed beside the ones that are never left out: those in the typed place and those of the list from before (weigh)
 MOST_WORDS = 15                                             # of a typed name. Each one is compared with every word of every name that was found, so a note of 150 short words would take 20 seconds
 MOST_OF_A_STREET = 80                                       # letters, for the same reason
 MOST_ROWS_OF_A_COMPANY = 3
@@ -391,8 +391,10 @@ class Measurer:
         return max([word for word in words if not HAS_A_DIGIT.search(word)] or words, key=self.rarity.of, default="")
 
     def name_held(self, at: int, row: NameRow, one: dict[str, float]) -> NameHeld:
-        rarest = held([self.rarest[at]], words_of(row.name_key), self.rarity, likeness=self.likeness)[0] if self.rarest[at] else 0.0
-        return NameHeld(one["rec"], one["cmp"], 1.0 if one["exact"] else rarest)
+        word, typed, there = self.rarest[at], words_of(self.readings[at].name), words_of(row.name_key)
+        rarest = held([word], there, self.rarity, likeness=self.likeness)[0] if word else 0.0
+        written_as_one = any(word in pair and "".join(pair) in there for pair in zip(typed, typed[1:]))      # QUILLFERN for "Quill Fern"
+        return NameHeld(one["rec"], one["cmp"], 1.0 if one["exact"] or written_as_one else rarest)
 
     def name_measures(self, at: int, row: NameRow) -> dict[str, float]:
         known = self.names.get((at, row.name_key, row.name))
@@ -472,12 +474,15 @@ def weigh(lookup: NameLookup, typed: Typed, before: list[NameRow] | None = None,
     middles = lookup.middles(sorted({row.zip5 for row in rows if row.zip5}), "") if typed.middle else {}
     measurer = Measurer(typed, Rarity(lookup.names_with(sorted(words))), middles)
     places = {number: place for place, number in enumerate(order_before, start=1)}
-    by_company: dict[str, list[Weighed]] = {}
+    # A company's names in the typed place and its names elsewhere are two groups, each cut by itself, so no cut can weigh a shop here against the same company's shops in other towns.
+    groups: dict[tuple[str, bool], list[Weighed]] = {}
     for row in rows:
-        by_company.setdefault(row.document_number, []).append(measurer.of(row, places.get(row.document_number, 0)))
-    companies = sorted((sorted(names, key=by_rough_sum)[:MOST_ROWS_OF_A_COMPANY] for names in by_company.values()), key=lambda names: by_rough_sum(names[0]))
-    # A chain can have more stores in the state than are weighed. The one in the typed place, and every company of the list from before, is weighed all the same.
-    kept = companies[:MOST_COMPANIES] + [names for names in companies[MOST_COMPANIES:] if names[0].place_before or any(one.in_typed_place for one in names)]
+        one = measurer.of(row, places.get(row.document_number, 0))
+        groups.setdefault((row.document_number, one.in_typed_place), []).append(one)
+    closest = {group: sorted(names, key=by_rough_sum)[:MOST_ROWS_OF_A_COMPANY] for group, names in groups.items()}
+    never_left_out = [names for (number, here), names in closest.items() if here or number in places]
+    the_others = sorted((names for (number, here), names in closest.items() if not here and number not in places), key=lambda names: by_rough_sum(names[0]))
+    kept = never_left_out + the_others[:MOST_COMPANIES]
     return sorted((one for names in kept for one in names), key=by_rough_sum)
 
 
@@ -510,8 +515,7 @@ def in_order(weighed: list[Weighed], by: tuple[float, ...] | None = None) -> lis
 
     The score decides, in steps of a tenth. Among equals a registered name stands first,
     because it is the company's own record, then the list from before decides, and then the
-    number. Whether a company fits what was typed is not judged here but where its card is
-    (places.fitting_first).
+    number. Whether a company fits what was typed is not judged here but where its card is made.
     """
     best: dict[str, tuple[tuple, Weighed]] = {}
     for one in weighed:
