@@ -511,7 +511,7 @@ def test_a_company_does_not_stand_alone_before_another_active_one_whose_second_l
 
     assert alone(first, other) and not alone(first, there)
     assert alone(first, replace(there, status_code="I"))                    # a closed company hides nobody
-    assert alone(first, there, street="1 invented way")                     # the lone one is at the typed street itself
+    assert alone(replace(first, principal_address_1="950 PALM RD"), there)   # the lone one is at the typed street itself
 
 
 def test_the_line_about_a_city_cites_the_record_that_names_it():
