@@ -585,7 +585,7 @@ def with_difference(card: Candidate, search: Found, found: SearchCandidate, fit:
         return card
     typed = ", ".join(part for part in (wording.title_case(street) if another_street else "", wording.title_case(city) if another_city else "") if part)
     recorded = ", ".join(part for part in (wording.title_case(line) if another_street else "", wording.place_title_case(place) if another_city else "") if part)
-    text = (wording.DIFFERENT_LOCATION if location else wording.DIFFERENT_PRINCIPAL).format(typed=typed, recorded=recorded)
+    text = (wording.DIFFERENT_LOCATION if location else wording.DIFFERENT_PRINCIPAL).format(typed=typed.rstrip("."), recorded=recorded.rstrip("."))   # the sentence brings its own period: "700 UNIVERSE BLVD."
     return card.model_copy(update={"different": Difference(
         headline=wording.MAY_BE_DIFFERENT[another_street, another_city],
         detail=(location.place if another_city else on_record).model_copy(update={"text": text}) if location else company_fact(company, text),
@@ -818,6 +818,9 @@ class ReportBuilder:
             the_very_name = matched == (True, None) and identification.level != "Possible"
             both_shown = matched == (True, False) and identification.different is not None and identification.different.says_the_place   # the line that shows both addresses says it already
             caution = "" if the_very_name or both_shown else wording.MATCH_CAUTIONS.get(matched, "")
+            if matched == (True, "apart"):  # the town as its record has it, because "near" was untrue for Orange and a location in Orange Park
+                town = identification.matched_at.place if identification.matched_at else None
+                caution = caution.format(in_town=f" in {wording.place_title_case(town.text)}" if town else "")
         elif identification is not None and identification.level == "Possible":
             caution = wording.possible_caution(identification.found_by_registered_name, zip_code_matches(identification.zip_code, company.principal_zip), identification.registration_zip_agrees)
         else:

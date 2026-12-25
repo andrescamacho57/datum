@@ -226,7 +226,8 @@ def test_a_company_whose_store_in_the_typed_place_has_another_name_says_so_and_i
     page = browser.post("/search", data={"note": "a note"}).text
     report = words(browser.get(re.search(r'href="(/company/[^"]+)"', page).group(1)).text)
     assert "Which company do you mean?" in page and "Name and place match different records" in page
-    assert "its location in or near the place you typed is on record under another name" in report and f"{wording.LABEL_MATCHED_AT}: NAIL BAR" in report
+    assert wording.MATCH_CAUTIONS[True, "apart"].format(in_town="").startswith("The name you typed is on record for this company, and a location of this company is on record under another name.")   # with no town on its record
+    assert "a location of this company in Boynton Beach, FL 33426 is on record under another name" in report and f"{wording.LABEL_MATCHED_AT}: NAIL BAR" in report
 
 
 def test_nobody_stands_alone_when_the_register_has_another_with_the_typed_words_in_the_typed_place():
@@ -404,6 +405,7 @@ def difference(page):
     ({"street": "100 PALM PLAZA", "principal_address_2": "940-960 PALM RD"}, {"street": "950 palm rd", "city": "boynton beach"}, "The street may be different. You typed 950 Palm Rd. The state has 100 Palm Plaza, 940-960 Palm Rd.", "Name and city match"),
     ({"street": "100 PALM PLAZA", "principal_address_2": "NORTH TOWER 950 PALM RD"}, {"street": "950 palm rd", "city": "boynton beach"}, "The street may be different. You typed 950 Palm Rd. The state has 100 Palm Plaza.", "Name and city match"),
     ({"principal_address_2": "STE 5 JANE INVENTED"}, {"street": "950 palm rd", "city": "boynton beach"}, "The street may be different. You typed 950 Palm Rd. The state has 1 Invented Way.", "Name and city match"),
+    ({"street": "700 INVENTED BLVD."}, {"street": "950 palm rd.", "city": "boynton beach"}, "The street may be different. You typed 950 Palm Rd. The state has 700 Invented Blvd.", "Name and city match"),
     ({"principal_address_2": "SUITE 5"}, {"street": "950 palm rd", "city": "boynton beach"}, "The street may be different. You typed 950 Palm Rd. The state has 1 Invented Way.", "Name and city match"),
     ({"street": "950 PALM BLVD", "principal_address_2": "SUITE 5", "principal_zip": "33426"}, {"street": "palm blvd", "zip_code": "33499"}, None, "Only the name matches"),   # no house number was typed
     ({"street": "SUITE 5", "principal_address_2": "950 PALM RD"}, {"street": "12 palm rd", "city": "boynton beach"}, "The street may be different. You typed 12 Palm Rd. The state has Suite 5, 950 Palm Rd.", "Name and city match"),
