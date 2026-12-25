@@ -206,7 +206,7 @@ This puts the roadmap chat's [Agentic Engineering Playbook](https://claude.ai/ar
 - Agents work on branches, never `main`.
 - Every unattended run has a done condition, a cap, and a PR you approve.
 - Secrets stay unreadable to Claude.
-- Nothing reaches a contractor until you've verified it by hand. That rule holds until the public beta opens, because the beta answers anyone and nobody can check each report first (decision d37). Demo reports and samples of links are still checked by hand after that. This is the working rule of question Q150.
+- Nothing reaches a contractor until you've verified it by hand. That rule holds until the public beta opens, because the beta answers anyone and nobody can check each report first (decision d37). Demo reports are still checked by hand after that, and an outside AI model checks samples of links (question Q157). This is the working rule of question Q150.
 - We review together before anything is customer-facing.
 
 **Cost hygiene:**
