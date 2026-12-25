@@ -29,7 +29,7 @@
 {% endif %}{% if more %}<details class="fold more-sources"><summary>{{ w.count_text(more, w.MORE_SOURCES_ONE, w.MORE_SOURCES_MANY) }}</summary>
 {% if candidate.licenses %}<p class="source"><span class="which-record">{{ candidate.licenses[0].citation }}</span> {{ links.record_link(candidate.licenses[0], text=w.LICENSE_SEARCH_LINK) }}<span class="fetched">{{ candidate.licenses[0].fetched_line }}</span></p>
 {% endif %}{% if first %}{% if first.zip_note %}<p class="note">{{ first.zip_note }}</p>
-{% endif %}{% for record in first.records %}<p class="source">{% if record.text != record.citation %}<span class="which-record">{{ record.citation }}</span> {% endif %}{{ links.record_link(record, text=record.text) }}<span class="fetched">{{ record.fetched_line }}</span></p>
+{% endif %}{% for record in first.records %}{{ links.record_source(record) }}
 {% endfor %}{% endif %}</details>
 {% endif %}</div>
 {{ links.sunbiz_form(candidate.source, candidate.document_number) }}

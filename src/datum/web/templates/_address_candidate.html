@@ -3,9 +3,13 @@
 <p class="meta"><span class="part">{{ w.LABEL_DOCUMENT_NUMBER }} {{ candidate.document_number }}</span> <span class="part"><span class="sep">· </span>{{ w.LABEL_ADDRESS }} <span class="as-recorded">{{ candidate.address.text }}</span></span></p>
 {% for site in candidate.here %}<p class="site-company"><span class="label">{{ w.ON_RECORD_HERE_AS }}:</span> <span class="as-recorded">{{ site.name.text }}</span>, <span class="as-recorded">{{ w.title_case(site.street.text) }}{% if site.place %}, {{ w.place_title_case(site.place.text) }}{% endif %}</span></p>
 {% endfor %}{% if candidate.here_not_listed %}<p class="note">{{ candidate.here_not_listed }}</p>
-{% endif %}{{ links.open_report("/company/" ~ candidate.document_number ~ "?from=" ~ token, candidate.name.text) }}<details class="fold proof"><summary>{{ w.FOLD_SOURCES }}</summary>
-{% for site in candidate.here %}<p class="source site-source"><small>{{ site.name.text }}: {% if site.zip_note %}{{ site.zip_note }} {% endif %}{{ links.site_records(site) }}</small></p>
-{% endfor %}<p class="source"><small>{{ w.LABEL_SOURCE }}: {{ links.record_link(candidate.source, candidate.document_number) }} · {{ candidate.source.fetched_text }}</small></p>
-</details>
+{% endif %}{{ links.open_report("/company/" ~ candidate.document_number ~ "?from=" ~ token, candidate.name.text) }}{% set more = candidate.here|sum(attribute="records", start=())|length %}<div class="card-sources">
+<p class="sources-label">{{ w.LABEL_SOURCES if more else w.LABEL_SOURCE }}</p>
+<p class="source">{{ links.record_link(candidate.source, candidate.document_number) }}<span class="fetched">{{ candidate.source.fetched_line }}</span></p>
+{% if more %}<details class="fold more-sources"><summary>{{ w.count_text(more, w.MORE_SOURCES_ONE, w.MORE_SOURCES_MANY) }}</summary>
+{% for site in candidate.here %}{% if site.zip_note %}<p class="note"><span class="as-recorded">{{ site.name.text }}</span>: {{ site.zip_note }}</p>
+{% endif %}{% for record in site.records %}{{ links.record_source(record, of=site.name.text) }}
+{% endfor %}{% endfor %}</details>
+{% endif %}</div>
 {{ links.sunbiz_form(candidate.source, candidate.document_number) }}
 </article>

@@ -30,6 +30,22 @@
 {% macro site_records(site) -%}
 {% for record in site.records %}<span class="record-line">{% if loop.first %}{{ w.LABEL_SOURCE }}: {% endif %}{% if record.text != record.citation %}{{ record.citation }}, {% endif %}{{ record_link(record, text=record.text) }} · {{ record.fetched_text }}</span> {% endfor %}
 {%- endmacro %}
+{# A record as a source line under a card: its link, and the day it was fetched right below. When the link opens a page where many records can be looked up, the line above it says which one. `of` names the location, on a card with more than one. #}
+{% macro record_source(record, of="") -%}
+<p class="source">{% if of or record.text != record.citation %}<span class="which-record">{% if of %}<span class="as-recorded">{{ of }}</span>{% endif %}{% if record.text != record.citation %}{% if of %}: {% endif %}{{ record.citation }}{% endif %}</span> {% endif %}{{ record_link(record, text=record.text) }}<span class="fetched">{{ record.fetched_line }}</span></p>
+{%- endmacro %}
+{# The sources of a card about one location: the first record that lists it and its company's own stand in view, and more records wait behind one tap (decision d45). #}
+{% macro site_sources(site, form="") -%}
+{% set more = site.records|length - 1 %}<div class="card-sources">
+<p class="sources-label">{{ w.LABEL_SOURCES if more or site.company else w.LABEL_SOURCE }}</p>
+{{ record_source(site.records[0]) }}
+{% if site.company %}<p class="source">{{ record_link(site.company, site.document_number, form=form) }}<span class="fetched">{{ site.company.fetched_line }}</span></p>
+{% endif %}{% if site.zip_note %}<p class="note">{{ site.zip_note }}</p>
+{% endif %}{% if more %}<details class="fold more-sources"><summary>{{ w.count_text(more, w.MORE_SOURCES_ONE, w.MORE_SOURCES_MANY) }}</summary>
+{% for record in site.records[1:] %}{{ record_source(record) }}
+{% endfor %}</details>
+{% endif %}</div>
+{%- endmacro %}
 {# Sentences that count records a page does not list, each with the records it was counted from. #}
 {% macro counts(facts) -%}
 {% for fact in facts %}<p class="count">{{ fact.text }} <small>{{ w.LABEL_SOURCE }}: {{ record_link(fact) }} · {{ fact.fetched_text }}</small></p>

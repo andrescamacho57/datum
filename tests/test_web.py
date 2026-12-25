@@ -1023,7 +1023,8 @@ def test_several_active_companies_at_an_address_are_listed_by_document_number_an
     assert re.findall(r'<h2><a href="/company/(T\d{11})\?from=', answer.text) == ["T26000000200", "T26000000201", "T26000000202"]   # document-number order
     assert ("3 active companies match. They are in document-number order, which says nothing about which one you mean.") in text
     assert "1 inactive company also matches and is not listed." in text
-    assert text.count("Source: Florida Division of Corporations (Sunbiz) record, document number T") == 3   # each listed company cites its own record
+    assert text.count("Source Florida Division of Corporations (Sunbiz) record, document number T") == 3   # each listed company cites its own record
+    assert text.count("Fetched about Oct 22, 2026") == 3 and "more-sources" not in answer.text   # in view, with its day, as on the card of a name search
     second = seen(browser.get(re.findall(r'href="(/company/T26000000201\?from=[^"]+)"', answer.text)[0]).text)
     assert "2 other active companies were listed with it." in second     # rule W7: a tie is said on the report of whichever one was picked
 

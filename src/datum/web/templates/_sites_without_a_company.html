@@ -2,9 +2,7 @@
 <section class="without-a-company">
 <h2>{{ w.HEADING_SITES_WITHOUT_A_COMPANY if without_a_company|length > 1 else w.HEADING_SITE_WITHOUT_A_COMPANY }}</h2>
 {% for site in without_a_company %}<article>
-{% with sources_below = True %}{% include "_site.html" %}{% endwith %}<details class="fold proof"><summary>{{ w.FOLD_SOURCES }}</summary>
-<p class="source"><small>{% if site.zip_note %}{{ site.zip_note }} {% endif %}{{ links.site_records(site) }}</small></p>
-</details>
+{% with sources_below = True %}{% include "_site.html" %}{% endwith %}{{ links.site_sources(site) }}
 </article>
 {% endfor %}{% if more_without_a_company %}<p class="note">{{ more_without_a_company }}</p>
 {% endif %}<p class="note">{{ w.SITES_WITHOUT_A_COMPANY if without_a_company|length > 1 else w.SITE_WITHOUT_A_COMPANY }}</p>
