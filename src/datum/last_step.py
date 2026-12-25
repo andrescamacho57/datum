@@ -9,8 +9,8 @@ companies a page shows. A company that only this step found gets its own full re
 trade name that brought it here with the record of that registration, so that every card
 cites its sources as before (CLAUDE.md rule 3). Labels and reasons are worked out by
 places.what_fits(), which this step doesn't touch. places.fitting_first() then lets the
-companies into the few a page shows that fit name and place, and the page puts those in
-front by the labels it prints (places.comes_first).
+companies that fit name and place into the few a page shows, and the page groups those by
+the labels it prints (places.label_group).
 
 The page can do without the step. When a table is missing or a question takes too long, the
 app goes on with the list from before (web.app).
@@ -20,10 +20,12 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
 from datum.name_ranking import FROM_BEFORE, NameLookup, Typed, Weighed, in_order, read_fields, row_of, weigh
-from datum.search import SHORTLIST_SIZE, Candidate, Company, TradeName, rank, street_parts
+from datum.places import Found, what_fits
+from datum.search import Candidate, Company, TradeName, rank, street_parts
 
 HOLDS_ENOUGH, LETTERS_ENOUGH = 0.6, 0.75                    # a company the search before didn't find joins the list from here on: this much of the typed words, or of the letters
 A_LETTER_OFF = 0.85                                         # of the letters: one slip in a name of seven letters or more
+TRADES = "tmc"                                              # the kinds of rows that a trade name's registration makes: its name with the owner's address, its mailing address and its county
 LAST_STEP_SECONDS = 12.0                                    # after this much of a search's time the page goes on with the list from before (web.app)
 
 
@@ -67,41 +69,45 @@ def put_in_order(lookup: NameLookup, companies: Callable[[list[str]], list[Compa
     The cards are judged by those.
     """
     before = [candidate.company.document_number for candidate in pool]
-    ranked = in_order(weigh(lookup, typed, [row_of(candidate.company) for candidate in pool[:FROM_BEFORE]], before))
+    weighed = weigh(lookup, typed, [row_of(candidate.company) for candidate in pool[:FROM_BEFORE]], before)
     known = {candidate.company.document_number: candidate for candidate in pool}
     # With a typed house number and nobody found by the name so far, the page can still show who is at that address.
     address_left = not pool and bool(street_parts(typed.street)[0])
-    ranked = [one for one in ranked if one.row.document_number in known or close_enough(one) and (not address_left or better_than_the_address(one))]
-    top = ranked[:SHORTLIST_SIZE]
-    new = [one.row for one in ranked if one.row.document_number not in known]
+    ranked = [one for one in in_order(weighed) if one.row.document_number in known or close_enough(one) and (not address_left or better_than_the_address(one))]
+    new = [one.row.document_number for one in ranked if one.row.document_number not in known]
+    full = {company.document_number: company for company in companies(new)} if new else {}
 
-    # A company can hold several trade names. The card of one that is shown carries the name that brought it here.
-    carried = [one.row for one in top if one.row.source in "tmc" and one.row.document_number in known and not known[one.row.document_number].every_word]
-    registrations = {(row.document_number, row.record_id) for row in [*new, *carried] if row.source in "tmc"}
-    trades = {trade.document_number: trade for trade in lookup.trade_names(sorted(registrations))} if registrations else {}
-    full = {company.document_number: company for company in companies([row.document_number for row in new])} if new else {}
+    # A company can hold several trade names, and a card has room for one. Three can matter: the one that brought it here, the one it had, and its best one in the typed place.
+    in_place = {one.row.document_number: one.row for one in in_order([one for one in weighed if one.row.source in TRADES and one.here])}
+    rows = {one.row.document_number: [one.row, in_place.get(one.row.document_number, one.row)] for one in ranked}
+    registrations = sorted({(row.document_number, row.record_id) for both in rows.values() for row in both if row.source in TRADES})
+    trades = {(trade.document_number, trade.registration_number): trade for trade in lookup.trade_names(registrations)} if registrations else {}
 
     def judged(company: Company, trade: TradeName | None) -> Candidate:
         found, = rank([] if trade else [company], business_name, city, limit=None, trade_names=[(company, trade)] if trade else [], zip_code=zip_code)
         return found
 
-    listed = dict(known)
-    for row in new:
-        company, trade = full.get(row.document_number), trades.get(row.document_number)
-        if company is None or row.source in "tmc" and trade is None:   # its record is gone since the lookup table was built
-            continue
-        found = judged(company, trade)
-        listed[row.document_number] = found if row.source != "p" or found.every_word else replace(found, found_by_registered_name=False)   # its card may not say that its registered name was found
-    for row in carried:
-        trade, held_before = trades.get(row.document_number), known[row.document_number]
-        if trade and (held_before.trade_name is None or trade.registration_number != held_before.trade_name.registration_number):
-            found = replace(judged(held_before.company, trade), found_by_registered_name=held_before.found_by_registered_name)
-            if found.trade_every_word or not held_before.trade_every_word:     # never a name that agrees with less than the one the card has
-                listed[row.document_number] = found
+    def card_of(number: str) -> Candidate | None:
+        """The company with the trade name under which its card agrees with the most of what was typed, by the function that writes the card's label. None when its record is gone since the lookup tables were built."""
+        held_before, company = known.get(number), known[number].company if number in known else full.get(number)
+        if company is None or held_before and held_before.every_word:       # its registered name says it all
+            return held_before
+        found_by, here = rows[number]
+        own = held_before or (judged(company, None) if found_by.source not in TRADES else None)
+        by_trade = [judged(company, trade) if (trade := trades.get((number, row.record_id))) else None for row in (found_by, here)]
+        ways = [one for one in (by_trade[0], own, by_trade[1]) if one]      # the first of equals stays
 
+        def agrees(one: Candidate) -> tuple:
+            fit = what_fits(Found([one]), business_name, city, zip_code, typed.street)[number]
+            return fit.both, fit.name, -fit.place
+        best = max(ways, key=agrees, default=None)
+        # Its card may not say that its registered name was found when another name was.
+        return best and replace(best, found_by_registered_name=held_before.found_by_registered_name if held_before else found_by.source == "r" or best.every_word)
+
+    listed = known | {number: card for number in rows if (card := card_of(number))}
     order = [one.row.document_number for one in ranked]
     order += [number for number in before if number not in set(order)]
-    return Reordered([listed[number] for number in order if number in listed], {one.row.document_number: one.row.record_id for one in top if one.row.source == "p" and one.row.record_id and one.row.document_number not in known})
+    return Reordered([listed[number] for number in order if number in listed], {one.row.document_number: one.row.record_id for one in ranked if one.row.source == "p" and one.row.record_id and one.row.document_number not in known})
 
 
 def last_step(search_backend, places_backend, read, business_name: str, city: str = "", zip_code: str = "") -> Callable[[list[Candidate]], Reordered] | None:

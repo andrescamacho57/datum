@@ -524,7 +524,7 @@ AT_THE_ADDRESS, IN_THE_PLACE, NEAR_THE_PLACE, UNDER_ANOTHER_NAME, ELSEWHERE = ra
 
 @dataclass(frozen=True)
 class Fit:
-    """What of a typed name and place one company's records agree with. It gives a card its label, decides who stands in front (comes_first) and whether a page shows one company alone."""
+    """What of a typed name and place one company's records agree with. It gives a card its label, decides its group in the list (label_group) and whether a page shows one company alone."""
 
     name: bool                              # a name of the company holds every typed word: its registered name, the trade name the search found, or the name of a site. A name that is one
                                             # slip away is only similar, because MARTINEZ is as near to MARTIN as POOLS is to POOLZ, and no score tells the two apart
@@ -675,14 +675,17 @@ def place_compared(city: str, zip_code: str, street: str) -> bool:
     return bool(city or zip_code or street_parts(street)[0])
 
 
-def comes_first(candidate: Candidate, fit: Fit, business_name: str) -> bool:
-    """Whether a company belongs to the ones that stand in front when a place was typed: its label says that name and place match (decision d53).
+def label_group(label: tuple[bool, bool | str | None], candidate: Candidate, business_name: str) -> int:
+    """Which group of the list a company stands in, by the label its card shows (decision d53): 0 for "Name and place match", 1 for "Name and city match" and "Name and area match", and 2 for every other label.
 
-    A company that is not active joins them only with its own full name: a closed shop may not
-    pass the open ones, and somebody who types the full name of a closed company means it.
+    A company that is not active stands in the first two only with its own full name: a closed
+    shop may not pass the open ones, and somebody who types the full name of a closed company
+    means it.
     """
     company = candidate.company
-    return fit.both and (company.status_code == "A" or core_key(company.entity_name) == core_key(business_name))
+    if company.status_code != "A" and core_key(company.entity_name) != core_key(business_name):
+        return 2
+    return {(True, True): 0, (True, "city"): 1, (True, "area"): 1}.get(label, 2)
 
 
 def principal_lines(company: Company) -> list[str]:
@@ -712,7 +715,7 @@ def on_second_line(fit: Fit, candidate: Candidate, city: str, zip_code: str, str
 
     The search doesn't read that line, so it brings no company to the page (d47). It keeps the
     label and the reasons from saying that no record is there, and the page puts its companies
-    in order by that label (comes_first).
+    in order by that label (label_group).
     """
     second = candidate.company.principal_address_2
     on_it = bool(second and road(split_unit(street)[0]).number and on_typed_street([split_unit(second)[0]], street))
@@ -954,9 +957,9 @@ def spellings_of(city: str) -> list[str]:
 
 
 def fitting_first(backend: PlacesBackend, found: Found, business_name: str, city: str, zip_code: str, street: str) -> list[Candidate]:
-    """The list with the companies in front that fit the typed name and place (comes_first). Inside both groups the order stays.
+    """The list with the companies in front that fit the typed name and place (label_group). Inside a group the order stays.
 
-    This decides who is among the few a page shows. The page then asks comes_first() once more
+    This decides who is among the few a page shows. The page then asks label_group() once more
     with the labels it prints, so its order and its labels can't tell two stories.
     """
     numbers = [candidate.company.document_number for candidate in found.pool if candidate.company.status_code == "A"]
@@ -964,8 +967,13 @@ def fitting_first(backend: PlacesBackend, found: Found, business_name: str, city
     sites: dict[str, tuple[Site, ...]] = {}
     for site in nearest_first(places, place_typed(backend, places, city, zip_code, street), Sign.read(business_name)):
         sites[site.document_number] = sites.get(site.document_number, ()) + (site,)
-    fits = what_fits(replace(found, sites=sites), business_name, city, zip_code, street)
-    return sorted(found.pool, key=lambda candidate: not comes_first(candidate, fits[candidate.company.document_number], business_name))
+    read = replace(found, sites=sites)
+    fits = what_fits(read, business_name, city, zip_code, street)
+
+    def group(candidate: Candidate) -> int:
+        fit = fits[candidate.company.document_number]
+        return label_group((fit.name, place_that_fits(read, candidate, fit, city, zip_code, street)), candidate, business_name)
+    return sorted(found.pool, key=group)
 
 
 class PostgresPlaces:

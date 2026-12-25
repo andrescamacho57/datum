@@ -100,7 +100,7 @@ from datum import wording
 from datum.models import Fact, Identification, SiteOnPage, read_extracted
 from datum.name_ranking import PostgresNameLookup
 from datum.last_step import LAST_STEP_SECONDS, Reordered, last_step
-from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, comes_first, companies_of, on_second_line, only_fit, place_compared, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
+from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, label_group, on_second_line, only_fit, place_compared, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
 from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_reasons
 from datum.search import AddressMatches, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, name_or_zip_code, search_kind, search_pool, shortlist, trade_name_evidence
 from datum.web import limits, site_text
@@ -593,8 +593,8 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         for found in (*listed, *short.not_shown):
             fit = fits[found.company.document_number]
             said[found.company.document_number] = (fit.name, place_that_fits(found_sites, found, fit, city, zip_code, street) if compared else None)
-        # The labels are final here, so here the companies that fit name and place go in front (decision d53), and the one that fits best before them (decision d42).
-        by_label = sorted(zip(short.levels, listed), key=lambda pair: not (compared and comes_first(pair[1], fits[pair[1].company.document_number], business_name)))
+        # The labels are final here, so here the companies are grouped by them (decision d53), and the one that fits best goes first (decision d42).
+        by_label = sorted(zip(short.levels, listed), key=lambda pair: label_group(said[pair[1].company.document_number], pair[1], business_name))
         in_order = sorted(by_label, key=lambda pair: pair[1].company.document_number != alone)
         cards = [card(level, found) for level, found in in_order]
         labels = [said[shown.document_number] for shown in cards]

@@ -233,7 +233,7 @@ def at_the_address(found: AddressMatches, case: Case, store_backend: PlacesBacke
 
 
 def with_the_rest(backend: SearchBackend, store_backend: PlacesBackend, pool: list[Candidate], business_name: str, city: str, street: str = "", last: bool = True) -> list[Candidate]:
-    """The steps the app takes after the name search: the locations on record, and then the last step, which puts the list in its final order (last_step.last_step). `last` is False when another order is tried, because the last step would undo it."""
+    """The steps the app takes after the name search: the locations on record, and then the last step, which puts the list in its final order (last_step.last_step). `last` is False when another order is tried, because the last step would undo it. The page then groups the few it shows by their labels once more, and only a street on a second address line, which no case has, can change the order there."""
     read = Extracted(business_name=business_name, city=city, street=street, is_specific=True)
     return with_sites(store_backend, pool, business_name, city, street=street, reorder=last_step(backend, store_backend, read, business_name, city) if last else None).pool
 

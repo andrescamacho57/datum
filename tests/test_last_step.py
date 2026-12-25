@@ -13,11 +13,13 @@ import pytest
 
 import datum.last_step as step
 import datum.web.app as web
+from datum import wording
 from datum.last_step import last_step, put_in_order
 from datum.models import Extracted
 from datum.name_ranking import read_fields
-from datum.places import FakePlaces, what_fits, with_sites
+from datum.places import FakePlaces, Found, label_group, what_fits, with_sites
 from datum.search import FakeBackend, TradeName, rank
+from datum.web import site_text
 from test_name_ranking import MIDDLES, FakeNameLookup, row
 from test_places import FETCHED, company, place
 from test_web import client_for, make
@@ -167,19 +169,49 @@ def test_the_page_shows_the_list_from_before_when_the_step_fails(trouble, caplog
     assert "company_name_places" not in caplog.text and "Quill" not in caplog.text
 
 
-@pytest.mark.parametrize("fields, line, second, store, why", [
-    ({"street": "814 A1A"}, "1 HEAD OFFICE RD", None, True, "a street address alone, without a city or a ZIP code"),
-    ({"street": "814 A1A", "zip_code": "32259"}, "SUITE 5", "814 A1A", False, "the street stands on the second address line, which only the page reads"),
-    ({"zip_code": "32256"}, "1 HEAD OFFICE RD", None, True, "a ZIP code alone"),
+STRANGER_SAYS = {"nowhere": "Only the name matches", "city": "Name and city match", "area": "Name and area match"}
+
+
+@pytest.mark.parametrize("fields, second_line, stranger, why", [
+    ({"street": "814 A1A"}, False, "nowhere", "a street address alone, without a city or a ZIP code"),
+    ({"street": "814 A1A", "zip_code": "32259"}, True, "nowhere", "the street stands on the second address line, which only the page reads"),
+    ({"zip_code": "32256"}, False, "nowhere", "a ZIP code alone"),
+    ({"street": "814 A1A", "city": "Jacksonville"}, False, "city", "the strangers are in the typed city, on another street"),
+    ({"street": "814 A1A", "zip_code": "32256"}, False, "area", "the strangers are in the typed ZIP code, on another street"),
+    ({"street": "814 A1A", "city": "Jacksonville"}, True, "city", "the same, and the street stands on the second address line"),
 ])
-def test_on_the_page_nobody_stands_above_a_company_whose_label_says_that_name_and_place_match(fields, line, second, store, why):
-    """The third review found both of the first two: the order was made before the last labels were, and for fewer kinds of notes."""
-    strangers = [company(f"L1000000000{at}", f"QUILL FERN {word} LLC") for at, word in enumerate(("ALPHA", "BRAVO", "CHARLIE", "DELTA", "ECHO", "FOXTROT")[:6 if store else 2], start=1)]
-    two = [replace(company(f"L2000000000{at}", f"QUILL FERN SHOP {word} LLC", city="JACKSONVILLE", zip_code="32258"), principal_address_1=line, principal_address_2=second) for at, word in enumerate(("ONE", "TWO"), start=1)]
-    stores = [place(f"9{at}", "QUILL FERN SHOP", one.document_number, street="814 A1A", zip5="32256") for at, one in enumerate(two)] if store else []
+def test_the_page_groups_its_companies_by_the_labels_it_prints(fields, second_line, stranger, why):
+    """Four reviews in a row found a kind of note where the order was made by another question than the label. Now it is made from the labels themselves."""
+    of_strangers = {"city": "JACKSONVILLE" if stranger == "city" else "BOSTON", "zip_code": {"city": "32210", "area": "32256"}.get(stranger, "02110")}
+    strangers = [company(f"L1000000000{at}", f"QUILL FERN {word} LLC", **of_strangers) for at, word in enumerate(("ALPHA", "BRAVO") if second_line else ("ALPHA", "BRAVO", "CHARLIE", "DELTA", "ECHO", "FOXTROT"), start=1)]
+    two = [replace(company(f"L2000000000{at}", f"QUILL FERN SHOP {word} LLC", city="JACKSONVILLE", zip_code="32258"), principal_address_1="SUITE 5" if second_line else "1 HEAD OFFICE RD", principal_address_2="814 A1A" if second_line else None)
+           for at, word in enumerate(("ONE", "TWO"), start=1)]
+    stores = [] if second_line else [place(f"9{at}", "QUILL FERN SHOP", one.document_number, street="814 A1A", zip5="32256") for at, one in enumerate(two)]
     # The step's own order puts the strangers first, so that only the labels can move the two.
-    lookup = FakeNameLookup([row(one.document_number, "QUILL FERN", "02110", "BOSTON") for one in strangers] + [row(one.document_number, "QUILL FERN AND MANY MORE WORDS", "02110", "BOSTON") for one in two])
+    lookup = FakeNameLookup([row(one.document_number, "QUILL FERN", one.principal_zip, one.principal_city) for one in strangers] + [row(one.document_number, "QUILL FERN AND MANY MORE WORDS", "02110", "BOSTON") for one in two])
     text = page(lookup, [*strangers, *two], stores, business_name="Quill Fern", **fields).text
-    labels = re.findall(r"Name and place match|Only the name matches", text[text.index("QUILL FERN"):])
-    assert text.count("QUILL FERN SHOP ") >= 2 and max(text.index(one.entity_name) for one in two) < min(text.index(one.entity_name) for one in strangers if one.entity_name in text), why
-    assert labels[:2] == ["Name and place match"] * 2 and "Only the name matches" in labels, why
+    cards = [text.index(one.entity_name) for one in two] + [text.index(one.entity_name) for one in strangers if one.entity_name in text]
+    assert max(cards[:2]) < min(cards[2:]), why
+    labels = re.findall("|".join(["Name and place match", *STRANGER_SAYS.values()]), text[min(cards):])
+    assert labels[:2] == ["Name and place match"] * 2 and STRANGER_SAYS[stranger] in labels[2:], why
+
+
+def test_a_card_keeps_the_trade_name_registered_in_the_typed_place():
+    """A company with one trade name in the typed ZIP code and a closer one elsewhere: the second may not take the place agreement from the card."""
+    owner = company("T1", "BROOK HOLDINGS LLC")
+    trades = [trade("T1", "QUILL FERN MARKET CAFE", "G1"), trade("T1", "QUILL FERN", "G2", "32256", "JACKSONVILLE")]
+    lookup = FakeNameLookup([row("T1", trades[1].trade_name, "32256", "JACKSONVILLE", source="m", record_id="G2"), row("T1", trades[0].trade_name, source="m", record_id="G1")], trades, common=("MARKET", "CAFE"))
+    for pool in (rank([], "Quill Fern", "", limit=None, trade_names=[(owner, trades[0])], zip_code="32259"), []):      # on the list from before, and found only here
+        kept, = again(pool, lookup, [owner], "Quill Fern", "32259").pool
+        assert kept.trade_name.registration_number == "G1" and what_fits(Found([kept]), "Quill Fern", "", "32259")["T1"].both
+
+
+def test_the_page_of_matching_rules_tells_the_order_as_the_code_makes_it():
+    active, closed = rank([company("T1", "QUILL FERN SHOP LLC"), company("T2", "QUILL FERN MARKET LLC", "I")], "Quill Fern", "", limit=None)
+    groups = {label: label_group(label, active, "Quill Fern") for label in wording.MATCH_LABELS}
+    first, second = ([wording.MATCH_LABELS[label] for label, group in groups.items() if group == at] for at in (0, 1))
+    assert (first, second) == (["Name and place match"], ["Name and city match", "Name and area match"])
+    text = " ".join(line for _, lines in site_text.MATCHING_SECTIONS for line in lines)
+    assert 'First come the active companies labeled "Name and place match", then the ones labeled "Name and city match" or "Name and area match", and then all the others.' in text
+    assert "A company that is not active joins the first two groups only when you typed its full name." in text
+    assert label_group((True, True), closed, "Quill Fern") == 2 and label_group((True, True), closed, "Quill Fern Market") == 0
