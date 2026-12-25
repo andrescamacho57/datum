@@ -2430,6 +2430,38 @@ def test_every_question_of_a_search_gets_only_the_time_the_ones_before_it_left()
     assert limited.transaction() == "a savepoint"                         # whatever else a backend asks of its connection still answers
 
 
+def test_a_step_the_search_can_do_without_stops_before_the_search_does():
+    # Fails if a slow last step can take the time that the steps behind it need, or can run past the search's own end.
+    clock = Clock()
+    conn = SlowConnection(clock, takes=5)
+    limited = limits.TimeLimited(conn, seconds=20, clock=lambda: clock.now)
+    limited.execute("the search")
+    limited.stopping_after(12).execute("the last step")
+    limited.stopping_after(30).execute("another")
+    assert [one for one in conn.sent if isinstance(one, int)] == [20_000, 7_000, 10_000]      # counted from the start of the search
+    clock.now += 1
+    with pytest.raises(limits.SearchTookTooLong):
+        limited.stopping_after(12).execute("too late")
+
+
+def test_the_real_start_gives_the_last_step_less_time_than_the_search(monkeypatch):
+    # Fails if the step gets the whole search's time: a slow one would then leave nothing for the steps behind it, and the page would fail.
+    import sys
+    import types
+    from contextlib import nullcontext
+
+    import anthropic
+    import psycopg
+
+    monkeypatch.setitem(sys.modules, "datum.extract", types.SimpleNamespace(extract_fields=None))
+    monkeypatch.setattr(anthropic, "Anthropic", lambda **options: object())
+    monkeypatch.setattr(psycopg, "connect", lambda dsn: nullcontext(types.SimpleNamespace(execute=lambda *question: None)))
+    monkeypatch.setattr(web, "create_app", lambda code, extract, open_backends, **settings: open_backends)
+    with web.create_app_from_environment()() as (search_backend, *_):
+        whole, step = search_backend.conn, search_backend.name_lookup.conn
+        assert step.conn is whole.conn and step.ends == whole.began + web.LAST_STEP_SECONDS < whole.ends
+
+
 def test_less_than_a_millisecond_left_is_no_time_left():
     # Fails if the rest is rounded to 0 and sent, which would switch the limit off.
     clock = Clock()

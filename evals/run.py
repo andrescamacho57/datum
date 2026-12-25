@@ -112,7 +112,10 @@ from pathlib import Path                    # file paths that work on any operat
 REPO_ROOT = Path(__file__).resolve().parents[1]            # this file is evals/run.py → go up 1 folder to the repo root
 sys.path.insert(0, str(REPO_ROOT / "src"))                 # so `import datum.search` works when this is run as python -m evals.run
 
-from datum.places import AtAddress, PlacesBackend, PostgresPlaces, address_order, companies_of, sites_at, with_sites, without_inactive  # noqa: E402  (the path line above has to come first)
+from datum.last_step import last_step  # noqa: E402  (the path line above has to come first)
+from datum.models import Extracted  # noqa: E402
+from datum.name_ranking import PostgresNameLookup  # noqa: E402
+from datum.places import AtAddress, PlacesBackend, PostgresPlaces, address_order, companies_of, sites_at, with_sites, without_inactive  # noqa: E402
 from datum.search import (  # noqa: E402
     COMPANY_COLUMNS, CANDIDATE_POOL, RANK_ORDER, SHORTLIST_SIZE, AddressBackend, AddressMatches, Candidate, Company, PostgresBackend, SearchBackend, address_after_no_name, address_search,
     by_city_then_words, by_similarity_then_city, by_words_then_city, company_from_row, search_kind, search_pool, shortlist,
@@ -229,6 +232,17 @@ def at_the_address(found: AddressMatches, case: Case, store_backend: PlacesBacke
     return address_order(found.active, without_inactive(at, companies_of(store_backend, at.in_unit + at.others)))
 
 
+def with_the_rest(backend: SearchBackend, store_backend: PlacesBackend, pool: list[Candidate], business_name: str, city: str, street: str = "", last: bool = True) -> list[Candidate]:
+    """The steps the app takes after the name search: the locations on record, and then the last step, which puts the list in its final order (last_step.last_step). `last` is False when another order is tried, because the last step would undo it. The page then groups the few it shows by their labels once more, and only a street on a second address line, which no case has, can change the order there."""
+    read = Extracted(business_name=business_name, city=city, street=street, is_specific=True)
+    return with_sites(store_backend, pool, business_name, city, street=street, reorder=last_step(backend, store_backend, read, business_name, city) if last else None).pool
+
+
+def name_lookup_of(conn) -> PostgresNameLookup | None:
+    """The questions of the last step, or None on a database that has no lookup tables yet."""
+    return PostgresNameLookup(conn) if conn.execute("select to_regclass('company_name_places')").fetchone()[0] else None
+
+
 def stores_of(conn) -> PostgresPlaces | None:
     """The backend of the locations on record, or None on a database that has no stores table yet."""
     return PostgresPlaces(conn) if conn.execute("select to_regclass('company_places')").fetchone()[0] else None
@@ -276,7 +290,7 @@ def run_cases(cases: list[Case], backend: SearchBackend, order: Callable[[Candid
         else:
             pool = search_pool(backend, case.business_name, case.city, order=order)
             if store_backend is not None:
-                pool = with_sites(store_backend, pool, case.business_name, case.city, street=case.street).pool
+                pool = with_the_rest(backend, store_backend, pool, case.business_name, case.city, case.street, last=order == RANK_ORDER)
             numbers = [c.company.document_number for c in pool]
             at_address = address_after_no_name(address_backend, case.street, case.city) if not pool and address_backend is not None else None
             there = at_the_address(at_address, case, store_backend) if at_address is not None else []
@@ -547,7 +561,7 @@ def time_searches(backend: SearchBackend, inputs: list[tuple[str, str]], store_b
     for business_name, city in inputs:
         started = time.perf_counter()                              # a clock for measuring durations
         pool = search_pool(backend, business_name, city)
-        shortlist(with_sites(store_backend, pool, business_name, city).pool if store_backend is not None else pool, city_given=bool(city))
+        shortlist(with_the_rest(backend, store_backend, pool, business_name, city) if store_backend is not None else pool, city_given=bool(city))
         seconds.append(time.perf_counter() - started)
     return seconds
 
@@ -749,6 +763,8 @@ def main(argv: list[str] | None = None) -> int:
         with psycopg.connect(os.environ.get("DATUM_PG_DSN", "dbname=datum_dev")) as conn:
             backend_class, label = RETRIEVERS[args.retrieve]
             backend = backend_class(conn)
+            if args.retrieve == "narrow":       # the app's own search: its last step too
+                backend.name_lookup = name_lookup_of(conn)
             exit_code = evaluate(cases, drafts, backend, f"postgres ({label})", address_backend=backend, before=args.before, try_order=args.try_order, store_backend=stores_of(conn))
             test_inputs = [(c.business_name, c.city) for c in cases if c.is_specific]
 

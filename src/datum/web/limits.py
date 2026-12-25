@@ -144,7 +144,7 @@ class TimeLimited:
     """
 
     def __init__(self, conn, seconds: float = SEARCH_SECONDS, clock: Callable[[], float] = time.monotonic):
-        self.conn, self.clock, self.ends = conn, clock, clock() + seconds
+        self.conn, self.clock, self.began, self.ends = conn, clock, (now := clock()), now + seconds
 
     def execute(self, sql, values=None):
         milliseconds = int((self.ends - self.clock()) * 1000)
@@ -157,6 +157,12 @@ class TimeLimited:
             if getattr(error, "sqlstate", None) == QUERY_CANCELED:
                 raise SearchTookTooLong from None
             raise
+
+    def stopping_after(self, seconds: float) -> "TimeLimited":
+        """The same connection for a step the search can do without: it has to end `seconds` after the search began, so that the steps behind it keep the rest of the time."""
+        part = type(self)(self.conn, 0, self.clock)
+        part.ends = min(self.ends, self.began + seconds)
+        return part
 
     def __getattr__(self, name: str):
         """Python calls this for whatever this class lacks: the connection's own answers."""
