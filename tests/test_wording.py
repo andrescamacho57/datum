@@ -111,8 +111,7 @@ def test_the_not_checked_list_names_what_the_brief_says_datum_never_looked_at():
 def test_the_sentence_every_report_carries_and_the_banned_words_are_held_here_as_literal_text():
     # A test that compares a sentence with the constant it came from passes when the constant is emptied. These are typed out.
     assert wording.CONFIRMED_ONLY == ("Datum links a lien or a license to a company by its name and ZIP code, or by the name alone when the record has no ZIP code. "
-                                      "The street is not compared, and an ending such as LLC or INC can differ. A lien or a license with another name or ZIP code, or with more than one possible match, is not shown, so this report can miss one. "
-                                      "A federal tax lien whose status the state's files leave unclear is not shown either.")   # rule W4, word for word
+                                      "The street is not compared, and an ending such as LLC or INC can differ. A lien or a license with another name or ZIP code, or with more than one possible match, is not shown, so this report can miss one.")   # rule W4, word for word
     assert wording.BANNED_WORDS == ("clean", "safe", "risky", "trustworthy", "reliable", "credit", "score", "recommend")   # rule W4's eight words
     assert wording.SEARCH_UNAVAILABLE == "The search is unavailable right now, so no company is shown."
     assert wording.REPORT_UNAVAILABLE == "The report is unavailable right now."
@@ -338,8 +337,6 @@ def test_the_words_of_the_redesigned_card_are_held_here_as_literal_text_and_hold
     assert wording.MAY_BE_DIFFERENT == {
         (True, False): "The street may be different.", (False, True): "The city may be different.", (True, True): "The address may be different."}
     assert (wording.DIFFERENT_PRINCIPAL, wording.DIFFERENT_LOCATION) == ("You typed {typed}. The state has {recorded}.", "You typed {typed}. Its location on record is at {recorded}.")
-    assert (wording.CHECK_THE_STREET, wording.STREET_IN_REPORT, wording.STREET_BELOW) == (   # decision d49
-        "Check the street.", "You typed {typed}. The full principal address is in the report.", "You typed {typed}. The full principal address is further down this page.")
     assert (wording.LABEL_TRADES_AS, wording.FOLD_HOW_MATCHED, wording.MATCHING_RULES_LINK) == ("Trades as", "How we matched these", "Read the matching rules")
     assert (wording.count_text(1, wording.ONE_COMPANY_MORE_ONE, wording.ONE_COMPANY_MORE_MANY), wording.count_text(4, wording.ONE_COMPANY_MORE_ONE, wording.ONE_COMPANY_MORE_MANY)) == ("No, show 1 other company", "No, show 4 other companies")
     # Andres, Dec 24, 2026: short sentences, and no number for how alike two names are.

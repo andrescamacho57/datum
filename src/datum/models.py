@@ -153,7 +153,7 @@ class SitesInReport(Frozen):
 class Difference(Frozen):
     """The typed address beside the one on record, when the two are not the same (decision d47)."""
 
-    headline: str                           # one of wording.MAY_BE_DIFFERENT, or wording.CHECK_THE_STREET when no page but the report may print the one on record
+    headline: str                           # one of wording.MAY_BE_DIFFERENT
     detail: Fact                            # both addresses, with the source of the one on record. The typed one is what the extraction step read
     says_the_place: bool                    # True when the two show that the whole place differs, and not the street alone beside a typed ZIP code
 
