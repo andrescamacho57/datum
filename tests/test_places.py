@@ -353,6 +353,8 @@ def test_when_the_stores_name_more_companies_than_can_join_the_one_in_the_typed_
     local, big = company("T9", "MERIDIAN WEST LLC", city="JACKSONVILLE"), company("T4", "OSPREY SOUTH LLC")
     found = found_for("quill and fern", [BRAND], stores(5, "T4", city="TAMPA") + stores(1, "T9") + [place("far", "QUILL & FERN", "T9", street="90 OAK ST", city="TAMPA")], city="Jacksonville", more=[local, big])
     assert order(found) == ["T9", "T1"] and found.pool[0].city_match
+    park = place("park", "QUILL & FERN", "T9", street="80 OAK ST", city="JACKSONVILLE PARK", at=(27.80, -81.66))             # a far town that begins with the typed one is the typed place here too
+    assert order(found_for("quill and fern", [BRAND], stores(5, "T4", city="TAMPA") + [park], city="Jacksonville", more=[local, big])) == ["T9", "T1"]
     # The ones that could not join are no less there. T4 joins with its two stores in the ZIP code, and T9 is cut off with one: so T4 may not seem to be the only one.
     theirs = [replace(record, zip5=HERE) for record in stores(2, "T4")]
     for its_zip, alone in ((HERE, ""), (NEAR, "T4")):
