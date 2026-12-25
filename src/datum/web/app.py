@@ -163,7 +163,7 @@ class Picks:
     address, where a browser history or a log would keep it. So the shortlist page carries a
     random token, and this object keeps what the token stands for, in memory only.
 
-    It also keeps the page itself, which GET /results/{token} gives back (decision d44). A
+    It also keeps the page itself, which GET /results/{code} gives back (decision d44). A
     page that answers a POST can't be shown again by the Back button: the browser would have
     to send the search a second time, and Chrome shows an error page in its place. Keeping
     the page and not only the fields means that Back is instant, and that nobody can make the
