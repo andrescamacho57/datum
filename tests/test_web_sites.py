@@ -19,14 +19,18 @@ import pytest
 import datum.web.app as web
 import report_fixtures as fx
 from datum import wording
-from datum.places import FakePlaces, PostgresPlaces, Site
+from datum.places import AT_THE_ADDRESS, FakePlaces, Found, PostgresPlaces, Site, only_fit, stands_alone, what_fits
 from datum.report_builder import MOST_IN_FOLD, ZIP_REACH, candidate_for_page, is_nearest, shown_zip, site_for_page, with_locations
-from datum.search import TradeName, rank
+from datum.search import MOST_BY_ONE_NAME, FakeBackend, TradeName, evidence, everyone_by_that_name, name_key, rank, same_city
 from datum.web.limits import TimeLimited
 from test_web import client_for, make, nobody_by_name
 
 CHAIN = fx.LIEN_COMPANY                     # INVENTED AIR CONDITIONING, LLC, active, principal address in Boynton Beach
 MIDDLES = {"33426": (26.53, -80.08), "33101": (25.77, -80.20), "MIAMI": (25.77, -80.20)}
+
+
+def nowhere(zip_codes, city):
+    raise LookupError("no distance is needed here")
 
 
 def page_for(places, companies=None, middles=MIDDLES, app_places=None, by_name=None, **fields):
@@ -139,35 +143,233 @@ def test_a_company_found_through_its_store_says_why_it_is_on_the_list_and_cites_
                   companies=companies, by_name=[], places=FakePlaces([store], companies, MIDDLES))
     page = client_for(app).post("/search", data={"note": "a note"})
     card, text = cards(page.text)[0], words(page.text)
-    assert "LEGAL NAME HOLDINGS INC" in text and "Trades as QUILL & FERN #4" in text and "Possible match" in text
-    assert "This is only a POSSIBLE match: the business name you typed fits one of this company's locations on record. Check that it is the company you mean." in text
+    assert "LEGAL NAME HOLDINGS INC" in text and "Trades as QUILL & FERN #4" in text and "Name and place match" in text and "Is this the company you mean?" in text
     why = card[card.index('<details class="fold why">'):]
     assert "The name QUILL & FERN #4 holds every word of the business name you typed, apart from" in words(why) and "It is the name on record for one of this company's locations." in words(why)
     assert 'href="https://gis.fdacs.gov/9001"' in why.split("</ul>")[0]      # the reason is the store record's statement, so it cites that record
 
 
-@pytest.mark.parametrize("sign, zip_code, on_the_card, denied_on_the_report", [
-    ("QUILL & FERN #4", "33426", "POSSIBLE_CAUTION_SITE", False),              # the location's name holds every typed word
-    ("QUILL SUPPLIES", "33426", "POSSIBLE_CAUTION_SHORT", False),              # another name, in the typed ZIP code
-    ("QUILL SUPPLIES", "32399", "POSSIBLE_CAUTION", True),                     # another name in another town: nothing on the card agrees
+@pytest.mark.parametrize("sign, zip_code, label, caution", [
+    ("QUILL & FERN #4", "33426", "Name and place match", ""),              # the location's name holds every typed word
+    ("QUILL SUPPLIES", "33426", "Similar name, place matches", "The place matches, and the name is only similar"),              # another name, in the typed ZIP code
+    ("QUILL SUPPLIES", "32399", "Similar name only", "The name is only similar to the one you typed, and nothing Datum compared puts this company in the place you typed."),   # another name in another town: nothing on the card agrees
 ])
-def test_neither_the_card_nor_its_report_denies_a_location_that_agrees(sign, zip_code, on_the_card, denied_on_the_report):
-    owner = replace(next(c for c in fx.load_companies() if c.document_number == CHAIN), entity_name="QUILL FERNS HOLDINGS LLC", name_key="QUILL FERNS HOLDINGS LLC", principal_zip="10001")
+def test_neither_the_card_nor_its_report_denies_a_location_that_agrees(sign, zip_code, label, caution):
+    owner = replace(next(c for c in fx.load_companies() if c.document_number == CHAIN), entity_name="QUILL FARMS HOLDINGS LLC", name_key="QUILL FARMS HOLDINGS LLC", principal_zip="10001")
     app, _ = make(extract=lambda typed: {"business_name": "quill and fern", "city": "", "street": "", "is_specific": True, "zip_code": zip_code},
                   companies=[owner], places=FakePlaces([fx.a_location("9001", sign, CHAIN)], [owner], {**MIDDLES, "32399": (30.44, -84.28)}))
     browser = client_for(app)
     page = browser.post("/search", data={"note": "a note"}).text
-    said = [wording.POSSIBLE_CAUTION_SITE, wording.POSSIBLE_CAUTION_SHORT, wording.POSSIBLE_CAUTION]
-    assert [line for line in said if line in words(cards(page)[0])] == [getattr(wording, on_the_card)]
+    assert f'<span class="tag">{label}</span>' in cards(page)[0]
     report = words(browser.get(re.search(r'href="(/company/[^"]+)"', page).group(1)).text)
-    assert (wording.POSSIBLE_CAUTION in report) is denied_on_the_report and (wording.POSSIBLE_CAUTION_SHORT in report) is not denied_on_the_report
+    assert caution in report and ("Check that this is" in report) is bool(caution)
 
 
-def test_a_location_at_the_typed_street_address_agrees_though_its_name_and_its_town_do_not():
-    owner = replace(next(c for c in fx.load_companies() if c.document_number == CHAIN), entity_name="QUILL FERNS HOLDINGS LLC", name_key="QUILL FERNS HOLDINGS LLC", principal_zip="10001")
+def test_a_location_at_the_typed_street_address_agrees_though_its_name_does_not_and_in_another_town_it_does_not():
+    owner = replace(next(c for c in fx.load_companies() if c.document_number == CHAIN), entity_name="QUILL FARMS HOLDINGS LLC", name_key="QUILL FARMS HOLDINGS LLC", principal_zip="10001")
     store = replace(MIAMI, place_name="QUILL SUPPLIES", name_key="QUILL SUPPLIES")
-    text = words(page_for([store], companies=[owner], business_name="quill and fern", street="7 invented ave", zip_code="33426").text)
-    assert wording.SITE_HERE in text and wording.POSSIBLE_CAUTION_SHORT in text and wording.POSSIBLE_CAUTION not in text
+    for zip_code, label in (("33101", "Similar name, place matches"), ("33426", "Similar name only")):      # 7 Invented Ave stands in many towns
+        text = words(page_for([store], companies=[owner], business_name="quill and fern", street="7 invented ave", zip_code=zip_code).text)
+        assert wording.SITE_HERE in text and label in text and "The same street address elsewhere counts only within those 25 miles" in text
+
+
+def test_a_report_shows_the_location_that_decided_what_the_card_said():
+    note = {"business_name": "Invented Air", "city": "", "street": "", "is_specific": True, "zip_code": "33426"}
+
+    def report_for(companies, places):
+        browser = client_for(make(extract=lambda typed: dict(note), companies=companies, places=FakePlaces(places, companies, MIDDLES))[0])
+        page = browser.post("/search", data={"note": "a note"}).text
+        return browser.get(re.search(r'href="(/company/[^"]+)"', page).group(1)).text
+
+    by_the_store = report_for(elsewhere(), [STORE])
+    shown = words(by_the_store)
+    assert "Name and place match" in shown and f"{wording.LABEL_MATCHED_AT}: INVENTED AIR #1" in shown
+    assert STORE.source_url in by_the_store and STORE.citation in shown[shown.index(wording.LABEL_MATCHED_AT):]   # the claim and its record on one page
+    home = [replace(elsewhere()[0], principal_zip="33426")]
+    assert wording.LABEL_MATCHED_AT not in report_for(home, [STORE])                      # its own record has the ZIP code, and that record is on the report already
+
+
+@pytest.mark.parametrize("typed, said", [({"zip_code": "33426"}, "mailing address in ZIP code 33426"), ({"city": "Boynton Beach"}, "mailing address in BOYNTON BEACH"),
+                                         ({"city": "Palm Beach"}, "PALM BEACH as its county")])
+def test_a_report_shows_the_registration_whose_place_decided_what_the_card_said(typed, said):
+    owner = elsewhere(entity_name="LEGAL HOLDINGS LLC", name_key="LEGAL HOLDINGS LLC")[0]
+    trade = TradeName(document_number=CHAIN, trade_name="QUILLIX", registration_number="X26000900009", status="active", filed_date=fx.BUILT_ON, expiration_date=fx.BUILT_ON.replace(year=2031),
+                      source_url="https://dos.sunbiz.org/ficinam.html", fetched_at=owner.fetched_at, fetched_at_is_approximate=False,
+                      mailing_zip="33426", mailing_city="BOYNTON BEACH", registration_county="PALM BEACH")
+    note = {"business_name": "quillix", "city": "", "street": "", "is_specific": True, "zip_code": "", **typed}
+    app, _ = make(extract=lambda note_text: dict(note), companies=[owner], by_name=[], trade_names=[(owner, trade)], places=FakePlaces([], [owner], MIDDLES))
+    browser = client_for(app)
+    page = browser.post("/search", data={"note": "a note"}).text
+    report = words(browser.get(re.search(r'href="(/company/[^"]+)"', page).group(1)).text)
+    assert "Name and place match" in report
+    shown = report[report.index(wording.LABEL_MATCHED_BY):]
+    assert said in shown and "X26000900009" in shown and "fetched" in shown
+
+
+def test_a_card_says_what_the_registration_says_when_its_name_is_only_similar():
+    owner = elsewhere(entity_name="LEGAL HOLDINGS LLC", name_key="LEGAL HOLDINGS LLC")[0]
+    trade = TradeName(document_number=CHAIN, trade_name="ZENTRIQ PLUMBING", registration_number="X26000900009", status="active", filed_date=fx.BUILT_ON, expiration_date=fx.BUILT_ON.replace(year=2031),
+                      source_url="https://dos.sunbiz.org/ficinam.html", fetched_at=owner.fetched_at, fetched_at_is_approximate=False, mailing_zip="33426", mailing_city="BOYNTON BEACH", registration_county="PALM BEACH")
+    note = {"business_name": "Zentriq Plumbng", "city": "Palm Beach", "street": "", "is_specific": True}
+    page = client_for(make(extract=lambda typed: dict(note), companies=[owner], by_name=[], trade_names=[(owner, trade)], places=FakePlaces([], [owner], MIDDLES))[0]).post("/search", data={"note": "a note"}).text
+    card = words(cards(page)[0])
+    assert "Similar name, place matches" in card and "The registration of the trade name ZENTRIQ PLUMBING names PALM BEACH as its county." in card
+
+
+def test_a_company_whose_store_in_the_typed_place_has_another_name_says_so_and_is_not_called_similar():
+    owner = elsewhere(entity_name="LEGAL HOLDINGS LLC", name_key="LEGAL HOLDINGS LLC")[0]
+    stores = [replace(MIAMI, place_name="QUILL & FERN #4", name_key="QUILL FERN"), replace(STORE, place_name="NAIL BAR", name_key="NAIL BAR")]
+    note = {"business_name": "quill and fern", "city": "", "street": "", "is_specific": True, "zip_code": "33426"}
+    browser = client_for(make(extract=lambda typed: dict(note), companies=[owner], places=FakePlaces(stores, [owner], MIDDLES))[0])
+    page = browser.post("/search", data={"note": "a note"}).text
+    report = words(browser.get(re.search(r'href="(/company/[^"]+)"', page).group(1)).text)
+    assert "Which company do you mean?" in page and "Name and place match different records" in page
+    assert "its location in or near the place you typed is on record under another name" in report and f"{wording.LABEL_MATCHED_AT}: NAIL BAR" in report
+
+
+def test_nobody_stands_alone_when_the_register_has_another_with_the_typed_words_in_the_typed_place():
+    """The lookup hands back the first company only, as the real one does for a name with a word between the typed ones. The register is asked for the words themselves."""
+    here = replace(elsewhere(entity_name="QUILL BUILDERS LLC", name_key="QUILL BUILDERS LLC")[0], principal_zip="33426", principal_city="MIAMI", principal_address_1="7 INVENTED AVE")
+
+    def other(name="QUILL BREEZE BUILDERS LLC", **changes):
+        return replace(here, **({"document_number": "T9", "entity_name": name, "name_key": name} | changes))
+
+    def trading(name="QUILL BREEZE BUILDERS", mailing_zip="33426", status="active", mailing_city=None):
+        return (other("LEGAL HOLDINGS LLC", principal_zip="33101", principal_city="TAMPA"), TradeName(
+            document_number="T9", trade_name=name, registration_number="X26000900001", status=status, filed_date=fx.BUILT_ON, expiration_date=fx.BUILT_ON.replace(year=2031), mailing_zip=mailing_zip, mailing_city=mailing_city,
+            source_url="https://dos.sunbiz.org/ficinam.html", fetched_at=here.fetched_at, fetched_at_is_approximate=False))
+
+    def stands_open(companies, trade_names, down=False, **typed):
+        app, _ = make(extract=lambda note: {"business_name": "Quill Builders", "city": "", "street": "", "is_specific": True, **typed}, companies=[here, *companies], trade_names=trade_names)
+        backend = app.state.search_backend
+        backend.nearest, backend.by_trade_name = lambda key, limit: [here], lambda key, limit: []
+        if down:
+            backend.trading_with = lambda *asked: 1 / 0
+        return "Is this the company you mean?" in client_for(app).post("/search", data={"note": "a note"}).text
+
+    zip_code, city = {"zip_code": "33426"}, {"city": "Miami"}
+    street = {**zip_code, "street": "7 Invented Ave"}
+    for typed, companies, trade_names, alone in (
+            (zip_code, [], [], True), (zip_code, [other()], [], False), (city, [other()], [], False), (zip_code, [other(principal_zip="33101")], [], True), (city, [other(principal_city="TAMPA", principal_zip="33601")], [], True),
+            (street, [other()], [], False), (street, [other(principal_address_1="9 QUARTZ RD")], [], True), (city, [], [trading(mailing_city="MIAMI")], False), (city, [], [trading(mailing_city="TAMPA")], True),
+            (zip_code, [other(status_code="I")], [], True), (zip_code, [other("QUILL BREEZE LLC")], [], True), (zip_code, [], [trading()], False), (zip_code, [], [trading(mailing_zip="33101")], True),
+            (zip_code, [], [trading(status="expired")], True), (zip_code, [], [trading(mailing_zip="33101"), trading()], False),          # one company, and its second trade name is the one here
+            (zip_code, [other(document_number=f"T{n}", principal_zip="33101") for n in range(10, 9 + MOST_BY_ONE_NAME)], [], False)):       # too many to read, so nobody can say
+        assert stands_open(companies, trade_names, **typed) == alone, (typed, companies[:1], trade_names)
+    assert not stands_open([], [], down=True, **zip_code)
+
+
+@pytest.mark.parametrize("typed, other", [("quills builders", "QUILL'S BREEZE BUILDERS LLC"), ("dangles menders", "DANGLE'S BREEZE MENDERS LLC"), ("quills menders", "QUILL'S BREEZE MENDER'S LLC"), ("quills menders", "QUILL'S BREEZE MENDERS LLC"), ("quill's builders", "QUILLS BREEZE BUILDERS LLC"), ("quill and builders", "QUILL & BREEZE BUILDERS LLC"),
+                                          ("oquill builders", "O'QUILL BREEZE BUILDERS LLC"), ("o'quill builders", "OQUILL BREEZE BUILDERS LLC"), ("oquills builders", "O'QUILL'S BREEZE BUILDERS LLC"), ("dangle builders", "D'ANGLE BREEZE BUILDERS LLC")])
+def test_the_register_is_asked_for_every_spelling_of_the_typed_words(typed, other):
+    companies = [replace(elsewhere()[0], document_number=f"T{at}", entity_name=name, name_key=name_key(name), principal_zip="33426") for at, name in enumerate((typed.upper(), other))]
+    everyone = everyone_by_that_name(FakeBackend(companies), typed)
+    assert {company.document_number for company, _ in everyone} == {"T0", "T1"}
+    pool = rank(companies[:1], typed, zip_code="33426")
+    fits = what_fits(Found(pool), typed, zip_code="33426")
+    assert only_fit(pool, fits) == "T0"
+    assert not stands_alone("T0", Found(pool), fits, everyone, nowhere, typed, zip_code="33426") and stands_alone("T0", Found(pool), fits, everyone[:1], nowhere, typed, zip_code="33426")
+    trade = TradeName(document_number="T0", trade_name=other, registration_number="X26000900001", status="active", filed_date=fx.BUILT_ON, expiration_date=fx.BUILT_ON.replace(year=2031),
+                      source_url="https://dos.sunbiz.org/ficinam.html", fetched_at=companies[0].fetched_at, fetched_at_is_approximate=False)
+    under_it = rank([], typed, trade_names=[(replace(companies[0], entity_name="LEGAL HOLDINGS LLC", name_key="LEGAL HOLDINGS LLC"), trade)])
+    assert what_fits(Found(under_it), typed)["T0"].name and what_fits(Found(rank(companies[1:], typed)), typed)["T1"].name   # a trade name is read like a registered one
+
+
+def searched_for_quill(companies, typed):
+    app, _ = make(extract=lambda note: {"business_name": "Quill Builders", "city": "", "street": "", "is_specific": True, **typed}, companies=companies)
+    return words(client_for(app).post("/search", data={"note": "a note"}).text)
+
+
+def test_the_state_s_short_form_of_a_city_is_the_city():
+    for typed, on_record in (("Fort Pierce", "FT PIERCE"), ("Ft. Pierce", "FORT  PIERCE"), ("West Palm Beach", "W PALM BCH"), ("North Miami", "N. MIAMI"), ("Mount Dora", "MT DORA"), ("Miami", "MIAMI, FL")):
+        assert same_city(typed, on_record), (typed, on_record)
+    assert not same_city("Miami", "N MIAMI") and not same_city("Fort Pierce", "FT MYERS") and not same_city("", "FT PIERCE") and not same_city("Miami", None)
+    here = replace(elsewhere(entity_name="QUILL BUILDERS LLC", name_key="QUILL BUILDERS LLC")[0], principal_city="FT PIERCE")
+    trade = TradeName(document_number="T2", trade_name="QUILL BUILDERS", registration_number="X26000900001", status="active", filed_date=fx.BUILT_ON, expiration_date=fx.BUILT_ON.replace(year=2031), mailing_city="FT PIERCE",
+                      source_url="https://dos.sunbiz.org/ficinam.html", fetched_at=here.fetched_at, fetched_at_is_approximate=False)
+    signed = replace(here, document_number="T2", entity_name="LEGAL HOLDINGS LLC", name_key="LEGAL HOLDINGS LLC", principal_city="TAMPA")
+    fits = what_fits(Found(rank([here], "quill builders", "Fort Pierce", trade_names=[(signed, trade)])), "quill builders", "Fort Pierce")
+    assert fits[here.document_number].both and fits["T2"].both
+    in_words = searched_for_quill([here], {"city": "Fort Pierce"})
+    assert "Name and place match" in in_words and "Its principal city on record is FT PIERCE, which is the city you gave in another spelling." in in_words and "does not begin with" not in in_words
+    assert "which is the city you gave" not in searched_for_quill([replace(here, principal_city="FT MYERS")], {"city": "Fort Pierce"})
+    assert wording.EVIDENCE_CITY_IN_SHORT.format(city="FT PIERCE") in evidence(rank([here], "quill builders", "Fort Pierce")[0], city_given=True)
+    shown = candidate_for_page(rank([here], "quill builders", "Fort Pierce")[0], "Strong", True)
+    assert wording.EVIDENCE_CITY_IN_SHORT.format(city="FT PIERCE") in [reason.text for reason in shown.matched]          # it gets its check mark
+    store = Site((replace(STORE, city="FT PIERCE", zip5=None),))
+    away = replace(here, principal_city="TAMPA")
+    assert what_fits(Found(rank([away], "quill builders", "Fort Pierce"), {here.document_number: (store,)}), "quill builders", "Fort Pierce")[here.document_number].both
+    at_it = replace(here, principal_address_1="9 QUARTZ RD")
+    assert what_fits(Found(rank([at_it], "quill builders", "Fort Pierce")), "quill builders", "Fort Pierce", street="9 Quartz Rd")[here.document_number].place == AT_THE_ADDRESS
+    nowhere_on_record = rank([replace(signed, principal_city=None)], "quill builders", trade_names=[(signed, replace(trade, mailing_city=None))], zip_code="33601")
+    assert not what_fits(Found(nowhere_on_record), "quill builders", zip_code="33601")["T2"].both                    # no city typed and none on record agree on nothing
+
+
+@pytest.mark.parametrize("typed, other, middles, alone", [
+    ({"city": "Fort Pierce"}, {"principal_city": "TAMPA", "principal_zip": "33601"}, None, True),
+    ({"city": "Fort Pierce"}, {"principal_city": "FORT PIERC", "principal_zip": "33601"}, None, False),        # a slip in the state's file
+    ({"city": "Fort Pierce"}, {"principal_city": "WHITE CITY", "principal_zip": "34982-0001"}, None, False),   # the post office's name for one part of the same ZIP code
+    ({"city": "Fort Pierce", "street": "7 Invented Ave"}, {"principal_city": "TAMPA", "principal_zip": "33601", "principal_address_1": "7 INVENTED AVE STE 4"}, None, False),
+    ({"city": "Fort Pierce", "zip_code": "34950"}, {"principal_zip": "34981"}, {"34950": (27.4, -80.3), "34981": (27.3, -80.3)}, False),   # the first company is only near the typed ZIP code, and so is the other
+    ({"city": "Fort Pierce", "zip_code": "34950"}, {"principal_zip": "33601"}, {"34950": (27.4, -80.3), "33601": (27.9, -82.4)}, True),
+    ({"city": "Fort Pierce", "zip_code": "34950"}, {"principal_zip": "34979"}, {"34950": (27.4, -80.3)}, False),   # a ZIP code of post office boxes
+    ({"city": "Fort Pierce", "zip_code": "34950"}, {"principal_zip": "33601"}, {"": (27.4, -80.3), "33601": (27.9, -82.4)}, True),
+    ({"city": "Fort Pierce", "zip_code": "34950"}, {"principal_zip": "33401-0001"}, {"34950": (27.4, -80.3), "33401": (27.3, -80.3)}, False),
+    ({"city": "Fort Pierce", "zip_code": "34982"}, {"principal_city": "FORT PIERCE", "principal_zip": "34981"}, None, True),   # the first one is in the typed ZIP code itself, so nobody near it matters
+    ({"city": "Fort Pierce", "zip_code": "34950"}, {"principal_zip": "33601"}, {}, False),                    # nobody can measure
+])
+def test_a_company_that_is_only_near_or_only_in_the_city_does_not_stand_alone_over_one_that_may_be_as_close(typed, other, middles, alone):
+    first = replace(elsewhere(entity_name="QUILL BUILDERS LLC", name_key="QUILL BUILDERS LLC")[0], principal_city="FT PIERCE", principal_zip="34982", principal_address_1="9 QUARTZ RD")
+    second = replace(first, **{"document_number": "T2", "entity_name": "QUILL BREEZE BUILDERS LLC", "principal_city": "TAMPA", **other})
+    found = Found(rank([first], "quill builders", **{key: value for key, value in typed.items() if key != "street"}))
+    fits = what_fits(found, "quill builders", **typed)
+    assert only_fit(found.pool, fits) == first.document_number
+    asked = nowhere if middles is None else lambda zip_codes, city: {key: value for key, value in middles.items() if key in zip_codes or not key}
+    assert stands_alone(first.document_number, found, fits, [(first, None), (second, None)], asked, "quill builders", **typed) == alone
+    assert stands_alone(first.document_number, found, fits, [(first, None)], nowhere, "quill builders", **typed)       # with nobody else, nothing is measured
+    if middles and "34981" in middles:
+        trade = TradeName(document_number="T2", trade_name="QUILL BUILDERS", registration_number="X26000900001", status="active", filed_date=fx.BUILT_ON, expiration_date=fx.BUILT_ON.replace(year=2031), mailing_zip="34981",
+                          source_url="https://dos.sunbiz.org/ficinam.html", fetched_at=first.fetched_at, fetched_at_is_approximate=False)
+        assert not stands_alone(first.document_number, found, fits, [(replace(second, principal_zip="33601"), trade)], asked, "quill builders", **typed)
+
+
+def test_a_letter_typed_twice_stands_twice_in_the_name():
+    companies = [replace(elsewhere()[0], document_number=f"T{at}", entity_name=name, name_key=name_key(name)) for at, name in enumerate(("L.C.G. CABINETS LLC", "L & L CABINETS LLC", "L AND L CABINETS LLC"))]
+    fits = what_fits(Found(rank(companies, "l&l cabinets")), "l&l cabinets")
+    assert [fits[f"T{at}"].name for at in range(3)] == [False, True, True]
+    store = Site((replace(STORE, place_name="L.C.G. CABINETS", name_key="L C G CABINETS"),))
+    signed = Found(rank([replace(companies[0], entity_name="LEGAL HOLDINGS LLC", name_key="LEGAL HOLDINGS LLC")], "l&l cabinets"), {"T0": (store,)}, by_name={"T0": (store,)})
+    assert not what_fits(signed, "l&l cabinets")["T0"].name
+    both = replace(companies[0], entity_name="QUILL'S & FERN'S LLC", name_key="QUILL S FERN S LLC")
+    assert what_fits(Found(rank([both], "quills and ferns")), "quills and ferns")["T0"].name and what_fits(Found(rank([both], "quill's & fern's")), "quill's & fern's")["T0"].name
+
+
+def test_nobody_can_say_who_else_has_a_name_too_short_for_the_index():
+    assert everyone_by_that_name(FakeBackend(elsewhere()), "A 1") is None
+
+
+def test_the_companies_with_the_typed_name_that_did_not_fit_on_the_list_wait_in_the_fold_too():
+    chain = elsewhere(entity_name="QUILLIX LLC", name_key="QUILLIX LLC")[0]
+    companies = [chain] + [replace(chain, document_number=f"T2700000000{n}", status_code="I") for n in range(8)]
+    app, _ = make(extract=lambda typed: {"business_name": "quillix", "city": "", "street": "", "is_specific": True, "zip_code": "33426"},
+                  companies=companies, places=FakePlaces([STORE], companies, MIDDLES))
+    page = client_for(app).post("/search", data={"note": "a note"}).text
+    assert "<h1>Is this the company you mean?</h1>" in page and "<summary>No, show 8 more companies with a similar name</summary>" in page
+    before, fold = page.split('<details class="fold more">')
+    assert before.count("<article>") == 1 and fold.count("<article>") == 8                # nothing but the one company stands open
+
+
+def test_a_page_that_moved_the_one_company_up_does_not_call_its_list_search_order():
+    chain = elsewhere(entity_name="QUILLIX LLC", name_key="QUILLIX LLC")[0]
+    there = replace(chain, document_number="T27000000001", entity_name="QUILLIX ZULU PARTNERS LLC", name_key="QUILLIX ZULU PARTNERS LLC", principal_address_1="100 INVENTED ST")
+    text = words(page_for([], companies=[chain, there], business_name="quillix", street="100 invented st").text)
+    in_the_zip = words(page_for([], companies=[replace(chain, principal_zip="33426"), replace(there, principal_zip="33426")], business_name="quillix", street="100 invented st", zip_code="33426").text)
+    assert in_the_zip.count("Name and place match") == 2 and wording.PAGE_FIT_FIRST in in_the_zip and "The one company that fits" not in in_the_zip   # both fit, and one is closest
+    assert text.index("QUILLIX ZULU PARTNERS LLC") < text.index("QUILLIX LLC") and wording.PAGE_FIT_FIRST in text and wording.PAGE_SEARCH_ORDER not in text
+    closed_at_it = replace(there, document_number="T27000000002", entity_name="QUILLIX PAINT LLC", name_key="QUILLIX PAINT LLC", principal_zip="33426", status_code="I")
+    in_it = replace(there, principal_address_1="9 OTHER RD", principal_zip="33426")
+    text = words(page_for([], companies=[chain, closed_at_it, in_it], business_name="quillix", street="100 invented st", zip_code="33426").text)
+    assert text.index("QUILLIX ZULU PARTNERS LLC") < text.index("QUILLIX PAINT LLC") and "The active company with a matching name that comes closest" in text   # a closed one is closer
 
 
 def test_the_name_of_a_location_stands_in_the_pill_only_when_it_is_not_the_companys_own():
@@ -177,13 +379,13 @@ def test_the_name_of_a_location_stands_in_the_pill_only_when_it_is_not_the_compa
     assert card.sites.trades_as.text == "INVENTED AIR #1" and card.sites.trades_as.citation == "Florida food store permit 9001"
     for own_name, key in (("invented air conditioning, llc", "INVENTED AIR CONDITIONING"), ("INVENTED AIR CONDITIONING INC #4", "INVENTED AIR CONDITIONING"), ("THE INVENTED AIR CONDITIONING LLC", "THE INVENTED AIR CONDITIONING")):   # the company's own name, on its tax account, says nothing new and confirms nothing
         same = with_locations(candidate_for_page(found, "Possible", False), (Site((replace(STORE, place_name=own_name, name_key=key),)),), "Invented Air")
-        assert same.sites.trades_as is None and not same.sites.named_as_typed and same.why == candidate_for_page(found, "Possible", False).why and not same.sites.agrees
+        assert same.sites.trades_as is None and same.why == candidate_for_page(found, "Possible", False).why
     inactive = replace(found, company=replace(found.company, status_code="I"))
     gone = with_locations(candidate_for_page(inactive, "Possible", False), (Site((STORE,)),), "Invented Air")
     assert gone.sites.trades_as is None and gone.sites.first.name.text == "INVENTED AIR #1"   # a company that is not active trades as nothing today
     assert with_locations(card, (), "Invented Air") is card
     other = with_locations(candidate_for_page(found, "Possible", False), (Site((replace(STORE, name_key="OTHER NAME"),)),), "Invented Air")
-    assert not other.sites.named_as_typed and other.sites.trades_as is None and other.why == candidate_for_page(found, "Possible", False).why   # a location under another name is no reason
+    assert other.sites.trades_as is None and other.why == candidate_for_page(found, "Possible", False).why   # a location under another name is no reason
 
 
 @pytest.mark.parametrize("legal_name, key, typed", [("OSCAR'S MARKET, INC.", "OSCARS MARKET", "oscars market"), ("SUNNY SUBS #4 LLC", "SUNNY SUBS", "sunny subs"), ("QUILL AND FERN CO", "QUILL FERN", "quill fern")])
@@ -191,9 +393,9 @@ def test_a_companys_own_name_is_read_as_the_mart_reads_a_locations_name(legal_na
     """key is what the mart makes of that name on a tax account."""
     found = rank(elsewhere(entity_name=legal_name, name_key=" ".join(re.sub("[^A-Z0-9]", " ", legal_name).split())), typed, "", limit=None)[0]
     card = with_locations(candidate_for_page(found, "Possible", False), (Site((replace(ACCOUNT, place_name=legal_name, name_key=key),)),), typed)
-    assert card.sites.trades_as is None and not card.sites.named_as_typed and not card.sites.agrees
+    assert card.sites.trades_as is None and not any("on record for one of" in reason.text for reason in card.why)
     sign = with_locations(candidate_for_page(found, "Possible", False), (Site((replace(STORE, place_name=f"{key} EXPRESS", name_key=f"{key} EXPRESS"),)),), typed)
-    assert sign.sites.trades_as.text == f"{key} EXPRESS" and sign.sites.agrees
+    assert sign.sites.trades_as.text == f"{key} EXPRESS"
 
 
 def test_a_registered_trade_name_stands_in_the_pill_before_the_name_of_a_location():
@@ -355,25 +557,44 @@ def test_a_location_in_the_fold_is_printed_with_the_typed_zip_code_too():
     assert shown_zip(two).zip5 == "33427" and shown_zip(two, "33426").zip5 == "33426"                                            # with no ZIP code typed, the first record's
 
 
-@pytest.mark.parametrize("first, other, agrees", [(Site((MIAMI,)), Site((MIAMI,)), False), (Site((MIAMI,), near=True), Site((MIAMI,)), True), (Site((MIAMI,), here=True), Site((MIAMI,)), True),
-                                                  (Site((MIAMI,)), Site((replace(MIAMI, place_name="QUILL & FERN #9", name_key="QUILL FERN"),)), True)])
-def test_a_card_agrees_by_a_location_near_the_typed_place_or_at_the_address_or_by_the_typed_name(first, other, agrees):
-    owner = elsewhere(entity_name="QUILL FERNS HOLDINGS LLC", name_key="QUILL FERNS HOLDINGS LLC")
-    card = with_locations(candidate_for_page(rank(owner, "quill and fern", "", limit=None)[0], "Possible", False), (first, other), "quill and fern", "33426", place_given=True)
-    assert card.sites.agrees is agrees
+def test_a_location_that_is_only_near_stands_under_a_principal_address_in_the_typed_zip_code():
+    # The reader typed the ZIP code of the principal address, so that address is the one they know.
+    near = replace(MIAMI, place_name="INVENTED AIR #3", name_key="INVENTED AIR", street="1 INVENTED AVE", zip5="33427", city="BOCA RATON", latitude=26.60, longitude=-80.08)
+    text = words(cards(page_for([near], zip_code="33426").text)[0])
+    assert "Name and place match" in text and text.index("Principal address 1 Invented Way") < text.index("1 Invented Ave")
+    inside = words(cards(page_for([replace(near, zip5="33426")], zip_code="33426").text)[0])
+    assert inside.index("1 Invented Ave") < inside.index("Principal address 1 Invented Way")   # one in that very ZIP code stands first, as before
 
 
-def test_a_location_in_the_fold_with_the_typed_zip_code_softens_the_caution():
+def test_the_other_companies_wait_in_one_closed_fold_with_their_links_when_one_fits_alone():
+    companies = fx.load_companies()
+    note = {"business_name": "Invented Air", "city": "", "street": "", "is_specific": True, "zip_code": "33426"}
+    app, _ = make(extract=lambda typed: dict(note), companies=companies, places=FakePlaces([STORE], companies, MIDDLES))
+    page = client_for(app).post("/search", data={"note": "a note"}).text
+    fold = page[page.index('<details class="fold more">'):]
+    assert "<h1>Is this the company you mean?</h1>" in page and "Check which one you mean" not in page
+    others = page.count("<article>") - 1
+    assert f"<summary>No, show {others} more companies with a similar name</summary>" in fold and others > 1
+    assert page[:page.index(fold)].count("<article>") == 1 and CHAIN in page[:page.index(fold)]
+    assert len(re.findall(r'<h2><a href="/company/T\d{11}\?from=', fold)) == others           # each can still be picked, with the same token
+    one_other = [company for company in companies if company.document_number in (CHAIN, "T26000000005")]
+    app, _ = make(extract=lambda typed: dict(note), companies=one_other, places=FakePlaces([STORE], one_other, MIDDLES))
+    assert "<summary>No, show 1 more company with a similar name</summary>" in client_for(app).post("/search", data={"note": "a note"}).text
+    app, _ = make(extract=lambda typed: dict(note), companies=one_other[:1], places=FakePlaces([STORE], one_other[:1], MIDDLES))
+    assert "No, show" not in client_for(app).post("/search", data={"note": "a note"}).text      # nobody else was found, so nothing is offered
+
+
+def test_a_location_in_the_fold_with_the_typed_zip_code_answers_for_it():
     owner = elsewhere(entity_name="QUILL FERNS HOLDINGS LLC", name_key="QUILL FERNS HOLDINGS LLC")
     at_the_address = replace(MIAMI, place_name="QUILL SUPPLIES", name_key="QUILL SUPPLIES")
     in_the_zip = replace(STORE, place_name="QUILL NAILS", name_key="QUILL NAILS")
     card = with_locations(candidate_for_page(rank(owner, "quill and fern", "", limit=None)[0], "Possible", False), (Site((at_the_address,)), Site((in_the_zip,))), "quill and fern", "33426", place_given=True)
-    assert card.sites.in_zip and card.sites.agrees and not card.sites.named_as_typed
+    assert card.sites.in_zip
     many = tuple(Site((replace(at_the_address, place_id=str(n)),)) for n in range(MOST_IN_FOLD + 1))
     hidden = with_locations(candidate_for_page(rank(owner, "quill and fern", "", limit=None)[0], "Possible", False), (*many, Site((in_the_zip,))), "quill and fern", "33426", place_given=True)
     just_full = with_locations(candidate_for_page(rank(owner, "quill and fern", "", limit=None)[0], "Possible", False), many, "quill and fern", "33426", place_given=True)
     assert not card.sites.not_listed and not just_full.sites.not_listed and hidden.sites.not_listed == "1 more not listed here."
-    assert not hidden.sites.in_zip and not hidden.sites.agrees                                                           # what the card does not list answers for nothing
+    assert not hidden.sites.in_zip                                                           # what the card does not list answers for nothing
 
 
 # --- What a sentence may not claim -----------------------------------------------------------------
@@ -688,11 +909,11 @@ def test_without_the_stores_table_every_page_is_what_it_was_and_the_log_names_on
     empty = page_for([], **fields)
     token = re.compile(r"from=[\w-]+")                                    # a random token, new on every page
     assert broken.status_code == 200 and token.sub("", broken.text) == token.sub("", empty.text)
-    assert "the read of the locations failed: LookupError" in caplog.text and "INVENTED" not in caplog.text and "company_places" not in caplog.text
+    assert "a read the page can do without failed: LookupError" in caplog.text and "INVENTED" not in caplog.text and "company_places" not in caplog.text
 
 
 def test_the_new_sentences_hold_no_banned_word_and_never_say_that_a_business_is_open():
-    names = ("SITE", "OTHER_SITES", "NOTHING_LISTED", "EVERY_WORD", "HEADING_SITES", "HEADING_SITE_", "HEADING_AT", "HEADING_IN", "HEADING_PRINCIPAL", "HEADING_OTHER", "NOTHING_IN_UNIT", "NEAREST_IS", "NO_ACTIVE_PRINCIPAL", "TOO_MANY_PRINCIPAL", "NO_ZIP_BUT", "NO_COMPANY_FOUND_BUT", "POSSIBLE_CAUTION_SITE", "ON_RECORD")
+    names = ("SITE", "OTHER_SITES", "NOTHING_LISTED", "EVERY_WORD", "HEADING_SITES", "HEADING_SITE_", "HEADING_AT", "HEADING_IN", "HEADING_PRINCIPAL", "HEADING_OTHER", "NOTHING_IN_UNIT", "NEAREST_IS", "NO_ACTIVE_PRINCIPAL", "TOO_MANY_PRINCIPAL", "NO_ZIP_BUT", "NO_COMPANY_FOUND_BUT", "MATCH_", "ONE_COMPANY", "PAGE_SEARCH", "MORE_NAMESAKES", "TIED_SAME", "LABEL_NAME", "TIE_BY", "ON_RECORD")
     texts = {name: value for name, value in vars(wording).items() if name.startswith(names) and isinstance(value, str)}
     assert len(texts) >= 40
     for name, text in texts.items():

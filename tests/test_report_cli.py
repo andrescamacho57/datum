@@ -682,7 +682,7 @@ ADDRESS_SENTENCES = (wording.ADDRESS_TOO_MANY, "No company matches. A company ma
 def kind_on_the_page(page):
     heading = re.search(r"<h1>(.*?)</h1>", page).group(1)
     text = html.unescape(page)
-    if heading == wording.SHORTLIST_HEADING or wording.NO_COMPANY_FOUND in text:   # the name search, with a list or with no company close to the name
+    if heading in (wording.SHORTLIST_HEADING, wording.ONE_COMPANY_HEADING) or wording.NO_COMPANY_FOUND in text:   # the name search, with a list or with no company close to the name
         return "name"
     if heading == wording.ADDRESS_HEADING or any(sentence in text for sentence in ADDRESS_SENTENCES):
         return "address"

@@ -132,8 +132,6 @@ class SitesOnCard(Frozen):
     nearest: bool = False                   # True when the first is nearer to the typed place than any other that could be placed (report_builder.is_nearest)
     in_zip: bool = False                    # True when a record puts a location on the card in the typed ZIP code
     trades_as: Fact | None = None           # the name on the record of the first location, for an active company: it holds every typed word and is not the company's own name
-    named_as_typed: bool = False            # True when a location goes by a name of its own that holds every word of the typed name. It picks the caution of a Possible card
-    agrees: bool = False                    # True when that is so, or when the first location is in or near the place typed, or one on the card has the typed ZIP code. A Possible company's caution may not deny it, here or on its report
 
 
 class Candidate(Frozen):
@@ -147,10 +145,9 @@ class Candidate(Frozen):
     # digit (report_builder.street_for_card), and for a company listed under a shortlist, which cannot be picked. It is read from
     # the company's record alone. That record does not say whether the street is an office or somebody's home, and neither does
     # this field (question Q140).
-    level: Level
+    level: Level                            # the terminal prints it. A page prints the label below
+    label: str = ""                         # what of the typed name and place agrees with this company's records (wording.MATCH_LABELS, decision d42)
     mark: Fact | None = None                # "Inactive with the state", shown beside the name of an inactive company (rule S10). None for any other company
-    found_by_registered_name: bool = True   # False when only the trade-name step brought the company back and its registered name lacks a typed word (leg F2). It picks the caution a Possible card shows
-    zip_agrees: bool = False                # True when a record of this company gives the typed ZIP code (search.zip_code_agrees, question Q105). It picks the caution too, which may not say then that nothing else agrees
     evidence: tuple[Fact, ...]              # the reasons behind the level, from search.evidence()
     matched: tuple[Fact, ...] = ()          # the reasons above that say a typed part agrees with the record: the fold's "why" group (Dec 17, 2026)
     trade_source: Fact | None = None        # where the card's trade-name lines can be looked up: what to do on the state's page, with that register's address and
@@ -209,9 +206,12 @@ class Identification(Frozen):
     city: str = ""
     zip_code: str = ""                      # the typed ZIP code, five digits. "" when the note gave none, or when found by address
     registration_zip_agrees: bool = False   # True when the registration of a trade name that fits gives that ZIP code. The report's caution may not deny it
-    location_agrees: bool = False           # leg N2: SitesOnCard.agrees of the card this company was picked from. A report lists no locations, and its caution may not deny one either
     street: str = ""
     level: Level | None = None              # the match level of the name search. None when found by address
+    name_fits: bool | None = None           # places.Fit of the card this company was picked from, and None when the terminal picked it: does a name fit,
+    place_fits: bool | Literal["apart"] | None = None   # and does a place (None too when no place was typed, "apart" when only a location with another name is there). They say what matched on the report, in place of the level
+    matched_at: SiteOnPage | None = None    # the location on record that decided one of the two, with its sources, when no record of the company's own did
+    matched_by: Fact | None = None          # what a trade name's registration says, with its source, when its place is the one that matched
     evidence: tuple[str, ...] = ()
     tied_others: int = 0                    # how many OTHER companies matched equally well (rule W7)
     found_by_registered_name: bool = True   # False when only the trade-name step brought the company back and its registered name lacks a typed word (leg F2). It picks the caution a report shows at the level Possible
@@ -280,14 +280,15 @@ class Report(Frozen):
     # search matched, so its source stands on the same page; None when the report was not opened from such a card or its own list does not hold that registration.
     head_trade_name: Fact | None = None
     head_status: Fact | None = None         # the status tag, as a card says it, with the company record's source
-    head_level: Level | None = None         # the match level of the search the report was opened from. None when opened by its number or found by address
+    head_label: str = ""                    # what matched, as the card said it. "" when opened by its number, found by address or built by the terminal
     company_source: Fact                    # the line that cites the company record as a whole
     flags: tuple[Flag, ...]                 # the company-record flags first, then the linked records, newest first
     sources_checked: tuple[Fact, ...]       # one line per source whose flags may be shown (rule W5)
     sources_not_checked: tuple[str, ...]    # what Datum did not look at, so that nobody reads silence as "nothing found"
     identification: Fact                    # the line that says how this company was picked (rules W6 and W7). It restates
                                             # the company's status and city as evidence, so it is a Fact with the company record's source
-    caution: str                            # wording.possible_caution(...) when the company was picked at the level Possible: one of its six sentences. Otherwise empty
+    caution: str                            # one of wording.MATCH_CAUTIONS, unless the name and the place both matched or the very name was typed with no place.
+                                            # In the terminal wording.possible_caution(...) for a company picked at the level Possible. Otherwise empty
     # The page folds the end of some lines into a closed <details> element (Dec 17, 2026). These two fields name that end, and
     # the whole line stays in the Fact above, so the terminal and a saved report print every word as before.
     sources_checked_more: tuple[str, ...]   # for each source checked, in the same order, the note its line ends with. "" when it has none
@@ -296,6 +297,8 @@ class Report(Frozen):
     # and, for GROUP_WHY, what the search compared as this company's record holds it. Both empty unless found by address.
     identification_groups: tuple[tuple[str, tuple[str, ...]], ...] = ()
     identification_matched: tuple[Fact, ...] = ()
+    matched_at: SiteOnPage | None = None    # Identification.matched_at and matched_by, shown right under the identification line
+    matched_by: Fact | None = None
     trade_names: tuple[Fact, ...] = ()      # leg J1: the names the company is registered to trade under, each citing its registration
     licenses: tuple[Fact, ...] = ()         # leg K1: the DBPR contractor licenses that name the company and are current and active in DBPR's file. () when none
 

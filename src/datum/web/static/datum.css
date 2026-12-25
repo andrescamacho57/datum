@@ -408,7 +408,6 @@ article h2 a, article h3 a, .site-company > a { display: inline-block; padding-b
   font-weight: 600;
   letter-spacing: normal;
   line-height: 1.5;
-  white-space: nowrap;
 }
 .tag.soft { border-color: var(--chip); background: var(--chip); }   /* "Active with the state" alone: the soft teal of the pill, asked for by Andres on Dec 18, 2026 (question Q146) */
 .tags { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-2); }   /* the status and the level in one row, which wraps on a narrow phone */

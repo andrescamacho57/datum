@@ -1,23 +1,27 @@
 {% extends "base.html" %}
 {% import "_links.html" as links with context %}
 {% block content %}
-<h1>{{ w.SHORTLIST_HEADING }}</h1>
+<h1>{{ w.ONE_COMPANY_HEADING if alone else w.SHORTLIST_HEADING }}</h1>
 {% if no_zip %}<p class="callout">{{ no_zip }}</p>{% endif %}
 {% if tie %}<p class="callout"><strong>{{ tie }}</strong></p>{% endif %}
 {% if sites_hint %}<p class="note">{{ sites_hint }}</p>{% endif %}
-{% for candidate in candidates %}{% include "_candidate.html" %}
-{% endfor %}
+{% set namesakes %}{% if not_shown %}<p class="callout"><strong>{{ not_shown_line }}</strong></p>
+{% with token = "" %}{% for candidate in not_shown %}{% include "_candidate.html" %}
+{% endfor %}{% endwith %}{% endif %}{% endset %}
+{% for candidate in (candidates[:1] if alone else candidates) %}{% include "_candidate.html" %}
+{% endfor %}{# Decision d42: when one company alone fits the name and the place, the others wait behind one tap. They are on the page either way, so it works without JavaScript. #}
+{% if alone and candidates|length > 1 %}<details class="fold more"><summary>{{ w.count_text(candidates|length - 1 + not_shown|length, w.ONE_COMPANY_MORE_ONE, w.ONE_COMPANY_MORE_MANY) }}</summary>
+{% for candidate in candidates[1:] %}{% include "_candidate.html" %}
+{% endfor %}{{ namesakes }}</details>{% endif %}
 {% if without_a_company %}{% include "_sites_without_a_company.html" %}{% endif %}
 {% if any_sites %}<p class="note">{{ w.SITES_NOTE }}</p>{% endif %}
 <details class="fold"><summary>{{ w.FOLD_HOW_MATCHED }}</summary>
-{{ links.groups([(w.GROUP_YOU_TYPED, typed), matches_when] + ([(w.GROUP_LIST_ORDER, [search_order])] if search_order else []), 2) }}
+{{ links.groups([(w.GROUP_YOU_TYPED, typed), matches_when, labels_mean] + ([(w.GROUP_LIST_ORDER, [search_order])] if search_order else []), 2) }}
 <h2 class="group">{{ w.GROUP_WHY_EACH }}</h2>
 {% for candidate in candidates + not_shown %}<p class="matched-name">{{ candidate.name.text }}</p>
 {{ links.matched(candidate.matched, candidate.source, candidate.trade_source) }}
 {% endfor %}</details>
-{% if not_shown %}<p class="callout"><strong>{{ not_shown_line }}</strong></p>
-{% with token = "" %}{% for candidate in not_shown %}{% include "_candidate.html" %}
-{% endfor %}{% endwith %}{% endif %}
+{% if not alone %}{{ namesakes }}{% endif %}
 <section class="again">
 <h2>{{ w.SEARCH_AGAIN }}</h2>
 {% include "_form.html" %}

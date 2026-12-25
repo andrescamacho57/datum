@@ -9,6 +9,7 @@ Every company below is invented. Run from ~/datum:  pytest
 """
 
 import csv                                  # reads the fixture of name pairs
+from contextlib import contextmanager       # turns a function into something a `with` line can open
 from dataclasses import replace             # a copy of a frozen dataclass with one field changed
 from datetime import date, datetime, timedelta, timezone   # a company's dates and its UTC fetch time
 from pathlib import Path                    # file paths
@@ -405,9 +406,9 @@ def test_exact_name_ignores_trailing_legal_suffixes_on_both_sides():
 
 
 def test_a_city_is_compared_by_its_spelling_and_the_reason_says_so():
-    # "Jax" against JACKSONVILLE: a nickname the comparison does not know, so it fails. The reason may not then say the company is in
+    # "Jville" against JACKSONVILLE: a nickname the comparison does not know, so it fails. The reason may not then say the company is in
     # another city. Until question Q41 was built this test used "St. Augustine" against ST AUGUSTINE, which now agree.
-    found = rank([company("T00000000001", "ACME ROOFING LLC", city="JACKSONVILLE")], "Acme Roofing", "Jax")[0]
+    found = rank([company("T00000000001", "ACME ROOFING LLC", city="JACKSONVILLE")], "Acme Roofing", "Jville")[0]
     assert found.city_match is False
     reasons = evidence(found, city_given=True)
     assert reasons[1] == "principal city on record is JACKSONVILLE, and that spelling does not begin with the city you gave"
@@ -702,6 +703,24 @@ class RecordingConnection:
         c = company("T00000000001", "ACME ROOFING LLC")
         return [(c.document_number, c.entity_name, c.name_key, c.status_code, c.filing_type, c.file_date, c.principal_address_1,
                  c.principal_city, c.principal_state, c.principal_zip, c.published_on, c.source_url, c.fetched_at, c.fetched_at_is_approximate)]
+
+
+def test_the_register_is_asked_for_the_typed_words_as_values_inside_a_savepoint():
+    class Savepoints(RecordingConnection):
+        @contextmanager
+        def transaction(self):
+            self.asked.append("savepoint")
+            yield
+
+    conn = Savepoints()
+    assert [company.document_number for company, trade in PostgresBackend(conn).registered_with("O QUILL BUILDERS LLC", 7, "O QUILL") if trade is None] == ["T00000000001"]
+    before, (sql, values) = conn.asked[-2:]
+    assert before == "savepoint" and values == {"words": ["O", "QUILL", "BUILDERS"], "limit": 7, "like_0": "%O%", "like_1": "%QUILL%", "like_2": "%BUILDERS%", "like_3": "%O QUILL%"}
+    assert "QUILL" not in sql and "{" not in sql and sql.count("name_key like %(like_") == 4 and "string_to_array(name_key, ' ') @> %(words)s::text[] limit %(limit)s" in sql
+
+
+def test_a_trade_name_whose_registration_ran_out_is_not_among_everyone():
+    assert "expiration_date >= current_date" in PostgresBackend.TRADING_WITH_SQL
 
 
 def test_the_postgres_backend_passes_the_key_and_limit_as_parameters():

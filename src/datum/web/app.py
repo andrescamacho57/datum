@@ -90,9 +90,9 @@ from starlette.exceptions import HTTPException as StarletteHTTPException   # wha
 
 from datum import wording
 from datum.models import Fact, Identification, SiteOnPage, read_extracted
-from datum.places import AtAddress, Found, PlacesBackend, Site, companies_of, sites_at, with_sites, without_inactive
-from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, site_for_page, with_licenses, with_locations
-from datum.search import AddressMatches, SearchBackend, address_after_no_name, address_search, evidence, has_zip_code, name_or_zip_code, search_kind, search_pool, shortlist, trade_name_evidence
+from datum.places import AtAddress, Found, PlacesBackend, Site, companies_of, only_fit, sites_at, stands_alone, what_fits, with_sites, without_inactive
+from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, registration_fact, site_for_page, with_licenses, with_locations
+from datum.search import AddressMatches, SearchBackend, address_after_no_name, address_search, everyone_by_that_name, evidence, has_zip_code, name_or_zip_code, search_kind, search_pool, shortlist, street_parts, trade_name_evidence
 from datum.web import limits, site_text
 
 HERE = Path(__file__).resolve().parent                     # src/datum/web/
@@ -314,7 +314,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         return page(request, "legal.html", title=site_text.PRIVACY_TITLE, intro=site_text.PRIVACY_INTRO, updated=site_text.PRIVACY_UPDATED, sections=site_text.PRIVACY_SECTIONS)
 
     def or_else(read: Callable, otherwise):
-        """What `read` gives, or `otherwise` when it fails. For the locations, which a page can do without, their Facts included: one bad row must not cost the page.
+        """What `read` gives, or `otherwise` when it fails. For what a page can do without: the locations, their Facts included, and the last question before one company stands alone. One bad row must not cost the page.
 
         A merge reaches the live app before the stores table is loaded there, and a search
         that worked must not turn into "unavailable" for it. The page then shows what it
@@ -323,7 +323,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         try:
             return read()
         except Exception as error:
-            log.warning("the read of the locations failed: %s", type(error).__name__)
+            log.warning("a read the page can do without failed: %s", type(error).__name__)
             return otherwise
 
     def locations_at(places_backend: PlacesBackend, street: str, city: str, zip_code: str) -> tuple[AtAddress, dict[Site, SiteOnPage], list[Fact]]:
@@ -434,6 +434,10 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                 pool = search_pool(search_backend, business_name, city, zip_code=zip_code)
                 found_sites = or_else(lambda: with_sites(places_backend, pool, business_name, city, zip_code, street), Found(pool))   # leg N2
                 short = shortlist(found_sites.pool, city_given=bool(city))
+                fits = what_fits(found_sites, business_name, city, zip_code, street)
+                alone = only_fit(found_sites.pool, fits)
+                if alone and not or_else(lambda: stands_alone(alone, found_sites, fits, everyone_by_that_name(search_backend, business_name), places_backend.middles, business_name, city, zip_code, street), False):
+                    alone = ""                                     # when the register cannot be asked, the page shows the list, which claims less
                 at_address = None if short.candidates else address_after_no_name(search_backend, street, city)   # question Q153: the name found nobody, so the address in the note is tried
                 at, shown, left_out = locations_at(places_backend, street, city, zip_code) if at_address is not None else (AtAddress(), {}, [])
                 # Leg K1: the licenses of the companies ON the list, five at most. The companies named under it get none read.
@@ -467,37 +471,52 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         sites = {found.company.document_number: found_sites.sites.get(found.company.document_number, ()) for found in short.candidates}
         place_given = bool(city or zip_code)
 
+        def labelled(shown):
+            return shown.model_copy(update={"label": wording.MATCH_LABELS[said[shown.document_number]]})
+
         def card(level, found):
             number = found.company.document_number
-            made = with_licenses(candidate_for_page(found, level, short.city_given), licenses.get(number, []), on)
-            return or_else(lambda: with_locations(made, sites[number], business_name, zip_code, place_given, found_sites.measured_from, found_sites.all_read), made)
+            made = labelled(with_licenses(candidate_for_page(found, level, short.city_given), licenses.get(number, []), on))
+            if (reason := by_registration(found)) and not (found.trade_zip_agrees or found.trade_place_agrees):   # with either, the card has a sentence for it
+                made = made.model_copy(update={"why": made.why + (reason,)})
+            return or_else(lambda: with_locations(made, sites[number], business_name, zip_code, place_given, found_sites.measured_from, found_sites.all_read, found.zip_match), made)
 
-        cards = [card(level, found) for level, found in zip(short.levels, short.candidates)]
+        def by_registration(found):         # the registration whose place decided a label, as a Fact
+            sentence = fits[found.company.document_number].by_registration
+            return registration_fact(found.trade_name, sentence) if sentence else None
+
+        # The label says that a place agrees only when one was typed: a street with its house number, a city or a ZIP code.
+        compared = place_given or bool(street_parts(street)[0])
+        said = {number: (fit.name, ("apart" if fit.agrees is None else fit.agrees) if compared else None) for number, fit in fits.items()}
+        in_order = sorted(zip(short.levels, short.candidates), key=lambda pair: pair[1].company.document_number != alone)   # that company first, the others as they were
+        cards = [card(level, found) for level, found in in_order]
+        labels = [said[shown.document_number] for shown in cards]
         any_sites = any(shown.sites for shown in cards) or bool(without_a_company)
         in_zip = any(shown.sites and shown.sites.in_zip for shown in cards) or bool(without_a_company) and any(has_zip(site, zip_code) for site in no_company)
         near_by = found_sites.measured_from == zip_code and any(site.near for site in (*(found[0] for found in sites.values() if found), *no_company))   # near the ZIP code itself, not near a city typed with it
         identifications = {}
-        for level, found, shown in zip(short.levels, short.candidates, cards):
-            same = short.tied_at_top if level == short.top_level else short.levels.count(level)   # the rule of report.others_at_the_same_level
+        for (level, found), label in zip(in_order, labels):
             identifications[found.company.document_number] = Identification(
                 business_name=business_name, city=city, zip_code=zip_code, registration_zip_agrees=found.trade_zip_agrees, street=street, level=level,
-                location_agrees=bool(shown.sites and shown.sites.agrees),
-                evidence=tuple(evidence(found, short.city_given)), tied_others=same - 1,
+                name_fits=label[0], place_fits=label[1], matched_by=by_registration(found),
+                matched_at=or_else(lambda: site_for_page(site, typed_zip=zip_code), None) if (site := fits[found.company.document_number].site) else None,
+                evidence=tuple(evidence(found, short.city_given)), tied_others=labels.count(label) - 1,
                 found_by_registered_name=found.found_by_registered_name,
                 trade_registration=found.trade_name.registration_number if trade_name_evidence(found) else "",   # the same test that gives a card its pill
             )
         return page(
             request, "shortlist.html", token=picks.put(identifications),
-            candidates=cards, any_sites=any_sites, without_a_company=without_a_company, more_without_a_company=more_without_a_company,
+            alone=bool(alone), candidates=cards, any_sites=any_sites, without_a_company=without_a_company, more_without_a_company=more_without_a_company,
             sites_hint=wording.SITES_HINT if not place_given and any(shown.sites and shown.sites.others for shown in cards) else "",
-            tie=wording.tie_text(short.tied_at_top, short.top_level),
+            tie="" if alone else wording.label_tie_text(labels),   # rule W7
             no_zip=wording.no_zip_text(zip_code, in_zip or near_by or any(has_zip_code(found, zip_code) for found in short.candidates), any_sites,
                                        any(shown.sites for shown in cards) and all(shown.sites.nearest for shown in cards if shown.sites)),   # question Q105: a typed ZIP code that nobody on the list has
-            search_order=wording.search_order_text(short.lower_level_above_higher, bool(zip_code)),   # rule S12: said once, under the list, when a lower level stands above a higher one
+            search_order=wording.page_order_text(labels, moved_up=in_order[0][1] is not short.candidates[0]),   # rule S12: said once, in the fold, when a company that agrees with less stands above one that agrees with more
             typed=typed,
             matches_when=wording.name_rule_group(short.city_given, bool(zip_code)),   # question Q136: the rule the fold's check marks stand under, above them
-            not_shown_line=wording.not_shown_text(short.tied_not_shown),
-            not_shown=[candidate_for_page(found, "Strong", short.city_given, with_street=False) for found in short.not_shown],   # only a Strong candidate is ever in not_shown. No street: these cannot be picked (Q140)
+            labels_mean=wording.label_rule_group(compared, bool(zip_code)),
+            not_shown_line=wording.more_namesakes_text(short.tied_not_shown, short.city_given),
+            not_shown=[labelled(candidate_for_page(found, "Strong", short.city_given, with_street=False)) for found in short.not_shown],   # only a Strong candidate is ever in not_shown. No street: these cannot be picked (Q140)
         )
 
     @app.get("/company/{document_number}")

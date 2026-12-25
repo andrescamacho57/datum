@@ -17,8 +17,7 @@
 {% endfor %}{% if candidate.sites.not_listed %}<p class="note">{{ candidate.sites.not_listed }}</p>
 {% endif %}</details>
 {% endif %}
-<p class="tags">{% if candidate.status %}<span class="tag{% if candidate.status.text == w.ACTIVE_TAG %} soft{% endif %}">{{ candidate.status.text }}</span> <span class="dot">·</span> {% endif %}<span class="tag">{{ w.LEVEL_TAG.format(level=candidate.level) }}</span></p>
-{% if candidate.level == "Possible" %}<p class="caution"><strong>{{ w.POSSIBLE_CAUTION_SITE if candidate.sites and candidate.sites.named_as_typed else w.possible_caution(candidate.found_by_registered_name, candidate.zip_agrees, candidate.sites and candidate.sites.agrees) }}</strong></p>{% endif %}
+<p class="tags">{% if candidate.status %}<span class="tag{% if candidate.status.text == w.ACTIVE_TAG %} soft{% endif %}">{{ candidate.status.text }}</span> <span class="dot">·</span> {% endif %}<span class="tag">{{ candidate.label }}</span></p>
 {% if candidate.licenses %}{% with license = candidate.licenses[0] %}<p class="license"><strong>{{ w.LICENSE_LABEL }}:</strong> <span class="as-recorded">{{ license.text }}</span>{% if candidate.licenses|length > 1 %} {{ w.license_more_text(candidate.licenses|length - 1) }}{% endif %} <small>({{ w.LICENSE_CARD_NOTE }})</small></p>
 {% endwith %}{% endif %}<details class="fold why"><summary>{{ w.FOLD_WHY_MATCHED }}</summary>
 <ul class="reasons">

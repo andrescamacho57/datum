@@ -228,6 +228,7 @@ class Candidate:
     zip_match: bool = False                 # True when a ZIP code was typed and the company's PRINCIPAL ZIP code is that one (question Q105)
     trade_zip_agrees: bool = False          # True when a ZIP code was typed, that trade name fits the typed one (fits_the_typed_name), and its registration's mailing ZIP code is that one
     zip_comes_first: bool = False           # True when one of the two agrees and a name of the company fits the typed one: the ZIP code then decides its place
+    city_in_short: bool = False             # True when the company's city is the typed one only once FT is read as FORT (same_city). Two sentences read it, and neither the order nor a match level does
     # No match level reads the three ZIP fields. They count for the order, for the lines that say a ZIP code agrees and for the caution.
     # The seven trade-name fields count for the ORDER only, as city_in_name does. The match
     # level never reads them (rule S4): a level is a claim about how much of the company's own
@@ -487,6 +488,20 @@ def city_matches(given_city: str, company_city: str | None) -> bool:
     as_typed, on_record = given_city.strip().upper(), (company_city or "").upper()
     wanted = city_key(given_city)
     return (bool(as_typed) and on_record.startswith(as_typed)) or (bool(wanted) and city_key(on_record).startswith(wanted))
+
+
+CITY_SHORT_FORMS = {"FT": "FORT", "MT": "MOUNT", "PT": "PORT", "N": "NORTH", "S": "SOUTH", "E": "EAST", "W": "WEST", "BCH": "BEACH", "SPGS": "SPRINGS", "JAX": "JACKSONVILLE", "WPB": "WEST PALM BEACH"}
+# How the state's file shortens the words of Florida's cities. One active company in six in the cities called Fort has FT. The order
+# of the list does not read this: there a city still agrees as city_matches() says.
+
+
+def long_form(city: str | None) -> str:
+    return " ".join(CITY_SHORT_FORMS.get(word, word) for word in city_key(city or "").split())
+
+
+def same_city(typed: str, on_record: str | None) -> bool:
+    """city_matches(), and "Fort Pierce" is FT PIERCE."""
+    return city_matches(typed, on_record) or city_matches(long_form(typed), long_form(on_record))
 
 
 NO_ONE_COUNTY = "MULTIPLE"
@@ -1129,6 +1144,7 @@ def rank(companies: list[Company], business_name: str, city: str = "", limit: in
             company=company,
             similarity=name_similarity(business_name, company.entity_name),
             city_match=city_matches(city, company.principal_city),
+            city_in_short=same_city(city, company.principal_city) and not city_matches(city, company.principal_city),
             exact_name=same_name(business_name, company.entity_name),
             every_word=every_word,
             city_in_name=city_in_name(city, company.name_key),
@@ -1362,6 +1378,44 @@ def search_pool(backend: SearchBackend, business_name: str, city: str = "", pool
     return typed_names_keep_their_places(business_name, found, everyone)
 
 
+MOST_BY_ONE_NAME = 2000
+# How many registrations everyone_by_that_name() reads for one spelling. SALON and FLORIDA SERVICES have more.
+
+ELISION = re.compile("^(O(?=[^AEIOU])|[DL](?=[AEIOU]))([A-Z]{4,})$")
+# A word that can be a name with an apostrophe after its first letter: ONEIL and OBRIEN, DANGELO and LOREAL.
+
+
+def everyone_by_that_name(backend: "PostgresBackend | FakeBackend", business_name: str) -> list[tuple[Company, TradeName | None]] | None:
+    """Every company whose registered name or active trade name holds every typed word, or None when there are too many to read (decision d42).
+
+    Step 1 looks for the names NEAREST to the typed one, and stops at a limit. So a typed "Gulf
+    Builders" never brings back a GULF BREEZE BUILDERS, and a typed "Aztec" only 200 of 524.
+    That is right for a list, and not enough to say that one company alone fits. This asks for
+    the words themselves, with and without the apostrophe each of them can hide. A company
+    comes once for each name that holds them, with the trade name when it is one.
+    """
+    typed = name_key(business_name)
+    closed_up = name_key(re.sub("['\u2019]", "", business_name))    # a typed "O'Dell" can be ODELL
+    asked = [(typed, ""), (closed_up, ""), *((key, "") for key, _ in other_spellings(business_name))]
+    for word in typed.split():                                     # other_spellings() splits every word at once: "tonys builders" is TONY S BUILDER S there, and no name has both
+        elided = ELISION.sub(r"\1 \2", word)
+        for apart in (possessive_spelling(word), elided, possessive_spelling(elided)):
+            if apart != word:
+                asked.append((re.sub(rf"\b{word}\b", apart, typed), apart))
+    spellings: dict[tuple[str, ...], tuple[str, str]] = {}
+    for key, together in asked:
+        spellings.setdefault(tuple(typed_words(key)), (key, together))   # AND is no typed word, so the two spellings of an "and" are one question
+    everyone = []
+    for spelling, together in spellings.values():
+        if max(map(len, typed_words(spelling)), default=0) < 3:    # the index is made of runs of three characters, so it cannot look up a shorter word
+            return None
+        for found in (backend.registered_with(spelling, MOST_BY_ONE_NAME, together), backend.trading_with(spelling, MOST_BY_ONE_NAME, together)):
+            if len(found) >= MOST_BY_ONE_NAME:
+                return None
+            everyone += found
+    return everyone
+
+
 def name_or_zip_code(backend: SearchBackend, business_name: str, zip_code: str, name_with_zip: str) -> tuple[str, str]:
     """The business name and the ZIP code to search with, once it is settled what a number in a typed name is (question Q105).
 
@@ -1467,6 +1521,8 @@ def evidence(candidate: Candidate, city_given: bool, status_marked: bool = False
     if city_given:
         if candidate.city_match:
             reasons.append(wording.EVIDENCE_CITY_MATCHES)
+        elif candidate.city_in_short:
+            reasons.append(wording.EVIDENCE_CITY_IN_SHORT.format(city=candidate.company.principal_city))
         elif candidate.company.principal_city:
             reasons.append(wording.EVIDENCE_OTHER_CITY.format(city=candidate.company.principal_city))
         else:
@@ -1511,6 +1567,8 @@ def why_matched(candidate: Candidate, city_given: bool) -> list[tuple[str, bool]
     if city_given:
         if candidate.city_match:
             reasons.append((wording.WHY_CITY_MATCHES, False))
+        elif candidate.city_in_short:
+            reasons.append((wording.WHY_CITY_IN_SHORT.format(city=candidate.company.principal_city), False))
         elif candidate.company.principal_city:
             reasons.append((wording.WHY_OTHER_CITY.format(city=candidate.company.principal_city), False))
         else:
@@ -1568,11 +1626,6 @@ def trade_zip_evidence(candidate: Candidate) -> str | None:
     if candidate.trade_name is None or not candidate.trade_zip_agrees:
         return None
     return wording.EVIDENCE_TRADE_ZIP.format(zip_code=candidate.trade_name.mailing_zip)
-
-
-def zip_code_agrees(candidate: Candidate) -> bool:
-    """True when a line on the card says that the typed ZIP code agrees: the company's principal one, or the mailing one of a trade name that fits. It picks the caution, which may not say then that nothing agrees."""
-    return candidate.zip_match or candidate.trade_zip_agrees
 
 
 def has_zip_code(candidate: Candidate, zip_code: str) -> bool:
@@ -1810,6 +1863,46 @@ class PostgresBackend:
         split = len(COMPANY_COLUMNS)                               # the company's columns come first, then the trade name's
         return [(company_from_row(row[:split]), trade_name_from_row(row[split:])) for row in rows]
 
+    REGISTERED_WITH_SQL = (
+        f"select {', '.join('c.' + column for column in COMPANY_COLUMNS)} "
+        "from (select document_number from company_search_names where {holds_the_words} limit %(limit)s) as held "
+        "join company_search as c using (document_number)"
+    )
+    TRADING_WITH_SQL = (
+        f"select {', '.join('c.' + column for column in COMPANY_COLUMNS)}, "
+        f"{', '.join('t.' + column for column in TRADE_NAME_COLUMNS)} "
+        "from (select document_number, registration_number from company_search_trade_names "
+        "where {holds_the_words} and expiration_date >= current_date limit %(limit)s) as held "
+        "join company_trade_names as t using (document_number, registration_number) "
+        "join company_search as c using (document_number)"
+    )
+    # The two questions of everyone_by_that_name(). {holds_the_words} becomes the condition that
+    # holding() writes, and only that: the typed words travel beside the SQL as values.
+
+    def holding(self, sql: str, search_key: str, limit: int, together: str = "") -> list[tuple]:
+        """The rows whose name holds every word of the key. Asked inside a savepoint, so that a failure leaves the connection able to answer.
+
+        `@>` is the rule, whole word against whole word, and no index answers it. The `like`
+        conditions say less, that the letters stand somewhere in the name, and the trigram
+        index answers those: it leaves a few hundred names of 13 million to compare. They
+        are written out one by one because Postgres does not use that index for `like all`.
+        `together` are two of the words that have to stand side by side.
+        """
+        words = typed_words(search_key)
+        letters = {f"like_{at}": f"%{word}%" for at, word in enumerate([*words, *filter(None, [together])])}
+        condition = " and ".join([*(f"name_key like %({name})s" for name in letters), "string_to_array(name_key, ' ') @> %(words)s::text[]"])
+        with self.conn.transaction():
+            return self.conn.execute(sql.replace("{holds_the_words}", condition), {"words": words, "limit": limit, **letters}).fetchall()
+
+    def registered_with(self, search_key: str, limit: int, together: str = "") -> list[tuple[Company, None]]:
+        """Up to `limit` companies whose registered name holds every word of the key, in no order."""
+        return [(company_from_row(row), None) for row in self.holding(self.REGISTERED_WITH_SQL, search_key, limit, together)]
+
+    def trading_with(self, search_key: str, limit: int, together: str = "") -> list[tuple[Company, TradeName]]:
+        """The same for active trade names, each with its company."""
+        split = len(COMPANY_COLUMNS)
+        return [(company_from_row(row[:split]), trade_name_from_row(row[split:])) for row in self.holding(self.TRADING_WITH_SQL, search_key, limit, together)]
+
     AT_HOUSE_NUMBER_SQL = (
         f"select {', '.join('c.' + column for column in COMPANY_COLUMNS)}, found.street_words "
         "from (select document_number, street_words from company_search_addresses "
@@ -1893,6 +1986,13 @@ class FakeBackend:
     def by_trade_name(self, search_key: str, limit: int) -> list[tuple[Company, TradeName]]:
         self.trade_name_calls.append((search_key, limit))
         return self.trade_names[:limit]
+
+    def registered_with(self, search_key: str, limit: int, together: str = "") -> list[tuple[Company, None]]:
+        """Those whose name holds every word of the key, as Postgres compares them: whole words, legal endings included."""
+        return [(company, None) for company in self.companies if set(typed_words(search_key)) <= set(company.name_key.split()) and together in company.name_key][:limit]
+
+    def trading_with(self, search_key: str, limit: int, together: str = "") -> list[tuple[Company, TradeName]]:
+        return [(company, trade) for company, trade in self.trade_names if set(typed_words(search_key)) <= set(name_key(trade.trade_name).split()) and together in name_key(trade.trade_name)][:limit]
 
     def at_house_number(self, house_number: str, typed_words: tuple[str, ...], limit: int) -> list[tuple[Company, str]]:
         """Every company it holds whose principal address begins with this house number, with the words after the number.

@@ -196,7 +196,7 @@ HOW_STEPS = (
      "Names are messy. For a name, Datum lists the registered companies closest to what you typed and says how much of each record agrees. "
      "For an address, it lists the active companies whose principal address matches, unless too many companies match to list them."),
     # The mockup says Datum "matches the name you have to the correct registered business". The app shows a list and the
-    # contractor picks. A name search lists five companies with a match level each, and under them any other company
+    # contractor picks. A name search lists five companies, each with what of the name and place matched, or shows the only one that fits both and keeps the others behind one tap (decision d42). Under them stands any other company
     # at the level Strong (decisions d32 and d36). An address search gives no level (rule S4) and lists no company at all
     # when more than 50 companies match, the inactive ones counted too (search.MOST_AT_AN_ADDRESS), so the page names no
     # number and says "too many companies", as wording.ADDRESS_TOO_MANY does. Its other words are the app's own as well:
