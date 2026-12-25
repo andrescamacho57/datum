@@ -837,6 +837,9 @@ OTHER_SITES_SOME = "Other Florida locations found on record"
 # With no count, for the few companies that have more locations than one search reads.
 SITES_NOT_LISTED = "{count} more not listed here."
 SITES_NOT_LISTED_SOME = "More are on record than are listed here."
+REPORT_SITES_ONE_MORE = "1 more location"
+REPORT_SITES_MORE = "{count} more locations"
+REPORT_SITES_SOME_MORE = "More locations"
 SITES_HINT = "Add a city or a ZIP code to your search to see the nearest location."
 SITES_NOTE = ("A location is on record when a state food store permit or a county's business property tax roll lists it. "
               "The record does not say whether the business is open there today.")
