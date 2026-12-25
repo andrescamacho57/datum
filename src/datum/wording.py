@@ -422,8 +422,8 @@ MAY_BE_DIFFERENT = {(True, False): "The street may be different.", (False, True)
 DIFFERENT_PRINCIPAL = "You typed {typed}. The state has {recorded}."
 DIFFERENT_LOCATION = "You typed {typed}. Its location on record is at {recorded}."
 CHECK_THE_STREET = "Check the street."             # the record's street line is one that a card may not print (question Q140), so there is nothing to put beside the typed one (decision d49)
-STREET_IN_REPORT = "You typed {typed}. The address on record is in the report."
-STREET_BELOW = "You typed {typed}. The address on record is further down this page."      # the same line, on the report itself
+STREET_IN_REPORT = "You typed {typed}. The principal address on record is in the report."
+STREET_BELOW = "You typed {typed}. The principal address on record is further down this page."      # the same line, on the report itself
 # Why a company is on a page's list, in one or two short sentences (Andres, Dec 24, 2026, on a draft). They stand in the one fold under the list,
 # and each follows from places.Fit, the comparison behind the card's label, so the two cannot disagree. The rules themselves, which are the same for
 # every search, are on the page "How Datum matches companies" (site_text.MATCHING_SECTIONS).

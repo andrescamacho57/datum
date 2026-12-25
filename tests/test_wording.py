@@ -339,7 +339,7 @@ def test_the_words_of_the_redesigned_card_are_held_here_as_literal_text_and_hold
         (True, False): "The street may be different.", (False, True): "The city may be different.", (True, True): "The address may be different."}
     assert (wording.DIFFERENT_PRINCIPAL, wording.DIFFERENT_LOCATION) == ("You typed {typed}. The state has {recorded}.", "You typed {typed}. Its location on record is at {recorded}.")
     assert (wording.CHECK_THE_STREET, wording.STREET_IN_REPORT, wording.STREET_BELOW) == (   # decision d49
-        "Check the street.", "You typed {typed}. The address on record is in the report.", "You typed {typed}. The address on record is further down this page.")
+        "Check the street.", "You typed {typed}. The principal address on record is in the report.", "You typed {typed}. The principal address on record is further down this page.")
     assert (wording.LABEL_TRADES_AS, wording.FOLD_HOW_MATCHED, wording.MATCHING_RULES_LINK) == ("Trades as", "How we matched these", "Read the matching rules")
     assert (wording.count_text(1, wording.ONE_COMPANY_MORE_ONE, wording.ONE_COMPANY_MORE_MANY), wording.count_text(4, wording.ONE_COMPANY_MORE_ONE, wording.ONE_COMPANY_MORE_MANY)) == ("No, show 1 other company", "No, show 4 other companies")
     # Andres, Dec 24, 2026: short sentences, and no number for how alike two names are.
