@@ -54,12 +54,12 @@ class NobodyByName(FakeBackend):
         return []
 
 
-def run(talk, tmp_path, note=NOTE, fields=FIELDS, companies=None, extract=None, trade_names=None, by_name=None, licenses=None, backend=FakeBackend):
+def run(talk, tmp_path, note=NOTE, fields=FIELDS, companies=None, extract=None, trade_names=None, by_name=None, licenses=None, backend=FakeBackend, on=fx.BUILT_ON):
     companies = fx.load_companies() if companies is None else companies
     found_by_name = companies if by_name is None else by_name           # what the registered-name step brings back: every company, unless a test wants fewer
     return report.run(
         note, extract or (lambda text: dict(fields)), backend(found_by_name, trade_names), FakeReportBackend(companies, fx.load_flags(), fx.load_sources(), licenses=licenses),
-        ask=talk.ask, say=talk.say, today=lambda: fx.BUILT_ON, reports_dir=tmp_path,
+        ask=talk.ask, say=talk.say, today=lambda: on, reports_dir=tmp_path,
     )
 
 
@@ -222,6 +222,12 @@ def test_the_terminal_gives_a_trade_name_line_its_own_source_and_keeps_it_out_of
     assert "trade under" not in question and "not found by its registered name" in question
     assert "trade under" not in saved and "X26000900001" not in saved     # the saved report states nothing of the registration
     assert f"**{wording.POSSIBLE_CAUTION_NOT_BY_NAME}**" in saved and wording.POSSIBLE_CAUTION not in saved   # and its caution does not call the name similar
+    # Decision d51: the day after the registration's last day the list says so, with the same source beside it.
+    note = "Registered through Dec 31, 2026. Datum has not seen a newer state list, so a renewal may be missing."
+    for day, times in ((date(2026, 12, 31), 0), (date(2027, 1, 1), 1)):
+        talk = Talk(["1", "y"])
+        run(talk, tmp_path, fields=fields, trade_names=[(owner, replace(registered, expiration_date=date(2026, 12, 31)))], by_name=[c for c in companies if c is not owner], on=day)
+        assert talk.everything.count(note + own_source) == times == talk.everything.count("Registered through"), day
 
 
 def test_a_wrong_pick_is_asked_again_and_zero_asks_for_more(tmp_path):

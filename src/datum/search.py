@@ -1097,7 +1097,8 @@ def best_trade_names(business_name: str, trade_names: list[tuple[Company, TradeN
     that holds every typed word, then among those a name whose registration's mailing ZIP
     code is the one typed (question Q105), then (leg F3, rule P7) one whose
     registration's county or mailing city is the place given, then the higher similarity,
-    then the registration number, a fixed order, so a rerun can never pick another. A trade name that is not
+    then the registration that runs longest, so that a name registered again is not shown by
+    the one that ran out, then the registration number, a fixed order, so a rerun can never pick another. A trade name that is not
     active is skipped here, whatever the backend handed over: the database's query already
     leaves those out, and this is the second lock on the same door.
 
@@ -1120,7 +1121,7 @@ def best_trade_names(business_name: str, trade_names: list[tuple[Company, TradeN
         similarity = name_similarity(business_name, trade_name.trade_name)
         place_agrees = every_word and trade_place_agreement(city, trade_name) is not None   # rule P7: False for every name when no city was given, and for a name that lacks a typed word
         zip_agrees = zip_code_matches(zip_code, trade_name.mailing_zip) and name_fits(business_name, trade_name.trade_name)
-        sort_key = (not every_word, not zip_agrees, not place_agrees, -similarity, trade_name.registration_number)
+        sort_key = (not every_word, not zip_agrees, not place_agrees, -similarity, -(trade_name.expiration_date or date.min).toordinal(), trade_name.registration_number)
         held = best.get(company.document_number)
         if held is None or sort_key < held[0]:                     # tuples compare left to right, so the smaller key is the better fit
             best[company.document_number] = (sort_key, trade_name, every_word, similarity)
@@ -1654,6 +1655,16 @@ COMPANY_COLUMNS = (                         # the columns of company_search, in 
 )
 
 
+def may_still_be_registered(expires: date, fetched_at: datetime, on: date) -> bool:
+    """Whether a page of the day `on` may show an active trade name registration that runs to `expires` (decision d51).
+
+    Up to its last day it may. After it, only while the state's list it was read from is from
+    that day or before, because a renewal is on a later list. Each load of a new list brings a
+    new fetch time, so a name that was not renewed leaves the pages with that load.
+    """
+    return expires >= on or fetched_at.astimezone(timezone.utc).date() <= expires
+
+
 TRADE_NAME_COLUMNS = (                      # the columns of company_trade_names, in the order TradeName's fields are declared
     "document_number", "trade_name", "registration_number", "status", "filed_date", "expiration_date",
     "source_url", "fetched_at", "fetched_at_is_approximate",
@@ -1784,11 +1795,18 @@ class PostgresBackend:
         }).fetchall()
         return [company_from_row(row) for row in rows]
 
+    MAY_STILL_BE_REGISTERED = (
+        "(expiration_date >= current_date or (select own.fetched_at < own.expiration_date + 1 from company_trade_names as own "
+        "where own.document_number = narrow.document_number and own.registration_number = narrow.registration_number))"
+    )
+    # may_still_be_registered() above, for the two queries on the narrow table of trade names. The narrow table has no
+    # fetch time, so a name whose last day has passed is looked up in the full table by its key. The connection's time
+    # zone is UTC (see __init__), and both dates are read in it.
     TRADE_NAMES_SQL = (
         f"select {', '.join('c.' + column for column in COMPANY_COLUMNS)}, "
         f"{', '.join('t.' + column for column in TRADE_NAME_COLUMNS)} "
-        "from (select document_number, registration_number from company_search_trade_names "
-        "where %(key)s <%% name_key and expiration_date >= current_date "
+        "from (select document_number, registration_number from company_search_trade_names as narrow "
+        f"where %(key)s <%% name_key and {MAY_STILL_BE_REGISTERED} "
         "order by not (case when string_to_array(name_key, ' ') @> %(words)s::text[] "
         "then string_to_array(regexp_replace(name_key, %(suffixes)s, ''), ' ') @> %(words)s::text[] "
         "else false end), "
@@ -1811,13 +1829,10 @@ class PostgresBackend:
     # WHERE has two conditions.
     #   %(key)s <%% name_key              the same word-similarity test as NEAREST_SQL: the typed
     #                                     name is close to some stretch of the trade name
-    #   expiration_date >= current_date   a registration whose expiration date has passed is
-    #                                     left out, on the day of the search and not on the day
-    #                                     of the load. The state's letter can still say active
-    #                                     for it, and a page must not say a company "is
-    #                                     registered" under a name whose registration ran out.
-    #                                     The connection's time zone is UTC (see __init__), so
-    #                                     current_date is the date in UTC
+    #   MAY_STILL_BE_REGISTERED           a registration whose expiration date had passed when
+    #                                     Datum read the state's list is left out: the state's
+    #                                     letter can still say active for it. One that ran out
+    #                                     since stays, with a note under it (decision d51)
     # ORDER BY is NEAREST_SQL's, term for term: the trade names that hold every typed word
     # first (rule S11's term), then the nearest as a whole, then the two numbers of the key,
     # which settle a tie the same way on every run.
@@ -1843,8 +1858,8 @@ class PostgresBackend:
     TRADING_WITH_SQL = (
         f"select {', '.join('c.' + column for column in COMPANY_COLUMNS)}, "
         f"{', '.join('t.' + column for column in TRADE_NAME_COLUMNS)} "
-        "from (select document_number, registration_number from company_search_trade_names "
-        "where {holds_the_words} and expiration_date >= current_date limit %(limit)s) as held "
+        "from (select document_number, registration_number from company_search_trade_names as narrow "
+        f"where {{holds_the_words}} and {MAY_STILL_BE_REGISTERED} limit %(limit)s) as held "
         "join company_trade_names as t using (document_number, registration_number) "
         "join company_search as c using (document_number)"
     )

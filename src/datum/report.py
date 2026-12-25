@@ -104,6 +104,8 @@ def show_shortlist(short: Shortlist, say: Callable[[str], None], licenses: dict[
         say("   " + "  ·  ".join(part for part in (candidate.place.text if candidate.place else "",
                                                    f"{wording.LABEL_ADDRESS} {candidate.street.text}" if candidate.street else "",   # as a card shows it (Dec 18, 2026)
                                                    "; ".join(reason_text(candidate, reason) for reason in candidate.evidence)) if part))
+        if candidate.trade_name and candidate.trade_name.note:   # decision d51: the state's list Datum read is older than the last day of this registration
+            say("   " + reason_text(candidate, candidate.trade_name.model_copy(update={"text": candidate.trade_name.note})))
         say("   " + source_line(candidate))
         if candidate.licenses:              # leg K1: one license and how many more, with the license's own source and fetch date (rule W1)
             first, more = candidate.licenses[0], wording.license_more_text(len(candidate.licenses) - 1)
@@ -114,13 +116,13 @@ def show_shortlist(short: Shortlist, say: Callable[[str], None], licenses: dict[
     if short.tied_at_top > 1 and not asked:   # more than one company at the top level: said first, and it says which level and how many
         say(wording.tie_text(short.tied_at_top, short.top_level) + "\n")
     for number, (level, found) in enumerate(zip(short.levels, short.candidates), start=1):
-        show(with_licenses(candidate_for_page(found, level, short.city_given), (licenses or {}).get(found.company.document_number, []), on or date.today()), f"{number}. ")
+        show(with_licenses(candidate_for_page(found, level, short.city_given, on=on), (licenses or {}).get(found.company.document_number, []), on or date.today()), f"{number}. ")
     if short.lower_level_above_higher:      # rule S12: the list is in rank order, so a lower level can stand above a higher one, and then the list says so once
         say(wording.search_order_text(True, zip_given))
     if short.not_shown:                     # Strong candidates that are counted in the tie and did not fit on the list
         say(wording.not_shown_text(short.tied_not_shown))
         for found in short.not_shown:       # each one is shown with its reasons and its source, so the count is never a statement with nothing behind it
-            show(candidate_for_page(found, "Strong", short.city_given, with_street=False), "   ")   # only a Strong candidate is ever in not_shown. No street, as on the page (Q140)
+            show(candidate_for_page(found, "Strong", short.city_given, with_street=False, on=on), "   ")   # only a Strong candidate is ever in not_shown. No street, as on the page (Q140)
 
 
 def run(note: str, extract: Callable[[str], dict], search_backend: SearchBackend, report_backend: ReportBackend,

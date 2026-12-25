@@ -79,6 +79,12 @@ class Fact(Frozen):
         return wording.fetched_line(self.fetched_at, self.fetched_at_is_approximate)
 
 
+class TradeNameFact(Fact):
+    """A name on a trade name registration, with the registration as its source."""
+
+    note: str = ""                          # wording.trade_name_note(): said under the name once the registration's last day has passed (decision d51)
+
+
 class Flag(Frozen):
     """A fact shown under "Flags": something on the public record that a contractor would want to see before a job."""
 
@@ -177,7 +183,7 @@ class Candidate(Frozen):
                                             # address and fetch time. None when the card has no trade name
     trade_source_opens: str = ""            # what that link opens when it is not the registration's own page: "the state's search page". "" when it is
     status: Fact | None = None              # the card's status tag (Dec 18, 2026): active, inactive, or that the record has no status, with the company record's source
-    trade_name: Fact | None = None          # the trade name the search matched for this company, as the registration writes it and with the registration's
+    trade_name: TradeNameFact | None = None   # the trade name the search matched for this company, as the registration writes it and with the registration's
                                             # source: the card's "Trades as" pill. None when the search found none. A company's other trade names are not here
     why: tuple[Fact, ...] = ()              # why it is on the list, in one or two short sentences for the page's one fold (report_builder.with_reasons)
     reasons: tuple[Fact, ...] = ()          # the sentences on the card itself, when nothing else on it explains the label. Empty for most cards
@@ -317,7 +323,7 @@ class Report(Frozen):
     head_place: Fact | None = None          # the city and state under it, shown also when the street is not (question Q140). None when the record has no principal city
     # The pill of a shortlist card, at the head of the page too (Dec 18, 2026). It is one of `trade_names` below, the one the
     # search matched, so its source stands on the same page; None when the report was not opened from such a card or its own list does not hold that registration.
-    head_trade_name: Fact | None = None
+    head_trade_name: TradeNameFact | None = None
     glance: tuple[Glance, ...] = ()         # the page's first rows. The terminal prints `headline` and `summary` in their place
     glance_not_checked: str = ""            # the row under them. It is about Datum and not about the company, so it is no Fact
     company_source: Fact                    # the line that cites the company record as a whole
@@ -340,7 +346,7 @@ class Report(Frozen):
     matched_at: SiteOnPage | None = None    # Identification.matched_at and matched_by, shown right under the identification line
     matched_by: Fact | None = None
     sites: SitesInReport | None = None      # the company's locations on record. The web app adds them, and the terminal's report has none
-    trade_names: tuple[Fact, ...] = ()      # leg J1: the names the company is registered to trade under, each citing its registration
+    trade_names: tuple[TradeNameFact, ...] = ()   # leg J1: the names the company is registered to trade under, each citing its registration
     licenses: tuple[Fact, ...] = ()         # leg K1: the DBPR contractor licenses that name the company and are current and active in DBPR's file. () when none
 
     @field_validator("sources_checked")

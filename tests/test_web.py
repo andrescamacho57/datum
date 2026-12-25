@@ -210,7 +210,7 @@ def make(extract=None, companies=None, flags=None, sources=None, failing_databas
         yield search_backend, FakeReportBackend(companies, fx.load_flags() if flags is None else flags, fx.load_sources() if sources is None else sources,
                                                 **(report_trade_names or {})), places   # leg J1: the trade names a report reads, each with its expiration date
 
-    app = create_app(CODE, wrapped if extract else default_extract, open_backends, today=lambda: fx.BUILT_ON, **settings)
+    app = create_app(CODE, wrapped if extract else default_extract, open_backends, **{"today": lambda: fx.BUILT_ON, **settings})
     app.state.search_backend = search_backend
     return app, handed
 
@@ -1369,8 +1369,8 @@ def test_the_head_of_a_report_shows_the_trade_name_pill_of_its_card_and_only_a_n
     matched = TradeName(document_number=owner.document_number, trade_name="SUNNY  SUBS <BARTRAM> PARK", registration_number="X26000900001", status="active",
                         filed_date=fx.BUILT_ON, expiration_date=fx.BUILT_ON.replace(year=fx.BUILT_ON.year + 5), source_url="https://dos.fl.gov/sunbiz/search/",
                         fetched_at=fetched, fetched_at_is_approximate=False)
-    listed = [(TradeNameRow("X26000900001", "SUNNY  SUBS <BARTRAM> PARK", "https://dos.fl.gov/sunbiz/search/", fetched, False), date(2029, 12, 31)),
-              (TradeNameRow("X26000900002", "INVENTED OTHER NAME", "https://dos.fl.gov/sunbiz/search/", fetched, False), date(2029, 12, 31))]
+    listed = [TradeNameRow("X26000900001", "SUNNY  SUBS <BARTRAM> PARK", "https://dos.fl.gov/sunbiz/search/", fetched, False, date(2029, 12, 31)),
+              TradeNameRow("X26000900002", "INVENTED OTHER NAME", "https://dos.fl.gov/sunbiz/search/", fetched, False, date(2029, 12, 31))]
     fields = {"business_name": "Sunny Subs Bartram Park", "city": "", "street": "", "is_specific": True}
     others = [c for c in companies if c is not owner]
     pill = PILL.format(name="SUNNY  SUBS &lt;BARTRAM&gt; PARK")           # as the registration writes it: its two spaces kept, its marks escaped
@@ -1391,7 +1391,7 @@ def test_the_head_of_a_report_shows_the_trade_name_pill_of_its_card_and_only_a_n
     assert "trades-as" not in report_head(browser.get("/company/" + owner.document_number).text)   # the same report opened by its number: no search matched a name
     # The registration is not among the report's names: another one is, it expired before the report was built, or the report lists none (as for a
     # registration linked to the company by name and ZIP code, which a report leaves out). No pill, and nothing in its place.
-    for report_names in ([listed[1]], [(listed[0][0], fx.BUILT_ON - timedelta(days=1)), listed[1]], []):
+    for report_names in ([listed[1]], [replace(listed[0], expiration_date=fx.BUILT_ON - timedelta(days=1)), listed[1]], []):
         head = report_head(opened(report_names)[1])
         assert "trades-as" not in head and "SUNNY" not in head and '<p class="where">' in head
 
@@ -1856,9 +1856,9 @@ def test_a_card_says_when_a_registrations_county_is_the_place_typed_and_the_repo
     no_place = client_for(make(extract=lambda note: dict(fields, city=""), trade_names=names, by_name=[])[0]).post("/search", data={"note": "sunny subs"})
     assert other.document_number in no_place.text.split("<article>")[1]   # with no city given, and so no place to agree, the other company is first
     # Dec 24, 2026. The address on this card is in another town, so the card says why the place matches. It is the one kind of card with a sentence of its own.
-    line = "The place matches through its trade name, which is registered with St. Johns as its county."
+    line = "The place matches through its trade name, which was registered with St. Johns as its county."
     assert f'<p class="reason as-recorded">{line}</p>' in first_card and "The place matches" not in second_card
-    assert why_of(shortlist.text)[owner.entity_name] == "Its trade name is the name you typed, and is registered with St. Johns as its county."
+    assert why_of(shortlist.text)[owner.entity_name] == "Its trade name is the name you typed, and was registered with St. Johns as its county."
     assert why_of(shortlist.text)[other.entity_name] == "Its trade name is the name you typed. Its principal address is in Miami."
     # The registration's source stands on the card once, and it covers the sentence.
     assert first_card.count('href="https://dos.fl.gov/sunbiz/search/"') == 1 and first_card.count(trade_source_line("X26000900002")) == 1
@@ -1885,12 +1885,47 @@ def test_the_home_page_answers_200_holds_the_search_form_and_its_form_reaches_th
 
 
 
+def test_a_card_and_its_report_say_when_a_trade_names_registration_ran_out_since_the_states_list():
+    # Decision d51: on Jan 1, 2027 the name still finds its company, and the page says the date and that a renewal may be missing.
+    companies, fetched = fx.load_companies(), datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc)
+    owner = next(c for c in companies if c.document_number == fx.NO_FLAG_COMPANY)
+    row = TradeNameRow("X26000900001", "SUNNY SUBS BARTRAM PARK", "https://dos.fl.gov/sunbiz/search/", fetched, False, date(2026, 12, 31))
+    matched = TradeName(owner.document_number, row.trade_name, row.registration_number, "active", date(2021, 5, 4), row.expiration_date, row.source_url, fetched, False)
+    note = "Registered through Dec 31, 2026. Datum has not seen a newer state list, so a renewal may be missing."
+
+    def pages(day):
+        app, _ = make(extract=lambda text: {"business_name": "Sunny Subs Bartram Park", "city": "", "street": "", "is_specific": True}, trade_names=[(owner, matched)],
+                      by_name=[c for c in companies if c is not owner], report_trade_names={"trade_names": {owner.document_number: [row]}}, today=lambda: day)
+        browser = client_for(app)
+        card = browser.post("/search", data={"note": "sunny subs bartram park"}).text.split("<article>")[1].split("</article>")[0]
+        return card, browser.get(re.search(r'href="(/company/' + fx.NO_FLAG_COMPANY + r'[^"]+)"', card).group(1)).text
+
+    card, report = pages(date(2027, 1, 1))
+    pill = PILL.format(name=row.trade_name)
+    assert f'{pill}\n<p class="note">{note}</p>' in card and card.count(note) == 1
+    assert f'{pill}\n<p class="note">{note}</p>' in report and f"fetched 2026-12-03<br>{note}</span></li>" in report
+    assert not any("Registered through" in page for page in pages(date(2026, 12, 31)))   # up to its last day nothing is added
+
+    # A typed ZIP code that only the registration has: no sentence on the page says that the name is registered today.
+    def results(day, zip_code="", **data):
+        fields = {"business_name": "Sunny Subs Bartram Park", "city": "", "street": "", "is_specific": True, "zip_code": zip_code}
+        return client_for(make(extract=lambda text: fields, today=lambda: day, **data)[0]).post("/search", data={"note": f"sunny subs bartram park {zip_code}"}).text
+
+    by_zip = results(date(2027, 1, 1), "32258", trade_names=[(owner, replace(matched, mailing_zip="32258"))], by_name=[])
+    assert "was registered with a mailing address in ZIP code 32258." in seen(by_zip) and "is registered" not in seen(by_zip) and by_zip.count(note) == 1
+    # Seven companies of one name: five are on the list and two under it, and every card has the note.
+    seven = [replace(owner, document_number=f"T2600000010{n}", entity_name=f"SUNNY SUBS BARTRAM PARK {suffix}", name_key=f"SUNNY SUBS BARTRAM PARK {suffix}")
+             for n, suffix in enumerate(("LLC", "INC", "CORP", "CO", "LTD", "LP", "PA"), start=1)]
+    many = {"companies": seven, "trade_names": [(company, replace(matched, document_number=company.document_number)) for company in seven]}
+    assert results(date(2027, 1, 1), **many).count(note) == 7 and results(date(2026, 12, 31), **many).count(note) == 0
+
+
 def test_a_report_shows_its_companys_trade_names_under_the_summary_each_linked_to_the_states_search():
     # Leg J1. It fails if the names move below the records, lose their link or their registration number, let markup through,
     # or if a report without names says a sentence about them.
     fetched = datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc)
-    name = TradeNameRow("Z26000000001", "INVENTED ACORN <b>&</b> CO", "https://dos.fl.gov/sunbiz/search/", fetched, False)
-    browser = client_for(make(report_trade_names={"trade_names": {fx.NO_FLAG_COMPANY: [(name, date(2029, 12, 31))]}})[0])
+    name = TradeNameRow("Z26000000001", "INVENTED ACORN <b>&</b> CO", "https://dos.fl.gov/sunbiz/search/", fetched, False, date(2029, 12, 31))
+    browser = client_for(make(report_trade_names={"trade_names": {fx.NO_FLAG_COMPANY: [name]}})[0])
     page = browser.get("/company/" + fx.NO_FLAG_COMPANY).text
     assert ('<section class="trade-names">\n<p><strong>Also registered to trade under:</strong></p>\n<ul>\n'
             '<li>' + record_link("https://dos.fl.gov/sunbiz/search/", "INVENTED ACORN &lt;b&gt;&amp;&lt;/b&gt; CO") + ' '
@@ -2128,7 +2163,7 @@ def test_a_reason_from_a_third_record_keeps_its_own_source_beside_it():
     # A sentence of the company's own record or of its trade name's is covered by a source in view on the card. One that states another record,
     # a location's, is not, so its source stands beside it, on the card and in the fold. The card is built by hand, so each of the three is there.
     from jinja2 import Environment, FileSystemLoader                     # the app's own templates, rendered without the app
-    from datum.models import Candidate, Fact
+    from datum.models import Candidate, Fact, TradeNameFact
     fetched = datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc)
 
     def fact(text, citation, url="https://example.test/record"):
@@ -2136,7 +2171,7 @@ def test_a_reason_from_a_third_record_keeps_its_own_source_beside_it():
 
     own, trade, third = fact("An own line.", "company record 1"), fact("A trade line.", "registration 2"), fact("An invented line.", "third record 3", "https://example.test/third")
     candidate = Candidate(document_number="T26000000001", name=fact("INVENTED LLC", "company record 1"), place=None, level="Likely", evidence=(own,), reasons=(third,),
-                          why=(own, trade, third), trade_name=fact("INVENTED NAME", "registration 2"), trade_source=fact("Trade name registration 2", "registration 2"))
+                          why=(own, trade, third), trade_name=TradeNameFact(**fact("INVENTED NAME", "registration 2").model_dump()), trade_source=fact("Trade name registration 2", "registration 2"))
     templates = Environment(loader=FileSystemLoader(Path(web.__file__).parent / "templates"), autoescape=True)
     context = {"w": wording, "sunbiz": "https://example.test/sunbiz", "candidate": candidate, "token": ""}
     cited = '<small>(Source: <a href="https://example.test/third" target="_blank" rel="noopener noreferrer">third record 3' + CUE + "</a> · fetched 2026-12-03)</small>"
@@ -2768,7 +2803,7 @@ def test_a_report_page_lists_every_license_under_the_flags_with_the_caveat_once_
     flagged = seen(client_for(make(report_trade_names={"licenses": {fx.LIEN_COMPANY: [a_license("CCC0000001")]}})[0]).get("/company/" + fx.LIEN_COMPANY).text)
     assert flagged.index("Flags") < flagged.index("Licensed as:") < flagged.index("The records behind this summary")
     both = client_for(make(report_trade_names={"licenses": {fx.LIEN_COMPANY: [a_license("CCC0000001")]},
-                                               "trade_names": {fx.LIEN_COMPANY: [(TradeNameRow("Z26000000001", "INVENTED ACORN CO", "https://dos.fl.gov/sunbiz/search/", datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc), False), date(2029, 12, 31))]}})[0]).get("/company/" + fx.LIEN_COMPANY).text
+                                               "trade_names": {fx.LIEN_COMPANY: [TradeNameRow("Z26000000001", "INVENTED ACORN CO", "https://dos.fl.gov/sunbiz/search/", datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc), False, date(2029, 12, 31))]}})[0]).get("/company/" + fx.LIEN_COMPANY).text
     assert both.index('<section class="trade-names">') < both.index('<section class="flags">') < both.index('<section class="licenses">') < both.index('<section class="records">')
     assert both.index("</section>", both.index('<section class="flags">')) < both.index('<section class="licenses">')   # after the flags, and not inside them
     assert re.findall(r"<h2>([^<]+)</h2>", both)[:3] == ["Flags", "Contractor licenses", "The records behind this summary"]
@@ -2940,12 +2975,12 @@ def test_a_typed_zip_code_puts_its_company_first_and_the_page_and_the_report_say
     cards = [card.split("</article>")[0] for card in page.split("<article>")[1:]]
     assert [re.search(r"T2600000030\d", card).group() for card in cards] == ["T26000000302", "T26000000303", "T26000000301"]
     assert 'You typed the business name "Zentriq Plumbing" and the ZIP code "32259".' in seen(page) and "No company on this list has the ZIP code" not in seen(page)
-    line = "The place matches through its trade name, which is registered with a mailing address in ZIP code 32259."
+    line = "The place matches through its trade name, which was registered with a mailing address in ZIP code 32259."
     assert [line in seen(card) for card in cards] == [False, True, False]   # only on the card whose address is somewhere else
     assert cards[1].count(trade_source_line("X26000900001")) == 1 and "<small>(Source:" not in cards[1]
     fold = seen(page_fold(page))
     reasons = ["The name you typed, and its principal address is in Miami, ZIP code 32259.",
-               "Its trade name is the name you typed, and is registered with a mailing address in ZIP code 32259.", "The name you typed. Its principal address is in Miami, ZIP code 33130."]
+               "Its trade name is the name you typed, and was registered with a mailing address in ZIP code 32259.", "The name you typed. Its principal address is in Miami, ZIP code 33130."]
     assert [fold.index(reason) for reason in reasons] == sorted(fold.index(reason) for reason in reasons)
     report = seen(browser.get(re.search(r'href="(/company/T26000000302[^"]+)"', page).group(1)).text)
     assert 'the business name "Zentriq Plumbing", the ZIP code "32259"' in report and "principal ZIP code on record is the one you gave" in report
@@ -3010,7 +3045,7 @@ def test_a_trade_name_a_slip_away_says_where_it_is_registered_and_that_its_name_
     assert '<span class="tag">Similar name, place matches</span>' in page   # a slip and another name look alike, so it is not called a match
     report = seen(browser.get(re.search(r'href="(/company/T26000000335[^"]+)"', page).group(1)).text)
     assert "The place matches, and the name is only similar to the one you typed." in report
-    assert why_of(page) == {"INVENTED HOLDINGS LLC": "Its trade name is similar, and is registered with a mailing address in ZIP code 32259."}
+    assert why_of(page) == {"INVENTED HOLDINGS LLC": "Its trade name is similar, and was registered with a mailing address in ZIP code 32259."}
 
 
 def test_a_number_that_belongs_to_a_name_is_read_back_as_a_part_of_it_and_no_page_speaks_of_a_zip_code():
@@ -3052,8 +3087,8 @@ def test_a_report_opened_in_the_evening_carries_floridas_date_and_keeps_what_run
             return datetime(2027, 1, 1, 0, 30, tzinfo=timezone.utc).astimezone(tz)   # 7:30 PM on Dec 31, 2026 in Florida
 
     monkeypatch.setattr(web, "datetime", Clock)
-    name = TradeNameRow("G00000000000", "INVENTED EVENING NAME", "https://dos.fl.gov/sunbiz/search/", datetime(2026, 12, 3, tzinfo=timezone.utc), False)
-    backend = FakeReportBackend(fx.load_companies(), fx.load_flags(), fx.load_sources(), trade_names={fx.LIEN_COMPANY: [(name, date(2026, 12, 31))]})
+    name = TradeNameRow("G00000000000", "INVENTED EVENING NAME", "https://dos.fl.gov/sunbiz/search/", datetime(2026, 12, 3, tzinfo=timezone.utc), False, date(2026, 12, 31))
+    backend = FakeReportBackend(fx.load_companies(), fx.load_flags(), fx.load_sources(), trade_names={fx.LIEN_COMPANY: [name]})
 
     @contextmanager
     def open_backends():
@@ -3062,4 +3097,4 @@ def test_a_report_opened_in_the_evening_carries_floridas_date_and_keeps_what_run
     app = create_app(CODE, lambda note: {}, open_backends)
     page = as_user(app, "datum", CODE).get("/company/" + fx.LIEN_COMPANY).text
     assert "Report built 2026-12-31" in page
-    assert "INVENTED EVENING NAME" in page                  # its last day is Dec 31, and that day is not over
+    assert "INVENTED EVENING NAME" in page and "Registered through" not in page   # its last day is Dec 31, and that day is not over

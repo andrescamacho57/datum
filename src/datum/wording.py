@@ -232,13 +232,22 @@ def license_more_text(count: int) -> str:
 
 # --- The names a company is registered to trade under (leg J1) ---------------------------
 TRADE_NAMES_LABEL = "Also registered to trade under"
-# Andres's words of Dec 17, 2026. A report shows the trade names whose registration is active, has not passed its
-# expiration date on the day the report is built, and names its company by the company's own document number, each
+# Andres's words of Dec 17, 2026. A report shows the trade names whose registration is active, had not passed its
+# expiration date when Datum read the state's list (decision d51), and names its company by the company's own document number, each
 # linked to the state's search page with its registration number (ruling R9). It says what the register says and
 # nothing about what the company does under the name. Andres also gave a sentence for a company with none, "No trade
 # name registration lists this company as its owner." It is not used: under question Q89's working rule no table past
 # staging holds the registrations a person co-owns, so Datum can't know that none of them names the company, and the
 # sentence would be false for some companies (question Q128).
+TRADE_NAME_RAN_TO = "Registered through {day}. Datum has not seen a newer state list, so a renewal may be missing."
+# Decision d51, for a registration whose last day has passed since Datum read the state's list. The state publishes a
+# whole list four times a year, and a renewal reaches Datum only with the next one (questions Q78 and Q81).
+
+
+def trade_name_note(expires: date | None, on: date) -> str:
+    """What stands under a trade name on the day `on`: "" up to the registration's last day, and the sentence above after it."""
+    return TRADE_NAME_RAN_TO.format(day=long_day_text(expires)) if expires and expires < on else ""
+
 
 # --- How the company was identified (rules W6 and W7) -------------------------------------
 LABEL_IDENTIFIED = "How this company was identified"
@@ -438,14 +447,14 @@ WHY_NAME = {
 }
 WHY_NAME_AND_PLACE = "The name you typed, and its principal address is in {place}."          # both on the company's own record, so one sentence and one source
 WHY_TRADE_NAME_AND_PLACE = {
-    "trade typed": "Its trade name is the name you typed, and is registered {registered}.",
-    "trade holds": "Its trade name holds every word you typed, and is registered {registered}.",
-    "trade matches": "Its trade name matches the one you typed, and is registered {registered}.",
-    "trade similar": "Its trade name is similar, and is registered {registered}.",
+    "trade typed": "Its trade name is the name you typed, and was registered {registered}.",
+    "trade holds": "Its trade name holds every word you typed, and was registered {registered}.",
+    "trade matches": "Its trade name matches the one you typed, and was registered {registered}.",
+    "trade similar": "Its trade name is similar, and was registered {registered}.",
 }
 WHY_PLACE = "Its principal address is in {place}."
 WHY_PLACE_STREET = "Its principal address is at the house number and street you typed{in_place}."
-WHY_PLACE_TRADE = "Its trade name is registered {registered}."
+WHY_PLACE_TRADE = "Its trade name was registered {registered}."
 WHY_PLACE_SITE = "It has a location on record in {place}."
 WHY_PLACE_SITE_NEAR = "It has a location on record near the place you typed."           # a record with a position and neither a city nor a ZIP code of its own
 WHY_PLACE_SITE_STREET = "It has a location on record at the house number and street you typed{in_place}."
@@ -460,7 +469,7 @@ MAILS_TO_CITY = "with a mailing address in {city}"
 NAMES_COUNTY = "with {county} as its county"
 # A line on the card itself, shown only when the names and addresses on the card do not explain the label. A search for a chain and a ZIP code
 # can find an owner two towns away, because the trade name's registration has a mailing address in that ZIP code.
-CARD_PLACE_BY_TRADE = "The place matches through its trade name, which is registered {registered}."
+CARD_PLACE_BY_TRADE = "The place matches through its trade name, which was registered {registered}."
 CARD_PLACE_BY_SITE = "The place matches through another location on record."
 CARD_NAME_BY_SITE = "The name matches through {name}, a location on record."
 CARD_SIMILAR_BY_SITE = "The similar name is {name}, a location on record."
