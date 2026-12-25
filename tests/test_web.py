@@ -1473,7 +1473,7 @@ def test_a_report_folds_its_rule_sentences_and_source_notes_closed_and_keeps_eve
         assert f"{fact.citation}: data through " in page.outside
     assert "How this company was identified: from the business name" in page.outside   # a name search has no rule sentence, so nothing there folds
     for line in ("Active, on record since 2019", "1 flag found in 3 sources checked.", "Sourced public-record facts, not advice.",
-                 "Court cases (coming soon)", "Fictitious names (the names a business trades under) that are registered together with a person, or whose owner the state's file leaves unclear", "Not checked"):
+                 "Court cases (coming soon)", "Fictitious names (the names a business trades under) that are not listed here, such as ones registered together with a person", "Not checked"):
         assert line in page.outside, line
     assert answer.text.count("<article>") >= 1 and page.articles_inside == 0   # every flag card stays in view
     quiet = folds_of(browser.get("/company/" + fx.NO_FLAG_COMPANY).text)   # with no flag
@@ -1815,7 +1815,7 @@ def test_a_report_shows_its_companys_trade_names_under_the_summary_each_linked_t
             '<span class="registration">Florida Division of Corporations fictitious name registration Z26000000001 · fetched 2026-12-03</span></li>') in page   # escaped, never markup
     text = seen(page)
     assert text.index("Active, on record since") < text.index("Also registered to trade under:") < text.index("The records behind this summary")
-    assert "<li>Fictitious names (the names a business trades under) that are registered together with a person, or whose owner the state's file leaves unclear</li>" in page.replace("&#39;", "'")   # question Q128: the report did not check them all
+    assert "<li>Fictitious names (the names a business trades under) that are not listed here, such as ones registered together with a person</li>" in page   # question Q128: the report did not check them all
     assert BANNED.findall(text) == []
     without = client_for(make()[0]).get("/company/" + fx.NO_FLAG_COMPANY).text
     assert 'class="trade-names"' not in without and "trade name registration" not in seen(without).lower()

@@ -152,7 +152,7 @@ NOT_CHECKED_ALWAYS = (                      # what no table of flags lists. Datu
     "Recorded documents in other counties",
     "How a business pays its bills (its payment history)",
     "Electrical and other licenses that are not in DBPR's construction file",
-    "Fictitious names (the names a business trades under) that are registered together with a person, or whose owner the state's file leaves unclear",
+    "Fictitious names (the names a business trades under) that are not listed here, such as ones registered together with a person",
     "Changes to a company's status after the snapshot date",
 )
 
@@ -993,9 +993,10 @@ def glance_registration_text(status: str | None, on_record: date | None, built_o
 
 
 def glance_liens_text(open_liens: int, closed_liens: int) -> str:
-    if not open_liens and not closed_liens:
-        return GLANCE_NO_LIEN
-    return ", ".join([f"{open_liens or 'None'} open"] + ([f"{closed_liens} closed"] if closed_liens else []))
+    """The second row's answer: how many liens the report lists of each kind. A kind it lists none of is left out, because a matched
+    lien can be held back (ruling R7), so "none open" could be false. That is why the row never says it."""
+    counts = [f"{count} {kind}" for count, kind in ((open_liens, "open"), (closed_liens, "closed")) if count]
+    return ", ".join(counts) or GLANCE_NO_LIEN
 
 
 def licenses_text(license_types: list[str | None], count: int) -> str:
