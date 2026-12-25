@@ -854,7 +854,7 @@ class ReportBuilder:
             head_place=fact(place_for_card(company)) if place_for_card(company) else None,
             # The pill is taken from the report's own list of trade names, by the registration number the search matched, and never from
             # the search itself: a registration that list does not hold gets no pill (the list keeps only registrations linked to the company
-            # by its document number, and the search also reads the few linked by name and ZIP code; or it expired in the hour a pick lasts), so the
+            # by its document number, and the search also reads the few linked by name and ZIP code), so the
             # pill never says a name whose registration and source are not on this page.
             head_trade_name=next((name for name in trade_names if identification is not None and identification.trade_registration
                                   and name.citation == wording.TRADE_NAME_CITATION.format(registration_number=identification.trade_registration)), None),
