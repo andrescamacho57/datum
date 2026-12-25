@@ -160,10 +160,26 @@ def zip_middles_fill(new: str, old: str) -> str:
     )
 
 
+KINDS = {"r": "registered names", "t": "trade names", "m": "mailing addresses of trade names", "c": "counties of trade names", "p": "locations"}
+
+
 def name_places_check(new: str, old: str) -> str:
-    """Three numbers: the companies with a registered-name row, the active companies that should have one, and the rows of a company that is not active or not there."""
-    return (
-        f"select (select count(*) from {NAME_PLACES}{new} where source = 'r'), "
-        f"(select count(*) from company_search{old} where status_code = 'A' and upper(entity_name) ~ '[A-Z0-9]'), "
-        f"(select count(*) from {NAME_PLACES}{new} n where not exists (select 1 from company_search{old} c where c.document_number = n.document_number and c.status_code = 'A'))"
-    )
+    """Two numbers for each letter of KINDS, in that order: the rows the table holds, and the rows its sources say it should hold.
+
+    The second number is counted from the source tables without the fill's own joins, so that a
+    join or a condition that loses rows there shows here. A name with no letter or digit in it
+    (two companies had one on Dec 25, 2026) can't be typed, and has no row.
+    """
+    active = f"document_number in (select document_number from company_search{old} where status_code = 'A')"
+    readable = "~* '[A-Z0-9]'"
+    trading = f"from company_trade_names{old} where status = 'active' and expiration_date >= (fetched_at at time zone 'UTC')::date and trade_name {readable} and {active}"
+    expected = {
+        "r": f"select count(*) from company_search{old} where status_code = 'A' and entity_name {readable}",
+        "t": f"select count(*) {trading}",
+        # An address that is the company's own is left out, so these are the others.
+        "m": f"select count(*) {trading} and coalesce(mailing_zip, mailing_city) is not null and not exists (select 1 from company_search{old} c "
+             f"where c.document_number = company_trade_names{old}.document_number and left(c.principal_zip, 5) is not distinct from mailing_zip and {town_key_sql('c.principal_city')} = {town_key_sql('mailing_city')})",
+        "c": f"select count(*) {trading} and registration_county <> 'MULTIPLE'",
+        "p": f"select count(*) from company_places{old} where place_name {readable} and {active}",
+    }
+    return "select " + ", ".join(f"(select count(*) from {NAME_PLACES}{new} where source = '{kind}'), ({expected[kind]})" for kind in KINDS)

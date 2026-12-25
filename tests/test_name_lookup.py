@@ -11,7 +11,7 @@ import sqlite3
 
 import pytest
 
-from datum.name_lookup import NAME_PLACES_COLUMNS, core_key, core_key_sql, name_places_fill, name_words_fill, town_key, town_key_sql, zip_middles_fill
+from datum.name_lookup import KINDS, NAME_PLACES_COLUMNS, core_key, core_key_sql, name_places_check, name_places_fill, name_words_fill, town_key, town_key_sql, zip_middles_fill
 
 NAMES = [
     ("THE ZENTRIQ'S & SON ROOFING, LLC", "ZENTRIQS SON ROOFING"), ("Zentriq and Quill L.L.C.", "ZENTRIQ QUILL"), ("ZENTRIQ CO., INC.", "ZENTRIQ"), ("ANDERSON THEATER INC", "ANDERSON THEATER"),
@@ -56,3 +56,11 @@ def test_the_table_is_filled_with_the_places_of_active_companies_and_the_trade_n
 def test_the_small_tables_are_filled_from_the_new_copy_and_the_records_own_positions():
     assert name_words_fill("_new").count("from company_name_places_new") == 2
     assert "position_from = 'record'" in zip_middles_fill("_new", "") and "from company_places where" in zip_middles_fill("_new", "")
+
+
+def test_every_kind_of_row_is_counted_and_what_is_expected_comes_from_the_source_tables():
+    sql = name_places_check("_new", "_old")
+    held, expected = sql.split("from company_name_places_new where source = '"), [table for table in re.findall(r"\(select count\(\*\) from (\w+)", sql) if table.endswith("_old")]
+    assert [part[0] for part in held[1:]] == list(KINDS) == ["r", "t", "m", "c", "p"]
+    assert expected == ["company_search_old", "company_trade_names_old", "company_trade_names_old", "company_trade_names_old", "company_places_old"]
+    assert " join " not in sql                                            # a join that lost rows in the fill would lose them here too

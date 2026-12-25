@@ -95,14 +95,14 @@ fi
 if [ -n "$only" ]; then
   echo "Step 2 of 2: building the search's lookup tables from what the database holds. It takes about 15 minutes, and most of them print nothing."
 else
-  echo "Step 2 of 2: loading the exported marts. On the Mac a full load took about 13 minutes; over the internet it takes longer."
+  echo "Step 2 of 2: loading the exported marts. On the Mac a full load took about 12 minutes before it built the lookup tables, which add about 6; over the internet it takes longer."
 fi
 if ! "$python" "$root/src/datum/load_postgres.py" ${only:+"$only"}; then
   echo "The loader stopped. Its own message above says why. The app's tables were not swapped, so they are as they were." >&2
   exit 1
 fi
 if [ -n "$only" ]; then
-  echo "Done. The two counts of company_name_places above should be the same."
+  echo "Done. In the company_name_places line above, the two counts of each kind should be the same."
 else
   echo "Done. Compare each 'Postgres loaded' count with its 'Snowflake exported' count above."
 fi

@@ -76,13 +76,13 @@ def a_full_export(export_dir, counts=None):
 class FakeConnection:
     """Stands in for a psycopg connection: it records every statement and counts the rows copied into each table."""
 
-    def __init__(self, names_check=None, addresses_check=None, trade_names_check=None, licenses_check=0, places_check=0, lookup_check=(3, 3, 0)):
+    def __init__(self, names_check=None, addresses_check=None, trade_names_check=None, licenses_check=0, places_check=0, lookup_check=(3, 3) * 5):
         self.log = []                       # every statement, in the order it arrived, plus BEGIN and COMMIT markers
         self.rows = {}                      # table name → rows copied into it
         self.names_check = names_check      # what the same-companies check answers. None = the two tables agree
         self.addresses_check = addresses_check   # the same, for the narrow address table
         self.trade_names_check = trade_names_check   # the same, for the narrow table of trade names (five numbers)
-        self.lookup_check = lookup_check    # the same for the lookup tables: registered names, active companies, rows without an active company
+        self.lookup_check = lookup_check    # the same for the lookup tables: the rows held and the rows expected, for each of the five kinds
         self.places_check = places_check    # the same for the sites that name a company (leg N2)
         self.licenses_check = licenses_check    # how many loaded licenses have no company (leg K1). 0 = every license has one
 
@@ -285,22 +285,22 @@ def test_the_narrow_table_is_built_from_the_loaded_companies_checked_and_swapped
 def test_the_lookup_tables_are_built_from_the_rows_just_loaded_and_swapped_with_the_rest(tmp_path):
     a_full_export(tmp_path)
     conn = FakeConnection()
-    assert load(conn, tmp_path)["lookup"] == {"rows": 3, "active": 3, "without_a_company": 0}
+    assert load(conn, tmp_path)["lookup"] == {kind: (3, 3) for kind in "rtmcp"}
     begin = conn.log.index("BEGIN")
     fill, check = conn.log.index(name_lookup.name_places_fill("_new", "_new")), conn.log.index(name_lookup.name_places_check("_new", "_new"))
     assert fill < conn.log.index(name_lookup.name_words_fill("_new")) < check < conn.log.index(index_statements(NAME_PLACES)[0]) < begin   # the words are counted in the table just filled, and only a checked table gets its indexes
-    assert conn.log.index("create extension if not exists btree_gin") < fill
+    assert conn.log.index("create extension if not exists btree_gin") < next(at for at, s in enumerate(conn.log) if s.startswith("create table"))   # a database that refuses it is known before anything is copied
     assert all(statement in conn.log[begin:] for table in LOOKUP_TABLES for statement in swap_statements(table))
     read = re.findall(r"(?:from|join) (company_(?!name_|zip_)\w+)", name_lookup.name_places_fill("_new", "_new") + name_lookup.zip_middles_fill("_new", "_new"))
     assert set(read) == {"company_search_new", "company_trade_names_new", "company_places_new"}   # never a live table
 
 
-@pytest.mark.parametrize("answer", [(2, 3, 0), (4, 3, 0), (3, 3, 1)])     # a company is missing, one is there twice, a row leads to no active company
-def test_a_lookup_table_that_differs_from_the_active_companies_is_never_swapped_in(tmp_path, answer):
+@pytest.mark.parametrize("answer", [(3, 3) * at + (held, 3) + (3, 3) * (4 - at) for at in range(5) for held in (2, 4)])     # for each kind of row, one is missing or one is there twice
+def test_a_lookup_table_that_lacks_a_row_of_any_kind_is_never_swapped_in(tmp_path, answer):
     a_full_export(tmp_path)
     for run in (lambda conn: load(conn, tmp_path), load_name_lookup_only):
         conn = FakeConnection(lookup_check=answer)
-        with pytest.raises(ExportError, match="company_name_places does not hold exactly the active companies"):
+        with pytest.raises(ExportError, match="company_name_places is not complete"):
             run(conn)
         assert "BEGIN" not in conn.log and not [s for s in conn.log if " rename " in s or s.startswith("create index")]
         assert conn.log[-len(LOOKUP_TABLES):] == [f"drop table if exists {table.name}_new" for table in LOOKUP_TABLES]
@@ -903,6 +903,34 @@ def test_the_command_runs_a_load_of_the_licenses_alone_to_its_end_and_prints_tha
     assert load_postgres.main(["--only-licenses"]) == 0
     out = capsys.readouterr().out
     assert "company_licenses" in out and "company_search_trade_names" not in out and "company_search_names" not in out
+
+
+@pytest.mark.parametrize("answer, status", [((3, 3) * 5, 0), ((3, 3) + (2, 3) + (3, 3) * 3, 1)])
+@pytest.mark.parametrize("flag, table", [("--only-trade-names", "company_trade_names"), ("--only-places", "company_places")])
+def test_a_load_of_one_table_builds_the_lookup_tables_again_and_says_which_are_live_when_that_fails(monkeypatch, capsys, flag, table, answer, status):
+    # Fails if the lookup tables keep the old names without a word, or if a run that swapped a table in says that nothing was.
+    import sys
+    import types
+
+    from datum import load_postgres
+
+    class Connection(FakeConnection):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    conn = Connection(lookup_check=answer)
+    monkeypatch.setitem(sys.modules, "psycopg", types.SimpleNamespace(connect=lambda dsn, autocommit: conn))
+    monkeypatch.setattr(load_postgres, "sizes", lambda conn: [])
+    loaded = {"expected": {table: 4}, "loaded": {table: 4}, "index_seconds": {}}
+    monkeypatch.setattr(load_postgres, "load_trade_names_only", lambda conn: loaded)
+    monkeypatch.setattr(load_postgres, "load_places_only", lambda conn: loaded)
+    assert load_postgres.main([flag]) == status
+    out, swapped = capsys.readouterr().out, "alter table company_name_places_new rename to company_name_places" in conn.log
+    assert swapped == (status == 0) == ("3 of 3 trade names" in out)
+    assert (f"{table} IS LOADED AND LIVE. The lookup tables are NOT" in out) == (status == 1) == ("2 rows for trade names where the source has 3" in out)
 
 
 def test_script_23_writes_exactly_the_columns_of_the_companies_table_in_its_order():

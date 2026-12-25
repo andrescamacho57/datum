@@ -85,7 +85,7 @@ No. The brief asks about 5.5 GB, which was the size on Nov 24. It is 6,362 MB si
 
 So the volume should have been **16 GB**: one copy, the second copy during a reload, the log, and room to spare. The next lines replace that number.
 
-✅ **Read on Dec 25, 2026:** the volume was 50 GB from the start, because that is the Pro plan's own size. A reload with the 500,535 store records of leg N2 needed about 15.7 GB at its peak on the Mac, so 16 GB would have been too tight.
+✅ **Read on Dec 25, 2026:** the volume was 50 GB from the start, because that is the Pro plan's own size. A reload with the 500,535 store records of leg N2 needed about 15.7 GB at its peak on the Mac, so 16 GB would have been too tight. The search's lookup tables add about 2.2 GB to each copy (measured on a test copy the same day).
 
 ### The monthly estimate on Railway Pro
 
