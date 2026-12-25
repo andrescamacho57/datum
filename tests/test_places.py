@@ -858,7 +858,7 @@ def test_the_page_of_matching_rules_gives_the_reason_a_label_leaves_the_place_ou
     (labels,) = [paragraphs for heading, paragraphs in site_text.MATCHING_SECTIONS if heading == "What the labels mean"]
     assert labels[-1] == "Name matches, and Similar name: you gave no house number, city or ZIP code to compare, so only the name was compared."
     assert labels[1].endswith("The card shows the typed street beside the one on record when the record has a street line it can show. "
-                              "When only the street is in question and the record has a line that a card can't show, it says to check the street.")     # the cases stand in test_web_sites.py (decision d49)
+                              "\"Check the street\" on a card means that the typed street was not matched, and that the card can't show the street line on record.")     # the cases stand in test_web_sites.py (decision d49)
     assert not street_parts("Beach Blvd")[0] and street_parts("10 Beach Blvd")[0] == "10"   # what app.py asks before it lets a label speak of a place
 
 

@@ -394,7 +394,7 @@ def difference(page):
     ({}, {"city": "tampa"}, "The city may be different. You typed Tampa. The state has Boynton Beach, FL.", "Only the name matches"),
     ({}, {"street": "1 invented way", "city": "tampa"}, "The city may be different. You typed Tampa. The state has Boynton Beach, FL.", "Only the name matches"),          # that street in another town is no match
     ({}, {"street": "palm blvd", "city": "boynton beach"}, "The street may be different. You typed Palm Blvd. The state has 1 Invented Way.", "Name and city match"),
-    ({"street": "ONE TOWER CT"}, {"street": "1 tower ct", "city": "boynton beach"}, "Check the street. You typed 1 Tower Ct. The principal address on record is in the report.", "Name and city match"),   # a line with no digit is on no card (Q140)
+    ({"street": "ONE TOWER CT"}, {"street": "1 tower ct", "city": "boynton beach"}, "Check the street. You typed 1 Tower Ct. The full principal address is in the report.", "Name and city match"),   # a line with no digit is on no card (Q140)
     ({"street": "1 INVNTED WAY"}, {"street": "1 invented way", "city": "boynton beach"}, "The street may be different. You typed 1 Invented Way. The state has 1 Invnted Way.", "Name and city match"),
     ({"street": "5840-5850 PALM RD"}, {"street": "5850 palm rd", "city": "boynton beach"}, "The street may be different. You typed 5850 Palm Rd. The state has 5840-5850 Palm Rd.", "Name and city match"),
     ({"street": "5840-5850 PALM RD"}, {"street": "5844 palm rd", "city": "boynton beach"}, "The street may be different. You typed 5844 Palm Rd. The state has 5840-5850 Palm Rd.", "Name and city match"),
@@ -410,9 +410,10 @@ def difference(page):
     ({"street": "950 PALM BLVD", "principal_address_2": "SUITE 5", "principal_zip": "33426"}, {"street": "palm blvd", "zip_code": "33499"}, None, "Only the name matches"),   # no house number was typed
     ({"street": "SUITE 5", "principal_address_2": "950 PALM RD"}, {"street": "12 palm rd", "city": "boynton beach"}, "The street may be different. You typed 12 Palm Rd. The state has Suite 5, 950 Palm Rd.", "Name and city match"),
     ({"city": "PLAM BEACH"}, {"city": "palm beach"}, "The city may be different. You typed Palm Beach. The state has Plam Beach, FL.", "Only the name matches"),
-    ({"street": "C/O INVENTED AGENT 1 PALM RD"}, {"street": "950 palm rd.", "city": "boynton beach"}, "Check the street. You typed 950 Palm Rd. The principal address on record is in the report.", "Name and city match"),
+    ({"street": "C/O INVENTED AGENT 1 PALM RD"}, {"street": "950 palm rd.", "city": "boynton beach"}, "Check the street. You typed 950 Palm Rd. The full principal address is in the report.", "Name and city match"),
     ({"street": "C/O INVENTED AGENT"}, {"street": "950 palm rd", "city": "tampa"}, "The city may be different. You typed Tampa. The state has Boynton Beach, FL.", "Only the name matches"),
     ({"street": "C/O INVENTED AGENT", "principal_zip": "33426"}, {"street": "950 palm rd", "city": "tampa", "zip_code": "33426"}, "The city may be different. You typed Tampa. The state has Boynton Beach, FL.", "Name and area match"),
+    ({"principal_address_2": "C/O JANE INVENTED"}, {"street": "950 palm rd", "city": "boynton beach"}, "The street may be different. You typed 950 Palm Rd. The state has 1 Invented Way.", "Name and city match"),
     ({"street": None}, {"street": "950 palm rd", "city": "boynton beach"}, None, "Name and city match"),             # no address line on record: the report has none to look at
     # nothing differs, or nothing can be compared
     ({}, {"street": "1 invented way suite 4", "city": "boynton beach"}, None, "Name and place match"),
@@ -451,7 +452,7 @@ def test_a_card_that_cannot_print_the_street_on_record_keeps_the_name_beside_it_
     page = browser.post("/search", data={"note": "a note"})
     assert difference(page)[0].startswith("Check the street.") and "jane" not in page.text.lower()
     report = words(browser.get(re.search(r'href="(/company/[^"]+)"', page.text).group(1)).text)
-    assert "Check the street. You typed 950 Palm Rd. The principal address on record is further down this page." in report and "C/O JANE INVENTED" in report and "Check that this is the company you mean." in report   # the line shows no two addresses, so it can't stand in for the caution
+    assert "Check the street. You typed 950 Palm Rd. The full principal address is further down this page." in report and "C/O JANE INVENTED" in report and "Check that this is the company you mean." in report   # the line shows no two addresses, so it can't stand in for the caution
 
 
 def test_a_location_on_record_at_the_typed_street_leaves_the_card_with_no_line_about_the_street():
