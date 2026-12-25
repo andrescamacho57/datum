@@ -561,11 +561,6 @@ FILLER_WORDS = frozenset({"AND", "THE"})
 # either word put any name that spells it out above the company meant (review of Nov 26, 2026).
 
 
-def has_a_legal_ending(name: str) -> bool:
-    """True when a typed name ends with one of the legal endings that no comparison reads: without_suffixes() takes it off both names. A page then says so, because an LLC and an INC of one name can be two companies."""
-    return SUFFIX_PATTERN.search(name_key(name)) is not None
-
-
 def typed_words(search_key: str) -> list[str]:
     """The words of a typed name that the every-word test looks for: trailing legal suffixes and FILLER_WORDS left out.
 

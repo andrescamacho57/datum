@@ -539,11 +539,13 @@ def test_each_reason_is_short_follows_the_label_and_cites_the_record_it_states()
         (dict(typed="Harbor", city="Saint Augustine"), both, [("Its name holds every word you typed.", company), ("Its principal address is in St. Augustine.", company)], None),
         (dict(typed="Invented Harbor", city="Tampa"), only, [("The name you typed.", company), ("Its principal address is in St. Augustine.", company)], None),
         (dict(typed="Invented Harbor", zip_code="32250"), only, [("The name you typed.", company), ("Its principal address is in St. Augustine, ZIP code 32084.", company)], None),   # both, so that a city that has the typed ZIP code too doesn't read as a contradiction
-        (dict(typed="Invented Harbor L.L.C.", city="Saint Augustine"), both, [("The name you typed, and its principal address is in St. Augustine.", company), ("Endings such as LLC and INC were not compared.", company)], None),
+        (dict(typed="Invented Harbor L.L.C.", city="Saint Augustine"), both, [("The name you typed, and its principal address is in St. Augustine.", company)], None),
         (dict(typed="Invented Harbor Inc", city="Saint Augustine"), both,
-         [("The name you typed, and its principal address is in St. Augustine.", company), ("Endings such as LLC and INC were not compared.", company)], None),   # an INC and an LLC are two companies
-        (dict(typed="Harbor Inc"), "Name matches", [("Its name holds every word you typed.", company), ("Endings such as LLC and INC were not compared.", company)], None),
-        (dict(typed="Sunny Subs LLC", trade_name=trade), "Name matches", [("Its trade name holds every word you typed.", by_name), ("Endings such as LLC and INC were not compared.", by_name)], None),
+         [("The name you typed, and its principal address is in St. Augustine.", company)], None),   # the page says once, above the reasons, that they leave the ending out
+        (dict(typed="Harbor Inc"), "Name matches", [("Its name holds every word you typed.", company)], None),
+        (dict(typed="Sunny Subs LLC", trade_name=trade), "Name matches", [("Its trade name holds every word you typed.", by_name)], None),
+        (dict(typed="The Harbor and Invented"), "Name matches", [("Its name holds every word you typed.", company)], None),   # and "the" and "and"
+        (dict(typed="Invented Sunny Subs LLC", trade_name=replace(trade, trade_name="INVENTED SUNNY SUBS INC")), "Name matches", [("Its trade name is the name you typed.", by_name)], None),   # a trade name's ending is left out as a registered name's is
         (dict(typed="Invented Harbr", city="Tampa"), close, [("A similar name.", company), ("Its principal address is in St. Augustine.", company)], None),
         (dict(typed="Invented Harbr", city="Saint Augustine"), place_only, [("A similar name.", company), ("Its principal address is in St. Augustine.", company)], None),
         (dict(typed="Invented Sunny Subs", trade_name=trade), "Name matches", [("Its trade name is the name you typed.", by_name)], None),

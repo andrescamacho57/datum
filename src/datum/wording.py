@@ -398,7 +398,6 @@ WHY_NAME = {
     "trade typed": "Its trade name is the name you typed.", "trade holds": "Its trade name holds every word you typed.", "trade similar": "Its trade name is similar.",
     "site holds": "The name {name}, on record for one of its locations, holds every word you typed.", "site similar": "The name {name}, on record for one of its locations, is similar.",
 }
-WHY_NO_ENDING = "Endings such as LLC and INC were not compared."                            # said when one was typed. It claims nothing about the name on record, so no spelling of an ending can make it false
 WHY_NAME_AND_PLACE = "The name you typed, and its principal address is in {place}."          # both on the company's own record, so one sentence and one source
 WHY_TRADE_NAME_AND_PLACE = {
     "trade typed": "Its trade name is the name you typed, and is registered {registered}.",
@@ -425,6 +424,7 @@ CARD_NAME_BY_SITE = "The name matches through {name}, a location on record."
 CARD_SIMILAR_BY_SITE = "The similar name is {name}, a location on record."
 MATCHING_RULES_LINK = "Read the matching rules"
 YOU_TYPED = "You typed {fields}."
+REASONS_LEAVE_OUT = 'The reasons below leave out "the", "and" and legal endings such as LLC and INC.'   # stands once above them, on every list, so that "every word you typed" is true under it (search.typed_words)
 MORE_SOURCES_ONE = "1 more source"
 MORE_SOURCES_MANY = "{count} more sources"
 LABEL_SOURCES = "Sources"

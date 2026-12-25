@@ -16,7 +16,7 @@
 {% if without_a_company %}{% include "_sites_without_a_company.html" %}{% endif %}
 {% if any_sites %}<p class="note">{{ w.SITES_NOTE }}</p>{% endif %}
 <details class="fold"><summary>{{ w.FOLD_HOW_MATCHED }}</summary>
-<p>{{ you_typed }}{% if search_order %} {{ search_order }}{% endif %}</p>
+<p>{{ you_typed }}{% if search_order %} {{ search_order }}{% endif %} {{ w.REASONS_LEAVE_OUT }}</p>
 {% for candidate in candidates + not_shown if candidate.why %}<p class="matched-name">{{ candidate.name.text }}</p>
 <p class="why">{% for reason in candidate.why %}{{ reason.text }}{{ links.other_source(reason, candidate) }}{% if not loop.last %} {% endif %}{% endfor %}</p>
 {% endfor %}<p><a class="rules-link" href="/matching" target="_blank" rel="noopener">{{ w.MATCHING_RULES_LINK }}<span class="new-tab" aria-hidden="true">{{ w.NEW_TAB_MARK }}</span><span class="unseen">{{ w.NEW_TAB }}</span></a></p>

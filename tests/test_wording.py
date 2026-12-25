@@ -346,7 +346,6 @@ def test_the_words_of_the_redesigned_card_are_held_here_as_literal_text_and_hold
         "trade similar": "Its trade name is similar, and is registered {registered}.",
     }
     sentences = {
-        "WHY_NO_ENDING": "Endings such as LLC and INC were not compared.",
         "WHY_NAME_AND_PLACE": "The name you typed, and its principal address is in {place}.",
         "WHY_PLACE": "Its principal address is in {place}.",
         "WHY_PLACE_STREET": "Its principal address is at the house number and street you typed.",
@@ -358,7 +357,8 @@ def test_the_words_of_the_redesigned_card_are_held_here_as_literal_text_and_hold
         "WHY_NO_PLACE": "No principal city is on record.",
         "WHY_CITY_IN_NAME": "Its name holds the city you typed.",
     }
-    assert {name: text for name, text in vars(wording).items() if name.startswith("WHY_") and isinstance(text, str)} == sentences   # these eleven, and no twelfth
+    assert {name: text for name, text in vars(wording).items() if name.startswith("WHY_") and isinstance(text, str)} == sentences   # these ten, and no eleventh
+    assert wording.REASONS_LEAVE_OUT == 'The reasons below leave out "the", "and" and legal endings such as LLC and INC.'
     on_the_card = {"CARD_PLACE_BY_TRADE": "The place matches through its trade name, which is registered {registered}.", "CARD_PLACE_BY_SITE": "The place matches through another location on record.",
                    "CARD_NAME_BY_SITE": "The name matches through {name}, a location on record.", "CARD_SIMILAR_BY_SITE": "The similar name is {name}, a location on record."}
     assert {name: text for name, text in vars(wording).items() if name.startswith("CARD_")} == on_the_card
