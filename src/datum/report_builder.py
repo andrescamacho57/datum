@@ -410,7 +410,7 @@ def is_nearest(site: Site, others: tuple[Site, ...], zip_code: str = "", measure
     Distances are from the MIDDLE of the typed ZIP code or city. So a location outside it is not the nearest while another one is in it, however far that one is from the middle.
     """
     def inside(one: Site) -> bool:
-        return has_zip(one, zip_code) or any(city_matches(measured_from, record.city) for record in one.records)
+        return has_zip(one, zip_code) or (any(city_matches(measured_from, record.city) for record in one.records) if zip_code else one.near)
 
     if any(map(inside, others)) and not inside(site):
         return False

@@ -813,3 +813,50 @@ def test_without_the_table_of_sites_the_principal_addresses_decide():
     pool = rank([company("F1", "QUILL AND FERN INC", zip_code=HERE), company("F2", "QUILL AND FERN SUPPLY LLC")], "quill and fern", "", limit=None, zip_code=HERE)
     fits = what_fits(Found(pool), "quill and fern", zip_code=HERE)
     assert only_fit(pool, fits) == "F1" and not fits["F2"].both
+
+
+# --- question Q163: four cases in which the order of a company's sites was off ---
+
+def in_order(places, typed, name=""):
+    return [site.records[0].place_id for site in nearest_first(places, typed, Sign.read(name) if name else Sign(()))]
+
+
+def test_a_site_in_the_typed_city_with_no_zip_code_stands_in_the_middle_of_that_city():
+    nowhere = place("p1", "QUILL", "D1", "1 INVENTED ST", zip5=None, city="JACKSONVILLE")
+    near, far = place("p2", "QUILL", "D1", "2 INVENTED ST", zip5="32259", city="SAINT JOHNS"), place("p3", "QUILL", "D1", "3 INVENTED ST", zip5="33101", city="MIAMI")
+    assert in_order([far, near, nowhere], typed_place("jacksonville", "32223")) == ["p2", "p1", "p3"]          # 6 miles, 12 miles and 317
+    assert in_order([far, near, nowhere], typed_place("", "32223")) == ["p2", "p3", "p1"]                       # with no city typed nothing places it
+    assert in_order([far, near, replace(nowhere, city="JACKSONVILLE BEACH")], typed_place("jacksonville", "32223")) == ["p2", "p3", "p1"]     # nor when its town only begins with the city
+    known = place("p4", "QUILL", "D1", "4 INVENTED ST", at=(30.34, -81.66))
+    edge = replace(known, place_id="p5", street="0 INVENTED ST", zip5="32226", latitude=30.60)
+    assert in_order([edge, nowhere], typed_place("jacksonville", "32223")) == ["p1", "p5"]                 # one with a position keeps its own, 30 miles from the ZIP code's middle
+    assert in_order([nowhere, known], typed_place("jacksonville")) == ["p4", "p1"]                              # with the city alone it doesn't pass one that has a position
+
+
+def test_a_town_whose_name_only_begins_with_the_typed_city_counts_when_it_is_near():
+    typed = Typed("jacksonville", "", "", {"": MIDDLES["JACKSONVILLE"]})
+    beach = place("p1", "QUILL", "D1", "1 INVENTED ST", city="JACKSONVILLE BEACH", at=(30.29, -81.40))     # 16 miles
+    park = place("p2", "QUILL", "D1", "2 INVENTED ST", city="JACKSONVILLE PARK", at=(27.80, -81.66))       # 175 miles, as OAKLAND PARK is from Oakland
+    other = place("p3", "QUILL", "D1", "3 INVENTED ST", city="ORANGE PARK", at=(30.20, -81.70))            # 9 miles, in another town
+    assert in_order([park, other, beach], typed) == ["p1", "p3", "p2"]
+    assert [typed.holds(Site((one,))) for one in (beach, park, other)] == [True, False, False]
+    assert typed.holds(Site((replace(park, city="JACKSONVILLE"),)))                                        # the very city counts at any distance
+    assert typed.holds(Site((replace(park, latitude=None, longitude=None, zip5=None),))) and Typed("jacksonville").holds(Site((park,)))      # and so does one that nothing places
+
+
+def test_the_word_store_at_the_end_of_a_typed_name_finds_the_signs_that_lost_it():
+    numbered, plain = place("p1", "QUILL TREE STORE # 5406", "D1", "1 INVENTED ST"), place("p2", "QUILL TREE # 06887", "D1", "2 INVENTED ST", zip5="33101")
+    assert numbered.name_key == "QUILL TREE" == plain.name_key                                             # as the mart writes both
+    sign = Sign.read("Quill Tree Store")
+    assert [sign.fit(numbered), sign.fit(plain)] == [0, 2] and in_order([plain, numbered], typed_place("", "32223"), "Quill Tree Store") == ["p1", "p2"]
+    assert Sign.read("Quill 5406 Tree").fit(numbered) == 2                                                 # its number is no word of the name
+
+
+def test_the_typed_unit_stands_before_the_others_at_that_address():
+    units = [place(f"p{unit}", "QUILL", "D1", "11112 INVENTED BLVD", unit=unit) for unit in ("210", "230", "250")] + [place("p0", "QUILL", "D1", "9 INVENTED ST")]
+    elsewhere = [place("p1", "FERN", "D1", "9 INVENTED ST"), place("p2", "QUILL", "D1", "8 INVENTED ST"), place("p3", "FERN", "D1", "7 INVENTED ST", unit="250")]
+    assert in_order(elsewhere, typed_place("", "32223", "11112 Invented Blvd #250"), "Quill") == ["p2", "p3", "p1"]      # a unit at another address says nothing
+    whole = place("p9", "QUILL", "D1", "11112 INVENTED BLVD")
+    assert in_order([units[0], replace(whole, place_name="FERN", name_key="FERN")], typed_place("", "32223", "11112 Invented Blvd"), "Quill") == ["p210", "p9"]     # nor does a missing one when none was typed
+    assert in_order(units, typed_place("", "32223", "11112 Invented Blvd #250")) == ["p250", "p210", "p230", "p0"]
+    assert in_order(units, typed_place("", "32223", "11112 Invented Blvd #999")) == in_order(units, typed_place("", "32223", "11112 Invented Blvd")) == ["p210", "p230", "p250", "p0"]

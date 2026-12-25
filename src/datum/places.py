@@ -150,7 +150,9 @@ class Sign:
 
         STUDIO ONE is not a store of STUDIO 54, because nothing says that 54 is a store's number.
         """
-        if not self.words or not set(self.words) <= set(place.name_key.split()):
+        # The mart takes "STORE #5406" off a sign's name, and the STORE of "Dollar Tree Store" stays in the typed one.
+        on_record = set(place.name_key.split()) | {"STORE"} & set(name_key(place.place_name).split())
+        if not self.words or not set(self.words) <= on_record:
             return 2
         if not self.number or self.number in name_key(place.place_name).split():
             return 0
@@ -366,13 +368,30 @@ class Typed:
         return self.city.strip() if "" in self.middles else ""
 
     def miles(self, place: Place) -> float | None:
-        """How far a record's site is. A record with no position of its own is put in the middle of its ZIP code, one without a ZIP code in the middle of its street neighbor's (ruling R36), and one with none of these is nowhere."""
-        own = (place.latitude, place.longitude) if place.latitude is not None and place.longitude is not None else self.middles.get(place.zip5 or place.near_zip5)
-        return miles_between(self.middles.get(self.zip_code) or self.middles.get(""), own)
+        """How far a record's site is. A record with no position of its own is put in the middle of its ZIP code, one without a ZIP code in the middle of its street neighbor's (ruling R36), and one with none of these is nowhere.
+
+        Beside a typed ZIP code, one with none of these stands in the middle of the typed
+        city when that is its town. With the city alone it stays nowhere, because it would
+        be no mile from the middle, before stores that have a position.
+        """
+        from_the_zip, own = self.middles.get(self.zip_code) if self.zip_code else None, self.position(place)
+        if own is None and from_the_zip and city_key(self.city) == city_key(place.city or ""):
+            own = self.middles.get("")
+        return miles_between(from_the_zip or self.middles.get(""), own)
+
+    def position(self, place: Place) -> tuple[float, float] | None:
+        return (place.latitude, place.longitude) if place.latitude is not None and place.longitude is not None else self.middles.get(place.zip5 or place.near_zip5)
+
+    def in_the_city(self, place: Place) -> bool:
+        """True when a record's town is the typed city, or begins with it and is not far from it: PONTE VEDRA BEACH for Ponte Vedra, and not OAKLAND PARK for Oakland, 187 miles away."""
+        if not self.city.strip() or not city_matches(self.city, place.city):
+            return False
+        miles = miles_between(self.middles.get(""), self.position(place))
+        return city_key(self.city) == city_key(place.city or "") or miles is None or miles <= NEAR_MILES
 
     def holds(self, site: Site) -> bool:
         """True when a record puts the site in the typed ZIP code or in the typed city."""
-        return any(self.zip_code and record.zip5 == self.zip_code or self.city.strip() and city_matches(self.city, record.city) for record in site.records)
+        return any(self.zip_code and record.zip5 == self.zip_code or self.in_the_city(record) for record in site.records)
 
     def step(self, site: Site) -> int:
         """Where a site puts its company in step (2) of rule S2: 0 in the typed ZIP code, 1 near it or in the typed city, 2 anywhere else (search.place_for_order)."""
@@ -400,8 +419,9 @@ def streets_as_typed(places: list[Place], typed: Typed, typed_road: Road) -> set
 
 
 def nearest_first(places: list[Place], typed: Typed, sign: Sign = Sign(())) -> list[Site]:
-    """The sites of these records: one at the typed address first, then the ones by the typed name when a `sign` is given, then the ones in the typed ZIP code or city, then the nearest. With no place typed, by city and street."""
-    here = streets_as_typed(places, typed, road(split_unit(typed.street)[0]))
+    """The sites of these records: one at the typed address first, in the typed unit before the others there, then the ones by the typed name when a `sign` is given, then the ones in the typed ZIP code or city, then the nearest. With no place typed, by city and street."""
+    line, unit = split_unit(typed.street)
+    here = streets_as_typed(places, typed, road(line))
 
     def seen(site: Site) -> Site:                          # the site with what the typed place says about it
         placed = [record for record in site.records if record.latitude is not None and record.longitude is not None]
@@ -410,7 +430,8 @@ def nearest_first(places: list[Place], typed: Typed, sign: Sign = Sign(())) -> l
         return replace(site, near=typed.step(site) < 2, here=any(record.street in here for record in site.records))
 
     def order(site: Site) -> tuple:
-        return (not site.here, min(map(sign.fit, site.records)), typed.step(site), site.miles is None, site.miles or 0,
+        other_unit = site.here and bool(unit_key(unit)) and all(unit_key(record.unit) != unit_key(unit) for record in site.records)
+        return (not site.here, other_unit, min(map(sign.fit, site.records)), typed.step(site), site.miles is None, site.miles or 0,
                 not site.first("city"), site.first("city"), site.records[0].street, site.records[0].place_id)
 
     return sorted(map(seen, merge(places)), key=order)

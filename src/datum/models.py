@@ -215,7 +215,7 @@ class Identification(Frozen):
     found_by: Literal["name", "address"] = "name"
     business_name: str = ""                 # what the extraction step read as the business's name. Empty when found by address
     city: str = ""
-    zip_code: str = ""                      # the typed ZIP code, five digits. "" when the note gave none, or when found by address
+    zip_code: str = ""                      # the typed ZIP code, five digits. "" when the note gave none. In a search by address it only sorts the locations in the report
     registration_zip_agrees: bool = False   # True when the registration of a trade name that fits gives that ZIP code. The report's caution may not deny it
     street: str = ""
     level: Level | None = None              # the match level of the name search. None when found by address
