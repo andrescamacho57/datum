@@ -83,7 +83,9 @@ No. The brief asks about 5.5 GB, which was the size on Nov 24. It is 6,362 MB si
 - 🟡 The loader asks Postgres for up to 1 GB of memory while it builds each index (`INDEX_MEMORY = "1GB"` in `src/datum/load_postgres.py`). On a database service held to 1 GB in all, the load may fail for lack of memory. Railway bills memory by use and does not hold a service to 1 GB, so there it costs a few cents more for the minutes of the load. On Supabase's Micro size, which has 1 GB, I could not test it.
 - The loader builds new tables beside the old ones and swaps them in one step, so that a failed load never leaves the app reading half a table. A RELOAD therefore needs room for both copies, about 12.7 GB. The first load, into an empty database, needs one copy.
 
-So the volume should be **16 GB**: one copy, the second copy during a reload, the log, and room to spare.
+So the volume should have been **16 GB**: one copy, the second copy during a reload, the log, and room to spare. The next lines replace that number.
+
+✅ **Read on Dec 25, 2026:** the volume was 50 GB from the start, because that is the Pro plan's own size. A reload with the 500,535 store records of leg N2 needed about 15.7 GB at its peak on the Mac, so 16 GB would have been too tight.
 
 ### The monthly estimate on Railway Pro
 
@@ -147,15 +149,15 @@ From a terminal the same limit is: `railway usage limit set --target workspace -
 1. 🟡 Create a new project. Railway's pages that I read do not list the clicks. In the dashboard it is the **New Project** button.
 2. In the project, press Command and K, or select **+ New**, and add **PostgreSQL** ✅.
 3. Open the Postgres service, then **Settings** > **Networking**, and add **Public Access** ✅. This creates the variable `DATABASE_PUBLIC_URL`, an address your Mac can reach. ✅ "you will be billed for Network Egress when using the TCP Proxy", at $0.05 per GB, and a load sends data IN, which is not egress.
-4. 🟡 Grow the volume to 16 GB in the Postgres service's settings. ✅ Railway says a volume can be resized on a paid plan. The page does not give the clicks.
+4. ✅ Nothing to grow: on Dec 25, 2026 the volume was 50 GB, the Pro plan's own size. Its page has a **Live resize** button in case that changes.
 
-**Done when** the Postgres service is running and its **Variables** tab shows `DATABASE_URL` and `DATABASE_PUBLIC_URL`.
+**Done when** the Postgres service is running and its Variables page shows `DATABASE_URL` and `DATABASE_PUBLIC_URL`. `docs/deploy_railway.md` (step 3) says how to open that page.
 
 ### Step 3. Load the database from your Mac, with the existing loader
 
 **Why this way.** `src/datum/load_postgres.py` already checks every file's header, loads into new tables, compares every row count with Snowflake's and swaps the tables in one step. It reads which database to load from one environment variable, `DATUM_PG_DSN`. Pointing that variable at Railway is the only change.
 
-In the VS Code terminal. Copy the value of `DATABASE_PUBLIC_URL` from Railway's **Variables** tab first.
+In the VS Code terminal. Copy the value of `DATABASE_PUBLIC_URL` first, as step 3 of `docs/deploy_railway.md` says.
 
 ```
 cd ~/datum
