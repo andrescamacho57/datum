@@ -47,7 +47,7 @@ sys.path.insert(0, str(REPO_ROOT / "src"))                 # so `import datum.se
 from datum import wording                                   # noqa: E402  (the path line above has to come first)
 from datum.models import Candidate, Fact, Identification, read_extracted   # noqa: E402
 from datum.report_builder import LicenseRow, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, render_markdown, with_licenses   # noqa: E402
-from datum.search import AddressMatches, SearchBackend, Shortlist, address_after_no_name, address_search, companies_that_go_by, evidence, has_zip_code, name_or_zip_code, search_kind, search_pool, shortlist   # noqa: E402
+from datum.search import AddressMatches, SearchBackend, Shortlist, address_after_no_name, address_search, companies_that_go_by, evidence, has_zip_code, listed_only, name_or_zip_code, search_kind, search_pool, shortlist   # noqa: E402
 
 REPORTS_DIR = REPO_ROOT / "data" / "reports"               # under data/, which git ignores
 GIVE_UP = {"", "idk", "i dont know", "i don't know", "dont know", "don't know", "na", "n/a", "no", "none"}
@@ -74,12 +74,13 @@ def source_line(candidate: Candidate) -> str:
     return f"{wording.LABEL_SOURCE}: {source.citation} ({source.source_url}) · {source.fetched_text}"
 
 
-def show_shortlist(short: Shortlist, say: Callable[[str], None], licenses: dict[str, list[LicenseRow]] | None = None, on: date | None = None, zip_given: bool = False) -> None:
+def show_shortlist(short: Shortlist, say: Callable[[str], None], licenses: dict[str, list[LicenseRow]] | None = None, on: date | None = None, zip_given: bool = False, asked: bool = False) -> None:
     """Print the shortlist, and say so when the top answers tie or when a same-name company did not fit on it.
 
     `licenses` maps a document number to the DBPR licenses that name that company (leg K1).
     A company on the list that has one gets a line under its source, as its card on the page
-    does. A company named under the list gets none, there as here. `on` is the day the list
+    does. A company named under the list gets none, there as here. When the list stands under
+    a question (`asked`), nothing is said about a tie, because the question asks which one. `on` is the day the list
     is shown: a license whose expiration date is before it is not printed.
 
     Each company is turned into a page Candidate first, whose name, place and reasons are
@@ -110,7 +111,7 @@ def show_shortlist(short: Shortlist, say: Callable[[str], None], licenses: dict[
                 f"({wording.LICENSE_CARD_NOTE} {wording.LABEL_SOURCE}: {first.citation} ({first.source_url}) · {first.fetched_text})")
 
     say("")
-    if short.tied_at_top > 1:               # more than one company at the top level: said first, and it says which level and how many
+    if short.tied_at_top > 1 and not asked:   # more than one company at the top level: said first, and it says which level and how many
         say(wording.tie_text(short.tied_at_top, short.top_level) + "\n")
     for number, (level, found) in enumerate(zip(short.levels, short.candidates), start=1):
         show(with_licenses(candidate_for_page(found, level, short.city_given), (licenses or {}).get(found.company.document_number, []), on or date.today()), f"{number}. ")
@@ -170,6 +171,8 @@ def run(note: str, extract: Callable[[str], dict], search_backend: SearchBackend
         if by_those_words:
             say(wording.MAYBE_ITS_NAME_HEADING + " " + wording.count_text(len(by_those_words), wording.MAYBE_ITS_NAME_ONE, wording.MAYBE_ITS_NAME_MANY))
         short = shortlist(by_those_words or search_pool(search_backend, business_name, city, zip_code=zip_code), city_given=bool(city))
+        if by_those_words:
+            short = listed_only(short)
         if not short.candidates:            # the page's own sentence for a name no company is close to (rule S18: the same sentences)
             at_address = address_after_no_name(search_backend, street, city)   # question Q153: the address in the note is tried next, as on the page
             if at_address is not None and at_address.active:
@@ -184,7 +187,9 @@ def run(note: str, extract: Callable[[str], dict], search_backend: SearchBackend
             no_zip = wording.no_zip_text(zip_code, any(has_zip_code(found, zip_code) for found in short.candidates))
             if no_zip:                      # the page's own sentence
                 say("\n" + no_zip)
-            show_shortlist(short, say, {found.company.document_number: report_backend.licenses(found.company.document_number, on) for found in short.candidates}, on, bool(zip_code))
+            show_shortlist(short, say, {found.company.document_number: report_backend.licenses(found.company.document_number, on) for found in short.candidates}, on, bool(zip_code), bool(by_those_words))
+            if more := wording.maybe_more_text(len(by_those_words) > len(short.candidates), bool(city or zip_code)):
+                say(more)
             choice = pick(len(short.candidates), ask, say)
             if choice > 0:
                 chosen, level = short.candidates[choice - 1], short.levels[choice - 1]
@@ -194,7 +199,7 @@ def run(note: str, extract: Callable[[str], dict], search_backend: SearchBackend
                 if confirmed:
                     identification = Identification(
                         business_name=business_name, city=city, zip_code=zip_code, registration_zip_agrees=chosen.trade_zip_agrees, street=street, level=level, evidence=tuple(reasons),
-                        tied_others=others_at_the_same_level(short, choice - 1),
+                        tied_others=others_at_the_same_level(short, choice - 1), tied_on_list=bool(by_those_words),
                         found_by_registered_name=chosen.found_by_registered_name,
                     )
                     return save_report(chosen.company.document_number, identification, report_backend, say, today, reports_dir)   # done: a report was written

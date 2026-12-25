@@ -579,6 +579,19 @@ def test_a_description_that_is_a_registered_name_keeps_the_question_and_lists_wh
         assert wording.ASK_FOR_A_BUSINESS_ON_A_PAGE in seen(asked.text) and "/company/" not in asked.text
 
 
+def test_a_list_under_the_question_says_that_more_active_companies_go_by_the_name_and_counts_nobody():
+    # Seven active and three inactive companies of one name. The first version said "2 more companies have the name you typed", and there were five.
+    base = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
+    people = [replace(base, document_number=f"T2600000070{n}", entity_name="ZENTRIQ PAINTER LLC", name_key="ZENTRIQ PAINTER LLC", status_code="I" if n > 6 else "A") for n in range(10)]
+    def answer(people, **fields):
+        read = {"business_name": "Zentriq painter", "city": "", "street": "", "is_specific": False, **fields}
+        return seen(client_for(make(extract=lambda note: read, companies=people, by_name=people)[0]).post("/search", data={"note": "a note"}).text)
+    more = "At least 1 more active company has that name, or one very close to it, and is not on this list."
+    assert f"{more} {wording.PLACE_HINT}" in answer(people) and "more companies" not in answer(people)
+    assert more in answer(people, city="Miami") and wording.PLACE_HINT not in answer(people, city="Miami")   # a place was typed, so none is asked for
+    assert more not in answer(people[:5]) and more not in answer(people[:5] + people[7:])                    # five active ones: nobody is left out
+
+
 def test_a_description_is_still_asked_about_when_the_database_is_down():
     app, _ = make(extract=lambda note: {"business_name": "Painter", "city": "", "street": "", "is_specific": False}, failing_database=True)
     answer = client_for(app).post("/search", data={"note": "the painter"})

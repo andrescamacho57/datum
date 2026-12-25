@@ -2930,6 +2930,8 @@ def test_one_letter_apart_takes_one_letter_and_no_more_and_leaves_short_names_al
     ("the paint and body shop", "PAINT & BODY SHOP LLC", None, "A", True),       # a THE and an "&" together
     ("paint and body shop", "THE PAINT & BODY SHOP LLC", None, "A", True),
     ("joes good beer", "JOE'S GOOD BEER INC", None, "A", True),
+    ("painter 1", "PAINTER 2 LLC", None, "A", False),                            # another number is another store
+    ("painter 1", "PAINTER 1 LLC", None, "A", True),
     ("<UNKNOWN>", "UNKNOWN LLC", None, "A", False),                              # the model's way to say that it read no name
 ])
 def test_who_goes_by_the_words_that_were_read_as_a_description(typed, name, trade_name, status, expected):

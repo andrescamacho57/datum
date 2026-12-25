@@ -88,6 +88,22 @@ def test_a_company_listed_under_the_question_is_compared_with_its_locations_and_
     text = words(asked.text)
     assert wording.MAYBE_ITS_NAME_HEADING in text and "7 Invented Ave Miami, FL 33101" in text and "may be different" not in text
     assert "/company/" not in page_for([STORE], business_name="Invented Air #1", is_specific=False).text   # only a location has that name, so it is asked about
+    base = next(c for c in fx.load_companies() if c.document_number == CHAIN)
+    painter, other = (replace(base, document_number=number, entity_name=name, name_key=name_key(name)) for number, name in (("T26000000501", "ZENTRIQ PAINTER LLC"), ("T26000000502", "QUILL HOLDINGS LLC")))
+    signs = [fx.a_location("9101", "ZENTRIQ PAINTER #1", "T26000000502"), fx.a_location("9102", "ZENTRIQ PAINTER", None)]   # one location of another company, and one of no company
+    def listed(is_specific):
+        return page_for(signs, companies=[painter, other], by_name=[painter], business_name="Zentriq painter", is_specific=is_specific).text
+    assert "T26000000502" in listed(True) and wording.SITE_WITHOUT_A_COMPANY in words(listed(True))      # an ordinary search shows both
+    assert "T26000000501" in listed(False) and "T26000000502" not in listed(False) and wording.SITE_WITHOUT_A_COMPANY not in words(listed(False))
+
+
+def test_a_question_never_puts_one_company_forward_as_the_one_that_was_meant():
+    # Decision d42 shows the one company that fits name and place alone. Under the question of decision d50 nobody is that sure, so everybody is in view.
+    base = next(c for c in fx.load_companies() if c.document_number == CHAIN)
+    two = [replace(base, document_number=f"T2600000060{n}", entity_name="ZENTRIQ PAINTER LLC", name_key="ZENTRIQ PAINTER LLC", principal_city=city, principal_zip=zip_code) for n, city, zip_code in ((1, "MIAMI", "33101"), (2, "TAMPA", "33602"))]
+    def folded(is_specific):
+        return '<details class="fold more">' in page_for([], companies=two, by_name=two, business_name="Zentriq painter", city="Miami", is_specific=is_specific).text
+    assert folded(True) and not folded(False)
 
 
 def test_an_address_is_labelled_once_for_the_eye_or_for_the_ear():

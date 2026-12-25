@@ -100,7 +100,7 @@ from datum import wording
 from datum.models import Fact, Identification, SiteOnPage, read_extracted
 from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, on_second_line, only_fit, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
 from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_reasons
-from datum.search import AddressMatches, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, name_or_zip_code, search_kind, search_pool, shortlist, street_parts, trade_name_evidence
+from datum.search import AddressMatches, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, name_or_zip_code, search_kind, search_pool, shortlist, street_parts, trade_name_evidence
 from datum.web import limits, site_text
 
 HERE = Path(__file__).resolve().parent                     # src/datum/web/
@@ -513,6 +513,8 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                     pool = search_pool(search_backend, business_name, city, zip_code=zip_code)
                     found_sites = or_else(lambda: with_sites(places_backend, pool, business_name, city, zip_code, street), Found(pool))   # leg N2
                 short = shortlist(found_sites.pool, city_given=bool(city))
+                if asked:
+                    short = listed_only(short)
                 fits = what_fits(found_sites, business_name, city, zip_code, street)
                 alone = "" if asked else only_fit(found_sites.pool, fits)
                 if alone and not or_else(lambda: stands_alone(alone, found_sites, fits, everyone_by_that_name(search_backend, business_name), places_backend.middles, business_name, city, zip_code, street), False):
@@ -603,7 +605,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             request, "shortlist.html", identifications,
             words_read=words,
             alone=bool(alone), candidates=cards, any_sites=any_sites, without_a_company=without_a_company, more_without_a_company=more_without_a_company,
-            place_hint=wording.SITES_HINT if not place_given and any(shown.sites and shown.sites.others for shown in cards) else wording.PLACE_HINT if not (compared or alone or asked) and len(cards) > 1 else "",
+            place_hint=more if asked and (more := wording.maybe_more_text(len(found_sites.pool) > len(cards), place_given)) else wording.SITES_HINT if not place_given and any(shown.sites and shown.sites.others for shown in cards) else wording.PLACE_HINT if not (compared or alone or asked) and len(cards) > 1 else "",
             question=wording.count_text(len(cards), wording.MAYBE_ITS_NAME_ONE, wording.MAYBE_ITS_NAME_MANY) if asked else "",
             tie="" if alone or asked else wording.label_tie_text(labels),   # rule W7. The question already asks which one is meant
             no_zip=wording.no_zip_text(zip_code, in_zip or near_by or any(has_zip_code(found, zip_code) for found in short.candidates), any_sites,

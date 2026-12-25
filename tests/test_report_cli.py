@@ -503,6 +503,17 @@ def test_a_description_that_is_a_registered_name_is_asked_about_and_the_company_
     assert run(refused, tmp_path, fields=maybe) is None and len(refused.asked) == 2
 
 
+def test_the_terminal_counts_nobody_beyond_the_list_under_the_question(tmp_path):
+    # As on the page: an inactive company is not listed there, so a count of everyone with the name would leave it out and be wrong.
+    base = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
+    people = [replace(base, document_number=f"T2600000070{n}", entity_name="ZENTRIQ PAINTER LLC", name_key="ZENTRIQ PAINTER LLC", status_code="I" if n > 6 else "A") for n in range(10)]
+    maybe = {"business_name": "Zentriq painter", "city": "", "street": "", "is_specific": False}
+    talk = Talk(["1"])
+    saved = run(talk, tmp_path, fields=maybe, companies=people).read_text()
+    assert f"{wording.MAYBE_ITS_NAME_MORE} {wording.PLACE_HINT}" in talk.everything and "match at the level" not in talk.everything and "matches at the level" not in talk.everything
+    assert "4 other companies on the shortlist matched equally well." in saved
+
+
 def test_a_reply_that_calls_the_note_specific_and_gives_no_name_is_treated_as_naming_no_business(tmp_path):
     # Without this, the terminal would print: I read that as: the business name "" - and then search for nothing.
     talk = Talk([""])

@@ -79,7 +79,7 @@ No names of people are involved: every name here is a registered business name.
 
 import re                                   # regular expressions, for the simplified name and the legal suffixes
 from collections.abc import Callable        # the type of "a function that gives a candidate its sort key"
-from dataclasses import dataclass           # dataclass writes __init__ and friends for a class of plain fields
+from dataclasses import dataclass, replace  # dataclass writes __init__ and friends for a class of plain fields
 from datetime import date, datetime, timezone   # the types of a company's dates and fetch time, and the UTC zone
 from fractions import Fraction              # exact fractions, so a score never depends on rounding error
 from typing import Protocol                 # a Protocol describes an interface: "anything with these methods"
@@ -2080,7 +2080,7 @@ def one_letter_apart(first: str, second: str) -> bool:
     if first == second:
         return True
     shorter, longer = sorted((first, second), key=len)
-    if len(shorter) < LONG_ENOUGH_FOR_A_SLIP or len(longer) - len(shorter) > 1:
+    if len(shorter) < LONG_ENOUGH_FOR_A_SLIP or len(longer) - len(shorter) > 1 or re.sub(r"\D", "", first) != re.sub(r"\D", "", second):   # another number is another store
         return False
     at = next((at for at, (a, b) in enumerate(zip(shorter, longer)) if a != b), len(shorter))   # where they first differ
     return shorter[at + (len(shorter) == len(longer)):] == longer[at + 1:]
@@ -2111,6 +2111,11 @@ def companies_that_go_by(backend: SearchBackend, business_name: str, city: str, 
     if street.strip() or not name or name.startswith("<") and name.endswith(">"):    # "<UNKNOWN>" is the model saying that it read none
         return []
     return [found for found in search_pool(backend, business_name, city, zip_code=zip_code) if goes_by(business_name, found)]
+
+
+def listed_only(short: Shortlist) -> Shortlist:
+    """The same list, with nothing counted beyond it. For the companies under a question: companies_that_go_by() leaves the inactive ones out, so a count of everyone with that name can't be made from them."""
+    return replace(short, not_shown=(), tied_at_top=short.levels.count(short.top_level))
 
 
 def names_an_address(street: str) -> bool:

@@ -826,7 +826,7 @@ class ReportBuilder:
         else:
             identified = fact(wording.identified_text(
                 identification.business_name, identification.city, identification.street,
-                identification.level, identification.evidence, identification.tied_others, identification.zip_code, label,
+                identification.level, identification.evidence, identification.tied_others, identification.zip_code, label, identification.tied_on_list,
             ))
         if label:                           # a page led here: it says what matched, and the terminal says it by the level
             the_very_name = matched == (True, None) and identification.level != "Possible"
