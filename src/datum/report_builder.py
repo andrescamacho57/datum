@@ -31,7 +31,7 @@ from typing import Protocol                 # a Protocol describes an interface:
 
 from datum import wording                   # every fixed sentence and label
 from datum.models import AddressCandidate, Candidate, Fact, Flag, Identification, Report, SiteOnPage, SitesInReport, SitesOnCard
-from datum.places import MOST_SITES, AtAddress, Place, PlacesBackend, Sign, Site, Typed, nearest_first, place_typed
+from datum.places import MOST_SITES, AtAddress, Place, PlacesBackend, Sign, Site, nearest_first, place_typed
 from datum.search import COMPANY_COLUMNS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, why_matched, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
@@ -485,38 +485,18 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
     return candidate.model_copy(update={"sites": on_card, "why": why})
 
 
-def order_of_sites(sites: list[Site], typed: Typed, sign: Sign, all_read: bool) -> str:
-    """What a report says about the order nearest_first() gave these locations: the first thing that set one before another, and nothing that the list doesn't show."""
-    if len(sites) < 2:
-        return ""
-    if sites[0].here:
-        return wording.SITES_BY_ADDRESS
-    fits = {min(map(sign.fit, site.records)) for site in sites}
-    if fits >= {0, 1}:                      # the store by the typed number, and others by that name
-        return wording.SITES_BY_NUMBER
-    by_name = 2 in fits and len(fits) > 1
-    # A typed ZIP code that is nowhere on record puts its own locations first, but the distances run from the typed city. No short sentence says both.
-    place = wording.place_measured_from(typed.zip_code, typed.measured_from) if typed.measured_from == typed.zip_code or not typed.zip_code else ""
-    if not place:
-        return wording.SITES_BY_NAME if by_name else ""
-    not_placed = sum(site.miles is None and not site.near for site in sites)
-    doubt = "" if not not_placed else wording.count_text(not_placed, wording.ONE_NOT_PLACED, wording.MANY_NOT_PLACED) if all_read else wording.SOME_NOT_PLACED
-    return " ".join(filter(None, ((wording.SITES_BY_NAME_AND_PLACE if by_name else wording.SITES_BY_PLACE).format(place=place), doubt)))
-
-
 def sites_in_report(backend: PlacesBackend, document_number: str, identification: Identification | None) -> SitesInReport | None:
     """The company's locations on record for its report, in the order of its card, with the first MOST_OPEN standing open. None when no record lists one."""
     business_name, city, zip_code, street = (identification.business_name, identification.city, identification.zip_code, identification.street) if identification else ("", "", "", "")
     records = backend.of_companies([document_number], city, zip_code)
     if not records:
         return None
-    typed, sign = place_typed(backend, records, city, zip_code, street), Sign.read(business_name)
-    sites, all_read = nearest_first(records, typed, sign), len(records) < MOST_SITES
+    sites, all_read = nearest_first(records, place_typed(backend, records, city, zip_code, street), Sign.read(business_name)), len(records) < MOST_SITES
     first, others = (tuple(site_for_page(site, typed_zip=zip_code) for site in part) for part in (sites[:MOST_OPEN], sites[MOST_OPEN:MOST_OPEN + MOST_IN_FOLD]))
     not_listed = len(sites) - len(first) - len(others)
     return SitesInReport(
         heading=wording.count_text(len(sites), wording.SITES_ONE, wording.SITES_MANY) if all_read else wording.SITES_SOME,
-        order=order_of_sites(sites, typed, sign, all_read), first=first, others=others,
+        order=wording.SITES_ORDER if len(sites) > 1 and any((business_name, city, zip_code, street)) else "", first=first, others=others,
         others_line="" if not others else wording.count_text(len(sites) - len(first), wording.REPORT_SITES_ONE_MORE, wording.REPORT_SITES_MORE) if all_read else wording.REPORT_SITES_SOME_MORE,
         not_listed="" if not_listed <= 0 else wording.SITES_NOT_LISTED.format(count=not_listed) if all_read else wording.SITES_NOT_LISTED_SOME,
     )

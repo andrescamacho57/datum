@@ -138,7 +138,7 @@ class SitesInReport(Frozen):
     """The locations of one company in its report (question Q159). A company with none has no such object."""
 
     heading: str                            # how many are on record, or no number when not all were read
-    order: str = ""                         # which of them come first. "" when nothing that was typed puts one before another
+    order: str = ""                         # how they are sorted. "" for one location, and for a report opened with nothing typed
     first: tuple[SiteOnPage, ...]           # the ones that stand open
     others: tuple[SiteOnPage, ...] = ()     # the ones in the fold
     others_line: str = ""                   # the fold's summary
