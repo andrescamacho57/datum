@@ -794,7 +794,7 @@ def test_the_line_about_a_registrations_place_is_a_fact_with_the_registrations_o
 # --- Leg J1: the names a company is registered to trade under ------------------------------------------------------------
 FIC_SEARCH = "https://dos.fl.gov/sunbiz/search/"
 FIC_FETCHED = datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc)
-FICTITIOUS = "Fictitious names (the names a business trades under)"     # typed out, not read from wording.py
+FICTITIOUS = "Fictitious names (the names a business trades under) that are registered together with a person"     # typed out, not read from wording.py
 
 
 def a_trade_name(name, number, approximate=False):
@@ -1128,9 +1128,9 @@ def test_a_report_reads_its_licenses_for_the_day_it_is_built():
     assert asked == [fx.BUILT_ON]                                         # the day handed to the backend, which is the day Postgres compares with
 
 
-def test_the_head_of_a_report_carries_the_matched_trade_name_with_its_registrations_source_and_the_status_with_the_companys():
+def test_the_head_of_a_report_carries_the_matched_trade_name_with_its_registrations_source():
     # Dec 18, 2026. The pill is the very Fact of the report's own list, so its source and fetch time are the registration's and never the
-    # company record's (CLAUDE.md rule 3). The status tag is a Fact of the company record, and a record with no status says so.
+    # company record's (CLAUDE.md rule 3).
     fetched = datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc)
     rows = [(TradeNameRow("X26000900002", "INVENTED A NAME", "https://dos.fl.gov/sunbiz/search/", fetched, False), date(2029, 12, 31)),
             (TradeNameRow("X26000900001", "INVENTED SUBS", "https://example.test/registration", fetched, True), date(2029, 12, 31))]
@@ -1143,9 +1143,67 @@ def test_the_head_of_a_report_carries_the_matched_trade_name_with_its_registrati
     assert (report.head_trade_name.text, report.head_trade_name.source_url, report.head_trade_name.fetched_at, report.head_trade_name.fetched_at_is_approximate) == (
         "INVENTED SUBS", "https://example.test/registration", fetched, True)
     assert report.head_trade_name.source_url != company.source_url and "X26000900001" in report.head_trade_name.citation
-    assert report.head_label == "" and report.head_status.text == "Active with the state" and report.head_status.source_url == company.source_url
-    assert build(fx.NO_FLAG_COMPANY, None).head_trade_name is None and build(fx.NO_FLAG_COMPANY, Identification(business_name="Invented Subs", level="Possible", name_fits=True)).head_label == "Name matches"
+    assert build(fx.NO_FLAG_COMPANY, None).head_trade_name is None
     assert build(fx.NO_FLAG_COMPANY, Identification(business_name="Invented Subs", level="Possible", trade_registration="X26000900009")).head_trade_name is None
-    for code, said in ((None, "Status not on record"), ("", "Status not on record"), ("X", "Status not on record"), ("I", "Inactive with the state")):
-        other = ReportBuilder(FakeReportBackend([replace(company, status_code=code)], [], fx.load_sources()), today=lambda: fx.BUILT_ON).build(fx.NO_FLAG_COMPANY, None)
-        assert other.head_status.text == said and other.head_status.citation == other.company_source.citation, code
+
+
+# --- The four facts that open a report's page (decision d46) ---
+
+def glance(companies=None, flags=(), sources=None, licenses=(), document_number=fx.NO_FLAG_COMPANY):
+    backend = FakeReportBackend(companies or fx.load_companies(), list(flags), sources or fx.load_sources(), licenses={document_number: list(licenses)})
+    return ReportBuilder(backend, today=lambda: fx.BUILT_ON).build(document_number, None)
+
+
+def test_the_first_row_says_the_status_and_the_day_or_year_on_record_and_fills_no_gap():
+    base = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
+    for change, said in (({}, "Active, on record since 2015"), ({"status_code": "I"}, "Inactive, on record since 2015"), ({"status_code": None}, "No status given, on record since 2015"),
+                         ({"file_date": None}, "Active, with no date on record"), ({"file_date": date(2120, 1, 1)}, "Active, with a date on record in 2120, which is in the future"),
+                         ({"file_date": date(2025, 11, 24)}, "Active, on record since Nov 24, 2025"),   # a year ago to the day: still new, so the whole date
+                         ({"file_date": date(2025, 11, 23)}, "Active, on record since 2025")):
+        row = glance([replace(base, **change)]).glance[0]
+        assert (row.label, row.fact.text, row.as_of, row.detail) == ("Florida registration", said, base.published_on, None)
+        assert (row.fact.source_url, row.fact.fetched_at) == (base.source_url, base.fetched_at)
+
+
+def test_the_lien_row_counts_the_liens_the_page_lists_and_is_as_fresh_as_the_oldest_of_them():
+    row = next(row for row in fx.load_flags() if row.document_number == fx.LIEN_COMPANY and row.status == "open")
+    lien = replace(row, document_number=fx.NO_FLAG_COMPANY, fact_date=date(2024, 3, 9))
+    newer = replace(lien, source_record_id="N", fact_date=date(2024, 8, 23), citation="the newer one")
+    closed = replace(lien, source_record_id="C", status="closed", fact_date=date(2025, 1, 1), fetched_at=lien.fetched_at - timedelta(days=3), fetched_at_is_approximate=True)
+    hidden = replace(lien, source_record_id="H", is_shown=False)          # the page lists no such record, so the row may not count it
+    for flags, said, detail in (([], "None matched to this company", None), ([lien, hidden], "1 open", "Filed Mar 9, 2024"), ([lien, closed], "1 open, 1 closed", "Open one filed Mar 9, 2024"),
+                                ([lien, newer, closed], "2 open, 1 closed", "Newest open one filed Aug 23, 2024"), ([closed], "None open, 1 closed", None),
+                                ([newer, replace(lien, fact_date=None)], "2 open", None)):   # with a date missing, nobody knows which is the newest
+        liens = glance(flags=flags).glance[1]
+        assert (liens.label, liens.fact.text, liens.detail and liens.detail.text, liens.as_of) == ("Federal tax liens", said, detail, date(2026, 11, 16))
+        oldest = min((flag.fetched_at for flag in flags if flag.is_shown), default=datetime(2026, 11, 18, 7, 10, 58, tzinfo=timezone.utc))
+        assert liens.fact.fetched_at == oldest and liens.fact.fetched_at_is_approximate == (closed in flags) and liens.fact.source_url == FIC_SEARCH
+    assert glance(flags=[lien, newer]).glance[1].detail.citation == "the newer one"   # the day cites the lien it is the day of
+
+
+def test_a_source_that_is_not_shown_gets_no_row_and_is_named_as_not_checked():
+    shown = {"sunbiz_flr": False, "duval": True}
+    sources = [replace(row, is_shown=shown.get(row.source, row.is_shown)) for row in fx.load_sources()]
+    report = glance(sources=sources)
+    assert [row.label for row in report.glance] == ["Florida registration"]   # it fails if a lien file nobody may show reads as "None matched"
+    assert report.glance_not_checked == "Federal tax liens, liens in other counties, court cases and payment history"
+    assert glance().glance_not_checked == "County liens, court cases and payment history"
+
+
+def test_the_license_row_names_one_kind_counts_several_and_is_left_out_with_no_license():
+    def a_license(number, kind, days=0):
+        return LicenseRow(number, "X", kind, "current, active", LATER, "https://www.myfloridalicense.com/portalsearches/VerifyLicensee", f"Florida DBPR license {number}",
+                          datetime(2026, 11, 12, tzinfo=timezone.utc) - timedelta(days=days), False)
+
+    plumbing, registered, roofing = a_license("CFC1", "Certified Plumbing Contractor"), a_license("RF1", "Registered Plumbing Contractor", days=5), a_license("CCC1", "Certified Roofing Contractor")
+    general, unknown = a_license("CGC1", "Certified General Contractor"), a_license("Q1", None)
+    expired = replace(roofing, license_number="CCC2", citation="Florida DBPR license CCC2", expiration_date=date(2026, 1, 1))   # the page doesn't list it, so its kind may not count
+    for licenses, said in (([plumbing, registered, expired], "2 plumbing licenses, current and active"), ([general], "1 general contractor license, current and active"),
+                           ([plumbing, roofing, general], "3 licenses, current and active"), ([unknown], "1 license, current and active")):
+        row = glance(licenses=licenses).glance[2]
+        assert (row.label, row.fact.text, row.detail, row.as_of) == ("Contractor licenses", said, None, date(2026, 11, 10))
+    assert glance(licenses=[plumbing, registered]).glance[2].fact.fetched_at == registered.fetched_at
+    assert len(glance(licenses=[expired]).glance) == len(glance().glance) == 2   # leg K1: a missing license is no finding, so no row speaks of one
+    flag = replace(next(row for row in fx.load_flags() if row.flag_type == "dbpr_license_inactive"), document_number=fx.NO_FLAG_COMPANY)
+    both = glance(licenses=[plumbing], flags=[flag]).glance[2]
+    assert (both.fact.text, both.detail.text) == ("1 plumbing license, current and active", "1 license, inactive")

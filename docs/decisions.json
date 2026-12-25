@@ -358,5 +358,13 @@
   "why": "Andres's decision of Dec 24, 2026. After opening a report, Back showed Chrome's error page \"Confirm Form Resubmission\", so a contractor who had opened the wrong company had to type the search again.",
   "status": "Approved",
   "revisit": "When the app runs as more than one process or on more than one machine, because a list is known only to the one that made it. Also when Datum gets accounts or saved searches."
+ },
+ {
+  "id": "d46",
+  "date": "Dec 24, 2026",
+  "decision": "A report's page opens with four facts, each with the date its source runs through: the Florida registration (status, and the year or day on record), the federal tax liens (how many are open and closed), the contractor licenses when one names the company, and what Datum did not check. Under them stand a button to the state's own record, a closed fold named \"What this report can miss\" with the sentence of rule W4, and, when a search led to the report, a way back to the results. The company's name is the title. The count of flags, the flags and every record stand below, as before. This answers part (1) of question Q127. The list of what is not checked gains payment history and the licenses outside DBPR's construction file, and its line on fictitious names now names only the ones registered together with a person. The report in the terminal keeps its summary.",
+  "why": "Andres's decision of Dec 24, 2026, on a picture. The goal is that a contractor knows within ten seconds what they are looking at and what is on the record. The first phone screen held about 125 words and named no lien, only a count of flags.",
+  "status": "Approved",
+  "revisit": "When fewer than four of five contractors can say the four answers after ten seconds, or when a county's liens or a court's cases are added."
  }
 ]

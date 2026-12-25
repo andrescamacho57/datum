@@ -183,7 +183,7 @@ def test_a_report_shows_the_location_that_decided_what_the_card_said():
 
     by_the_store = report_for(elsewhere(), [STORE])
     shown = words(by_the_store)
-    assert "Name and place match" in shown and f"{wording.LABEL_MATCHED_AT}: INVENTED AIR #1" in shown
+    assert "name and place match" in shown and f"{wording.LABEL_MATCHED_AT}: INVENTED AIR #1" in shown
     assert STORE.source_url in by_the_store and STORE.citation in shown[shown.index(wording.LABEL_MATCHED_AT):]   # the claim and its record on one page
     home = [replace(elsewhere()[0], principal_zip="33426")]
     assert wording.LABEL_MATCHED_AT not in report_for(home, [STORE])                      # its own record has the ZIP code, and that record is on the report already
@@ -201,7 +201,7 @@ def test_a_report_shows_the_registration_whose_place_decided_what_the_card_said(
     browser = client_for(app)
     page = browser.post("/search", data={"note": "a note"}).text
     report = words(browser.get(re.search(r'href="(/company/[^"]+)"', page).group(1)).text)
-    assert "Name and place match" in report
+    assert "name and place match" in report
     shown = report[report.index(wording.LABEL_MATCHED_BY):]
     assert said in shown and "X26000900009" in shown and "fetched" in shown
 

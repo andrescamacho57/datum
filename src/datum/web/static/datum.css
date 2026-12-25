@@ -67,6 +67,7 @@
   --panel-ink: #fbfaf5;
   --panel-muted: #c9cac3;                       /* quiet text and a link on the panel. Neither is in the mockup, which has no report */
   --panel-link: #a9d6d2;
+  --panel-rule: #55574f;                        /* the line between two rows of the summary panel */
   --band: #f4f3ed;                              /* every other section of the home page, a shade under the page */
   --chip: #dde9e6;                              /* the square behind an icon, the circle behind the mark, a trade name's pill and the tag of an active company */
   --chip-muted: #55574f;                        /* the small label inside the pill. The page's quiet text measures 4.27 to 1 on the chip, and this one 5.89 */
@@ -145,6 +146,7 @@
     --panel-ink: #f3f2ec;
     --panel-muted: #bfc1b9;
     --panel-link: #a9d6d2;
+    --panel-rule: #55574f;
     --band: #20211f;
     --chip: #2c3d3b;
     --chip-muted: #a9aba3;                      /* the dark theme's quiet text itself, which measures 4.92 to 1 on the chip */
@@ -460,17 +462,38 @@ article > .fold { margin-bottom: var(--space-2); }   /* a card's own fold, "Why 
 
 .built { color: var(--muted); font-family: var(--font-mono); }   /* the day a report was built, in the look's small type */
 .summary {                                      /* the answer to "is it real, and is anything on the record", first on the page (rule S9) */
-  margin-block: var(--space-5) var(--space-6);
-  padding: var(--space-5);
+  margin-block: var(--space-4);
+  padding: var(--space-2) var(--space-5);
   border-top: 4px solid var(--teal);
   border-radius: var(--radius-lg);
   background: var(--panel);
   color: var(--panel-ink);
 }
-.summary strong { font-size: var(--text-lg); line-height: 1.4; }
-.summary p:last-child { margin: 0; }           /* the sentence of rule W4, at the size and in the color of the text around it. It balances the line above, so it is not made quieter */
-.summary .caution { border-left-color: var(--panel-muted); }
-.summary .caution strong { font-size: var(--text-base); }   /* on a report the caution is said once, at the top, at full size */
+.summary dl { margin: 0; }
+.summary dl > div { padding-block: var(--space-3); border-bottom: 1px solid var(--panel-rule); }
+.summary dl > div:last-child { border-bottom: 0; }
+.summary dt { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: var(--space-4); color: var(--panel-muted); font-size: var(--text-xs); }   /* what was looked at, and the day its data runs through */
+.summary dd { margin: 0; font-size: var(--text-lg); font-weight: 600; line-height: 1.3; }
+.summary .detail { display: block; color: var(--panel-muted); font-weight: 400; }
+h1.company { font-size: clamp(1.5rem, 6vw, var(--text-3xl)); }   /* a legal name can be long, and the four facts under it must fit on a phone's first screen */
+.open-record { margin-bottom: var(--space-2); }
+.open-record .as-link, .open-record a {         /* the next step after reading: the state's own page, drawn as the look's button */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: var(--tap);
+  padding-inline: var(--space-5);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+@media (width >= 40rem) { .open-record .as-link, .open-record a { width: auto; } }
+.open-record + .fold { margin-bottom: var(--space-5); }
+.back { margin: calc(-1 * var(--space-4)) 0 var(--space-5); }   /* closer to the fold above it than to the first section */
+.back .as-link { min-height: var(--tap); font-size: var(--text-sm); }
 .flags { margin-bottom: var(--space-6); }
 .trade-names { margin-bottom: var(--space-6); }   /* leg J1: the names a company is registered to trade under, right under the summary */
 .trade-names ul { padding: 0; list-style: none; }
@@ -711,15 +734,16 @@ th[scope="row"] { width: 34%; padding-right: var(--space-4); font-weight: 600; }
     --panel: #ffffff;
     --panel-ink: #000000;
     --panel-muted: #333333;
+    --panel-rule: #999999;
     --shadow-card: none;
   }
   @page { margin: 14mm; }
   body { display: block; min-height: 0; font-size: 9.5pt; line-height: 1.35; }
   .wrap { max-width: none; padding-inline: 0; }
   main { padding-block: 0; }
-  .skip, .site-nav, .site-footer, .action, .again, form, .progress { display: none; }   /* nothing on paper that only a screen can use */
+  .skip, .site-nav, .site-footer, .action, .again, .open-record, .back, form, .progress { display: none; }   /* nothing on paper that only a screen can use */
   .site-header { margin-bottom: 8pt; }
-  h1 { font-size: 20pt; }
+  h1, h1.company { font-size: 20pt; }
   h2 { font-size: 14pt; }
   h3 { font-size: 11pt; }
   article h3, .sources h3 { font-size: 11pt; }  /* a flag's title and the two lists' headings keep the size paper gives an h3, under the 14 points of a section's heading */
@@ -727,7 +751,9 @@ th[scope="row"] { width: 34%; padding-right: var(--space-4); font-weight: 600; }
   article, tr, li, .summary { break-inside: avoid; }   /* a card or a row is never cut in two */
   article { margin-bottom: 6pt; padding: 6pt 9pt; }
   .summary { margin-block: 8pt; padding: 8pt 10pt; border: 1px solid var(--ink); border-top-width: 3px; }
-  .summary strong { font-size: 11pt; }
+  .summary dd { font-size: 11pt; }
+  .summary dl { display: grid; grid-template-columns: 1fr 1fr; column-gap: 14pt; }   /* two rows of the panel side by side, so a report still prints on two sheets */
+  .summary dl > div { padding-block: 3pt; border: 0; }
   .flags, .sources, .not-checked { margin-block: 0 8pt; }
   .sources { display: block; }                  /* a grid moves to the next sheet whole, and left the first one half empty */
   th, td, .record li, .checked li, .not-checked li { padding-block: 2.5pt; }
