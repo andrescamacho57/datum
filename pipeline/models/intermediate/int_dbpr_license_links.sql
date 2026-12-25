@@ -12,7 +12,9 @@
 -- Two kinds of record are linked:
 --   contractor licenses   through dba_name. A license with no dba_name is an
 --                         individual's record with no business on it: it
---                         stays in staging and is not in this model.
+--                         stays in staging and is not in this model. The same
+--                         holds when the state wrote INDIVIDUAL there, which
+--                         says that the person holds the license alone (R39).
 --   QB business records   through their own name (ruling R13). The state
 --                         gives them no license number, so their identifier
 --                         here is a checksum of the row (see STEP 2).
@@ -52,6 +54,10 @@ with contractor_licenses as (
     from {{ ref('stg_dbpr__licenses') }}
     where record_kind = 'contractor_license'
       and dba_name is not null
+      and {{ name_key('dba_name') }} not in ('INDIVIDUAL', 'INDIVDUAL')
+      -- Ruling R39. In the file of Nov 12, 2026 the word stands on 3,349
+      -- licenses, and 13 more spell it the second way. Read as a name, it
+      -- linked three people's licenses to a company called INDIVIDUAL LLC.
 ),
 
 business_records as (
@@ -92,5 +98,7 @@ source_names as (
     select * from business_records
 ),
 
--- STEP 4: apply rulings R1 and R2. `true` = this source has a ZIP code.
-{{ link_to_companies('source_names', true) }}
+-- STEP 4: apply rulings R1 and R2. The first `true` = this source has a ZIP
+-- code. The second = a company elsewhere with the license's exact name blocks
+-- the link to the one at the ZIP code (R39), and both are possible matches.
+{{ link_to_companies('source_names', true, exact_name_blocks=true) }}

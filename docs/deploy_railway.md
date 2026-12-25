@@ -152,7 +152,7 @@ Then, in the service's **Settings**:
 1. **Source**: branch `main`, and **Wait for CI** switched on ✅. With it off, Railway would release a merge without waiting for GitHub's checks.
 2. **Healthcheck Path**: `/healthz`.
 3. **Restart Policy**: **On Failure**, with at most 10 tries ✅.
-4. **Replicas**: 1. Both spending caps count in memory, so two copies would each allow the full amount.
+4. **Replicas**: 1. Both spending caps count in memory, so two copies would each allow the full amount. The lists of companies are in memory too, so a search answered by one copy would not find its list on the other (decision d44).
 
 All four are set by hand, and the values are the ones the live app had on Dec 24, 2026. The repo once held a `railway.json` with the health check and the restarts. It was removed that day, because Railway applied it to every service in the project (question Q134).
 
