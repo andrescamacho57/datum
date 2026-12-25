@@ -21,7 +21,7 @@ from datum.search import (
     ADDRESS_FETCH, CANDIDATE_POOL, COMPANY_COLUMNS, DIRECTIONS, HOME_UNIT_WORDS, IGNORED_STREET_WORDS, MOST_AT_AN_ADDRESS, OFFICE_UNIT_PATTERN, OFFICE_UNIT_WORDS, STREET_TYPES, SUFFIX_PATTERN,
     TRADE_NAME_COLUMNS, Company, FakeBackend, fits_but_for_the_apostrophe, PostgresBackend, signs_restored, TradeName,
     RANK_ORDER, address_search, best_trade_names, by_city_then_words, by_similarity_then_city, by_words_then_city, city_in_name, city_key, city_matches, company_from_row, evidence, fits_but_for_the_and, fits_the_typed_name, has_zip_code, holds_every_word, jaro_winkler_similarity, match_level, name_key, name_or_zip_code, name_similarity, rank, readings, same_name, search,
-    search_kind, search_pool, shortlist, similarity_for_order, street_matches, street_parts, through_a_trade_name_alone, trade_name_evidence, trade_name_from_row, typed_words, without_office_units, city_agrees_for_order, place_for_order, place_key, trade_place_agreement, trade_place_evidence, trade_zip_evidence, words_as_written,
+    search_kind, search_pool, shortlist, similarity_for_order, street_matches, street_parts, through_a_trade_name_alone, trade_name_evidence, trade_name_from_row, may_still_be_registered, typed_words, without_office_units, city_agrees_for_order, place_for_order, place_key, trade_place_agreement, trade_place_evidence, trade_zip_evidence, words_as_written,
     ACTIVE_FIRST_WITHIN, active_before_inactive, one_letter_apart, companies_that_go_by,
     TRADE_NAME_FIRST_WITHIN, typed_trade_names_first,
 )
@@ -29,6 +29,12 @@ from datum import wording
 
 PAIRS = Path(__file__).parent / "fixtures" / "search" / "jarowinkler_pairs.csv"
 FETCHED = datetime(2026, 10, 22, 19, 31, 31, tzinfo=timezone.utc)
+
+
+STILL_LISTED = (                            # the date test of the two trade-name queries, word for word (decision d51)
+    "(expiration_date >= current_date or (select own.fetched_at < own.expiration_date + 1 from company_trade_names as own "
+    "where own.document_number = narrow.document_number and own.registration_number = narrow.registration_number))"
+)
 
 
 def company(document_number, entity_name, city="JACKSONVILLE", status="A", address="1 INVENTED WAY"):
@@ -720,7 +726,7 @@ def test_the_register_is_asked_for_the_typed_words_as_values_inside_a_savepoint(
 
 
 def test_a_trade_name_whose_registration_ran_out_is_not_among_everyone():
-    assert "expiration_date >= current_date" in PostgresBackend.TRADING_WITH_SQL
+    assert f" and {STILL_LISTED} limit %(limit)s)" in PostgresBackend.TRADING_WITH_SQL
 
 
 def test_the_postgres_backend_passes_the_key_and_limit_as_parameters():
@@ -1722,14 +1728,35 @@ def test_a_company_found_by_both_spellings_is_listed_once():
     assert (short.top_level, short.tied_at_top) == ("Strong", 2)          # so the page says that two companies match equally well
 
 
+@pytest.mark.parametrize("expires, fetched, on, shown", [
+    (date(2026, 12, 31), datetime(2026, 12, 3, tzinfo=timezone.utc), date(2026, 12, 31), True),               # its last day
+    (date(2026, 12, 31), datetime(2026, 12, 3, tzinfo=timezone.utc), date(2027, 1, 1), True),                 # it ran out after the state's list was read
+    (date(2026, 12, 31), datetime(2026, 12, 31, 23, 59, tzinfo=timezone.utc), date(2027, 1, 1), True),
+    (date(2026, 12, 31), datetime(2027, 1, 1, tzinfo=timezone.utc), date(2027, 1, 1), False),                 # the list was read later, and still gives the old date
+    (date(2024, 12, 31), datetime(2026, 12, 3, tzinfo=timezone.utc), date(2026, 12, 25), False),              # it had run out long before
+    (date(2031, 12, 31), datetime(2027, 1, 4, tzinfo=timezone.utc), date(2027, 1, 5), True),
+])
+def test_a_trade_name_leaves_once_a_list_read_after_its_last_day_still_gives_that_day(expires, fetched, on, shown):
+    # Decision d51. STILL_LISTED is the same rule in the two queries.
+    assert may_still_be_registered(expires, fetched, on) is shown
+
+
+def test_of_two_registrations_of_one_name_the_one_that_runs_longest_is_carried():
+    # A name registered again after its first registration ran out: the card shows the one in force, whatever their numbers.
+    old, new = (trade_name(OPERATOR, "SUNNY SUBS BARTRAM PARK", number, expires=date(year, 12, 31)) for number, year in (("X21000900001", 2026), ("X26000900001", 2031)))
+    for pair in ((old, new), (new, old)):
+        [found] = rank([], "sunny subs bartram park", trade_names=list(pair))
+        assert found.trade_name is new[1]
+
+
 def test_the_trade_name_query_is_pinned_word_for_word():
     # Like rule S11's term, this rule lives in the query, and no offline test can RUN a query, so its text is pinned.
     # What it does is measured on the real data in the leg report.
     sql = PostgresBackend.TRADE_NAMES_SQL
     assert sql == (
         "select " + ", ".join("c." + column for column in COMPANY_COLUMNS) + ", " + ", ".join("t." + column for column in TRADE_NAME_COLUMNS) + " "
-        "from (select document_number, registration_number from company_search_trade_names "
-        "where %(key)s <%% name_key and expiration_date >= current_date "   # a registration whose expiration date has passed is never offered
+        "from (select document_number, registration_number from company_search_trade_names as narrow "
+        f"where %(key)s <%% name_key and {STILL_LISTED} "
         "order by not (case when string_to_array(name_key, ' ') @> %(words)s::text[] "
         "then string_to_array(regexp_replace(name_key, %(suffixes)s, ''), ' ') @> %(words)s::text[] "
         "else false end), "

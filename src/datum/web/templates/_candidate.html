@@ -5,7 +5,8 @@
    near the typed place stands before the principal address, because that is the one the reader knows. Every line is a Fact of the card. #}
 <h2>{% if token %}<a href="/company/{{ candidate.document_number }}?from={{ token }}">{{ candidate.name.text }}</a>{% else %}{{ candidate.name.text }}{% endif %}</h2>
 {% set trades_as = candidate.trade_name or (candidate.sites and candidate.sites.trades_as) %}{% if trades_as %}<p class="trades-as"><span class="trade-name"><span class="trade-label">{{ w.LABEL_TRADES_AS }}</span> <span class="as-recorded">{{ trades_as.text }}</span></span></p>
-{% endif %}{% set first = candidate.sites.first if candidate.sites else None %}{% set leads = first and candidate.sites.leads %}
+{% if candidate.trade_name and candidate.trade_name.note %}<p class="note">{{ candidate.trade_name.note }}</p>
+{% endif %}{% endif %}{% set first = candidate.sites.first if candidate.sites else None %}{% set leads = first and candidate.sites.leads %}
 {% for part in (("location", "principal") if leads else ("principal", "location")) %}{% if part == "location" and first %}<div class="site">
 <p class="where-label">{{ candidate.sites.label }}</p>
 {% with site = first, sources_below = True %}{% include "_site.html" %}{% endwith %}</div>

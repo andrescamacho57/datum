@@ -566,7 +566,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
 
         def card(level, found):
             number = found.company.document_number
-            made = labelled(with_licenses(candidate_for_page(found, level, short.city_given), licenses.get(number, []), on))
+            made = labelled(with_licenses(candidate_for_page(found, level, short.city_given, on=on), licenses.get(number, []), on))
             made = or_else(lambda: with_locations(made, sites[number], business_name, zip_code, place_given, found_sites.measured_from, found_sites.all_read, found.zip_match), made)
             if compared:                    # a street with no house number, and no city or ZIP code beside it, is no place to compare
                 made = or_else(lambda: with_difference(made, found_sites, found, fits[number], city, zip_code, street), made)
@@ -613,7 +613,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             search_order=wording.page_order_text(labels, moved_up=in_order[0][1] is not listed[0]),   # rule S12: said once, in the fold, when a company that agrees with less stands above one that agrees with more
             you_typed=wording.YOU_TYPED.format(fields=wording.joined(typed)),
             not_shown_line=wording.more_namesakes_text(short.tied_not_shown, short.city_given),
-            not_shown=[explained(labelled(candidate_for_page(found, "Strong", short.city_given, with_street=False)), found) for found in short.not_shown],   # only a Strong candidate is ever in not_shown. No street: these cannot be picked (Q140)
+            not_shown=[explained(labelled(candidate_for_page(found, "Strong", short.city_given, with_street=False, on=on)), found) for found in short.not_shown],   # only a Strong candidate is ever in not_shown. No street: these cannot be picked (Q140)
         )
 
     @app.get("/results/{code}")

@@ -7,7 +7,8 @@
    further down, which carries its source. No street line that a card would not show either (a care-of mark, or no digit); the city and state then stand alone.
    Above it the "Trades as" pill of the card the report was opened from. The status is the first row of the panel, so it is no tag here (decision d46). #}
 {% if report.head_trade_name %}<p class="trades-as"><span class="trade-name"><span class="trade-label">{{ w.LABEL_TRADES_AS }}</span> <span class="as-recorded">{{ report.head_trade_name.text }}</span></span></p>
-{% endif %}{{ links.address_row(report.head_street, report.head_place) }}
+{% if report.head_trade_name.note %}<p class="note">{{ report.head_trade_name.note }}</p>
+{% endif %}{% endif %}{{ links.address_row(report.head_street, report.head_place) }}
 {% if report.different %}<p class="different"><strong>{{ report.different.headline }}</strong><br>{{ report.different.detail.text }}</p>
 {% endif %}{% if report.caution %}<p class="caution"><strong>{{ report.caution }}</strong></p>
 {% endif %}<section class="summary">
@@ -25,7 +26,7 @@
 {% endif %}{% if report.trade_names %}<section class="trade-names">
 <p><strong>{{ w.TRADE_NAMES_LABEL }}:</strong></p>
 <ul>
-{% for fact in report.trade_names %}<li>{{ links.record_link(fact, text=fact.text) }} <span class="registration">{{ fact.citation }} · {{ fact.fetched_text }}</span></li>
+{% for fact in report.trade_names %}<li>{{ links.record_link(fact, text=fact.text) }} <span class="registration">{{ fact.citation }} · {{ fact.fetched_text }}{% if fact.note %}<br>{{ fact.note }}{% endif %}</span></li>
 {% endfor %}</ul>
 </section>
 {% endif %}{% if report.flags %}<section class="flags">

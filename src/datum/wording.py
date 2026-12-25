@@ -232,13 +232,22 @@ def license_more_text(count: int) -> str:
 
 # --- The names a company is registered to trade under (leg J1) ---------------------------
 TRADE_NAMES_LABEL = "Also registered to trade under"
-# Andres's words of Dec 17, 2026. A report shows the trade names whose registration is active, has not passed its
-# expiration date on the day the report is built, and names its company by the company's own document number, each
+# Andres's words of Dec 17, 2026. A report shows the trade names whose registration is active, had not passed its
+# expiration date when Datum read the state's list (decision d51), and names its company by the company's own document number, each
 # linked to the state's search page with its registration number (ruling R9). It says what the register says and
 # nothing about what the company does under the name. Andres also gave a sentence for a company with none, "No trade
 # name registration lists this company as its owner." It is not used: under question Q89's working rule no table past
 # staging holds the registrations a person co-owns, so Datum can't know that none of them names the company, and the
 # sentence would be false for some companies (question Q128).
+TRADE_NAME_RAN_TO = "Registered through {day}. Datum has not seen a newer state list, so a renewal may be missing."
+# Decision d51, for a registration whose last day has passed since Datum read the state's list. The state publishes a
+# whole list four times a year, and a renewal reaches Datum only with the next one (questions Q78 and Q81).
+
+
+def trade_name_note(expires: date | None, on: date) -> str:
+    """What stands under a trade name on the day `on`: "" up to the registration's last day, and the sentence above after it."""
+    return TRADE_NAME_RAN_TO.format(day=long_day_text(expires)) if expires and expires < on else ""
+
 
 # --- How the company was identified (rules W6 and W7) -------------------------------------
 LABEL_IDENTIFIED = "How this company was identified"

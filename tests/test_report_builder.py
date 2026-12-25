@@ -874,8 +874,8 @@ FIC_FETCHED = datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc)
 FICTITIOUS = "Fictitious names (the names a business trades under) that are not listed here, such as ones registered together with a person"     # typed out, not read from wording.py
 
 
-def a_trade_name(name, number, approximate=False):
-    return TradeNameRow(registration_number=number, trade_name=name, source_url=FIC_SEARCH, fetched_at=FIC_FETCHED, fetched_at_is_approximate=approximate)
+def a_trade_name(name, number, approximate=False, expires=date(2029, 12, 31)):
+    return TradeNameRow(registration_number=number, trade_name=name, source_url=FIC_SEARCH, fetched_at=FIC_FETCHED, fetched_at_is_approximate=approximate, expiration_date=expires)
 
 
 def with_trade_names(trade_names, document_number=fx.NO_FLAG_COMPANY):
@@ -883,11 +883,10 @@ def with_trade_names(trade_names, document_number=fx.NO_FLAG_COMPANY):
     return ReportBuilder(backend, today=lambda: fx.BUILT_ON).build(document_number, None)
 
 
-LATER = date(2029, 12, 31)                                                # an expiration date after BUILT_ON
 
 
 def test_a_report_lists_its_companys_trade_names_in_order_each_citing_its_registration():
-    names = {fx.NO_FLAG_COMPANY: [(a_trade_name("INVENTED ZEPHYR", "Z26000000002"), LATER), (a_trade_name("INVENTED ACORN", "Z26000000001", approximate=True), LATER)]}
+    names = {fx.NO_FLAG_COMPANY: [a_trade_name("INVENTED ZEPHYR", "Z26000000002"), a_trade_name("INVENTED ACORN", "Z26000000001", approximate=True)]}
     report = with_trade_names(names)
     assert [fact.text for fact in report.trade_names] == ["INVENTED ACORN", "INVENTED ZEPHYR"]   # in the order of their names
     assert report.trade_names[0].citation == "Florida Division of Corporations fictitious name registration Z26000000001"
@@ -899,12 +898,36 @@ def test_a_report_lists_its_companys_trade_names_in_order_each_citing_its_regist
     assert with_trade_names(names, document_number=fx.LIEN_COMPANY).trade_names == ()   # the same backend gives another company none of them
 
 
-def test_a_trade_name_whose_expiration_date_has_passed_on_the_report_day_is_not_shown():
-    # Review round 1 of leg J1. The state's letter can still say active after the date passes, and the search already leaves
-    # such a name out. It fails if the date test is dropped, or if it compares with another day than the report's.
-    names = {fx.NO_FLAG_COMPANY: [(a_trade_name("INVENTED ACORN", "Z26000000001"), fx.BUILT_ON),          # expires the day the report is built: still in force
-                                  (a_trade_name("INVENTED BIRCH", "Z26000000003"), date(2026, 11, 23))]}  # expired the day before
+def test_a_trade_name_that_had_run_out_when_the_states_list_was_read_is_not_shown():
+    # Review round 1 of leg J1. The state's letter can still say active after the date passes. The list was read on Dec 3, 2026.
+    names = {fx.NO_FLAG_COMPANY: [a_trade_name("INVENTED ACORN", "Z26000000001", expires=fx.BUILT_ON),          # expires the day the report is built: still in force
+                                  a_trade_name("INVENTED BIRCH", "Z26000000003", expires=date(2026, 11, 23))]}  # expired the day before
     assert [fact.text for fact in with_trade_names(names).trade_names] == ["INVENTED ACORN"]
+
+
+NEWER_LIST = "Registered through Dec 31, 2026. Datum has not seen a newer state list, so a renewal may be missing."
+
+
+def test_a_trade_name_that_ran_out_since_the_states_list_stays_with_a_note_until_a_newer_list_is_read():
+    # Decision d51. About 60,000 registrations run out on Dec 31, 2026, and which of them were renewed is on the state's January list.
+    def on(day, fetched=FIC_FETCHED):
+        row = replace(a_trade_name("INVENTED ACORN", "Z26000000001", expires=date(2026, 12, 31)), fetched_at=fetched)
+        backend = FakeReportBackend(fx.load_companies(), [], fx.load_sources(), trade_names={fx.NO_FLAG_COMPANY: [row]})
+        return ReportBuilder(backend, today=lambda: day).build(fx.NO_FLAG_COMPANY, Identification(business_name="Invented Acorn", level="Strong", trade_registration="Z26000000001"))
+
+    last_day, next_day = on(date(2026, 12, 31)), on(date(2027, 1, 1))
+    assert [(fact.text, fact.note) for fact in last_day.trade_names] == [("INVENTED ACORN", "")] and "Registered through" not in render_markdown(last_day)
+    assert [(fact.text, fact.note) for fact in next_day.trade_names] == [("INVENTED ACORN", NEWER_LIST)]
+    assert next_day.head_trade_name.note == NEWER_LIST                     # the pill at the head of the page says it too
+    assert f"fetched 2026-12-03) {NEWER_LIST}\n" in render_markdown(next_day)
+    # The January list, read on Jan 4, 2027: a renewed registration comes back with a later date, and this one still ends in 2026.
+    assert on(date(2027, 1, 5), fetched=datetime(2027, 1, 4, 15, 0, tzinfo=timezone.utc)).trade_names == ()
+    # A card, with the same row as the search reads it.
+    company = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
+    registered = TradeName(company.document_number, "INVENTED ACORN", "Z26000000001", "active", None, date(2026, 12, 31), FIC_SEARCH, FIC_FETCHED, False)
+    found = rank([], "invented acorn", trade_names=[(company, registered)])[0]
+    assert candidate_for_page(found, "Possible", False, on=date(2026, 12, 31)).trade_name.note == ""
+    assert candidate_for_page(found, "Possible", False, on=date(2027, 1, 1)).trade_name.note == NEWER_LIST
 
 
 def test_a_report_says_no_sentence_of_its_own_without_trade_names_and_keeps_the_fictitious_names_unchecked():
@@ -914,7 +937,7 @@ def test_a_report_says_no_sentence_of_its_own_without_trade_names_and_keeps_the_
     none = with_trade_names({})
     assert none.trade_names == () and FICTITIOUS in none.sources_not_checked
     assert "trade name registration" not in render_markdown(none).lower() and "Also registered" not in render_markdown(none)
-    some = with_trade_names({fx.NO_FLAG_COMPANY: [(a_trade_name("INVENTED ACORN", "Z26000000001"), LATER)]})
+    some = with_trade_names({fx.NO_FLAG_COMPANY: [a_trade_name("INVENTED ACORN", "Z26000000001")]})
     assert FICTITIOUS in some.sources_not_checked                          # the names shown are true; the list may not be whole
 
 
@@ -933,17 +956,17 @@ def test_the_report_for_emro_corporation_shows_sinsations_citing_registration_g1
 def test_the_postgres_backend_reads_only_the_trade_names_a_report_may_show_and_sends_its_values_as_values():
     sql = PostgresReportBackend.TRADE_NAMES_SQL
     assert sql.count("%(document_number)s") == 1 and sql.count("%(on)s") == 1 and "{" not in sql
-    for condition in ("status = 'active'", "expiration_date >= %(on)s", "linked_by_document_number"):
+    for condition in ("status = 'active'", "(expiration_date >= %(on)s or fetched_at < expiration_date + 1)", "linked_by_document_number"):
         assert condition in sql, condition
-    assert sql.endswith("where document_number = %(document_number)s and status = 'active' and expiration_date >= %(on)s and linked_by_document_number")   # the whole
+    assert sql.endswith("where document_number = %(document_number)s and status = 'active' and (expiration_date >= %(on)s or fetched_at < expiration_date + 1) and linked_by_document_number")   # the whole
     # condition, word for word: a NOT, an OR or a dropped clause fails here (review round 2 of Dec 17, 2026 found that "not linked_by_document_number" passed)
-    row = ("Z26000000001", "INVENTED ACORN", FIC_SEARCH, FIC_FETCHED, False)
+    row = ("Z26000000001", "INVENTED ACORN", FIC_SEARCH, FIC_FETCHED, False, date(2029, 12, 31))
     conn = RecordingConnection([row])
     backend = PostgresReportBackend(conn)
     assert backend.trade_names("T1'; drop table company_trade_names; --", fx.BUILT_ON) == [a_trade_name("INVENTED ACORN", "Z26000000001")]   # columns map onto TradeNameRow in order
     assert conn.asked[-1][1] == {"document_number": "T1'; drop table company_trade_names; --", "on": fx.BUILT_ON}
     assert "drop table" not in conn.asked[-1][0]
-    garbled = PostgresReportBackend(RecordingConnection([("Z26000000001", "ZELMA\u00e2\u0080\u0099S ACORN", FIC_SEARCH, FIC_FETCHED, False)]))
+    garbled = PostgresReportBackend(RecordingConnection([("Z26000000001", "ZELMA\u00e2\u0080\u0099S ACORN", FIC_SEARCH, FIC_FETCHED, False, date(2029, 12, 31))]))
     assert [row.trade_name for row in garbled.trade_names("T1", fx.BUILT_ON)] == ["ZELMA\u2019S ACORN"]   # stored with a garbled apostrophe, shown with the real one
 
 
@@ -1042,7 +1065,7 @@ def test_a_report_lists_every_license_with_its_source_and_the_caveat_once_and_sa
             < with_flags.index("## The records behind this summary"))    # a heading of their own, so they are not read as part of the last flag
     # And with a trade name too: the trade names, then the flags, then the licenses with their caveat, then the records.
     all_three = FakeReportBackend(fx.load_companies(), fx.load_flags(), fx.load_sources(), licenses={fx.LIEN_COMPANY: licenses[fx.NO_FLAG_COMPANY]},
-                                  trade_names={fx.LIEN_COMPANY: [(a_trade_name("INVENTED ACORN CO", "Z26000000001"), date(2029, 12, 31))]})
+                                  trade_names={fx.LIEN_COMPANY: [a_trade_name("INVENTED ACORN CO", "Z26000000001")]})
     whole = render_markdown(ReportBuilder(all_three, today=lambda: fx.BUILT_ON).build(fx.LIEN_COMPANY, None))
     assert (whole.index("**Also registered to trade under:**") < whole.index("## Flags") < whole.index("## Contractor licenses") < whole.index("**Licensed as:**")
             < whole.index(wording.LICENSE_NOTE) < whole.index("## The records behind this summary"))
@@ -1103,8 +1126,8 @@ def test_the_head_of_a_report_carries_the_matched_trade_name_with_its_registrati
     # Dec 18, 2026. The pill is the very Fact of the report's own list, so its source and fetch time are the registration's and never the
     # company record's (CLAUDE.md rule 3).
     fetched = datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc)
-    rows = [(TradeNameRow("X26000900002", "INVENTED A NAME", "https://dos.fl.gov/sunbiz/search/", fetched, False), date(2029, 12, 31)),
-            (TradeNameRow("X26000900001", "INVENTED SUBS", "https://example.test/registration", fetched, True), date(2029, 12, 31))]
+    rows = [TradeNameRow("X26000900002", "INVENTED A NAME", "https://dos.fl.gov/sunbiz/search/", fetched, False, date(2029, 12, 31)),
+            TradeNameRow("X26000900001", "INVENTED SUBS", "https://example.test/registration", fetched, True, date(2029, 12, 31))]
     companies = fx.load_companies()
     company = next(c for c in companies if c.document_number == fx.NO_FLAG_COMPANY)
     build = ReportBuilder(FakeReportBackend(companies, [], fx.load_sources(), trade_names={fx.NO_FLAG_COMPANY: rows}), today=lambda: fx.BUILT_ON).build
@@ -1163,7 +1186,7 @@ def test_a_source_that_is_not_shown_gets_no_row_and_is_named_as_not_checked():
 
 def test_the_license_row_names_one_kind_counts_several_and_is_left_out_with_no_license():
     def a_license(number, kind, days=0):
-        return LicenseRow(number, "X", kind, "current, active", LATER, "https://www.myfloridalicense.com/portalsearches/VerifyLicensee", f"Florida DBPR license {number}",
+        return LicenseRow(number, "X", kind, "current, active", date(2029, 12, 31), "https://www.myfloridalicense.com/portalsearches/VerifyLicensee", f"Florida DBPR license {number}",
                           datetime(2026, 11, 12, tzinfo=timezone.utc) - timedelta(days=days), False)
 
     plumbing, registered, roofing = a_license("CFC1", "Certified Plumbing Contractor"), a_license("RF1", "Registered Plumbing Contractor", days=5), a_license("CCC1", "Certified Roofing Contractor")

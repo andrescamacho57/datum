@@ -87,15 +87,14 @@ def load_case_trade_names() -> list[TradeName]:
     ]
 
 
-def case_report_trade_names() -> dict[str, list[tuple[TradeNameRow, date]]]:
-    """The same rows as a report backend reads them: per company, (row, expiration date), only those the report's query would return."""
-    names: dict[str, list[tuple[TradeNameRow, date]]] = {}
+def case_report_trade_names() -> dict[str, list[TradeNameRow]]:
+    """The same rows as a report backend reads them: per company, only those the report's query would return."""
+    names: dict[str, list[TradeNameRow]] = {}
     for row, linked in zip(load_case_trade_names(), (r["linked_by_document_number"] == "True" for r in rows_of("company_trade_names.csv", CASES))):
         if row.status == "active" and linked and row.expiration_date is not None:   # the WHERE clause of PostgresReportBackend.TRADE_NAMES_SQL
-            names.setdefault(row.document_number, []).append((
-                TradeNameRow(row.registration_number, row.trade_name, row.source_url, row.fetched_at, row.fetched_at_is_approximate),
-                row.expiration_date,
-            ))
+            names.setdefault(row.document_number, []).append(
+                TradeNameRow(row.registration_number, row.trade_name, row.source_url, row.fetched_at, row.fetched_at_is_approximate, row.expiration_date),
+            )
     return names
 
 
