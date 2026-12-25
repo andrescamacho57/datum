@@ -6,6 +6,7 @@
                                                               └▶ neither: ask for a business name or an address, and show no company
                                      A name search that finds nobody goes on to the companies at the address, when the note gives one (question Q153).
                                      A page that lists companies is answered with its own address, the next line, and not with the page (decision d44).
+    GET  /search                     goes to the home page, where the search box is
     GET  /results/{code}             that page, as it was made, for an hour at most. So the Back button finds it again
     GET  /company/{document_number}  the report for one company
     GET  /terms, /privacy            the terms of use and what the app keeps about a visit, linked from the footer (Dec 17, 2026)
@@ -450,6 +451,11 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         if not (found.active or found.inactive or found.no_status):
             return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.address_not_found_text(found.house_number, city_given=bool(city)), read_as=read_as, form=True, counts=left_out)
         return address_page(request, found, at, shown, left_out, street, city, zip_code, read_as, typed=typed)
+
+    @app.get("/search")
+    def search_box():
+        """Somebody opened the search's own address, from the address bar or a bookmark. Anything written after it in the address is dropped, not searched."""
+        return RedirectResponse("/", status_code=303)
 
     @app.post("/search")
     def search(request: Request, note: str = Form("")):

@@ -1578,9 +1578,13 @@ def test_an_address_that_names_no_company_gets_a_plain_404_that_repeats_nothing(
     assert "script" not in answer.text.lower().replace('<meta name="robots"', "") and "nonsense" not in answer.text and "T26000000099" not in answer.text
 
 
-def test_the_search_address_takes_only_a_post(browser):
-    answer = browser.get("/search?note=jane+doe")                         # a note in an address would land in a history and a log
-    assert answer.status_code == 405 and "jane" not in answer.text and "Nothing was found at this address." in seen(answer.text)
+def test_the_searchs_own_address_leads_to_the_search_box_and_searches_nothing():
+    # Until Dec 24, 2026 somebody who opened /search from the address bar got an error page. A note in an address would land in a history and a log, so it is dropped.
+    app, handed = make()
+    answer = client_for(app).get("/search?note=jane+doe", follow_redirects=False)
+    assert (answer.status_code, answer.headers["location"], answer.text) == (303, "/", "")
+    assert 'name="note"' in client_for(app).get("/search").text and handed == []
+    assert client_for(app).put("/search").status_code == 405
 
 
 # --- The token that links a shortlist to a report ---------------------------------------------------
@@ -2444,7 +2448,7 @@ def test_a_public_app_lets_search_engines_list_its_three_pages_that_show_no_comp
 def test_a_public_app_keeps_every_other_address_out_of_a_search_engines_list(method, path):
     # Fails if a shortlist, a report, an error or any other spelling of the three pages loses its noindex, which is how a company's record would be listed.
     visitor = client_for(make(public=True, local_only=False)[0], signed_in=False, address="203.0.113.9")
-    answer = visitor.request(method, "http://testserver" + path, data={"note": NOTE} if method == "POST" else None, follow_redirects=path == "/search")   # with the host written out, "//terms" stays a path
+    answer = visitor.request(method, "http://testserver" + path, data={"note": NOTE} if method == "POST" else None, follow_redirects=method == "POST")   # a GET of /search only points at the home page, which may be listed. With the host written out, "//terms" stays a path
     assert answer.headers["x-robots-tag"] == "noindex, nofollow" and 'rel="canonical"' not in answer.text
     assert KEPT_OUT in answer.text or not answer.text.startswith("<!doctype html>")   # every page that is sent. An answer to HEAD has no body
     if (method, path) in (("POST", "/search"), ("GET", "/company/" + fx.LIEN_COMPANY)):   # a real shortlist and a real report, so the check is about what matters most
