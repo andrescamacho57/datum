@@ -221,11 +221,13 @@ def test_a_card_never_takes_an_unrelated_trade_name_because_it_is_registered_in_
 
 
 def test_a_company_found_only_here_is_judged_by_its_best_name_and_not_by_an_unrelated_one_at_the_typed_address():
-    owner, trades = company("T1", "BROOK HOLDINGS LLC"), [trade("T1", "ZORBLATT GRILL", "G1"), trade("T1", "HARBOR CAFE", "G2")]
-    lookup = FakeNameLookup([row("T1", "HARBOR CAFE", street="814 A1A", source="t", record_id="G2"), row("T1", "ZORBLATT GRILL", street="5 OTHER RD", source="t", record_id="G1")], trades)
+    owner, listed = company("T1", "BROOK HOLDINGS LLC"), company("T2", "ZORBLAT FARMS LLC")
+    trades = [trade("T1", "ZORBLATT GRILL", "G1", "33101", "MIAMI"), trade("T1", "HARBOR GRILL", "G2")]
+    lookup = FakeNameLookup([row("T1", "HARBOR GRILL", street="814 A1A", source="t", record_id="G2"), row("T1", "ZORBLATT GRILL", "33101", "MIAMI", "5 OTHER RD", source="t", record_id="G1")], trades)
     read = read_fields(lookup, "Zorblat Grill", "", "32259", "814 A1A")
-    found, = put_in_order(lookup, FakePlaces([], [owner]).companies, [], read, "Zorblat Grill", "", "32259").pool
-    assert found.trade_name.registration_number == "G1"
+    pool = rank([listed], "Zorblat Grill", "", limit=None, zip_code="32259")
+    found = {one.company.document_number: one for one in put_in_order(lookup, FakePlaces([], [owner]).companies, pool, read, "Zorblat Grill", "", "32259").pool}
+    assert found["T1"].trade_name.registration_number == "G1"
 
 
 def test_the_page_of_matching_rules_tells_the_order_as_the_code_makes_it():
