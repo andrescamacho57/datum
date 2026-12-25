@@ -1299,3 +1299,39 @@ phone first and is all Python. A report does not change while somebody reads it,
   reading and refuse the listing.
 - **The tradeoff.** Both are requests and not locks. Well-behaved crawlers follow them, and anyone with the address
   can still open the page. A page that must stay private needs a password.
+
+---
+
+## ETL, ELT and Reverse ETL: Which Way the Data Crosses the Warehouse's Door (Dec 25)
+
+The word depends on which way the data crosses the warehouse's door. Datum's warehouse is Snowflake, where the records
+are cleaned and matched.
+
+- **ETL (extract, transform, load):** data is cleaned on the way and loaded after that, into a warehouse or straight
+  into an app's database.
+- **ELT (extract, load, transform):** data is loaded into the warehouse raw and cleaned there. Datum does this. The
+  state's files go into Snowflake as they came, and dbt turns them into finished tables (the raw, staging and marts
+  layers above).
+- **Reverse ETL:** finished tables leave the warehouse for an app or another tool that people use. At Datum that is
+  Postgres, the database the app reads.
+
+**"So why is it not just normal ETL?"** Andres asked this on Dec 25, 2026, because the data is extracted from the
+state's servers, cleaned in Snowflake and loaded into Postgres. Seen from end to end, that does read like one long
+extract, transform and load. But the data is loaded twice, once into Snowflake and once into Postgres, and each load
+has its own name. The first is part of ELT, because the data goes into the warehouse. The second is reverse ETL,
+because the data comes out of it. If a program had cleaned the files and written them straight to Postgres, with no
+warehouse in between, that would be plain ETL.
+
+- **The example.** On Dec 25, 2026 Andres started a load of the finished tables into the live app's database, with the
+  new list of 500,535 stores among them. Snowflake had unloaded the tables into compressed files, and the Mac had
+  downloaded those. `src/datum/load_postgres.py` copies the files into new Postgres tables, compares every row count
+  with Snowflake's, and only then swaps the new tables in, all in one step. Little is left to transform. The loader
+  mostly builds smaller search tables and indexes.
+- **The lesson.** Postgres holds a copy, so nobody corrects a record there. A mistake is fixed in Snowflake and loaded
+  again, because the next load would overwrite a fix made in the copy.
+- **The tradeoff.** Lookups are fast and never wake the warehouse, but the app is only as fresh as the last load, and
+  a full load needs room for two copies of the data (`docs/adr/0001-serving-layer.md`).
+- **How strict the word is.** *Fundamentals of Data Engineering* describes reverse ETL as sending data back to the
+  data sources ([chapter 9](https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch09.html)). Datum
+  sends nothing back to the state. Databricks also uses the word for copying warehouse tables into Postgres for an app
+  ([Databricks](https://docs.databricks.com/aws/en/oltp/projects/sync-tables)), and that is the sense used here.
