@@ -519,6 +519,30 @@ def test_a_report_says_which_locations_come_first_and_the_typed_name_leads(field
         assert text.index("INVENTED AIR #2") < text.index("INVENTED AIR #1")
 
 
+NOWHERE = replace(MIAMI, place_id="9", street="9 INVENTED LN", house_number="9", zip5=None, near_zip5=None, latitude=None, longitude=None, city="NOWHERE")
+
+
+@pytest.mark.parametrize("sites, fields, order, first", [
+    # the typed store number wins over the typed place, and so does the typed address, also over the name and in another town than the typed one
+    ([STORE, MIAMI], {"business_name": "Invented Air #2", "zip_code": "33426"}, wording.SITES_BY_NUMBER, "INVENTED AIR #2"),
+    ([STORE, MIAMI], {"street": "7 Invented Ave", "zip_code": "33426"}, wording.SITES_BY_ADDRESS, "INVENTED AIR #2"),
+    ([STORE, replace(MIAMI, place_name="QUARTZ GRILL", name_key="QUARTZ GRILL")], {"street": "7 Invented Ave", "city": "Boynton Beach"}, wording.SITES_BY_ADDRESS, "QUARTZ GRILL"),
+    # a location that nothing places can be the near one, so the page says how many there are
+    ([STORE, MIAMI, NOWHERE], {"zip_code": "33426"}, "The ones in or nearest to ZIP code 33426 come first. " + wording.ONE_NOT_PLACED, "INVENTED AIR #1"),
+    ([STORE, MIAMI, NOWHERE, replace(NOWHERE, place_id="10", street="10 INVENTED LN", house_number="10")], {"zip_code": "33426"}, wording.MANY_NOT_PLACED.format(count=2), "INVENTED AIR #1"),
+    # but not one that its record puts in the typed city, because it does come first
+    ([STORE, replace(NOWHERE, city="MIAMI", place_name="INVENTED AIR #9")], {"city": "Miami"}, "The ones in or nearest to Miami come first. INVENTED", "INVENTED AIR #9"),
+    # a ZIP code that is nowhere on record: the distances run from the city, and the page names neither
+    ([STORE, MIAMI], {"zip_code": "33499", "city": "Miami"}, None, "INVENTED AIR #2"),
+])
+def test_a_report_says_only_what_put_the_first_location_first(sites, fields, order, first):
+    listed = section(report_for(sites, **fields))
+    text = words(listed)
+    assert first in words(listed.split('<div class="site">')[1])
+    assert (order in text) if order else ("come first" not in text and "comes first" not in text)
+    assert text.count(" first.") <= 1
+
+
 def test_a_report_with_one_location_has_no_order_and_no_fold():
     listed = section(report_for([STORE], zip_code="33426"))
     assert "<h2>1 Florida location found on record</h2>" in listed and "come first" not in listed and "<details" not in listed
@@ -530,6 +554,8 @@ def test_a_report_never_counts_locations_that_were_not_all_read(monkeypatch):
     many = [replace(MIAMI, place_id=str(n), street=f"{n} INVENTED AVE", house_number=str(n)) for n in range(100, 140)]
     listed = section(report_for(many, zip_code="33426"))
     assert "<h2>Florida locations found on record</h2>" in listed and "<summary>More locations</summary>" in listed and wording.SITES_NOT_LISTED_SOME in words(listed)
+    unplaced = [replace(NOWHERE, place_id=str(n), street=f"{n} INVENTED LN", house_number=str(n)) for n in (1, 2)]
+    assert wording.SOME_NOT_PLACED in words(section(report_for(many + unplaced, zip_code="33426")))
     assert not re.search(r"\b(40|37|12) (more|Florida)", words(listed))
 
 
