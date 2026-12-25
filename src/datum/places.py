@@ -30,13 +30,16 @@ from dataclasses import dataclass, field, replace          # small records, and 
 from datetime import datetime, timezone
 from functools import lru_cache                            # a chain's records repeat their streets, and each is taken apart once
 from math import cos, hypot, radians                       # the distance between two positions
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from datum import wording
 from datum.search import (
     COMPANY_COLUMNS, ORDINAL, SHORTLIST_SIZE, TYPING_SLIP, Candidate, Company, TradeName, city_key, city_matches, company_from_row,
     holds_every_word_for_order, jaro_winkler_similarity, long_form, name_holds_every_word, name_key, place_for_order, rank, same_city, trade_place_agreement, typed_words, zip_code_matches,
 )
+
+if TYPE_CHECKING:
+    from datum.last_step import Reordered               # that module reads this one, so it is named here for the type alone
 
 NEAR_MILES = 25                                            # a site this close to the middle of the typed ZIP code counts as being there: about the reach of one job
 MOST_SITES = 5000                                          # how many records one question may bring back. The largest chains have about 1,600 permits and as many tax accounts
@@ -449,7 +452,8 @@ def nearest_first(places: list[Place], typed: Typed, sign: Sign = Sign(())) -> l
 
 # --- The name search with sites ------------------------------------------------------------------
 
-def with_sites(backend: PlacesBackend, pool: list[Candidate], business_name: str, city: str = "", zip_code: str = "", street: str = "", add_companies: bool = True) -> Found:
+def with_sites(backend: PlacesBackend, pool: list[Candidate], business_name: str, city: str = "", zip_code: str = "", street: str = "", add_companies: bool = True,
+               reorder: Callable[[list[Candidate]], "Reordered"] | None = None) -> Found:
     """The name search's list, with each company's sites, and with the companies that a site by the typed name supports moved up.
 
     `pool` is what search.search_pool() returned, in its order. A site supports a company
@@ -463,6 +467,9 @@ def with_sites(backend: PlacesBackend, pool: list[Candidate], business_name: str
 
     With add_companies=False the list keeps the companies it came with: nobody joins it
     through the name of a site, and no site without a company is handed over (decision d50).
+
+    `reorder` is the search's last step (last_step.last_step). It gets the list that is
+    made here and hands back its own order, with the companies that only it found.
     """
     sign = Sign.read(business_name)
     read = backend.named(list(sign.words), city, zip_code) if sign.words else []
@@ -483,12 +490,20 @@ def with_sites(backend: PlacesBackend, pool: list[Candidate], business_name: str
     ordered = behind_its_group(pool, added, by_company, typed)
     if len(read) < MOST_SITES:                             # with some of the sites unread, nobody can say who has most of them
         ordered = chain_first(ordered, by_company, typed, len(by_typed_name))
+    by_location = {}
+    if reorder:
+        again = reorder(ordered)
+        ordered, by_location = again.pool, again.by_location
     shown = [candidate.company.document_number for candidate in ordered[:SHORTLIST_SIZE]]
     of_shown = backend.of_companies(shown, city, zip_code) if shown else []
     together = {place.place_id: place for place in of_shown + [place for place in named if place.document_number in shown]}
     sites: dict[str, tuple[Site, ...]] = {}
     for site in nearest_first(list(together.values()), place_typed(backend, of_shown, city, zip_code, street), sign):
         sites[site.document_number] = sites.get(site.document_number, ()) + (site,)
+    for number, place_id in by_location.items():           # found by the name of a location that is only similar: it stands first on the card, and the card says so
+        if number not in by_company and (found := [site for site in sites.get(number, ()) if any(record.place_id == place_id for record in site.records)]):
+            by_company[number] = found
+            sites[number] = (*found, *(site for site in sites[number] if site not in found))
     unlisted: dict[str, tuple[Site, ...]] = {}
     if typed.is_given and (rest := [candidate.company.document_number for candidate in ordered[SHORTLIST_SIZE:] if candidate.company.status_code == "A"]):
         of_rest = backend.of_companies(rest, city, zip_code)

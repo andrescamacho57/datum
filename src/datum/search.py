@@ -1772,8 +1772,9 @@ class PostgresBackend:
     #   3. document_number
     #      It settles a tie the same way on every run.
 
-    def __init__(self, conn):
+    def __init__(self, conn, name_lookup=None):
         self.conn = conn                    # an open psycopg connection
+        self.name_lookup = name_lookup      # the questions of the search's last step (name_ranking.PostgresNameLookup), or None to leave that step out
         conn.execute("select set_config('pg_trgm.word_similarity_threshold', %s, false)", (str(self.WORD_SIMILARITY_THRESHOLD),))
         conn.execute("select set_config('work_mem', %s, false)", (self.WORK_MEMORY,))
         conn.execute("select set_config('TimeZone', %s, false)", ("UTC",))

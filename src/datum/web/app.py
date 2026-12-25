@@ -98,6 +98,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException   # wha
 
 from datum import wording
 from datum.models import Fact, Identification, SiteOnPage, read_extracted
+from datum.name_ranking import PostgresNameLookup
+from datum.last_step import LAST_STEP_SECONDS, Reordered, last_step
 from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, on_second_line, only_fit, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
 from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_reasons
 from datum.search import AddressMatches, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, name_or_zip_code, search_kind, search_pool, shortlist, street_parts, trade_name_evidence
@@ -514,7 +516,10 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                     found_sites = or_else(lambda: with_sites(places_backend, pool, business_name, city, zip_code, street, add_companies=False), Found(pool))
                 else:
                     pool = search_pool(search_backend, business_name, city, zip_code=zip_code)
-                    found_sites = or_else(lambda: with_sites(places_backend, pool, business_name, city, zip_code, street), Found(pool))   # leg N2
+                    order = last_step(search_backend, places_backend, extracted, business_name, city, zip_code)
+                    # Without the lookup tables, or when the step takes too long, the list stays as the steps before it made it.
+                    again = order and (lambda ordered: or_else(lambda: order(ordered), Reordered(ordered)))
+                    found_sites = or_else(lambda: with_sites(places_backend, pool, business_name, city, zip_code, street, reorder=again), Found(pool))   # leg N2
                 short = shortlist(found_sites.pool, city_given=bool(city))
                 if asked:
                     short = listed_only(short)
@@ -684,7 +689,7 @@ def create_app_from_environment() -> FastAPI:
     def open_backends():
         with psycopg.connect(dsn) as conn:  # one connection per request, closed when the request is answered
             conn = limits.TimeLimited(conn)
-            yield PostgresBackend(conn), PostgresReportBackend(conn), PostgresPlaces(conn)
+            yield PostgresBackend(conn, PostgresNameLookup(conn.stopping_after(LAST_STEP_SECONDS))), PostgresReportBackend(conn), PostgresPlaces(conn)
 
     local_only = not other_machines_allowed(os.environ.get("APP_ALLOW_OTHER_MACHINES"))
     caps = limits.caps_from(limits.settings_from_environment(os.environ))   # read before the app is built, so a bad setting stops the start

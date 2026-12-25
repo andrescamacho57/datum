@@ -26,6 +26,7 @@ from evals.run import (
     page_text, read_cases, read_draft_cases, run_cases, score_case, stores_of, summarize, time_address_searches, time_searches,
 )
 from report_fixtures import a_location
+from test_name_ranking import FakeNameLookup, row
 
 
 def company(document_number, entity_name, address="1 INVENTED WAY", status="A"):
@@ -642,3 +643,17 @@ def test_a_database_with_no_stores_table_is_scored_without_one(found, backend):
         def fetchone(self):
             return (found,)
     assert type(stores_of(Connection())) is backend
+
+
+def test_a_case_takes_the_searchs_last_step_as_the_app_does_and_another_order_is_tried_without_it():
+    # Fails if evals/run.py scores a list the page would not show.
+    near, far = company("T1", "QUILL FERNS LLC"), company("T2", "QUILL FERN SOUTH LLC")
+    backend, stores = FakeBackend([near, far]), FakePlaces([], [near, far])
+    case = a_case("T2", name="Quill Fern South", is_specific=True, case_id=1)
+    lookup = FakeNameLookup([row("T1", near.entity_name), row("T2", far.entity_name, "34471", "OCALA")])
+    backend.name_lookup = lookup
+    (found,) = run_cases([case], backend, store_backend=stores)
+    assert found.answered[0] == "T2" and "savepoint" in lookup.asked
+    lookup.asked.clear()
+    run_cases([case], backend, order=ORDERS["v1"], store_backend=stores)
+    assert not lookup.asked
