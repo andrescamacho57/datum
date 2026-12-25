@@ -5,8 +5,6 @@
 {{ links.address_row(site.street, site.place, w.SITE_ANYWHERE) }}
 {% if site.company %}<p class="site-company"><span class="label">{{ w.LABEL_COMPANY }}:</span> <a href="/company/{{ site.document_number }}">{{ site.company.text }}</a> <span class="tag soft">{{ site.status.text }}</span></p>
 {{ links.open_report("/company/" ~ site.document_number, site.company.text) }}{% else %}<p class="note">{{ w.SITE_WITHOUT_A_COMPANY }}</p>
-{% endif %}<details class="fold proof"><summary>{{ w.FOLD_SOURCES }}</summary>
-<p class="source"><small>{% if site.zip_note %}{{ site.zip_note }} {% endif %}{{ links.site_records(site) }}{% if site.company %}<span class="record-line">{{ links.record_link(site.company, site.document_number, form=form_key) }} · {{ site.company.fetched_text }}</span>{% endif %}</small></p>
-</details>
+{% endif %}{{ links.site_sources(site, form_key) }}
 {% if site.company %}{{ links.sunbiz_form(site.company, site.document_number, form_key) }}{% endif %}
 </article>

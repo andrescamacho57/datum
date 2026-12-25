@@ -420,7 +420,6 @@ MATCH_CAUTIONS = {
 MAY_BE_DIFFERENT = {(True, False): "The street may be different.", (False, True): "The city may be different.", (True, True): "The address may be different."}
 DIFFERENT_PRINCIPAL = "You typed {typed}. The state has {recorded}."
 DIFFERENT_LOCATION = "You typed {typed}. Its location on record is at {recorded}."
-FOLD_SOURCES = "Sources"                        # the fold of a card that gives no reasons: a business at a typed address, or a location with no company named
 # Why a company is on a page's list, in one or two short sentences (Andres, Dec 24, 2026, on a draft). They stand in the one fold under the list,
 # and each follows from places.Fit, the comparison behind the card's label, so the two cannot disagree. The rules themselves, which are the same for
 # every search, are on the page "How Datum matches companies" (site_text.MATCHING_SECTIONS).

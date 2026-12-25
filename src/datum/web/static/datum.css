@@ -455,6 +455,7 @@ article > .fold { margin-bottom: var(--space-2); }   /* a card's own fold, such 
 .card-sources .source a, .card-sources .source .as-link { display: inline-block; }   /* a link and a form's button take the same room, so the line under them stands clear of both */
 .fetched { display: block; margin-top: calc(-1 * var(--space-2)); padding-bottom: var(--space-2); font-size: var(--text-xs); }   /* close under the link, whose tall tap area ends in empty space */
 .card-sources .which-record { display: block; margin-bottom: calc(-1 * var(--space-2)); }   /* which record it is, when the link opens a page where many can be looked up */
+.sources-label + .source > .which-record { margin-top: var(--space-2); }   /* a line of plain text has no tap area above it, so it would touch the label */
 .more-sources { margin: 0; }
 .why { color: var(--muted); font-size: var(--text-sm); }
 .rules-link { display: inline-block; padding-block: 0.7rem; font-size: var(--text-sm); }

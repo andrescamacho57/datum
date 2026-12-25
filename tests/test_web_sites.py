@@ -56,7 +56,7 @@ def elsewhere(**changes):
     return [replace(next(company for company in fx.load_companies() if company.document_number == CHAIN), principal_zip="10001", principal_city="ALBANY", **changes)]
 
 
-SOURCES = r'<details class="fold proof">.*?</details>'      # the closed fold of a card at a typed address
+MORE_SOURCES = r'<details class="fold more-sources">.*?</details>'      # the closed fold of a card with more records than it shows
 STORE = fx.a_location("9001", "INVENTED AIR #1", CHAIN, unit="8")
 ACCOUNT = fx.a_location("tax-1", "INVENTED AIR CONDITIONING INC", CHAIN, unit="8")
 MIAMI = fx.a_location("9002", "INVENTED AIR #2", CHAIN, "7 INVENTED AVE", zip5="33101", city="MIAMI", at=(25.77, -80.20))
@@ -909,8 +909,7 @@ def test_a_zip_code_from_another_record_says_which_one(zip_from):
     assert wording.SITE_ZIP_FROM[zip_from] in words(page_for([borrowed], zip_code="33426").text)
     alone = page_for([replace(borrowed, document_number=None)], companies=[], zip_code="33426").text                 # with no company named
     for html in (an_address([borrowed]).text, alone):
-        fold = re.search(SOURCES, html, flags=re.DOTALL).group()                                    # closed, and it says where the ZIP code is from
-        assert wording.SITE_ZIP_FROM[zip_from] in words(fold) and " open" not in fold.split(">")[0]
+        assert wording.SITE_ZIP_FROM[zip_from] in words(re.sub(MORE_SOURCES, "", html, flags=re.DOTALL))      # in view, beside the record that lacks it
     both = site_for_page(Site((borrowed, replace(ACCOUNT, zip5="33427"))))
     assert (both.place.text, both.zip_note) == ("BOYNTON BEACH, FL 33427", "")                      # one of the location's own records has it
     assert not [line for line in wording.SITE_ZIP_FROM.values() if line in words(page_for([STORE], zip_code="33426").text)]
@@ -1057,15 +1056,19 @@ def test_an_address_lists_the_typed_unit_then_the_companies_there_and_then_the_o
                                            "Other matching locations on record INVENTED NAILS")]
     assert order == sorted(order)
     card = next(card for card in cards(page.text) if "INVENTED SIGN" in card)
-    location, source = card.split('<p class="source">')
-    assert "Source" not in words(card.split('<details class="fold proof">')[0])      # one tap away, as on a company's card
-    assert 'href="https://gis.fdacs.gov/9003"' in location and "gis.fdacs.gov" not in source and here.entity_name in card   # each line cites its own record
+    in_view, fold = card.split('<details class="fold more-sources">')                # the company's own record in view, and the location's one tap away, as on the card of a name search
+    assert f"Sources Florida Division of Corporations (Sunbiz) record, document number {here.document_number} ↗ Fetched about Oct 22, 2026" in words(in_view) and "gis.fdacs.gov" not in in_view
+    assert words(fold).startswith("1 more source INVENTED SIGN Florida food store permit 9003 ↗ Fetched Dec 24, 2026") and 'href="https://gis.fdacs.gov/9003"' in fold   # each line cites its own record
     assert '<span class="unseen">Location on record: </span>' in page.text   # read aloud, an address says which kind it is
-    assert words(re.sub(SOURCES, "", page.text, flags=re.DOTALL)).count("INVENTED SIGN") == 1    # said on its company's card, and not a second time below
+    assert words(re.sub(MORE_SOURCES, "", page.text, flags=re.DOTALL)).count("INVENTED SIGN") == 1    # said on its company's card, and not a second time below
     unit, *_, last = cards(page.text)
     assert f'<a href="/company/{CHAIN}">INVENTED AIR CONDITIONING, LLC</a>' in unit and "Active with the state" in unit
     assert f'<p class="open-report"><a href="/company/{CHAIN}">Open the report<span class="unseen"> for INVENTED AIR CONDITIONING, LLC</span></a></p>' in unit and "open-report" not in last   # the company's name, and no token
     assert 'form="sunbiz-unit-1"' in unit and 'id="sunbiz-unit-1"' in unit   # its own form, so two links to one company never share an id
+    in_view, fold = unit.split('<details class="fold more-sources">')
+    assert "Sources Florida food store permit 9001 ↗ Fetched Dec 24, 2026 Florida Division of Corporations (Sunbiz) record, document number T26000000001 ↗ Fetched about Oct 22, 2026" in words(in_view)
+    assert words(fold).startswith("1 more source") and "tax-1" not in in_view and "tax-1" in fold
+    assert "Source Florida food store permit 9100 ↗ Fetched Dec 24, 2026" in words(last) and "<details" not in last          # one record, and nothing behind a tap
     assert wording.SITE_WITHOUT_A_COMPANY in words(last) and "/company/" not in last
     ids = re.findall(r'id="([^"]+)"', page.text)
     assert len(ids) == len(set(ids))
@@ -1111,12 +1114,23 @@ def test_an_address_counts_what_it_leaves_out_beside_the_companies_it_lists():
     assert counted in words(client_for(app).post("/search", data={"note": "a note"}).text)
 
 
+def test_the_count_of_more_sources_is_of_records_and_not_of_locations():
+    companies = [replace(company, principal_address_1="100 INVENTED PLAZA") if company.document_number == fx.NO_FLAG_COMPANY else company for company in fx.load_companies()]
+    sign = [fx.a_location(number, "INVENTED SIGN", fx.NO_FLAG_COMPANY, unit="3") for number in ("9003", "tax-3")]                   # one location, two records
+    lamp = fx.a_location("9004", "INVENTED LAMP", fx.NO_FLAG_COMPANY, unit="4")
+    page = an_address([STORE, *sign, lamp], companies=companies).text
+    fold = next(card for card in cards(page) if "INVENTED SIGN" in card).split('<details class="fold more-sources">')[1]
+    assert words(fold).startswith("3 more sources") and fold.count('<p class="source">') == fold.count("Fetched") == 3
+    unit = next(card for card in cards(page) if "INVENTED AIR #1" in card)
+    assert "Sources Florida food store permit 9001" in words(unit) and "<details" not in unit      # its own record and its company's are two sources, both in view
+
+
 def test_an_address_page_says_only_what_its_lists_hold():
     companies = [replace(company, principal_address_1="100 INVENTED PLAZA") if company.document_number in (CHAIN, fx.NO_FLAG_COMPANY) else company for company in fx.load_companies()]
     sign = fx.a_location("9003", "INVENTED SIGN", fx.NO_FLAG_COMPANY, unit="3")
     page = an_address([STORE, sign], companies=companies, street="100 invented plaza")
     text = words(page.text)
-    in_view = words(re.sub(SOURCES, "", page.text, flags=re.DOTALL))
+    in_view = words(re.sub(MORE_SOURCES, "", page.text, flags=re.DOTALL))
     assert in_view.count("INVENTED SIGN") == 1 and in_view.count("INVENTED AIR #1") == 1                                      # each location on its own company's card, and on no other
     assert "more not listed here" not in text and '<p class="note"></p>' not in page.text
     alone = an_address([STORE]).text
@@ -1212,7 +1226,7 @@ def test_no_page_draws_an_empty_part_and_a_source_is_introduced_once():
     pages = [at_address, page_for([STORE, ACCOUNT], zip_code="33426").text, page_for([nails], companies=[], business_name="Invented Nails", zip_code="33426").text, page_for([]).text]
     for html in pages:
         assert not re.search(r"<(p|small|h1|h2|h3|section)[^>]*>\s*</\1>", html) and 'href="/company/"' not in html and '<span class="unseen">: </span>' not in html
-    assert "INVENTED DESK: Source:" in words(at_address) and words(at_address).count(wording.SITE_ZIP_FROM["mailing_address"]) == 1
+    assert "INVENTED DESK Florida food store permit 9004" in words(at_address) and words(at_address).count(wording.SITE_ZIP_FROM["mailing_address"]) == 1
     card = cards(pages[1])[0]
     assert len(re.findall(r"\bSources?\b", words(card))) == 1                                                            # three records, one word before them
 
