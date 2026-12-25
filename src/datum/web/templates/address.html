@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "_links.html" as links with context %}
+{% block title %}{{ heading }} | {{ w.APP_NAME }}{% endblock %}
 {% block content %}
 <h1>{{ heading }}</h1>
 {% if name_found_nobody %}<p class="read-as as-recorded">{{ read_as }}</p>

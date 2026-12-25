@@ -1572,7 +1572,7 @@ def test_an_address_that_names_no_company_gets_a_plain_404_that_repeats_nothing(
     answer = browser.get(address)
     # Since leg E1 every page has the header (the link past it, the name, the link to a new search) and the footer (the disclaimer). Between them the 404 says what it did.
     # Since leg H1 the footer also holds the year, the place and Datum's own contact address, and since Dec 17, 2026 it ends with the links to the terms and the privacy page.
-    assert answer.status_code == 404 and seen(answer.text) == ("Datum Skip to content Datum Beta New search Not found Nothing was found at this address. Search again "
+    assert answer.status_code == 404 and seen(answer.text) == ("Not found | Datum Skip to content Datum Beta New search Not found Nothing was found at this address. Search again "
                                                                 "Sourced public-record facts, not advice. Verify on the official record before relying on them. "
                                                                 "© 2026 Datum Jacksonville, Florida hello@datumriskservices.com Terms Privacy")
     assert "script" not in answer.text.lower().replace('<meta name="robots"', "") and "nonsense" not in answer.text and "T26000000099" not in answer.text
@@ -2477,7 +2477,7 @@ def test_a_public_app_keeps_every_other_address_out_of_a_search_engines_list(met
     assert answer.headers["x-robots-tag"] == "noindex, nofollow" and 'rel="canonical"' not in answer.text
     assert KEPT_OUT in answer.text or not answer.text.startswith("<!doctype html>")   # every page that is sent. An answer to HEAD has no body
     if (method, path) in (("POST", "/search"), ("GET", "/company/" + fx.LIEN_COMPANY)):   # a real shortlist and a real report, so the check is about what matters most
-        assert answer.status_code == 200 and "<title>Datum</title>" in answer.text and "INVENTED AIR" in answer.text   # and no company's name is in a title
+        assert answer.status_code == 200 and " | Datum</title>" in answer.text and "INVENTED AIR" in answer.text
 
 
 def test_an_error_in_place_of_a_listed_page_still_says_noindex(monkeypatch):
@@ -2516,6 +2516,20 @@ def test_a_search_result_and_a_shared_link_show_the_words_of_the_old_public_page
         ("type", "website"), ("url", "https://datumriskservices.com/"), ("title", "Datum"),
         ("description", "Public-records checks on commercial clients, built for small trade and construction contractors.")]
     assert "<title>Terms of use | Datum</title>" in browser.get("/terms").text and "<title>Privacy | Datum</title>" in browser.get("/privacy").text
+
+
+def test_a_tab_says_which_page_it_holds(browser):
+    # Decided by Andres on Dec 24, 2026. A report's tab carries the company's name, so three open reports can be told apart. A list's tab
+    # says only what the page asks: neither what was typed nor a company's name.
+    def title(answer):
+        return re.search(r"<title>(.*?)</title>", answer.text).group(1)
+    listed = browser.post("/search", data={"note": NOTE})
+    assert title(listed) == ("Is this the company you mean? | Datum" if wording.ONE_COMPANY_HEADING in listed.text else "Which company do you mean? | Datum")
+    report = browser.get("/company/" + fx.LIEN_COMPANY)
+    assert title(report) == re.search(r'<h1 class="company">(.*?)</h1>', report.text).group(1) + " | Datum" and "INVENTED AIR" in title(report)
+    assert title(browser.post("/search", data={"note": " "})) == "Check a company | Datum"
+    at_address = client_for(make(extract=lambda note: {"business_name": "", "city": "", "street": "1 Invented Way", "is_specific": False})[0]).post("/search", data={"note": NOTE})
+    assert title(at_address).endswith(" | Datum") and "INVENTED" not in title(at_address)
 
 
 def test_a_public_app_is_built_without_a_code_and_still_refuses_other_machines_unless_told():
