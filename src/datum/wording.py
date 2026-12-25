@@ -396,7 +396,7 @@ FOLD_SOURCES = "Sources"                        # the fold of a card that gives 
 WHY_NAME = {
     "typed": "The name you typed.", "holds": "Its name holds every word you typed.", "similar": "A similar name.",
     "trade typed": "Its trade name is the name you typed.", "trade holds": "Its trade name holds every word you typed.", "trade similar": "Its trade name is similar.",
-    "site": "The name {name}, on record for one of its locations, holds every word you typed.",
+    "site holds": "The name {name}, on record for one of its locations, holds every word you typed.", "site similar": "The name {name}, on record for one of its locations, is similar.",
 }
 WHY_NAME_AND_PLACE = "The name you typed, and its principal address is in {place}."          # both on the company's own record, so one sentence and one source
 WHY_TRADE_NAME_AND_PLACE = {
@@ -405,19 +405,23 @@ WHY_TRADE_NAME_AND_PLACE = {
     "trade similar": "Its trade name is similar, and is registered {registered}.",
 }
 WHY_PLACE = "Its principal address is in {place}."
-WHY_PLACE_ADDRESS = "Its principal address is at the house number and street you typed."
+WHY_PLACE_STREET = "Its principal address is at the house number and street you typed."
+WHY_PLACE_STREET_IN = "Its principal address is at the house number and street you typed, in {place}."   # the town on record is not the typed one, and its ZIP code is close to the typed one
 WHY_PLACE_TRADE = "Its trade name is registered {registered}."
 WHY_PLACE_SITE = "It has a location on record in or near the place you typed."
+WHY_PLACE_SITE_STREET = "It has a location on record at the house number and street you typed."
 WHY_PLACE_APART = "It has a location in or near the place you typed, on record under another name."
 WHY_NO_PLACE = "No principal city is on record."
 WHY_CITY_IN_NAME = "Its name holds the city you typed."                                       # rule S14: a reason for the company's place on the list
 MAILS_TO_ZIP = "with a mailing address in ZIP code {zip_code}"
 MAILS_TO_CITY = "with a mailing address in {city}"
 NAMES_COUNTY = "with {county} as its county"
-# The one line on the card itself, shown only when the address on the card does not explain the label. A search for a chain and a ZIP code
+# A line on the card itself, shown only when the names and addresses on the card do not explain the label. A search for a chain and a ZIP code
 # can find an owner two towns away, because the trade name's registration has a mailing address in that ZIP code.
 CARD_PLACE_BY_TRADE = "The place matches through its trade name, which is registered {registered}."
+CARD_PLACE_BY_SITE = "The place matches through another location on record."
 CARD_NAME_BY_SITE = "The name matches through {name}, a location on record."
+CARD_SIMILAR_BY_SITE = "The similar name is {name}, a location on record."
 MATCHING_RULES_LINK = "Read the matching rules"
 YOU_TYPED = "You typed {fields}."
 MORE_SOURCES_ONE = "1 more source"

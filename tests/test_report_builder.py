@@ -519,7 +519,7 @@ def reasoned(company, typed, city="", zip_code="", street="", trade_name=None, s
     fit = what_fits(Found(found, {company.document_number: sites} if sites else {}), typed, city, zip_code, street=street)[company.document_number]
     compared = bool(city or zip_code or street)
     card = with_locations(candidate_for_page(found[0], "Possible", bool(city)), sites, typed)
-    return with_reasons(card, found[0], fit, typed, compared, bool(city)), wording.MATCH_LABELS[fit.name, ("apart" if fit.agrees is None else fit.agrees) if compared else None]
+    return with_reasons(card, found[0], fit, compared, bool(city)), wording.MATCH_LABELS[fit.name, ("apart" if fit.agrees is None else fit.agrees) if compared else None]
 
 
 def test_each_reason_is_short_follows_the_label_and_cites_the_record_it_states():
@@ -554,8 +554,8 @@ def test_each_reason_is_short_follows_the_label_and_cites_the_record_it_states()
         card, shown = reasoned(own, **asked)
         cites = {card.source.citation: company, "Florida Division of Corporations fictitious name registration X26000900001": by_name}
         assert (shown, [(reason.text, cites[reason.citation]) for reason in card.why]) == (label, sentences), asked
-        assert (card.reason.text if card.reason else None) == line, asked
-        assert not card.reason or (cites[card.reason.citation] == by_name and card.reason.fetched_at == trade.fetched_at)
+        assert [reason.text for reason in card.reasons] == ([line] if line else []), asked
+        assert all(cites[reason.citation] == by_name and reason.fetched_at == trade.fetched_at for reason in card.reasons)
     away, _ = reasoned(replace(own, principal_city="ATLANTA", principal_state="GA"), "Invented Harbor", city="Tampa")
     assert away.why[1].text == "Its principal address is in Atlanta, GA."  # another state is said, because the page is about Florida
     blank, _ = reasoned(replace(own, principal_city=None), "Invented Harbor", city="Tampa")
@@ -575,23 +575,23 @@ def test_a_reason_that_rests_on_a_location_cites_the_location_and_the_card_says_
     sign = fx.a_location("9001", "QUILL & FERN #4", own.document_number)    # in Boynton Beach, ZIP code 33426
     label, why, card = lines("quill and fern", sign, zip_code="33426")
     assert label == "Name and place match" and why == [("The name QUILL & FERN #4, on record for one of its locations, holds every word you typed.", permit), ("It has a location on record in or near the place you typed.", permit)]
-    assert card.reason is None and card.sites.trades_as.text == "QUILL & FERN #4"   # the pill says it
+    assert card.reasons == () and card.sites.trades_as.text == "QUILL & FERN #4"   # the pill says it
     label, why, card = lines("quill and fern", fx.a_location("9002", "QUILL & FERN #5", own.document_number, "7 INVENTED AVE", zip5="33101", city="MIAMI"), fx.a_location("9001", "OTHER SIGN", own.document_number), zip_code="33426")
     assert label == "Name and place match different records" and why == [("The name QUILL & FERN #5, on record for one of its locations, holds every word you typed.", "Florida food store permit 9002"),
                                                                         ("It has a location in or near the place you typed, on record under another name.", permit)]
-    assert card.sites.first is None and card.reason.text == "The name matches through QUILL & FERN #5, a location on record."   # nothing in view has that name
+    assert card.sites.first is None and [reason.text for reason in card.reasons] == ["The name matches through QUILL & FERN #5, a location on record.", "The place matches through another location on record."]   # nothing in view has either
     # The location in view has another name than the typed one, and the one with the typed name is in another town: the card has to say where the name came from.
     found = rank([own], "quill and fern", "", limit=None, zip_code="33426")
     stores = (Site((fx.a_location("9001", "OTHER SIGN", own.document_number),)), Site((fx.a_location("9002", "QUILL & FERN #5", own.document_number, "7 INVENTED AVE", zip5="33101", city="MIAMI"),)))
     card = with_locations(candidate_for_page(found[0], "Possible", False), stores, "quill and fern", "33426", place_given=True)
-    card = with_reasons(card, found[0], what_fits(Found(found, {own.document_number: stores}), "quill and fern", zip_code="33426")[own.document_number], "quill and fern", True, False)
-    assert card.sites.first.name.text == "OTHER SIGN" and card.sites.trades_as is None and card.reason.text == "The name matches through QUILL & FERN #5, a location on record."
+    card = with_reasons(card, found[0], what_fits(Found(found, {own.document_number: stores}), "quill and fern", zip_code="33426")[own.document_number], True, False)
+    assert card.sites.first.name.text == "OTHER SIGN" and card.sites.trades_as is None and [reason.text for reason in card.reasons] == ["The name matches through QUILL & FERN #5, a location on record."]
     # A company that is not active trades as nothing today, so it has no pill and may show no location. Then the card itself says where the name came from.
     gone = replace(own, status_code="I")
     card, _ = reasoned(gone, "quill and fern", sites=(Site((sign,)),))
     out_of_view = with_reasons(card.model_copy(update={"sites": None}), rank([gone], "quill and fern", "", limit=None)[0],
-                               what_fits(Found(rank([gone], "quill and fern", "", limit=None), {gone.document_number: (Site((sign,)),)}), "quill and fern")[gone.document_number], "quill and fern", False, False)
-    assert out_of_view.reason.text == "The name matches through QUILL & FERN #4, a location on record." and out_of_view.reason.citation == permit
+                               what_fits(Found(rank([gone], "quill and fern", "", limit=None), {gone.document_number: (Site((sign,)),)}), "quill and fern")[gone.document_number], False, False)
+    assert [(reason.text, reason.citation) for reason in out_of_view.reasons] == [("The name matches through QUILL & FERN #4, a location on record.", permit)]
 
 
 def test_the_line_about_a_trade_name_is_a_fact_with_the_registrations_own_source_and_fetch_time():

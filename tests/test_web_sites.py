@@ -687,6 +687,70 @@ def test_one_bad_row_costs_a_page_its_locations_and_nothing_else(caplog):
     assert "INVENTED" not in caplog.text
 
 
+def reasons_on(page):
+    """What the page's one fold says of its first company, and the lines on that company's own card."""
+    fold = page[page.index('<p class="why">'):].split("</p>")[0]
+    return words(fold), [words(line) for line in re.findall(r'<p class="reason as-recorded">.*?</p>', cards(page)[0], flags=re.DOTALL)]
+
+
+def legal_holdings(**changes):
+    """The invented chain of these tests under a legal name that no note types, in another town."""
+    return replace(next(c for c in fx.load_companies() if c.document_number == CHAIN), **{"entity_name": "LEGAL HOLDINGS LLC", "name_key": "LEGAL HOLDINGS LLC", "principal_address_1": "9 QUARTZ RD", "principal_city": "TAMPA", "principal_zip": "33601"} | changes)
+
+
+def test_a_reason_names_the_very_record_it_states():
+    # The review of Dec 24, 2026 found each of these. A sentence about a name or a place cited a record that says something else.
+    permit, account = fx.a_location("9001", "BURGER PALACE #14", CHAIN), fx.a_location("tax-1", "BURGER PALACE #12", CHAIN)
+    # Only a location's name is close: "similar" is said of that name, and never of LEGAL HOLDINGS LLC.
+    fold, _ = reasons_on(page_for([permit], companies=[legal_holdings()], business_name="Burger Palace #12", zip_code="33426").text)
+    assert fold.startswith("The name BURGER PALACE #14, on record for one of its locations, is similar. (Source: Florida food store permit 9001")
+    # Two records of one location: the one that holds the typed number is named and cited.
+    fold, _ = reasons_on(page_for([replace(permit, place_name="BURGER PALACE"), account], companies=[legal_holdings()], business_name="Burger Palace #12", zip_code="33426").text)
+    assert fold.startswith("The name BURGER PALACE #12, on record for one of its locations, holds every word you typed. (Source: Invented County business property tax account tax-1")
+    # Two records of one location with two ZIP codes: the one with the typed ZIP code is cited.
+    in_miami = fx.a_location("9001", "QUILL PIZZA", CHAIN, zip5="33101", city="MIAMI")
+    page = page_for([in_miami, fx.a_location("tax-1", "QUILL PIZZA", CHAIN, city="MIAMI")], companies=[legal_holdings()], business_name="Quill Pizza", zip_code="33426").text
+    assert "It has a location on record in or near the place you typed. (Source: Invented County business property tax account tax-1" in reasons_on(page)[0]
+
+
+@pytest.mark.parametrize("name, city, said", [
+    ("QUILLIX ROOFING LLC", "DELRAY BEACH", "The name you typed. Its principal address is at the house number and street you typed, in Delray Beach."),
+    ("QUILLIX ROOFING LLC", None, "The name you typed. Its principal address is at the house number and street you typed."),
+    ("QUILLIX ROOFING PARTNERS LLC", None, "Its name holds every word you typed. Its principal address is at the house number and street you typed."),
+])
+def test_when_the_street_and_a_neighboring_zip_code_decide_the_place_the_reason_says_the_street(name, city, said):
+    owner = legal_holdings(entity_name=name, name_key=name, principal_address_1="10 BEACH BLVD", principal_city=city, principal_zip="33499")
+    page = page_for([], companies=[owner], business_name="Quillix Roofing", street="10 Beach Blvd", city="Boynton Beach", zip_code="33426").text
+    assert "Name and place match" in words(page) and reasons_on(page) == (said, [])
+
+
+def test_a_card_says_so_when_its_label_rests_on_a_location_that_it_does_not_show():
+    # A trade name fills the pill, so the name of the location that matched is nowhere else on the card.
+    trade = TradeName(document_number=CHAIN, trade_name="QUILL AND FERNS", registration_number="X26000900009", status="active", filed_date=fx.BUILT_ON, expiration_date=fx.BUILT_ON.replace(year=2031),
+                      source_url="https://dos.fl.gov/sunbiz/search/", fetched_at=fx.load_companies()[0].fetched_at, fetched_at_is_approximate=False)
+    stores = [fx.a_location("9001", "OTHER SIGN", CHAIN), fx.a_location("tax-1", "QUILL & FERN", CHAIN)]
+    note = {"business_name": "Quill and Fern", "city": "", "street": "", "is_specific": True, "zip_code": "33426"}
+    page = client_for(make(extract=lambda typed: dict(note), companies=[legal_holdings()], by_name=[], trade_names=[(legal_holdings(), trade)], places=FakePlaces(stores, [legal_holdings()], MIDDLES))[0]).post("/search", data={"note": "a note"}).text
+    assert "Trades as QUILL AND FERNS" in words(page) and [line.split(" (Source")[0] for line in reasons_on(page)[1]] == ["The name matches through QUILL & FERN, a location on record."]
+    # The company's own stores stand first on its card, and the one in the typed ZIP code has another name.
+    pizza = legal_holdings(entity_name="QUILL PIZZA LLC", name_key="QUILL PIZZA LLC", principal_city="MIAMI", principal_zip="33101")
+    stores = [fx.a_location(str(n), f"QUILL PIZZA #{n}", CHAIN, f"{n} INVENTED AVE", zip5="33101", city="MIAMI") for n in range(1, 30)] + [fx.a_location("9001", "OTHER SIGN", CHAIN)]
+    page = page_for(stores, companies=[pizza], business_name="Quill Pizza", zip_code="33426").text
+    assert "Name and place match" in words(page) and reasons_on(page)[1] == ["The place matches through another location on record. (Source: Florida food store permit 9001 ↗ · fetched 2026-12-24)"]
+    # A company named under the list shows no location, so its card says where the place comes from.
+    chain = legal_holdings(entity_name="QUILLIX LLC", name_key="QUILLIX LLC")
+    alike = [replace(chain, document_number=f"T2700000000{n}", status_code="I" if n == 6 else "A") for n in range(7)]
+    page = page_for([fx.a_location("9001", "QUILLIX", "T27000000006")], companies=alike, business_name="Quillix", zip_code="33426").text
+    card = next(card for card in cards(page) if "Name and place match" in words(card) and "Inactive" in words(card))
+    assert "The place matches through another location on record. (Source: Florida food store permit 9001" in words(card)
+
+
+def test_a_bad_row_that_decides_the_place_costs_the_company_its_reasons_and_not_the_page():
+    bad = replace(fx.a_location("9001", "QUILL PIZZA", CHAIN), source_url="ftp://records.example.test/9001")
+    page = page_for([bad], companies=[legal_holdings(entity_name="QUILL PIZZA LLC", name_key="QUILL PIZZA LLC")], business_name="Quill Pizza", zip_code="33426")
+    assert page.status_code == 200 and "QUILL PIZZA LLC" in words(cards(page.text)[0]) and '<p class="why">' not in page.text
+
+
 # --- An address ---------------------------------------------------------------------------------
 
 def an_address(places, street="100 invented plaza #8", companies=None, **fields):

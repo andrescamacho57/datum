@@ -24,6 +24,7 @@ from datum.places import (
     with_sites, without_inactive,
 )
 from datum.search import COMPANY_COLUMNS, Company, TradeName, rank
+from datum.web import site_text
 
 PIPELINE_TESTS = REPO_ROOT / "pipeline" / "tests"
 FETCHED = datetime(2026, 12, 24, 4, 3, tzinfo=timezone.utc)
@@ -813,3 +814,37 @@ def test_without_the_table_of_sites_the_principal_addresses_decide():
     pool = rank([company("F1", "QUILL AND FERN INC", zip_code=HERE), company("F2", "QUILL AND FERN SUPPLY LLC")], "quill and fern", "", limit=None, zip_code=HERE)
     fits = what_fits(Found(pool), "quill and fern", zip_code=HERE)
     assert only_fit(pool, fits) == "F1" and not fits["F2"].both
+
+
+# --- What the page of matching rules says (site_text.MATCHING_SECTIONS) ---
+
+def agrees(owner, trade=None, sites=(), **typed):
+    """Whether the place of this company matches what was typed, as a label says it."""
+    pool = rank([owner], "Quill Pizza", typed.get("city", ""), limit=None, trade_names=[(owner, trade)] if trade else [], zip_code=typed.get("zip_code", ""))
+    found = with_sites(FakePlaces(list(sites), [owner], MIDDLES), pool, "Quill Pizza", **typed)
+    return what_fits(found, "Quill Pizza", **typed)[owner.document_number].agrees
+
+
+def test_each_rule_about_a_place_on_the_page_of_matching_rules_is_what_the_code_does():
+    (rules,) = [paragraphs for heading, paragraphs in site_text.MATCHING_SECTIONS if heading == "When a place matches"]
+    own = replace(company("T1", "QUILL PIZZA LLC", city="PONTE VEDRA BEACH", zip_code="32082"), principal_address_1="100 MAIN ST")
+    away = company("T1", "QUILL PIZZA LLC")
+    trade = TradeName("T1", "QUILL PIZZA", "X26000900001", "active", date(2020, 1, 1), date(2031, 12, 31), "https://dos.fl.gov/sunbiz/search/", FETCHED, False, registration_county="DUVAL", mailing_city="PONTE VEDRA BEACH", mailing_zip="32082")
+    store = place("p1", "QUILL PIZZA", "T1", "100 MAIN ST", zip5="32082", city="PONTE VEDRA BEACH")
+
+    assert "when it is in the ZIP code, in the city, or at the house number and street you typed. The city on record may be longer, so Ponte Vedra also finds Ponte Vedra Beach." in rules[1]
+    for typed in ({"zip_code": "32082"}, {"city": "Ponte Vedra Beach"}, {"city": "Ponte Vedra"}, {"street": "100 main st"}):
+        assert agrees(own, **typed) and agrees(away, sites=[store], **typed) and not agrees(away, **typed), typed
+    assert "With a ZIP code, a location within 25 miles of it matches too." in rules[1]
+    near, far = place("p1", "QUILL PIZZA", "T1", zip5=None, city="", at=(30.08, -81.58)), place("p1", "QUILL PIZZA", "T1", zip5=None, city="", at=(28.0, -81.58))
+    assert agrees(away, sites=[near], zip_code="32223") and not agrees(away, sites=[far], zip_code="32223")
+
+    assert rules[2].startswith("When you typed a city or a ZIP code, the same house number and street in another town matches in two cases only: its ZIP code begins with the same three digits as the one you typed, or it is a location within those 25 miles.")
+    assert not agrees(own, street="100 main st", city="Miami") and not agrees(own, street="100 main st", zip_code="32250")     # a principal address is never measured in miles
+    assert agrees(replace(own, principal_zip="32259"), street="100 main st", zip_code="32223") and not agrees(replace(own, principal_zip="32259"), zip_code="32223")
+    assert agrees(away, sites=[replace(store, zip5="32223")], street="100 main st", zip_code="32259") and not agrees(away, sites=[replace(store, zip5="33101")], street="100 main st", zip_code="32259")
+
+    assert rules[3] == "The registration of a trade name matches when its mailing address is in the ZIP code or the city you typed, or when it names that city as its county."
+    for typed, matches in (({"zip_code": "32082"}, True), ({"city": "Ponte Vedra Beach"}, True), ({"city": "Duval"}, True), ({"city": "Ponte Vedra"}, False), ({"street": "100 main st"}, False)):
+        assert bool(agrees(away, trade, **typed)) is matches, typed
+    assert len(rules) == 4                                                 # a fifth rule needs its own lines here

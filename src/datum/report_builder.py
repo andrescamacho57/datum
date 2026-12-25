@@ -462,7 +462,7 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
     return candidate.model_copy(update={"sites": on_card})
 
 
-def with_reasons(card: Candidate, found: SearchCandidate, fit: Fit, business_name: str, compared: bool, city_given: bool) -> Candidate:
+def with_reasons(card: Candidate, found: SearchCandidate, fit: Fit, compared: bool, city_given: bool) -> Candidate:
     """The same card with why the company is on the list, in one or two short sentences, each with the record it states.
 
     `fit` is the comparison behind the card's label, so a sentence cannot say more or less
@@ -470,16 +470,10 @@ def with_reasons(card: Candidate, found: SearchCandidate, fit: Fit, business_nam
     speaks of one. The last step decides whether the card itself needs a line: it does when
     the label rests on a record that nothing else on the card shows.
     """
-    company, trade = found.company, found.trade_name
+    company, trade, by_name, by_place = found.company, found.trade_name, fit.name_record, fit.place_record
 
     def own(text: str) -> Fact:
         return company_fact(company, text)
-
-    sign = Sign.read(business_name)
-    named = next((record for record in fit.name_site.records if sign.fit(record) < 2), fit.name_site.records[0]) if fit.name_site else None   # the record of the location whose name fits
-
-    def by_site_name(text: str) -> Fact:
-        return place_fact(named, text.format(name=named.place_name))
 
     city = wording.place_title_case(company.principal_city or "")
     if city and company.principal_state and company.principal_state != "FL":
@@ -490,28 +484,30 @@ def with_reasons(card: Candidate, found: SearchCandidate, fit: Fit, business_nam
         name = "typed" if found.exact_name else "holds"
     elif fit.name and fit.own_name:
         name = "trade typed" if found.trade_similarity == 100 else "trade holds"
-    elif fit.name_site:
-        name = "site"
+    elif fit.name:
+        name = "site holds"
+    elif by_name:                           # another store by the typed name: closer to it than whatever the company is called
+        name = "site similar"
     else:
         name = "similar" if found.found_by_registered_name or trade is None else "trade similar"
-    of_trade = name.startswith("trade")
+    of_trade, of_site = name.startswith("trade"), name.startswith("site")
 
     def about_the_name() -> Fact:
         text = wording.WHY_NAME[name]
-        return by_site_name(text) if name == "site" else registration_fact(trade, text) if of_trade else own(text)
+        return place_fact(by_name, text.format(name=by_name.place_name)) if of_site else registration_fact(trade, text) if of_trade else own(text)
 
     if not compared:
         why = (about_the_name(),)
     elif fit.agrees is None:
-        why = (about_the_name(), place_fact(fit.site.records[0], wording.WHY_PLACE_APART))
+        why = (about_the_name(), place_fact(by_place, wording.WHY_PLACE_APART))
     elif fit.registered_with and of_trade:
         why = (registration_fact(trade, wording.WHY_TRADE_NAME_AND_PLACE[name].format(registered=fit.registered_with)),)
     elif fit.registered_with:
         why = (about_the_name(), registration_fact(trade, wording.WHY_PLACE_TRADE.format(registered=fit.registered_with)))
-    elif fit.place_of_site:
-        why = (about_the_name(), place_fact(fit.site.records[0], wording.WHY_PLACE_SITE))
-    elif fit.agrees and fit.place == AT_THE_ADDRESS:
-        why = (about_the_name(), own(wording.WHY_PLACE_ADDRESS))
+    elif by_place:
+        why = (about_the_name(), place_fact(by_place, wording.WHY_PLACE_SITE_STREET if fit.site.here else wording.WHY_PLACE_SITE))
+    elif fit.at_street:                     # a neighbor's ZIP code will do for the street, so the town can be another one than the typed one, and then it is said
+        why = (about_the_name(), own(wording.WHY_PLACE_STREET if fit.place == AT_THE_ADDRESS or not city else wording.WHY_PLACE_STREET_IN.format(place=city)))
     elif fit.agrees and name == "typed":
         why = (own(wording.WHY_NAME_AND_PLACE.format(place=place)),)
     else:
@@ -519,12 +515,17 @@ def with_reasons(card: Candidate, found: SearchCandidate, fit: Fit, business_nam
     if city_given and found.city_in_name and not fit.agrees:
         why += (own(wording.WHY_CITY_IN_NAME),)
 
-    reason = None
+    in_view = card.sites.first if card.sites else None
+    names_shown = [shown.text for shown in (card.trade_name or (card.sites and card.sites.trades_as), in_view and in_view.name) if shown]   # the pill holds one name, the registered trade name before a location's
+    reasons = ()
+    if of_site and by_name.place_name not in names_shown:
+        reasons += (place_fact(by_name, (wording.CARD_NAME_BY_SITE if fit.name else wording.CARD_SIMILAR_BY_SITE).format(name=by_name.place_name)),)
     if compared and fit.registered_with:
-        reason = registration_fact(trade, wording.CARD_PLACE_BY_TRADE.format(registered=fit.registered_with))
-    elif name == "site" and not (card.sites and named.place_name in [shown.text for shown in (card.sites.trades_as, card.sites.first and card.sites.first.name) if shown]):   # not when the pill or the location in view has that name
-        reason = by_site_name(wording.CARD_NAME_BY_SITE)
-    return card.model_copy(update={"why": why, "reason": reason})
+        reasons += (registration_fact(trade, wording.CARD_PLACE_BY_TRADE.format(registered=fit.registered_with)),)
+    elif compared and by_place and by_place.citation not in [record.citation for record in (in_view.records if in_view else ())]:
+        reasons += (place_fact(by_place, wording.CARD_PLACE_BY_SITE),)
+    return card.model_copy(update={"why": why, "reasons": reasons})
+
 
 
 def company_fact(company: Company, text: str) -> Fact:

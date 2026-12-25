@@ -92,10 +92,13 @@ MATCHING_SECTIONS = (
       "Capital letters don't matter. \"And\" and \"&\" are the same, and so are JOE'S and JOES. When a word is missing or spelled another way, the name is only similar.")),
     # places.what_fits(), holds_it(): search.name_holds_every_word() and the readings of an apostrophe; Fit.name.
     ("When a place matches",
-     ("Datum compares the place you typed with three records: the company's principal address, the registration of its trade name, and its locations on record. "
-      "One of them has to be at the house number and street, in the ZIP code, or in a city that begins with the one you typed. A trade name's registration also counts when it names that city as its county.",
-      "With a ZIP code, a location within 25 miles of it counts too. The same house number and street in another town does not count, unless it is that near or its ZIP code begins with the same three digits.")),
-    # places.what_fits(), at_the_street(), registered_place() and places.NEAR_MILES.
+     ("Datum compares the place you typed with a company's principal address, its locations on record and the registration of its trade name. One match is enough.",
+      "A principal address or a location matches when it is in the ZIP code, in the city, or at the house number and street you typed. "
+      "The city on record may be longer, so Ponte Vedra also finds Ponte Vedra Beach. With a ZIP code, a location within 25 miles of it matches too.",
+      "When you typed a city or a ZIP code, the same house number and street in another town matches in two cases only: "
+      "its ZIP code begins with the same three digits as the one you typed, or it is a location within those 25 miles.",
+      "The registration of a trade name matches when its mailing address is in the ZIP code or the city you typed, or when it names that city as its county.")),
+    # places.what_fits(), at_the_street(), registered_place() and places.NEAR_MILES. tests/test_places.py puts each of these sentences beside the code.
     ("What the labels mean",
      ("Name and place match: the name and the place both match.",
       "Name and place match different records: the name is on one record of the company, and its location near the place you typed is on record under another name.",

@@ -161,7 +161,7 @@ class Candidate(Frozen):
     trade_name: Fact | None = None          # the trade name the search matched for this company, as the registration writes it and with the registration's
                                             # source: the card's "Trades as" pill. None when the search found none. A company's other trade names are not here
     why: tuple[Fact, ...] = ()              # why it is on the list, in one or two short sentences for the page's one fold (report_builder.with_reasons)
-    reason: Fact | None = None              # the one sentence on the card itself, when nothing else on it explains the label. None for most cards
+    reasons: tuple[Fact, ...] = ()          # the sentences on the card itself, when nothing else on it explains the label. Empty for most cards
     licenses: tuple[Fact, ...] = ()         # leg K1: the DBPR contractor licenses that name the company and are current and active, each citing its license. () when none
     sites: SitesOnCard | None = None        # leg N2: its locations on record. None when Datum holds none
     # The reasons are Facts too. "ACTIVE" and "principal city on record is TAMPA, ..." are

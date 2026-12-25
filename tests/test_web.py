@@ -2035,7 +2035,7 @@ def test_a_reason_from_a_third_record_keeps_its_own_source_beside_it():
         return Fact(text=text, source_url=url, citation=citation, fetched_at=fetched, fetched_at_is_approximate=False)
 
     own, trade, third = fact("An own line.", "company record 1"), fact("A trade line.", "registration 2"), fact("An invented line.", "third record 3", "https://example.test/third")
-    candidate = Candidate(document_number="T26000000001", name=fact("INVENTED LLC", "company record 1"), place=None, level="Likely", evidence=(own,), reason=third,
+    candidate = Candidate(document_number="T26000000001", name=fact("INVENTED LLC", "company record 1"), place=None, level="Likely", evidence=(own,), reasons=(third,),
                           why=(own, trade, third), trade_name=fact("INVENTED NAME", "registration 2"), trade_source=fact("Trade name registration 2", "registration 2"))
     templates = Environment(loader=FileSystemLoader(Path(web.__file__).parent / "templates"), autoescape=True)
     context = {"w": wording, "sunbiz": "https://example.test/sunbiz", "candidate": candidate, "token": ""}
