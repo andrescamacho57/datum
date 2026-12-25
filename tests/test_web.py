@@ -2113,9 +2113,10 @@ def test_the_shortlist_fold_lists_what_was_typed_and_the_strong_companies_it_lef
 
 @pytest.mark.parametrize("note", ["CFC1234567", "cgc 000001", "EC13000000", "license # RF0000001", "Florida license number: CCC0000001", "DBPR lic. no. RA-0000008"])
 def test_a_license_number_alone_gets_a_link_to_the_states_license_search_and_spends_no_model_call(note):
-    app, handed = make()
+    caps = capped(Clock())
+    app, handed = make(caps=caps)
     answer = client_for(app).post("/search", data={"note": note})
-    assert answer.status_code == 200 and handed == [] and note not in answer.text      # the page doesn't show back what was typed (rule W6)
+    assert answer.status_code == 200 and handed == [] and caps.model_calls.used == 0 and note not in answer.text      # the page doesn't show back what was typed (rule W6)
     assert ("That looks like a license number. Datum searches by a business's name or its street address. "
             "DBPR, the state's licensing agency, has a search by license number. DBPR's license search page") in seen(answer.text)
     assert f'<a href="{web.DBPR_LICENSE_SEARCH}" target="_blank" rel="noopener noreferrer">' in answer.text and 'name="note"' in answer.text
@@ -2160,6 +2161,16 @@ def test_a_visitor_over_the_search_limit_is_asked_to_try_later_and_no_model_call
     assert other.post("/search", data={"note": NOTE}).status_code == 200          # another address still has its own allowance
     clock.now += 10 * 60                                                          # the window slides past the first three searches
     assert first.post("/search", data={"note": NOTE}).status_code == 200 and len(handed) == 5
+
+
+def test_the_wait_counts_from_the_oldest_search_in_the_window():
+    clock = Clock()
+    browser = client_for(make(caps=capped(clock, searches=3))[0])
+    for later in (0, 300, 240):                                           # searches at 0, 300 and 540 seconds
+        clock.now += later
+        assert browser.post("/search", data={"note": NOTE}).status_code == 200
+    clock.now += 1                                                        # the first of them leaves the window 59 seconds from here
+    assert "You can search again in about a minute." in seen(browser.post("/search", data={"note": NOTE}).text)
 
 
 def test_an_empty_note_counts_toward_the_visitors_limit_but_spends_no_model_call():

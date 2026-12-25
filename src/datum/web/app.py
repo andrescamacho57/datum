@@ -130,7 +130,8 @@ SUNBIZ_DOCUMENT_SEARCH = "https://search.sunbiz.org/Inquiry/CorporationSearch/By
 DBPR_LICENSE_SEARCH = "https://www.myfloridalicense.com/portalsearches/VerifyLicensee"   # the page a license line of a report links to (dbpr_license_search_url in pipeline/dbt_project.yml, ruling R27)
 LICENSE_NUMBER = re.compile(r"((dbpr|florida|license|lic|number|no)\b[\s.:#]*)*#?\s*[a-z]{2,3}[\s-]?\d{6,8}", re.IGNORECASE)
 # A note that is a license number and nothing else: two or three letters, then six to eight digits, such as CGC0000001. Five digits would
-# take in a state and a ZIP code, FL 32202. A note that also names a business is searched by that name.
+# take in a state and a ZIP code, FL 32202. A note that also names a business is searched by that name. The pattern also takes a few notes
+# that are no license, such as "tel 5550100", which name nothing to search for either. The page says "looks like" and keeps the search box.
 SITE_ADDRESS = "https://datumriskservices.com"   # the site's one address. A listed page gives it as its canonical address, so that a search engine does not list the same page again at app.datumriskservices.com
 # It is typed out here and never read from a request, because a request can name any host it likes.
 MAPS_SEARCH = "https://www.google.com/maps/search/?api=1&query="   # Google's documented Maps URLs search form; api=1 is required and 1 is its only value
