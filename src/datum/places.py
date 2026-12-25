@@ -623,12 +623,12 @@ def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = 
 
 
 # What people type for a city that is a county or a region: Florida's counties (pipeline/seeds/florida_counties.csv) with the older DADE, and the parts of the state.
-# PALM BEACH, SARASOTA, OKEECHOBEE and MADISON are left out, because each is a city too.
+# Those that are a well-known city or town too are left out: LEE, MADISON, OKEECHOBEE, PALM BEACH, SARASOTA and SEMINOLE.
 AREAS = frozenset(name_key(name) for name in """
     Alachua, Baker, Bay, Bradford, Brevard, Broward, Calhoun, Charlotte, Citrus, Clay, Collier, Columbia, Miami-Dade, Dade, DeSoto, De Soto, Dixie, Duval, Escambia,
     Flagler, Franklin, Gadsden, Gilchrist, Glades, Gulf, Hamilton, Hardee, Hendry, Hernando, Highlands, Hillsborough, Holmes, Indian River, Jackson, Jefferson,
-    Lafayette, Lake, Lee, Leon, Levy, Liberty, Manatee, Marion, Martin, Monroe, Nassau, Okaloosa, Orange, Osceola, Pasco, Pinellas, Polk, Putnam, St. Johns, Saint Johns,
-    St. Lucie, Saint Lucie, Santa Rosa, Seminole, Sumter, Suwannee, Taylor, Union, Volusia, Wakulla, Walton, Washington,
+    Lafayette, Lake, Leon, Levy, Liberty, Manatee, Marion, Martin, Monroe, Nassau, Okaloosa, Orange, Osceola, Pasco, Pinellas, Polk, Putnam, St. Johns, Saint Johns,
+    St. Lucie, Saint Lucie, Santa Rosa, Sumter, Suwannee, Taylor, Union, Volusia, Wakulla, Walton, Washington,
     Florida, FL, North Florida, South Florida, Central Florida, Northeast Florida, Northwest Florida, Southeast Florida, Southwest Florida, East Florida, West Florida,
     Panhandle, Florida Panhandle, Tampa Bay, Florida Keys, First Coast, Space Coast, Treasure Coast, Gold Coast, Emerald Coast, Nature Coast, Forgotten Coast, Suncoast
 """.split(","))
@@ -671,14 +671,17 @@ def has_typed_street(found: Found, candidate: Candidate, city: str, zip_code: st
     return any(line in here and (near or not (city.strip() or zip_code) or same_city(city, town) or bool(zip_code) and (zip5 or "")[:3] == zip_code[:3]) for line, town, zip5, near in known)
 
 
-def on_second_line(fit: Fit, found: Found, candidate: Candidate, city: str, zip_code: str, street: str) -> Fit:
-    """The same Fit, or one that is at the typed street when only the second line of the principal address says so.
+def on_second_line(fit: Fit, candidate: Candidate, city: str, zip_code: str, street: str) -> Fit:
+    """The same Fit, or one that is at the typed house number and street when only the second line of the principal address says so.
 
     The search doesn't read that line, so it can't move a company (d47). It keeps the label
     and the reasons from saying that no record is there.
     """
-    on_it = candidate.company.principal_address_2 and has_typed_street(found, candidate, city, zip_code, street)
-    return replace(fit, place=AT_THE_ADDRESS, reach=AT_THE_ADDRESS, at_street=True) if on_it and fit.agrees is False else fit
+    second = candidate.company.principal_address_2
+    on_it = bool(second and road(split_unit(street)[0]).number and on_typed_street([split_unit(second)[0]], street))
+    if fit.agrees is not False or not on_it or not has_typed_street(Found([candidate]), candidate, city, zip_code, street):
+        return fit
+    return replace(fit, place=AT_THE_ADDRESS, reach=AT_THE_ADDRESS, at_street=True)
 
 
 def place_that_fits(found: Found, candidate: Candidate, fit: Fit, city: str = "", zip_code: str = "", street: str = "") -> bool | str:
@@ -704,6 +707,24 @@ def surely_another_number(typed: str, on_record: str) -> bool:
     """True when both lines begin with one plain house number, and the typed one stands nowhere in the record's. 104 may be in 100-110 PALM RD, and ONE TOWER CT may be 1."""
     numbers = [ONE_NUMBER.match(line) for line in (typed, on_record)]
     return all(numbers) and int(numbers[0][1]) not in map(int, re.findall("[0-9]+", on_record))
+
+
+ONLY_A_UNIT = re.compile(r"\W*(?:(?:STE|SUITE|UNIT|BLDG|BUILDING|APT|APARTMENT|RM|ROOM|FL|FLOOR)\b\W*|#\W*)[A-Z0-9-]{0,8}\W*|\W*[0-9]+(?:ST|ND|RD|TH) FL(?:OOR)?\W*", re.IGNORECASE)
+
+
+def may_be_a_range(site: Place) -> bool:
+    """True when the unit on a location's record may be the end of its house number: the mart reads 5840-5850 PALM RD as house 5840, unit 5850."""
+    first, last = site.house_number or "", site.unit or ""
+    return first.isdigit() and last.isdigit() and len(first) == len(last) and 0 < int(last) - int(first) < 100
+
+
+def surely_on_no_record(found: Found, candidate: Candidate, street: str) -> bool:
+    """True when every address line Datum read for this company has another house number than the typed one. One line that can't settle it is enough for "may be"."""
+    company, number = candidate.company, candidate.company.document_number
+    second = company.principal_address_2 or ""
+    lines = [company.principal_address_1 or ""] + ([second] if second.strip() and not ONLY_A_UNIT.fullmatch(second) else [])
+    records = [record for site in found.sites.get(number, ()) + found.by_name.get(number, ()) + found.unlisted.get(number, ()) for record in site.records]
+    return found.all_read and all(surely_another_number(street, line) for line in lines + [record.street for record in records]) and not any(map(may_be_a_range, records))
 
 
 def names_an_area(place: str) -> bool:

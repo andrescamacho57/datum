@@ -517,7 +517,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                     log.warning("the license read failed: %s", type(error).__name__)
                     licenses = {}
                 # A street can stand on the second address line, which the search doesn't read (decision d47). A failed read costs only this comparison.
-                second_lines = {} if not street else or_else(lambda: {number: full.principal_address_2 for found in short.candidates if (full := report_backend.company(number := found.company.document_number))}, {})
+                second_lines = {} if not street else or_else(lambda: {number: full.principal_address_2 for found in short.candidates if (full := report_backend.company(number := found.company.document_number))}, None)
         except Exception as error:          # the database cannot be reached, or the search took too long
             log.warning("the search failed: %s", type(error).__name__)
             message = site_text.LIMIT_TIME if isinstance(error, limits.SearchTookTooLong) else wording.SEARCH_UNAVAILABLE
@@ -537,8 +537,9 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             message = wording.nobody_found_text(at_address is not None, at_address is not None and at_address.too_many, bool(city))
             return page(request, "message.html", heading=wording.SEARCH_HEADING, message=message, read_as=read_as, form=True, counts=left_out)
 
-        listed = [replace(found, company=replace(found.company, principal_address_2=second_lines.get(found.company.document_number))) for found in short.candidates]
-        fits |= {found.company.document_number: on_second_line(fits[found.company.document_number], found_sites, found, city, zip_code, street) for found in listed}
+        listed = [replace(found, company=replace(found.company, principal_address_2=(second_lines or {}).get(found.company.document_number))) for found in short.candidates]
+        addresses = found_sites if second_lines is not None else replace(found_sites, all_read=False)   # an unread line may be the typed street
+        fits |= {found.company.document_number: on_second_line(fits[found.company.document_number], found, city, zip_code, street) for found in listed}
         sites = {found.company.document_number: found_sites.sites.get(found.company.document_number, ()) for found in short.candidates}
         place_given = bool(city or zip_code)
 
@@ -550,7 +551,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             made = labelled(with_licenses(candidate_for_page(found, level, short.city_given), licenses.get(number, []), on))
             made = or_else(lambda: with_locations(made, sites[number], business_name, zip_code, place_given, found_sites.measured_from, found_sites.all_read, found.zip_match), made)
             if compared:                    # a street with no house number, and no city or ZIP code beside it, is no place to compare
-                made = or_else(lambda: with_difference(made, found_sites, found, fits[number], city, zip_code, street), made)
+                made = or_else(lambda: with_difference(made, addresses, found, fits[number], city, zip_code, street), made)
             return explained(made, found)
 
         def explained(made, found):         # why it is on the list, from the same comparison as its label
