@@ -1,6 +1,7 @@
 link_reason,is_shown,meaning
 before_company_filed,false,The record is dated before the company's own filing date on Sunbiz (ruling R2)
 date_unknown,false,The record or the company has no readable date so ruling R2 could not be checked
+exact_name_elsewhere,false,The company at the record's ZIP code has another legal ending such as INC and another company has the record's exact name (ruling R39)
 no_entity_word,false,The record has no ZIP code and its name has no legal-entity word such as LLC so it may be a person's name
 several_companies,false,The record has no ZIP code and two or more companies share its match key
 several_companies_same_zip,false,Two or more companies share the record's match key at the record's ZIP code

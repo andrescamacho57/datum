@@ -90,9 +90,10 @@ class Flag(Frozen):
     def is_closed_lien(self) -> bool:
         """True for a federal tax lien that is closed: it is shown on its card, and the summary does not count it (questions Q36 and Q101).
 
-        The flags mart closes such a lien in three ways: a certificate of release was filed,
-        the state's file says that it lapsed or was terminated, or the state's newest list of
-        active liens leaves it out. All three leave the count, because the card says "closed" and the
+        The flags mart closes such a lien in four ways: a certificate of release was filed,
+        the state's file says that it lapsed or was terminated, the state's newest list of
+        active liens leaves it out, or its expiration date passed with no refiling on record
+        (ruling R38). All four leave the count, because the card says "closed" and the
         summary's own sentence says "closed lien". A closed record of any other kind, a
         county lien included, stays in the count.
         """
