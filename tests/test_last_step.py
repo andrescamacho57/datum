@@ -206,6 +206,28 @@ def test_a_card_keeps_the_trade_name_registered_in_the_typed_place():
         assert kept.trade_name.registration_number == "G1" and what_fits(Found([kept]), "Quill Fern", "", "32259")["T1"].both
 
 
+@pytest.mark.parametrize("name", ["Quil Fern", "Quill Fern Restaurant"])
+@pytest.mark.parametrize("zip_code, city", [("32259", ""), ("", "Saint Johns")])
+def test_a_card_never_takes_an_unrelated_trade_name_because_it_is_registered_in_the_typed_place(name, zip_code, city):
+    """An owner of two brands: the one that was typed is registered elsewhere, and the other one in the typed place."""
+    typed_one, other = trade("T1", "QUILL FERN", "G1", "32256", "JACKSONVILLE"), trade("T1", "HARBOR CAFE", "G2")
+    lookup = FakeNameLookup([row("T1", "HARBOR CAFE", source="m", record_id="G2"), row("T1", "QUILL FERN", "32256", "JACKSONVILLE", source="m", record_id="G1")], [typed_one, other], common=("RESTAURANT", "CAFE"))
+    owner = company("T1", "BROOK HOLDINGS LLC")
+    kept, = again(rank([], name, city, limit=None, trade_names=[(owner, typed_one)], zip_code=zip_code), lookup, [owner], name, zip_code, city).pool
+    assert kept.trade_name.registration_number == "G1" and what_fits(Found([kept]), name, city, zip_code)["T1"].agrees is False
+    by_name = company("T1", "QUILL FERN LLC")
+    kept, = again(rank([by_name], name, city, limit=None, zip_code=zip_code), lookup, [by_name], name, zip_code, city).pool
+    assert kept.trade_name is None or kept.trade_name.registration_number == "G1"
+
+
+def test_a_company_found_only_here_is_judged_by_its_best_name_and_not_by_an_unrelated_one_at_the_typed_address():
+    owner, trades = company("T1", "BROOK HOLDINGS LLC"), [trade("T1", "ZORBLATT GRILL", "G1"), trade("T1", "HARBOR CAFE", "G2")]
+    lookup = FakeNameLookup([row("T1", "HARBOR CAFE", street="814 A1A", source="t", record_id="G2"), row("T1", "ZORBLATT GRILL", street="5 OTHER RD", source="t", record_id="G1")], trades)
+    read = read_fields(lookup, "Zorblat Grill", "", "32259", "814 A1A")
+    found, = put_in_order(lookup, FakePlaces([], [owner]).companies, [], read, "Zorblat Grill", "", "32259").pool
+    assert found.trade_name.registration_number == "G1"
+
+
 def test_the_page_of_matching_rules_tells_the_order_as_the_code_makes_it():
     active, closed = rank([company("T1", "QUILL FERN SHOP LLC"), company("T2", "QUILL FERN MARKET LLC", "I")], "Quill Fern", "", limit=None)
     groups = {label: label_group(label, active, "Quill Fern") for label in wording.MATCH_LABELS}

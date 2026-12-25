@@ -73,13 +73,16 @@ def put_in_order(lookup: NameLookup, companies: Callable[[list[str]], list[Compa
     known = {candidate.company.document_number: candidate for candidate in pool}
     # With a typed house number and nobody found by the name so far, the page can still show who is at that address.
     address_left = not pool and bool(street_parts(typed.street)[0])
-    ranked = [one for one in in_order(weighed) if one.row.document_number in known or close_enough(one) and (not address_left or better_than_the_address(one))]
+    # Every name is judged before one is chosen for its company, so that an unrelated name at the typed address can't speak for a company that has the typed one too.
+    weighed = [one for one in weighed if one.row.document_number in known or close_enough(one) and (not address_left or better_than_the_address(one))]
+    ranked = in_order(weighed)
     new = [one.row.document_number for one in ranked if one.row.document_number not in known]
     full = {company.document_number: company for company in companies(new)} if new else {}
 
     # A company can hold several trade names, and a card has room for one. Three can matter: the one that brought it here, the one it had, and its best one in the typed place.
     in_place = {one.row.document_number: one.row for one in in_order([one for one in weighed if one.row.source in TRADES and one.here])}
-    rows = {one.row.document_number: [one.row, in_place.get(one.row.document_number, one.row)] for one in ranked}
+    named = {one.row.document_number: one.row for one in in_order([one for one in weighed if close_enough(one)])}
+    rows = {(number := one.row.document_number): [named.get(number, one.row), in_place.get(number, one.row)] for one in ranked}
     registrations = sorted({(row.document_number, row.record_id) for both in rows.values() for row in both if row.source in TRADES})
     trades = {(trade.document_number, trade.registration_number): trade for trade in lookup.trade_names(registrations)} if registrations else {}
 
@@ -94,13 +97,18 @@ def put_in_order(lookup: NameLookup, companies: Callable[[list[str]], list[Compa
             return held_before
         found_by, here = rows[number]
         own = held_before or (judged(company, None) if found_by.source not in TRADES else None)
-        by_trade = [judged(company, trade) if (trade := trades.get((number, row.record_id))) else None for row in (found_by, here)]
-        ways = [one for one in (by_trade[0], own, by_trade[1]) if one]      # the first of equals stays
+        by_trade, in_the_place = (judged(company, trade) if (trade := trades.get((number, row.record_id))) else None for row in (found_by, here))
+        # A trade name takes the place of the names the card has only when it is as near to the typed one, and its place counts only when it holds every typed word (rules P6 and P7):
+        # HARBOR CAFE may not stand on a card for "Quil Fern" because it is the one registered in the typed ZIP code.
+        if by_trade and own and not (by_trade.trade_every_word or by_trade.trade_similarity >= max(own.similarity, own.trade_similarity)):
+            by_trade = None
+        if in_the_place and not in_the_place.trade_every_word:
+            in_the_place = None
 
         def agrees(one: Candidate) -> tuple:
             fit = what_fits(Found([one]), business_name, city, zip_code, typed.street)[number]
-            return fit.both, fit.name, -fit.place
-        best = max(ways, key=agrees, default=None)
+            return fit.both, fit.name
+        best = max((one for one in (by_trade, own, in_the_place) if one), key=agrees, default=None)     # the first of equals stays
         # Its card may not say that its registered name was found when another name was.
         return best and replace(best, found_by_registered_name=held_before.found_by_registered_name if held_before else found_by.source == "r" or best.every_word)
 
