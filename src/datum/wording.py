@@ -817,10 +817,12 @@ SKIP_TO_CONTENT = "Skip to content"
 SEARCH_BUSY = "Searching…"
 # What the Search button says from the tap until the answer arrives, which takes a second or two.
 # The search form's script, static/datum.js, puts it there, and a page with no script never shows it.
-SEARCH_EXAMPLE = "For example: acme roofing jacksonville"
-# One example under the search box, typed the way a contractor types. ACME is the stock name for
-# a made-up business, so the line names no client of anybody's, and the search does not treat it
-# differently from any other note.
+SEARCH_EXAMPLE = "For example: florida power and light juno beach"
+# One example under the search box, typed the way a contractor types. A visitor may type it as it
+# stands, so it has to find an active company at once. The made-up "acme roofing jacksonville" of
+# leg E1 found five inactive companies, none of them in Jacksonville (question Q124). This one is
+# a utility that everybody in Florida knows. On Dec 24, 2026 it was the one company on the page,
+# active, and its report had no flag.
 
 RESULTS_GONE = "This list of companies is no longer kept. Search again to see it."   # a list has an address of its own for an hour at most (decision d44)
 NOT_FOUND_HEADING = "Not found"
