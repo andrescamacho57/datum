@@ -146,7 +146,9 @@ def name_places_fill(new: str, old: str) -> str:
 def name_words_fill(new: str) -> str:
     return (
         f"insert into {NAME_WORDS}{new} (kind, key, names) "
-        f"select 'word', word, count(*) from {NAME_PLACES}{new}, unnest(string_to_array(name_key, ' ')) as word where source = 'r' group by word having count(*) >= {RAREST_COUNTED} "
+        # DUVAL DUVAL ROOFING is one name that holds DUVAL, so each name gives a word once.
+        f"select 'word', word, count(*) from {NAME_PLACES}{new} cross join lateral (select distinct unnest(string_to_array(name_key, ' ')) as word) as its where source = 'r' "
+        f"group by word having count(*) >= {RAREST_COUNTED} "
         f"union all select 'town', town, count(*) from {NAME_PLACES}{new} where source = 'r' and zip5 ~ '^3[234]' group by town having count(*) >= {SMALLEST_TOWN}"   # Florida's ZIP codes begin with 32, 33 or 34
     )
 
@@ -160,11 +162,12 @@ def zip_middles_fill(new: str, old: str) -> str:
     )
 
 
-KINDS = {"r": "registered names", "t": "trade names", "m": "mailing addresses of trade names", "c": "counties of trade names", "p": "locations"}
+KINDS = {"r": "registered names", "t": "trade names", "m": "mailing addresses of trade names", "c": "counties of trade names", "p": "locations",
+         "words": "names counted for the words", "towns": "names counted for the towns", "middles": "ZIP codes with a middle"}
 
 
-def name_places_check(new: str, old: str) -> str:
-    """Two numbers for each letter of KINDS, in that order: the rows the table holds, and the rows its sources say it should hold.
+def lookup_check(new: str, old: str) -> str:
+    """Two numbers for each of KINDS, in that order: what the three tables hold, and what their sources say they should hold. The first five are the kinds of rows in company_name_places.
 
     The second number is counted from the source tables without the fill's own joins, so that a
     join or a condition that loses rows there shows here. A name with no letter or digit in it
@@ -182,4 +185,15 @@ def name_places_check(new: str, old: str) -> str:
         "c": f"select count(*) {trading} and registration_county <> 'MULTIPLE'",
         "p": f"select count(*) from company_places{old} where place_name {readable} and {active}",
     }
-    return "select " + ", ".join(f"(select count(*) from {NAME_PLACES}{new} where source = '{kind}'), ({expected[kind]})" for kind in KINDS)
+    held = {kind: f"select count(*) from {NAME_PLACES}{new} where source = '{kind}'" for kind in expected}
+    # For the counts of words and towns the sum of all of them is compared, so a missing word shows and so does one that was counted twice in a name.
+    held |= {"words": f"select coalesce(sum(names), 0) from {NAME_WORDS}{new} where kind = 'word'", "towns": f"select coalesce(sum(names), 0) from {NAME_WORDS}{new} where kind = 'town'",
+             "middles": f"select count(*) from {ZIP_MIDDLES}{new}"}
+    expected |= {
+        "words": f"select coalesce(sum(names), 0) from (select count(distinct document_number) as names from {NAME_PLACES}{new}, unnest(string_to_array(name_key, ' ')) as word "
+                 f"where source = 'r' group by word having count(distinct document_number) >= {RAREST_COUNTED}) as counted",
+        "towns": f"select coalesce(sum(names), 0) from (select count(distinct document_number) as names from {NAME_PLACES}{new} "
+                 f"where source = 'r' and zip5 ~ '^3[234]' group by town having count(distinct document_number) >= {SMALLEST_TOWN}) as counted",
+        "middles": f"select count(distinct zip5) from company_places{old} where position_from = 'record' and latitude is not null and longitude is not null",
+    }
+    return "select " + ", ".join(f"({held[kind]}), ({expected[kind]})" for kind in KINDS)

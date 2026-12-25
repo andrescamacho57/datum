@@ -93,7 +93,7 @@ except Exception as error:
 fi
 
 if [ -n "$only" ]; then
-  echo "Step 2 of 2: building the search's lookup tables from what the database holds. It takes about 15 minutes, and most of them print nothing."
+  echo "Step 2 of 2: building the search's lookup tables from what the database holds. It took about 6 minutes on a test copy, can take longer on Railway, and prints nothing until the end."
 else
   echo "Step 2 of 2: loading the exported marts. On the Mac a full load took about 12 minutes before it built the lookup tables, which add about 6; over the internet it takes longer."
 fi
@@ -102,7 +102,7 @@ if ! "$python" "$root/src/datum/load_postgres.py" ${only:+"$only"}; then
   exit 1
 fi
 if [ -n "$only" ]; then
-  echo "Done. In the company_name_places line above, the two counts of each kind should be the same."
+  echo "Done. In the line 'lookup tables' above, the two counts of each kind should be the same."
 else
   echo "Done. Compare each 'Postgres loaded' count with its 'Snowflake exported' count above."
 fi

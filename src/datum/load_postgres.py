@@ -38,7 +38,7 @@ What it does, in order:
                  no narrow table. One row without its company stops the run here.
        lookup    build company_name_places (every name of an active company beside the place it
                  stands in), company_name_words and company_zip_middles from the same new tables,
-                 and check the first against the tables it is made from, for each kind of row (name_lookup.py).
+                 and check all three against the tables they are made from (name_lookup.py).
     7. index     build the indexes on the new tables, including the trigram indexes the search uses.
     8. swap      in ONE transaction: drop each old table and give the new one its name. A
                  transaction is all-or-nothing, so the app sees the old tables until the
@@ -632,14 +632,14 @@ def build_name_lookup(conn, read_from: str) -> dict:
     conn.execute(name_lookup.name_places_fill(NEW, read_from))
     conn.execute(name_lookup.name_words_fill(NEW))
     conn.execute(name_lookup.zip_middles_fill(NEW, read_from))
-    counts = conn.execute(name_lookup.name_places_check(NEW, read_from)).fetchone()
+    counts = conn.execute(name_lookup.lookup_check(NEW, read_from)).fetchone()
     return dict(zip(name_lookup.KINDS, zip(counts[::2], counts[1::2])))
 
 
 def lookup_error(lookup: dict) -> str:
-    """What is wrong with a lookup table just built, or "" when every kind of row is there as often as its source says."""
-    wrong = [f"{held:,} rows for {name_lookup.KINDS[kind]} where the source has {expected:,}" for kind, (held, expected) in lookup.items() if held != expected]
-    return f"{NAME_PLACES.name} is not complete, nothing was swapped in: {'; '.join(wrong)}" if wrong else ""
+    """What is wrong with the lookup tables just built, or "" when they hold as much of every kind as their sources say."""
+    wrong = [f"{held:,} {name_lookup.KINDS[kind]} where the source has {expected:,}" for kind, (held, expected) in lookup.items() if held != expected]
+    return f"the lookup tables are not right, nothing was swapped in: {'; '.join(wrong)}" if wrong else ""
 
 
 def load(conn, export_dir: Path = EXPORT_DIR) -> dict:
@@ -954,7 +954,7 @@ def main(argv: list[str] | None = None) -> int:
                 result = load_places_only(conn) if args.only_places else load_trade_names_only(conn)
                 try:
                     again = load_name_lookup_only(conn)            # the names of the sites and the trade names are in the lookup tables too
-                except Exception:
+                except BaseException:                              # Ctrl-C too: the build takes minutes
                     print(f"{', '.join(result['loaded'])} IS LOADED AND LIVE. The lookup tables are NOT: they still hold the names from before. Run --only-name-lookup.")
                     raise
                 result |= {"lookup": again["lookup"], "index_seconds": result["index_seconds"] | again["index_seconds"]}
@@ -980,7 +980,7 @@ def main(argv: list[str] | None = None) -> int:
                   f"{trade['only_in_narrow']} only in {TRADE_NAMES.name}, {trade['only_in_trade_names']} only in company_trade_names, "
                   f"{trade['without_a_company']} with no company in company_search")
         if "lookup" in result:
-            print(f"{NAME_PLACES.name}: " + ", ".join(f"{held:,} of {expected:,} {name_lookup.KINDS[kind]}" for kind, (held, expected) in result["lookup"].items()))
+            print("lookup tables: " + ", ".join(f"{held:,} of {expected:,} {name_lookup.KINDS[kind]}" for kind, (held, expected) in result["lookup"].items()))
         for index, seconds in result["index_seconds"].items():
             print(f"index {index}: built in {seconds:.1f} seconds")
         for name, kind, pretty in sizes(conn):
