@@ -444,9 +444,9 @@ def test_a_note_that_names_a_business_gives_a_shortlist_with_the_right_company_f
     assert len({token for _, token, _ in names}) == 1                     # one random token for the whole shortlist
     text = seen(answer.text)
     assert "Is this the company you mean?" in text and "No, show 4 other companies" in text   # the name and the city fit this company alone (decision d42)
-    assert "I read that as" not in text and 'You typed the business name "Invented Air Conditioning" and the city "Boynton Beach".' in text   # once, in the closed fold under the list
+    assert "Read as: Invented Air Conditioning, Boynton Beach Edit" in text and 'You typed the business name "Invented Air Conditioning" and the city "Boynton Beach".' in text   # once, in the closed fold under the list
     # The card as redesigned on Dec 18, 2026: the address beside a pin, the street in title case over the city and state, then the two tags. Since Dec 24 the source stands on the card with the day it was fetched, and no reason does.
-    assert "INVENTED AIR CONDITIONING, LLC 1 Invented Way Boynton Beach, FL Active with the state · Name and place match Source Florida Division of Corporations (Sunbiz) record, document number T26000000001 Fetched about Oct 22, 2026" in text
+    assert "INVENTED AIR CONDITIONING, LLC 1 Invented Way Boynton Beach, FL Active with the state · Name and place match Open the report Source Florida Division of Corporations (Sunbiz) record, document number T26000000001 Fetched about Oct 22, 2026" in text
     assert (map_street("1 Invented Way") + '<span class="unseen">, </span><span class="place as-recorded">Boynton Beach, FL</span>' + MAP_CUE + '</span></a></p>') in answer.text
     assert answer.text.count('<span class="street as-recorded">') == 4    # four of the five cards: the fifth company's record has no address, and its card says nothing of one
     assert answer.text.count('<p class="where">') == 4 and answer.text.count('<svg class="pin"') == 4   # no pin without an address beside it
@@ -498,6 +498,43 @@ def test_nothing_about_a_search_is_written_to_a_log(caplog):
     assert "the extraction step failed: ValueError" in logged             # only the kind of error is logged
 
 
+def box(html):
+    """What stands in the search box."""
+    found = re.search(r'<input id="note"[^>]* value="([^"]*)"', html)
+    return found and found.group(1)
+
+
+@pytest.mark.parametrize("fields, companies, words, heading", [
+    ({"business_name": "Invented Air Conditioning", "city": "Boynton Beach", "street": "1 Invented Way", "zip_code": "33426"}, None, "Invented Air Conditioning, 1 Invented Way, Boynton Beach, 33426", "Is this the company you mean?"),
+    ({"business_name": "", "city": "", "street": "8586 palm pwwy", "is_specific": False}, "one", "8586 palm pwwy", "Companies by principal address"),
+    ({"business_name": "Zzqx", "city": "Tampa", "street": ""}, None, "Zzqx, Tampa", None),                               # nobody by that name
+    ({"business_name": "a man", "city": "Tampa", "street": "8586 palm pwwy", "is_specific": False}, None, "8586 palm pwwy, Tampa", None),   # nobody at that address, and the name that was no business is not shown
+])
+def test_the_search_comes_back_as_it_was_read_in_the_box_and_above_the_results(fields, companies, words, heading):
+    note = {"is_specific": True, "zip_code": "", **fields}
+    app, _ = make(extract=lambda typed: dict(note), companies=at_palm_pkwy() if companies else None, by_name=[] if fields["business_name"] == "Zzqx" else None)
+    answer = client_for(app).post("/search", data={"note": "a secret NOTE-MARK"})
+    assert box(answer.text) == words and "NOTE-MARK" not in answer.text and "a man" not in answer.text
+    assert answer.text.count('<a href="#note">Edit<span class="unseen"> your search</span></a>') == (1 if heading else 0)
+    if heading:
+        assert heading in answer.text and f"Read as: {words}" in seen(answer.text)
+        cards = re.findall(r"<article>.*?</article>", answer.text, flags=re.DOTALL)
+        for card in cards:                  # the button opens what the name opens, and a screen reader hears whose report it is
+            name = re.search(r'<h\d><a href="([^"]+)">([^<]+)</a>', card)
+            assert f'<p class="open-report"><a href="{name[1]}">Open the report<span class="unseen"> for {name[2]}</span></a></p>' in card
+
+
+def test_the_box_is_empty_when_nothing_was_read_and_filled_when_the_search_failed_after_that():
+    assert box(client_for(make()[0]).get("/").text) is None
+    def broken(note):
+        raise ValueError
+    assert box(client_for(make(extract=broken)[0]).post("/search", data={"note": "NOTE-MARK"}).text) is None
+    failed = client_for(make(failing_database=True)[0]).post("/search", data={"note": "NOTE-MARK"})
+    assert failed.status_code == 503 and box(failed.text) == "Invented Air Conditioning, Boynton Beach"
+    quoted = {"business_name": 'A" onfocus="x', "city": "", "street": "", "is_specific": True}
+    assert ' onfocus="x' not in client_for(make(extract=lambda note: quoted)[0]).post("/search", data={"note": "x"}).text
+
+
 def test_a_vague_note_asks_for_a_business_and_shows_no_company():
     # Acceptance test A2: "the pool guy off race track rd" names no business. Working rule S7: its street has no house number, so it
     # still asks for more. The app holds a company whose street IS Race Track Rd, and a search by address would list it.
@@ -510,7 +547,7 @@ def test_a_vague_note_asks_for_a_business_and_shows_no_company():
     assert app.state.search_backend.address_calls == [] and app.state.search_backend.calls == []   # neither search ran: a street alone matches thousands of companies
     assert "INVENTED" not in answer.text and "/company/" not in answer.text and "Document number" not in text   # no company at all
     assert "race track" not in answer.text.lower() and "pool" not in answer.text.lower()   # and nothing of the note or of what was read from it
-    assert '<form method="post" action="/search">' in answer.text         # the box is there to try again
+    assert '<form method="post" action="/search">' in answer.text and box(answer.text) is None   # the box is there to try again, and empty
 
 
 def test_the_note_is_on_no_page_whatever_goes_wrong(caplog, capfd):
@@ -789,7 +826,7 @@ def test_strong_companies_that_did_not_fit_on_the_list_are_shown_under_it_with_t
     answer = browser.post("/search", data={"note": "invented air"})
     text = seen(answer.text)
     assert "2 more companies have the name you typed and are not on this list." in text
-    assert len(re.findall(r'href="/company/T\d{11}\?from=', answer.text)) == 5      # five can be picked
+    assert len(re.findall(r'<h2><a href="/company/T\d{11}\?from=', answer.text)) == answer.text.count('<p class="open-report">') == 5      # five can be picked
     assert "<h2>INVENTED AIR LTD</h2>" in answer.text and "<h2>INVENTED AIR CORP</h2>" in answer.text   # the two others are named, with no link
     assert text.count("Source Florida Division of Corporations (Sunbiz) record, document number T") == 7   # and all seven cite their source
     # The street (Dec 18, 2026) is on the five cards that can be picked and on neither of the two that cannot (question Q140):
@@ -1029,7 +1066,7 @@ def test_an_address_search_that_lists_nobody_says_why_and_shows_no_company():
     assert "/company/" not in answer.text and "INVENTED PIZZA" not in answer.text
     assert "That house number and street name are on the records of too many companies to list them. Add the business's name." in text
     fifty, _ = make(extract=lambda note: dict(BY_ADDRESS), companies=at_palm_pkwy(active=40, inactive=10))    # exactly 50 is still listed
-    assert len(re.findall(r'href="/company/T', client_for(fifty).post("/search", data={"note": "8586 palm pwwy"}).text)) == 40
+    assert len(re.findall(r'<h2><a href="/company/T', client_for(fifty).post("/search", data={"note": "8586 palm pwwy"}).text)) == 40
 
     down, _ = make(extract=lambda note: dict(BY_ADDRESS), failing_database=True)
     answer = client_for(down).post("/search", data={"note": "8586 palm pwwy"})
@@ -1076,7 +1113,7 @@ def test_a_name_that_finds_nobody_goes_on_to_the_address_in_the_note_and_the_pag
     answer = browser.post("/search", data={"note": "claire plaza center 8586 palm pwwy"})
     text = seen(answer.text)
     assert answer.status_code == 200 and "Companies by principal address" in text
-    assert 'I read that as: the business name "Claire Plaza Center", the street "8586 palm pwwy"' in text
+    assert "Read as: Claire Plaza Center, 8586 palm pwwy Edit" in text
     lead = "No company with a name close to that was found, so Datum looked for the street address you gave."
     assert text.count(lead) == 1 and text.index(lead) < text.index("1 active company matches.") < text.index("Document number T26000000200")
     links = re.findall(r'<h2><a href="(/company/(T\d{11})\?from=[^"]+)">', answer.text)
@@ -1222,7 +1259,7 @@ def test_markup_in_an_address_or_in_the_street_that_was_read_is_shown_as_text_on
     hostile = replace(base, entity_name="INVENTED PIZZA " + mark, principal_address_1="8586 PALM PKWY " + mark)   # its street's words are PALM, PKWY, I, X and I
     app, _ = make(extract=lambda note: {**BY_ADDRESS, "street": "8586 palm pwwy " + mark}, companies=[hostile])
     answer = client_for(app).post("/search", data={"note": "8586 palm pwwy"})
-    assert "T26000000200" in answer.text and "<i>" not in answer.text and answer.text.count("&lt;i&gt;x&lt;/i&gt;") == 4   # the name, the address, and in the fold what was typed and the name again
+    assert "T26000000200" in answer.text and "<i>" not in answer.text and answer.text.count("&lt;i&gt;x&lt;/i&gt;") == 7   # the name, its link read aloud, the address, what was read above the list and in the box, and in the fold what was typed and the name again
 
 
 # --- The report page -----------------------------------------------------------------------------
@@ -1719,7 +1756,9 @@ def test_the_templates_hold_no_sentence_of_their_own():
         # A sentence can also hide inside a tag, in an attribute a person reads or hears. None of the templates may have one.
         hidden = re.sub(r'<input type="hidden" name="\w+" value="[^"]*">', " ", path.read_text())   # a hidden field's value is sent and never shown or read aloud
         spoken = re.findall(r"\b(placeholder|title|alt|aria-label|aria-description|value|label)\s*=", hidden)
-        assert spoken == [], (path.name, spoken)
+        assert spoken == (["value"] if path.name == "_form.html" else []), (path.name, spoken)
+    form = (WEB / "templates" / "_form.html").read_text()
+    assert ' value="{{ words_read }}"' in form                             # the one value: what the extraction step read, in the search box again (decision d48)
 
 
 def test_the_style_sheet_and_the_fonts_are_served_and_each_font_is_the_file_the_readme_describes(browser):

@@ -395,7 +395,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             return at, {site: site_for_page(site, companies.get(site.document_number), zip_code) for site in at.in_unit + at.others}, left_out_counts(at, companies)
         return or_else(read, (AtAddress(), {}, []))
 
-    def address_page(request: Request, found: AddressMatches, at: AtAddress, shown: dict[Site, SiteOnPage], left_out: list[Fact], street: str, city: str, zip_code: str, read_as: str,
+    def address_page(request: Request, found: AddressMatches, at: AtAddress, shown: dict[Site, SiteOnPage], left_out: list[Fact], street: str, city: str, zip_code: str, words: str,
                      name_found_nobody: str = "", typed: tuple[str, ...] = ()) -> Response:
         """The page that lists the active companies an address search found and the locations on record there, and counts the others. `name_found_nobody` is the sentence for a note whose name was searched first, and `typed` is all that the note gave.
 
@@ -422,7 +422,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         }
         not_listed = address_counts(found)  # each count is a Fact, so it cites the records it was made from. The terminal takes its counts from the same function
         return list_page(
-            request, "address.html", identifications, read_as=read_as, name_found_nobody=name_found_nobody,
+            request, "address.html", identifications, words_read=words, name_found_nobody=name_found_nobody,
             heading=wording.address_heading(locations), locations=locations, unit=at.unit,
             in_unit=[shown[site] for site in at.in_unit[:MOST_AT_ADDRESS]], more_in_unit=not_listed_text(len(at.in_unit) - MOST_AT_ADDRESS),
             elsewhere=elsewhere[:MOST_AT_ADDRESS], more_elsewhere=not_listed_text(len(elsewhere) - MOST_AT_ADDRESS),
@@ -446,23 +446,24 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         (rule S16). Whatever the extraction step put in the business name is not shown: the
         note named no business.
         """
+        words = wording.words_read("", city, street, zip_code)
         try:
             with open_backends() as (search_backend, _, places_backend):
                 found = address_search(search_backend, street, city)
                 at, shown, left_out = locations_at(places_backend, street, city, zip_code)
         except Exception as error:          # the database cannot be reached
             log.warning("the search failed: %s", type(error).__name__)
-            return page(request, "message.html", status=503, heading=wording.SEARCH_HEADING, message=wording.SEARCH_UNAVAILABLE, form=True)
+            return page(request, "message.html", status=503, heading=wording.SEARCH_HEADING, message=wording.SEARCH_UNAVAILABLE, words_read=words, form=True)
         typed = tuple(part for part in (wording.FIELD_STREET.format(value=street), wording.FIELD_CITY.format(value=city) if city else "",
                                         wording.FIELD_ZIP_CODE.format(value=zip_code) if zip_code else "") if part)
         read_as = wording.READ_AS.format(fields=", ".join(typed))
         if at.in_unit or at.others:
-            return address_page(request, found, at, shown, left_out, street, city, zip_code, read_as, typed=typed)
+            return address_page(request, found, at, shown, left_out, street, city, zip_code, words, typed=typed)
         if found.too_many:                  # an office tower, a mail drop or an agent's office: no list of fifty would help
-            return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.ADDRESS_TOO_MANY, read_as=read_as, form=True, counts=left_out)
+            return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.ADDRESS_TOO_MANY, read_as=read_as, words_read=words, form=True, counts=left_out)
         if not (found.active or found.inactive or found.no_status):
-            return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.address_not_found_text(found.house_number, city_given=bool(city)), read_as=read_as, form=True, counts=left_out)
-        return address_page(request, found, at, shown, left_out, street, city, zip_code, read_as, typed=typed)
+            return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.address_not_found_text(found.house_number, city_given=bool(city)), read_as=read_as, words_read=words, form=True, counts=left_out)
+        return address_page(request, found, at, shown, left_out, street, city, zip_code, words, typed=typed)
 
     @app.get("/search")
     def search_box():
@@ -521,8 +522,9 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         except Exception as error:          # the database cannot be reached, or the search took too long
             log.warning("the search failed: %s", type(error).__name__)
             message = site_text.LIMIT_TIME if isinstance(error, limits.SearchTookTooLong) else wording.SEARCH_UNAVAILABLE
-            return page(request, "message.html", status=503, heading=wording.SEARCH_HEADING, message=message, form=True)
+            return page(request, "message.html", status=503, heading=wording.SEARCH_HEADING, message=message, words_read=wording.words_read(business_name, city, street, zip_code), form=True)
         typed = wording.name_typed(business_name, city, street, zip_code)
+        words = wording.words_read(business_name, city, street, zip_code)
         read_as = wording.READ_AS.format(fields=", ".join(typed))
         no_company = found_sites.without_a_company[:MOST_WITHOUT_A_COMPANY]
         without_a_company = or_else(lambda: [site_for_page(site, typed_zip=zip_code) for site in no_company], [])
@@ -530,12 +532,12 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         more_without_a_company = "" if not more_without else wording.SITES_NOT_LISTED.format(count=more_without) if found_sites.all_named else wording.SITES_NOT_LISTED_SOME
         if not short.candidates:
             if at_address is not None and (at_address.active or at.in_unit or at.others):
-                return address_page(request, at_address, at, shown, left_out, street, city, zip_code, read_as, name_found_nobody=wording.address_tried_text(bool(zip_code)), typed=typed)
+                return address_page(request, at_address, at, shown, left_out, street, city, zip_code, words, name_found_nobody=wording.address_tried_text(bool(zip_code)), typed=typed)
             if without_a_company:
-                return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.NO_COMPANY_FOUND_BUT_LOCATIONS if len(found_sites.without_a_company) > 1 else wording.NO_COMPANY_FOUND_BUT_LOCATION, read_as=read_as, form=True, without_a_company=without_a_company,
+                return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.NO_COMPANY_FOUND_BUT_LOCATIONS if len(found_sites.without_a_company) > 1 else wording.NO_COMPANY_FOUND_BUT_LOCATION, read_as=read_as, words_read=words, form=True, without_a_company=without_a_company,
                             more_without_a_company=more_without_a_company, counts=left_out)
             message = wording.nobody_found_text(at_address is not None, at_address is not None and at_address.too_many, bool(city))
-            return page(request, "message.html", heading=wording.SEARCH_HEADING, message=message, read_as=read_as, form=True, counts=left_out)
+            return page(request, "message.html", heading=wording.SEARCH_HEADING, message=message, read_as=read_as, words_read=words, form=True, counts=left_out)
 
         listed = [replace(found, company=replace(found.company, principal_address_2=second_lines.get(found.company.document_number))) for found in short.candidates]
         fits |= {found.company.document_number: on_second_line(fits[found.company.document_number], found, city, zip_code, street) for found in listed}
@@ -586,6 +588,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             )
         return list_page(
             request, "shortlist.html", identifications,
+            words_read=words,
             alone=bool(alone), candidates=cards, any_sites=any_sites, without_a_company=without_a_company, more_without_a_company=more_without_a_company,
             sites_hint=wording.SITES_HINT if not place_given and any(shown.sites and shown.sites.others for shown in cards) else "",
             tie="" if alone else wording.label_tie_text(labels),   # rule W7

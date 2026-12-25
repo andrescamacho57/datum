@@ -589,6 +589,11 @@ GIVING_UP = (
 # Until leg D4 it ended "its name, a street or a city". A new run is a new search, so both of the
 # things the two searches use are offered, as the web page's search box offers them.
 READ_AS = "I read that as: {fields}"       # the terminal shows the EXTRACTED fields, never the note itself
+READ_BACK = "Read as: {words}"            # a page's own, shorter line above its results (decision d48)
+EDIT_SEARCH = "Edit"
+EDIT_SEARCH_ALOUD = "your search"           # these two are for a screen reader, which hears a link without what stands around it
+OPEN_REPORT = "Open the report"
+OPEN_REPORT_ALOUD = "for {name}"
 PICK = "Pick 1-{count}, or 0 to add more details: "
 PICK_AGAIN = "Please type a number from 0 to {count}."
 PRESS_ENTER = " (press Enter if you don't know): "
@@ -1093,6 +1098,11 @@ def name_typed(business_name: str, city: str, street: str, zip_code: str = "") -
     return tuple(part for part in (FIELD_BUSINESS_NAME.format(value=business_name), FIELD_CITY.format(value=city) if city else "",
                                    FIELD_ZIP_CODE.format(value=zip_code) if zip_code else "",
                                    FIELD_STREET.format(value=street) if street else "") if part)
+
+
+def words_read(business_name: str, city: str, street: str, zip_code: str = "") -> str:
+    """What the extraction step read from a note, as words that can be searched again. A page shows them above its list and in its search box."""
+    return ", ".join(part for part in (business_name, street, city, zip_code) if part)
 
 
 def address_heading(locations: bool) -> str:
