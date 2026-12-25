@@ -789,6 +789,7 @@ SEARCH_EXAMPLE = "For example: acme roofing jacksonville"
 # a made-up business, so the line names no client of anybody's, and the search does not treat it
 # differently from any other note.
 
+RESULTS_GONE = "This list of companies is no longer kept. Search again to see it."   # a list has an address of its own for an hour at most (decision d44)
 NOT_FOUND_HEADING = "Not found"
 NOT_FOUND = "Nothing was found at this address."
 # One sentence for every 404, whether the address is unknown, the document number has the

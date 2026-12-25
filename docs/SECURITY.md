@@ -12,7 +12,7 @@ Read this before you review a change, so the review looks for what matters here.
 | A stranger runs up the bill | 20 searches in 10 minutes for each network address, 2,000 model calls a day for the whole app, and 20 seconds for each search. The first two cover searches only. Nothing limits how many report pages someone opens, and Railway's hard limit of $40 a month stops the bill by taking the app offline |
 | The database is opened to the internet | It has no public address. Only the app reaches it, inside Railway's private network |
 | A page is used against its visitor | The app escapes what it prints, loads nothing from other sites and can't be shown inside another page |
-| A visitor's search leaks | The note travels in the body of the request, is never logged and is on no page. It goes to Claude's API, which reads the name, city and street out of it. Those stay in the app's memory for a report opened from the list, and never on disk. The privacy page says all of this |
+| A visitor's search leaks | The note travels in the body of the request, is never logged and is on no page. It goes to Claude's API, which reads the name, city and street out of it. Those stay in the app's memory with the page that lists the companies, for a report opened from the list and for the Back button, and never on disk. The list's address is a random code, and whoever has it can open the list until it is dropped (decision d44). The privacy page says all of this |
 
 ## What we don't guard against
 

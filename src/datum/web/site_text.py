@@ -94,11 +94,13 @@ PRIVACY_SECTIONS = (
     ("What Datum read from it",
      ("The business name, city, ZIP code and street read from your search are kept in the app's memory, "
       "so that a report opened from the list can say how its company was found. They are not written to disk "
-      "and at most the 200 most recent lists are kept. Lists older than an hour are dropped the next time anyone gets a list of companies "
-      "or opens a report from one, "
-      "and restarting the app clears them all.",)),
-    # src/datum/web/app.py, class Picks: in memory only, at most 200 lists; forget_old() runs only in put() (a list is shown) and in
-    # get() with a token (a report opened from a list), so other pages drop nothing and an idle app keeps its last entries.
+      "and at most the 200 most recent lists are kept. Lists older than an hour are dropped the next time anyone gets a list of companies, "
+      "goes back to one or opens a report from one, "
+      "and restarting the app clears them all.",
+      "The page with your list is kept with them, so that your browser's Back button can show it again. Its address is a random code that says nothing about your search. "
+      "Anyone you give that address to can open the list until it is dropped.")),
+    # src/datum/web/app.py, class Picks: in memory only, at most 200 lists; forget_old() runs only in put() (a list is made), in
+    # page() (a list is shown, at once or after Back) and in get() with a token (a report opened from a list), so other pages drop nothing and an idle app keeps its last entries.
     ("Your network address",
      ("To limit how many searches one visitor can run, the app keeps your network (IP) address and the times of your searches in memory. "
       "Once 10 minutes have passed since your last search, they are dropped the next time anyone searches, "

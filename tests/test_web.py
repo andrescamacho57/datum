@@ -224,14 +224,14 @@ def make(extract=None, companies=None, flags=None, sources=None, failing_databas
 
 def as_user(app, name, code, address="127.0.0.1"):
     """A browser stand-in that sends this name and code with every request, as a browser does after its sign-in box."""
-    browser = TestClient(app, client=(address, 50000), follow_redirects=False)
+    browser = TestClient(app, client=(address, 50000))
     browser.auth = (name, code)
     return browser
 
 
 def client_for(app, signed_in=True, address="127.0.0.1"):
     """A browser stand-in from this machine, with the right access code or with none."""
-    return as_user(app, "anyone", CODE, address) if signed_in else TestClient(app, client=(address, 50000), follow_redirects=False)
+    return as_user(app, "anyone", CODE, address) if signed_in else TestClient(app, client=(address, 50000))
 
 
 @pytest.fixture
@@ -280,7 +280,7 @@ def test_a_start_with_no_access_code_in_the_environment_fails(monkeypatch):
         web.app
 
 
-EVERY_ADDRESS = [("GET", "/"), ("GET", "/terms"), ("GET", "/privacy"), ("POST", "/search"), ("GET", "/search"), ("GET", "/company/T26000000001"), ("GET", "/company/nonsense"),
+EVERY_ADDRESS = [("GET", "/"), ("GET", "/terms"), ("GET", "/privacy"), ("POST", "/search"), ("GET", "/search"), ("GET", "/company/T26000000001"), ("GET", "/company/nonsense"), ("GET", "/results/a-token"),
                  ("GET", "/robots.txt"), ("GET", "/static/pico.min.css"), ("GET", "/static/datum.css"), ("GET", "/static/README.md"),
                  ("GET", "/no-such-page"), ("GET", "/docs"), ("GET", "/openapi.json"), ("GET", "/healthz/extra"),
                  ("POST", "/healthz"), ("PUT", "/healthz"), ("OPTIONS", "/healthz"), ("DELETE", "/healthz"), ("HEAD", "/healthz"),   # only a plain GET of /healthz is open
@@ -334,7 +334,7 @@ def test_the_routes_the_app_really_has_are_all_in_the_list_above():
     listed = {path for _, path in EVERY_ADDRESS}
     for route in app.routes:
         path = getattr(route, "path", "")
-        example = path.replace("{document_number}", "T26000000001")
+        example = path.replace("{document_number}", "T26000000001").replace("{token}", "a-token")
         assert path == "/healthz" or example in listed or any(known.startswith(path + "/") for known in listed), path
 
 
@@ -479,7 +479,7 @@ def test_the_typed_note_is_never_shown_back_and_never_part_of_an_address(browser
     typed = client_for(make(extract=lambda note: {**FIELDS, "street": "9 Typed Lane"})[0]).post("/search", data={"note": NOTE}).text
     hrefs = re.findall(r'href="([^"]+)"', typed)
     assert [link for link in hrefs if link.startswith(MAPS)] and not [link for link in hrefs if "typed" in link.lower()]
-    assert str(answer.url).endswith("/search") and "?" not in str(answer.url)   # the note travelled in the body of the POST, not in the address
+    assert re.fullmatch(r"http://testserver/results/[A-Za-z0-9_-]{22}", str(answer.url))   # the note travelled in the body of the POST, and the list's address is a random code (decision d44)
     assert 'autocomplete="off"' in answer.text                            # the browser is told not to keep what is typed in the box
 
 
@@ -1595,6 +1595,57 @@ def test_a_shortlists_token_is_forgotten_after_an_hour_and_the_oldest_goes_first
     assert len({first, second, third, fourth}) == 4 and all(len(token) >= 16 for token in (first, second, third, fourth))
 
 
+def test_the_back_button_finds_a_list_again_at_an_address_of_its_own():
+    # Decision d44. A browser can't show the answer to a POST again without sending the search a second time, and Chrome shows an error
+    # page in its place. So a search that lists companies sends the browser to an address, and that address gives the same page each time.
+    by_address = {"business_name": "", "city": "", "street": "1 Invented Way", "is_specific": False}
+    for fields, heading in ((FIELDS, "Is this the company you mean?"), (by_address, wording.address_heading(False))):
+        app, handed = make(extract=lambda note, fields=fields: dict(fields))
+        browser = client_for(app)
+        sent = browser.post("/search", data={"note": NOTE}, follow_redirects=False)
+        assert sent.status_code == 303 and sent.text == ""                # 303 is what makes the browser ask with a GET, whose page Back can show
+        assert re.fullmatch(r"/results/[A-Za-z0-9_-]{22}", sent.headers["location"])
+        page = browser.get(sent.headers["location"])
+        assert page.status_code == 200 and page.headers["content-type"] == "text/html; charset=utf-8" and f"<h1>{heading}</h1>" in page.text
+        report = browser.get(re.search(r'href="(/company/[^"]+)"', page.text).group(1))
+        assert report.status_code == 200 and wording.IDENTIFIED_BY_NUMBER not in report.text   # the list's links know how the company was found
+        assert browser.get(sent.headers["location"]).content == page.content   # Back
+        assert handed == [NOTE]                                           # and the model was asked once
+
+
+def test_a_list_is_shown_again_without_the_database_and_without_spending_a_search():
+    app, _ = make(caps=limits.caps_from(limits.Settings(searches_per_visitor=1)))
+    browser = client_for(app)
+    address = browser.post("/search", data={"note": NOTE}, follow_redirects=False).headers["location"]
+    asked = len(app.state.search_backend.calls)
+    assert asked and all(browser.get(address).status_code == 200 for _ in range(3)) and len(app.state.search_backend.calls) == asked
+    assert browser.post("/search", data={"note": NOTE}).status_code == 429   # the allowance of one was spent by the search, and not by the visits
+
+
+def test_a_list_that_is_no_longer_kept_says_so_and_offers_the_search_box(browser):
+    answer = browser.get("/results/a-code-that-nobody-was-given")
+    assert answer.status_code == 404 and "This list of companies is no longer kept. Search again to see it." in answer.text
+    assert '<form method="post" action="/search">' in answer.text and "a-code-that-nobody" not in answer.text
+
+
+def test_the_page_of_a_list_is_forgotten_with_the_list():
+    now = [1000.0]
+    picks = Picks(keep=2, seconds=3600, clock=lambda: now[0])
+    first = picks.put({})
+    assert picks.page(first) == b""                                       # nothing is there before the page is made
+    now[0] += 1800
+    picks.keep_page(first, b"<p>a list</p>")                              # the page doesn't start the hour again
+    now[0] += 1800
+    assert picks.page(first) == b"<p>a list</p>" and picks.page("unknown") == b""
+    now[0] += 1
+    assert picks.page(first) == b"" and picks.entries == {}
+    oldest = picks.put({})
+    picks.keep_page(oldest, b"<p>old</p>")
+    picks.put({}), picks.put({})
+    picks.keep_page(oldest, b"<p>old</p>")                                # two newer lists pushed it out, and it doesn't come back
+    assert picks.page(oldest) == b"" and len(picks.entries) == 2
+
+
 def test_an_old_shortlist_is_forgotten_even_when_nobody_asks_for_it_again():
     # The review found that an entry was only removed when its own token was looked up. One that nobody reopened stayed for as long as
     # the app ran, while the docstring and question Q44 said "at most an hour".
@@ -2327,7 +2378,8 @@ def test_the_privacy_page_names_every_thing_the_app_keeps_and_for_how_long(brows
     for sentence in ("sent to Anthropic's Claude API", "A ZIP code is read by Datum's own code.",
                      "The business name, city, ZIP code and street read from your search are kept in the app's memory", "If that request fails, it is sent again, at most twice more.",
                      "Datum does not save what you typed, does not write it to a log and does not show it back on a page.",
-                     "at most the 200 most recent lists are kept", "Lists older than an hour are dropped the next time anyone gets a list of companies or opens a report from one",
+                     "at most the 200 most recent lists are kept", "Lists older than an hour are dropped the next time anyone gets a list of companies, goes back to one or opens a report from one",
+                     "The page with your list is kept with them, so that your browser's Back button can show it again.", "Anyone you give that address to can open the list until it is dropped.",
                      "Once 10 minutes have passed since your last search, they are dropped the next time anyone searches", "The app sets no cookies"):
         assert sentence in text, sentence
     # The numbers the page states are the ones the code holds.
@@ -2347,7 +2399,7 @@ def test_the_footer_of_every_page_but_a_report_links_to_the_terms_and_the_privac
 def test_the_terms_and_privacy_words_hold_no_banned_word_and_no_address_outside_the_app():
     texts = [site_text.TERMS_INTRO, site_text.PRIVACY_INTRO] + [part for heading, paragraphs in site_text.TERMS_SECTIONS + site_text.PRIVACY_SECTIONS
                                                                 for part in (heading, *paragraphs)]
-    assert len(texts) == 26                                               # two introductions, and a heading and a paragraph for each of 12 sections
+    assert len(texts) == 27                                               # two introductions, a heading and a paragraph for each of 12 sections, and a second paragraph about a list of companies
     for text in texts:
         assert not BANNED.findall(text) and "http" not in text, text
 
@@ -2385,7 +2437,7 @@ def test_a_public_app_lets_search_engines_list_its_three_pages_that_show_no_comp
 def test_a_public_app_keeps_every_other_address_out_of_a_search_engines_list(method, path):
     # Fails if a shortlist, a report, an error or any other spelling of the three pages loses its noindex, which is how a company's record would be listed.
     visitor = client_for(make(public=True, local_only=False)[0], signed_in=False, address="203.0.113.9")
-    answer = visitor.request(method, "http://testserver" + path, data={"note": NOTE} if method == "POST" else None)   # with the host written out, "//terms" stays a path
+    answer = visitor.request(method, "http://testserver" + path, data={"note": NOTE} if method == "POST" else None, follow_redirects=path == "/search")   # with the host written out, "//terms" stays a path
     assert answer.headers["x-robots-tag"] == "noindex, nofollow" and 'rel="canonical"' not in answer.text
     assert KEPT_OUT in answer.text or not answer.text.startswith("<!doctype html>")   # every page that is sent. An answer to HEAD has no body
     if (method, path) in (("POST", "/search"), ("GET", "/company/" + fx.LIEN_COMPANY)):   # a real shortlist and a real report, so the check is about what matters most
