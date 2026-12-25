@@ -818,6 +818,9 @@ class ReportBuilder:
             the_very_name = matched == (True, None) and identification.level != "Possible"
             both_shown = matched == (True, False) and identification.different is not None and identification.different.says_the_place   # the line that shows both addresses says it already
             caution = "" if the_very_name or both_shown else wording.MATCH_CAUTIONS.get(matched, "")
+            if matched == (True, "apart"):  # the town as its record has it, because "near" was untrue for Orange and a location in Orange Park
+                town = identification.matched_at.place if identification.matched_at else None
+                caution = caution.format(in_town=f" in {wording.place_title_case(town.text)}" if town else "")
         elif identification is not None and identification.level == "Possible":
             caution = wording.possible_caution(identification.found_by_registered_name, zip_code_matches(identification.zip_code, company.principal_zip), identification.registration_zip_agrees)
         else:
