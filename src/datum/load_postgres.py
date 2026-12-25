@@ -417,7 +417,7 @@ TRADE_NAMES = Table(
         ("document_number", "text not null"),
         ("registration_number", "text not null"),
         ("name_key", "text not null"),          # the trade name simplified the way search.name_key simplifies a name
-        ("expiration_date", "date not null"),   # the search leaves out a registration whose expiration date has passed, on the day of the search
+        ("expiration_date", "date not null"),   # after this day the search looks up when the row was fetched, and keeps or leaves the name by that (decision d51)
     ),
     indexes=(("name_key_trgm", "using gin (name_key gin_trgm_ops)"),),   # the trigram index the search's trade-name step reads
 )

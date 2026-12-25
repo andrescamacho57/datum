@@ -1856,9 +1856,9 @@ def test_a_card_says_when_a_registrations_county_is_the_place_typed_and_the_repo
     no_place = client_for(make(extract=lambda note: dict(fields, city=""), trade_names=names, by_name=[])[0]).post("/search", data={"note": "sunny subs"})
     assert other.document_number in no_place.text.split("<article>")[1]   # with no city given, and so no place to agree, the other company is first
     # Dec 24, 2026. The address on this card is in another town, so the card says why the place matches. It is the one kind of card with a sentence of its own.
-    line = "The place matches through its trade name, which is registered with St. Johns as its county."
+    line = "The place matches through its trade name, which was registered with St. Johns as its county."
     assert f'<p class="reason as-recorded">{line}</p>' in first_card and "The place matches" not in second_card
-    assert why_of(shortlist.text)[owner.entity_name] == "Its trade name is the name you typed, and is registered with St. Johns as its county."
+    assert why_of(shortlist.text)[owner.entity_name] == "Its trade name is the name you typed, and was registered with St. Johns as its county."
     assert why_of(shortlist.text)[other.entity_name] == "Its trade name is the name you typed. Its principal address is in Miami."
     # The registration's source stands on the card once, and it covers the sentence.
     assert first_card.count('href="https://dos.fl.gov/sunbiz/search/"') == 1 and first_card.count(trade_source_line("X26000900002")) == 1
@@ -1905,6 +1905,19 @@ def test_a_card_and_its_report_say_when_a_trade_names_registration_ran_out_since
     assert f'{pill}\n<p class="note">{note}</p>' in card and card.count(note) == 1
     assert f'{pill}\n<p class="note">{note}</p>' in report and f"fetched 2026-12-03<br>{note}</span></li>" in report
     assert not any("Registered through" in page for page in pages(date(2026, 12, 31)))   # up to its last day nothing is added
+
+    # A typed ZIP code that only the registration has: no sentence on the page says that the name is registered today.
+    def results(day, zip_code="", **data):
+        fields = {"business_name": "Sunny Subs Bartram Park", "city": "", "street": "", "is_specific": True, "zip_code": zip_code}
+        return client_for(make(extract=lambda text: fields, today=lambda: day, **data)[0]).post("/search", data={"note": f"sunny subs bartram park {zip_code}"}).text
+
+    by_zip = results(date(2027, 1, 1), "32258", trade_names=[(owner, replace(matched, mailing_zip="32258"))], by_name=[])
+    assert "was registered with a mailing address in ZIP code 32258." in seen(by_zip) and "is registered" not in seen(by_zip) and by_zip.count(note) == 1
+    # Seven companies of one name: five are on the list and two under it, and every card has the note.
+    seven = [replace(owner, document_number=f"T2600000010{n}", entity_name=f"SUNNY SUBS BARTRAM PARK {suffix}", name_key=f"SUNNY SUBS BARTRAM PARK {suffix}")
+             for n, suffix in enumerate(("LLC", "INC", "CORP", "CO", "LTD", "LP", "PA"), start=1)]
+    many = {"companies": seven, "trade_names": [(company, replace(matched, document_number=company.document_number)) for company in seven]}
+    assert results(date(2027, 1, 1), **many).count(note) == 7 and results(date(2026, 12, 31), **many).count(note) == 0
 
 
 def test_a_report_shows_its_companys_trade_names_under_the_summary_each_linked_to_the_states_search():
@@ -2962,12 +2975,12 @@ def test_a_typed_zip_code_puts_its_company_first_and_the_page_and_the_report_say
     cards = [card.split("</article>")[0] for card in page.split("<article>")[1:]]
     assert [re.search(r"T2600000030\d", card).group() for card in cards] == ["T26000000302", "T26000000303", "T26000000301"]
     assert 'You typed the business name "Zentriq Plumbing" and the ZIP code "32259".' in seen(page) and "No company on this list has the ZIP code" not in seen(page)
-    line = "The place matches through its trade name, which is registered with a mailing address in ZIP code 32259."
+    line = "The place matches through its trade name, which was registered with a mailing address in ZIP code 32259."
     assert [line in seen(card) for card in cards] == [False, True, False]   # only on the card whose address is somewhere else
     assert cards[1].count(trade_source_line("X26000900001")) == 1 and "<small>(Source:" not in cards[1]
     fold = seen(page_fold(page))
     reasons = ["The name you typed, and its principal address is in Miami, ZIP code 32259.",
-               "Its trade name is the name you typed, and is registered with a mailing address in ZIP code 32259.", "The name you typed. Its principal address is in Miami, ZIP code 33130."]
+               "Its trade name is the name you typed, and was registered with a mailing address in ZIP code 32259.", "The name you typed. Its principal address is in Miami, ZIP code 33130."]
     assert [fold.index(reason) for reason in reasons] == sorted(fold.index(reason) for reason in reasons)
     report = seen(browser.get(re.search(r'href="(/company/T26000000302[^"]+)"', page).group(1)).text)
     assert 'the business name "Zentriq Plumbing", the ZIP code "32259"' in report and "principal ZIP code on record is the one you gave" in report
@@ -3032,7 +3045,7 @@ def test_a_trade_name_a_slip_away_says_where_it_is_registered_and_that_its_name_
     assert '<span class="tag">Similar name, place matches</span>' in page   # a slip and another name look alike, so it is not called a match
     report = seen(browser.get(re.search(r'href="(/company/T26000000335[^"]+)"', page).group(1)).text)
     assert "The place matches, and the name is only similar to the one you typed." in report
-    assert why_of(page) == {"INVENTED HOLDINGS LLC": "Its trade name is similar, and is registered with a mailing address in ZIP code 32259."}
+    assert why_of(page) == {"INVENTED HOLDINGS LLC": "Its trade name is similar, and was registered with a mailing address in ZIP code 32259."}
 
 
 def test_a_number_that_belongs_to_a_name_is_read_back_as_a_part_of_it_and_no_page_speaks_of_a_zip_code():

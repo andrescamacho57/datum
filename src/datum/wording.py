@@ -447,14 +447,14 @@ WHY_NAME = {
 }
 WHY_NAME_AND_PLACE = "The name you typed, and its principal address is in {place}."          # both on the company's own record, so one sentence and one source
 WHY_TRADE_NAME_AND_PLACE = {
-    "trade typed": "Its trade name is the name you typed, and is registered {registered}.",
-    "trade holds": "Its trade name holds every word you typed, and is registered {registered}.",
-    "trade matches": "Its trade name matches the one you typed, and is registered {registered}.",
-    "trade similar": "Its trade name is similar, and is registered {registered}.",
+    "trade typed": "Its trade name is the name you typed, and was registered {registered}.",
+    "trade holds": "Its trade name holds every word you typed, and was registered {registered}.",
+    "trade matches": "Its trade name matches the one you typed, and was registered {registered}.",
+    "trade similar": "Its trade name is similar, and was registered {registered}.",
 }
 WHY_PLACE = "Its principal address is in {place}."
 WHY_PLACE_STREET = "Its principal address is at the house number and street you typed{in_place}."
-WHY_PLACE_TRADE = "Its trade name is registered {registered}."
+WHY_PLACE_TRADE = "Its trade name was registered {registered}."
 WHY_PLACE_SITE = "It has a location on record in {place}."
 WHY_PLACE_SITE_NEAR = "It has a location on record near the place you typed."           # a record with a position and neither a city nor a ZIP code of its own
 WHY_PLACE_SITE_STREET = "It has a location on record at the house number and street you typed{in_place}."
@@ -469,7 +469,7 @@ MAILS_TO_CITY = "with a mailing address in {city}"
 NAMES_COUNTY = "with {county} as its county"
 # A line on the card itself, shown only when the names and addresses on the card do not explain the label. A search for a chain and a ZIP code
 # can find an owner two towns away, because the trade name's registration has a mailing address in that ZIP code.
-CARD_PLACE_BY_TRADE = "The place matches through its trade name, which is registered {registered}."
+CARD_PLACE_BY_TRADE = "The place matches through its trade name, which was registered {registered}."
 CARD_PLACE_BY_SITE = "The place matches through another location on record."
 CARD_NAME_BY_SITE = "The name matches through {name}, a location on record."
 CARD_SIMILAR_BY_SITE = "The similar name is {name}, a location on record."

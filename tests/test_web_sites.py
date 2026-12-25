@@ -240,7 +240,7 @@ def test_a_card_says_what_the_registration_says_when_its_name_is_only_similar():
     note = {"business_name": "Zentriq Plumbng", "city": "Palm Beach", "street": "", "is_specific": True}
     page = client_for(make(extract=lambda typed: dict(note), companies=[owner], by_name=[], trade_names=[(owner, trade)], places=FakePlaces([], [owner], MIDDLES))[0]).post("/search", data={"note": "a note"}).text
     card = words(cards(page)[0])
-    assert "Similar name, place matches" in card and "The place matches through its trade name, which is registered with Palm Beach as its county." in card
+    assert "Similar name, place matches" in card and "The place matches through its trade name, which was registered with Palm Beach as its county." in card
 
 
 def test_a_company_whose_store_in_the_typed_place_has_another_name_says_so_and_is_not_called_similar():

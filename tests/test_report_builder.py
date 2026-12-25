@@ -567,19 +567,19 @@ def test_each_reason_is_short_follows_the_label_and_cites_the_record_it_states()
         (dict(typed="Invented Sunny Subs LLC", trade_name=replace(trade, trade_name="INVENTED SUNNY SUBS INC")), "Name matches", [("Its trade name is the name you typed.", by_name)], None),   # a trade name's ending is left out as a registered name's is
         (dict(typed="Invented+ Harbor"), "Name matches", [("Its name matches the one you typed.", company)], None),   # the rules read + as a space. The sentence says no more than the label
         (dict(typed="Invented+ Harbor", city="Saint Augustine"), both, [("Its name matches the one you typed.", company), ("Its principal address is in St. Augustine.", company)], None),
-        (dict(typed="Sunny Sub's", trade_name=trade, zip_code="32259"), both, [("Its trade name matches the one you typed, and is registered with a mailing address in ZIP code 32259.", by_name)],
-         "The place matches through its trade name, which is registered with a mailing address in ZIP code 32259."),
+        (dict(typed="Sunny Sub's", trade_name=trade, zip_code="32259"), both, [("Its trade name matches the one you typed, and was registered with a mailing address in ZIP code 32259.", by_name)],
+         "The place matches through its trade name, which was registered with a mailing address in ZIP code 32259."),
         (dict(typed="Invented Harbr", city="Tampa"), close, [("A similar name.", company), ("Its principal address is in St. Augustine.", company)], None),
         (dict(typed="Invented Harbr", city="Saint Augustine"), place_only, [("A similar name.", company), ("Its principal address is in St. Augustine.", company)], None),
         (dict(typed="Invented Sunny Subs", trade_name=trade), "Name matches", [("Its trade name is the name you typed.", by_name)], None),
         (dict(typed="Sunny Subs", trade_name=trade, city="Tampa"), only, [("Its trade name holds every word you typed.", by_name), ("Its principal address is in St. Augustine.", company)], None),
         (dict(typed="Invented Sunny Subs", trade_name=trade, zip_code="32259"), both,
-         [("Its trade name is the name you typed, and is registered with a mailing address in ZIP code 32259.", by_name)],
-         "The place matches through its trade name, which is registered with a mailing address in ZIP code 32259."),
-        (dict(typed="Sunny Subs", trade_name=trade, city="Duval"), both, [("Its trade name holds every word you typed, and is registered with Duval as its county.", by_name)],
-         "The place matches through its trade name, which is registered with Duval as its county."),
-        (dict(typed="Invented Suny Sub", trade_name=trade, city="Jacksonville"), place_only, [("Its trade name is similar, and is registered with a mailing address in Jacksonville.", by_name)],
-         "The place matches through its trade name, which is registered with a mailing address in Jacksonville."),
+         [("Its trade name is the name you typed, and was registered with a mailing address in ZIP code 32259.", by_name)],
+         "The place matches through its trade name, which was registered with a mailing address in ZIP code 32259."),
+        (dict(typed="Sunny Subs", trade_name=trade, city="Duval"), both, [("Its trade name holds every word you typed, and was registered with Duval as its county.", by_name)],
+         "The place matches through its trade name, which was registered with Duval as its county."),
+        (dict(typed="Invented Suny Sub", trade_name=trade, city="Jacksonville"), place_only, [("Its trade name is similar, and was registered with a mailing address in Jacksonville.", by_name)],
+         "The place matches through its trade name, which was registered with a mailing address in Jacksonville."),
     ]
     for asked, label, sentences, line in cases:
         card, shown = reasoned(own, **asked)
