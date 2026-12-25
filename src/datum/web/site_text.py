@@ -101,12 +101,15 @@ MATCHING_SECTIONS = (
     # places.what_fits(), at_the_street(), registered_place() and places.NEAR_MILES. tests/test_places.py puts each of these sentences beside the code.
     ("What the labels mean",
      ("Name and place match: the name and the place both match.",
+      "Name and city match: you typed a street too, and no record that Datum compared puts the company on it. The card then shows both addresses.",
+      "Name and area match: the same, when it is the ZIP code, the county or a location within 25 miles that matches.",
       "Name and place match different records: the name is on one record of the company, and the location that matches the place you typed is on record under another name.",
       "Only the name matches: no record that Datum compared puts the company in the place you typed.",
       "Similar name, place matches: the place matches, and the name is only close.",
+      "Similar name, city matches, and Similar name, area matches: the street is not on record either.",
       "Similar name only: the name is close, and no record that Datum compared puts the company in the place you typed.",
       "Name matches, and Similar name: you gave no house number, city or ZIP code to compare, so only the name was compared.")),
-    # wording.MATCH_LABELS, every one of the seven.
+    # wording.MATCH_LABELS, every one of the eleven.
     ("Why other companies are listed",
      ("Two companies can have almost the same name, and one wrong letter can point to another company. So Datum lists the closest names it found, active or not, and you choose.",)),
     # search.shortlist(): five at most, and a company known by a location can join them.

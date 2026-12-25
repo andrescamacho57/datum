@@ -374,5 +374,13 @@
   "why": "Andres's decision of Dec 24, 2026, on a picture. The goal is that a contractor knows within ten seconds what they are looking at and what is on the record. The first phone screen held about 125 words and named no lien, only a count of flags.",
   "status": "Approved",
   "revisit": "When fewer than four of five contractors can say the four answers after ten seconds, or when a county's liens or a court's cases are added."
+ },
+ {
+  "id": "d47",
+  "date": "Dec 24, 2026",
+  "decision": "When the typed street or city is not the one on record, the card and the report say so and show both: \"The street is different. You typed 950 Palm Rd. The state has 1 Invented Way.\" The line is left out when any record of the company that Datum read is on the typed street, in or near the typed place. \"May be different\" stands where a comparison of two lines can't settle it, such as a post office box, a line that writes the number as a word, or a typing slip. A label says \"Name and city match\" when a street was typed and only the city agrees, and \"Name and area match\" when it is the ZIP code, the county or a location nearby that agrees. Nothing changes in which companies a page lists or in their order.",
+  "why": "Andres's decision of Dec 24, 2026, on a picture. A search with the wrong street and the right city gave the label \"Name and place match\" and no other word about it, so a contractor could take one company for another.",
+  "status": "Approved",
+  "revisit": "When the locations on record are in the live database, because one of them can explain a different street, or when contractors say that the line gets in the way."
  }
 ]

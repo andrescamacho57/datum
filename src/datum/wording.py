@@ -395,10 +395,10 @@ NO_STATUS_TAG = "Status not on record"
 LABEL_TRADES_AS = "Trades as"                                  # the style sheet draws it in capitals; a screen reader reads the words
 # What a card says matched (decision d42, Dec 24, 2026). "Possible match" on an active company with a store in the typed ZIP code
 # stood above "Strong match" on a closed one in Dallas, because a level never counted a ZIP code or a store. A label says what agrees and gives no grade.
-# They stand from the most that agrees to the least, and the tie line and the line about the order read that. The keys are places.Fit: does a name fit, and does a place fit (None when no place was typed, "apart" when the place is that of another location).
+# They stand from the most that agrees to the least, and the tie line and the line about the order read that. The keys are places.Fit: does a name fit, and does a place fit (None when no place was typed, "apart" when the place is that of another location, "city" and "area" when a street was typed and the company has no record on it).
 MATCH_LABELS = {
-    (True, True): "Name and place match", (True, "apart"): "Name and place match different records", (True, False): "Only the name matches", (True, None): "Name matches",
-    (False, True): "Similar name, place matches", (False, False): "Similar name only", (False, None): "Similar name",
+    (True, True): "Name and place match", (True, "city"): "Name and city match", (True, "area"): "Name and area match", (True, "apart"): "Name and place match different records", (True, False): "Only the name matches", (True, None): "Name matches",
+    (False, True): "Similar name, place matches", (False, "city"): "Similar name, city matches", (False, "area"): "Similar name, area matches", (False, False): "Similar name only", (False, None): "Similar name",
 }
 LABEL_MATCHED_BY = "Trade name registration that matched"
 MATCHED_BY_ZIP = "The registration of the trade name {trade_name} gives a mailing address in ZIP code {zip_code}."
@@ -409,10 +409,18 @@ MATCH_CAUTIONS = {
     (True, "apart"): "The name you typed is on record for this company, and its location in or near the place you typed is on record under another name. Check that this is the company you mean.",
     (True, False): "The name matches what you typed, but nothing Datum compared puts this company in the place you typed. Check that this is the company you mean.",
     (True, None): "The name matches, and you gave no house number, city or ZIP code to compare. Check that this is the company you mean.",
+    (False, "city"): "The city matches, and the name is only similar to the one you typed. Check that this is the company you mean.",
+    (False, "area"): "The area matches, and the name is only similar to the one you typed. Check that this is the company you mean.",
     (False, True): "The place matches, and the name is only similar to the one you typed. Check that this is the company you mean.",
     (False, False): "The name is only similar to the one you typed, and nothing Datum compared puts this company in the place you typed. Check that this is the company you mean.",
     (False, None): "The name is only similar to the one you typed, and you gave no house number, city or ZIP code to compare. Check that this is the company you mean.",
 }
+# What stands on a card and on a report when the typed address is not the one on record (decision d47). It says what was typed and what the record has, and leaves
+# the judging to the reader. "May be" stands where a comparison of two lines can't settle it: a post office box, ONE for 1, or a typing slip.
+DIFFERENT = {(True, False): "The street is different.", (False, True): "The city is different.", (True, True): "The address is different."}
+MAY_BE_DIFFERENT = {(True, False): "The street may be different.", (False, True): "The city may be different.", (True, True): "The address may be different."}
+DIFFERENT_PRINCIPAL = "You typed {typed}. The state has {recorded}."
+DIFFERENT_LOCATION = "You typed {typed}. Its location on record is at {recorded}."
 FOLD_SOURCES = "Sources"                        # the fold of a card that gives no reasons: a business at a typed address, or a location with no company named
 # Why a company is on a page's list, in one or two short sentences (Andres, Dec 24, 2026, on a draft). They stand in the one fold under the list,
 # and each follows from places.Fit, the comparison behind the card's label, so the two cannot disagree. The rules themselves, which are the same for
@@ -463,6 +471,10 @@ LABEL_SOURCES = "Sources"
 TRADE_NAME_SOURCE = "Trade name registration {registration_number}"
 TIE_STRONG = "{count} companies match at the level Strong. Check which one you mean before you open a report."
 TIE_BY_LABEL = {
+    (True, "city"): "{count} companies on this list match the name and the city you typed. Check which one you mean before you open a report.",
+    (True, "area"): "{count} companies on this list match the name and the area you typed. Check which one you mean before you open a report.",
+    (False, "city"): "{count} companies on this list match the city you typed and have a similar name. Check which one you mean before you open a report.",
+    (False, "area"): "{count} companies on this list match the area you typed and have a similar name. Check which one you mean before you open a report.",
     (True, True): "{count} companies on this list match the name and the place you typed. Check which one you mean before you open a report.",
     (True, False): "{count} companies on this list match the name you typed. Check which one you mean before you open a report.",
     (False, True): "{count} companies on this list match the place you typed and have a similar name. Check which one you mean before you open a report.",
@@ -1021,7 +1033,7 @@ def label_tie_text(labels: list[tuple[bool, bool | str | None]]) -> str:
     """The line above a page's shortlist when the companies that agree with the most of what was typed are more than one (rule W7). Empty when there is one."""
     best = min(labels, key=list(MATCH_LABELS).index)
     count = labels.count(best)
-    return TIE_BY_LABEL[best[0], best[1] is True].format(count=count) if count > 1 else ""
+    return TIE_BY_LABEL[best[0], best[1] if best[1] in ("city", "area") else best[1] is True].format(count=count) if count > 1 else ""
 
 
 def page_order_text(labels: list[tuple[bool, bool | str | None]], moved_up: bool = False) -> str:

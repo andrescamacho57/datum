@@ -30,9 +30,9 @@ from datetime import date, datetime, timezone   # dates on the record, fetch tim
 from typing import Protocol                 # a Protocol describes an interface: "anything with these methods"
 
 from datum import wording                   # every fixed sentence and label
-from datum.models import AddressCandidate, Candidate, Fact, Flag, Glance, Identification, Report, SiteOnPage, SitesInReport, SitesOnCard
-from datum.places import MOST_SITES, AtAddress, Fit, Place, PlacesBackend, Sign, Site, nearest_first, place_typed
-from datum.search import COMPANY_COLUMNS, HOME_UNIT_WORDS, OFFICE_UNIT_WORDS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, words_as_written, zip_code_matches
+from datum.models import AddressCandidate, Candidate, Difference, Fact, Flag, Glance, Identification, Report, SiteOnPage, SitesInReport, SitesOnCard
+from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, nearest_first, on_typed_street, place_typed, split_unit, surely_another_city, surely_another_number
+from datum.search import COMPANY_COLUMNS, HOME_UNIT_WORDS, OFFICE_UNIT_WORDS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, same_city, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, words_as_written, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
 DOCUMENT_NUMBER = re.compile(r"[A-Z0-9]{5,12}")
@@ -555,6 +555,36 @@ def with_reasons(card: Candidate, found: SearchCandidate, fit: Fit, business_nam
     return card.model_copy(update={"why": why, "reasons": reasons})
 
 
+def with_difference(card: Candidate, search: Found, found: SearchCandidate, fit: Fit, city: str = "", zip_code: str = "", street: str = "") -> Candidate:
+    """The same card with a line that says the typed street or city is not the one on record. No line when a record of the company has it.
+
+    The typed address stands beside the one the card shows first: a location in or near the
+    typed place, or else the principal address. A street line the card leaves out (a care-of
+    mark, or no digit) is not printed here either.
+    """
+    on_street, company = has_typed_street(search, found, city, zip_code, street), found.company
+    if on_street or on_street is None and fit.agrees is not False:
+        return card
+    location = card.sites.first if card.sites and card.sites.leads else None
+    if location:
+        on_record, place = location.street, location.place.text if location.place else ""
+        town = next((record.city for record in search.sites[company.document_number][0].records if record.city), "")
+    else:
+        on_record, place, town = card.street, place_for_card(company), company.principal_city or ""
+    line = on_record.text if on_record else ""
+    another_street = on_street is False and bool(line) and not on_typed_street([split_unit(line)[0]], street)
+    another_city = bool(city.strip() and town) and not same_city(city, town) and "COUNTY" not in city.upper().split()   # a county is no city, so the two can't be compared
+    if not (another_street or another_city):
+        return card
+    sure = another_city and surely_another_city(city, town) or another_street and search.all_read and surely_another_number(street, line)
+    typed = ", ".join(part for part in (wording.title_case(street) if another_street else "", wording.title_case(city) if another_city else "") if part)
+    recorded = ", ".join(part for part in (wording.title_case(line) if another_street else "", wording.place_title_case(place) if another_city else "") if part)
+    text = (wording.DIFFERENT_LOCATION if location else wording.DIFFERENT_PRINCIPAL).format(typed=typed, recorded=recorded)
+    return card.model_copy(update={"different": Difference(
+        headline=(wording.DIFFERENT if sure else wording.MAY_BE_DIFFERENT)[another_street, another_city],
+        detail=on_record.model_copy(update={"text": text}) if location else company_fact(company, text))})
+
+
 def sites_in_report(backend: PlacesBackend, document_number: str, identification: Identification | None) -> SitesInReport | None:
     """The company's locations on record for its report, in the order of its card, with the first MOST_OPEN standing open. None when no record lists one.
 
@@ -779,7 +809,8 @@ class ReportBuilder:
             ))
         if label:                           # a page led here: it says what matched, and the terminal says it by the level
             the_very_name = matched == (True, None) and identification.level != "Possible"
-            caution = "" if the_very_name else wording.MATCH_CAUTIONS.get(matched, "")
+            both_shown = matched == (True, False) and identification.different is not None   # the line that shows both addresses says it already
+            caution = "" if the_very_name or both_shown else wording.MATCH_CAUTIONS.get(matched, "")
         elif identification is not None and identification.level == "Possible":
             caution = wording.possible_caution(identification.found_by_registered_name, zip_code_matches(identification.zip_code, company.principal_zip), identification.registration_zip_agrees)
         else:
@@ -792,7 +823,7 @@ class ReportBuilder:
             sources_checked_more=tuple(row.data_through_note.strip() for row in sources if row.is_shown), identification_more=identified_more,
             identification_groups=identified_groups, identification_matched=identified_matched, matched_at=identification.matched_at if identification else None,
             matched_by=identification.matched_by if identification else None, trade_names=trade_names, licenses=licenses,
-            caution=caution,
+            caution=caution, different=identification.different if identification else None,
             # The head of the page repeats the address for a reader telling namesakes apart, laid out as a card lays it out and
             # under a card's rule: a street line with a care-of mark or no digit is not repeated, and the city and state then
             # stand alone (question Q140). The row below still shows the record whole.

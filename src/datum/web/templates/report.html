@@ -7,7 +7,8 @@
    Above it the "Trades as" pill of the card the report was opened from. The status is the first row of the panel, so it is no tag here (decision d46). #}
 {% if report.head_trade_name %}<p class="trades-as"><span class="trade-name"><span class="trade-label">{{ w.LABEL_TRADES_AS }}</span> <span class="as-recorded">{{ report.head_trade_name.text }}</span></span></p>
 {% endif %}{{ links.address_row(report.head_street, report.head_place) }}
-{% if report.caution %}<p class="caution"><strong>{{ report.caution }}</strong></p>
+{% if report.different %}<p class="different"><strong>{{ report.different.headline }}</strong><br>{{ report.different.detail.text }}</p>
+{% endif %}{% if report.caution %}<p class="caution"><strong>{{ report.caution }}</strong></p>
 {% endif %}<section class="summary">
 <dl>
 {% for row in report.glance %}<div><dt><span>{{ row.label }}</span>{% if row.as_of %} <span>{{ w.GLANCE_AS_OF.format(day=long_day(row.as_of)) }}</span>{% endif %}</dt><dd>{{ row.fact.text }}{% if row.detail %} <small class="detail">{{ row.detail.text }}</small>{% endif %}</dd></div>

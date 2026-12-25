@@ -19,7 +19,8 @@
 {% endif %}</details>
 {% endif %}
 <p class="tags">{% if candidate.status %}<span class="tag{% if candidate.status.text == w.ACTIVE_TAG %} soft{% endif %}">{{ candidate.status.text }}</span> <span class="dot">·</span> {% endif %}<span class="tag">{{ candidate.label }}</span></p>
-{% if candidate.licenses %}{% with license = candidate.licenses[0] %}<p class="license"><strong>{{ w.LICENSE_LABEL }}:</strong> <span class="as-recorded">{{ license.text }}</span>{% if candidate.licenses|length > 1 %} {{ w.license_more_text(candidate.licenses|length - 1) }}{% endif %} <small>({{ w.LICENSE_CARD_NOTE }})</small></p>
+{% if candidate.different %}<p class="different"><strong>{{ candidate.different.headline }}</strong><br>{{ candidate.different.detail.text }}</p>
+{% endif %}{% if candidate.licenses %}{% with license = candidate.licenses[0] %}<p class="license"><strong>{{ w.LICENSE_LABEL }}:</strong> <span class="as-recorded">{{ license.text }}</span>{% if candidate.licenses|length > 1 %} {{ w.license_more_text(candidate.licenses|length - 1) }}{% endif %} <small>({{ w.LICENSE_CARD_NOTE }})</small></p>
 {% endwith %}{% endif %}{% for reason in candidate.reasons %}<p class="reason as-recorded">{{ reason.text }}{{ links.other_source(reason, candidate) }}</p>
 {% endfor %}{% set more = (1 if candidate.licenses else 0) + (first.records|length if first else 0) %}<div class="card-sources">
 <p class="sources-label">{{ w.LABEL_SOURCES if more or candidate.trade_source else w.LABEL_SOURCE }}</p>
