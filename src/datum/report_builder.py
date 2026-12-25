@@ -30,8 +30,8 @@ from datetime import date, datetime, timezone   # dates on the record, fetch tim
 from typing import Protocol                 # a Protocol describes an interface: "anything with these methods"
 
 from datum import wording                   # every fixed sentence and label
-from datum.models import AddressCandidate, Candidate, Fact, Flag, Identification, Report, SiteOnPage, SitesOnCard
-from datum.places import AtAddress, Place, Sign, Site
+from datum.models import AddressCandidate, Candidate, Fact, Flag, Identification, Report, SiteOnPage, SitesInReport, SitesOnCard
+from datum.places import MOST_SITES, AtAddress, Place, PlacesBackend, Sign, Site, nearest_first, place_typed
 from datum.search import COMPANY_COLUMNS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, why_matched, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
@@ -357,6 +357,7 @@ def with_licenses(candidate: Candidate, rows: list[LicenseRow], on: date) -> Can
     return candidate.model_copy(update={"licenses": facts}) if facts else candidate
 
 
+MOST_OPEN = 3                               # how many of a company's locations stand open in its report. The others wait in a fold, because a report is read on a phone
 MOST_IN_FOLD = 25                           # how many of a company's other locations a card lists. A chain can have over a thousand
 ZIP_REACH = 10                              # miles. 99 in 100 permits stand within 8.2 of the middle of their ZIP code, so a location that is only placed by its ZIP code can be this far from where it was put
 
@@ -482,6 +483,27 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
     )
     why = candidate.why + ((place_fact(named, wording.WHY_SITE.format(name=named.place_name)),) if named else ())
     return candidate.model_copy(update={"sites": on_card, "why": why})
+
+
+def sites_in_report(backend: PlacesBackend, document_number: str, identification: Identification | None) -> SitesInReport | None:
+    """The company's locations on record for its report, in the order of its card, with the first MOST_OPEN standing open. None when no record lists one."""
+    business_name, city, zip_code, street = (identification.business_name, identification.city, identification.zip_code, identification.street) if identification else ("", "", "", "")
+    records = backend.of_companies([document_number], city, zip_code)
+    if not records:
+        return None
+    typed, sign = place_typed(backend, records, city, zip_code, street), Sign.read(business_name)
+    sites, all_read = nearest_first(records, typed, sign), len(records) < MOST_SITES
+    by_name = {any(sign.fit(record) < 2 for record in site.records) for site in sites} == {True, False}
+    place = wording.place_measured_from(zip_code, typed.measured_from)
+    order = (wording.SITES_BY_NAME_AND_PLACE if place else wording.SITES_BY_NAME) if by_name else wording.SITES_BY_PLACE if place else ""
+    first, others = (tuple(site_for_page(site, typed_zip=zip_code) for site in part) for part in (sites[:MOST_OPEN], sites[MOST_OPEN:MOST_OPEN + MOST_IN_FOLD]))
+    not_listed = len(sites) - len(first) - len(others)
+    return SitesInReport(
+        heading=wording.count_text(len(sites), wording.SITES_ONE, wording.SITES_MANY) if all_read else wording.SITES_SOME,
+        order=order.format(place=place) if len(sites) > 1 else "", first=first, others=others,
+        others_line="" if not others else wording.count_text(len(sites) - len(first), wording.REPORT_SITES_ONE_MORE, wording.REPORT_SITES_MORE) if all_read else wording.REPORT_SITES_SOME_MORE,
+        not_listed="" if not_listed <= 0 else wording.SITES_NOT_LISTED.format(count=not_listed) if all_read else wording.SITES_NOT_LISTED_SOME,
+    )
 
 
 def company_fact(company: Company, text: str) -> Fact:

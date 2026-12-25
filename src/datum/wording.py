@@ -827,6 +827,13 @@ OTHER_SITES_SOME = "Other Florida locations found on record"
 # With no count, for the few companies that have more locations than one search reads.
 SITES_NOT_LISTED = "{count} more not listed here."
 SITES_NOT_LISTED_SOME = "More are on record than are listed here."
+REPORT_SITES_ONE_MORE = "1 more location"
+REPORT_SITES_MORE = "{count} more locations"
+REPORT_SITES_SOME_MORE = "More locations"
+SITES_BY_NAME_AND_PLACE = "The ones under the name you typed come first, and of those the ones in or nearest to {place}."
+SITES_BY_NAME = "The ones under the name you typed come first."
+SITES_BY_PLACE = "The ones in or nearest to {place} come first."
+# The order of a company's locations in its report. "In or nearest to", because one in the typed ZIP code or city comes before a nearer one outside it.
 SITES_HINT = "Add a city or a ZIP code to your search to see the nearest location."
 SITES_NOTE = ("A location is on record when a state food store permit or a county's business property tax roll lists it. "
               "The record does not say whether the business is open there today.")
@@ -860,9 +867,14 @@ TOO_MANY_PRINCIPAL_HERE = "Too many companies have a matching principal address 
 TOO_MANY_PRINCIPAL_ADD_A_NAME = "Add the business's name to find one."   # only for a note that gave no name
 
 
+def place_measured_from(zip_code: str, measured_from: str) -> str:
+    """The typed place that distances run from, as a page names it: "ZIP code 32259" or "Saint Johns". "" when there is none."""
+    return (f"ZIP code {measured_from}" if measured_from == zip_code else title_case(measured_from)) if measured_from else ""
+
+
 def site_label(here: bool, in_zip: bool, near: bool, nearest: bool, zip_code: str, measured_from: str) -> str:
     """What a card says about the first of a company's locations. `nearest` is True when no other one is nearer and every one could be placed, and `measured_from` is the typed place that distances were measured from, "" when there was none."""
-    place = (f"ZIP code {measured_from}" if measured_from == zip_code else title_case(measured_from)) if measured_from else ""
+    place = place_measured_from(zip_code, measured_from)
     if here:
         return SITE_HERE
     if in_zip:
