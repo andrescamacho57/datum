@@ -81,7 +81,7 @@ def client(companies=None, fields=None, failing_extract=False, places=None):
     def open_backends():
         yield search_backend, FakeReportBackend(companies, fx.load_flags(), fx.load_sources()), places or FakePlaces()
 
-    browser = TestClient(create_app(CODE, extract, open_backends, today=lambda: fx.BUILT_ON), client=("127.0.0.1", 50000), follow_redirects=False)
+    browser = TestClient(create_app(CODE, extract, open_backends, today=lambda: fx.BUILT_ON), client=("127.0.0.1", 50000))   # it follows a search to its list, as a browser does
     browser.auth = ("preview", CODE)
     return browser
 

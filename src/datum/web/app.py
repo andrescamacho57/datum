@@ -5,6 +5,8 @@
                                                               ├▶ no business, and a street with a house number: the companies at that address
                                                               └▶ neither: ask for a business name or an address, and show no company
                                      A name search that finds nobody goes on to the companies at the address, when the note gives one (question Q153).
+                                     A page that lists companies is answered with its own address, the next line, and not with the page (decision d44).
+    GET  /results/{code}             that page, as it was made, for an hour at most. So the Back button finds it again
     GET  /company/{document_number}  the report for one company
     GET  /terms, /privacy            the terms of use and what the app keeps about a visit, linked from the footer (Dec 17, 2026)
     GET  /healthz                    "ok", and nothing else
@@ -84,7 +86,7 @@ from zoneinfo import ZoneInfo               # Eastern time, for the day a report
 
 from fastapi import FastAPI, Form, Request                    # the app, a form field, and the incoming request
 from fastapi.exceptions import RequestValidationError          # what the framework raises for a form it cannot read
-from fastapi.responses import PlainTextResponse, Response      # answers that are plain text
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response   # a finished page, plain text, and "go to this address"
 from fastapi.staticfiles import StaticFiles                    # serves the files in static/
 from fastapi.templating import Jinja2Templates                 # renders the HTML templates, with auto-escaping on
 from starlette.exceptions import HTTPException as StarletteHTTPException   # what the framework raises for an unknown address
@@ -153,20 +155,28 @@ OpenBackends = Callable[[], AbstractContextManager[tuple[SearchBackend, ReportBa
 
 
 class Picks:
-    """Remembers, for a short while, how each company on a shortlist was identified.
+    """Remembers, for a short while, how each company on a shortlist was identified, and the shortlist's page.
 
-    Why it exists: the shortlist is the answer to a POST, and the report is a GET of
+    Why it exists: the search is a POST, and the report is a GET of
     /company/{document_number}. The report has to say how the company was identified (the
     extracted fields, the level, the evidence, the tie), and none of that may travel in the
     address, where a browser history or a log would keep it. So the shortlist page carries a
     random token, and this object keeps what the token stands for, in memory only.
 
-    It holds EXTRACTED fields and the registration number of a matched trade name, which
+    It also keeps the page itself, which GET /results/{code} gives back (decision d44). A
+    page that answers a POST can't be shown again by the Back button: the browser would have
+    to send the search a second time, and Chrome shows an error page in its place. Keeping
+    the page and not only the fields means that Back is instant, and that nobody can make the
+    database search again without spending one of their searches. The page has a random code
+    of its own, because the token stands in the address of every report opened from the list:
+    whoever is sent the link of one report must not get the whole list with it.
+
+    It holds EXTRACTED fields, in the page too, and the registration number of a matched trade name, which
     is the state's, never the note. It forgets an entry after an hour, and keeps
     at most 200 shortlists. A report opened with no token, or with one that was forgotten,
     says it was opened by its document number.
 
-    "After an hour" is enforced on every call, put or get, by forget_old(): an entry is
+    "After an hour" is enforced on every call by forget_old(): an entry is
     removed the first time anything touches the store once the entry is an hour old, whether
     or not anybody asks for it again. So nothing older than an hour is in memory while the
     app is in use. An app that nobody uses holds its last entries until it is next used or
@@ -175,7 +185,7 @@ class Picks:
 
     def __init__(self, keep: int = 200, seconds: float = 3600, clock: Callable[[], float] = time.monotonic):
         self.keep, self.seconds, self.clock = keep, seconds, clock
-        self.entries: OrderedDict[str, tuple[float, dict[str, Identification]]] = OrderedDict()
+        self.entries: OrderedDict[str, tuple[float, dict[str, Identification], str, bytes]] = OrderedDict()
         self.lock = threading.Lock()        # one thread at a time may change the entries
 
     def put(self, identifications: dict[str, Identification]) -> str:
@@ -183,10 +193,24 @@ class Picks:
         token = secrets.token_urlsafe(16)   # 16 random bytes as text: it cannot be guessed, and it says nothing about the search
         with self.lock:
             self.forget_old()
-            self.entries[token] = (self.clock(), identifications)
+            self.entries[token] = (self.clock(), identifications, "", b"")   # the page and its code come after, because its links hold the token
             while len(self.entries) > self.keep:
                 self.entries.popitem(last=False)   # drop the oldest
         return token
+
+    def keep_page(self, token: str, html: bytes) -> str:
+        """Keep the finished page of a shortlist beside its identifications, and return the page's own code. Its hour still counts from put()."""
+        code = secrets.token_urlsafe(16)
+        with self.lock:
+            if entry := self.entries.get(token):   # gone already only when 200 other lists were made meanwhile
+                self.entries[token] = (entry[0], entry[1], code, html)
+        return code
+
+    def page(self, code: str) -> bytes:
+        """The page this code stands for, or b"" when it was forgotten or never was. A shortlist's token opens no page."""
+        with self.lock:
+            self.forget_old()
+            return next((html for _, _, kept, html in self.entries.values() if kept == code), b"")
 
     def get(self, token: str | None, document_number: str) -> Identification | None:
         """How this company was identified on the shortlist the token stands for, or None."""
@@ -200,7 +224,7 @@ class Picks:
     def forget_old(self) -> None:
         """Remove every entry that is more than `seconds` old. The caller holds the lock."""
         now = self.clock()
-        for token in [token for token, (kept_at, _) in self.entries.items() if now - kept_at > self.seconds]:
+        for token in [token for token, (kept_at, *_) in self.entries.items() if now - kept_at > self.seconds]:
             del self.entries[token]
 
 
@@ -253,6 +277,17 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         return templates.TemplateResponse(request, name, {"w": wording, "s": site_text, "robots": NO_INDEX, "canonical": canonical, "site": SITE_ADDRESS,
                                                           "sunbiz": SUNBIZ_DOCUMENT_SEARCH, "maps_url": maps_search_url, **context},
                                           status_code=status)
+
+    def list_page(request: Request, name: str, identifications: dict[str, Identification], **context) -> Response:
+        """A page that lists companies: keep it, and send the browser to its address (decision d44).
+
+        303 is the status that says "now GET this other address". The browser's history then
+        holds that address and no POST, so the Back button shows the list again. The address
+        holds a random code and nothing about the search.
+        """
+        token = picks.put(identifications)
+        code = picks.keep_page(token, page(request, name, token=token, **context).body)
+        return RedirectResponse(f"/results/{code}", status_code=303)
 
     async def answered(request: Request, call_next) -> Response:
         """Let the request through to its page, and turn anything that goes wrong there into an empty 500.
@@ -372,8 +407,8 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             for company in found.active     # only a listed company can be opened from this page
         }
         not_listed = address_counts(found)  # each count is a Fact, so it cites the records it was made from. The terminal takes its counts from the same function
-        return page(
-            request, "address.html", read_as=read_as, name_found_nobody=name_found_nobody, token=picks.put(identifications),
+        return list_page(
+            request, "address.html", identifications, read_as=read_as, name_found_nobody=name_found_nobody,
             heading=wording.address_heading(locations), locations=locations, unit=at.unit,
             in_unit=[shown[site] for site in at.in_unit[:MOST_AT_ADDRESS]], more_in_unit=not_listed_text(len(at.in_unit) - MOST_AT_ADDRESS),
             elsewhere=elsewhere[:MOST_AT_ADDRESS], more_elsewhere=not_listed_text(len(elsewhere) - MOST_AT_ADDRESS),
@@ -515,8 +550,8 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                 found_by_registered_name=found.found_by_registered_name,
                 trade_registration=found.trade_name.registration_number if trade_name_evidence(found) else "",   # the same test that gives a card its pill
             )
-        return page(
-            request, "shortlist.html", token=picks.put(identifications),
+        return list_page(
+            request, "shortlist.html", identifications,
             alone=bool(alone), candidates=cards, any_sites=any_sites, without_a_company=without_a_company, more_without_a_company=more_without_a_company,
             sites_hint=wording.SITES_HINT if not place_given and any(shown.sites and shown.sites.others for shown in cards) else "",
             tie="" if alone else wording.label_tie_text(labels),   # rule W7
@@ -529,6 +564,14 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             not_shown_line=wording.more_namesakes_text(short.tied_not_shown, short.city_given),
             not_shown=[labelled(candidate_for_page(found, "Strong", short.city_given, with_street=False)) for found in short.not_shown],   # only a Strong candidate is ever in not_shown. No street: these cannot be picked (Q140)
         )
+
+    @app.get("/results/{code}")
+    def results(request: Request, code: str):
+        """A list of companies that a search made less than an hour ago. No model call and no database: it is the page as it was made."""
+        kept = picks.page(code)
+        if not kept:                        # an hour has passed, the app was restarted, or there never was such a list
+            return page(request, "message.html", status=404, heading=wording.SEARCH_HEADING, message=wording.RESULTS_GONE, form=True)
+        return HTMLResponse(kept)
 
     @app.get("/company/{document_number}")
     def company(request: Request, document_number: str):
