@@ -36,12 +36,13 @@ CLOSED_LIENS_MANY = "{count} closed liens are shown below."
 CONFIRMED_ONLY = (
     "Datum links a lien or a license to a company by its name and ZIP code, or by the name alone when the record has no ZIP code. "
     "The street is not compared, and an ending such as LLC or INC can differ. "
-    "A lien or a license with another name or ZIP code, or with more than one possible match, is not shown, so this report can miss one."
+    "A lien or a license with another name or ZIP code, or with more than one possible match, is not shown, so this report can miss one. "
+    "A federal tax lien whose status the state's files leave unclear is not shown either."
 )
 # Rule W4: on EVERY report, with or without flags, in the same words. It says what the report
 # cannot see, and because it never changes it hints at nothing about one company. Until Dec 24, 2026 it
 # promised that a record "at a different address" is not shown. Rulings R1 and R3 never read the street,
-# and 1,259 of the 9,926 liens shown that night had another house number (decision d43).
+# and 1,259 of the 9,926 liens shown that night had another house number (decision d43). The last sentence is ruling R7 (decision d49).
 DISCLAIMER = "Sourced public-record facts, not advice. Verify on the official record before relying on them."
 # Word for word the disclaimer report.py has printed since October.
 
@@ -420,6 +421,9 @@ MATCH_CAUTIONS = {
 MAY_BE_DIFFERENT = {(True, False): "The street may be different.", (False, True): "The city may be different.", (True, True): "The address may be different."}
 DIFFERENT_PRINCIPAL = "You typed {typed}. The state has {recorded}."
 DIFFERENT_LOCATION = "You typed {typed}. Its location on record is at {recorded}."
+CHECK_THE_STREET = "Check the street."             # the record's street line is one that a card may not print (question Q140), so there is nothing to put beside the typed one (decision d49)
+STREET_IN_REPORT = "You typed {typed}. The address on record is in the report."
+STREET_BELOW = "You typed {typed}. The address on record is further down this page."      # the same line, on the report itself
 # Why a company is on a page's list, in one or two short sentences (Andres, Dec 24, 2026, on a draft). They stand in the one fold under the list,
 # and each follows from places.Fit, the comparison behind the card's label, so the two cannot disagree. The rules themselves, which are the same for
 # every search, are on the page "How Datum matches companies" (site_text.MATCHING_SECTIONS).

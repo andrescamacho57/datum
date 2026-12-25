@@ -53,7 +53,7 @@ FOOTER_PRIVACY = "Privacy"
 # Rule W4 holds: neither page uses a word of wording.BANNED_WORDS, so "credit" is not written even where the FCRA would name it.
 LEGAL_BETA = "Beta"
 TERMS_UPDATED = "Last updated December 17, 2026."
-PRIVACY_UPDATED = "Last updated December 24, 2026."   # a typed ZIP code is read and kept as the name and the city are (question Q105)
+PRIVACY_UPDATED = "Last updated December 25, 2026."   # the words read from a search are shown back (question Q165)
 LEGAL_CONTACT = "Questions go to"              # followed on the page by the contact address, as a link
 
 TERMS_TITLE = "Terms of use"
@@ -101,7 +101,7 @@ MATCHING_SECTIONS = (
     # places.what_fits(), at_the_street(), registered_place() and places.NEAR_MILES. tests/test_places.py puts each of these sentences beside the code.
     ("What the labels mean",
      ("Name and place match: the name and the place both match.",
-      "Name and city match: you typed a street too, and Datum did not match it to an address on record for the company in or near that place. The card shows the typed street beside the one on record when the record has a street line it can show.",
+      "Name and city match: you typed a street too, and Datum did not match it to an address on record for the company in or near that place. The card shows the typed street beside the one on record when the record has a street line it can show, and otherwise it says to check the street.",
       "Name and area match: the same, when it is the ZIP code, the county or a location within 25 miles that matches.",
       "Name and place match different records: the name is on one record of the company, and the location that matches the place you typed is on record under another name.",
       "Only the name matches: no record that Datum compared puts the company in the place you typed.",
@@ -126,7 +126,8 @@ PRIVACY_SECTIONS = (
     ("What you type",
      ("What you type in the search box is sent to Anthropic's Claude API, which reads the business name, city and street out of it. A ZIP code is read by Datum's own code. "
       "If that request fails, it is sent again, at most twice more. "
-      "Datum does not save what you typed, does not write it to a log and does not show it back on a page.",)),
+      "Datum does not save what you typed, does not write it to a log and does not show it back on a page. "
+      "The business name, street, city and ZIP code read from it are shown to you, for example above the results and in the search box.",)),
     # src/datum/extract.py, ask_model(): one call to the Messages API. The client in create_app_from_environment keeps the Anthropic
     # library's default of two retries after a failed request. src/datum/web/app.py, rule W6: the note arrives by POST and is never
     # logged, stored or shown back; tests/test_web.py checks all three.
