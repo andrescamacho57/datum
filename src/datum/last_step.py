@@ -18,7 +18,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
 from datum.name_ranking import FROM_BEFORE, NameLookup, Typed, Weighed, in_order, read_fields, row_of, weigh
-from datum.search import SHORTLIST_SIZE, Candidate, Company, TradeName, rank
+from datum.search import SHORTLIST_SIZE, Candidate, Company, TradeName, rank, street_parts
 
 HOLDS_ENOUGH, LETTERS_ENOUGH = 0.6, 0.75                    # a company the search before didn't find joins the list from here on: this much of the typed words, or of the letters
 LAST_STEP_SECONDS = 12.0                                    # after this much of a search's time the page goes on with the list from before (web.app)
@@ -35,11 +35,13 @@ class Reordered:
 def close_enough(one: Weighed) -> bool:
     """True when a name that was found only here is near enough to the typed one to be listed. In a small town even the nearest name can be a stranger.
 
-    The line was drawn on 4,700 test notes. The right company was found only here 409
-    times, and 9 of those fall under it. Without a line a page would list five strangers for
-    a name that nobody has.
+    The typed name alone is judged, without the town or the street that a reading can put into
+    it: PONTE VEDRA BEACH REALTY holds most of "Zorblat Ponte Vedra Beach" and nothing of Zorblat.
+    The line was drawn on 6,300 test notes. The right company was found only here 465 times, and 4 of those
+    fall under it.
     """
-    return one.measures["rec"] >= HOLDS_ENOUGH or one.measures["cmp"] >= LETTERS_ENOUGH
+    held, _, letters = one.without_town or one.own
+    return held >= HOLDS_ENOUGH or letters >= LETTERS_ENOUGH
 
 
 def put_in_order(lookup: NameLookup, companies: Callable[[list[str]], list[Company]], pool: list[Candidate], typed: Typed, business_name: str, city: str = "", zip_code: str = "") -> Reordered:
@@ -52,7 +54,9 @@ def put_in_order(lookup: NameLookup, companies: Callable[[list[str]], list[Compa
     before = [candidate.company.document_number for candidate in pool]
     ranked = in_order(weigh(lookup, typed, [row_of(candidate.company) for candidate in pool[:FROM_BEFORE]], before))
     known = {candidate.company.document_number: candidate for candidate in pool}
-    ranked = [one for one in ranked if one.row.document_number in known or close_enough(one)]
+    # With a typed house number and nobody found by the name so far, the page can still show who is at that address (question Q153). Only a company in the typed place is a better answer than that.
+    address_left = not pool and bool(street_parts(typed.street)[0])
+    ranked = [one for one in ranked if one.row.document_number in known or close_enough(one) and (one.in_reach or not address_left)]
     top = ranked[:SHORTLIST_SIZE]
     new = [one.row for one in ranked if one.row.document_number not in known]
 
@@ -76,7 +80,9 @@ def put_in_order(lookup: NameLookup, companies: Callable[[list[str]], list[Compa
     for row in carried:
         trade, held_before = trades.get(row.document_number), known[row.document_number]
         if trade and (held_before.trade_name is None or trade.registration_number != held_before.trade_name.registration_number):
-            listed[row.document_number] = replace(judged(held_before.company, trade), found_by_registered_name=held_before.found_by_registered_name)
+            found = replace(judged(held_before.company, trade), found_by_registered_name=held_before.found_by_registered_name)
+            if found.trade_every_word or not held_before.trade_every_word:     # never a name that agrees with less than the one the card has
+                listed[row.document_number] = found
 
     order = [one.row.document_number for one in ranked]
     order += [number for number in before if number not in set(order)]

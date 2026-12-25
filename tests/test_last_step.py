@@ -42,6 +42,22 @@ def test_a_company_found_only_here_joins_with_its_own_record_and_a_stranger_does
     assert numbers(found) == ["T1", "T3"] and found[0].company is not None and found[0].company.source_url and found[0].company.fetched_at == FETCHED
 
 
+@pytest.mark.parametrize("typed, town, street", [("Zorblat", "Ponte Vedra Beach", ""), ("Zorblat", "", "9 Harbor Lane Plaza"), ("Zorblat Ponte Vedra Beach", "", "")])
+def test_a_company_that_shares_only_the_typed_town_or_street_is_a_stranger(typed, town, street):
+    owner = company("T1", "PONTE VEDRA BEACH HARBOR LANE PLAZA REALTY LLC", city="PONTE VEDRA BEACH", zip_code="32082")
+    lookup = FakeNameLookup([row("T1", owner.entity_name, "32082", "PONTE VEDRA BEACH", "9 HARBOR LANE PLAZA"), row("T1", "PONTE VEDRA BEACH", "32082", "PONTE VEDRA BEACH", source="t", record_id="G1")], [trade("T1", "PONTE VEDRA BEACH", "G1")], towns=("PONTE VEDRA BEACH",))
+    assert put_in_order(lookup, FakePlaces([], [owner]).companies, [], read_fields(lookup, typed, town, "", street), typed, town).pool == []
+
+
+def test_a_note_with_an_address_whose_name_found_nobody_goes_on_to_the_address_unless_the_name_is_in_that_place():
+    away, there = company("T1", "QUILL HARBOR LLC", city="MIAMI", zip_code="33101"), company("T2", "QUILL HARBOR WORKS LLC", city="SAINT JOHNS", zip_code="32259")
+    def pool(*rows):
+        lookup = FakeNameLookup(rows)
+        return numbers(put_in_order(lookup, FakePlaces([], [away, there]).companies, [], read_fields(lookup, "Quill Harbor Painting", "", "32259", "814 A1A"), "Quill Harbor Painting", "", "32259").pool)
+    assert pool(row("T1", away.entity_name, "33101", "MIAMI")) == []
+    assert pool(row("T1", away.entity_name, "33101", "MIAMI"), row("T2", there.entity_name)) == ["T2"]
+
+
 def test_nobody_from_before_is_lost_not_even_past_the_part_that_is_weighed(monkeypatch):
     monkeypatch.setattr(step, "FROM_BEFORE", 2)
     companies = [company(f"T{at}", f"QUILL & FERN {word} LLC") for at, word in enumerate(("ALPHA", "BRAVO", "CHARLIE", "DELTA"))]
@@ -58,6 +74,13 @@ def test_the_card_carries_the_trade_name_that_brought_the_company_here():
     held_before = rank([], "Quil Fern South", "", limit=None, trade_names=[(owner, trade("T1", "HARBOR CAFE", "G1"))])
     kept, = again(held_before, lookup, [owner], "Quil Fern South", "32259").pool
     assert kept.trade_name.registration_number == "G2"
+    lookup = FakeNameLookup([row("T1", "QUIL FERN S", source="t", record_id="G4")], [trade("T1", "QUIL FERN S", "G4")])
+    whole = rank([], "Quill Fern South", "", limit=None, trade_names=[(owner, trade("T1", "QUILL FERN SOUTH MARKET", "G3"))])
+    kept, = again(whole, lookup, [owner], "Quill Fern South", "32259").pool
+    assert kept.trade_name.registration_number == "G3"                    # it holds every typed word, and the other doesn't
+    named = rank([company("T1", "QUILL FERN SOUTH LLC")], "Quill Fern South", "", limit=None)
+    kept, = again(named, lookup, [owner], "Quill Fern South", "32259").pool
+    assert kept.trade_name is None                                        # so does the registered name
 
 
 def test_a_company_whose_record_is_gone_since_the_lookup_table_was_built_is_left_out():
@@ -84,9 +107,9 @@ def test_a_company_found_by_the_name_of_a_location_shows_that_location_first():
 
 # --- the page ---
 
-def page(lookup, companies, **fields):
+def page(lookup, companies, places=(), **fields):
     note = {"business_name": "", "city": "", "street": "", "is_specific": True, **fields}
-    app, _ = make(extract=lambda typed: note, companies=companies, places=FakePlaces([], companies, MIDDLES))
+    app, _ = make(extract=lambda typed: note, companies=companies, places=FakePlaces(places, companies, MIDDLES))
     app.state.search_backend.name_lookup = lookup
     return client_for(app).post("/search", data={"note": "a note"})
 
@@ -105,7 +128,8 @@ def test_the_page_shows_the_list_from_before_when_the_step_fails(trouble, caplog
         def towns_among(self, keys):
             raise web.limits.SearchTookTooLong if trouble == "slow" else RuntimeError("relation company_name_places does not exist")
     one, other = company("L20000000001", "QUILL FERN LLC"), company("L20000000002", "QUILL FERN SOUTH LLC")
-    before, after = page(None, [one, other], business_name="Quill Fern"), page(Broken([]), [one, other], business_name="Quill Fern")
-    assert after.status_code == 200 and one.entity_name in after.text
+    stores = [place("91", "QUILL FERN MARKET", one.document_number, street="5 INVENTED BLVD", zip5="32259")]
+    before, after = page(None, [one, other], stores, business_name="Quill Fern"), page(Broken([]), [one, other], stores, business_name="Quill Fern")
+    assert after.status_code == 200 and one.entity_name in after.text and "5 Invented Blvd" in after.text      # the step alone is left out, and the locations stay
     assert [after.text.index(it.entity_name) < after.text.index(that.entity_name) for it, that in ((one, other),)] == [before.text.index(one.entity_name) < before.text.index(other.entity_name)]
     assert "company_name_places" not in caplog.text and "Quill" not in caplog.text
