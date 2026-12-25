@@ -3,7 +3,7 @@
 {% block title %}{{ w.ONE_COMPANY_HEADING if alone else w.SHORTLIST_HEADING }} | {{ w.APP_NAME }}{% endblock %}
 {% block content %}
 <h1>{{ w.ONE_COMPANY_HEADING if alone else w.SHORTLIST_HEADING }}</h1>
-{% if no_zip %}<p class="callout">{{ no_zip }}</p>{% endif %}
+{{ links.read_back(words_read) }}{% if no_zip %}<p class="callout">{{ no_zip }}</p>{% endif %}
 {% if tie %}<p class="callout"><strong>{{ tie }}</strong></p>{% endif %}
 {% if sites_hint %}<p class="note">{{ sites_hint }}</p>{% endif %}
 {% set namesakes %}{% if not_shown %}<p class="callout"><strong>{{ not_shown_line }}</strong></p>

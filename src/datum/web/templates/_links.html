@@ -51,3 +51,9 @@
 {% for fact in facts %}<li><span class="agree" aria-hidden="true">{{ w.CHECK_MARK }}</span> {{ fact.text }}</li>
 {% endfor %}</ul>
 {%- endmacro %}
+{# The next step on a card. The name behind it is only read aloud, because a list has this link once per company. #}
+{% macro open_report(address, name) %}<p class="open-report"><a href="{{ address }}">{{ w.OPEN_REPORT }}<span class="unseen"> {{ w.OPEN_REPORT_ALOUD.format(name=name) }}</span></a></p>
+{% endmacro %}
+{# What the search looked for, as the extraction step read it, and a way to the same words in the box below (decision d48). The typed note itself is never shown. No script: a browser puts the cursor in a box that a link points to. #}
+{% macro read_back(words) %}<p class="read-back"><span class="as-recorded">{{ w.READ_BACK.format(words=words) }}</span> <a href="#note">{{ w.EDIT_SEARCH }}<span class="unseen"> {{ w.EDIT_SEARCH_ALOUD }}</span></a></p>
+{% endmacro %}

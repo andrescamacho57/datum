@@ -324,6 +324,8 @@ button[aria-busy="true"]::before {              /* a small ring that turns, besi
 
 /* --- Lines of a page ----------------------------------------------------------------------------- */
 
+.read-back { display: flex; justify-content: space-between; color: var(--muted); font-size: var(--text-sm); }   /* the search as Datum read it, and Edit at the right */
+.read-back a { flex: none; white-space: nowrap; padding-inline-start: 1.1rem; padding-block: 0.85rem; margin-block: -0.85rem; }
 .read-as { color: var(--muted); font-size: var(--text-sm); }
 .callout { padding: var(--space-3) var(--space-4); border: 1px solid var(--rule); border-left: 4px solid var(--teal); border-radius: var(--radius); background: var(--surface); }   /* a message: the calm look's card, with the teal line every message has, whatever it says */
 .callout strong { font-weight: 500; }           /* the box already sets the line apart. Full weight on a message of twenty lines is hard to read */
@@ -483,7 +485,8 @@ article > .fold { margin-bottom: var(--space-2); }   /* a card's own fold, such 
 .summary .detail { display: block; color: var(--panel-muted); font-weight: 400; }
 h1.company { font-size: clamp(1.5rem, 6vw, var(--text-3xl)); }   /* a legal name can be long, and the four facts under it must fit on a phone's first screen */
 .open-record { margin-bottom: var(--space-2); }
-.open-record .as-link, .open-record a {         /* the next step after reading: the state's own page, drawn as the look's button */
+.open-report { margin-block: var(--space-4); }
+.open-record .as-link, .open-record a, .open-report a {   /* the next step: the report on a card, and the state's own page on a report, drawn as the look's button */
   display: flex;
   align-items: center;
   justify-content: center;
@@ -496,7 +499,7 @@ h1.company { font-size: clamp(1.5rem, 6vw, var(--text-3xl)); }   /* a legal name
   font-weight: 600;
   text-decoration: none;
 }
-@media (width >= 40rem) { .open-record .as-link, .open-record a { width: auto; } }
+@media (width >= 40rem) { .open-record .as-link, .open-record a, .open-report a { width: auto; } .open-report { display: flex; } }
 .open-record + .fold { margin-bottom: var(--space-5); }
 .back { margin: calc(-1 * var(--space-4)) 0 var(--space-5); }   /* closer to the fold above it than to the first section */
 .back .as-link { min-height: var(--tap); font-size: var(--text-sm); }
@@ -747,7 +750,7 @@ th[scope="row"] { width: 34%; padding-right: var(--space-4); font-weight: 600; }
   body { display: block; min-height: 0; font-size: 9.5pt; line-height: 1.35; }
   .wrap { max-width: none; padding-inline: 0; }
   main { padding-block: 0; }
-  .skip, .site-nav, .site-footer, .action, .again, .open-record, .back, form, .progress { display: none; }   /* nothing on paper that only a screen can use */
+  .skip, .site-nav, .site-footer, .action, .again, .open-record, .open-report, .read-back a, .back, form, .progress { display: none; }   /* nothing on paper that only a screen can use */
   .site-header { margin-bottom: 8pt; }
   h1, h1.company { font-size: 20pt; }
   h2 { font-size: 14pt; }

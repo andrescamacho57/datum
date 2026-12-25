@@ -22,7 +22,7 @@
 {% if candidate.different %}<p class="different"><strong>{{ candidate.different.headline }}</strong><br>{{ candidate.different.detail.text }}</p>
 {% endif %}{% if candidate.licenses %}{% with license = candidate.licenses[0] %}<p class="license"><strong>{{ w.LICENSE_LABEL }}:</strong> <span class="as-recorded">{{ license.text }}</span>{% if candidate.licenses|length > 1 %} {{ w.license_more_text(candidate.licenses|length - 1) }}{% endif %} <small>({{ w.LICENSE_CARD_NOTE }})</small></p>
 {% endwith %}{% endif %}{% for reason in candidate.reasons %}<p class="reason as-recorded">{{ reason.text }}{{ links.other_source(reason, candidate) }}</p>
-{% endfor %}{% set more = (1 if candidate.licenses else 0) + (first.records|length if first else 0) %}<div class="card-sources">
+{% endfor %}{% if token %}{{ links.open_report("/company/" ~ candidate.document_number ~ "?from=" ~ token, candidate.name.text) }}{% endif %}{% set more = (1 if candidate.licenses else 0) + (first.records|length if first else 0) %}<div class="card-sources">
 <p class="sources-label">{{ w.LABEL_SOURCES if more or candidate.trade_source else w.LABEL_SOURCE }}</p>
 <p class="source">{{ links.record_link(candidate.source, candidate.document_number) }}<span class="fetched">{{ candidate.source.fetched_line }}</span></p>
 {% if candidate.trade_source %}<p class="source">{% if candidate.trade_source_opens %}<span class="which-record">{{ candidate.trade_source.text }}</span> {{ links.record_link(candidate.trade_source, text=candidate.trade_source_opens) }}{% else %}{{ links.record_link(candidate.trade_source, text=candidate.trade_source.text) }}{% endif %}<span class="fetched">{{ candidate.trade_source.fetched_line }}</span></p>

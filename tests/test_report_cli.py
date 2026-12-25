@@ -752,7 +752,7 @@ def test_the_terminal_and_the_web_app_give_the_same_kind_of_answer_and_the_same_
     talk = Talk(["0", ""] if listed else [""])                           # look at the list and pick nothing, or add nothing, so the run stops
     assert run(talk, tmp_path, note="a note", fields=fields, companies=companies) is None and list(tmp_path.iterdir()) == []   # 0, or nothing to pick: no report
     assert kind_on_the_page(page) == kind_in_the_terminal(talk) == kind, label
-    on_the_page = re.findall(r'href="/company/(T\d{11})\?from=', page)
+    on_the_page = re.findall(r'<h[23]><a href="/company/(T\d{11})\?from=', page)
     numbered = [at for at, line in enumerate(talk.said) if re.match(r"\d+\. ", line)]
     in_the_terminal = [re.search(r"\((T\d{11})\)", talk.said[at]).group(1) for at in numbered]
     assert on_the_page == in_the_terminal, label                           # the same companies, in the same order
