@@ -40,8 +40,11 @@ Making a guard on one of these weaker counts too, wherever it is written, such a
 ## How deep to review
 
 - **Everyday changes** get one review by one fresh reviewer. Nobody reads the fixes again, unless a fix changed how Datum behaves.
-- **Careful changes** are matching, report words, privacy, security, downloads, loads, public pages, and what steers later work: briefs, rulings and skills. They get a new review after each round of fixes until one finds nothing Important, three at most. When code under `src/` changes, run `/security-review` too.
-- If the third review still finds an Important problem, stop patching and start again with a different approach. If that fails too, tell Andres.
+- **Careful changes** are matching, report words, privacy, security, downloads, loads, public pages, and what steers later work: briefs, rulings and skills. They get a new review after each round of fixes until one finds nothing Important. When code under `src/` changes, run `/security-review` too.
+- **A review that finds only nits is the last one.** Fix them and merge, without another review. Leave out a fix that would change how Datum behaves: it gets a pull request of its own.
+- **Reviews end, so that a dead end can't use up the week.** After the third review, go on only when the latest one found fewer Important problems than the one before. The fifth is the last in any case.
+- **When the reviews end with an Important problem open, the change doesn't go live.** Drop it, or start over once with a smaller version, under the same limits. If that one ends the same way, drop it.
+- **A dropped change doesn't become a question for Andres.** Close its pull request with the reason, and put one line in the day's message to them that also says what stays broken. When Andres asked for the change, tell them what was tried and what you recommend.
 
 ## What a finding looks like
 

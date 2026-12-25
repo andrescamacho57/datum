@@ -414,5 +414,13 @@
   "why": "Andres's answer of Dec 25, 2026 to question Q81. 60,084 of the 477,133 trade names that a search can find run out on Dec 31, 2026, the renewed ones included, because Datum learns of a renewal only from the state's next whole list, in January. Leaving them out would have hidden many shops that are still registered. The note claims only what the state's list says.",
   "status": "Approved",
   "revisit": "When the January 2027 list is loaded: count how many of the 60,084 were renewed. If few were, leaving them out is the better rule for the end of 2027."
+ },
+ {
+  "id": "d52",
+  "date": "Dec 25, 2026",
+  "decision": "The number of review rounds no longer sends a change to Andres. After the third review, a change goes on only when the latest review found fewer Important problems than the one before, and the fifth review is the last. With an Important problem still open it is dropped, or started over once with a smaller version under the same limits. A dropped change gets one line in the day's message, and it never goes live with the problem open. This replaces the answer to question Q65.",
+  "why": "Andres's answer of Dec 25, 2026. A change that was on none of the six items of the owner's list came to them only because of its review rounds, and that worked like a seventh item. They also asked that a dead end can't use up a lot of the usage allowance, and that is why the reviews end.",
+  "status": "Approved",
+  "revisit": "With the scorecard: how many changes needed a fourth or fifth review, and how many were dropped."
  }
 ]
