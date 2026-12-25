@@ -66,6 +66,8 @@
 {% macro lien_files_through_rows() %}
     {#- The last day the federal lien files loaded cover. The lien caveat says
         "through" this date, so both marts must read one value.
+        int_federal_liens_status reads it too, to tell whether a lien is past
+        its expiration date (ruling R38).
         For a daily file that is its own date. A full list can be dated a few
         days after the last thing it holds: the one dated 2026-10-03 stops at
         Oct 1. So a list goes through the day of its newest lien or of its
@@ -120,14 +122,25 @@
             case when s.discharge_recorded_on is not null
                  then 'Certificate of discharge recorded on ' || to_char(s.discharge_recorded_on, 'YYYY-MM-DD') || '.' end,
             case when s.missing_from_snapshot_on is not null
-                 then 'Not on the state''s list of active federal liens of ' || to_char(s.missing_from_snapshot_on, 'YYYY-MM-DD') || '.' end
+                 then 'Not on the state''s list of active federal liens of ' || to_char(s.missing_from_snapshot_on, 'YYYY-MM-DD') || '.' end,
+            case when s.is_refiled
+                 then 'Notice of refiling on record' || coalesce(', filed ' || to_char(s.refiled_on, 'YYYY-MM-DD'), '') || '.' end,
+            case when s.expiration_date is not null
+                      and s.closed_reason is distinct from 'certificate_of_release'
+                 then 'The state''s file gives ' || to_char(s.expiration_date, 'YYYY-MM-DD') || ' as its expiration date'
+                      || case when s.closed_reason = 'past_expiration_date'
+                              then ', and shows no refiling through ' || to_char(t.through_date, 'YYYY-MM-DD')
+                              else '' end
+                      || '.' end
         ), ' '), '')                                 as status_note,
         -- The events on the lien, as facts. array_construct_compact builds a
         -- list and drops the NULLs; array_to_string joins what is left with
         -- a space; nullif turns an empty result into NULL. A discharge is
         -- stated, not interpreted (ruling R6). The third line is why a lien
         -- with no release is closed, and which list says so. The release
-        -- stays first, because it says most about why the lien is closed.
+        -- stays first, because it says most about why the lien is closed. The
+        -- last two are ruling R38: the expiration date stands on every lien
+        -- but a released one, where it says nothing more.
 
         'sunbiz_flr'                                 as source,
         s.filing_doc_number                          as source_record_id,
@@ -146,7 +159,7 @@
 
         'Open or closed is read from the state''s federal lien files through '
             || to_char(t.through_date, 'YYYY-MM-DD')
-            || '. A release filed after that date is not reflected. The state''s files carry no dollar amount.' as caveat,
+            || '. A release or a refiling filed after that date is not reflected. The state''s files carry no dollar amount.' as caveat,
         -- Two single quotes inside a text value make one apostrophe.
 
         {% if possible_match -%}
