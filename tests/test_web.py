@@ -46,7 +46,7 @@ FIELDS = {"business_name": "Invented Air Conditioning", "city": "Boynton Beach",
 W4_WORDS = ("clean", "safe", "risky", "trustworthy", "reliable", "credit", "score", "recommend")   # typed out, not read from wording.py
 BANNED = re.compile(r"\b(" + "|".join(W4_WORDS) + ")", re.IGNORECASE)
 W4_SENTENCE = ("Datum links a lien or a license to a company by its name and ZIP code, or by the name alone when the record has no ZIP code. "
-               "The street is not compared, and neither is an ending such as LLC or INC. A lien or a license with another name or ZIP code, or with more than one possible match, is not shown, so this report can miss one.")
+               "The street is not compared, and an ending such as LLC or INC can differ. A lien or a license with another name or ZIP code, or with more than one possible match, is not shown, so this report can miss one.")
 WEB = Path(web.__file__).resolve().parent   # src/datum/web/
 
 

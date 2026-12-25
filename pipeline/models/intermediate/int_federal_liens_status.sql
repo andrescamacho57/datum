@@ -15,6 +15,11 @@
 -- the state published it before the last day the snapshot covers (STEP 6,
 -- question Q155).
 --
+-- A lien whose expiration date has passed is closed too, unless a refiling is
+-- on record (ruling R38). The state takes a lapsed lien off its next list, so
+-- without this rule a lien that ran out after the newest list would stay open
+-- here for up to three months.
+--
 -- Where the status comes from (ruling R5): the FILINGS file only. The status
 -- letter repeated on debtor and secured-party rows is ignored.
 --
@@ -48,6 +53,7 @@ with filing_rows as (
         filing_date,
         filing_status,                               -- A active, L lapsed, T terminated (the authority, ruling R5)
         cancellation_date,                           -- NULL on every lien but one
+        expiration_date,                             -- the day the lien lapses, unless the IRS files it again
         source_kind,                                 -- 'quarterly' or 'daily'
         published_on,                                -- the date the state published the file the lien is in
         source_file
@@ -191,6 +197,27 @@ releases as (
     group by filing_doc_number
 ),
 
+refilings as (
+    -- STEP 4c: per lien, the latest notice of refiling. The state writes RNC
+    -- or RNL for it.
+    select
+        filing_doc_number,
+        max(event_filing_date)                       as refiled_on
+        -- For the report's wording only. NULL when no date could be read, and
+        -- the lien still counts as refiled.
+    from {{ ref('stg_sunbiz__flr_events') }}
+    where action_code in ('RNC', 'RNL')
+    group by filing_doc_number
+),
+
+files_through as (
+    -- STEP 4d: the last day the lien files loaded cover (macros/flag_rules.sql).
+    -- A lien is past its expiration date when the date lies before this day.
+    -- Today's date would not do: a refiling made after this day is not in the
+    -- files, so a lien that ran out since then can't be called closed.
+    {{ lien_files_through_rows() }}
+),
+
 discharges as (
     -- STEP 5: per lien, the latest certificate of discharge, whenever it
     -- was published.
@@ -241,10 +268,21 @@ reasons as (
             -- file must also have been published before the day of the
             -- snapshot's newest lien, because that last day may be only partly
             -- in it and nothing later is in it.
+
+            when f.expiration_date < t.through_date
+                 and f.expiration_date > f.filing_date
+                 and n.filing_doc_number is null     then 'past_expiration_date'
+            -- Ruling R38. The second line leaves a mistyped date alone: a lien
+            -- can't run out before it was filed. The third is TRUE when no
+            -- refiling is on record. This reason stands last, so a lien with a
+            -- release, or one the state's list dropped, keeps the reason it had.
         end                                          as closed_reason
     from filing_rows as f
     cross join latest_snapshot as s
     -- cross join = attach the single snapshot row to every lien.
+    cross join files_through as t
+    left join refilings as n
+        on n.filing_doc_number = f.filing_doc_number
     left join releases as r
         on r.filing_doc_number = f.filing_doc_number
 )
@@ -266,6 +304,10 @@ select
     -- The date and the name of the snapshot that no longer lists the lien.
     -- NULL when the lien is open, or closed for another reason.
 
+    case when c.closed_reason = 'past_expiration_date' then t.through_file end as no_refiling_in_file,
+    -- The newest events file, which holds no refiling of a lien that ran out.
+    -- NULL when the lien is open, or closed for another reason.
+
     r.released_on,
     -- The filing date of the certificate of release that closed it. For the
     -- report's wording only: NULL does not mean "not released".
@@ -273,6 +315,13 @@ select
     d.discharge_recorded_on,
     -- The date of any certificate of discharge. A fact to show, not a
     -- status: the lien is open or closed regardless of it (ruling R6).
+
+    f.expiration_date,
+    -- The date the state's file gives for the lien to run out (ruling R38).
+
+    n.filing_doc_number is not null                  as is_refiled,
+    n.refiled_on,
+    -- Whether a refiling is on record, and the date of the latest one.
 
     (   f.cancellation_date is not null
      or o.filing_doc_number is not null
@@ -297,7 +346,9 @@ select
 from filing_rows as f
 inner join reasons as c        on c.filing_doc_number = f.filing_doc_number
 cross join latest_snapshot as s
+cross join files_through as t
 left join releases as r        on r.filing_doc_number = f.filing_doc_number
 left join discharges as d      on d.filing_doc_number = f.filing_doc_number
+left join refilings as n       on n.filing_doc_number = f.filing_doc_number
 left join odd_party_rows as o  on o.filing_doc_number = f.filing_doc_number
--- LEFT JOINs: most liens have no release, no discharge and no odd row.
+-- LEFT JOINs: most liens have no release, no discharge, no refiling and no odd row.

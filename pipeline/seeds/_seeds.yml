@@ -159,9 +159,9 @@ seeds:
           # possible match that carries it.
           - accepted_values:
               arguments:
-                values: ['before_company_filed', 'date_unknown', 'no_entity_word', 'several_companies', 'several_companies_same_zip', 'several_similar_names', 'several_similar_names_same_zip', 'zip_differs', 'zip_unreadable']
-          # The nine reasons the linking macro can give an AMBIGUOUS link
-          # (macros/company_matching.sql). A tenth must be added here on purpose.
+                values: ['before_company_filed', 'date_unknown', 'exact_name_elsewhere', 'no_entity_word', 'several_companies', 'several_companies_same_zip', 'several_similar_names', 'several_similar_names_same_zip', 'zip_differs', 'zip_unreadable']
+          # The ten reasons the linking macro can give an AMBIGUOUS link
+          # (macros/company_matching.sql). An eleventh must be added here on purpose.
       - name: is_shown
         data_tests:
           - not_null
