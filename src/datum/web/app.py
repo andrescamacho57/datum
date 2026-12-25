@@ -61,7 +61,7 @@ Four rules shape this file (docs/prompts/florida_master.md, section 6):
 
 Two spending caps guard the extraction step, the one part of a search that is billed (Dec 17, 2026,
 for the public beta): a number of searches per network address in a sliding window, and a number of
-calls a day for the whole app. When either is reached the page says to try again later and no call
+calls a day for the whole app. When either is reached the page says so, and how long the wait is for the first, and no call
 is made. src/datum/web/limits.py holds both and the settings that size them. It also holds the time one
 request may keep the database busy, after which Postgres stops the question it is on (Dec 24, 2026).
 
@@ -467,7 +467,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         """The note comes in the BODY of a POST. From here it goes to the extraction step and nowhere else."""
         visitor = limits.visitor_address(request.client.host if request.client else "", request.headers, caps.client_ip_header)
         if not caps.searches.allow(visitor):    # checked before anything else, so a script that sends empty notes is slowed down too
-            return page(request, "message.html", status=429, heading=wording.SEARCH_HEADING, message=site_text.LIMIT_VISITOR, form=False)
+            return page(request, "message.html", status=429, heading=wording.SEARCH_HEADING, message=site_text.limit_visitor_text(caps.searches.minutes_to_wait(visitor)), form=False)
         note = note.strip()
         if not note:
             return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.NOTE_EMPTY, form=True)

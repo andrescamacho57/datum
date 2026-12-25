@@ -2150,7 +2150,12 @@ def test_a_visitor_over_the_search_limit_is_asked_to_try_later_and_no_model_call
     first, other = client_for(app), client_for(app, address="::1")
     assert [first.post("/search", data={"note": NOTE}).status_code for _ in range(3)] == [200, 200, 200]
     refused = first.post("/search", data={"note": NOTE})
-    assert refused.status_code == 429 and site_text.LIMIT_VISITOR in seen(refused.text)
+    assert refused.status_code == 429 and "You can search again in about 10 minutes." in seen(refused.text)
+    clock.now += 8 * 60 + 30
+    assert "You can search again in about 2 minutes." in seen(first.post("/search", data={"note": NOTE}).text)   # 90 seconds are left: the page never names a shorter wait than the real one
+    clock.now += 31
+    assert "You can search again in about a minute." in seen(first.post("/search", data={"note": NOTE}).text)
+    clock.now -= 9 * 60 + 1
     assert len(handed) == 3 and "INVENTED AIR CONDITIONING" not in refused.text   # no fourth call, and no company on the page
     assert other.post("/search", data={"note": NOTE}).status_code == 200          # another address still has its own allowance
     clock.now += 10 * 60                                                          # the window slides past the first three searches
@@ -2239,7 +2244,7 @@ def test_the_real_start_in_public_mode_opens_every_page_and_keeps_the_caps(monke
     assert home.status_code == 200 and "www-authenticate" not in home.headers
     visitor.post("/search", data={"note": NOTE})
     refused = visitor.post("/search", data={"note": NOTE})
-    assert refused.status_code == 429 and site_text.LIMIT_VISITOR in seen(refused.text)
+    assert refused.status_code == 429 and "You can search again in about 10 minutes." in seen(refused.text)
     monkeypatch.setenv("APP_PUBLIC", "Yes")                               # anything but exactly "yes" keeps the code, and there is none
     with pytest.raises(RuntimeError, match="will not start"):
         web.create_app_from_environment()

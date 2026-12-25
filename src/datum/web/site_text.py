@@ -281,9 +281,10 @@ CLOSING_STATUS = "Datum is in development."     # the old public page's own line
 
 # --- When a limit is reached (src/datum/web/limits.py, Dec 17, 2026) -----------------------------
 # Each is shown instead of a result. For the first two no call to the extraction step is made.
-LIMIT_VISITOR = "That's a lot of searches in a few minutes. Please try again in a little while."
-# One network address ran more searches in the window than APP_SEARCHES_PER_VISITOR allows. No time is named, because the
-# window slides: the next search is allowed as soon as the oldest one in it is old enough.
+LIMIT_VISITOR_ONE = "That's a lot of searches in a few minutes. You can search again in about a minute."
+LIMIT_VISITOR_MANY = "That's a lot of searches in a few minutes. You can search again in about {count} minutes."
+# One network address ran more searches in the window than APP_SEARCHES_PER_VISITOR allows. The window slides, so the wait
+# is the time until the oldest search in it is old enough (limits.minutes_to_wait).
 LIMIT_TODAY = "Datum has reached its search limit for today. Please try again later."
 # The whole app made APP_MODEL_CALLS_PER_DAY calls to the extraction step in this UTC day. "Later" and not "tomorrow",
 # because the UTC day ends at 7 or 8 in the evening in Florida.
@@ -291,3 +292,7 @@ LIMIT_TIME = "That search took too long, so Datum stopped it and no company is s
 # The database had no answer within SEARCH_SECONDS, and the model was already asked. The full name helps when one common
 # word was typed. The wait helps when it was the full name and the database was busy. A city would make nothing faster,
 # because it only orders what the lookup found.
+
+
+def limit_visitor_text(minutes: int) -> str:
+    return LIMIT_VISITOR_ONE if minutes == 1 else LIMIT_VISITOR_MANY.format(count=minutes)
