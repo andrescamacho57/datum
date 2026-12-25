@@ -77,9 +77,10 @@ import time                                 # a clock for forgetting old shortli
 from collections import OrderedDict         # a dict that remembers the order things were added in, to drop the oldest first
 from collections.abc import Callable        # the types of the functions passed in
 from contextlib import AbstractContextManager   # the type of "something you open with `with`"
-from datetime import date                   # the day a report is built
+from datetime import UTC, date, datetime   # the day a report is built
 from pathlib import Path                    # where the templates and the style sheets are
 from urllib.parse import quote_plus         # writes an address into a link: a space as +, a comma as %2C
+from zoneinfo import ZoneInfo               # Eastern time, for the day a report is built
 
 from fastapi import FastAPI, Form, Request                    # the app, a form field, and the incoming request
 from fastapi.exceptions import RequestValidationError          # what the framework raises for a form it cannot read
@@ -96,6 +97,7 @@ from datum.search import AddressMatches, SearchBackend, address_after_no_name, a
 from datum.web import limits, site_text
 
 HERE = Path(__file__).resolve().parent                     # src/datum/web/
+EASTERN = ZoneInfo("America/New_York")                      # python:3.12-slim carries the time zone files, so the image needs no package for this
 MOST_AT_ADDRESS = 50                                        # how many locations one section of an address page lists: a mall can have over two hundred
 MOST_ON_COMPANY = 5                                         # how many locations at the address the card of a company there lists
 MOST_WITHOUT_A_COMPANY = 5                                  # how many locations a name search lists that no record ties to a company
@@ -214,8 +216,17 @@ def code_given(header: str | None) -> str | None:
     return password if colon else None
 
 
+def florida_today(now: Callable[[], datetime] = lambda: datetime.now(UTC)) -> date:
+    """Today's date in Florida's Eastern time.
+
+    The host's clock runs on UTC, which is already on the next day from 7 PM Eastern (8 PM in summer). Read from that clock, a
+    report opened in the evening is dated tomorrow, and a license or a trade name leaves it hours before its last day is over.
+    """
+    return now().astimezone(EASTERN).date()
+
+
 def create_app(access_code: str, extract: Callable[[str], dict], open_backends: OpenBackends,
-               today: Callable[[], date] = date.today, local_only: bool = True, caps: limits.Caps | None = None,
+               today: Callable[[], date] = florida_today, local_only: bool = True, caps: limits.Caps | None = None,
                public: bool = False) -> FastAPI:
     """Build the app. Unless it is public, it refuses to be built without an access code (rule W8: a forgotten setting locks the app, it does not publish it)."""
     if not public and (not access_code or not access_code.strip()):   # missing, empty, or only spaces: none of them is a code
