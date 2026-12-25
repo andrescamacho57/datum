@@ -36,7 +36,7 @@ from datum.places import FakePlaces
 from datum.report_builder import FakeReportBackend, LicenseRow, TradeNameRow
 from datum.search import FakeBackend, TradeName
 from datum.web import limits, site_text
-from datum.web.app import Picks, code_given, create_app, other_machines_allowed
+from datum.web.app import Picks, code_given, create_app, florida_today, other_machines_allowed
 
 CODE = "a-throwaway-code-for-tests"         # not a secret: it exists only inside this file
 NOTE = "invented air conditioning boynton beach, ask for the owner Jane Q Doe, cell 904-555-0100"
@@ -2853,3 +2853,35 @@ def test_the_privacy_page_gives_the_day_its_words_last_changed_and_the_terms_pag
     browser = client_for(make()[0])
     assert "Last updated December 24, 2026." in seen(browser.get("/privacy").text)     # the day it began to name a typed ZIP code
     assert "Last updated December 17, 2026." in seen(browser.get("/terms").text)
+
+
+@pytest.mark.parametrize(("clock", "day"), [
+    ("2026-12-25T01:37:00+00:00", date(2026, 12, 24)),      # 8:37 PM on Dec 24 in Florida: the live site said Dec 25
+    ("2026-12-25T04:59:59+00:00", date(2026, 12, 24)),      # one second before midnight there, in winter
+    ("2026-12-25T05:00:00+00:00", date(2026, 12, 25)),
+    ("2026-07-02T03:59:59+00:00", date(2026, 7, 1)),        # the same second in summer, when Florida is four hours behind UTC and not five
+    ("2026-07-02T04:00:00+00:00", date(2026, 7, 2)),
+])
+def test_a_day_ends_at_midnight_in_florida(clock, day):
+    assert florida_today(lambda: datetime.fromisoformat(clock)) == day
+
+
+def test_a_report_opened_in_the_evening_carries_floridas_date_and_keeps_what_runs_out_that_day(monkeypatch):
+    # No `today` is handed to the app here, as in the real start, so this reads the clock the live site reads.
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2027, 1, 1, 0, 30, tzinfo=timezone.utc).astimezone(tz)   # 7:30 PM on Dec 31, 2026 in Florida
+
+    monkeypatch.setattr(web, "datetime", Clock)
+    name = TradeNameRow("G00000000000", "INVENTED EVENING NAME", "https://dos.fl.gov/sunbiz/search/", datetime(2026, 12, 3, tzinfo=timezone.utc), False)
+    backend = FakeReportBackend(fx.load_companies(), fx.load_flags(), fx.load_sources(), trade_names={fx.LIEN_COMPANY: [(name, date(2026, 12, 31))]})
+
+    @contextmanager
+    def open_backends():
+        yield FakeBackend([]), backend, FakePlaces()
+
+    app = create_app(CODE, lambda note: {}, open_backends)
+    page = as_user(app, "datum", CODE).get("/company/" + fx.LIEN_COMPANY).text
+    assert "Report built 2026-12-31" in page
+    assert "INVENTED EVENING NAME" in page                  # its last day is Dec 31, and that day is not over
