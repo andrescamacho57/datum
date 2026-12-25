@@ -828,7 +828,6 @@ class AtAddress:
     in_unit: tuple[Site, ...] = ()          # the sites on record in that unit
     others: tuple[Site, ...] = ()           # every other site at the address, in the order of their units
     left_out: tuple[Site, ...] = ()         # the sites whose company is not active, which a page counts and does not list (without_inactive)
-    left_out_in_unit: bool = False          # True when one of those is in the typed unit, so that no page says nothing is on record there
 
 
 def words_on_record(line: str) -> list[str]:
@@ -845,7 +844,7 @@ def words_on_record(line: str) -> list[str]:
     return sorted(words - kinds_and_directions)
 
 
-def sites_at(backend: PlacesBackend, street: str, city: str = "", zip_code: str = "") -> AtAddress:
+def sites_at(backend: PlacesBackend, street: str, city: str = "", zip_code: str = "", typed_unit: str = "") -> AtAddress:
     """The sites on record at a typed street address. The road is compared as address_search() compares one (rule S5).
 
     When a site is at exactly the typed address, only those are listed. Without one, the
@@ -853,8 +852,10 @@ def sites_at(backend: PlacesBackend, street: str, city: str = "", zip_code: str 
     with a wrong word. Every site is shown with its own address. The town works the same way: the sites in the typed city or ZIP code, with
     those that share a ZIP code with them, because one record can say JACKSONVILLE and
     another SAINT JOHNS for the same block. When none is there, the sites within NEAR_MILES.
+    `typed_unit` is the unit as the note gives it ("#8"), for a street that holds none itself.
     """
     line, unit = split_unit(street)
+    unit = unit or split_unit(f"1 {typed_unit}")[1]      # read the way a record's is, with a number in front as a street line has
     typed_road = road(line)
     if not typed_road.number:
         return AtAddress(unit)
@@ -889,7 +890,7 @@ def without_inactive(at: AtAddress, companies: dict[str, Company]) -> AtAddress:
         return not site.document_number or site.document_number in companies and companies[site.document_number].status_code == "A"
     in_unit, others = tuple(filter(stays, at.in_unit)), tuple(filter(stays, at.others))
     left_out = tuple(site for site in at.in_unit + at.others if not stays(site))
-    return AtAddress(at.unit, in_unit, others, left_out, len(in_unit) < len(at.in_unit))
+    return AtAddress(at.unit, in_unit, others, left_out)
 
 
 def address_order(active: tuple[Company, ...], at: AtAddress) -> list[str]:

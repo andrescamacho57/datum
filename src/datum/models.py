@@ -262,7 +262,7 @@ class Identification(Frozen):
 
 
 class Extracted(Frozen):
-    """What the extraction step read from a note, checked: five texts and a yes-or-no. The note itself is not here."""
+    """What the extraction step read from a note, checked: its texts and a yes-or-no. The note itself is not here."""
 
     business_name: str
     city: str
@@ -270,6 +270,7 @@ class Extracted(Frozen):
     is_specific: bool                       # False = the note names no business, so the search must ask and not answer
     zip_code: str = ""                      # the Florida ZIP code typed in the note, five digits. "" when there is none
     name_with_zip: str = ""                 # the business's name with that number in it, when the model read it so. It can be a part of the name: search.name_or_zip_code() looks
+    unit: str = ""                          # the unit typed right behind the street, such as "#8". Only the locations on record are compared with it (places.sites_at)
 
 
 def read_extracted(reply: dict) -> Extracted:
@@ -278,8 +279,8 @@ def read_extracted(reply: dict) -> Extracted:
     The reply comes from a model, so it is checked like any outside input: a missing field,
     a number where a text belongs, or a text where True or False belongs is an error. A city
     or a street the reply leaves empty (or sends as nothing at all) is an empty text. Spaces
-    around a value are removed, so a city of three spaces is no city. The ZIP code, and
-    the name with it, are not the model's: extract.py adds them, and a reply without them has none.
+    around a value are removed, so a city of three spaces is no city. The ZIP code, the
+    name with it, and the unit are not the model's: extract.py adds them, and a reply without them has none.
     """
     return Extracted(
         business_name=reply["business_name"].strip(),
@@ -288,6 +289,7 @@ def read_extracted(reply: dict) -> Extracted:
         is_specific=reply["is_specific"],
         zip_code=reply.get("zip_code", ""),
         name_with_zip=reply.get("name_with_zip", ""),
+        unit=reply.get("unit", ""),
     )
 
 

@@ -90,6 +90,7 @@ load_dotenv()                    # look for a .env file, starting in this file's
 REPO_ROOT = Path(__file__).resolve().parents[2]          # this file is src/datum/extract.py → go up 2 folders to ~/datum
 sys.path.insert(0, str(REPO_ROOT / "src"))               # so `import datum.search` works when this file is run as a script
 
+from datum.places import split_unit   # noqa: E402
 from datum.search import FILLER_WORDS, city_key, name_key, without_suffixes   # noqa: E402  (the path line above has to come first)
 
 TEST_SET = REPO_ROOT / "pipeline" / "seeds" / "test_set.csv"            # the default input: the hand-checked test cases
@@ -347,8 +348,37 @@ def name_without_zip_code(name: str, zip_code: str) -> str | None:
     return kept if usable([without_suffixes(f"{zip_code} {name_key(kept)}")]) else ""   # without_suffixes() takes INC off only behind another word
 
 
+ENDS = r"(?= ?(?:,|$))"                                                  # a comma or the note's end comes next
+UNIT_NUMBER = r"(?![0-9]+(?:st|nd|rd|th)\b|[0-9]{3} [0-9]{3}[ -])[a-z]{0,2}-?[0-9][a-z0-9]{0,4}(?:-[a-z0-9]{1,3})?"   # not 2ND FLOOR, and not a phone number
+SPACE = r"[ .:]{0,2}(?:# ?)?"                                               # between the word and its number: "ste. #200"
+BUILDING = rf"\b(?:bldg|building)\b{SPACE}(?:[a-z]?[0-9]{{1,4}}[a-z]?|[a-z])\b[ ,.]{{0,3}}"
+TYPED_UNIT = re.compile(rf"[ ,.]{{0,3}}(?:{BUILDING})?(\b(?:ste|suite|unit|apt|apartment)\b{SPACE}(?:{UNIT_NUMBER}|[b-hj-z]|[ai]{ENDS})|\# ?(?:(?!1\b){UNIT_NUMBER}|1{ENDS}|[a-z]{ENDS}))(?![\w-])",
+                        re.ASCII | re.IGNORECASE)
+# A unit as it stands right behind a street: "#8", "suite 200", "unit B", or the suite behind "building 4". A building alone is
+# none, because suite 4 is another place than building 4. "#1 roofer" and "apt a few doors down" are none either.
+# Every repeat has a small limit, because a run of spaces between two open ones once took minutes. typed_unit() makes each run one space.
+
+
+def typed_unit(note: str, street: str, business_name: str) -> str:
+    """The unit a note gives right behind its street, as it was typed: "#8" for "11112 San Jose Blvd #8, Jacksonville". "" when there is none.
+
+    Plain code, no model (CLAUDE.md rule 1). The prompt asks for the house number and the
+    street, so the model leaves the unit out. It stays apart from the street, because the
+    search by address compares a street's words: with "#8" among them, a company on SW 8 ST
+    would match. There is none when the street is not in the note as the model gives it,
+    when the street holds a unit already, or when the number is a word of the business name.
+    """
+    note, street = " ".join(note.split()), " ".join(street.split())
+    if not street or split_unit(street)[1]:
+        return ""
+    typed = re.search(rf"(?<!\w){re.escape(street)}(?!\w)", note, re.IGNORECASE)
+    found = typed and TYPED_UNIT.match(note, typed.end())
+    unit = found[1] if found else ""
+    return "" if set(name_key(unit).split()[-1:]) & set(name_key(business_name).split()) else unit
+
+
 def extract_fields(client: anthropic.Anthropic, note: str) -> dict:
-    """The extraction step, as the app and the command run it: one call to Claude, its reply as read_reply() checked it, the typed ZIP code beside it, and the place taken off the end of the name when the reply gives it twice.
+    """The extraction step, as the app and the command run it: one call to Claude, its reply as read_reply() checked it, the typed ZIP code and the typed unit beside it, and the place taken off the end of the name when the reply gives it twice.
 
     The code fallback is not applied (question Q99): a reply with no business name and no
     street goes to the search as it came, and the app asks for more details.
@@ -356,6 +386,7 @@ def extract_fields(client: anthropic.Anthropic, note: str) -> dict:
     fields = ask_model(client, note)
     zip_code = typed_zip_code(note, fields["street"])
     fields = {**fields, **{name: zip_code_off_the_end(fields[name], zip_code) for name in ("city", "street")}}
+    fields["unit"] = typed_unit(note, fields["street"], fields["business_name"])
     as_read = place_out_of_name(fields)                    # the name with the number where the model left it
     name = name_without_zip_code(as_read["business_name"], zip_code)
     if name is None:
