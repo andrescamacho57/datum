@@ -62,6 +62,7 @@ FROM (
          filing_type,                                      -- the state's code for the kind of company
          file_date,                                        -- the date on record with the state
          principal_address_1,                              -- street
+         principal_address_2,                              -- the line under it, often a suite. Empty when there is none
          principal_city,
          principal_state,
          principal_zip,
