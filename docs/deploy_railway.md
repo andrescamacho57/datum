@@ -1,65 +1,70 @@
-# Deploying the public beta on Railway
+# Datum on Railway: how it was deployed, and how to do it again
 
-Written on Dec 17, 2026, for decision d37 in `docs/decisions.json`: Datum opens as a public beta on Railway Pro, at both datumriskservices.com and app.datumriskservices.com, with no access code and no Cloudflare Access lock. **Nothing here has been run.** No account was created and nothing was deployed or bought. `docs/hosting_options.md` holds the measurements and prices this guide relies on, read on Dec 3, 2026.
+Datum has run on Railway since Dec 23, 2026, as the public beta of decision d37 in `docs/decisions.json`. Three addresses open it: datumriskservices.com, which is the main one, www.datumriskservices.com and app.datumriskservices.com. Nobody needs an access code, and there is no Cloudflare Access lock. The guide was written on Dec 17 as a plan. **Every step was then run between Dec 17 and Dec 24, 2026**, and on Dec 24 the text was corrected to match what happened. Use it to set the app up again, or to look up a setting.
 
-Marks: ✅ read on the provider's own page (linked), 🟡 not stated on the pages read, or an estimate, 🔴 an assumption.
+Marks: ✅ seen on the live service, or read on the provider's own page (linked), 🟡 not confirmed, or an estimate, 🔴 an assumption.
 
 ## Who does each step
 
 - 🧑 **Andres only.** The step buys something, holds a secret (a password, a key, a database address), or changes the live domain. No agent does these.
 - 🤖 **Claude Code can do it** when you ask, as a pull request.
 
+On Dec 23, 2026 Andres asked Claude to do the retry of step 7 and steps 8, 9 and 10, and said yes to each of them that day. Those yeses covered that day's steps and nothing later. Claude also ran the checks of step 6 and read the pages of step 11, which change nothing.
+
 ## The map
 
 ```
- Mac (data/export/*.csv.gz) ──scripts/load_railway.sh──▶ Railway Postgres (pg_trgm, 16 GB volume)
+ Mac (data/export/*.csv.gz) ──scripts/load_railway.sh──▶ Railway Postgres (pg_trgm)
                                                                  ▲ private network
- GitHub main ──Dockerfile──▶ Railway app service ────────────────┘
+ GitHub main ──Dockerfile──▶ Railway app service "datum" ────────┘
                                  ▲
- datumriskservices.com ──────────┤  Cloudflare DNS, "DNS only" (grey cloud): no tunnel, no Access lock
+ datumriskservices.com ──────────┤
+ www.datumriskservices.com ──────┤  Cloudflare DNS, "DNS only" (grey cloud): no tunnel, no Access lock
  app.datumriskservices.com ──────┘
 ```
 
-| # | Step | Who | About |
+The same project holds a third service, `refresh`, which `docs/refresh_railway.md` describes.
+
+| # | Step | Who | Done in 2026 |
 |---|---|---|---|
-| 0 | Merge the four pull requests this guide needs | 🧑 | 10 min |
-| 1 | Account, Pro plan, usage limits | 🧑 | 10 min |
-| 2 | Add Postgres | 🧑 | 5 min |
-| 3 | Load the data from the Mac | 🧑 | 20 to 40 min |
-| 4 | Add the app service | 🧑 | 5 min |
-| 5 | Set its variables and settings, and deploy | 🧑 | 10 min |
-| 6 | Check it on Railway's own address | 🧑 | 10 min |
-| 7 | Point app.datumriskservices.com at Railway | 🧑 | up to an hour |
-| 8 | Turn off the Cloudflare Access lock and the tunnel | 🧑 | 5 min |
-| 9 | Point datumriskservices.com at Railway | 🧑 | up to an hour |
-| 10 | Retire the static page under `site/` | 🧑 then 🤖 | 15 min |
-| 11 | Watch the cost for a day | 🧑 | 5 min |
+| 0 | Merge the pull requests this guide needed | 🧑 | Dec 17 |
+| 1 | Account, Pro plan, usage limits | 🧑 | Dec 18 |
+| 2 | Add Postgres | 🧑 | Dec 18 and 19 |
+| 3 | Load the data from the Mac | 🧑 | Dec 19 |
+| 4 | Add the app service | 🧑 | Dec 23 |
+| 5 | Set its variables and settings, and deploy | 🧑 | Dec 23 |
+| 6 | Check it on Railway's own address | 🧑 | Dec 23 |
+| 7 | Point app.datumriskservices.com at Railway | 🧑 | Dec 23 |
+| 8 | Turn off the Cloudflare Access lock and the tunnel | 🧑 | Dec 23 |
+| 9 | Point datumriskservices.com and www at Railway | 🧑 | Dec 23 |
+| 10 | Retire the old static page | 🧑 then 🤖 | Dec 23 and 24 |
+| 11 | Check what a day costs | 🧑 | Dec 24 |
 
-## Cost
+## What it costs
 
-| Item | Rate | Units | Monthly estimate |
+Read on Dec 24, 2026, on Railway's usage page and on the Claude Console's cost page. Both count days in UTC, so the day began at 7 PM Eastern on Dec 23, about when datumriskservices.com moved.
+
+| Item | Rate | Measured | A month |
 |---|---|---|---|
-| Railway Pro plan | $20 a month ✅ | 1 | $20 |
-| Railway usage: Postgres memory, the volume, the app, egress | per `docs/hosting_options.md` | 1 GB of Postgres memory 🟡 | 🟡 about $13, which Pro's $20 may or may not cover |
-| Claude API, the extraction step | 🟡 about $0.0004 a search (`docs/hosting_options.md`) | at most `APP_MODEL_CALLS_PER_DAY` = 2,000 calls a day | 🟡 at most about $0.80 a day, about $24 a month if the cap is reached every day |
-| **Total** | | | 🟡 **$20 to $33 on Railway, plus at most about $24 on the API** |
+| Railway Pro plan | $20 a month, and it covers the first $20 of usage ✅ | | $20 |
+| Railway usage | by the minute and the gigabyte | $0.31 on the first full day ✅: $0.23 for the app's and the database's memory and processor, the rest for the disk and its backups | 🟡 about $9 at that pace, inside the plan |
+| Claude API, the extraction step | about $0.0002 a search ✅ | $0.11 for the first 514 searches ✅ | 🟡 about $13 if every day reached `APP_MODEL_CALLS_PER_DAY` = 2,000 |
+| **Total** | | | 🟡 **$20, plus up to about $13 on the API** |
 
-The hard usage limit of step 1 caps the Railway part at $40. The daily cap of step 5 caps the API part.
+- The plan had guessed $13 of usage a month and $0.0004 a search, so both came out lower.
+- No search was refused for passing a cap (`429` in the log). One of the 514 was stopped by the 20-second limit on a search. 🟡 It was almost certainly our own test of that limit, because it came two and a half minutes after pull request 159, which added the limit, was merged.
+- 🔴 Most of those searches were our own tests. That is an assumption, because the log does not say who searched.
+- 🟡 The store addresses and the nightly refresh will add to this. Decision d39 estimates about $7 a month for the refresh, nearly all of it on Snowflake. Read the pages of step 11 again once both run.
 
-## Step 0. Merge the pull requests this guide needs 🧑
+The hard usage limit of step 1 caps the Railway part at $40. The daily cap of step 5 holds the API part down, and it is not a hard ceiling: each release starts the day's count again from zero.
 
-**Why.** The app on `main` today still asks every visitor for the access code and has no spending caps. Railway builds from `main`.
+## What a merge does now
 
-Merge these four on https://github.com/andrescamacho57/datum/pulls. Three of them are a stack: each is built on the branch of the one below it, and every one targets `main`, so merge them from the bottom up, in this order (`docs/review_process.md`, "Size, stacks and the description"):
+Every merge to `main` is a release. Railway deploys it once GitHub's checks on `main` pass (the **Wait for CI** switch of step 5), usually within two minutes, and it reaches all three addresses. Each deploy also starts both search limits again from zero, because the app counts them in memory. A change to a variable or a setting is different: Railway keeps it "staged" until someone selects **Deploy**.
 
-1. The spending caps (branch `feat/spending-cap`), the bottom of the stack. It adds the four `APP_SEARCH…`, `APP_MODEL…` and `APP_CLIENT_IP_HEADER` settings.
-2. The terms and privacy pages (branch `feat/terms-privacy`). Its privacy page describes the address limit of the spending caps.
-3. This one, the Railway preparation (branch `feat/railway-prep`), the top of the stack. It adds `APP_PUBLIC`, `railway.json` (removed on Dec 24, 2026, question Q134) and `scripts/load_railway.sh`.
-4. The Beta tag (branch `feat/beta-label`), at any point: it stands alone on `main`.
+## Step 0. Merge the pull requests this guide needed 🧑
 
-Until the lower ones are merged, GitHub's "Files changed" tab for an upper one also shows the layers below it. The conflicts between the three were resolved when they were stacked. The Beta tag, the check-mark brief (pull request 91) and the top of the stack, which holds the rows of all three, each add rows at the end of `docs/review_log.csv`, so whichever merges later shows a conflict in that one file, and the fix keeps every row.
-
-**Done when** all four are merged and the checks on `main` are green.
+Done on Dec 17, 2026: the spending caps, the terms and privacy pages, the Railway preparation and the Beta tag (pull requests 92 to 95). A new setup has nothing to do here, because all of it is on `main`.
 
 ## Step 1. Account, Pro plan and usage limits 🧑
 
@@ -74,15 +79,25 @@ Until the lower ones are merged, GitHub's "Files changed" tab for an upper one a
 
 ## Step 2. Add Postgres 🧑
 
-1. Select **New Project** 🟡 (the pages read do not list the clicks), then **+ New** and **PostgreSQL** ✅.
-2. Open the Postgres service, **Settings** > **Networking**, and add **Public Access** ✅. That creates `DATABASE_PUBLIC_URL`, an address your Mac can reach (https://docs.railway.com/databases/postgresql).
-3. Grow the volume to **16 GB** in the Postgres service's settings 🟡 (the clicks are not on the pages read). A reload needs room for two copies of the 6.4 GB database (`docs/hosting_options.md`).
+1. Create a project, then add **PostgreSQL** to it ✅.
+2. Look at the region in the service's settings before anything is loaded, and choose **US East**. ✅ Railway had chosen Amsterdam, for the database and later for the `refresh` service too. Moving an empty database is quick.
+3. Open **Settings** > **Networking**, and add **Public Access** ✅. That creates `DATABASE_PUBLIC_URL`, an address your Mac can reach (https://docs.railway.com/databases/postgresql). It comes off again at the end of step 3.
+4. Grow the volume to **16 GB** in the service's settings 🟡. A reload needs room for two copies of the 6.4 GB database (`docs/hosting_options.md`).
 
 **Done when** the Postgres service's **Variables** tab shows `DATABASE_URL` and `DATABASE_PUBLIC_URL`.
 
 ## Step 3. Load the data from the Mac 🧑
 
 **Why you.** The address you paste holds the database's password, so no agent should see it.
+
+**On a new database, one thing comes first.** 🤖 Ask Claude Code for a pull request that makes `scripts/load_railway.sh` run the two lines below before it loads. ✅ The first load of Dec 19 stopped with "No space left on device". The disk was fine. Postgres had split a large check among helper processes that share memory, and Railway gives a database 64 MB of shared memory (https://docs.railway.com/databases/postgresql). Both lines tell Postgres to use no helpers, the first for queries and the second for building indexes:
+
+```sql
+ALTER ROLE CURRENT_USER SET max_parallel_workers_per_gather = 0;
+ALTER ROLE CURRENT_USER SET max_parallel_maintenance_workers = 0;
+```
+
+They belong in the script because it is the one place that handles the database's address safely. Do not paste the address into a plain `psql` command, where other programs on the Mac can read it. The live database has had both settings since Dec 19, and they stay in force, so a reload needs nothing. Railway also has a variable that raises the 64 MB. Leave it alone: Railway warns that a database whose variables are changed by hand loses its support.
 
 `scripts/load_railway.sh` takes the target database's address as its one argument. Given `-` in its place, it asks for the address and reads it without showing it, which keeps it out of the shell's history and out of the list of running programs that any program on the Mac can read. It requires encryption and channel binding, which ties the login to the connection this Mac made, and refuses an address whose options could weaken either, turns on the `pg_trgm` extension the name search needs, then runs the existing loader, `src/datum/load_postgres.py`, against that address. The loader checks every exported file, loads into new tables, compares every row count with Snowflake's and swaps the tables in one step. The script never prints the address. If the loader cannot connect, its own error may name the host and the user, never the password.
 
@@ -103,17 +118,17 @@ bash scripts/load_railway.sh -
 
 Then, in Railway, remove **Public Access** from the Postgres service again. The app reaches the database over Railway's private network.
 
-- 🟡 Railway's page does not name `pg_trgm`, and says its image "ships the modules that come with PostgreSQL", which `pg_trgm` is. If the script says "pg_trgm could not be turned on", stop: the search cannot work without it.
-- ✅ On the Mac a full load took 11 minutes 53 seconds (leg D4). 🟡 Over the internet it takes longer.
+✅ On Dec 19 `pg_trgm` could be turned on, and the login accepted channel binding. If the script ever says "pg_trgm could not be turned on", stop, because the search cannot work without it. The word in brackets says why. If it is `OperationalError`, the script could not connect or log in, so ask Claude Code why before loosening anything.
 
-**Done when** the loader's table shows every "Postgres loaded" count equal to its "Snowflake exported" count, with 12,988,435 for `company_search`, and Public Access is removed again.
+**Done when** the loader's table shows every "Postgres loaded" count equal to its "Snowflake exported" count, and Public Access is removed again. On Dec 19 `company_search` held 12,988,435 companies.
 
 ## Step 4. Add the app service 🧑
 
-1. In the project, select **+ New**, then the GitHub repo `andrescamacho57/datum` 🟡 (clicks not listed on the pages read).
+1. In the project, add a service from the GitHub repo `andrescamacho57/datum` ✅.
 2. ✅ "Railway will always build with a Dockerfile if it finds one." The repo's `Dockerfile` is the recipe.
+3. Check the region here too: **US East**, beside the database.
 
-**Done when** the service appears in the project. Its first deploy may fail until step 5: that is expected.
+**Done when** the service appears in the project. Its first deploy fails until step 5: with no access code and nothing that says it is public, the app stops itself on purpose (rule W8).
 
 ## Step 5. Variables, settings, deploy 🧑
 
@@ -132,93 +147,84 @@ Open the app service's **Variables** tab and add each of these with **New Variab
 
 Leave out `APP_ACCESS_CODE` and `PORT`. Public mode needs no code, and ✅ "Railway will inject a `PORT` environment variable that your application should listen on" (https://docs.railway.com/reference/healthchecks), which the app's start command reads.
 
-Then, in the service's **Settings** 🟡 (clicks not listed):
+Then, in the service's **Settings**:
 
-1. **Healthcheck Path**: `/healthz`.
-2. **Replicas**: 1. Both spending caps count in memory, so two copies would each allow the full amount.
+1. **Source**: branch `main`, and **Wait for CI** switched on ✅. With it off, Railway would release a merge without waiting for GitHub's checks.
+2. **Healthcheck Path**: `/healthz`.
+3. **Restart Policy**: **On Failure**, with at most 10 tries ✅.
+4. **Replicas**: 1. Both spending caps count in memory, so two copies would each allow the full amount.
 
-Select **Deploy** ✅ ("Adding, updating, or removing variables, results in a set of staged changes that you must review and deploy").
+All four are set by hand, and the values are the ones the live app had on Dec 24, 2026. The repo once held a `railway.json` with the health check and the restarts. It was removed that day, because Railway applied it to every service in the project (question Q134).
+
+Select **Deploy** ✅ ("Adding, updating, or removing variables, results in a set of staged changes that you must review and deploy"). When the button stays grey, reload the page.
 
 **Done when** the deploy log ends with `Uvicorn running on http://0.0.0.0:` and a port, and the deploy shows as healthy.
 
 ## Step 6. Check it on Railway's own address 🧑
 
-In the service's **Settings** > **Networking**, select **Generate Domain** 🟡. It gives an address ending in `.up.railway.app`. On it:
+In the service's **Settings** > **Networking**, select **Generate Domain** ✅. It gives an address ending in `.up.railway.app`. On it:
 
 1. `/healthz` shows `ok`.
 2. The home page opens with no sign-in box, and "Beta" stands beside the Datum name.
 3. The footer links to **Terms** and **Privacy**, and both open.
 4. Search for `ferguson ac boynton beach`. FERGUSON AIR CONDITIONING & REFRIGERATION, INC. should be first (acceptance test A1).
-5. Search ten other names and note how long each takes. Over a second: give Postgres more memory first.
+5. Search ten other names and note how long each takes. ✅ On Dec 23 ten took 1.3 to 4.7 seconds, and all ten put the right company first.
 
-**Done when** all five pass. Then remove the generated domain, so the app has only the two addresses below.
+A search waits for the model first and for the database second, and the two were measured on two days. On Dec 23 a note that never reached the database took about 3 seconds, so in an ordinary search most of the wait seems to be the model. On Dec 24 the model's part took about one second, while the slowest real name found, two initials and a very common word, took 11.4 seconds (`SEARCH_SECONDS` in `src/datum/web/limits.py`). So a very slow search is probably waiting for the database. 🟡 Nobody has tried yet whether more memory for Postgres shortens that.
+
+**Done when** all five pass. Then remove the generated domain, so the app has only the addresses below.
 
 ## Step 7. Point app.datumriskservices.com at Railway 🧑
 
-**Why this order.** Today `app` is a record that the Cloudflare Tunnel made, pointing at your Mac. It has to go before Railway's record can take the name.
+These steps work for any address.
 
-1. In the Zero Trust dashboard (https://one.dash.cloudflare.com), **Networking** > **Tunnels**, open `datum-mac` (or the name you gave it), the **Routes** tab, and delete the published application `app.datumriskservices.com` 🟡.
-2. In https://dash.cloudflare.com, open `datumriskservices.com` > **DNS**. If a record named `app` is still there, delete it.
-3. In Railway, the app service's **Settings** > **Public Networking** > **+ Custom Domain** ✅, type `app.datumriskservices.com`, and choose the port the deploy log shows.
-4. Railway shows a `CNAME` and a `TXT` record. ✅ "Both records are required." Add both in Cloudflare's **DNS** tab, and set the `CNAME` to **DNS only** (the grey cloud). ✅ With the orange cloud, Cloudflare's SSL/TLS mode would have to be **Full**, and "Full (Strict) will not work as intended" (https://docs.railway.com/networking/domains/working-with-domains). DNS only avoids that.
-5. ✅ Railway issues the HTTPS certificate itself, usually within an hour.
+1. In Railway, open the app service's **Settings** > **Public Networking** > **+ Custom Domain** ✅, type the address, and choose the port the deploy log shows.
+2. Railway shows a `CNAME` and a `TXT` record. ✅ "Both records are required." Put both in Cloudflare's **DNS** tab (https://dash.cloudflare.com, `datumriskservices.com` > **DNS**), and set the `CNAME` to **DNS only** (the grey cloud). ✅ With the orange cloud, Cloudflare's SSL/TLS mode would have to be **Full**, and "Full (Strict) will not work as intended" (https://docs.railway.com/networking/domains/working-with-domains). DNS only avoids that. If the name already has an `A`, `AAAA` or `CNAME` record, change that one, because a name can point to one place only.
+3. Never change or delete an `MX` or `TXT` record that is already there. They carry the domain's email, and the bare name has some of its own, so Railway's `TXT` is always added beside them.
+4. ✅ Railway gets the HTTPS certificate itself. On Dec 23 that took under a minute for www and about five minutes for the bare domain.
 
-**Done when** `https://app.datumriskservices.com/healthz` shows `ok` and the home page opens with no Cloudflare sign-in page and no browser sign-in box.
+**When the browser shows a certificate error.** ✅ On Dec 23 Railway's first try for `app` failed, and one **Try Again** beside the domain in Railway fixed it within a minute. Do not delete the domain and add it again: the certificate's issuer limits how often it is asked, and Railway may give the address a new target. Railway can also say "Cloudflare proxy detected" for a while after a record changes to DNS only. That is harmless, so trust the page in a browser.
+
+**Done when** the address with `/healthz` behind it shows `ok`, and the home page opens with no sign-in page.
 
 ## Step 8. Turn off the Cloudflare Access lock and the tunnel 🧑
 
-**Why now and not earlier.** Until step 7, the lock was what kept strangers away from the app on your Mac.
+Done on Dec 23, 2026, and there is nothing to repeat. Until step 7 the app ran on the Mac, a Cloudflare tunnel carried visitors to it, and the lock kept strangers out. The lock was deleted, then the tunnel's program and the app on the Mac were stopped, and then the tunnel was deleted. The site kept opening, so the Mac can be off. `docs/hosting_cloudflare_tunnel.md` still says how that setup worked.
 
-1. Zero Trust dashboard > **Access controls** > **Applications**: delete `app.datumriskservices.com`.
-2. **Networking** > **Tunnels**: delete the tunnel.
-3. On the Mac, stop the app (Control and C in its terminal) and stop `cloudflared` from starting at login:
+## Step 9. Point datumriskservices.com and www at Railway 🧑
 
-```bash
-sudo cloudflared service uninstall
-```
+Do step 7 again for each address, with these differences:
 
-🔴 The command is in the program and not on the pages read (`docs/hosting_cloudflare_tunnel.md`, "How to turn it off").
+- **Search engines first.** https://app.datumriskservices.com/robots.txt must say `Allow: /`, and the source of the home page must not hold `noindex` (question Q135). ✅ Pull request 120 did this before the move.
+- **The bare domain** takes a `CNAME` with the name `@`. ✅ "Railway supports CNAME Flattening", which Cloudflare does for a `CNAME` at the root, and DNS only works there too.
+- **www** had no record at all and showed an error until it got its own.
 
-```bash
-pgrep cloudflared
-```
+The bare domain was offline for about five minutes, from the change until its certificate came.
 
-**Done when** `pgrep cloudflared` prints nothing, and app.datumriskservices.com still opens (it is Railway now, not the Mac).
+**Done when** `https://datumriskservices.com` and `https://www.datumriskservices.com` show the app's home page with the Beta tag, and a search works.
 
-## Step 9. Point datumriskservices.com at Railway 🧑
+## Step 10. Retire the old static page 🧑 then 🤖
 
-**Why.** The bare domain today serves the static page from the Cloudflare Workers project `datum-site` (`site/README.md`). The app's home page replaces it.
+Done on Dec 23 and 24, 2026, and there is nothing to repeat. datumriskservices.com used to show a static page from the Cloudflare project `datum-site`, whose source was the folder `site/`.
 
-1. Check that search engines may list the app's home page, because Google lists the static page at this address today (question Q135). First, https://app.datumriskservices.com/robots.txt must say `Allow: /`. Second, open https://app.datumriskservices.com, right-click the page, choose **View Page Source** and search the source for `noindex`, which must not be there. If either check fails, stop here, because the move would put that Google result at risk.
-2. In https://dash.cloudflare.com, **Compute** > **Workers & Pages**, open `datum-site`, the **Domains** tab, and remove `datumriskservices.com` 🟡. That frees the name.
-3. In Railway, add a second custom domain, `datumriskservices.com`, to the app service.
-4. Add Railway's two records in Cloudflare's **DNS** tab: the `CNAME` with the name `@`, and the `TXT`. ✅ "Railway supports CNAME Flattening", which Cloudflare does for a `CNAME` at the root. Set it to **DNS only** as in step 7 🟡 (Railway's own example for a root domain shows the orange cloud; the grey one should work the same, with Railway's certificate).
-5. Wait for Railway's certificate.
+- The project was deleted for good. The three versions it held are in this repo's history, byte for byte, as `site/index.html` in commits `b198cf6`, `099ba38` and `0e96c8a`.
+- Pull request 125 took the folder out of the repo, and pull request 128 moved its review rule to the app's home page.
 
-`www.datumriskservices.com` is not covered here. Add it the same way if you want it.
+So no older site is standing by. When the app is down, the fix is in Railway.
 
-**Done when** `https://datumriskservices.com` shows the app's home page with the Beta tag, and a search from it works.
+## Step 11. Check what a day costs 🧑
 
-## Step 10. Retire the static page under site/ 🧑 then 🤖
+1. https://railway.com/workspace/usage shows the cost so far. Under the project's name, **Service** splits it between the app and the database.
+2. https://platform.claude.com/spending/cost, with **Group by** set to **API key**, shows what the key of step 5 spent on each day.
+3. In the Railway project, **Observability** > the logs, with the range at seven days, takes these searches:
 
-Only after step 9's check passes.
+| Search | What it finds |
+|---|---|
+| `logs{"429 Too Many"}` | A visitor or the whole app reached a cap. Many on one day means the caps may be too low, or someone is scripting the search |
+| `logs{"the search failed"}` | A search the database could not finish, with the kind of error |
+| `logs{"POST /search"}` | Every search, so a cost can be divided by it |
 
-1. 🧑 In **Workers & Pages**, open `datum-site` > **Settings** and delete the project 🟡.
-2. 🤖 Ask Claude Code, in a session of its own, to retire `site/` now that step 9 is done. The change it makes:
-   - removes the `site/` folder;
-   - changes `tests/test_web_design.py`, whose footer test reads `site/index.html` today, so that it checks `src/datum/web/site_text.py` alone;
-   - rewords the comments in `src/datum/web/site_text.py` that name `site/index.html` as the source of a sentence;
-   - and, in a separate High-tier pull request, takes `site/` out of the Medium row of `REVIEW.md`.
-
-   No ready-made prompt is saved here on purpose: `REVIEW.md` makes any saved brief for an unattended agent High tier, and such a brief travels in a pull request of its own.
-
-**Done when** those pull requests are merged and `site/` is gone from `main`.
-
-## Step 11. Watch the cost for a day 🧑
-
-1. https://railway.com/workspace/usage after a day: what a month will cost, better than the estimate above.
-2. The Claude Console's usage page for the key of step 5.
-3. In Railway's logs, search for `429`: each one is a visitor or the whole app reaching a cap. Many on one day means the caps may be too low, or someone is scripting the search.
+`404 Not Found` finds thousands of lines, and that is normal: bots try addresses that Datum does not have.
 
 **Done when** both numbers are within the cost table above.
 
@@ -228,15 +234,12 @@ Only after step 9's check passes.
 |---|---|
 | Close it to the public, keep it running | Set `APP_ACCESS_CODE` to a new code and `APP_PUBLIC` to `no`, then deploy. Every page asks for the code again |
 | Stop every model call at once | Remove `ANTHROPIC_API_KEY` and deploy. `APP_MODEL_CALLS_PER_DAY` cannot be 0, so `1` still lets one call a day through |
-| Take it offline | Remove the app service's deployment. Postgres keeps running and billing (about $11 a month 🟡) |
-| Remove it all | Delete both services, then the two custom domains' records in Cloudflare |
+| Take it offline | First, in the app service's **Settings** > **Source**, select **Disable** beside "Auto deploys when pushed to GitHub", because the next merge would put the app back online. Then remove the app service's deployment. Postgres keeps running and billing (🟡 about $8 a month at the pace of Dec 24, inside the plan's $20) |
+| Remove it all | Delete the three services, then the records of the three addresses in Cloudflare |
 
-## What is not proven
+## What is still open
 
-- 🟡 No image has been built or run on Railway. Docker is not installed on the Mac.
 - 🟡 Whether Railway's proxy replaces an `X-Real-IP` header a visitor sends (question Q131). The daily cap bounds the cost either way.
-- 🔴 That `pg_trgm` can be turned on in Railway's Postgres. The script stops if it cannot.
-- 🟡 That Railway's Postgres logs in with SCRAM, which channel binding needs. If step 1 of the script stops with `OperationalError`, ask Claude Code why before loosening anything.
 - 🟡 The caps guard only searches. In public mode a script can open report pages, `/company/<document number>`, with no limit. That costs no model call, but it loads Postgres and the container, which Railway bills up to the $40 hard limit of step 1, and the limit then takes the app offline. A per-visitor limit on report pages is a follow-up.
-- 🟡 The clicks for several screens, marked where they come up.
-- 🟡 Memory Postgres needs for a sub-second search on Railway. Step 6 times it.
+- 🟡 Where the seconds of each search go. The app does not log the model's part and the database's part apart yet, and that comes before any decision on more memory.
+- `scripts/load_railway.sh` does not run the two lines of step 3 yet. Only a new database needs them.
