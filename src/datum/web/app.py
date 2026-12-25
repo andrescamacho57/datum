@@ -92,7 +92,7 @@ from datum import wording
 from datum.models import Fact, Identification, SiteOnPage, read_extracted
 from datum.places import AtAddress, Found, PlacesBackend, Site, companies_of, only_fit, sites_at, what_fits, with_sites, without_inactive
 from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, registration_fact, site_for_page, with_licenses, with_locations
-from datum.search import AddressMatches, SearchBackend, address_after_no_name, address_search, evidence, has_zip_code, name_or_zip_code, search_kind, search_pool, shortlist, street_parts, trade_name_evidence
+from datum.search import AddressMatches, SearchBackend, Watched, address_after_no_name, address_search, evidence, has_zip_code, name_or_zip_code, search_kind, search_pool, shortlist, street_parts, trade_name_evidence
 from datum.web import limits, site_text
 
 HERE = Path(__file__).resolve().parent                     # src/datum/web/
@@ -431,7 +431,8 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         try:
             with open_backends() as (search_backend, report_backend, places_backend):
                 business_name, zip_code = name_or_zip_code(search_backend, business_name, zip_code, extracted.name_with_zip)
-                pool = search_pool(search_backend, business_name, city, zip_code=zip_code)
+                watched = Watched(search_backend, business_name)
+                pool = search_pool(watched, business_name, city, zip_code=zip_code)
                 found_sites = or_else(lambda: with_sites(places_backend, pool, business_name, city, zip_code, street), Found(pool))   # leg N2
                 short = shortlist(found_sites.pool, city_given=bool(city))
                 at_address = None if short.candidates else address_after_no_name(search_backend, street, city)   # question Q153: the name found nobody, so the address in the note is tried
@@ -485,7 +486,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         # The label says that a place agrees only when one was typed: a street with its house number, a city or a ZIP code.
         compared = place_given or bool(street_parts(street)[0])
         said = {number: (fit.name, ("apart" if fit.agrees is None else fit.agrees) if compared else None) for number, fit in fits.items()}
-        alone = only_fit(found_sites.pool, fits)
+        alone = only_fit(found_sites.pool, fits, watched.left_out)
         in_order = sorted(zip(short.levels, short.candidates), key=lambda pair: pair[1].company.document_number != alone)   # that company first, the others as they were
         cards = [card(level, found) for level, found in in_order]
         labels = [said[shown.document_number] for shown in cards]

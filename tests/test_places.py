@@ -23,7 +23,7 @@ from datum.places import (
     nearest_first, only_fit, place_from_row, place_typed, road, road_on_record, sites_at, split_unit, what_fits,
     with_sites, without_inactive,
 )
-from datum.search import CANDIDATE_POOL, COMPANY_COLUMNS, Company, TradeName, rank
+from datum.search import COMPANY_COLUMNS, Company, TradeName, rank
 
 PIPELINE_TESTS = REPO_ROOT / "pipeline" / "tests"
 FETCHED = datetime(2026, 12, 24, 4, 3, tzinfo=timezone.utc)
@@ -779,13 +779,6 @@ def test_a_company_the_list_does_not_show_never_stands_alone_and_still_counts_as
     on_the_list = rank([company("F0", "QUILLIX INC", zip_code=HERE)], "quillix", "", limit=None, zip_code=HERE)
     fits = what_fits(Found(on_the_list + pool), "quillix", zip_code=HERE)
     assert only_fit(on_the_list + pool, fits) == "" and only_fit(on_the_list + pool[:5], {number: fit for number, fit in fits.items() if number != "F6"}) == "F0"
-
-
-def test_a_word_that_more_names_have_than_the_search_brings_back_lets_nobody_stand_alone():
-    here, others = company("F0", "QUILLIX INC", zip_code=HERE), [company(f"F{n}", f"QUILLIX {n} LLC", zip_code=FAR) for n in range(1, CANDIDATE_POOL)]
-    assert fits_for("quillix", [here, *others[1:]], zip_code=HERE)[0] == "F0"
-    assert fits_for("quillix", [here, *others], zip_code=HERE)[0] == ""
-    assert fits_for("quillix", [here, *others[1:], company("F999", "QUILLIN LLC", zip_code=FAR)], zip_code=HERE)[0] == "F0"   # the search puts the names with every word first, so one without it shows that none was left out
 
 
 def test_a_company_known_by_the_name_of_one_store_does_not_get_the_place_of_its_other_stores():

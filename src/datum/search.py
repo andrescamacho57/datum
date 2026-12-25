@@ -1362,6 +1362,35 @@ def search_pool(backend: SearchBackend, business_name: str, city: str = "", pool
     return typed_names_keep_their_places(business_name, found, everyone)
 
 
+class Watched:
+    """A search backend that remembers whether a lookup left names out that hold every typed word (decision d42).
+
+    Both lookups of step 1 put the names with every typed word first and stop at a limit. When
+    an answer is full and all of its names have the words, the register holds more of them, and
+    nobody compared those with the typed place. "Aztec" is such a name. So is "7-Eleven", with
+    200 trade names of only 31 companies, which is why the answers are watched and not the pool.
+    """
+
+    def __init__(self, backend: SearchBackend, business_name: str):
+        self.backend, self.business_name, self.left_out = backend, business_name, False
+        if getattr(backend, "by_trade_name", None):                # search_pool() asks whether a backend has this step
+            self.by_trade_name = self.watched_trade_names
+
+    def watch(self, names: list[str], limit: int) -> None:
+        if len(names) >= limit and all(name_holds_every_word(self.business_name, name) for name in names):
+            self.left_out = True
+
+    def nearest(self, search_key: str, limit: int) -> list[Company]:
+        found = self.backend.nearest(search_key, limit)
+        self.watch([company.entity_name for company in found], limit)
+        return found
+
+    def watched_trade_names(self, search_key: str, limit: int) -> list[tuple[Company, TradeName]]:
+        found = self.backend.by_trade_name(search_key, limit)
+        self.watch([trade_name.trade_name for _, trade_name in found], limit)
+        return found
+
+
 def name_or_zip_code(backend: SearchBackend, business_name: str, zip_code: str, name_with_zip: str) -> tuple[str, str]:
     """The business name and the ZIP code to search with, once it is settled what a number in a typed name is (question Q105).
 

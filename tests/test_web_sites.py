@@ -21,7 +21,7 @@ import report_fixtures as fx
 from datum import wording
 from datum.places import FakePlaces, PostgresPlaces, Site
 from datum.report_builder import MOST_IN_FOLD, ZIP_REACH, candidate_for_page, is_nearest, shown_zip, site_for_page, with_locations
-from datum.search import TradeName, rank
+from datum.search import CANDIDATE_POOL, TradeName, rank
 from datum.web.limits import TimeLimited
 from test_web import client_for, make, nobody_by_name
 
@@ -221,6 +221,19 @@ def test_a_company_whose_store_in_the_typed_place_has_another_name_says_so_and_i
     report = words(browser.get(re.search(r'href="(/company/[^"]+)"', page).group(1)).text)
     assert "Which company do you mean?" in page and "Name and place match different records" in page
     assert "its location in or near the place you typed is on record under another name" in report and f"{wording.LABEL_MATCHED_AT}: NAIL BAR" in report
+
+
+def test_nobody_stands_alone_when_the_register_holds_more_of_the_typed_name_than_one_lookup_brings_back():
+    here = replace(elsewhere(entity_name="QUILLIX INC", name_key="QUILLIX INC")[0], principal_zip="33426")
+    far = [replace(here, document_number=f"T{n}", entity_name=f"QUILLIX {n} LLC", name_key=f"QUILLIX {n} LLC", principal_zip="33101") for n in range(1, CANDIDATE_POOL)]
+    near_miss = replace(far[0], entity_name="QUILLIN LLC", name_key="QUILLIN LLC")
+    franchise = replace(far[0], entity_name="LEGAL HOLDINGS LLC", name_key="LEGAL HOLDINGS LLC")      # one company with 200 trade names, as 7-ELEVEN, INC. has them
+    signs = [(franchise, TradeName(document_number="T1", trade_name=f"QUILLIX #{n}", registration_number=f"X26000{n:06}", status="active", filed_date=fx.BUILT_ON, expiration_date=fx.BUILT_ON.replace(year=2031),
+                                   source_url="https://dos.sunbiz.org/ficinam.html", fetched_at=here.fetched_at, fetched_at_is_approximate=False)) for n in range(CANDIDATE_POOL)]
+    for by_name, trade_names, alone in (([here, *far[1:]], [], True), ([here, *far], [], False), ([here, *far[1:], near_miss], [], True),   # the lookup puts the names with the word first, so one without it shows that none was left out
+                                        ([here], signs[1:], True), ([here], signs, False)):
+        app, _ = make(extract=lambda typed: {"business_name": "Quillix", "city": "", "street": "", "is_specific": True, "zip_code": "33426"}, companies=[here, *far], by_name=by_name, trade_names=trade_names)
+        assert ("Is this the company you mean?" in client_for(app).post("/search", data={"note": "a note"}).text) == alone, (len(by_name), len(trade_names))
 
 
 def test_the_companies_with_the_typed_name_that_did_not_fit_on_the_list_wait_in_the_fold_too():

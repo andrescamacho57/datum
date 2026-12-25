@@ -34,7 +34,7 @@ from typing import Protocol
 
 from datum import wording
 from datum.search import (
-    CANDIDATE_POOL, COMPANY_COLUMNS, ORDINAL, SHORTLIST_SIZE, Candidate, Company, TradeName, city_key, city_matches, company_from_row,
+    COMPANY_COLUMNS, ORDINAL, SHORTLIST_SIZE, Candidate, Company, TradeName, city_key, city_matches, company_from_row,
     holds_every_word_for_order, name_holds_every_word, name_key, place_for_order, rank, trade_place_agreement, typed_words, zip_code_matches,
 )
 
@@ -560,7 +560,7 @@ def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = 
     return fits | {number: Fit(True, of_site(site), of_site(site), site) for number, site in cut_off.items()}
 
 
-def only_fit(pool: list[Candidate], fits: dict[str, Fit]) -> str:
+def only_fit(pool: list[Candidate], fits: dict[str, Fit], left_out: bool = False) -> str:
     """The document number of the one active company that fits both the typed name and the typed place, and comes closer to that place than any other. "" when there is none.
 
     The whole pool is asked and not only the five a page lists, so that a tie with a company
@@ -572,10 +572,11 @@ def only_fit(pool: list[Candidate], fits: dict[str, Fit]) -> str:
     line, the sushi counter in a supermarket would hide the supermarket. A closed company whose
     registered name is exactly the typed one, and whose place agrees too, stops it as well,
     unless the winner has that very name: folding that company away could hide the one thing a
-    contractor needs to know.
+    contractor needs to know. `left_out` is search.Watched.left_out: with names that nobody
+    compared, nobody stands alone.
     """
-    if sum(fits[candidate.company.document_number].own_name for candidate in pool) >= CANDIDATE_POOL:
-        return ""                                          # AZTEC alone: the search brings back 200 names, all of them have the word, and so more were left out that nobody compared
+    if left_out:
+        return ""
     active = [candidate for candidate in pool if candidate.company.status_code == "A" and fits[candidate.company.document_number].name]
     closest = min(active, key=lambda candidate: fits[candidate.company.document_number].place, default=None)
     if closest is None or not fits[closest.company.document_number].both or closest not in pool[:SHORTLIST_SIZE]:
