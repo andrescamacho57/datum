@@ -4,7 +4,8 @@
 <h1>{{ heading }}</h1>
 {% if read_as %}<p class="read-as">{{ read_as }}</p>{% endif %}
 <p class="callout"><strong>{{ message }}</strong></p>
-{% if counts %}{{ links.counts(counts) }}{% endif %}
+{% if license_search %}<p class="action"><a href="{{ license_search }}" target="_blank" rel="noopener noreferrer">{{ w.LICENSE_SEARCH_LINK }}<span class="new-tab" aria-hidden="true">{{ w.NEW_TAB_MARK }}</span><span class="unseen">{{ w.NEW_TAB }}</span></a></p>
+{% endif %}{% if counts %}{{ links.counts(counts) }}{% endif %}
 {% if without_a_company %}{% include "_sites_without_a_company.html" %}
 <p class="note">{{ w.SITES_NOTE }}</p>{% endif %}
 {% if form %}{% include "_form.html" %}{% else %}<p class="action"><a href="/">{{ w.SEARCH_AGAIN }}</a></p>{% endif %}

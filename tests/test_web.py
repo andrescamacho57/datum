@@ -2111,6 +2111,26 @@ def test_the_shortlist_fold_lists_what_was_typed_and_the_strong_companies_it_lef
     assert fold.count('<p class="matched-name">INVENTED AIR CONDITIONING LLC</p>') == 7   # five on the list and the two Strong ones left off it
 
 
+@pytest.mark.parametrize("note", ["CFC1234567", "cgc 000001", "EC13000000", "license # RF0000001", "Florida license number: CCC0000001", "DBPR lic. no. RA-0000008"])
+def test_a_license_number_alone_gets_a_link_to_the_states_license_search_and_spends_no_model_call(note):
+    app, handed = make()
+    answer = client_for(app).post("/search", data={"note": note})
+    assert answer.status_code == 200 and handed == [] and note not in answer.text      # the page doesn't show back what was typed (rule W6)
+    assert ("That looks like a license number. Datum searches by a business's name or its street address. "
+            "DBPR, the state's licensing agency, has a search by license number. DBPR's license search page") in seen(answer.text)
+    assert f'<a href="{web.DBPR_LICENSE_SEARCH}" target="_blank" rel="noopener noreferrer">' in answer.text and 'name="note"' in answer.text
+    project = (Path(__file__).parents[1] / "pipeline" / "dbt_project.yml").read_text()
+    assert f'dbpr_license_search_url: "{web.DBPR_LICENSE_SEARCH}"' in project           # the page a report's license lines link to
+
+
+@pytest.mark.parametrize("note", ["FL 32202", "sr 200", "invented plumbing CFC1234567", "no 1 roofing", "a1a 123456", "L26000000001", "F08000000001", "904-555-0100", "ABC Supply 1234567"])
+def test_a_note_that_is_not_a_license_number_alone_is_searched_as_before(note):
+    # A state and a ZIP code, a road, a business with its license number, a phone number and Sunbiz's own document numbers.
+    app, handed = make()
+    client_for(app).post("/search", data={"note": note})
+    assert handed == [note]
+
+
 # --- The two spending caps of the public beta (src/datum/web/limits.py, Dec 17, 2026) ---------
 
 class Clock:

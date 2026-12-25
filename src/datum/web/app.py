@@ -75,6 +75,7 @@ the home page's sections and the footer's contact address, is in datum.web.site_
 
 import base64                               # decodes the "Authorization: Basic ..." header
 import logging                              # the app's log. It never receives the note
+import re                                   # the shape of a license number
 import secrets                              # compare_digest (a comparison that takes the same time for any input) and random tokens
 import threading                            # a lock, because requests are answered on several threads
 import time                                 # a clock for forgetting old shortlists
@@ -126,6 +127,10 @@ SECURITY_HEADERS = {
     # number, because the search answers a document number only by POST (docs/access/sunbiz.md, tested 2026-09-15).
 }
 SUNBIZ_DOCUMENT_SEARCH = "https://search.sunbiz.org/Inquiry/CorporationSearch/ByDocumentNumber"   # the form's action; its host is the one form-action allows
+DBPR_LICENSE_SEARCH = "https://www.myfloridalicense.com/portalsearches/VerifyLicensee"   # the page a license line of a report links to (dbpr_license_search_url in pipeline/dbt_project.yml, ruling R27)
+LICENSE_NUMBER = re.compile(r"((dbpr|florida|license|lic|number|no)\b[\s.:#]*)*#?\s*[a-z]{2,3}[\s-]?\d{6,8}", re.IGNORECASE)
+# A note that is a license number and nothing else: two or three letters, then six to eight digits, such as CGC0000001. Five digits would
+# take in a state and a ZIP code, FL 32202. A note that also names a business is searched by that name.
 SITE_ADDRESS = "https://datumriskservices.com"   # the site's one address. A listed page gives it as its canonical address, so that a search engine does not list the same page again at app.datumriskservices.com
 # It is typed out here and never read from a request, because a request can name any host it likes.
 MAPS_SEARCH = "https://www.google.com/maps/search/?api=1&query="   # Google's documented Maps URLs search form; api=1 is required and 1 is its only value
@@ -468,6 +473,8 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.NOTE_EMPTY, form=True)
         if len(note) > MAX_NOTE:
             return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.NOTE_TOO_LONG, form=True)
+        if LICENSE_NUMBER.fullmatch(note):      # Datum has no search by license number, and a pattern can tell, so no model call is spent
+            return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.LOOKS_LIKE_A_LICENSE_NUMBER, license_search=DBPR_LICENSE_SEARCH, form=True)
         if not caps.model_calls.take():         # the day's allowance is spent: no call is made, so nothing more is billed
             return page(request, "message.html", status=429, heading=wording.SEARCH_HEADING, message=site_text.LIMIT_TODAY, form=False)
         try:

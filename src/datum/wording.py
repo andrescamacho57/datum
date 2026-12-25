@@ -672,6 +672,8 @@ NOTE_TOO_LONG = "That is too long to search for. Type the business's name and it
 ASK_FOR_A_BUSINESS_ON_A_PAGE = "That describes a business but doesn't name one. Add its name, or its street address beginning with the house number."
 # Acceptance test A2. Since leg D4 the terminal asks this very sentence too (rule S18), because it
 # has the search by address now, so the page and the terminal cannot drift apart.
+LOOKS_LIKE_A_LICENSE_NUMBER = "That looks like a license number. Datum searches by a business's name or its street address. DBPR, the state's licensing agency, has a search by license number."
+# DBPR stands for the Department of Business and Professional Regulation. The page links to that search under this sentence.
 NO_COMPANY_FOUND = "No company with a name close to that was found. Check the spelling of the business's name."
 NO_COMPANY_FOUND_SO_ADDRESS = "No company with a name close to that was found, so Datum looked for the street address you gave."
 ADDRESS_ZIP_NOT_COMPARED = "This search doesn't compare the ZIP code you typed with a company's principal address, so check the one in each address below."
