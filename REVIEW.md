@@ -41,14 +41,13 @@ Making a guard on one of these weaker counts too, wherever it is written, such a
 
 - **Everyday changes** get one review by one fresh reviewer. Nobody reads the fixes again, unless a fix changed how Datum behaves.
 - **Careful changes** are matching, report words, privacy, security, downloads, loads, public pages, and what steers later work: briefs, rulings and skills. They get a new review after each round of fixes until one finds nothing Important. When code under `src/` changes, run `/security-review` too.
-- **A review that finds only nits is the last one.** Fix them and merge, without another review. Leave out a fix that would change how Datum behaves: it gets a pull request of its own.
-- **Reviews end, so that a dead end can't use up the week.** After the third review, go on only when the latest one found fewer Important problems than the one before. The fifth is the last in any case.
-- **When the reviews end with an Important problem open, the change doesn't go live.** Drop it, or start over once with a smaller version, under the same limits. If that one ends the same way, drop it.
-- **A dropped change doesn't become a question for Andres.** Close its pull request with the reason, and put one line in the day's message to them that also says what stays broken. When Andres asked for the change, tell them what was tried and what you recommend.
+- **Three reviews, then step back.** When the third still finds an Important problem, don't patch it and merge, because nobody would have read that fix. Choose a different approach, a smaller change, or dropping it. A new attempt gets three reviews of its own, and if it ends the same way, drop it. Review rounds alone never bring a change to Andres.
+- **When you drop a change**, close its pull request with the reason, and put one line in the day's message to Andres that says what stays broken. If they asked for the change, add what was tried and what you recommend.
 
 ## What a finding looks like
 
 - It quotes a file and a line, and it names the test that would catch the problem.
+- It names the whole kind of mistake, so that the author fixes every case at once. A later review repeats no finding, and the third reads only what changed since the second.
 - It is **Important** when it causes one of the failures above. Anything else is a **Nit**. A review lists three nits at most, and a nit never stops a merge.
 - Wording is a nit. A false sentence that a contractor or the public will read is Important.
 - Assume honest mistakes, and not a person who hides things on purpose (`docs/SECURITY.md`).
