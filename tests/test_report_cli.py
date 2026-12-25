@@ -919,7 +919,7 @@ def test_the_terminal_ranks_by_a_typed_zip_code_and_says_when_nobody_listed_has_
     named = replace(second, document_number="T26000000203", entity_name="ZENTRIQ PLUMBING 32259 LLC", name_key="ZENTRIQ PLUMBING 32259 LLC")
     in_name = Talk(["1"])                   # the number is a part of a registered name (search.name_or_zip_code), as on the page
     saved = run(in_name, tmp_path, fields={**fields, "name_with_zip": "Zentriq Plumbing 32259"}, companies=[first, second, named]).read_text()
-    assert "T26000000203" in saved and 'the business name "Zentriq Plumbing 32259"' in saved and "ZIP code" not in in_name.everything
+    assert "T26000000203" in saved and 'the business name "Zentriq Plumbing 32259"' in saved and "ZIP code" not in in_name.everything.replace(wording.CONFIRMED_ONLY, "")   # that sentence is on every report
     behind = Talk(["1"])                    # the same companies, and the number typed somewhere else than in the name
     assert "T26000000202" in run(behind, tmp_path, fields=fields, companies=[first, second, named]).read_text() and 'the ZIP code "32259"' in behind.everything
     alone = Talk(["1"])
