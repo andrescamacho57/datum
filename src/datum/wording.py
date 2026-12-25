@@ -34,9 +34,9 @@ CLOSED_LIENS_MANY = "{count} closed liens are shown below."
 # (question Q101). When such liens are a report's only flags, NO_FLAGS would stand above a lien card (rule W2 forbids that),
 # and a count would call a closed lien a flag found. So the summary then reads NO_OPEN_FLAGS and one of the two sentences after it.
 CONFIRMED_ONLY = (
-    "Datum shows a lien or a license only when it has this company's name and ZIP code, or no ZIP code and a name that only one Florida company has. "
+    "Datum links a lien or a license to a company by its name and ZIP code, or by the name alone when the record has no ZIP code. "
     "The street is not compared, and neither is an ending such as LLC or INC. "
-    "A record with another name or ZIP code is not shown, even if it belongs to this company."
+    "A lien or a license with another name or ZIP code, or with more than one possible match, is not shown, so this report can miss one."
 )
 # Rule W4: on EVERY report, with or without flags, in the same words. It says what the report
 # cannot see, and because it never changes it hints at nothing about one company. Until Dec 24, 2026 it

@@ -44,8 +44,8 @@ PRIVATE = ("Jane", "Doe", "904-555-0100", "ask for the owner", "cell")   # words
 FIELDS = {"business_name": "Invented Air Conditioning", "city": "Boynton Beach", "street": "", "is_specific": True}
 W4_WORDS = ("clean", "safe", "risky", "trustworthy", "reliable", "credit", "score", "recommend")   # typed out, not read from wording.py
 BANNED = re.compile(r"\b(" + "|".join(W4_WORDS) + ")", re.IGNORECASE)
-W4_SENTENCE = ("Datum shows a lien or a license only when it has this company's name and ZIP code, or no ZIP code and a name that only one Florida company has. "
-               "The street is not compared, and neither is an ending such as LLC or INC. A record with another name or ZIP code is not shown, even if it belongs to this company.")
+W4_SENTENCE = ("Datum links a lien or a license to a company by its name and ZIP code, or by the name alone when the record has no ZIP code. "
+               "The street is not compared, and neither is an ending such as LLC or INC. A lien or a license with another name or ZIP code, or with more than one possible match, is not shown, so this report can miss one.")
 WEB = Path(web.__file__).resolve().parent   # src/datum/web/
 
 
@@ -1375,7 +1375,7 @@ def test_the_report_page_opens_with_a_summary_that_agrees_with_the_records_under
     assert count_line == "No flags found in the sources checked." if cards == 0 else count == str(cards - closed_liens)   # the count is the flag cards on the page, closed liens aside (question Q36)
     assert closed_named == (str(closed_liens) if closed_liens else None)  # the closed ones are named after the count (question Q101)
     assert closed_liens == (1 if document_number == fx.LIEN_COMPANY else 0)
-    assert next_paragraph.replace("&#39;", "'") == W4_SENTENCE                                  # rule W4's sentence comes right after the summary line, in view (question Q127)
+    assert next_paragraph == W4_SENTENCE                                  # rule W4's sentence comes right after the summary line, in view (question Q127)
     assert seen(answer.text).count(summary.group(1)) == 1 and answer.text.count("with the state as of") == 1   # the summary is on the page once, not a second time lower down
     assert f"data published 2026-10-07{CUE}</button>" in answer.text      # the date in the summary is the record's published date, as the table has it
     text = seen(answer.text)
