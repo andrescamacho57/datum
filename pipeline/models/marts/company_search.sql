@@ -56,6 +56,7 @@ with companies as (
         filing_type,                                 -- the state's code for the kind of company (FLAL, DOMP ...)
         file_date,                                   -- the date on record with the state
         principal_address_1,                         -- street
+        principal_address_2,                         -- the line under it, NULL when there is none
         principal_city,
         principal_state,
         principal_zip,
@@ -84,6 +85,7 @@ select
     c.filing_type,
     c.file_date,
     c.principal_address_1,
+    c.principal_address_2,
     c.principal_city,
     c.principal_state,
     c.principal_zip,

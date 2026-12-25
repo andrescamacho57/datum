@@ -867,6 +867,15 @@ def test_the_command_runs_a_load_of_the_licenses_alone_to_its_end_and_prints_tha
     assert "company_licenses" in out and "company_search_trade_names" not in out and "company_search_names" not in out
 
 
+def test_script_23_writes_exactly_the_columns_of_the_companies_table_in_its_order():
+    script = (REPO_ROOT / "snowflake" / "23_export_marts.sql").read_text(encoding="utf-8")
+    unload = script[script.index("COPY INTO @datum.dev_marts.export_stage/company_search/"):]
+    unload = re.sub("--.*", "", unload[:unload.index("FROM datum.dev_marts.company_search")])   # the comments hold commas
+    unload = re.sub(r"TO_CHAR\(.*?\) AS", "", unload)
+    written = [column.split()[-1] for column in unload[unload.index("SELECT") + len("SELECT"):].split(",")]
+    assert written == [name for name, _ in BY_NAME["company_search"].columns]
+
+
 # --- Leg N2: the seventh table, company_places ---------------------------------------------------
 
 def test_script_31_writes_exactly_the_columns_of_the_sites_table_in_its_order():

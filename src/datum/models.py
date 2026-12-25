@@ -274,7 +274,7 @@ class Report(Frozen):
     headline: tuple[Fact, Fact]             # the summary's first two sentences (rule S9): the status as of the published date, and the entity
                                             # type with the year on record. Each is a Fact, built from the same values as the rows below
     company: tuple[tuple[str, Fact], ...]   # the company's own record: (label, fact) rows in display order
-    head_street: Fact | None = None         # the street line under the title, as a shortlist card shows it (Dec 18, 2026): None when the record has no street line
+    head_street: Fact | None = None         # the street under the title: each of the two address lines that a shortlist card could show (Dec 24, 2026). None when neither can be
     # or one a card would not show either, a care-of mark or no digit (report_builder.street_for_card). The address row of the table below is unchanged.
     head_place: Fact | None = None          # the city and state under it, shown also when the street is not (question Q140). None when the record has no principal city
     # The pill and the tags of a shortlist card, at the head of the page too (Dec 18, 2026). The pill is one of `trade_names` below, the one the
