@@ -48,19 +48,19 @@ Read on Dec 24, 2026, on Railway's usage page and on the Claude Console's cost p
 |---|---|---|---|
 | Railway Pro plan | $20 a month, and it covers the first $20 of usage ✅ | | $20 |
 | Railway usage | by the minute and the gigabyte | $0.31 on the first full day ✅: $0.23 for the app's and the database's memory and processor, the rest for the disk and its backups | 🟡 about $9 at that pace, inside the plan |
-| Claude API, the extraction step | about $0.0002 a search ✅ | $0.11 for the first 514 searches ✅ | 🟡 at most about $13, if every day reached `APP_MODEL_CALLS_PER_DAY` = 2,000 |
-| **Total** | | | 🟡 **$20, plus at most about $13 on the API** |
+| Claude API, the extraction step | about $0.0002 a search ✅ | $0.11 for the first 514 searches ✅ | 🟡 about $13 if every day reached `APP_MODEL_CALLS_PER_DAY` = 2,000 |
+| **Total** | | | 🟡 **$20, plus up to about $13 on the API** |
 
 - The plan had guessed $13 of usage a month and $0.0004 a search, so both came out lower.
 - No search was refused for passing a cap (`429` in the log). One of the 514 was stopped by the 20-second limit on a search. 🟡 It was almost certainly our own test of that limit, because it came two and a half minutes after pull request 159, which added the limit, was merged.
 - 🔴 Most of those searches were our own tests. That is an assumption, because the log does not say who searched.
 - 🟡 The store addresses and the nightly refresh will add to this. Decision d39 estimates about $7 a month for the refresh, nearly all of it on Snowflake. Read the pages of step 11 again once both run.
 
-The hard usage limit of step 1 caps the Railway part at $40. The daily cap of step 5 caps the API part.
+The hard usage limit of step 1 caps the Railway part at $40. The daily cap of step 5 holds the API part down, and it is not a hard ceiling: each release starts the day's count again from zero.
 
 ## What a merge does now
 
-Every merge to `main` is a release. Railway deploys it once GitHub's checks on `main` pass, usually within two minutes, and it reaches all three addresses. Each deploy also starts both search limits again from zero, because the app counts them in memory. A change to a variable or a setting is different: Railway keeps it "staged" until someone selects **Deploy**.
+Every merge to `main` is a release. Railway deploys it once GitHub's checks on `main` pass (the **Wait for CI** switch of step 5), usually within two minutes, and it reaches all three addresses. Each deploy also starts both search limits again from zero, because the app counts them in memory. A change to a variable or a setting is different: Railway keeps it "staged" until someone selects **Deploy**.
 
 ## Step 0. Merge the pull requests this guide needed 🧑
 
@@ -90,14 +90,14 @@ Done on Dec 17, 2026: the spending caps, the terms and privacy pages, the Railwa
 
 **Why you.** The address you paste holds the database's password, so no agent should see it.
 
-**First, on a new database only,** tell Postgres to work without helper processes. ✅ The first load of Dec 19 stopped with "No space left on device". The disk was fine. Postgres had split a large check among helpers that share memory, and Railway gives a database 64 MB of shared memory (https://docs.railway.com/databases/postgresql). Run these two lines in `psql`, connected as the login that loads the data. They stay in force for every later connection of that login, so a reload does not need them again.
+**On a new database, one thing comes first.** 🤖 Ask Claude Code for a pull request that makes `scripts/load_railway.sh` run the two lines below before it loads. ✅ The first load of Dec 19 stopped with "No space left on device". The disk was fine. Postgres had split a large check among helper processes that share memory, and Railway gives a database 64 MB of shared memory (https://docs.railway.com/databases/postgresql). Both lines tell Postgres to use no helpers, the first for queries and the second for building indexes:
 
 ```sql
 ALTER ROLE CURRENT_USER SET max_parallel_workers_per_gather = 0;
 ALTER ROLE CURRENT_USER SET max_parallel_maintenance_workers = 0;
 ```
 
-The first is for queries and the second is for building indexes. Railway also has a variable that raises the 64 MB. Leave it alone: Railway warns that a database whose variables are changed by hand loses its support.
+They belong in the script because it is the one place that handles the database's address safely. Do not paste the address into a plain `psql` command, where other programs on the Mac can read it. The live database has had both settings since Dec 19, and they stay in force, so a reload needs nothing. Railway also has a variable that raises the 64 MB. Leave it alone: Railway warns that a database whose variables are changed by hand loses its support.
 
 `scripts/load_railway.sh` takes the target database's address as its one argument. Given `-` in its place, it asks for the address and reads it without showing it, which keeps it out of the shell's history and out of the list of running programs that any program on the Mac can read. It requires encryption and channel binding, which ties the login to the connection this Mac made, and refuses an address whose options could weaken either, turns on the `pg_trgm` extension the name search needs, then runs the existing loader, `src/datum/load_postgres.py`, against that address. The loader checks every exported file, loads into new tables, compares every row count with Snowflake's and swaps the tables in one step. The script never prints the address. If the loader cannot connect, its own error may name the host and the user, never the password.
 
@@ -118,7 +118,7 @@ bash scripts/load_railway.sh -
 
 Then, in Railway, remove **Public Access** from the Postgres service again. The app reaches the database over Railway's private network.
 
-✅ On Dec 19 `pg_trgm` could be turned on, and the login accepted channel binding. If the script ever says "pg_trgm could not be turned on", stop, because the search cannot work without it.
+✅ On Dec 19 `pg_trgm` could be turned on, and the login accepted channel binding. If the script ever says "pg_trgm could not be turned on", stop, because the search cannot work without it. The word in brackets says why. If it is `OperationalError`, the script could not connect or log in, so ask Claude Code why before loosening anything.
 
 **Done when** the loader's table shows every "Postgres loaded" count equal to its "Snowflake exported" count, and Public Access is removed again. On Dec 19 `company_search` held 12,988,435 companies.
 
@@ -149,10 +149,12 @@ Leave out `APP_ACCESS_CODE` and `PORT`. Public mode needs no code, and ✅ "Rail
 
 Then, in the service's **Settings**:
 
-1. **Healthcheck Path**: `/healthz`.
-2. **Replicas**: 1. Both spending caps count in memory, so two copies would each allow the full amount.
+1. **Source**: branch `main`, and **Wait for CI** switched on ✅. With it off, Railway would release a merge without waiting for GitHub's checks.
+2. **Healthcheck Path**: `/healthz`.
+3. **Restart Policy**: **On Failure**, with at most 10 tries ✅.
+4. **Replicas**: 1. Both spending caps count in memory, so two copies would each allow the full amount.
 
-These two are set by hand. The repo once held a `railway.json` for them, which was removed on Dec 24, 2026, because Railway applied it to every service in the project (question Q134).
+All four are set by hand, and the values are the ones the live app had on Dec 24, 2026. The repo once held a `railway.json` with the health check and the restarts. It was removed that day, because Railway applied it to every service in the project (question Q134).
 
 Select **Deploy** ✅ ("Adding, updating, or removing variables, results in a set of staged changes that you must review and deploy"). When the button stays grey, reload the page.
 
@@ -168,17 +170,17 @@ In the service's **Settings** > **Networking**, select **Generate Domain** ✅. 
 4. Search for `ferguson ac boynton beach`. FERGUSON AIR CONDITIONING & REFRIGERATION, INC. should be first (acceptance test A1).
 5. Search ten other names and note how long each takes. ✅ On Dec 23 ten took 1.3 to 4.7 seconds, and all ten put the right company first.
 
-A search waits for the model first and for the database second. On Dec 24 the model's part took about one second, and the slowest real name found, two initials and a very common word, took 11.4 seconds (`SEARCH_SECONDS` in `src/datum/web/limits.py`). So a search that takes much longer than the others is waiting for the database. 🟡 Nobody has tried yet whether more memory for Postgres shortens that.
+A search waits for the model first and for the database second, and the two were measured on two days. On Dec 23 a note that never reached the database took about 3 seconds, so in an ordinary search most of the wait seems to be the model. On Dec 24 the model's part took about one second, while the slowest real name found, two initials and a very common word, took 11.4 seconds (`SEARCH_SECONDS` in `src/datum/web/limits.py`). So a very slow search is probably waiting for the database. 🟡 Nobody has tried yet whether more memory for Postgres shortens that.
 
 **Done when** all five pass. Then remove the generated domain, so the app has only the addresses below.
 
 ## Step 7. Point app.datumriskservices.com at Railway 🧑
 
-These steps work for any address. If Cloudflare's **DNS** tab already has a record with that name, change that record and do not add a second one.
+These steps work for any address.
 
 1. In Railway, open the app service's **Settings** > **Public Networking** > **+ Custom Domain** ✅, type the address, and choose the port the deploy log shows.
-2. Railway shows a `CNAME` and a `TXT` record. ✅ "Both records are required." Put both in Cloudflare's **DNS** tab (https://dash.cloudflare.com, `datumriskservices.com` > **DNS**), and set the `CNAME` to **DNS only** (the grey cloud). ✅ With the orange cloud, Cloudflare's SSL/TLS mode would have to be **Full**, and "Full (Strict) will not work as intended" (https://docs.railway.com/networking/domains/working-with-domains). DNS only avoids that.
-3. Leave every other record alone. Some of them carry the domain's email.
+2. Railway shows a `CNAME` and a `TXT` record. ✅ "Both records are required." Put both in Cloudflare's **DNS** tab (https://dash.cloudflare.com, `datumriskservices.com` > **DNS**), and set the `CNAME` to **DNS only** (the grey cloud). ✅ With the orange cloud, Cloudflare's SSL/TLS mode would have to be **Full**, and "Full (Strict) will not work as intended" (https://docs.railway.com/networking/domains/working-with-domains). DNS only avoids that. If the name already has an `A`, `AAAA` or `CNAME` record, change that one, because a name can point to one place only.
+3. Never change or delete an `MX` or `TXT` record that is already there. They carry the domain's email, and the bare name has some of its own, so Railway's `TXT` is always added beside them.
 4. ✅ Railway gets the HTTPS certificate itself. On Dec 23 that took under a minute for www and about five minutes for the bare domain.
 
 **When the browser shows a certificate error.** ✅ On Dec 23 Railway's first try for `app` failed, and one **Try Again** beside the domain in Railway fixed it within a minute. Do not delete the domain and add it again: the certificate's issuer limits how often it is asked, and Railway may give the address a new target. Railway can also say "Cloudflare proxy detected" for a while after a record changes to DNS only. That is harmless, so trust the page in a browser.
@@ -232,7 +234,7 @@ So no older site is standing by. When the app is down, the fix is in Railway.
 |---|---|
 | Close it to the public, keep it running | Set `APP_ACCESS_CODE` to a new code and `APP_PUBLIC` to `no`, then deploy. Every page asks for the code again |
 | Stop every model call at once | Remove `ANTHROPIC_API_KEY` and deploy. `APP_MODEL_CALLS_PER_DAY` cannot be 0, so `1` still lets one call a day through |
-| Take it offline | Remove the app service's deployment. Postgres keeps running and billing (🟡 about $8 a month at the pace of Dec 24, inside the plan's $20) |
+| Take it offline | First, in the app service's **Settings** > **Source**, select **Disable** beside "Auto deploys when pushed to GitHub", because the next merge would put the app back online. Then remove the app service's deployment. Postgres keeps running and billing (🟡 about $8 a month at the pace of Dec 24, inside the plan's $20) |
 | Remove it all | Delete the three services, then the records of the three addresses in Cloudflare |
 
 ## What is still open
@@ -240,4 +242,4 @@ So no older site is standing by. When the app is down, the fix is in Railway.
 - 🟡 Whether Railway's proxy replaces an `X-Real-IP` header a visitor sends (question Q131). The daily cap bounds the cost either way.
 - 🟡 The caps guard only searches. In public mode a script can open report pages, `/company/<document number>`, with no limit. That costs no model call, but it loads Postgres and the container, which Railway bills up to the $40 hard limit of step 1, and the limit then takes the app offline. A per-visitor limit on report pages is a follow-up.
 - 🟡 Where the seconds of each search go. The app does not log the model's part and the database's part apart yet, and that comes before any decision on more memory.
-- 🟡 `scripts/load_railway.sh` does not set the two lines of step 3 by itself, so a new database needs them by hand.
+- `scripts/load_railway.sh` does not run the two lines of step 3 yet. Only a new database needs them.
