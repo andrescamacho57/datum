@@ -336,13 +336,15 @@ def test_the_words_of_the_redesigned_card_are_held_here_as_literal_text_and_hold
     assert (wording.count_text(1, wording.ONE_COMPANY_MORE_ONE, wording.ONE_COMPANY_MORE_MANY), wording.count_text(4, wording.ONE_COMPANY_MORE_ONE, wording.ONE_COMPANY_MORE_MANY)) == ("No, show 1 other company", "No, show 4 other companies")
     # Andres, Dec 24, 2026: short sentences, and no number for how alike two names are.
     assert wording.WHY_NAME == {
-        "typed": "The name you typed.", "holds": "Its name holds every word you typed.", "similar": "A similar name.",
-        "trade typed": "Its trade name is the name you typed.", "trade holds": "Its trade name holds every word you typed.", "trade similar": "Its trade name is similar.",
+        "typed": "The name you typed.", "holds": "Its name holds every word you typed.", "matches": "Its name matches the one you typed.", "similar": "A similar name.",
+        "trade typed": "Its trade name is the name you typed.", "trade holds": "Its trade name holds every word you typed.", "trade matches": "Its trade name matches the one you typed.", "trade similar": "Its trade name is similar.",
+        "site typed": "The name {name}, on record for one of its locations, is the name you typed.", "site matches": "The name {name}, on record for one of its locations, matches the one you typed.",
         "site holds": "The name {name}, on record for one of its locations, holds every word you typed.", "site similar": "The name {name}, on record for one of its locations, is similar.",
     }
     assert wording.WHY_TRADE_NAME_AND_PLACE == {
         "trade typed": "Its trade name is the name you typed, and is registered {registered}.",
         "trade holds": "Its trade name holds every word you typed, and is registered {registered}.",
+        "trade matches": "Its trade name matches the one you typed, and is registered {registered}.",
         "trade similar": "Its trade name is similar, and is registered {registered}.",
     }
     sentences = {
@@ -358,7 +360,7 @@ def test_the_words_of_the_redesigned_card_are_held_here_as_literal_text_and_hold
         "WHY_CITY_IN_NAME": "Its name holds the city you typed.",
     }
     assert {name: text for name, text in vars(wording).items() if name.startswith("WHY_") and isinstance(text, str)} == sentences   # these ten, and no eleventh
-    assert wording.REASONS_LEAVE_OUT == 'The reasons below leave out "the", "and" and legal endings such as LLC and INC.'
+    assert wording.REASONS_LEAVE_OUT == 'The reasons below leave out "the", "and" and legal endings such as LLC, INC and COMPANY.'
     on_the_card = {"CARD_PLACE_BY_TRADE": "The place matches through its trade name, which is registered {registered}.", "CARD_PLACE_BY_SITE": "The place matches through another location on record.",
                    "CARD_NAME_BY_SITE": "The name matches through {name}, a location on record.", "CARD_SIMILAR_BY_SITE": "The similar name is {name}, a location on record."}
     assert {name: text for name, text in vars(wording).items() if name.startswith("CARD_")} == on_the_card

@@ -1933,7 +1933,7 @@ def test_the_one_fold_says_what_was_typed_how_the_list_is_ordered_and_why_each_c
     acme = {"business_name": "Acme Roofing", "city": "Jacksonville", "street": "", "is_specific": True}
     page = client_for(make(companies=five_out_of_level_order(), extract=lambda note: dict(acme))[0]).post("/search", data={"note": "acme roofing jacksonville"}).text
     fold = seen(page_fold(page))
-    assert f'You typed the business name "Acme Roofing" and the city "Jacksonville". {S12_SENTENCE} The reasons below leave out "the", "and" and legal endings such as LLC and INC.' in fold
+    assert f'You typed the business name "Acme Roofing" and the city "Jacksonville". {S12_SENTENCE} The reasons below leave out "the", "and" and legal endings such as LLC, INC and COMPANY.' in fold
     said = why_of(page)
     assert len(said) == 5 and all(0 < len(why.split()) <= 20 for why in said.values()), said
     assert "✓" not in fold and "out of 100" not in fold and "ignoring capitals" not in fold

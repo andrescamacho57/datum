@@ -561,6 +561,20 @@ FILLER_WORDS = frozenset({"AND", "THE"})
 # either word put any name that spells it out above the company meant (review of Nov 26, 2026).
 
 
+def words_as_written(name: str) -> list[str]:
+    """The words of a name as it is written, sign for sign, without the legal ending and FILLER_WORDS, and with a full stop or a comma left off.
+
+    It is for what a page SAYS about a name, never for matching. The comparisons above read
+    A+ as A and JOE'S as JOE S, which is right for finding a company and wrong for a
+    sentence such as "the name you typed". Here A+ stays A+, so a sentence that rests on
+    this can only say too little.
+    """
+    words = [word.strip(".") for word in re.split(r"[\s,]+", name.upper().replace("\u2019", "'")) if word.strip(".")]
+    while len(words) > 1 and SUFFIX_PATTERN.fullmatch(" " + words[-1].replace(".", "")):
+        words.pop()
+    return [word for word in words if word not in FILLER_WORDS | {"&"}]
+
+
 def typed_words(search_key: str) -> list[str]:
     """The words of a typed name that the every-word test looks for: trailing legal suffixes and FILLER_WORDS left out.
 

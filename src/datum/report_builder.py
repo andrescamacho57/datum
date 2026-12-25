@@ -32,7 +32,7 @@ from typing import Protocol                 # a Protocol describes an interface:
 from datum import wording                   # every fixed sentence and label
 from datum.models import AddressCandidate, Candidate, Fact, Flag, Identification, Report, SiteOnPage, SitesOnCard
 from datum.places import AT_THE_ADDRESS, AtAddress, Fit, Place, Sign, Site
-from datum.search import COMPANY_COLUMNS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, same_name, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, zip_code_matches
+from datum.search import COMPANY_COLUMNS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, words_as_written, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
 DOCUMENT_NUMBER = re.compile(r"[A-Z0-9]{5,12}")
@@ -480,12 +480,16 @@ def with_reasons(card: Candidate, found: SearchCandidate, fit: Fit, business_nam
         city = f"{city}, {company.principal_state}"
     place = ", ".join(part for part in (city, f"ZIP code {company.principal_zip[:5]}" if zip_given and re.match("[0-9]{5}", company.principal_zip or "") else "") if part)
 
+    def said(name: str) -> str:            # how much a sentence may claim for a name that fits: no more than its very words show
+        typed, words = words_as_written(business_name), words_as_written(name)
+        return "typed" if typed == words else "holds" if typed and set(typed) <= set(words) else "matches"
+
     if fit.registered_name:
-        name = "typed" if found.exact_name else "holds"
+        name = said(company.entity_name)
     elif fit.name and fit.own_name:
-        name = "trade typed" if same_name(business_name, trade.trade_name) else "trade holds"   # read as exact_name reads a registered name, without its legal ending
+        name = f"trade {said(trade.trade_name)}"
     elif fit.name:
-        name = "site holds"
+        name = f"site {said(by_name.place_name)}"
     elif by_name:                           # another store by the typed name: closer to it than whatever the company is called
         name = "site similar"
     else:

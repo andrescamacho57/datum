@@ -704,9 +704,9 @@ def test_a_reason_names_the_very_record_it_states():
     # Only a location's name is close: "similar" is said of that name, and never of LEGAL HOLDINGS LLC.
     fold, _ = reasons_on(page_for([permit], companies=[legal_holdings()], business_name="Burger Palace #12", zip_code="33426").text)
     assert fold.startswith("The name BURGER PALACE #14, on record for one of its locations, is similar. (Source: Florida food store permit 9001")
-    # Two records of one location: the one that holds the typed number is named and cited.
+    # Two records of one location: the one with the typed number is named and cited.
     fold, _ = reasons_on(page_for([replace(permit, place_name="BURGER PALACE"), account], companies=[legal_holdings()], business_name="Burger Palace #12", zip_code="33426").text)
-    assert fold.startswith("The name BURGER PALACE #12, on record for one of its locations, holds every word you typed. (Source: Invented County business property tax account tax-1")
+    assert fold.startswith("The name BURGER PALACE #12, on record for one of its locations, is the name you typed. (Source: Invented County business property tax account tax-1")
     # Two records of one location with two ZIP codes: the one with the typed ZIP code is cited.
     in_miami = fx.a_location("9001", "QUILL PIZZA", CHAIN, zip5="33101", city="MIAMI")
     page = page_for([in_miami, fx.a_location("tax-1", "QUILL PIZZA", CHAIN, city="MIAMI")], companies=[legal_holdings()], business_name="Quill Pizza", zip_code="33426").text

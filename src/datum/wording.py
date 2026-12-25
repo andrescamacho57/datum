@@ -393,15 +393,20 @@ FOLD_SOURCES = "Sources"                        # the fold of a card that gives 
 # Why a company is on a page's list, in one or two short sentences (Andres, Dec 24, 2026, on a draft). They stand in the one fold under the list,
 # and each follows from places.Fit, the comparison behind the card's label, so the two cannot disagree. The rules themselves, which are the same for
 # every search, are on the page "How Datum matches companies" (site_text.MATCHING_SECTIONS).
+# A name is called the one that was typed, or said to hold every typed word, only when it does so sign for sign. Otherwise it "matches", which is the label's own word
+# and says that the rules decided: they read A+ as A, and JOE'S and JOES as one.
 WHY_NAME = {
-    "typed": "The name you typed.", "holds": "Its name holds every word you typed.", "similar": "A similar name.",
-    "trade typed": "Its trade name is the name you typed.", "trade holds": "Its trade name holds every word you typed.", "trade similar": "Its trade name is similar.",
-    "site holds": "The name {name}, on record for one of its locations, holds every word you typed.", "site similar": "The name {name}, on record for one of its locations, is similar.",
+    "typed": "The name you typed.", "holds": "Its name holds every word you typed.", "matches": "Its name matches the one you typed.", "similar": "A similar name.",
+    "trade typed": "Its trade name is the name you typed.", "trade holds": "Its trade name holds every word you typed.",
+    "trade matches": "Its trade name matches the one you typed.", "trade similar": "Its trade name is similar.",
+    "site typed": "The name {name}, on record for one of its locations, is the name you typed.", "site holds": "The name {name}, on record for one of its locations, holds every word you typed.",
+    "site matches": "The name {name}, on record for one of its locations, matches the one you typed.", "site similar": "The name {name}, on record for one of its locations, is similar.",
 }
 WHY_NAME_AND_PLACE = "The name you typed, and its principal address is in {place}."          # both on the company's own record, so one sentence and one source
 WHY_TRADE_NAME_AND_PLACE = {
     "trade typed": "Its trade name is the name you typed, and is registered {registered}.",
     "trade holds": "Its trade name holds every word you typed, and is registered {registered}.",
+    "trade matches": "Its trade name matches the one you typed, and is registered {registered}.",
     "trade similar": "Its trade name is similar, and is registered {registered}.",
 }
 WHY_PLACE = "Its principal address is in {place}."
@@ -424,7 +429,7 @@ CARD_NAME_BY_SITE = "The name matches through {name}, a location on record."
 CARD_SIMILAR_BY_SITE = "The similar name is {name}, a location on record."
 MATCHING_RULES_LINK = "Read the matching rules"
 YOU_TYPED = "You typed {fields}."
-REASONS_LEAVE_OUT = 'The reasons below leave out "the", "and" and legal endings such as LLC and INC.'   # stands once above them, on every list, so that "every word you typed" is true under it (search.typed_words)
+REASONS_LEAVE_OUT = 'The reasons below leave out "the", "and" and legal endings such as LLC, INC and COMPANY.'   # stands once above them, on every list, so that "every word you typed" is true under it (search.words_as_written)
 MORE_SOURCES_ONE = "1 more source"
 MORE_SOURCES_MANY = "{count} more sources"
 LABEL_SOURCES = "Sources"

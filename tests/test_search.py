@@ -21,7 +21,7 @@ from datum.search import (
     ADDRESS_FETCH, CANDIDATE_POOL, COMPANY_COLUMNS, DIRECTIONS, HOME_UNIT_WORDS, IGNORED_STREET_WORDS, MOST_AT_AN_ADDRESS, OFFICE_UNIT_PATTERN, OFFICE_UNIT_WORDS, STREET_TYPES, SUFFIX_PATTERN,
     TRADE_NAME_COLUMNS, Company, FakeBackend, fits_but_for_the_apostrophe, PostgresBackend, signs_restored, TradeName,
     RANK_ORDER, address_search, best_trade_names, by_city_then_words, by_similarity_then_city, by_words_then_city, city_in_name, city_key, city_matches, company_from_row, evidence, fits_but_for_the_and, fits_the_typed_name, has_zip_code, holds_every_word, jaro_winkler_similarity, match_level, name_key, name_or_zip_code, name_similarity, rank, readings, same_name, search,
-    search_kind, search_pool, shortlist, similarity_for_order, street_matches, street_parts, through_a_trade_name_alone, trade_name_evidence, trade_name_from_row, typed_words, without_office_units, city_agrees_for_order, place_for_order, place_key, trade_place_agreement, trade_place_evidence, trade_zip_evidence,
+    search_kind, search_pool, shortlist, similarity_for_order, street_matches, street_parts, through_a_trade_name_alone, trade_name_evidence, trade_name_from_row, typed_words, without_office_units, city_agrees_for_order, place_for_order, place_key, trade_place_agreement, trade_place_evidence, trade_zip_evidence, words_as_written,
     ACTIVE_FIRST_WITHIN, active_before_inactive,
     TRADE_NAME_FIRST_WITHIN, typed_trade_names_first,
 )
@@ -2904,3 +2904,12 @@ def test_a_card_has_the_zip_code_when_either_of_its_two_records_does_however_clo
     (found,) = rank([], "Sunny Subs", trade_names=[placed(owner, "SUNNY SUBZ", "X26000900545", zip_code="32259")], zip_code="32259")
     assert not found.trade_zip_agrees and has_zip_code(found, "32259") and not has_zip_code(found, "33131")
     assert not has_zip_code(rank([zipped("T00000000546", "SUNNY SUBS LLC", "33130")], "Sunny Subs", zip_code="32259")[0], "32259")
+
+
+@pytest.mark.parametrize("name, words", [
+    ("A+ Roofing, L.L.C.", ["A+", "ROOFING"]), ("Joe\u2019s Plumbing", ["JOE'S", "PLUMBING"]), ("JOE & SON'S PLUMBING LLC", ["JOE", "SON'S", "PLUMBING"]),
+    ("The Harbor and Sons Co., Inc.", ["HARBOR", "SONS"]), ("Harbor Dental P.A.", ["HARBOR", "DENTAL"]), ("Inc", ["INC"]), ("L & L Roofing", ["L", "L", "ROOFING"]),
+])
+def test_what_a_page_says_of_a_name_rests_on_its_words_as_written(name, words):
+    # It fails if a sign is read away, as the matching does: A ROOFING is not "the name you typed" for A+ Roofing.
+    assert words_as_written(name) == words

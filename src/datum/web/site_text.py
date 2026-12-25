@@ -89,7 +89,7 @@ MATCHING_SECTIONS = (
     ("When a name matches",
      ("A name matches when a registered name, a trade name or the name of a location on record holds every word you typed. "
       "Legal endings such as LLC, INC and CORP don't count, and neither do \"the\" and \"and\". So compare the ending yourself: a name with LLC and the same name with INC can be two companies.",
-      "Capital letters don't matter. \"And\" and \"&\" are the same, and so are JOE'S and JOES. When a word is missing or spelled another way, the name is only similar.")),
+      "Capital letters don't matter. \"And\" and \"&\" are the same, and so are JOE'S and JOES. Any other sign is read as a space, so A+ ROOFING counts as A ROOFING. When a word is missing or spelled another way, the name is only similar.")),
     # places.what_fits(), holds_it(): search.name_holds_every_word() and the readings of an apostrophe; Fit.name.
     ("When a place matches",
      ("Datum compares the place you typed with a company's principal address, its locations on record and the registration of its trade name. One match is enough.",
