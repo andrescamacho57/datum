@@ -101,7 +101,7 @@ MATCHING_SECTIONS = (
     # places.what_fits(), at_the_street(), registered_place() and places.NEAR_MILES. tests/test_places.py puts each of these sentences beside the code.
     ("What the labels mean",
      ("Name and place match: the name and the place both match.",
-      "Name and place match different records: the name is on one record of the company, and its location near the place you typed is on record under another name.",
+      "Name and place match different records: the name is on one record of the company, and the location that matches the place you typed is on record under another name.",
       "Only the name matches: no record that Datum compared puts the company in the place you typed.",
       "Similar name, place matches: the place matches, and the name is only close.",
       "Similar name only: the name is close, and no record that Datum compared puts the company in the place you typed.",

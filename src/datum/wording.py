@@ -410,12 +410,15 @@ WHY_TRADE_NAME_AND_PLACE = {
     "trade similar": "Its trade name is similar, and is registered {registered}.",
 }
 WHY_PLACE = "Its principal address is in {place}."
-WHY_PLACE_STREET = "Its principal address is at the house number and street you typed."
-WHY_PLACE_STREET_IN = "Its principal address is at the house number and street you typed, in {place}."   # the town on record is not the typed one, and its ZIP code is close to the typed one
+WHY_PLACE_STREET = "Its principal address is at the house number and street you typed{in_place}."
 WHY_PLACE_TRADE = "Its trade name is registered {registered}."
-WHY_PLACE_SITE = "It has a location on record in or near the place you typed."
-WHY_PLACE_SITE_STREET = "It has a location on record at the house number and street you typed."
-WHY_PLACE_APART = "It has a location in or near the place you typed, on record under another name."
+WHY_PLACE_SITE = "It has a location on record in {place}."
+WHY_PLACE_SITE_NEAR = "It has a location on record near the place you typed."           # a record with a position and neither a city nor a ZIP code of its own
+WHY_PLACE_SITE_STREET = "It has a location on record at the house number and street you typed{in_place}."
+WHY_PLACE_APART = "It has a location on record in {place}, under another name."
+WHY_PLACE_APART_NEAR = "It has a location on record near the place you typed, under another name."
+IN_PLACE = ", in {place}"
+# A reason about a place prints the town on record and leaves the comparing to the reader: "Orange" also finds ORANGE PARK, which is not near Orange County.
 WHY_NO_PLACE = "No principal city is on record."
 WHY_CITY_IN_NAME = "Its name holds every word of the city you typed."                                       # rule S14: a reason for the company's place on the list
 MAILS_TO_ZIP = "with a mailing address in ZIP code {zip_code}"

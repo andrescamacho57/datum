@@ -788,13 +788,13 @@ def test_a_reason_names_the_very_record_it_states():
     # Two records of one location with two ZIP codes: the one with the typed ZIP code is cited.
     in_miami = fx.a_location("9001", "QUILL PIZZA", CHAIN, zip5="33101", city="MIAMI")
     page = page_for([in_miami, fx.a_location("tax-1", "QUILL PIZZA", CHAIN, city="MIAMI")], companies=[legal_holdings()], business_name="Quill Pizza", zip_code="33426").text
-    assert "It has a location on record in or near the place you typed. (Source: Invented County business property tax account tax-1" in reasons_on(page)[0]
+    assert "It has a location on record in Miami, ZIP code 33426. (Source: Invented County business property tax account tax-1" in reasons_on(page)[0]
 
 
 @pytest.mark.parametrize("name, city, said", [
-    ("QUILLIX ROOFING LLC", "DELRAY BEACH", "The name you typed. Its principal address is at the house number and street you typed, in Delray Beach."),
-    ("QUILLIX ROOFING LLC", None, "The name you typed. Its principal address is at the house number and street you typed."),
-    ("QUILLIX ROOFING PARTNERS LLC", None, "Its name holds every word you typed. Its principal address is at the house number and street you typed."),
+    ("QUILLIX ROOFING LLC", "DELRAY BEACH", "The name you typed. Its principal address is at the house number and street you typed, in Delray Beach, ZIP code 33499."),
+    ("QUILLIX ROOFING LLC", None, "The name you typed. Its principal address is at the house number and street you typed, in ZIP code 33499."),
+    ("QUILLIX ROOFING PARTNERS LLC", None, "Its name holds every word you typed. Its principal address is at the house number and street you typed, in ZIP code 33499."),
 ])
 def test_when_the_street_and_a_neighboring_zip_code_decide_the_place_the_reason_says_the_street(name, city, said):
     owner = legal_holdings(entity_name=name, name_key=name, principal_address_1="10 BEACH BLVD", principal_city=city, principal_zip="33499")
@@ -821,6 +821,21 @@ def test_a_card_says_so_when_its_label_rests_on_a_location_that_it_does_not_show
     page = page_for([fx.a_location("9001", "QUILLIX", "T27000000006")], companies=alike, business_name="Quillix", zip_code="33426").text
     card = next(card for card in cards(page) if "Name and place match" in words(card) and "Inactive" in words(card))
     assert "The place matches through another location on record. (Source: Florida food store permit 9001" in words(card)
+
+
+def test_a_reason_about_a_location_prints_its_town_and_claims_no_nearness():
+    # "Orange" can mean Orange County, and the rules also find ORANGE PARK with it, 115 miles away. The reader sees which town it is.
+    park = fx.a_location("9001", "QUILL & FERN", CHAIN, zip5="32073", city="ORANGE PARK")
+    fold, _ = reasons_on(page_for([park], companies=[legal_holdings()], business_name="Quill and Fern", city="Orange").text)
+    assert "It has a location on record in Orange Park. (Source" in fold and "near" not in fold
+    fold, _ = reasons_on(page_for([replace(park, street="100 MAIN ST")], companies=[legal_holdings()], business_name="Quill and Fern", street="100 Main St").text)
+    assert "It has a location on record at the house number and street you typed, in Orange Park. (Source" in fold
+    # A ZIP code that another record gave is not said of this one, and a record with a position alone is near, which is all it shows.
+    borrowed, position = replace(park, zip5="33426", zip_from="mailing_address"), replace(park, zip5=None, city="", latitude=26.53, longitude=-80.07)
+    fold, _ = reasons_on(page_for([borrowed], companies=[legal_holdings()], business_name="Quill and Fern", zip_code="33426").text)
+    assert "It has a location on record in Orange Park. (Source" in fold
+    fold, _ = reasons_on(page_for([position], companies=[legal_holdings()], business_name="Quill and Fern", zip_code="33426").text)
+    assert "It has a location on record near the place you typed. (Source" in fold
 
 
 def test_a_bad_row_that_decides_the_place_costs_the_company_its_reasons_and_not_the_page():

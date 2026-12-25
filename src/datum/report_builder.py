@@ -31,7 +31,7 @@ from typing import Protocol                 # a Protocol describes an interface:
 
 from datum import wording                   # every fixed sentence and label
 from datum.models import AddressCandidate, Candidate, Fact, Flag, Identification, Report, SiteOnPage, SitesInReport, SitesOnCard
-from datum.places import AT_THE_ADDRESS, MOST_SITES, AtAddress, Fit, Place, PlacesBackend, Sign, Site, nearest_first, place_typed
+from datum.places import MOST_SITES, AtAddress, Fit, Place, PlacesBackend, Sign, Site, nearest_first, place_typed
 from datum.search import COMPANY_COLUMNS, HOME_UNIT_WORDS, OFFICE_UNIT_WORDS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, words_as_written, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
@@ -479,7 +479,7 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
     return candidate.model_copy(update={"sites": on_card})
 
 
-def with_reasons(card: Candidate, found: SearchCandidate, fit: Fit, business_name: str, compared: bool, city_given: bool, zip_given: bool = False) -> Candidate:
+def with_reasons(card: Candidate, found: SearchCandidate, fit: Fit, business_name: str, compared: bool, city: str, zip_given: bool = False) -> Candidate:
     """The same card with why the company is on the list, in one or two short sentences, each with the record it states.
 
     `fit` is the comparison behind the card's label, so a sentence cannot say more or less
@@ -492,10 +492,16 @@ def with_reasons(card: Candidate, found: SearchCandidate, fit: Fit, business_nam
     def own(text: str) -> Fact:
         return company_fact(company, text)
 
-    city = wording.place_title_case(company.principal_city or "")
-    if city and company.principal_state and company.principal_state != "FL":
-        city = f"{city}, {company.principal_state}"
-    place = ", ".join(part for part in (city, f"ZIP code {company.principal_zip[:5]}" if zip_given and re.match("[0-9]{5}", company.principal_zip or "") else "") if part)
+    def printed(town: str | None, zip_code: str | None) -> str:
+        """A place as its record has it: the town, and the ZIP code when one was typed."""
+        return ", ".join(part for part in (wording.place_title_case(town or ""), f"ZIP code {zip_code[:5]}" if zip_given and re.match("[0-9]{5}", zip_code or "") else "") if part)
+
+    def in_place(place: str) -> str:
+        return wording.IN_PLACE.format(place=place) if place else ""
+
+    town = company.principal_city and f"{company.principal_city}, {company.principal_state}" if company.principal_state not in (None, "", "FL") else company.principal_city
+    place = printed(town, company.principal_zip)
+    place_there = printed(by_place.city, by_place.zip5 if by_place.zip_from == "record" else None) if by_place else ""   # a ZIP code that another record gave is not this one's statement
 
     def said(name: str) -> str:            # how much a sentence may claim for a name that fits: no more than its very words show
         typed, words = words_as_written(business_name), words_as_written(name)
@@ -520,20 +526,21 @@ def with_reasons(card: Candidate, found: SearchCandidate, fit: Fit, business_nam
     if not compared:
         why = (about_the_name(),)
     elif fit.agrees is None:
-        why = (about_the_name(), place_fact(by_place, wording.WHY_PLACE_APART))
+        why = (about_the_name(), place_fact(by_place, wording.WHY_PLACE_APART.format(place=place_there) if place_there else wording.WHY_PLACE_APART_NEAR))
     elif fit.registered_with and of_trade:
         why = (registration_fact(trade, wording.WHY_TRADE_NAME_AND_PLACE[name].format(registered=fit.registered_with)),)
     elif fit.registered_with:
         why = (about_the_name(), registration_fact(trade, wording.WHY_PLACE_TRADE.format(registered=fit.registered_with)))
     elif by_place:
-        why = (about_the_name(), place_fact(by_place, wording.WHY_PLACE_SITE_STREET if fit.site.here else wording.WHY_PLACE_SITE))
-    elif fit.at_street:                     # a neighbor's ZIP code will do for the street, so the town can be another one than the typed one, and then it is said
-        why = (about_the_name(), own(wording.WHY_PLACE_STREET if fit.place == AT_THE_ADDRESS or not city else wording.WHY_PLACE_STREET_IN.format(place=city)))
+        text = wording.WHY_PLACE_SITE_STREET if fit.site.here else wording.WHY_PLACE_SITE if place_there else wording.WHY_PLACE_SITE_NEAR
+        why = (about_the_name(), place_fact(by_place, text.format(place=place_there, in_place=in_place(place_there))))
+    elif fit.at_street:                     # a neighbor's ZIP code will do for the street, so the town can be another one than the typed one
+        why = (about_the_name(), own(wording.WHY_PLACE_STREET.format(in_place=in_place(place))))
     elif fit.agrees and name == "typed":
         why = (own(wording.WHY_NAME_AND_PLACE.format(place=place)),)
     else:
         why = (about_the_name(), own(wording.WHY_PLACE.format(place=place) if place else wording.WHY_NO_PLACE))
-    if city_given and found.city_in_name and not fit.agrees:
+    if city.strip() and found.city_in_name and not fit.agrees and set(words_as_written(city)) <= set(words_as_written(company.entity_name)):   # the S of LUIGI'S is not the S of S. Miami
         why += (own(wording.WHY_CITY_IN_NAME),)
 
     in_view = card.sites.first if card.sites else None

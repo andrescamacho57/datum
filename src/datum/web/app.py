@@ -532,7 +532,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             return explained(made, found)
 
         def explained(made, found):         # why it is on the list, from the same comparison as its label
-            return or_else(lambda: with_reasons(made, found, fits[found.company.document_number], business_name, compared, short.city_given, bool(zip_code)), made)
+            return or_else(lambda: with_reasons(made, found, fits[found.company.document_number], business_name, compared, city, bool(zip_code)), made)
 
         def by_registration(found):         # the registration whose place decided a label, as a Fact
             sentence = fits[found.company.document_number].by_registration

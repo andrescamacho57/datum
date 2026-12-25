@@ -2053,7 +2053,7 @@ def test_the_shortlist_fold_lists_what_was_typed_and_the_strong_companies_it_lef
     page = client_for(make(companies=many, extract=lambda note: {**FIELDS, "street": "1 invented way"})[0]).post("/search", data={"note": NOTE}).text
     fold = page_fold(page)
     assert 'You typed the business name "Invented Air Conditioning", the city "Boynton Beach" and the street "1 invented way".' in seen(fold)
-    assert "The name you typed. Its principal address is at the house number and street you typed." in seen(fold)
+    assert "The name you typed. Its principal address is at the house number and street you typed, in Boynton Beach." in seen(fold)
     assert fold.count('<p class="matched-name">INVENTED AIR CONDITIONING LLC</p>') == 7   # five on the list and the two Strong ones left off it
 
 
