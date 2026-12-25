@@ -520,6 +520,14 @@ def test_a_report_s_locations_are_sorted_by_what_was_typed(fields, first):
     assert not re.search("nearest|come first|sorted", words(listed), flags=re.IGNORECASE)            # reviews found every such sentence untrue in rare cases (question Q163)
 
 
+def test_a_report_opened_from_a_search_by_address_keeps_the_typed_zip_code_for_its_order():
+    # Behind the typed address stood a town earlier in the alphabet, before the store in the typed ZIP code (question Q163).
+    own = [company for company in fx.load_companies() if company.document_number == CHAIN]
+    office, far = replace(STORE, place_id="3", street="1 INVENTED WAY", house_number="1", unit=None), replace(MIAMI, city="AVENTURA")
+    listed = section(report_for([far, STORE, office], own, business_name="", is_specific=False, street="1 Invented Way", zip_code="33426"))
+    assert [re.search(r"\d+ Invented \w+", words(part)).group() for part in listed.split('<div class="site">')[1:]] == ["1 Invented Way", "100 Invented Plaza", "7 Invented Ave"]
+
+
 def test_a_report_with_one_location_has_no_fold():
     listed = section(report_for([STORE], zip_code="33426"))
     assert "<h2>1 Florida location found on record</h2>" in listed and "<details" not in listed
@@ -597,7 +605,7 @@ def test_a_location_outside_the_typed_place_is_not_the_nearest_while_another_is_
     first, other = Site((outside,), miles=0.7, has_position=True), Site((inside,), miles=4.8, has_position=True)
     assert not is_nearest(first, (other,), "33426", "33426") and is_nearest(other, (replace(first, miles=6.0),), "33426", "33426")
     assert is_nearest(replace(other, miles=0.5), (other,), "33426", "33426")                                                     # both are in it, and one is nearer
-    assert not is_nearest(first, (other,), "", "boynton beach") and is_nearest(first, (other,), "", "miami")                     # a typed city works the same way
+    assert not is_nearest(first, (replace(other, near=True),), "", "boynton beach") and is_nearest(first, (other,), "", "boynton")     # a typed city works the same way
 
 
 def test_a_location_placed_by_its_zip_code_can_be_ten_miles_from_there():

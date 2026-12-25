@@ -408,7 +408,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
 
         locations = bool(at.in_unit or at.others)
         identifications = {
-            company.document_number: Identification(found_by="address", street=street, city=city, tied_others=len(found.active) - 1)
+            company.document_number: Identification(found_by="address", street=street, city=city, zip_code=zip_code, tied_others=len(found.active) - 1)
             for company in found.active     # only a listed company can be opened from this page
         }
         not_listed = address_counts(found)  # each count is a Fact, so it cites the records it was made from. The terminal takes its counts from the same function
