@@ -118,7 +118,8 @@ GLANCE_NO_STATUS = "No status given"
 GLANCE_SINCE = "{status}, on record since {since}"
 GLANCE_DATE_AHEAD = "{status}, with a date on record in {year}, which is in the future"
 GLANCE_NO_DATE = "{status}, with no date on record"
-GLANCE_NO_LIEN = "None matched to this company"            # "matched", because a lien under another name or ZIP code can be missed. Never "none"
+GLANCE_NO_LIEN = "None shown for this company"             # never "none" and never "none matched": a lien under another name can be missed, and one that
+                                                            # is matched is held back when the state's files contradict each other about it (ruling R7)
 GLANCE_LIEN_FILED = "Filed {day}"
 GLANCE_OPEN_LIEN_FILED = "Open one filed {day}"             # beside a closed one, so that the date can't be read as the closed one's
 GLANCE_NEWEST_LIEN = "Newest open one filed {day}"
@@ -151,7 +152,7 @@ NOT_CHECKED_ALWAYS = (                      # what no table of flags lists. Datu
     "Recorded documents in other counties",
     "How a business pays its bills (its payment history)",
     "Electrical and other licenses that are not in DBPR's construction file",
-    "Fictitious names (the names a business trades under) that are registered together with a person",
+    "Fictitious names (the names a business trades under) that are registered together with a person, or whose owner the state's file leaves unclear",
     "Changes to a company's status after the snapshot date",
 )
 

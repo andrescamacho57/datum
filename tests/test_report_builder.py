@@ -794,7 +794,7 @@ def test_the_line_about_a_registrations_place_is_a_fact_with_the_registrations_o
 # --- Leg J1: the names a company is registered to trade under ------------------------------------------------------------
 FIC_SEARCH = "https://dos.fl.gov/sunbiz/search/"
 FIC_FETCHED = datetime(2026, 12, 3, 20, 41, 49, tzinfo=timezone.utc)
-FICTITIOUS = "Fictitious names (the names a business trades under) that are registered together with a person"     # typed out, not read from wording.py
+FICTITIOUS = "Fictitious names (the names a business trades under) that are registered together with a person, or whose owner the state's file leaves unclear"     # typed out, not read from wording.py
 
 
 def a_trade_name(name, number, approximate=False):
@@ -1171,7 +1171,7 @@ def test_the_lien_row_counts_the_liens_the_page_lists_and_is_as_fresh_as_the_old
     newer = replace(lien, source_record_id="N", fact_date=date(2024, 8, 23), citation="the newer one")
     closed = replace(lien, source_record_id="C", status="closed", fact_date=date(2025, 1, 1), fetched_at=lien.fetched_at - timedelta(days=3), fetched_at_is_approximate=True)
     hidden = replace(lien, source_record_id="H", is_shown=False)          # the page lists no such record, so the row may not count it
-    for flags, said, detail in (([], "None matched to this company", None), ([lien, hidden], "1 open", "Filed Mar 9, 2024"), ([lien, closed], "1 open, 1 closed", "Open one filed Mar 9, 2024"),
+    for flags, said, detail in (([], "None shown for this company", None), ([lien, hidden], "1 open", "Filed Mar 9, 2024"), ([lien, closed], "1 open, 1 closed", "Open one filed Mar 9, 2024"),
                                 ([lien, newer, closed], "2 open, 1 closed", "Newest open one filed Aug 23, 2024"), ([closed], "None open, 1 closed", None),
                                 ([newer, replace(lien, fact_date=None)], "2 open", None)):   # with a date missing, nobody knows which is the newest
         liens = glance(flags=flags).glance[1]
@@ -1185,7 +1185,7 @@ def test_a_source_that_is_not_shown_gets_no_row_and_is_named_as_not_checked():
     shown = {"sunbiz_flr": False, "duval": True}
     sources = [replace(row, is_shown=shown.get(row.source, row.is_shown)) for row in fx.load_sources()]
     report = glance(sources=sources)
-    assert [row.label for row in report.glance] == ["Florida registration"]   # it fails if a lien file nobody may show reads as "None matched"
+    assert [row.label for row in report.glance] == ["Florida registration"]   # it fails if a lien file nobody may show reads as "None shown"
     assert report.glance_not_checked == "Federal tax liens, liens in other counties, court cases and payment history"
     assert glance().glance_not_checked == "County liens, court cases and payment history"
 

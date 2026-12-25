@@ -1329,7 +1329,7 @@ def test_no_report_page_holds_a_word_that_reassures_or_judges(browser, document_
     assert "Sourced public-record facts, not advice. Verify on the official record before relying on them." in text
     has_flags = "<h2>Flags</h2>" in answer.text
     assert ("No flags found in the sources checked." in text) == (not has_flags)
-    assert "None" not in text.replace("None matched to this company", "")                                             # a gap in the record is said in words, never printed as None
+    assert "None" not in text.replace("None shown for this company", "")                                             # a gap in the record is said in words, never printed as None
     assert "Sources checked" in text and "Not checked" in text and "Court cases" in text
 
 
@@ -1364,7 +1364,7 @@ def test_the_report_page_opens_with_four_facts_that_agree_with_the_records_under
     cards = re.findall(r"<article>.*?</article>", answer.text, flags=re.DOTALL)
     liens = [card for card in cards if "federal lien filing" in card]
     closed = sum('<span class="label">Status:</span> closed' in card for card in liens)
-    expected = {(0, 0): ("None matched to this company",), (1, 1): ("1 open, 1 closed", "Open one filed Nov 16, 2026"), (1, 0): ("1 open", "Filed May 1, 2019")}
+    expected = {(0, 0): ("None shown for this company",), (1, 1): ("1 open, 1 closed", "Open one filed Nov 16, 2026"), (1, 0): ("1 open", "Filed May 1, 2019")}
     assert rows["Federal tax liens"] == ("as of Nov 16, 2026",) + expected[len(liens) - closed, closed]   # counted off the cards on the page
     assert rows.get("Contractor licenses") == (("as of Nov 10, 2026", "1 license, inactive") if document_number == fx.LICENSE_COMPANY else None)   # and no row for a company with none
     assert rows["Not checked"] == ("County liens, court cases and payment history",)
@@ -1473,12 +1473,12 @@ def test_a_report_folds_its_rule_sentences_and_source_notes_closed_and_keeps_eve
         assert f"{fact.citation}: data through " in page.outside
     assert "How this company was identified: from the business name" in page.outside   # a name search has no rule sentence, so nothing there folds
     for line in ("Active, on record since 2019", "1 flag found in 3 sources checked.", "Sourced public-record facts, not advice.",
-                 "Court cases (coming soon)", "Fictitious names (the names a business trades under) that are registered together with a person", "Not checked"):
+                 "Court cases (coming soon)", "Fictitious names (the names a business trades under) that are registered together with a person, or whose owner the state's file leaves unclear", "Not checked"):
         assert line in page.outside, line
     assert answer.text.count("<article>") >= 1 and page.articles_inside == 0   # every flag card stays in view
     quiet = folds_of(browser.get("/company/" + fx.NO_FLAG_COMPANY).text)   # with no flag
     assert "No flags found in the sources checked." in quiet.outside and quiet.folds[0]["summary"] == CAN_MISS
-    assert "None matched to this company" in quiet.outside and "County liens, court cases and payment history" in quiet.outside   # and what keeps the first screen from reading as an all-clear
+    assert "None shown for this company" in quiet.outside and "County liens, court cases and payment history" in quiet.outside   # and what keeps the first screen from reading as an all-clear
 
 
 def test_the_report_of_a_company_found_by_its_address_folds_the_rule_and_keeps_what_was_typed_in_view():
@@ -1815,7 +1815,7 @@ def test_a_report_shows_its_companys_trade_names_under_the_summary_each_linked_t
             '<span class="registration">Florida Division of Corporations fictitious name registration Z26000000001 · fetched 2026-12-03</span></li>') in page   # escaped, never markup
     text = seen(page)
     assert text.index("Active, on record since") < text.index("Also registered to trade under:") < text.index("The records behind this summary")
-    assert "<li>Fictitious names (the names a business trades under) that are registered together with a person</li>" in page   # question Q128: the report did not check them all
+    assert "<li>Fictitious names (the names a business trades under) that are registered together with a person, or whose owner the state's file leaves unclear</li>" in page.replace("&#39;", "'")   # question Q128: the report did not check them all
     assert BANNED.findall(text) == []
     without = client_for(make()[0]).get("/company/" + fx.NO_FLAG_COMPANY).text
     assert 'class="trade-names"' not in without and "trade name registration" not in seen(without).lower()
