@@ -142,7 +142,7 @@
 {%- endmacro %}
 
 
-{% macro link_to_companies(names_relation, use_zip, exact_name_wins=false) %}
+{% macro link_to_companies(names_relation, use_zip, exact_name_blocks=false) %}
     {#-
       The linking rule (R1, R2, R29, R30 and R39), as the tail of a query. A link
       model prepares one CTE of source names and calls this macro after it.
@@ -156,9 +156,9 @@
           source_date        the record's date
       use_zip: true when the source carries an address. false for Duval, whose
           records have none, so only the unique-name branch applies (R3).
-      exact_name_wins: true turns on ruling R39, which only the DBPR licenses use. A record that names
+      exact_name_blocks: true turns on ruling R39, which only the DBPR licenses use. A record that names
           ACME LLC is then not CONFIRMED as ACME INC when Florida also has an ACME LLC, even though
-          ACME INC is the one at the record's ZIP code.
+          ACME INC is the one at the record's ZIP code. Both become possible matches.
 
       One output row per source party per candidate company:
           CONFIRMED  exactly one row for that party
@@ -166,7 +166,7 @@
                      ZIP code singles out one of them, the ones at other ZIP codes get no row, and
                      that stays true when a near-namesake at the same ZIP code then blocks the link
                      (R30). A near-namesake is counted, and it never gets a row of its own. With
-                     exact_name_wins, a company at another ZIP code that has the party's exact name
+                     exact_name_blocks, a company at another ZIP code that has the party's exact name
                      does get a row, because it may well be the right one (R39)
           NO_MATCH   one row, document_number NULL
     -#}
@@ -203,7 +203,7 @@
             -- The looser key of ruling R30, made from the match key. It is
             -- used below only to count near-namesakes, never to match.
             {{ has_entity_word('source_name_key') }} as source_has_entity_word
-            {%- if exact_name_wins %},
+            {%- if exact_name_blocks %},
             {{ full_name_key('source_name_key') }} as source_full_name
             -- The whole name with its legal ending (ruling R39). Used below
             -- only to compare, and never output (ruling R4).
@@ -259,7 +259,7 @@
             c.document_number,
             c.zip5      as company_zip5,
             c.file_date as company_file_date,
-            {% if exact_name_wins -%}
+            {% if exact_name_blocks -%}
             coalesce({{ full_name_key('c.name_key') }} = k.source_full_name, false) as has_exact_name,
             -- Ruling R39: TRUE when this company's whole name, legal ending
             -- included, is the name on the record.
@@ -295,7 +295,7 @@
         -- add columns without adding rows.
     ),
 
-    {% if exact_name_wins -%}
+    {% if exact_name_blocks -%}
     compared as (
         -- Ruling R39: does the company at the record's ZIP code have the
         -- record's exact name, and does any company have it? A CTE of its
@@ -326,7 +326,7 @@
                 -- a source that gave no ZIP code at all. Every company with
                 -- this match key is offered as a possible match.
 
-                {% if exact_name_wins -%}
+                {% if exact_name_blocks -%}
                 when source_zip5 is not null and same_zip_count = 1 and namesake_same_zip_count = 1
                      and exact_name_count > 0 and exact_name_same_zip_count = 0
                      and (company_zip5 = source_zip5 or has_exact_name) then 'exact_name_elsewhere'
@@ -389,7 +389,7 @@
                 -- Ruling R30: one company has this match key, but another
                 -- company somewhere in Florida is a near-namesake of it.
             end as r1_outcome
-        from {{ 'compared' if exact_name_wins else 'candidates' }}
+        from {{ 'compared' if exact_name_blocks else 'candidates' }}
     ),
 
     decided as (

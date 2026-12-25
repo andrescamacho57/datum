@@ -377,7 +377,7 @@ unit_tests:
           - {party_seq: 1, document_number: C32, link_status: AMBIGUOUS, matched_on: null,        link_reason: zip_unreadable}
           - {party_seq: 1, document_number: C33, link_status: CONFIRMED, matched_on: unique_name, link_reason: unique_name}
 
-  - name: a_license_belongs_to_the_company_with_its_exact_name
+  - name: a_license_is_not_confirmed_when_another_company_has_its_exact_name
     description: >
       Ruling R39, with invented names and license numbers. E1 names an LLC,
       and the company at its ZIP code is an INC while the LLC is somewhere
@@ -387,7 +387,8 @@ unit_tests:
       an LLC that is not on file, so the INC at its ZIP code stays. E5 has
       L.L.C. written with spaces, which is the same ending. E6 and E7 carry
       the state's word for "no business", spelled right and wrong, and get
-      no row although a company has that name.
+      no row although a company has that name. E8 has P.L.L.C. written with
+      spaces, which is not the ending LLC.
     model: int_dbpr_license_links
     given:
       - input: ref('stg_dbpr__licenses')
@@ -399,6 +400,7 @@ unit_tests:
           - {record_kind: contractor_license, alternate_license_number: E5, dba_name: 'ECHO, L.L.C.',           licensee_name: null, zip5: '32256', effective_date: 2024-03-01}
           - {record_kind: contractor_license, alternate_license_number: E6, dba_name: 'Individual',             licensee_name: null, zip5: '32256', effective_date: 2024-03-01}
           - {record_kind: contractor_license, alternate_license_number: E7, dba_name: 'INDIVDUAL',              licensee_name: null, zip5: '32256', effective_date: 2024-03-01}
+          - {record_kind: contractor_license, alternate_license_number: E8, dba_name: 'FOXTROT P.L.L.C.',       licensee_name: null, zip5: '32256', effective_date: 2024-03-01}
       - input: ref('int_company_match_keys')
         rows:
           - {document_number: C71, name_key: 'ACME INC',     match_key: 'ACME',       zip5: '32256', file_date: 2001-01-01}
@@ -414,6 +416,8 @@ unit_tests:
           - {document_number: C81, name_key: 'ECHO INC',     match_key: 'ECHO',       zip5: '33101', file_date: 2001-01-01}
           - {document_number: C82, name_key: 'INDIVIDUAL LLC', match_key: 'INDIVIDUAL', zip5: '32256', file_date: 2001-01-01}
           - {document_number: C83, name_key: 'INDIVDUAL LLC',  match_key: 'INDIVDUAL',  zip5: '32256', file_date: 2001-01-01}
+          - {document_number: C84, name_key: 'FOXTROT LLC',  match_key: 'FOXTROT',    zip5: '32256', file_date: 2001-01-01}
+          - {document_number: C85, name_key: 'FOXTROT PLLC', match_key: 'FOXTROT',    zip5: '33101', file_date: 2001-01-01}
     expect:
       rows:
           - {source_record_id: E1, document_number: C71, link_status: AMBIGUOUS, matched_on: null,     link_reason: exact_name_elsewhere}
@@ -423,6 +427,30 @@ unit_tests:
           - {source_record_id: E3, document_number: C76, link_status: CONFIRMED, matched_on: name_zip, link_reason: name_zip}
           - {source_record_id: E4, document_number: C78, link_status: CONFIRMED, matched_on: name_zip, link_reason: name_zip}
           - {source_record_id: E5, document_number: C80, link_status: CONFIRMED, matched_on: name_zip, link_reason: name_zip}
+          - {source_record_id: E8, document_number: C84, link_status: AMBIGUOUS, matched_on: null,     link_reason: exact_name_elsewhere}
+          - {source_record_id: E8, document_number: C85, link_status: AMBIGUOUS, matched_on: null,     link_reason: exact_name_elsewhere}
+
+  - name: a_lien_does_not_use_ruling_r39
+    description: >
+      Ruling R39 is for licenses alone. The lien names an LLC, the company at
+      its ZIP code is an INC, and the LLC is somewhere else. The lien stays
+      CONFIRMED on the INC, as rulings R1 and R2 have it. Whether liens should
+      follow R39 is a question for Andres.
+    model: int_federal_lien_links
+    given:
+      - input: ref('stg_sunbiz__flr_filings')
+        rows:
+          - {filing_doc_number: G1, filing_date: 2024-03-01, published_on: 2026-10-03, loaded_at: 2026-11-12}
+      - input: ref('stg_sunbiz__flr_debtors')
+        rows:
+          - {filing_doc_number: G1, debtor_seq: 1, debtor_name: 'ACME LLC', zip5: '32256', published_on: 2026-10-03, loaded_at: 2026-11-12}
+      - input: ref('int_company_match_keys')
+        rows:
+          - {document_number: C71, name_key: 'ACME INC', match_key: 'ACME', zip5: '32256', file_date: 2001-01-01}
+          - {document_number: C72, name_key: 'ACME LLC', match_key: 'ACME', zip5: '33101', file_date: 2001-01-01}
+    expect:
+      rows:
+          - {source_record_id: G1, document_number: C71, link_status: CONFIRMED, matched_on: name_zip, link_reason: name_zip}
 
   - name: lien_links_follow_ruling_r30
     description: >
@@ -811,14 +839,14 @@ unit_tests:
         rows: []
     expect:
       rows:
-          - {filing_doc_number: X1, lien_status: closed, closed_reason: past_expiration_date,   expiration_date: 2026-11-15, is_refiled: false, refiled_on: null}
-          - {filing_doc_number: X2, lien_status: open,   closed_reason: null,                   expiration_date: 2026-11-16, is_refiled: false, refiled_on: null}
-          - {filing_doc_number: X3, lien_status: open,   closed_reason: null,                   expiration_date: 2029-12-30, is_refiled: false, refiled_on: null}
-          - {filing_doc_number: X4, lien_status: open,   closed_reason: null,                   expiration_date: 2026-10-20, is_refiled: true,  refiled_on: 2026-03-02}
-          - {filing_doc_number: X5, lien_status: open,   closed_reason: null,                   expiration_date: 2026-10-20, is_refiled: true,  refiled_on: null}
-          - {filing_doc_number: X6, lien_status: open,   closed_reason: null,                   expiration_date: 2006-10-20, is_refiled: false, refiled_on: null}
-          - {filing_doc_number: X7, lien_status: closed, closed_reason: certificate_of_release, expiration_date: 2026-10-20, is_refiled: false, refiled_on: null}
-          - {filing_doc_number: X8, lien_status: open,   closed_reason: null,                   expiration_date: null,       is_refiled: false, refiled_on: null}
+          - {filing_doc_number: X1, lien_status: closed, closed_reason: past_expiration_date,   expiration_date: 2026-11-15, is_refiled: false, refiled_on: null, no_refiling_in_file: 20261116flre.txt.gz}
+          - {filing_doc_number: X2, lien_status: open,   closed_reason: null,                   expiration_date: 2026-11-16, is_refiled: false, refiled_on: null, no_refiling_in_file: null}
+          - {filing_doc_number: X3, lien_status: open,   closed_reason: null,                   expiration_date: 2029-12-30, is_refiled: false, refiled_on: null, no_refiling_in_file: null}
+          - {filing_doc_number: X4, lien_status: open,   closed_reason: null,                   expiration_date: 2026-10-20, is_refiled: true,  refiled_on: 2026-03-02, no_refiling_in_file: null}
+          - {filing_doc_number: X5, lien_status: open,   closed_reason: null,                   expiration_date: 2026-10-20, is_refiled: true,  refiled_on: null, no_refiling_in_file: null}
+          - {filing_doc_number: X6, lien_status: open,   closed_reason: null,                   expiration_date: 2006-10-20, is_refiled: false, refiled_on: null, no_refiling_in_file: null}
+          - {filing_doc_number: X7, lien_status: closed, closed_reason: certificate_of_release, expiration_date: 2026-10-20, is_refiled: false, refiled_on: null, no_refiling_in_file: null}
+          - {filing_doc_number: X8, lien_status: open,   closed_reason: null,                   expiration_date: null,       is_refiled: false, refiled_on: null, no_refiling_in_file: null}
 
   - name: a_lien_the_newest_snapshot_leaves_out_is_closed
     description: >

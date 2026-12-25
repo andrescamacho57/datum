@@ -464,7 +464,8 @@ unit_tests:
     description: >
       Ruling R38 in the words of the report. T31 is open and gives its
       expiration date. T32 is closed because that date passed, and says
-      through which day no refiling was found. T33 was refiled and says when,
+      through which day no refiling was found. Its
+      fetch time is that of the events file which shows none. T33 was refiled and says when,
       and T34 was refiled on a day nobody could read. T35 was released, and
       its expiration date is left out because it says nothing more. T36 is
       not on the newest list, and the date it ran out explains that.
@@ -481,19 +482,20 @@ unit_tests:
       - input: ref('int_federal_liens_status')
         rows:
           - {filing_doc_number: L1, filing_date: 2020-01-01, lien_status: open,   is_unexplained: false, is_refiled: false, expiration_date: 2029-12-30, filing_source_file: FLRF.TXT.gz}
-          - {filing_doc_number: L2, filing_date: 2017-01-01, lien_status: closed, is_unexplained: false, is_refiled: false, expiration_date: 2026-11-08, filing_source_file: FLRF.TXT.gz, closed_reason: past_expiration_date}
+          - {filing_doc_number: L2, filing_date: 2017-01-01, lien_status: closed, is_unexplained: false, is_refiled: false, expiration_date: 2026-11-08, filing_source_file: FLRF.TXT.gz, closed_reason: past_expiration_date, no_refiling_in_file: 20261116flre.txt.gz}
           - {filing_doc_number: L3, filing_date: 2017-01-01, lien_status: open,   is_unexplained: false, is_refiled: true,  expiration_date: 2026-11-08, filing_source_file: FLRF.TXT.gz, refiled_on: 2026-03-02}
           - {filing_doc_number: L4, filing_date: 2017-01-01, lien_status: open,   is_unexplained: false, is_refiled: true,  expiration_date: 2026-11-08, filing_source_file: FLRF.TXT.gz}
           - {filing_doc_number: L5, filing_date: 2017-01-01, lien_status: closed, is_unexplained: false, is_refiled: false, expiration_date: 2026-11-08, filing_source_file: FLRF.TXT.gz, closed_reason: certificate_of_release, released_on: 2026-11-04}
           - {filing_doc_number: L6, filing_date: 2016-12-01, lien_status: closed, is_unexplained: false, is_refiled: false, expiration_date: 2026-12-20, filing_source_file: FLRF.TXT.gz, closed_reason: not_in_latest_snapshot, missing_from_snapshot_on: 2027-01-03}
       - input: ref('stg_sunbiz__flr_events')
         rows:
-          - {source_kind: daily, published_on: 2026-11-16, event_filing_date: 2026-11-16}
+          - {source_kind: daily, published_on: 2026-11-16, event_filing_date: 2026-11-16, source_file: 20261116flre.txt.gz}
       - input: ref('stg_sunbiz__flr_filings')
         rows: []
       - input: ref('stg_datum__fetch_manifest')
         rows:
           - {source: sunbiz_flr, source_file: FLRF.TXT.gz, fetched_at_utc: '2026-11-05 18:15:00', is_approximate: false}
+          - {source: sunbiz_flr, source_file: 20261116flre.txt.gz, fetched_at_utc: '2026-11-18 04:00:00', is_approximate: true}
       - input: ref('int_dbpr_license_links')
         rows: []
       - input: ref('stg_dbpr__licenses')
@@ -510,12 +512,12 @@ unit_tests:
         rows: []
     expect:
       rows:
-          - {document_number: T31, status: open,   status_note: "The state's file gives 2029-12-30 as its expiration date."}
-          - {document_number: T32, status: closed, status_note: "The state's file gives 2026-11-08 as its expiration date, and shows no refiling through 2026-11-16."}
-          - {document_number: T33, status: open,   status_note: "Notice of refiling on record, filed 2026-03-02. The state's file gives 2026-11-08 as its expiration date."}
-          - {document_number: T34, status: open,   status_note: "Notice of refiling on record. The state's file gives 2026-11-08 as its expiration date."}
-          - {document_number: T35, status: closed, status_note: 'Certificate of release filed 2026-11-04.'}
-          - {document_number: T36, status: closed, status_note: "Not on the state's list of active federal liens of 2027-01-03. The state's file gives 2026-12-20 as its expiration date."}
+          - {document_number: T31, status: open,   fetched_at: '2026-11-05 18:15:00', fetched_at_is_approximate: false, status_note: "The state's file gives 2029-12-30 as its expiration date."}
+          - {document_number: T32, status: closed, fetched_at: '2026-11-18 04:00:00', fetched_at_is_approximate: true,  status_note: "The state's file gives 2026-11-08 as its expiration date, and shows no refiling through 2026-11-16."}
+          - {document_number: T33, status: open,   fetched_at: '2026-11-05 18:15:00', fetched_at_is_approximate: false, status_note: "Notice of refiling on record, filed 2026-03-02. The state's file gives 2026-11-08 as its expiration date."}
+          - {document_number: T34, status: open,   fetched_at: '2026-11-05 18:15:00', fetched_at_is_approximate: false, status_note: "Notice of refiling on record. The state's file gives 2026-11-08 as its expiration date."}
+          - {document_number: T35, status: closed, fetched_at: '2026-11-05 18:15:00', fetched_at_is_approximate: false, status_note: 'Certificate of release filed 2026-11-04.'}
+          - {document_number: T36, status: closed, fetched_at: '2026-11-05 18:15:00', fetched_at_is_approximate: false, status_note: "Not on the state's list of active federal liens of 2027-01-03. The state's file gives 2026-12-20 as its expiration date."}
 
   - name: the_lien_caveat_goes_through_the_newest_daily_file
     description: >

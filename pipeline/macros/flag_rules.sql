@@ -24,9 +24,10 @@
       manifest             source, source_file, fetched_at_utc and
                            is_approximate: one row per fetched file. Its
                            body is the macro fetch_manifest_rows
-      lien_files_through   one row, one column, through_date: the last day
-                           the federal lien files loaded cover. Its body is
-                           the macro lien_files_through_rows
+      lien_files_through   one row: through_date, the last day the federal
+                           lien files loaded cover, and through_file, the
+                           events file that reaches it. Its body is the
+                           macro lien_files_through_rows
   (CTE = common table expression, a named step inside one query.)
   So a calling model starts like this, with each call inside double curly
   braces:
@@ -72,16 +73,22 @@
         days after the last thing it holds: the one dated 2026-10-03 stops at
         Oct 1. So a list goes through the day of its newest lien or of its
         newest event, whichever is earlier. A date mistyped into the future is
-        left out. -#}
-    select max(through_date) as through_date
+        left out.
+        through_file is the events file of that day. A lien that is closed
+        because no refiling is on record rests on it. -#}
+    select
+        max(through_date) as through_date,
+        max_by(through_file, to_char(through_date, 'YYYYMMDD') || '|' || through_file) as through_file
+        -- max_by(a, b) returns a on the row where b is largest. Two files of
+        -- one day are told apart by their names, so every run names the same.
     from (
-        select published_on as through_date
+        select published_on as through_date, source_file as through_file
         from {{ ref('stg_sunbiz__flr_events') }}
         where source_kind = 'daily'
 
         union all
 
-        select least(f.newest_lien, e.newest_event)
+        select least(f.newest_lien, e.newest_event), e.events_file
         from (
             select published_on, max(filing_date) as newest_lien
             from {{ ref('stg_sunbiz__flr_filings') }}
@@ -89,7 +96,7 @@
             group by published_on
         ) as f
         inner join (
-            select published_on, max(event_filing_date) as newest_event
+            select published_on, max(event_filing_date) as newest_event, max(source_file) as events_file
             from {{ ref('stg_sunbiz__flr_events') }}
             where source_kind = 'quarterly' and event_filing_date <= published_on
             group by published_on
@@ -153,7 +160,8 @@
         greatest(mf.fetched_at_utc, coalesce(mr.fetched_at_utc, mf.fetched_at_utc)) as fetched_at,
         -- The later of two fetch times: the file the lien came from and, if
         -- the lien is closed, the file that closes it. That is the file its
-        -- release came from, or the list that no longer holds the lien.
+        -- release came from, the list that no longer holds the lien, or the
+        -- newest events file, which shows no refiling (ruling R38).
         -- greatest returns NULL if either side is NULL, so coalesce gives it
         -- the first value again when there is no such file.
 
@@ -191,8 +199,8 @@
         on mf.source = 'sunbiz_flr' and mf.source_file = s.filing_source_file
     left join manifest as mr
         on mr.source = 'sunbiz_flr'
-        and mr.source_file = coalesce(s.release_source_file, s.missing_from_snapshot_file)
-        -- Never both: a lien with a later release is closed by the release.
+        and mr.source_file = coalesce(s.release_source_file, s.missing_from_snapshot_file, s.no_refiling_in_file)
+        -- Never two of them: a lien is closed for one reason.
     {% if possible_match -%}
     left join {{ ref('possible_match_reasons') }} as pr
         on pr.link_reason = l.link_reason

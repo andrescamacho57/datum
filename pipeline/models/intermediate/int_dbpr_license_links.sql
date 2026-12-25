@@ -99,6 +99,6 @@ source_names as (
 ),
 
 -- STEP 4: apply rulings R1 and R2. The first `true` = this source has a ZIP
--- code. The second = a company with the license's exact name wins over the ZIP
--- code (R39): of an INC and an LLC, the license belongs to the one it names.
-{{ link_to_companies('source_names', true, exact_name_wins=true) }}
+-- code. The second = a company elsewhere with the license's exact name blocks
+-- the link to the one at the ZIP code (R39), and both are possible matches.
+{{ link_to_companies('source_names', true, exact_name_blocks=true) }}

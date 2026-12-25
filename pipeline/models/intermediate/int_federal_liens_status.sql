@@ -304,6 +304,10 @@ select
     -- The date and the name of the snapshot that no longer lists the lien.
     -- NULL when the lien is open, or closed for another reason.
 
+    case when c.closed_reason = 'past_expiration_date' then t.through_file end as no_refiling_in_file,
+    -- The newest events file, which holds no refiling of a lien that ran out.
+    -- NULL when the lien is open, or closed for another reason.
+
     r.released_on,
     -- The filing date of the certificate of release that closed it. For the
     -- report's wording only: NULL does not mean "not released".
@@ -342,6 +346,7 @@ select
 from filing_rows as f
 inner join reasons as c        on c.filing_doc_number = f.filing_doc_number
 cross join latest_snapshot as s
+cross join files_through as t
 left join releases as r        on r.filing_doc_number = f.filing_doc_number
 left join discharges as d      on d.filing_doc_number = f.filing_doc_number
 left join refilings as n       on n.filing_doc_number = f.filing_doc_number
