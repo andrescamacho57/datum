@@ -83,7 +83,7 @@ import time                                 # a clock for forgetting old shortli
 from dataclasses import replace                # a copy of a company with its second address line
 from collections import OrderedDict         # a dict that remembers the order things were added in, to drop the oldest first
 from collections.abc import Callable        # the types of the functions passed in
-from contextlib import AbstractContextManager   # the type of "something you open with `with`"
+from contextlib import AbstractContextManager, contextmanager   # the type of "something you open with `with`", and what turns a function with one `yield` into one
 from datetime import UTC, date, datetime   # the day a report is built
 from pathlib import Path                    # where the templates and the style sheets are
 from urllib.parse import quote_plus         # writes an address into a link: a space as +, a comma as %2C
@@ -301,6 +301,15 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         code = picks.keep_page(token, page(request, name, token=token, **context).body)
         return RedirectResponse(f"/results/{code}", status_code=303)
 
+    @contextmanager
+    def timed(request: Request, step: str):
+        """Note how long one step of a search took, whether or not it worked. The number holds nothing about what was typed or found."""
+        began = time.monotonic()
+        try:
+            yield
+        finally:
+            request.state.steps = getattr(request.state, "steps", {}) | {step: time.monotonic() - began}
+
     async def answered(request: Request, call_next) -> Response:
         """Let the request through to its page, and turn anything that goes wrong there into an empty 500.
 
@@ -334,6 +343,8 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                 answer = await answered(request, call_next)
         for name, value in SECURITY_HEADERS.items():
             answer.headers[name] = value
+        if steps := getattr(request.state, "steps", None):         # a search. Whoever measures the site's speed reads here where the time went
+            answer.headers["Server-Timing"] = ", ".join(f"{name};dur={seconds * 1000:.0f}" for name, seconds in steps.items())
         if listed(request) and answer.status_code == 200:          # the page itself. An error in its place still says noindex
             del answer.headers["X-Robots-Tag"]
         return answer
@@ -452,7 +463,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         """
         words = wording.words_read("", city, f"{street} {unit}".strip(), zip_code)
         try:
-            with open_backends() as (search_backend, _, places_backend):
+            with timed(request, "companies"), open_backends() as (search_backend, _, places_backend):
                 found = address_search(search_backend, street, city)
                 at, shown, left_out = locations_at(places_backend, street, city, zip_code, unit)
         except Exception as error:          # the database cannot be reached
@@ -490,7 +501,8 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         if not caps.model_calls.take():         # the day's allowance is spent: no call is made, so nothing more is billed
             return page(request, "message.html", status=429, heading=wording.SEARCH_HEADING, message=site_text.LIMIT_TODAY, form=False)
         try:
-            extracted = read_extracted(extract(note))   # the ONLY use of the note. The reply is checked here, inside the try
+            with timed(request, "model"):
+                extracted = read_extracted(extract(note))   # the ONLY use of the note. The reply is checked here, inside the try
             business_name, city, street, zip_code = extracted.business_name, extracted.city, extracted.street, extracted.zip_code
             street_line = f"{street} {extracted.unit}".strip()   # for the words the page repeats. The searches compare the street alone
             kind = search_kind(business_name, street, extracted.is_specific)   # "name", "address" or "ask" (working rules S5 and S7)
@@ -506,7 +518,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         if kind == "address":               # no business, and a street with a house number: the companies whose principal address that is
             return by_address(request, street, city, zip_code, extracted.unit)
         try:
-            with open_backends() as (search_backend, report_backend, places_backend):
+            with timed(request, "companies"), open_backends() as (search_backend, report_backend, places_backend):
                 business_name, zip_code = name_or_zip_code(search_backend, business_name, zip_code, extracted.name_with_zip)
                 if asked:                   # the question stays, and the active companies that go by those very words stand under it (decision d50)
                     pool = companies_that_go_by(search_backend, business_name, city, street, zip_code)
@@ -673,7 +685,6 @@ def create_app_from_environment() -> FastAPI:
     acceptable for a few minutes of testing and is not a way to host the app.
     """
     import os                               # reads APP_ACCESS_CODE and the optional DATUM_PG_DSN
-    from contextlib import contextmanager   # turns a function with one `yield` into something to open with `with`
 
     import anthropic                        # the Claude API client
     import psycopg                          # the Postgres driver
