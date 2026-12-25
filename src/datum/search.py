@@ -228,6 +228,7 @@ class Candidate:
     zip_match: bool = False                 # True when a ZIP code was typed and the company's PRINCIPAL ZIP code is that one (question Q105)
     trade_zip_agrees: bool = False          # True when a ZIP code was typed, that trade name fits the typed one (fits_the_typed_name), and its registration's mailing ZIP code is that one
     zip_comes_first: bool = False           # True when one of the two agrees and a name of the company fits the typed one: the ZIP code then decides its place
+    city_in_short: bool = False             # True when the company's city is the typed one only once FT is read as FORT (same_city). Two sentences read it, and neither the order nor a match level does
     # No match level reads the three ZIP fields. They count for the order, for the lines that say a ZIP code agrees and for the caution.
     # The seven trade-name fields count for the ORDER only, as city_in_name does. The match
     # level never reads them (rule S4): a level is a claim about how much of the company's own
@@ -487,6 +488,20 @@ def city_matches(given_city: str, company_city: str | None) -> bool:
     as_typed, on_record = given_city.strip().upper(), (company_city or "").upper()
     wanted = city_key(given_city)
     return (bool(as_typed) and on_record.startswith(as_typed)) or (bool(wanted) and city_key(on_record).startswith(wanted))
+
+
+CITY_SHORT_FORMS = {"FT": "FORT", "MT": "MOUNT", "PT": "PORT", "N": "NORTH", "S": "SOUTH", "E": "EAST", "W": "WEST", "BCH": "BEACH", "SPGS": "SPRINGS", "JAX": "JACKSONVILLE", "WPB": "WEST PALM BEACH"}
+# How the state's file shortens the words of Florida's cities. One active company in six in the cities called Fort has FT. The order
+# of the list does not read this: there a city still agrees as city_matches() says.
+
+
+def long_form(city: str | None) -> str:
+    return " ".join(CITY_SHORT_FORMS.get(word, word) for word in city_key(city or "").split())
+
+
+def same_city(typed: str, on_record: str | None) -> bool:
+    """city_matches(), and "Fort Pierce" is FT PIERCE."""
+    return city_matches(typed, on_record) or city_matches(long_form(typed), long_form(on_record))
 
 
 NO_ONE_COUNTY = "MULTIPLE"
@@ -1129,6 +1144,7 @@ def rank(companies: list[Company], business_name: str, city: str = "", limit: in
             company=company,
             similarity=name_similarity(business_name, company.entity_name),
             city_match=city_matches(city, company.principal_city),
+            city_in_short=same_city(city, company.principal_city) and not city_matches(city, company.principal_city),
             exact_name=same_name(business_name, company.entity_name),
             every_word=every_word,
             city_in_name=city_in_name(city, company.name_key),
@@ -1505,6 +1521,8 @@ def evidence(candidate: Candidate, city_given: bool, status_marked: bool = False
     if city_given:
         if candidate.city_match:
             reasons.append(wording.EVIDENCE_CITY_MATCHES)
+        elif candidate.city_in_short:
+            reasons.append(wording.EVIDENCE_CITY_IN_SHORT.format(city=candidate.company.principal_city))
         elif candidate.company.principal_city:
             reasons.append(wording.EVIDENCE_OTHER_CITY.format(city=candidate.company.principal_city))
         else:
@@ -1549,6 +1567,8 @@ def why_matched(candidate: Candidate, city_given: bool) -> list[tuple[str, bool]
     if city_given:
         if candidate.city_match:
             reasons.append((wording.WHY_CITY_MATCHES, False))
+        elif candidate.city_in_short:
+            reasons.append((wording.WHY_CITY_IN_SHORT.format(city=candidate.company.principal_city), False))
         elif candidate.company.principal_city:
             reasons.append((wording.WHY_OTHER_CITY.format(city=candidate.company.principal_city), False))
         else:

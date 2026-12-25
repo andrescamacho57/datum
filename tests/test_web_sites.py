@@ -19,9 +19,9 @@ import pytest
 import datum.web.app as web
 import report_fixtures as fx
 from datum import wording
-from datum.places import AT_THE_ADDRESS, FakePlaces, Found, PostgresPlaces, Site, only_fit, same_city, stands_alone, what_fits
+from datum.places import AT_THE_ADDRESS, FakePlaces, Found, PostgresPlaces, Site, only_fit, stands_alone, what_fits
 from datum.report_builder import MOST_IN_FOLD, ZIP_REACH, candidate_for_page, is_nearest, shown_zip, site_for_page, with_locations
-from datum.search import MOST_BY_ONE_NAME, FakeBackend, TradeName, everyone_by_that_name, name_key, rank
+from datum.search import MOST_BY_ONE_NAME, FakeBackend, TradeName, evidence, everyone_by_that_name, name_key, rank, same_city
 from datum.web.limits import TimeLimited
 from test_web import client_for, make, nobody_by_name
 
@@ -275,6 +275,11 @@ def test_the_register_is_asked_for_every_spelling_of_the_typed_words(typed, othe
     assert what_fits(Found(under_it), typed)["T0"].name and what_fits(Found(rank(companies[1:], typed)), typed)["T1"].name   # a trade name is read like a registered one
 
 
+def searched_for_quill(companies, typed):
+    app, _ = make(extract=lambda note: {"business_name": "Quill Builders", "city": "", "street": "", "is_specific": True, **typed}, companies=companies)
+    return words(client_for(app).post("/search", data={"note": "a note"}).text)
+
+
 def test_the_state_s_short_form_of_a_city_is_the_city():
     for typed, on_record in (("Fort Pierce", "FT PIERCE"), ("Ft. Pierce", "FORT  PIERCE"), ("West Palm Beach", "W PALM BCH"), ("North Miami", "N. MIAMI"), ("Mount Dora", "MT DORA"), ("Miami", "MIAMI, FL")):
         assert same_city(typed, on_record), (typed, on_record)
@@ -285,6 +290,12 @@ def test_the_state_s_short_form_of_a_city_is_the_city():
     signed = replace(here, document_number="T2", entity_name="LEGAL HOLDINGS LLC", name_key="LEGAL HOLDINGS LLC", principal_city="TAMPA")
     fits = what_fits(Found(rank([here], "quill builders", "Fort Pierce", trade_names=[(signed, trade)])), "quill builders", "Fort Pierce")
     assert fits[here.document_number].both and fits["T2"].both
+    in_words = searched_for_quill([here], {"city": "Fort Pierce"})
+    assert "Name and place match" in in_words and "Its principal city on record is FT PIERCE, which is the city you gave in another spelling." in in_words and "does not begin with" not in in_words
+    assert "which is the city you gave" not in searched_for_quill([replace(here, principal_city="FT MYERS")], {"city": "Fort Pierce"})
+    assert wording.EVIDENCE_CITY_IN_SHORT.format(city="FT PIERCE") in evidence(rank([here], "quill builders", "Fort Pierce")[0], city_given=True)
+    shown = candidate_for_page(rank([here], "quill builders", "Fort Pierce")[0], "Strong", True)
+    assert wording.EVIDENCE_CITY_IN_SHORT.format(city="FT PIERCE") in [reason.text for reason in shown.matched]          # it gets its check mark
     store = Site((replace(STORE, city="FT PIERCE", zip5=None),))
     away = replace(here, principal_city="TAMPA")
     assert what_fits(Found(rank([away], "quill builders", "Fort Pierce"), {here.document_number: (store,)}), "quill builders", "Fort Pierce")[here.document_number].both

@@ -301,6 +301,8 @@ def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool,
         agreeing.add(wording.EVIDENCE_ZIP_MATCHES)
     if city_given and candidate.city_match:
         agreeing.add(wording.EVIDENCE_CITY_MATCHES)
+    if city_given and candidate.city_in_short:
+        agreeing.add(wording.EVIDENCE_CITY_IN_SHORT.format(city=company.principal_city))
     if city_given and candidate.city_in_name:
         agreeing.add(wording.EVIDENCE_CITY_IN_NAME)
     return Candidate(

@@ -374,6 +374,7 @@ def test_the_words_of_the_redesigned_card_are_held_here_as_literal_text_and_hold
         "WHY_ZIP_MATCHES": "Its principal ZIP code on record is the one you gave.",
         "WHY_TRADE_ZIP": "That registration gives a mailing address in ZIP code {zip_code}, which is the one you gave.",
         "WHY_CITY_MATCHES": "Its principal city on record begins with the city you gave.",
+        "WHY_CITY_IN_SHORT": "Its principal city on record is {city}, which is the city you gave in another spelling.",
         "WHY_OTHER_CITY": "Its principal city on record is {city}, and that spelling does not begin with the city you gave.",
         "WHY_NO_CITY": "No principal city is on record for this company.",
         "WHY_CITY_IN_NAME": "Every word of the city you gave is in the company's name.",

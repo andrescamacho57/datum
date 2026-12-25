@@ -406,9 +406,9 @@ def test_exact_name_ignores_trailing_legal_suffixes_on_both_sides():
 
 
 def test_a_city_is_compared_by_its_spelling_and_the_reason_says_so():
-    # "Jax" against JACKSONVILLE: a nickname the comparison does not know, so it fails. The reason may not then say the company is in
+    # "Jville" against JACKSONVILLE: a nickname the comparison does not know, so it fails. The reason may not then say the company is in
     # another city. Until question Q41 was built this test used "St. Augustine" against ST AUGUSTINE, which now agree.
-    found = rank([company("T00000000001", "ACME ROOFING LLC", city="JACKSONVILLE")], "Acme Roofing", "Jax")[0]
+    found = rank([company("T00000000001", "ACME ROOFING LLC", city="JACKSONVILLE")], "Acme Roofing", "Jville")[0]
     assert found.city_match is False
     reasons = evidence(found, city_given=True)
     assert reasons[1] == "principal city on record is JACKSONVILLE, and that spelling does not begin with the city you gave"

@@ -35,7 +35,7 @@ from typing import Protocol
 from datum import wording
 from datum.search import (
     COMPANY_COLUMNS, ORDINAL, SHORTLIST_SIZE, TYPING_SLIP, Candidate, Company, TradeName, city_key, city_matches, company_from_row,
-    holds_every_word_for_order, jaro_winkler_similarity, name_holds_every_word, name_key, place_for_order, rank, trade_place_agreement, typed_words, zip_code_matches,
+    holds_every_word_for_order, jaro_winkler_similarity, long_form, name_holds_every_word, name_key, place_for_order, rank, same_city, trade_place_agreement, typed_words, zip_code_matches,
 )
 
 NEAR_MILES = 25                                            # a site this close to the middle of the typed ZIP code counts as being there: about the reach of one job
@@ -381,20 +381,6 @@ class Typed:
                 return 0
             return 1 if site.miles is not None and site.miles <= NEAR_MILES else 2
         return 1 if self.holds(site) else 2
-
-
-CITY_SHORT_FORMS = {"FT": "FORT", "MT": "MOUNT", "PT": "PORT", "N": "NORTH", "S": "SOUTH", "E": "EAST", "W": "WEST", "BCH": "BEACH", "SPGS": "SPRINGS", "JAX": "JACKSONVILLE", "WPB": "WEST PALM BEACH"}
-# How the state's file shortens the words of Florida's cities. One active company in six in the cities called Fort has FT. The order
-# of the list does not read this: there a city still agrees as city_matches() says.
-
-
-def long_form(city: str | None) -> str:
-    return " ".join(CITY_SHORT_FORMS.get(word, word) for word in city_key(city or "").split())
-
-
-def same_city(typed: str, on_record: str | None) -> bool:
-    """city_matches(), and "Fort Pierce" is FT PIERCE."""
-    return city_matches(typed, on_record) or city_matches(long_form(typed), long_form(on_record))
 
 
 def place_typed(backend: PlacesBackend, places: list[Place], city: str, zip_code: str, street: str = "") -> Typed:

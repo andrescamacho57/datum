@@ -262,6 +262,7 @@ EVIDENCE_CITY_MATCHES = "principal city on record begins with the city you gave"
 # company in PONTE VEDRA BEACH. It also means JACKSONVILLE finds one in JACKSONVILLE BEACH,
 # which is another city, so the sentence may not say "city matches". The shortlist shows the
 # company's city next to it. The city compared is the principal address's, the only one the table holds.
+EVIDENCE_CITY_IN_SHORT = "principal city on record is {city}, which is the city you gave in another spelling"
 EVIDENCE_OTHER_CITY = "principal city on record is {city}, and that spelling does not begin with the city you gave"
 # It used to end "not the city you gave". The comparison is one of spelling, so the sentence
 # says only what was compared, and never that the company is in another city. Until question
@@ -458,8 +459,8 @@ GROUP_LABELS = "What the labels mean"
 LABEL_NAME = ("The name matches when a registered name, a trade name or the name of a location on record holds every word you typed, "
               "apart from a legal ending, \"the\" and \"and\". "
               "Otherwise it is only similar.")
-LABEL_PLACE = "The place matches when a principal address, the registration of the trade name that was found or a location on record is at the street address or in a city that begins with the one you typed, or when that registration names it as its county. When you typed a city, the same street address in another one does not count."
-LABEL_PLACE_ZIP = ("The place matches when a principal address, the registration of the trade name that was found or a location on record is at the street address, in the ZIP code or in a city that begins with the one you typed, "
+LABEL_PLACE = "The place matches when a principal address, the registration of the trade name that was found or a location on record is at the street address or in a city that begins with the one you typed (FT counts as Fort), or when that registration names it as its county. When you typed a city, the same street address in another one does not count."
+LABEL_PLACE_ZIP = ("The place matches when a principal address, the registration of the trade name that was found or a location on record is at the street address, in the ZIP code or in a city that begins with the one you typed (FT counts as Fort), "
                    "when that registration names that city as its county, or when a location is within 25 miles of that ZIP code. "
                    "The same street address elsewhere counts only within those 25 miles, or when its ZIP code begins with the same three digits.")      # places.NEAR_MILES
 FOLD_WHY_MATCHED = "Why this matched, and the sources"
@@ -478,6 +479,7 @@ WHY_TRADE_PLACE_CITY = "That registration gives a mailing address in {city}, whi
 WHY_ZIP_MATCHES = "Its principal ZIP code on record is the one you gave."
 WHY_TRADE_ZIP = "That registration gives a mailing address in ZIP code {zip_code}, which is the one you gave."
 WHY_CITY_MATCHES = "Its principal city on record begins with the city you gave."
+WHY_CITY_IN_SHORT = "Its principal city on record is {city}, which is the city you gave in another spelling."
 WHY_OTHER_CITY = "Its principal city on record is {city}, and that spelling does not begin with the city you gave."
 WHY_NO_CITY = "No principal city is on record for this company."
 WHY_CITY_IN_NAME = "Every word of the city you gave is in the company's name."
