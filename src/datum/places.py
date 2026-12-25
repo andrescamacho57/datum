@@ -622,6 +622,99 @@ def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = 
     return fits | {number: Fit(True, of_site(site), of_site(site), site) for number, site in cut_off.items()}
 
 
+# What people type for a city that is a county or a region: Florida's counties (pipeline/seeds/florida_counties.csv) with the older DADE, and the parts of the state.
+# Those that are a well-known city or town too are left out: LEE, MADISON, OKEECHOBEE, PALM BEACH, SARASOTA and SEMINOLE.
+AREAS = frozenset(name_key(name) for name in """
+    Alachua, Baker, Bay, Bradford, Brevard, Broward, Calhoun, Charlotte, Citrus, Clay, Collier, Columbia, Miami-Dade, Dade, DeSoto, De Soto, Dixie, Duval, Escambia,
+    Flagler, Franklin, Gadsden, Gilchrist, Glades, Gulf, Hamilton, Hardee, Hendry, Hernando, Highlands, Hillsborough, Holmes, Indian River, Jackson, Jefferson,
+    Lafayette, Lake, Leon, Levy, Liberty, Manatee, Marion, Martin, Monroe, Nassau, Okaloosa, Orange, Osceola, Pasco, Pinellas, Polk, Putnam, St. Johns, Saint Johns,
+    St. Lucie, Saint Lucie, Santa Rosa, Sumter, Suwannee, Taylor, Union, Volusia, Wakulla, Walton, Washington,
+    Florida, FL, North Florida, South Florida, Central Florida, Northeast Florida, Northwest Florida, Southeast Florida, Southwest Florida, East Florida, West Florida,
+    Panhandle, Florida Panhandle, Tampa Bay, Florida Keys, First Coast, Space Coast, Treasure Coast, Gold Coast, Emerald Coast, Nature Coast, Forgotten Coast, Suncoast
+""".split(","))
+
+LEADS_TO_A_ROAD = re.compile(r"^(?:(?:OFF|ON|AT|NEAR|BY|ALONG) (?:OF )?)+", re.IGNORECASE)   # "off Race Track Rd"
+
+
+def named_road(street: str) -> tuple[Reading, ...]:
+    """The ways to read a typed line that has no house number and names a road: SAN JOSE BLVD. () for any other line. A plaza or a square is more often a shopping center than a road."""
+    line = road(split_unit("1 " + LEADS_TO_A_ROAD.sub("", street.strip()))[0])
+    return tuple(reading for reading in (line.whole, *line.others) if reading.kind not in ("", "PLZ", "SQ") or any(map(WHOLE_NAME.fullmatch, reading.name)))
+
+
+def on_typed_street(streets: Iterable[str], street: str) -> set[str]:
+    """Which of these lines of records are on the typed street: at_typed_address() for a line with a house number, and the road's name alone for one without."""
+    if (typed := road(split_unit(street)[0])).number:
+        return at_typed_address(streets, typed)
+    return {line for line in streets if any(road_on_record(line).whole.agrees(reading) for reading in named_road(street))}
+
+
+def principal_lines(company: Company) -> list[str]:
+    """The lines of a principal address, each without its unit. The street can be on the second, below a suite or a building."""
+    return [split_unit(line)[0] for line in (company.principal_address_1, company.principal_address_2) if line]
+
+
+def has_typed_street(found: Found, candidate: Candidate, city: str, zip_code: str, street: str) -> bool | None:
+    """True when a record of this company is on the typed street, and in or near the typed place. None when the note gave no street that can be compared.
+
+    Every location Datum read for the company counts, whatever name it goes by, because one on
+    the typed street explains the address. The same line in another town does not.
+    """
+    company, number = candidate.company, candidate.company.document_number
+    if not (road(split_unit(street)[0]).number or named_road(street)):
+        return None
+    known = [(line, company.principal_city, company.principal_zip, False) for line in principal_lines(company)]
+    for site in found.sites.get(number, ()) + found.by_name.get(number, ()) + found.unlisted.get(number, ()):
+        near = site.near and found.measured_from == zip_code or any(same_city(city, record.city) for record in site.records)   # as what_fits() counts a location
+        known += [(record.street, record.city, record.zip5, near) for record in site.records]
+    here = on_typed_street([line for line, *_ in known], street)
+    return any(line in here and (near or not (city.strip() or zip_code) or same_city(city, town) or bool(zip_code) and (zip5 or "")[:3] == zip_code[:3]) for line, town, zip5, near in known)
+
+
+def on_second_line(fit: Fit, candidate: Candidate, city: str, zip_code: str, street: str) -> Fit:
+    """The same Fit, or one that is at the typed house number and street when only the second line of the principal address says so.
+
+    The search doesn't read that line, so it can't move a company (d47). It keeps the label
+    and the reasons from saying that no record is there.
+    """
+    second = candidate.company.principal_address_2
+    on_it = bool(second and road(split_unit(street)[0]).number and on_typed_street([split_unit(second)[0]], street))
+    if fit.agrees is not False or not on_it or not has_typed_street(Found([candidate]), candidate, city, zip_code, street):
+        return fit
+    return replace(fit, place=AT_THE_ADDRESS, reach=AT_THE_ADDRESS, at_street=True)
+
+
+def another_on_second_line(alone: str, listed: list[Candidate], found: Found, city: str, zip_code: str, street: str) -> bool:
+    """Whether the second address line of another active company is on the typed street, and no record of the lone one is. Then no company stands alone (d47)."""
+    lone = next((candidate for candidate in listed if candidate.company.document_number == alone), None)
+    if lone is None or has_typed_street(found, lone, city, zip_code, street):
+        return False
+    return any(candidate is not lone and candidate.company.status_code == "A" and candidate.company.principal_address_2
+               and has_typed_street(Found([]), replace(candidate, company=replace(candidate.company, principal_address_1=None)), city, zip_code, street) for candidate in listed)
+
+
+def place_that_fits(found: Found, candidate: Candidate, fit: Fit, city: str = "", zip_code: str = "", street: str = "") -> bool | str:
+    """How a card's label says that the place agrees: True, False, "apart" for a location under another name, or, when no record is at the typed street, "city" or "area".
+
+    "city" stands when a record names the typed city. "area" is the rest: the ZIP code, the
+    county, or a location within NEAR_MILES. It words the label and moves nobody (d47).
+    """
+    if fit.agrees is not True:
+        return "apart" if fit.agrees is None else False
+    if has_typed_street(found, candidate, city, zip_code, street) is not False:
+        return True
+    number = candidate.company.document_number
+    towns = [candidate.company.principal_city, candidate.trade_name and candidate.trade_name.mailing_city]
+    towns += [record.city for site in found.sites.get(number, ()) + found.by_name.get(number, ()) for record in site.records]
+    return "city" if any(same_city(city, town) for town in towns if town) else "area"
+
+
+def names_an_area(place: str) -> bool:
+    """True when what was typed as a city is a county or a region, which no city on record can be compared with."""
+    words = name_key(place).removeprefix("THE ")
+    return "COUNTY" in words.split() or words in AREAS
+
+
 def only_fit(pool: list[Candidate], fits: dict[str, Fit]) -> str:
     """The document number of the one active company that fits both the typed name and the typed place, and comes closer to that place than any other. "" when there is none.
 

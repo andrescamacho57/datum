@@ -24,11 +24,11 @@ BANNED = re.compile(r"\b(" + "|".join(W4_WORDS) + ")", re.IGNORECASE)
 # The page states the leg E1 brief lists, each with the status its page answers with. A state the app
 # answers with an empty 500 would be an error nobody foresaw, and this table would not hold it.
 EXPECTED = {
-    "01_home": 200, "02_shortlist_tie": 200, "03_shortlist_rank_order": 200, "04_shortlist_mixed": 200,
+    "01_home": 200, "02_shortlist_tie": 200, "03_shortlist_rank_order": 200, "04_shortlist_mixed": 200, "04b_shortlist_another_street": 200,
     "05_address_results": 200, "06_address_only_inactive": 200, "07_address_too_many": 200, "08_address_not_found": 200,
     "09_ask_for_more": 200, "09b_license_number": 200, "10_search_unavailable": 503, "11_not_found": 404,
     "12_report_federal_lien": 200, "13_report_inactive_license": 200, "14_report_inactive_company": 200,
-    "15_report_new_company": 200, "16_report_no_flags": 200, "17_report_from_shortlist": 200, "17b_report_with_locations": 200, "18_report_possible_match": 200,
+    "15_report_new_company": 200, "16_report_no_flags": 200, "17_report_from_shortlist": 200, "17b_report_with_locations": 200, "17c_report_another_street": 200, "18_report_possible_match": 200,
     "19_terms": 200, "20_privacy": 200,
     "21_shortlist_locations": 200, "22_shortlist_no_place": 200, "23_address_with_a_unit": 200, "24_locations_without_a_company": 200,   # leg N2
     "25_matching": 200,
@@ -73,6 +73,7 @@ def test_each_state_shows_the_thing_it_is_named_for():
         assert "<h1>Check a company</h1>" in states[page_name].html and "Know who you" not in text[page_name]   # a message page keeps the plain heading and gets no home section
     assert "2 companies on this list match the name and the place you typed." in text["02_shortlist_tie"]
     assert "The list is in search order." in text["03_shortlist_rank_order"]
+    assert "The street may be different. You typed 950 Palm Rd. The state has 1 Invented Way." in text["04b_shortlist_another_street"] and "Name and city match" in text["04b_shortlist_another_street"]
     assert "Inactive with the state" in text["04_shortlist_mixed"] and "Similar name" in text["04_shortlist_mixed"]
     assert "3 active companies match." in text["05_address_results"] and "1 inactive company also matches and is not listed." in text["05_address_results"]
     assert "No active company matches." in text["06_address_only_inactive"] and "Type the business's name to look for it" in text["06_address_only_inactive"]
@@ -89,6 +90,7 @@ def test_each_state_shows_the_thing_it_is_named_for():
     assert "Inactive, on record since" in text["14_report_inactive_company"]
     assert "New company" in text["15_report_new_company"]
     assert "No flags found in the sources checked." in text["16_report_no_flags"]
+    assert "The street may be different." in text["17c_report_another_street"]
     assert "chosen by the user from a shortlist." in text["17_report_from_shortlist"]
     assert "Trades as INVENTED AIR #1 In ZIP code 33426 100 Invented Plaza Unit 8" in text["21_shortlist_locations"] and "29 other Florida locations found on record" in text["21_shortlist_locations"]
     assert "30 Florida locations found on record" in text["22_shortlist_no_place"] and "Add a city or a ZIP code" in text["22_shortlist_no_place"]

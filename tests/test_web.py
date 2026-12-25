@@ -628,9 +628,12 @@ def test_a_possible_match_carries_a_caution_on_the_shortlist_and_on_its_report()
     page = browser.post("/search", data={"note": NOTE}).text
     labels = {re.search(r"T\d{11}", card).group(0): re.search(r'<span class="tag">([^<]*(?:name|match)[^<]*)</span>', card).group(1) for card in page.split("<article>")[1:]}
     assert labels[fx.LIEN_COMPANY] == "Only the name matches" and labels[fx.INACTIVE_COMPANY] == "Similar name, place matches" and list(labels.values()).count("Similar name only") == 3
-    said = {fx.LIEN_COMPANY: "The name matches what you typed, but nothing Datum compared puts this company in the place you typed.", fx.INACTIVE_COMPANY: "The place matches, and the name is only similar to the one you typed."}
+    said = {fx.INACTIVE_COMPANY: "The place matches, and the name is only similar to the one you typed."}
     for number in labels:
         report = seen(browser.get(re.search(rf'href="(/company/{number}[^"]+)"', page).group(1)).text)
+        if number == fx.LIEN_COMPANY:       # the line with both cities says what the caution would, so it stands alone (decision d47)
+            assert "The city may be different. You typed Tampa. The state has Boynton Beach, FL." in report and "Check that this is" not in report
+            continue
         assert said.get(number, "The name is only similar to the one you typed, and nothing Datum compared puts this company in the place you typed.") + " Check that this is the company you mean." in report, number
     # The very name, typed with no place: nothing was left out of what could be compared, so the report has no caution, as before.
     bare = client_for(make(extract=lambda note: {**FIELDS, "city": ""})[0])

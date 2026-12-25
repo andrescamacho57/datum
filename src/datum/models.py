@@ -150,6 +150,14 @@ class SitesInReport(Frozen):
     not_listed: str = ""                    # how many the fold leaves out. "" when none
 
 
+class Difference(Frozen):
+    """The typed address beside the one on record, when the two are not the same (decision d47)."""
+
+    headline: str                           # one of wording.MAY_BE_DIFFERENT
+    detail: Fact                            # both addresses, with the source of the one on record. The typed one is what the extraction step read
+    says_the_place: bool                    # True when the two show that the whole place differs, and not the street alone beside a typed ZIP code
+
+
 class Candidate(Frozen):
     """One company on the shortlist, as a page shows it. Everything it says about the company is a Fact, so it carries its source."""
 
@@ -173,6 +181,7 @@ class Candidate(Frozen):
                                             # source: the card's "Trades as" pill. None when the search found none. A company's other trade names are not here
     why: tuple[Fact, ...] = ()              # why it is on the list, in one or two short sentences for the page's one fold (report_builder.with_reasons)
     reasons: tuple[Fact, ...] = ()          # the sentences on the card itself, when nothing else on it explains the label. Empty for most cards
+    different: Difference | None = None     # the typed street or city, when no record of the company has it. None when one has, or when none was typed
     licenses: tuple[Fact, ...] = ()         # leg K1: the DBPR contractor licenses that name the company and are current and active, each citing its license. () when none
     sites: SitesOnCard | None = None        # leg N2: its locations on record. None when Datum holds none
     # The reasons are Facts too. "ACTIVE" and "principal city on record is TAMPA, ..." are
@@ -226,7 +235,8 @@ class Identification(Frozen):
     street: str = ""
     level: Level | None = None              # the match level of the name search. None when found by address
     name_fits: bool | None = None           # places.Fit of the card this company was picked from, and None when the terminal picked it: does a name fit,
-    place_fits: bool | Literal["apart"] | None = None   # and does a place (None too when no place was typed, "apart" when only a location with another name is there). They say what matched on the report, in place of the level
+    place_fits: bool | Literal["apart", "city", "area"] | None = None   # and does a place (None too when no place was typed, "apart" when only a location with another name is there). They say what matched on the report, in place of the level
+    different: Difference | None = None     # the line of the card that says the typed street or city is not the one on record
     matched_at: SiteOnPage | None = None    # the location on record that decided one of the two, with its sources, when no record of the company's own did
     matched_by: Fact | None = None          # what a trade name's registration says, with its source, when its place is the one that matched
     evidence: tuple[str, ...] = ()
@@ -313,6 +323,7 @@ class Report(Frozen):
     sources_not_checked: tuple[str, ...]    # what Datum did not look at, so that nobody reads silence as "nothing found"
     identification: Fact                    # the line that says how this company was picked (rules W6 and W7). It restates
                                             # the company's status and city as evidence, so it is a Fact with the company record's source
+    different: Difference | None = None     # the typed address beside the one on record, from the card that led here
     caution: str                            # one of wording.MATCH_CAUTIONS, unless the name and the place both matched or the very name was typed with no place.
                                             # In the terminal wording.possible_caution(...) for a company picked at the level Possible. Otherwise empty
     # The page folds the end of some lines into a closed <details> element (Dec 17, 2026). These two fields name that end, and

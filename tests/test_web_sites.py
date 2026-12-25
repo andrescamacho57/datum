@@ -19,8 +19,8 @@ import pytest
 import datum.web.app as web
 import report_fixtures as fx
 from datum import wording
-from datum.places import AT_THE_ADDRESS, FakePlaces, Found, PostgresPlaces, Site, only_fit, stands_alone, what_fits
-from datum.report_builder import MOST_IN_FOLD, ZIP_REACH, candidate_for_page, is_nearest, shown_zip, site_for_page, with_locations
+from datum.places import AT_THE_ADDRESS, IN_THE_PLACE, FakePlaces, Found, PostgresPlaces, Site, has_typed_street, on_second_line, only_fit, stands_alone, what_fits
+from datum.report_builder import MOST_IN_FOLD, ZIP_REACH, FakeReportBackend, candidate_for_page, is_nearest, shown_zip, site_for_page, with_difference, with_locations
 from datum.search import MOST_BY_ONE_NAME, FakeBackend, TradeName, evidence, everyone_by_that_name, name_key, rank, same_city
 from datum.web.limits import TimeLimited
 from test_web import client_for, make, nobody_by_name
@@ -364,12 +364,196 @@ def test_a_page_that_moved_the_one_company_up_does_not_call_its_list_search_orde
     there = replace(chain, document_number="T27000000001", entity_name="QUILLIX ZULU PARTNERS LLC", name_key="QUILLIX ZULU PARTNERS LLC", principal_address_1="100 INVENTED ST")
     text = words(page_for([], companies=[chain, there], business_name="quillix", street="100 invented st").text)
     in_the_zip = words(page_for([], companies=[replace(chain, principal_zip="33426"), replace(there, principal_zip="33426")], business_name="quillix", street="100 invented st", zip_code="33426").text)
-    assert in_the_zip.count("Name and place match") == 2 and wording.PAGE_FIT_FIRST in in_the_zip and "The one company that fits" not in in_the_zip   # both fit, and one is closest
+    assert in_the_zip.count("Name and place match") == 1 and in_the_zip.count("Name and area match") == 1 and wording.PAGE_FIT_FIRST in in_the_zip and "The one company that fits" not in in_the_zip   # both fit, and one is closest
     assert text.index("QUILLIX ZULU PARTNERS LLC") < text.index("QUILLIX LLC") and wording.PAGE_FIT_FIRST in text and wording.PAGE_SEARCH_ORDER not in text
     closed_at_it = replace(there, document_number="T27000000002", entity_name="QUILLIX PAINT LLC", name_key="QUILLIX PAINT LLC", principal_zip="33426", status_code="I")
     in_it = replace(there, principal_address_1="9 OTHER RD", principal_zip="33426")
     text = words(page_for([], companies=[chain, closed_at_it, in_it], business_name="quillix", street="100 invented st", zip_code="33426").text)
     assert text.index("QUILLIX ZULU PARTNERS LLC") < text.index("QUILLIX PAINT LLC") and "The active company with a matching name that comes closest" in text   # a closed one is closer
+
+
+# --- The typed address beside the one on record (decision d47) ----------------------------------
+
+def at(street="1 INVENTED WAY", city="BOYNTON BEACH", **changes):
+    """The chain's company alone, with this principal address."""
+    return [replace(next(company for company in fx.load_companies() if company.document_number == CHAIN), principal_address_1=street, principal_city=city, **changes)]
+
+
+def difference(page):
+    """The line on the first card, and the card's label."""
+    card = cards(page.text)[0]
+    line = re.search(r'<p class="different">(.*?)</p>', card, flags=re.DOTALL)
+    return words(line.group(1)) if line else "", re.findall(r'<span class="tag">([^<]*)</span>', card)[-1]
+
+
+@pytest.mark.parametrize("record, typed, line, label", [
+    ({}, {"street": "950 palm rd", "city": "boynton beach"}, "The street may be different. You typed 950 Palm Rd. The state has 1 Invented Way.", "Name and city match"),
+    ({"principal_zip": "33426"}, {"street": "950 palm rd", "zip_code": "33426"}, "The street may be different. You typed 950 Palm Rd. The state has 1 Invented Way.", "Name and area match"),
+    ({}, {"street": "950 palm rd", "city": "tampa"}, "The address may be different. You typed 950 Palm Rd, Tampa. The state has 1 Invented Way, Boynton Beach, FL.", "Only the name matches"),
+    ({}, {"city": "tampa"}, "The city may be different. You typed Tampa. The state has Boynton Beach, FL.", "Only the name matches"),
+    ({}, {"street": "1 invented way", "city": "tampa"}, "The city may be different. You typed Tampa. The state has Boynton Beach, FL.", "Only the name matches"),          # that street in another town is no match
+    ({}, {"street": "palm blvd", "city": "boynton beach"}, "The street may be different. You typed Palm Blvd. The state has 1 Invented Way.", "Name and city match"),
+    ({"street": "ONE TOWER CT"}, {"street": "1 tower ct", "city": "boynton beach"}, None, "Name and city match"),                                                           # a line with no digit is on no card (Q140)
+    ({"street": "1 INVNTED WAY"}, {"street": "1 invented way", "city": "boynton beach"}, "The street may be different. You typed 1 Invented Way. The state has 1 Invnted Way.", "Name and city match"),
+    ({"street": "5840-5850 PALM RD"}, {"street": "5850 palm rd", "city": "boynton beach"}, "The street may be different. You typed 5850 Palm Rd. The state has 5840-5850 Palm Rd.", "Name and city match"),
+    ({"street": "5840-5850 PALM RD"}, {"street": "5844 palm rd", "city": "boynton beach"}, "The street may be different. You typed 5844 Palm Rd. The state has 5840-5850 Palm Rd.", "Name and city match"),
+    ({"street": "100 5TH AVE"}, {"street": "104 5th ave", "city": "boynton beach"}, "The street may be different. You typed 104 5th Ave. The state has 100 5th Ave.", "Name and city match"),
+    # the street on the second address line, which only a report shows
+    ({"street": "100 PALM PLAZA", "principal_address_2": "950 PALM RD"}, {"street": "950 palm rd", "city": "boynton beach"}, None, "Name and place match"),
+    ({"street": "100 PALM PLAZA", "principal_address_2": "950 PALM RD"}, {"street": "950 palm rd"}, None, "Name and place match"),
+    ({"street": "100 PALM PLAZA", "principal_address_2": "940-960 PALM RD"}, {"street": "950 palm rd", "city": "boynton beach"}, "The street may be different. You typed 950 Palm Rd. The state has 100 Palm Plaza, 940-960 Palm Rd.", "Name and city match"),
+    ({"street": "100 PALM PLAZA", "principal_address_2": "NORTH TOWER 950 PALM RD"}, {"street": "950 palm rd", "city": "boynton beach"}, "The street may be different. You typed 950 Palm Rd. The state has 100 Palm Plaza.", "Name and city match"),
+    ({"principal_address_2": "STE 5 JANE INVENTED"}, {"street": "950 palm rd", "city": "boynton beach"}, "The street may be different. You typed 950 Palm Rd. The state has 1 Invented Way.", "Name and city match"),
+    ({"principal_address_2": "SUITE 5"}, {"street": "950 palm rd", "city": "boynton beach"}, "The street may be different. You typed 950 Palm Rd. The state has 1 Invented Way.", "Name and city match"),
+    ({"street": "950 PALM BLVD", "principal_address_2": "SUITE 5", "principal_zip": "33426"}, {"street": "palm blvd", "zip_code": "33499"}, None, "Only the name matches"),   # no house number was typed
+    ({"street": "SUITE 5", "principal_address_2": "950 PALM RD"}, {"street": "12 palm rd", "city": "boynton beach"}, "The street may be different. You typed 12 Palm Rd. The state has Suite 5, 950 Palm Rd.", "Name and city match"),
+    ({"city": "PLAM BEACH"}, {"city": "palm beach"}, "The city may be different. You typed Palm Beach. The state has Plam Beach, FL.", "Only the name matches"),
+    ({"street": "C/O INVENTED AGENT 1 PALM RD"}, {"street": "950 palm rd", "city": "boynton beach"}, None, "Name and city match"),
+    # nothing differs, or nothing can be compared
+    ({}, {"street": "1 invented way suite 4", "city": "boynton beach"}, None, "Name and place match"),
+    ({}, {"street": "invented way", "city": "boynton beach"}, None, "Name and place match"),
+    ({}, {"street": "off invented way", "city": "boynton beach"}, None, "Name and place match"),
+    ({}, {"street": "invented plaza mall", "city": "boynton beach"}, "", "Name and place match"),
+    ({}, {"street": "1 invented way"}, None, "Name and place match"),
+    ({}, {"street": "palm blvd"}, None, "Name matches"),
+    ({}, {"city": "boynton beach"}, None, "Name and place match"),
+    ({}, {"city": "duval county"}, None, "Only the name matches"),
+    ({"city": "LAKELAND"}, {"street": "1 invented way", "city": "polk"}, None, "Only the name matches"),              # a county typed without the word, a region, and a county that is a city too
+    ({}, {"city": "south florida"}, None, "Only the name matches"),
+    ({"city": "VENICE"}, {"city": "sarasota"}, "The city may be different. You typed Sarasota. The state has Venice, FL.", "Only the name matches"),
+    ({"city": "FLORIDA CITY"}, {"city": "st. johns"}, None, "Only the name matches"),
+    ({}, {"zip_code": "32259"}, None, "Only the name matches"),
+    ({}, {}, None, "Name matches"),
+])
+def test_a_card_and_its_report_say_that_the_typed_street_or_city_is_not_the_one_on_record(record, typed, line, label):
+    companies = at(**record)
+    note = {"business_name": "Invented Air Conditioning", "city": "", "street": "", "is_specific": True, **typed}
+    app, _ = make(extract=lambda text: dict(note), companies=companies)
+    browser = client_for(app)
+    page = browser.post("/search", data={"note": "a note"})
+    assert difference(page) == (line or "", label)
+    report = words(browser.get(re.search(r'href="(/company/[^"]+)"', page.text).group(1)).text)
+    assert report.count(line) == 1 if line else "different" not in report
+    if line:
+        assert report.index(line) < report.index("Florida registration") and "Check that this is" not in report   # above the four facts, and in place of the longer caution
+
+
+def test_a_location_on_record_at_the_typed_street_leaves_the_card_with_no_line_about_the_street():
+    typed = {"business_name": "Invented Air Conditioning", "city": "boynton beach", "street": "100 invented plaza"}
+    assert difference(page_for([], companies=at(), **typed)) == ("The street may be different. You typed 100 Invented Plaza. The state has 1 Invented Way.", "Name and city match")
+    assert difference(page_for([STORE], companies=at(), **typed)) == ("", "Name and place match")
+    # Under another name too: whatever stands there, the address the reader typed is on the company's record.
+    assert difference(page_for([replace(STORE, place_name="QUILL NAILS", name_key="QUILL NAILS")], companies=at(), **typed))[0] == ""
+
+
+def test_the_line_names_the_location_that_leads_the_card_and_cites_its_record():
+    typed = {"business_name": "Invented Air Conditioning", "city": "miami", "street": "9 other ave"}
+    page = page_for([MIAMI], companies=at(), **typed)
+    assert difference(page) == ("The street may be different. You typed 9 Other Ave. Its location on record is at 7 Invented Ave.", "Name and city match")
+    companies = at()
+    found = Found(rank(companies, "Invented Air Conditioning", "miami", limit=None), {CHAIN: (replace(Site((MIAMI,)), near=True),)})
+    fit = what_fits(found, "Invented Air Conditioning", "miami", "", "9 other ave")[CHAIN]
+    card = with_locations(candidate_for_page(found.pool[0], "Likely", True), found.sites[CHAIN], "Invented Air Conditioning", "", True)
+    made = with_difference(card, found, found.pool[0], fit, "miami", "", "9 other ave")
+    assert made.different.detail.source_url == MIAMI.source_url != companies[0].source_url
+
+
+def test_no_line_says_that_the_city_differs_when_the_label_says_that_it_matches():
+    typed = {"business_name": "Invented Air Conditioning", "city": "boynton beach", "street": "7 invented ave"}
+    assert difference(page_for([MIAMI], companies=at(), **typed)) == ("The street may be different. You typed 7 Invented Ave. The state has 1 Invented Way.", "Name and city match")
+    two_towns = [replace(MIAMI, city="DELRAY BEACH"), replace(MIAMI, place_id="9003", city="BOYNTON BEACH")]
+    for places in (two_towns, two_towns[::-1]):
+        line, label = difference(page_for(places, companies=at(city="ALBANY"), **{**typed, "street": "9 other ave"}))
+        assert label == "Name and city match" and line.startswith("The street") and "Delray" not in line
+    trade = TradeName(document_number=CHAIN, trade_name="ZENTRIQ PLUMBING", registration_number="X26000900009", status="active", filed_date=fx.BUILT_ON, expiration_date=fx.BUILT_ON.replace(year=2031),
+                      source_url="https://dos.sunbiz.org/ficinam.html", fetched_at=STORE.fetched_at, fetched_at_is_approximate=False, mailing_city="BOYNTON BEACH")
+    owner = at(city="ALBANY")
+    app, _ = make(extract=lambda text: {**typed, "business_name": "Zentriq Plumbing", "is_specific": True}, companies=owner, trade_names=[(owner[0], trade)], by_name=[])
+    assert difference(client_for(app).post("/search", data={"note": "a note"})) == ("The street may be different. You typed 7 Invented Ave. The state has 1 Invented Way.", "Name and city match")
+
+
+def test_a_location_near_the_typed_zip_code_and_on_the_typed_street_counts_as_on_it():
+    near = replace(STORE, zip5="34000", city="NORTH LAUDERDALE", street="7 INVENTED AVE")
+    page = page_for([near], companies=at(), business_name="Invented Air Conditioning", street="7 invented ave", zip_code="33426")
+    assert difference(page) == ("", "Name and place match")
+
+
+def test_a_second_line_that_is_no_street_moves_no_label():
+    # The location is on the typed street, and the company's second line is only a suite.
+    away = replace(MIAMI, zip5="33401", city="LAKE WORTH", street="9 PALM BLVD")
+    page = page_for([away], companies=at(city="ALBANY", principal_zip="10001", principal_address_2="SUITE 5"), business_name="Invented Air Conditioning", street="palm blvd", zip_code="33499")
+    assert "house number and street you typed" not in words(page.text).split("Search again")[0] and difference(page)[0] == ""
+
+
+@pytest.mark.parametrize("lines, typed, moved", [
+    (("100 PALM PLAZA", "950 PALM RD"), "950 palm rd", True),
+    (("950 PALM RD", "SUITE 5"), "950 palm rd", False),              # the first line has it, and what_fits() has judged that one
+    (("100 PALM PLAZA", "950 PALM RD"), "palm rd", False),           # no house number was typed, and the reason speaks of one
+])
+def test_only_a_second_line_at_the_typed_house_number_puts_a_company_at_the_typed_street(lines, typed, moved):
+    company = at(street=lines[0], principal_address_2=lines[1])
+    candidate = rank(company, "Invented Air Conditioning", "", limit=None)[0]
+    apart = replace(what_fits(Found([candidate]), "Invented Air Conditioning", street="1 nowhere st")[CHAIN])
+    fit = on_second_line(apart, candidate, "", "", typed)
+    assert apart.agrees is False and (fit.agrees, fit.at_street) == (moved, moved)
+    already = replace(apart, place=IN_THE_PLACE)
+    assert on_second_line(already, candidate, "", "", typed) is already     # a company whose place agrees keeps what decided it
+
+
+@pytest.mark.parametrize("typed", [{"zip_code": "33426"}, {"zip_code": "33426", "city": "boynton beach"}])
+def test_a_company_does_not_stand_alone_before_another_active_one_whose_second_line_is_the_typed_street(typed):
+    first = at(principal_zip="33426", entity_name="QUILLIX LLC", name_key="QUILLIX LLC")[0]
+    other = replace(first, document_number="T27000000009", entity_name="QUILLIX PAINT LLC", name_key="QUILLIX PAINT LLC", principal_zip="33499", principal_address_1="100 PALM PLAZA")
+    there = replace(other, principal_address_2="950 PALM RD")
+
+    def alone(*companies, street="950 palm rd"):
+        return "Is this the company you mean?" in page_for([], companies=list(companies), business_name="quillix", street=street, **typed).text
+
+    assert alone(first, other) and not alone(first, there)
+    assert alone(first, replace(there, status_code="I"))                    # a closed company hides nobody
+    assert alone(replace(first, principal_address_1="950 PALM RD"), there)   # the lone one is at the typed street itself
+
+
+def test_the_line_about_a_city_cites_the_record_that_names_it():
+    no_town = replace(MIAMI, city=None, zip5=None, zip_from=None)
+    named = replace(MIAMI, place_id="tax-5", source="tax_roll", source_url="https://floridarevenue.com/property/Pages/invented", citation="Invented County business property tax account tax-5, 2026 roll")
+    companies = at()
+    found = Found(rank(companies, "Invented Air Conditioning", "tampa", limit=None), {CHAIN: (Site((no_town, named)),)})
+    fit = what_fits(found, "Invented Air Conditioning", "tampa", "", "9 other ave")[CHAIN]
+    card = with_locations(candidate_for_page(found.pool[0], "Likely", True), found.sites[CHAIN], "Invented Air Conditioning", "", True)
+    card = card.model_copy(update={"sites": card.sites.model_copy(update={"leads": True})})
+    line = with_difference(card, found, found.pool[0], fit, "tampa", "", "9 other ave").different.detail
+    assert "Miami" in line.text and line.source_url == named.source_url
+
+
+def test_a_location_too_far_down_the_list_still_counts_and_a_tie_names_what_matched():
+    companies = at()
+    found = Found(rank(companies, "Invented Air Conditioning", "boynton beach", limit=None), unlisted={CHAIN: (Site((STORE,)),)})
+    assert has_typed_street(found, found.pool[0], "boynton beach", "", "100 invented plaza") is True
+    twin = replace(companies[0], document_number="T27000000009")
+    for place, said in (({"city": "boynton beach"}, "the city you typed"), ({"zip_code": "33426"}, "the area you typed")):
+        both = [replace(company, principal_zip="33426") for company in (*companies, twin)]
+        assert f"2 companies on this list match the name and {said}" in words(page_for([], companies=both, business_name="Invented Air Conditioning", street="950 palm rd", **place).text)
+
+
+def test_the_longer_caution_stays_when_the_line_says_nothing_of_the_typed_zip_code():
+    note = {"business_name": "Invented Air Conditioning", "city": "", "street": "950 palm rd", "zip_code": "32259", "is_specific": True}
+    app, _ = make(extract=lambda text: dict(note), companies=at(principal_zip="33426"))
+    browser = client_for(app)
+    page = browser.post("/search", data={"note": "a note"})
+    report = words(browser.get(re.search(r'href="(/company/[^"]+)"', page.text).group(1)).text)
+    assert "The street may be different." in report and wording.MATCH_CAUTIONS[True, False] in report
+
+
+def test_a_failed_read_of_the_second_address_line_costs_nothing_else(monkeypatch):
+    monkeypatch.setattr(FakeReportBackend, "company", lambda self, number: 1 / 0)
+    assert difference(page_for([], companies=at(), business_name="Invented Air Conditioning", city="boynton beach", street="950 palm rd")) == (
+        "The street may be different. You typed 950 Palm Rd. The state has 1 Invented Way.", "Name and city match")
+
+
+def test_what_was_typed_is_escaped_in_the_line():
+    page = page_for([], companies=at(), business_name="Invented Air Conditioning", city="boynton beach", street="950 <b>palm</b> rd")
+    assert "<b>" not in page.text.lower() and "&lt;" in re.search(r'<p class="different">(.*?)</p>', page.text, flags=re.DOTALL).group(1)
 
 
 def test_the_name_of_a_location_stands_in_the_pill_only_when_it_is_not_the_companys_own():

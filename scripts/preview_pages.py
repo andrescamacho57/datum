@@ -102,6 +102,7 @@ def at_one_address(active, inactive):
 
 
 BY_ADDRESS = {"business_name": "<UNKNOWN>", "city": "", "street": "8586 palm pwwy", "is_specific": False}
+ANOTHER_STREET = {"business_name": "Invented Air Conditioning", "city": "Boynton Beach", "street": "950 Palm Rd", "is_specific": True}
 ACME = {"business_name": "Acme Roofing", "city": "Jacksonville", "street": "", "is_specific": True}
 
 
@@ -149,6 +150,7 @@ def page_states() -> list[State]:
     add("02_shortlist_tie", "A shortlist whose two companies tie at the level Strong", search(client(companies=tied_pair())))
     add("03_shortlist_rank_order", "A shortlist in search order, with the sentence of rule S12 under it", search(client(companies=out_of_level_order(), fields=ACME)))
     add("04_shortlist_mixed", "A shortlist of five: one that fits the name and the city, and an inactive company and three others behind the tap", search(client()))
+    add("04b_shortlist_another_street", "A company whose street on record is not the typed one: the card shows both", search(client(fields=ANOTHER_STREET)))
     add("05_address_results", "An address search that lists three active companies and counts one inactive one", search(client(companies=at_one_address(3, 1), fields=BY_ADDRESS)))
     add("06_address_only_inactive", "An address where only inactive companies match", search(client(companies=at_one_address(0, 2), fields=BY_ADDRESS)))
     add("07_address_too_many", "An address with too many companies to list", search(client(companies=at_one_address(40, 11), fields=BY_ADDRESS)))
@@ -164,6 +166,7 @@ def page_states() -> list[State]:
     add("16_report_no_flags", "A report with no flags", client().get("/company/" + fx.NO_FLAG_COMPANY))
     browser = client()
     add("17_report_from_shortlist", "A report opened from a shortlist, which says how its company was identified", report_from_shortlist(browser, fx.LIEN_COMPANY))
+    add("17c_report_another_street", "A report whose street on record is not the typed one", report_from_shortlist(client(fields=ANOTHER_STREET), fx.LIEN_COMPANY))
     browser = client(fields={"business_name": "Invented Air Cooling", "city": "", "street": "", "is_specific": True})
     add("17b_report_with_locations", "A report opened from a card with thirty locations on record, the ones in the typed ZIP code first",
         report_from_shortlist(client(fields={"business_name": "Invented Air", "city": "", "street": "", "zip_code": "33426", "is_specific": True},
