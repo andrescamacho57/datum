@@ -141,7 +141,10 @@ def fit(choices: list[Choice]):
         return (counts * (all_names - right_names)).sum() + PULL * weights @ weights / 2, values.T @ ((share - right_share) * counts[note]) + PULL * weights
 
     bounds = [(0, None) if name == "todayrr" else (None, None) for name in NAMES]     # the bare place on the list from before can only help a company; its pairs with other measures are free
-    return minimize(loss, np.zeros(len(NAMES)), jac=True, method="L-BFGS-B", bounds=bounds, options={"maxiter": 300}).x / spread
+    found = minimize(loss, np.zeros(len(NAMES)), jac=True, method="L-BFGS-B", bounds=bounds, options={"maxiter": 3000, "maxfun": 5000})
+    if not found.success:                   # half-fitted weights would look like any others
+        raise RuntimeError(f"the fit did not finish: {found.message}")
+    return found.x / spread
 
 
 def main(argv: list[str] | None = None) -> int:

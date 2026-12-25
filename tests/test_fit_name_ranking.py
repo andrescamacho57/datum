@@ -1,6 +1,6 @@
 """test_fit_name_ranking.py: the parts of evals/fit_name_ranking.py that decide which notes are scored and how.
 
-The fit itself needs numpy and scipy, which the project doesn't install, and a database of test notes, which is never committed.
+The fit needs numpy and scipy, which the project does not install, so its test is skipped without them. The test notes are never committed.
 
 Run from ~/datum:  pytest
 """
@@ -8,7 +8,7 @@ Run from ~/datum:  pytest
 import pytest
 
 from datum import name_ranking as ranking
-from evals.fit_name_ranking import NAMES, PARTS, Choice, file_and_count, parts_of, place_of
+from evals.fit_name_ranking import NAMES, PARTS, Choice, file_and_count, fit, parts_of, place_of
 from test_name_ranking import FakeNameLookup, row
 
 
@@ -38,3 +38,12 @@ def test_a_note_is_scored_with_the_weights_it_is_given_and_a_company_that_was_no
     assert place_of(Choice(frozenset({"T9"}), found), ranking.weights()) == 0
     assert place_of(Choice(frozenset({"T9", "T2"}), found), ranking.weights()) == 2          # a chain has more than one right company
     assert len(NAMES) == len(found[0].values)
+
+
+def test_the_fit_finds_weights_that_put_the_right_company_first():
+    for needed in ("numpy", "scipy"):
+        pytest.importorskip(needed)
+    lookup = FakeNameLookup([row("T1", "QUILL & FERN LLC"), row("T2", "QUILL FERN LLC", "33101", "MIAMI"), row("T3", "BROOK SERVICES LLC")])
+    choices = [Choice(frozenset({right}), ranking.weigh(lookup, ranking.read_fields(lookup, "Quil Fern", "", zip_code))) for right, zip_code in (("T1", "32259"), ("T2", "33101"))]
+    weights = fit(choices)
+    assert [place_of(one, weights) for one in choices] == [1, 1] and weights[NAMES.index("todayrr")] >= 0
