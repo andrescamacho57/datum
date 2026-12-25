@@ -5,6 +5,8 @@ The fit needs numpy and scipy, which the project does not install, so its test i
 Run from ~/datum:  pytest
 """
 
+from types import SimpleNamespace
+
 import pytest
 
 from datum import name_ranking as ranking
@@ -40,10 +42,24 @@ def test_a_note_is_scored_with_the_weights_it_is_given_and_a_company_that_was_no
     assert len(NAMES) == len(found[0].values)
 
 
+def two_notes():
+    """One name in two places, and a note for each."""
+    companies = [row("T1", "QUILL & FERN LLC"), row("T2", "QUILL FERN LLC", "33101", "MIAMI"), row("T3", "BROOK SERVICES LLC")]
+    lookup, before = FakeNameLookup(companies), ["T3", "T2", "T1"]
+    return [Choice(frozenset({right}), ranking.weigh(lookup, ranking.read_fields(lookup, "Quill Fern", "", zip_code), companies, before)) for right, zip_code in (("T1", "32259"), ("T2", "33101"))]
+
+
+def test_a_fit_that_did_not_finish_is_an_error(monkeypatch):
+    optimize = pytest.importorskip("scipy.optimize")
+    monkeypatch.setattr(optimize, "minimize", lambda *_, **__: SimpleNamespace(success=False, message="too many steps"))
+    with pytest.raises(RuntimeError, match="did not finish: too many steps"):
+        fit(two_notes())
+
+
 def test_the_fit_finds_weights_that_put_the_right_company_first():
     for needed in ("numpy", "scipy"):
         pytest.importorskip(needed)
-    lookup = FakeNameLookup([row("T1", "QUILL & FERN LLC"), row("T2", "QUILL FERN LLC", "33101", "MIAMI"), row("T3", "BROOK SERVICES LLC")])
-    choices = [Choice(frozenset({right}), ranking.weigh(lookup, ranking.read_fields(lookup, "Quil Fern", "", zip_code))) for right, zip_code in (("T1", "32259"), ("T2", "33101"))]
+    choices = two_notes()
+    assert all(len(one.found) == 3 for one in choices)                     # with one name found there is nothing to choose, and the fit would not start
     weights = fit(choices)
     assert [place_of(one, weights) for one in choices] == [1, 1] and weights[NAMES.index("todayrr")] >= 0
