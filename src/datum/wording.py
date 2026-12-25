@@ -637,6 +637,11 @@ NOTE_TOO_LONG = "That is too long to search for. Type the business's name with i
 ASK_FOR_A_BUSINESS_ON_A_PAGE = "That describes a business but doesn't name one. Add its name, or its street address beginning with the house number."
 # Acceptance test A2. Since leg D4 the terminal asks this very sentence too (rule S18), because it
 # has the search by address now, so the page and the terminal cannot drift apart.
+MAYBE_ITS_NAME_HEADING = "Is that the business's name?"
+MAYBE_ITS_NAME_ONE = "If so, look at the company below: it has that name, or one very close to it. If not, add its name or its street address."
+MAYBE_ITS_NAME_MANY = "If so, look for it below: these companies have that name, or one very close to it. If not, add its name or its street address."
+# Decision d50: the same question, when active companies go by the words that were read as a description (search.companies_that_go_by).
+# It asks and does not say that a listed company is the one meant: "the painter" describes somebody, and is a registered name as well.
 LOOKS_LIKE_A_LICENSE_NUMBER = "That looks like a license number. Datum searches by a business's name or its street address. DBPR, the state's licensing agency, has a search by license number."
 # DBPR stands for the Department of Business and Professional Regulation. The page links to that search under this sentence.
 NO_COMPANY_FOUND = "No company with a name close to that was found. Check the spelling of the business's name."

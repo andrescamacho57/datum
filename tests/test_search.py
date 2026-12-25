@@ -22,7 +22,7 @@ from datum.search import (
     TRADE_NAME_COLUMNS, Company, FakeBackend, fits_but_for_the_apostrophe, PostgresBackend, signs_restored, TradeName,
     RANK_ORDER, address_search, best_trade_names, by_city_then_words, by_similarity_then_city, by_words_then_city, city_in_name, city_key, city_matches, company_from_row, evidence, fits_but_for_the_and, fits_the_typed_name, has_zip_code, holds_every_word, jaro_winkler_similarity, match_level, name_key, name_or_zip_code, name_similarity, rank, readings, same_name, search,
     search_kind, search_pool, shortlist, similarity_for_order, street_matches, street_parts, through_a_trade_name_alone, trade_name_evidence, trade_name_from_row, typed_words, without_office_units, city_agrees_for_order, place_for_order, place_key, trade_place_agreement, trade_place_evidence, trade_zip_evidence, words_as_written,
-    ACTIVE_FIRST_WITHIN, active_before_inactive,
+    ACTIVE_FIRST_WITHIN, active_before_inactive, one_letter_apart,
     TRADE_NAME_FIRST_WITHIN, typed_trade_names_first,
 )
 from datum import wording
@@ -2913,3 +2913,9 @@ def test_a_card_has_the_zip_code_when_either_of_its_two_records_does_however_clo
 def test_what_a_page_says_of_a_name_rests_on_its_words_as_written(name, words):
     # It fails if a sign is read away, as the matching does: A ROOFING is not "the name you typed" for A+ Roofing.
     assert words_as_written(name) == words
+
+
+def test_one_letter_apart_takes_one_letter_and_no_more_and_leaves_short_names_alone():
+    for first, second, expected in (("REALY GOOD BEER", "REALLY GOOD BEER", True), ("GOOD BEERS", "GOOD BEER", True), ("ZENTRIQ", "ZENTRIX", True), ("ZENTRIQ", "ZENTRIQ", True),
+                                    ("ACE", "ACT", False), ("GOOD BEER", "GOOD BEER CO", False), ("ZENTRIQ", "ZANTRIX", False), ("GOODBEER", "GOOBDEER", False)):
+        assert one_letter_apart(first, second) is expected and one_letter_apart(second, first) is expected, (first, second)

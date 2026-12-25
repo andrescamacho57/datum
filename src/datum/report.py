@@ -47,7 +47,7 @@ sys.path.insert(0, str(REPO_ROOT / "src"))                 # so `import datum.se
 from datum import wording                                   # noqa: E402  (the path line above has to come first)
 from datum.models import Candidate, Fact, Identification, read_extracted   # noqa: E402
 from datum.report_builder import LicenseRow, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, render_markdown, with_licenses   # noqa: E402
-from datum.search import AddressMatches, SearchBackend, Shortlist, address_after_no_name, address_search, evidence, has_zip_code, name_or_zip_code, search_kind, search_pool, shortlist   # noqa: E402
+from datum.search import AddressMatches, SearchBackend, Shortlist, address_after_no_name, address_search, companies_that_go_by, evidence, has_zip_code, name_or_zip_code, search_kind, search_pool, shortlist   # noqa: E402
 
 REPORTS_DIR = REPO_ROOT / "data" / "reports"               # under data/, which git ignores
 GIVE_UP = {"", "idk", "i dont know", "i don't know", "dont know", "don't know", "na", "n/a", "no", "none"}
@@ -148,7 +148,8 @@ def run(note: str, extract: Callable[[str], dict], search_backend: SearchBackend
             # Only the error's class name is printed, so a wrong key does not look like a passing
             # fault. The error's message is NOT printed: its text could quote the note.
             return None
-        if kind == "ask":                   # no business, and no street that begins with a house number: ask, and show no company (acceptance test A2)
+        by_those_words = companies_that_go_by(search_backend, business_name, city, street, zip_code) if kind == "ask" else []   # decision d50, as on the page
+        if kind == "ask" and not by_those_words:   # no business, and no street that begins with a house number: ask, and show no company (acceptance test A2)
             extra = ask_for_more(wording.ASK_FOR_A_BUSINESS_ON_A_PAGE)   # the web page's own question, so the two cannot drift apart
             if extra is None:
                 break
@@ -165,7 +166,9 @@ def run(note: str, extract: Callable[[str], dict], search_backend: SearchBackend
             continue
         business_name, zip_code = name_or_zip_code(search_backend, business_name, zip_code, extracted.name_with_zip)
         say("\n" + wording.READ_AS.format(fields=", ".join(wording.name_typed(business_name, city, street, zip_code))))
-        short = shortlist(search_pool(search_backend, business_name, city, zip_code=zip_code), city_given=bool(city))
+        if by_those_words:
+            say(wording.MAYBE_ITS_NAME_HEADING + " " + wording.count_text(len(by_those_words), wording.MAYBE_ITS_NAME_ONE, wording.MAYBE_ITS_NAME_MANY))
+        short = shortlist(by_those_words or search_pool(search_backend, business_name, city, zip_code=zip_code), city_given=bool(city))
         if not short.candidates:            # the page's own sentence for a name no company is close to (rule S18: the same sentences)
             at_address = address_after_no_name(search_backend, street, city)   # question Q153: the address in the note is tried next, as on the page
             if at_address is not None and at_address.active:

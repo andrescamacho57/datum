@@ -474,7 +474,7 @@ def test_main_hands_the_command_line_to_read_note_and_uses_it_nowhere_else():
 
 def test_a_vague_note_shows_no_company_until_a_second_extraction_names_one(tmp_path):
     # Acceptance test A2. Without the jump back to the top of the loop, the first, vague extraction would be searched and a shortlist shown.
-    vague = {"business_name": "Invented Air Conditioning", "city": "", "street": "", "is_specific": False}   # a name the search WOULD find
+    vague = {"business_name": "Air Conditioning", "city": "", "street": "", "is_specific": False}   # a search by name would list companies for it, and none of them goes by those words
     seen_before_second_call = []
     calls = []
 
@@ -490,6 +490,17 @@ def test_a_vague_note_shows_no_company_until_a_second_extraction_names_one(tmp_p
     assert calls == ["the ac guy", "the ac guy invented air conditioning in boynton beach"]   # the answer is added to the note and extracted again
     assert seen_before_second_call == []                                  # nothing at all was printed about any company before that
     assert path is not None and "INVENTED AIR CONDITIONING, LLC" in talk.everything
+
+
+def test_a_description_that_is_a_registered_name_is_asked_about_and_the_company_is_listed_under_the_question(tmp_path):
+    # Decision d50, as on the page (rule S18). It fails if the question is not said first, or if picking no company stops the conversation without asking again.
+    maybe = {"business_name": "Invented Air Conditioning", "city": "", "street": "", "is_specific": False}
+    talk = Talk(["1"])
+    assert run(talk, tmp_path, fields=maybe) is not None
+    question = next(at for at, line in enumerate(talk.said) if wording.MAYBE_ITS_NAME_ONE in line)
+    assert question < next(at for at, line in enumerate(talk.said) if "INVENTED AIR CONDITIONING, LLC" in line)
+    refused = Talk(["0", ""])
+    assert run(refused, tmp_path, fields=maybe) is None and len(refused.asked) == 2
 
 
 def test_a_reply_that_calls_the_note_specific_and_gives_no_name_is_treated_as_naming_no_business(tmp_path):
