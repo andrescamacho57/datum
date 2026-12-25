@@ -44,10 +44,9 @@ from datum.search import TRADE_NAME_COLUMNS, Company, TradeName, trade_name_from
 NAMES_COUNTED = 4_000_000                                   # about how many names the word counts were made from: it only sets the scale of "rare"
 STANDS_FOR_RARE = 2                                         # what an unlisted word counts as (name_lookup.RAREST_COUNTED)
 NOT_ACTIVE = 3.0                                            # what a company that is not active loses. Set by hand: the test notes were drawn from active companies, so they can't teach it
-MOST_COMPANIES = 120                                        # how many companies are weighed beside the ones that are never left out: those in the typed place and those of the list from before (weigh)
+MOST_COMPANIES = 120                                        # how many companies are listed in the end, beside the ones that are never left out (in_order)
 MOST_WORDS = 15                                             # of a typed name. Each one is compared with every word of every name that was found, so a note of 150 short words would take 20 seconds
 MOST_OF_A_STREET = 80                                       # letters, for the same reason
-MOST_ROWS_OF_A_COMPANY = 3
 FROM_BEFORE = 60                                            # how many companies of the list from before are weighed again
 MILES = 25.0                                                # from here on a place counts as far (places.NEAR_MILES)
 
@@ -116,8 +115,8 @@ class NameLookup(Protocol):
     """The questions this step asks of the lookup tables."""
 
     def in_place(self, column: str, place: str, name_key: str) -> list[NameRow]: ...      # names a little like this one. `column` is "zip5" or "town"
-    def anywhere(self, name_key: str) -> list[NameRow]: ...                               # names much like this one, in the whole state
-    def exactly(self, squeezed: str) -> list[NameRow]: ...                                # names with the same letters
+    def anywhere(self, name_key: str, zip5: str) -> list[NameRow]: ...                    # names much like this one, in the whole state
+    def exactly(self, squeezed: str, zip5: str) -> list[NameRow]: ...                     # names with the same letters. Of too many, the ones in the postal area of the typed ZIP code
     def at_house(self, house_number: str, zip5: str, town: str, street: str, name_key: str) -> list[NameRow]: ...   # the ones whose street and name are most like these: one address can hold 99,000 companies
     def of_companies(self, document_numbers: list[str]) -> list[NameRow]: ...
     def towns_among(self, keys: list[str]) -> set[str]: ...
@@ -215,7 +214,7 @@ def find(lookup: NameLookup, typed: Typed) -> list[NameRow]:
 
     for reading in typed.readings[:READINGS_ASKED]:
         letters = squeezed(reading.name)
-        take(("exactly", letters), lambda: lookup.exactly(letters))
+        take(("exactly", letters), lambda: lookup.exactly(letters, typed.zip5))
         for column, place in (("zip5", typed.zip5), ("town", county_or_town(reading.town))):
             if place:
                 take((column, place, letters), lambda: lookup.in_place(column, place, reading.name))
@@ -227,7 +226,7 @@ def find(lookup: NameLookup, typed: Typed) -> list[NameRow]:
         if not (typed.zip5 or typed.town or number) or max((JaroWinkler.similarity(plainest, name_key) for name_key in in_place), default=0) < SURE:
             common = lookup.names_with(plainest.split())
             if len("".join(word for word in plainest.split() if common.get(word, 0) < COMMON)) >= OWN_LETTERS:
-                take(("anywhere",), lambda: lookup.anywhere(plainest))
+                take(("anywhere",), lambda: lookup.anywhere(plainest, typed.zip5))
     return list(rows.values())
 
 
@@ -360,14 +359,15 @@ class Weighed:
 
     row: NameRow
     measures: dict[str, float]
-    rough: float                                            # a plain sum, to choose the row of a company and the names that are weighed at all
+    rough: float                                            # a plain sum, to choose the reading of the typed fields that fits this name
     place_before: int = 0                                   # the company's place on the list from before, from 1. 0 when it wasn't on it
     own: NameHeld = NameHeld()                              # how the name as it was typed agrees, without a town or a street put into it
     without_town: NameHeld | None = None                    # the same for the name without the town that stood in it, when there was one
+    here: bool = False                                      # in the typed ZIP code, in the town of ANY reading, or at the typed house number and street. Such a company is never left out (in_order)
 
     @property
     def in_typed_place(self) -> bool:
-        """The record names the typed ZIP code or, when none was typed, the typed town or county."""
+        """The record names the typed ZIP code or, when none was typed, the typed town or county. Stricter than `here`, for deciding whether a stranger may join."""
         return bool(self.measures["zip"] or self.measures["zipmiss"] == 0 and (self.measures["city"] or self.measures["county"]))
 
     @property
@@ -450,11 +450,12 @@ class Measurer:
         one["todayrr"] = 1 / place_before if place_before else 0.0
         one["noname"] = float(not typed.name)
         one["allplace"] = float(bool(one["city"] or one["zip"] or one["house"] or one["townin"] or one["county"]) and not one["zipmiss"] and not one["citymiss"])
-        return Weighed(row, one, rough + .5 * one["zip"] + .3 * one["near"] + .7 * one["house"] + .4 * one["todayrr"], place_before, own, without_town)
+        in_a_town = any(row.town == (county_or_town(reading.town) if row.source == "c" else reading.town) for reading in self.readings if reading.town)
+        return Weighed(row, one, rough + .5 * one["zip"] + .3 * one["near"] + .7 * one["house"] + .4 * one["todayrr"], place_before, own, without_town, in_a_town or bool(one["zip"] or one["house"]))
 
 
 def weigh(lookup: NameLookup, typed: Typed, before: list[NameRow] | None = None, order_before: list[str] | None = None) -> list[Weighed]:
-    """Every name worth weighing, with its measures, the best by the rough sum first.
+    """Every name that was found, with its measures, the best by the rough sum first. None is left out here: only the whole sum can tell which ones matter.
 
     `order_before` is the document numbers of the list from before, and `before` their
     registered names: the rows of the ones that are not active come from there, because the
@@ -474,16 +475,7 @@ def weigh(lookup: NameLookup, typed: Typed, before: list[NameRow] | None = None,
     middles = lookup.middles(sorted({row.zip5 for row in rows if row.zip5}), "") if typed.middle else {}
     measurer = Measurer(typed, Rarity(lookup.names_with(sorted(words))), middles)
     places = {number: place for place, number in enumerate(order_before, start=1)}
-    # A company's names in the typed place and its names elsewhere are two groups, each cut by itself, so no cut can weigh a shop here against the same company's shops in other towns.
-    groups: dict[tuple[str, bool], list[Weighed]] = {}
-    for row in rows:
-        one = measurer.of(row, places.get(row.document_number, 0))
-        groups.setdefault((row.document_number, one.in_typed_place), []).append(one)
-    closest = {group: sorted(names, key=by_rough_sum)[:MOST_ROWS_OF_A_COMPANY] for group, names in groups.items()}
-    never_left_out = [names for (number, here), names in closest.items() if here or number in places]
-    the_others = sorted((names for (number, here), names in closest.items() if not here and number not in places), key=lambda names: by_rough_sum(names[0]))
-    kept = never_left_out + the_others[:MOST_COMPANIES]
-    return sorted((one for names in kept for one in names), key=by_rough_sum)
+    return sorted((measurer.of(row, places.get(row.document_number, 0)) for row in rows), key=by_rough_sum)
 
 
 def by_rough_sum(one: Weighed) -> tuple:
@@ -511,7 +503,7 @@ def score(one: Weighed, by: tuple[float, ...] | None = None) -> float:
 
 
 def in_order(weighed: list[Weighed], by: tuple[float, ...] | None = None) -> list[Weighed]:
-    """One name for each company, the best first.
+    """One name for each company, the best first: MOST_COMPANIES of them, and further down only companies of the list from before and ones with a record `here`.
 
     The score decides, in steps of a tenth. Among equals a registered name stands first,
     because it is the company's own record, then the list from before decides, and then the
@@ -523,7 +515,9 @@ def in_order(weighed: list[Weighed], by: tuple[float, ...] | None = None) -> lis
         key = (-round(score(one, by), 1), one.row.source != "r", one.place_before or FROM_BEFORE + 1, number, one.row.source, one.row.record_id or "")
         if number not in best or key < best[number][0]:
             best[number] = (key, one)
-    return [one for _, one in sorted(best.values(), key=lambda pair: pair[0])]
+    ranked = [one for _, one in sorted(best.values(), key=lambda pair: pair[0])]
+    never_left_out = {one.row.document_number for one in weighed if one.here or one.place_before}
+    return ranked[:MOST_COMPANIES] + [one for one in ranked[MOST_COMPANIES:] if one.row.document_number in never_left_out]
 
 
 # --- Postgres ------------------------------------------------------------------------------------
@@ -537,6 +531,7 @@ class PostgresNameLookup:
     """The questions, asked of the lookup tables. Every value travels as a parameter, and nothing typed is ever part of the SQL."""
 
     conn: object
+    AREA_FIRST = "coalesce(left(zip5, 3) = %s, false) desc"  # the first three digits are the post office's area. A limit then cuts the far ones
     sql: str = field(default=f"select {', '.join(ROW_COLUMNS)} from company_name_places where ", init=False)
 
     def rows(self, where: str, *values) -> list[NameRow]:
@@ -555,18 +550,18 @@ class PostgresNameLookup:
             found += [row for row in more if OSA.distance(squeezed(row.name_key), letters) <= (1 if len(letters) <= 5 else 2)]
         return found
 
-    def anywhere(self, name_key: str) -> list[NameRow]:
+    def anywhere(self, name_key: str, zip5: str) -> list[NameRow]:
         self.like_enough(LIKE_ENOUGH_ANYWHERE)
         try:
-            return self.rows("name_key %% %s order by similarity(name_key, %s) desc, document_number, source, record_id limit 60", name_key, name_key)
+            return self.rows(f"name_key %% %s order by similarity(name_key, %s) desc, {self.AREA_FIRST}, document_number, source, record_id limit 60", name_key, name_key, zip5[:3])
         finally:
             self.like_enough(LIKE_ENOUGH)
 
     def like_enough(self, threshold: float) -> None:
         self.conn.execute("select set_config('pg_trgm.similarity_threshold', %s, false)", (str(threshold),))
 
-    def exactly(self, squeezed: str) -> list[NameRow]:
-        return self.rows("squeezed = %s order by document_number, source, record_id limit 400", squeezed)
+    def exactly(self, squeezed: str, zip5: str) -> list[NameRow]:
+        return self.rows(f"squeezed = %s order by {self.AREA_FIRST}, document_number, source, record_id limit 400", squeezed, zip5[:3])
 
     def at_house(self, house_number: str, zip5: str, town: str, street: str, name_key: str) -> list[NameRow]:
         where, place = ("zip5 = %s", [zip5]) if zip5 else ("town = %s", [town]) if town else ("true", [])

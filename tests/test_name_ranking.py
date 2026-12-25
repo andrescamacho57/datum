@@ -19,7 +19,7 @@ from rapidfuzz import fuzz
 from datum import name_ranking as ranking
 from datum.name_lookup import NAME_PLACES_COLUMNS, core_key, town_key
 from datum.name_ranking import (
-    MORE_IN_NAME, MOST_COMPANIES, MOST_OF_A_STREET, MOST_ROWS_OF_A_COMPANY, MOST_WORDS, TOWN_SPLIT, NameRow, PostgresNameLookup, Typed, held, in_order, read_fields, readings_of, street_likeness, weigh,
+    MORE_IN_NAME, MOST_COMPANIES, MOST_OF_A_STREET, MOST_WORDS, TOWN_SPLIT, NameRow, PostgresNameLookup, Typed, held, in_order, read_fields, readings_of, street_likeness, weigh,
     word_likeness, words_of,
 )
 from datum.search import TRADE_NAME_COLUMNS, TradeName
@@ -50,12 +50,13 @@ class FakeNameLookup:
         self.asked.append(column)
         return self.like([one for one in self.table if getattr(one, column) == place], name_key, 45)
 
-    def anywhere(self, name_key):
+    def anywhere(self, name_key, zip5):
         self.asked.append("anywhere")
         return self.like(self.table, name_key, 75)
 
-    def exactly(self, squeezed):
-        return [one for one in self.table if ranking.squeezed(one.name_key) == squeezed]
+    def exactly(self, squeezed, zip5):
+        found = sorted((one for one in self.table if ranking.squeezed(one.name_key) == squeezed), key=lambda one: (not zip5 or (one.zip5 or "")[:3] != zip5[:3], one.document_number))
+        return found[:400]
 
     def at_house(self, house_number, zip5, town, street, name_key):
         return [one for one in self.table if (one.street or "").split(" ")[0] == house_number and (not zip5 or one.zip5 == zip5)]
@@ -135,15 +136,33 @@ def test_a_company_at_the_typed_house_number_is_found_by_that_alone():
     assert "T1" not in first(rows, "Qxill & Partners", street="78 Harbor Rd")
 
 
-def test_the_far_stores_of_a_chain_never_push_out_the_one_in_the_typed_place_or_a_company_of_the_list_from_before():
-    """Culvers with a Tallahassee ZIP code, Dec 25, 2026: 120 far stores filled the list, and the one in that ZIP code was not on the page."""
-    far = [row(f"F{at:03}", "QUILL FERN", "33101", "MIAMI", source=source, record_id=f"{source}{at}") for at in range(MOST_COMPANIES + 10) for source in "tp"]
-    before, local = row("T2", "FERN CO", "33101", "MIAMI"), row("T1", "HAGAN QUILL FERN OF THE BEACHES")
-    order = first([*far, local, before], "Quill Fern", "32259", before=("F000", "T2"))
-    assert order[0] == "T1" and {"F000", "T2"} <= set(order) and len(order) == MOST_COMPANIES + 3
-    # The same shop, when its own company has more shops elsewhere than are kept of one company, each with a closer name.
-    its_others = [row("T1", "QUILL FERN", "33101", "MIAMI", source="p", record_id=f"q{at}") for at in range(MOST_ROWS_OF_A_COMPANY + 2)]
-    assert first([*far, *its_others, local, before], "Quill Fern", "32259", before=("F000", "T2"))[0] == "T1"
+FAR_CHAIN = [row(f"F{at:03}", "QUILL FERN", "33101", "MIAMI", source=source, record_id=f"{source}{at}") for at in range(MOST_COMPANIES + 10) for source in "tp"]
+
+
+@pytest.mark.parametrize("name, typed, local, why", [
+    ("Quill Fern", {"zip_code": "32259"}, "HAGAN QUILL FERN OF THE BEACHES", "a ZIP code: Culvers in Tallahassee, Dec 25, 2026"),
+    ("Quill Fern", {"city": "Saint Johns"}, "HAGAN QUILL FERN OF THE BEACHES", "a town"),
+    ("Quill Fern Saint Johns", {}, "QUILL FERN OF SAINT JOHNS", "a town typed behind the name, and the shop's own name holds it too"),
+    ("Quill Fern", {"zip_code": "32256", "city": "Saint Johns"}, "QUILL FERN MARKET", "the right town beside a neighboring ZIP code"),
+    ("Quill Fern", {"street": "77 Harbor Rd"}, "QUILL FERN MARKET", "a street address alone"),
+])
+def test_the_far_stores_of_a_chain_never_push_out_the_one_in_the_typed_place(name, typed, local, why):
+    """Nothing is cut before every name has its whole sum, and after that no company with a record in the typed place is."""
+    shop, before = row("T1", local, street="77 HARBOR RD"), row("T2", "FERN CO", "33101", "MIAMI")
+    its_others = [row("T1", "QUILL FERN", "33101", "MIAMI", source="p", record_id=f"q{at}") for at in range(6)]      # the same company's shops elsewhere, each with a closer name
+    for more in ([], its_others):
+        order = first([*FAR_CHAIN, *more, shop, before], name, before=("F000", "T2"), **typed)
+        assert "T1" in order and {"F000", "T2"} <= set(order) and len(order) <= MOST_COMPANIES + 3, why
+        if "street" not in typed:
+            assert order[0] == "T1", why
+    lookup = FakeNameLookup([*FAR_CHAIN, *its_others, shop])
+    assert any(one.row == shop and one.here for one in weigh(lookup, read_fields(lookup, name, typed.get("city", ""), typed.get("zip_code", ""), typed.get("street", "")))), why
+
+
+def test_of_too_many_equal_names_the_ones_near_the_typed_zip_code_are_read():
+    """The question about equal names has a limit, and a chain can have more rows than that."""
+    far = [row(f"A{at:03}", "QUILL FERN", "33101", "MIAMI", source=source, record_id=f"{source}{at}") for at in range(101) for source in "tmcp"]
+    assert first([*far, row("T1", "QUILL FERN", "32256", "JACKSONVILLE")], "Quill Fern", "32259")[0] == "T1"
 
 
 def test_only_a_record_in_the_typed_zip_code_or_the_very_town_is_in_the_typed_place():
@@ -250,7 +269,7 @@ class Connection:
 def test_nothing_typed_is_ever_part_of_a_question_and_every_column_is_one_the_loader_fills():
     conn = Connection()
     lookup, typed = PostgresNameLookup(conn), "ZQX'; DROP"
-    for ask in (lambda: lookup.in_place("zip5", typed, typed), lambda: lookup.in_place("town", typed, "ZQX"), lambda: lookup.anywhere(typed), lambda: lookup.exactly(typed), lambda: lookup.at_house(typed, typed, "", typed, typed),
+    for ask in (lambda: lookup.in_place("zip5", typed, typed), lambda: lookup.in_place("town", typed, "ZQX"), lambda: lookup.anywhere(typed, typed), lambda: lookup.exactly(typed, typed), lambda: lookup.at_house(typed, typed, "", typed, typed),
                 lambda: lookup.at_house(typed, "", typed, typed, typed), lambda: lookup.of_companies([typed]), lambda: lookup.towns_among([typed]), lambda: lookup.names_with([typed]), lambda: lookup.middles([typed], ""), lambda: lookup.middles([], typed),
                 lambda: lookup.trade_names([(typed, typed)])):
         assert not ask()
@@ -263,7 +282,7 @@ def test_nothing_typed_is_ever_part_of_a_question_and_every_column_is_one_the_lo
 
 def test_the_loose_comparison_of_the_whole_state_is_put_back_for_the_questions_after_it():
     conn = Connection()
-    PostgresNameLookup(conn).anywhere("QUILL FERN")
+    PostgresNameLookup(conn).anywhere("QUILL FERN", "")
     assert [values for sql, values in conn.asked if "similarity_threshold" in sql] == [("0.55",), ("0.3",)]
 
     class Slow(Connection):
@@ -274,7 +293,7 @@ def test_the_loose_comparison_of_the_whole_state_is_put_back_for_the_questions_a
             return self
     conn = Slow()
     with pytest.raises(TimeoutError):
-        PostgresNameLookup(conn).anywhere("QUILL FERN")
+        PostgresNameLookup(conn).anywhere("QUILL FERN", "")
     assert conn.asked[-1][1] == ("0.3",)
 
 
