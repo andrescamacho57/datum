@@ -14,7 +14,7 @@
   mistake Datum can make (decision d19), so the rule lives in exactly one
   place, where one review and one set of tests covers all four.
 
-  The rule itself is rulings R1, R2, R29 and R30 in docs/phase_b_rulings.md.
+  The rule itself is rulings R1, R2, R29, R30 and R39 in docs/phase_b_rulings.md.
 
   To see the SQL a macro produces: run `dbt compile --select <model>` from
   pipeline/ and open the file under pipeline/target/compiled/.
@@ -60,6 +60,29 @@
         the text. A name that IS only a suffix ("INC") has no space before it
         and is left alone. -#}
     trim(regexp_replace({{ name_key_column }}, ' ({{ legal_suffixes() }})$', ''))
+{%- endmacro %}
+
+
+{% macro full_name_key(name_key_column) -%}
+    {#- The name_key with its trailing legal ending written ONE way, and kept:
+        "ACME L L C" and "ACME LLC" both become "ACME LLC", and
+        "ACME INCORPORATED" becomes "ACME INC". Two names with the same key are
+        the same whole name, legal ending included (ruling R39).
+        A dictionary is written in curly braces: each form on the left becomes
+        the form on the right. The loop wraps one regexp_replace per form around
+        the last. The space in front and the $ (the end of the text) mean that
+        only a whole ending is replaced, so L L C never matches inside P L L C
+        before that form had its turn: the longer forms come first. -#}
+    {%- set one_way = {
+        'L L L P': 'LLLP', 'P L L C': 'PLLC', 'L L C': 'LLC', 'L L P': 'LLP',
+        'INCORPORATED': 'INC', 'CORPORATION': 'CORP', 'COMPANY': 'CO', 'LIMITED': 'LTD',
+        'L C': 'LC', 'L P': 'LP', 'P A': 'PA', 'P C': 'PC', 'P L': 'PL'
+    } -%}
+    {%- set ns = namespace(sql=name_key_column) -%}
+    {%- for written, short in one_way.items() -%}
+        {%- set ns.sql = "regexp_replace(" ~ ns.sql ~ ", ' " ~ written ~ "$', ' " ~ short ~ "')" -%}
+    {%- endfor -%}
+    {{ ns.sql }}
 {%- endmacro %}
 
 
@@ -119,9 +142,9 @@
 {%- endmacro %}
 
 
-{% macro link_to_companies(names_relation, use_zip) %}
+{% macro link_to_companies(names_relation, use_zip, exact_name_wins=false) %}
     {#-
-      The linking rule (R1, R2, R29 and R30), as the tail of a query. A link
+      The linking rule (R1, R2, R29, R30 and R39), as the tail of a query. A link
       model prepares one CTE of source names and calls this macro after it.
 
       names_relation: the name of a CTE with exactly these columns
@@ -133,13 +156,18 @@
           source_date        the record's date
       use_zip: true when the source carries an address. false for Duval, whose
           records have none, so only the unique-name branch applies (R3).
+      exact_name_wins: true turns on ruling R39, which only the DBPR licenses use. A record that names
+          ACME LLC is then not CONFIRMED as ACME INC when Florida also has an ACME LLC, even though
+          ACME INC is the one at the record's ZIP code.
 
       One output row per source party per candidate company:
           CONFIRMED  exactly one row for that party
           AMBIGUOUS  one row per company that has the party's match key, with one exception: when the
                      ZIP code singles out one of them, the ones at other ZIP codes get no row, and
                      that stays true when a near-namesake at the same ZIP code then blocks the link
-                     (R30). A near-namesake is counted, and it never gets a row of its own
+                     (R30). A near-namesake is counted, and it never gets a row of its own. With
+                     exact_name_wins, a company at another ZIP code that has the party's exact name
+                     does get a row, because it may well be the right one (R39)
           NO_MATCH   one row, document_number NULL
     -#}
     keyed as (
@@ -175,6 +203,11 @@
             -- The looser key of ruling R30, made from the match key. It is
             -- used below only to count near-namesakes, never to match.
             {{ has_entity_word('source_name_key') }} as source_has_entity_word
+            {%- if exact_name_wins %},
+            {{ full_name_key('source_name_key') }} as source_full_name
+            -- The whole name with its legal ending (ruling R39). Used below
+            -- only to compare, and never output (ruling R4).
+            {%- endif %}
         from {{ names_relation }}
     ),
 
@@ -226,6 +259,11 @@
             c.document_number,
             c.zip5      as company_zip5,
             c.file_date as company_file_date,
+            {% if exact_name_wins -%}
+            coalesce({{ full_name_key('c.name_key') }} = k.source_full_name, false) as has_exact_name,
+            -- Ruling R39: TRUE when this company's whole name, legal ending
+            -- included, is the name on the record.
+            {% endif -%}
             count(c.document_number) over (partition by k.source_record_id, k.party_seq) as candidate_count,
             -- How many companies share this party's match key. count(column)
             -- skips NULLs, so a party with no company gets 0.
@@ -257,6 +295,20 @@
         -- add columns without adding rows.
     ),
 
+    {% if exact_name_wins -%}
+    compared as (
+        -- Ruling R39: does the company at the record's ZIP code have the
+        -- record's exact name, and does any company have it? A CTE of its
+        -- own, because a window function can't read has_exact_name in the
+        -- SELECT that makes it.
+        select
+            *,
+            count_if(has_exact_name) over (partition by source_record_id, party_seq) as exact_name_count,
+            count_if(has_exact_name and company_zip5 = source_zip5) over (partition by source_record_id, party_seq) as exact_name_same_zip_count
+        from candidates
+    ),
+
+    {% endif -%}
     r1 as (
         -- Ruling R1, as one label per row. Read the branches top to bottom:
         -- the first one that fits wins.
@@ -274,6 +326,16 @@
                 -- a source that gave no ZIP code at all. Every company with
                 -- this match key is offered as a possible match.
 
+                {% if exact_name_wins -%}
+                when source_zip5 is not null and same_zip_count = 1 and namesake_same_zip_count = 1
+                     and exact_name_count > 0 and exact_name_same_zip_count = 0
+                     and (company_zip5 = source_zip5 or has_exact_name) then 'exact_name_elsewhere'
+                -- Ruling R39: the one company at the ZIP code has another legal
+                -- ending than the record, and a company somewhere else has the
+                -- record's exact name. The ZIP code points at the first and the
+                -- name at the second, so both are possible and neither is sure.
+
+                {% endif -%}
                 when source_zip5 is not null and same_zip_count = 1 and company_zip5 = source_zip5
                      and namesake_same_zip_count = 1 then 'name_zip'
                 -- The source has a ZIP code, and exactly one company with this
@@ -327,7 +389,7 @@
                 -- Ruling R30: one company has this match key, but another
                 -- company somewhere in Florida is a near-namesake of it.
             end as r1_outcome
-        from candidates
+        from {{ 'compared' if exact_name_wins else 'candidates' }}
     ),
 
     decided as (

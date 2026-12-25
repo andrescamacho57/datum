@@ -377,6 +377,53 @@ unit_tests:
           - {party_seq: 1, document_number: C32, link_status: AMBIGUOUS, matched_on: null,        link_reason: zip_unreadable}
           - {party_seq: 1, document_number: C33, link_status: CONFIRMED, matched_on: unique_name, link_reason: unique_name}
 
+  - name: a_license_belongs_to_the_company_with_its_exact_name
+    description: >
+      Ruling R39, with invented names and license numbers. E1 names an LLC,
+      and the company at its ZIP code is an INC while the LLC is somewhere
+      else: both are possible matches. E2 is the same with the endings
+      written another way. E3 names a company with the ending the company
+      at its ZIP code has, so a namesake elsewhere changes nothing. E4 names
+      an LLC that is not on file, so the INC at its ZIP code stays. E5 has
+      L.L.C. written with spaces, which is the same ending. E6 and E7 carry
+      the state's word for "no business", spelled right and wrong, and get
+      no row although a company has that name.
+    model: int_dbpr_license_links
+    given:
+      - input: ref('stg_dbpr__licenses')
+        rows:
+          - {record_kind: contractor_license, alternate_license_number: E1, dba_name: 'ACME LLC',               licensee_name: null, zip5: '32256', effective_date: 2024-03-01}
+          - {record_kind: contractor_license, alternate_license_number: E2, dba_name: 'BRAVO INCORPORATED',     licensee_name: null, zip5: '32256', effective_date: 2024-03-01}
+          - {record_kind: contractor_license, alternate_license_number: E3, dba_name: 'CHARLIE LLC',            licensee_name: null, zip5: '32256', effective_date: 2024-03-01}
+          - {record_kind: contractor_license, alternate_license_number: E4, dba_name: 'DELTA LLC',              licensee_name: null, zip5: '32256', effective_date: 2024-03-01}
+          - {record_kind: contractor_license, alternate_license_number: E5, dba_name: 'ECHO, L.L.C.',           licensee_name: null, zip5: '32256', effective_date: 2024-03-01}
+          - {record_kind: contractor_license, alternate_license_number: E6, dba_name: 'Individual',             licensee_name: null, zip5: '32256', effective_date: 2024-03-01}
+          - {record_kind: contractor_license, alternate_license_number: E7, dba_name: 'INDIVDUAL',              licensee_name: null, zip5: '32256', effective_date: 2024-03-01}
+      - input: ref('int_company_match_keys')
+        rows:
+          - {document_number: C71, name_key: 'ACME INC',     match_key: 'ACME',       zip5: '32256', file_date: 2001-01-01}
+          - {document_number: C72, name_key: 'ACME L L C',   match_key: 'ACME',       zip5: '33101', file_date: 2001-01-01}
+          - {document_number: C73, name_key: 'BRAVO LLC',    match_key: 'BRAVO',      zip5: '32256', file_date: 2001-01-01}
+          - {document_number: C74, name_key: 'BRAVO INC',    match_key: 'BRAVO',      zip5: null,    file_date: 2001-01-01}   # no ZIP code on its record
+          - {document_number: C75, name_key: 'BRAVO CORP',   match_key: 'BRAVO',      zip5: '33101', file_date: 2001-01-01}   # neither at the ZIP code nor of the exact name: no row
+          - {document_number: C76, name_key: 'CHARLIE LLC',  match_key: 'CHARLIE',    zip5: '32256', file_date: 2001-01-01}
+          - {document_number: C77, name_key: 'CHARLIE LLC',  match_key: 'CHARLIE',    zip5: '33101', file_date: 2001-01-01}
+          - {document_number: C78, name_key: 'DELTA INC',    match_key: 'DELTA',      zip5: '32256', file_date: 2001-01-01}
+          - {document_number: C79, name_key: 'DELTA CORP',   match_key: 'DELTA',      zip5: '33101', file_date: 2001-01-01}
+          - {document_number: C80, name_key: 'ECHO LLC',     match_key: 'ECHO',       zip5: '32256', file_date: 2001-01-01}
+          - {document_number: C81, name_key: 'ECHO INC',     match_key: 'ECHO',       zip5: '33101', file_date: 2001-01-01}
+          - {document_number: C82, name_key: 'INDIVIDUAL LLC', match_key: 'INDIVIDUAL', zip5: '32256', file_date: 2001-01-01}
+          - {document_number: C83, name_key: 'INDIVDUAL LLC',  match_key: 'INDIVDUAL',  zip5: '32256', file_date: 2001-01-01}
+    expect:
+      rows:
+          - {source_record_id: E1, document_number: C71, link_status: AMBIGUOUS, matched_on: null,     link_reason: exact_name_elsewhere}
+          - {source_record_id: E1, document_number: C72, link_status: AMBIGUOUS, matched_on: null,     link_reason: exact_name_elsewhere}
+          - {source_record_id: E2, document_number: C73, link_status: AMBIGUOUS, matched_on: null,     link_reason: exact_name_elsewhere}
+          - {source_record_id: E2, document_number: C74, link_status: AMBIGUOUS, matched_on: null,     link_reason: exact_name_elsewhere}
+          - {source_record_id: E3, document_number: C76, link_status: CONFIRMED, matched_on: name_zip, link_reason: name_zip}
+          - {source_record_id: E4, document_number: C78, link_status: CONFIRMED, matched_on: name_zip, link_reason: name_zip}
+          - {source_record_id: E5, document_number: C80, link_status: CONFIRMED, matched_on: name_zip, link_reason: name_zip}
+
   - name: lien_links_follow_ruling_r30
     description: >
       Ruling R30. Eleven debtors, each with exactly one company on its match

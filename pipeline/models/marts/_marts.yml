@@ -266,8 +266,8 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: ['before_company_filed', 'date_unknown', 'no_entity_word', 'several_companies', 'several_companies_same_zip', 'several_similar_names', 'several_similar_names_same_zip', 'zip_differs', 'zip_unreadable']
-          # The nine reasons the linking macro gives an AMBIGUOUS link.
+                values: ['before_company_filed', 'date_unknown', 'exact_name_elsewhere', 'no_entity_word', 'several_companies', 'several_companies_same_zip', 'several_similar_names', 'several_similar_names_same_zip', 'zip_differs', 'zip_unreadable']
+          # The ten reasons the linking macro gives an AMBIGUOUS link.
           - relationships:
               arguments:
                 to: ref('possible_match_reasons')
