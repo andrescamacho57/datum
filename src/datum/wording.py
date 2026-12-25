@@ -406,7 +406,7 @@ MATCHED_BY_CITY = "The registration of the trade name {trade_name} gives a maili
 MATCHED_BY_COUNTY = "The registration of the trade name {trade_name} names {county} as its county."
 LABEL_MATCHED_AT = "Location on record behind this match"      # on a report that a card's label led to, when a location decided the name, the place or both: the claim stands beside its record
 MATCH_CAUTIONS = {
-    (True, "apart"): "The name you typed is on record for this company, and its location in or near the place you typed is on record under another name. Check that this is the company you mean.",
+    (True, "apart"): "The name you typed is on record for this company, and a location of this company{in_town} is on record under another name. Check that this is the company you mean.",
     (True, False): "The name matches what you typed, but nothing Datum compared puts this company in the place you typed. Check that this is the company you mean.",
     (True, None): "The name matches, and you gave no house number, city or ZIP code to compare. Check that this is the company you mean.",
     (False, "city"): "The city matches, and the name is only similar to the one you typed. Check that this is the company you mean.",

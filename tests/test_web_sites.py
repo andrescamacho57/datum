@@ -226,7 +226,8 @@ def test_a_company_whose_store_in_the_typed_place_has_another_name_says_so_and_i
     page = browser.post("/search", data={"note": "a note"}).text
     report = words(browser.get(re.search(r'href="(/company/[^"]+)"', page).group(1)).text)
     assert "Which company do you mean?" in page and "Name and place match different records" in page
-    assert "its location in or near the place you typed is on record under another name" in report and f"{wording.LABEL_MATCHED_AT}: NAIL BAR" in report
+    assert wording.MATCH_CAUTIONS[True, "apart"].format(in_town="").startswith("The name you typed is on record for this company, and a location of this company is on record under another name.")   # with no town on its record
+    assert "a location of this company in Boynton Beach, FL 33426 is on record under another name" in report and f"{wording.LABEL_MATCHED_AT}: NAIL BAR" in report
 
 
 def test_nobody_stands_alone_when_the_register_has_another_with_the_typed_words_in_the_typed_place():
