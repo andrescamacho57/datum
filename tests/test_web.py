@@ -870,7 +870,7 @@ def test_a_place_that_is_in_a_companys_name_puts_it_first_and_the_card_and_the_r
     cards = [seen(card.split("</article>")[0]) for card in answer.text.split("<article>")[1:]]
     assert [re.search(r"T\d{11}", card).group(0) for card in cards] == ["T26000000303", "T26000000301", "T26000000302"]   # the company with the place in its name is first
     assert why_of(answer.text) == {                                       # the principal city is still said, beside the place in the name
-        "Q PIZZA LAKE BUENA VISTA LLC": "Its name holds every word you typed. Its principal address is in Orlando. Its name holds the city you typed.",
+        "Q PIZZA LAKE BUENA VISTA LLC": "Its name holds every word you typed. Its principal address is in Orlando. Its name holds every word of the city you typed.",
         "Q PIZZA WP LLC": "Its name holds every word you typed. Its principal address is in Winter Park.",
         "Q PIZZA DURBIN, LLC": "Its name holds every word you typed. Its principal address is in Saint Johns."}
     assert cards[0].startswith("Q PIZZA LAKE BUENA VISTA LLC 5 Invented Way Orlando, FL Active with the state · Only the name matches")   # the place is in its name, and no address of it is there

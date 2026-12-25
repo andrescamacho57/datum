@@ -591,7 +591,9 @@ def test_each_reason_is_short_follows_the_label_and_cites_the_record_it_states()
     blank, _ = reasoned(replace(own, principal_city=None), "Invented Harbor", city="Tampa")
     assert blank.why[1].text == "No principal city is on record."          # a gap is said as a gap
     in_name, _ = reasoned(replace(own, entity_name="INVENTED HARBOR TAMPA LLC", name_key="INVENTED HARBOR TAMPA LLC"), "Invented Harbor", city="Tampa")
-    assert [reason.text for reason in in_name.why][1:] == ["Its principal address is in St. Augustine.", "Its name holds the city you typed."]
+    assert [reason.text for reason in in_name.why][1:] == ["Its principal address is in St. Augustine.", "Its name holds every word of the city you typed."]
+    turned, _ = reasoned(replace(own, entity_name="INVENTED HARBOR OF CITY PLANT LLC", name_key="INVENTED HARBOR OF CITY PLANT LLC"), "Invented Harbor", city="Plant City")
+    assert turned.why[-1].text == "Its name holds every word of the city you typed."   # the words can stand in another order, so it does not say that the name holds Plant City
 
 
 def test_a_reason_that_rests_on_a_location_cites_the_location_and_the_card_says_it_only_when_no_location_is_in_view():

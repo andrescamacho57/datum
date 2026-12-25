@@ -357,7 +357,7 @@ def test_the_words_of_the_redesigned_card_are_held_here_as_literal_text_and_hold
         "WHY_PLACE_SITE_STREET": "It has a location on record at the house number and street you typed.",
         "WHY_PLACE_APART": "It has a location in or near the place you typed, on record under another name.",
         "WHY_NO_PLACE": "No principal city is on record.",
-        "WHY_CITY_IN_NAME": "Its name holds the city you typed.",
+        "WHY_CITY_IN_NAME": "Its name holds every word of the city you typed.",
     }
     assert {name: text for name, text in vars(wording).items() if name.startswith("WHY_") and isinstance(text, str)} == sentences   # these ten, and no eleventh
     assert wording.REASONS_LEAVE_OUT == 'The reasons below leave out "the", "and" and legal endings such as LLC, INC and COMPANY.'
