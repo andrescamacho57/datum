@@ -88,7 +88,7 @@ MATCHING_INTRO = "Datum compares the name and place you type with Florida's publ
 MATCHING_SECTIONS = (
     ("When a name matches",
      ("A name matches when a registered name, a trade name or the name of a location on record holds every word you typed. "
-      "Legal endings such as LLC, INC and CORP don't count, and neither do \"the\" and \"and\". When you typed an ending that a matching name doesn't have, the list says so.",
+      "Legal endings such as LLC, INC and CORP don't count, and neither do \"the\" and \"and\". So compare the ending yourself: a name with LLC and the same name with INC can be two companies.",
       "Capital letters don't matter. \"And\" and \"&\" are the same, and so are JOE'S and JOES. When a word is missing or spelled another way, the name is only similar.")),
     # places.what_fits(), holds_it(): search.name_holds_every_word() and the readings of an apostrophe; Fit.name.
     ("When a place matches",

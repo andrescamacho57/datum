@@ -561,21 +561,9 @@ FILLER_WORDS = frozenset({"AND", "THE"})
 # either word put any name that spells it out above the company meant (review of Nov 26, 2026).
 
 
-ENDINGS_IN_FULL = {"INCORPORATED": "INC", "CORPORATION": "CORP", "COMPANY": "CO"}
-
-
-def lacks_the_typed_ending(typed_name: str, name: str) -> bool:
-    """True when a legal ending was typed that this name doesn't have: "Harbor Inc" and HARBOR LLC.
-
-    No comparison of names reads the ending (same_name, holds_every_word), so a page that
-    says "the name you typed" has to say when the ending differs: an LLC and an INC are two
-    legal entities.
-    """
-    def words(key: str) -> set[str]:
-        return {ENDINGS_IN_FULL.get(word, word) for word in key.replace("L L C", "LLC").split()}
-
-    ending = SUFFIX_PATTERN.search(name_key(typed_name))
-    return ending is not None and not words(ending.group()) <= words(name_key(name))
+def has_a_legal_ending(name: str) -> bool:
+    """True when a typed name ends with one of the legal endings that no comparison reads: without_suffixes() takes it off both names. A page then says so, because an LLC and an INC of one name can be two companies."""
+    return SUFFIX_PATTERN.search(name_key(name)) is not None
 
 
 def typed_words(search_key: str) -> list[str]:

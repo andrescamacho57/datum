@@ -32,7 +32,7 @@ from typing import Protocol                 # a Protocol describes an interface:
 from datum import wording                   # every fixed sentence and label
 from datum.models import AddressCandidate, Candidate, Fact, Flag, Identification, Report, SiteOnPage, SitesOnCard
 from datum.places import AT_THE_ADDRESS, AtAddress, Fit, Place, Sign, Site
-from datum.search import COMPANY_COLUMNS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, lacks_the_typed_ending, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, zip_code_matches
+from datum.search import COMPANY_COLUMNS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, has_a_legal_ending, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
 DOCUMENT_NUMBER = re.compile(r"[A-Z0-9]{5,12}")
@@ -512,7 +512,7 @@ def with_reasons(card: Candidate, found: SearchCandidate, fit: Fit, business_nam
         why = (own(wording.WHY_NAME_AND_PLACE.format(place=place)),)
     else:
         why = (about_the_name(), own(wording.WHY_PLACE.format(place=place) if place else wording.WHY_NO_PLACE))
-    if fit.name and lacks_the_typed_ending(business_name, by_name.place_name if of_site else trade.trade_name if of_trade else company.entity_name):
+    if fit.name and has_a_legal_ending(business_name):
         why = (why[0], why[0].model_copy(update={"text": wording.WHY_NO_ENDING}), *why[1:])   # about the name in the sentence before it, so with its source
     if city_given and found.city_in_name and not fit.agrees:
         why += (own(wording.WHY_CITY_IN_NAME),)

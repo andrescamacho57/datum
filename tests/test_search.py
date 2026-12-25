@@ -20,7 +20,7 @@ import report_fixtures as fx                # tests/report_fixtures.py: the real
 from datum.search import (
     ADDRESS_FETCH, CANDIDATE_POOL, COMPANY_COLUMNS, DIRECTIONS, HOME_UNIT_WORDS, IGNORED_STREET_WORDS, MOST_AT_AN_ADDRESS, OFFICE_UNIT_PATTERN, OFFICE_UNIT_WORDS, STREET_TYPES, SUFFIX_PATTERN,
     TRADE_NAME_COLUMNS, Company, FakeBackend, fits_but_for_the_apostrophe, PostgresBackend, signs_restored, TradeName,
-    RANK_ORDER, address_search, best_trade_names, by_city_then_words, by_similarity_then_city, by_words_then_city, city_in_name, city_key, city_matches, company_from_row, evidence, fits_but_for_the_and, lacks_the_typed_ending, fits_the_typed_name, has_zip_code, holds_every_word, jaro_winkler_similarity, match_level, name_key, name_or_zip_code, name_similarity, rank, readings, same_name, search,
+    RANK_ORDER, address_search, best_trade_names, by_city_then_words, by_similarity_then_city, by_words_then_city, city_in_name, city_key, city_matches, company_from_row, evidence, fits_but_for_the_and, has_a_legal_ending, fits_the_typed_name, has_zip_code, holds_every_word, jaro_winkler_similarity, match_level, name_key, name_or_zip_code, name_similarity, rank, readings, same_name, search,
     search_kind, search_pool, shortlist, similarity_for_order, street_matches, street_parts, through_a_trade_name_alone, trade_name_evidence, trade_name_from_row, typed_words, without_office_units, city_agrees_for_order, place_for_order, place_key, trade_place_agreement, trade_place_evidence, trade_zip_evidence,
     ACTIVE_FIRST_WITHIN, active_before_inactive,
     TRADE_NAME_FIRST_WITHIN, typed_trade_names_first,
@@ -2906,10 +2906,9 @@ def test_a_card_has_the_zip_code_when_either_of_its_two_records_does_however_clo
     assert not has_zip_code(rank([zipped("T00000000546", "SUNNY SUBS LLC", "33130")], "Sunny Subs", zip_code="32259")[0], "32259")
 
 
-@pytest.mark.parametrize("typed, name, lacks", [
-    ("Harbor Inc", "HARBOR LLC", True), ("Harbor Inc", "HARBOR", True), ("Harbor", "HARBOR LLC", False), ("Harbor Incorporated", "HARBOR, INC.", False),
-    ("Harbor L.L.C.", "HARBOR LLC", False), ("harbor llc", "HARBOR, L.L.C.", False), ("Harbor Co Inc", "HARBOR COMPANY, INC.", False), ("Harbor Co Inc", "HARBOR CO", True),
-    ("Inc", "HARBOR LLC", False),                                       # a name that is only an ending is a name
-])
-def test_a_typed_legal_ending_that_a_name_lacks_is_noticed(typed, name, lacks):
-    assert lacks_the_typed_ending(typed, name) is lacks
+def test_a_typed_legal_ending_is_noticed_exactly_when_the_comparison_leaves_it_out():
+    # The page says that endings were not compared. That is true only of the endings same_name() takes off, so each of them is tried.
+    for ending in ("LLC", "L.L.C.", "Inc", "Inc.", "Incorporated", "Corp", "Corporation", "Co", "Company", "Ltd", "LP", "LLP", "LLLP", "PA", "PLLC", "Co Inc"):
+        assert has_a_legal_ending(f"Harbor {ending}") and same_name(f"Harbor {ending}", "HARBOR"), ending
+    for name in ("Harbor", "Harbor P.A.", "Harbor Limited", "Inc", "Company of Harbor"):   # compared as words, and a name that is only an ending is a name
+        assert not has_a_legal_ending(name) and typed_words(name_key(name)) == name_key(name).split(), name
