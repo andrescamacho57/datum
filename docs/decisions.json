@@ -346,7 +346,7 @@
  {
   "id": "d44",
   "date": "Dec 24, 2026",
-  "decision": "A search that lists companies answers with an address of its own, /results/ and a random code, and the app keeps that page in memory under the rules of question Q44: an hour, at most 200 lists, never on disk. The Back button then shows the list again. The page holds the business name, city, ZIP code and street that were read from the search, as the app kept them before, and the public records on the list. It never holds the note. Whoever has the address can open the list until it is dropped, and the privacy page says so.",
+  "decision": "A search that lists companies answers with an address of its own, /results/ and a random code, and the app keeps that page in memory under the rules of question Q44: an hour, at most 200 lists, never on disk. The Back button then shows the list again. The page holds the business name, city, ZIP code and street that were read from the search, as the app kept them before, and the public records on the list. It never holds the note. Whoever has the address can open the list until it is dropped, and the privacy page says so. The address of a report opened from the list holds a different code, so sending someone a report does not send them the list.",
   "why": "Andres's decision of Dec 24, 2026. After opening a report, Back showed Chrome's error page \"Confirm Form Resubmission\", so a contractor who had opened the wrong company had to type the search again.",
   "status": "Approved",
   "revisit": "When the app runs as more than one process or on more than one machine, because a list is known only to the one that made it. Also when Datum gets accounts or saved searches."

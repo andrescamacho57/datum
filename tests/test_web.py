@@ -280,7 +280,7 @@ def test_a_start_with_no_access_code_in_the_environment_fails(monkeypatch):
         web.app
 
 
-EVERY_ADDRESS = [("GET", "/"), ("GET", "/terms"), ("GET", "/privacy"), ("POST", "/search"), ("GET", "/search"), ("GET", "/company/T26000000001"), ("GET", "/company/nonsense"), ("GET", "/results/a-token"),
+EVERY_ADDRESS = [("GET", "/"), ("GET", "/terms"), ("GET", "/privacy"), ("POST", "/search"), ("GET", "/search"), ("GET", "/company/T26000000001"), ("GET", "/company/nonsense"), ("GET", "/results/a-code"),
                  ("GET", "/robots.txt"), ("GET", "/static/pico.min.css"), ("GET", "/static/datum.css"), ("GET", "/static/README.md"),
                  ("GET", "/no-such-page"), ("GET", "/docs"), ("GET", "/openapi.json"), ("GET", "/healthz/extra"),
                  ("POST", "/healthz"), ("PUT", "/healthz"), ("OPTIONS", "/healthz"), ("DELETE", "/healthz"), ("HEAD", "/healthz"),   # only a plain GET of /healthz is open
@@ -334,7 +334,7 @@ def test_the_routes_the_app_really_has_are_all_in_the_list_above():
     listed = {path for _, path in EVERY_ADDRESS}
     for route in app.routes:
         path = getattr(route, "path", "")
-        example = path.replace("{document_number}", "T26000000001").replace("{token}", "a-token")
+        example = path.replace("{document_number}", "T26000000001").replace("{code}", "a-code")
         assert path == "/healthz" or example in listed or any(known.startswith(path + "/") for known in listed), path
 
 
@@ -1610,6 +1610,8 @@ def test_the_back_button_finds_a_list_again_at_an_address_of_its_own():
         report = browser.get(re.search(r'href="(/company/[^"]+)"', page.text).group(1))
         assert report.status_code == 200 and wording.IDENTIFIED_BY_NUMBER not in report.text   # the list's links know how the company was found
         assert browser.get(sent.headers["location"]).content == page.content   # Back
+        token = re.search(r"\?from=([A-Za-z0-9_-]{22})", page.text).group(1)
+        assert browser.get("/results/" + token).status_code == 404 and sent.headers["location"].rsplit("/")[-1] not in page.text   # a report's link, sent to someone, doesn't open the list
         assert handed == [NOTE]                                           # and the model was asked once
 
 
@@ -1632,18 +1634,18 @@ def test_the_page_of_a_list_is_forgotten_with_the_list():
     now = [1000.0]
     picks = Picks(keep=2, seconds=3600, clock=lambda: now[0])
     first = picks.put({})
-    assert picks.page(first) == b""                                       # nothing is there before the page is made
+    assert picks.page(first) == picks.page("") == b""                     # nothing is there before the page is made
     now[0] += 1800
-    picks.keep_page(first, b"<p>a list</p>")                              # the page doesn't start the hour again
+    code = picks.keep_page(first, b"<p>a list</p>")                       # the page doesn't start the hour again
     now[0] += 1800
-    assert picks.page(first) == b"<p>a list</p>" and picks.page("unknown") == b""
+    assert picks.page(code) == b"<p>a list</p>" and picks.page(first) == picks.page("unknown") == b""
     now[0] += 1
-    assert picks.page(first) == b"" and picks.entries == {}
+    assert picks.page(code) == b"" and picks.entries == {}
     oldest = picks.put({})
-    picks.keep_page(oldest, b"<p>old</p>")
+    codes = [picks.keep_page(oldest, b"<p>old</p>")]
     picks.put({}), picks.put({})
-    picks.keep_page(oldest, b"<p>old</p>")                                # two newer lists pushed it out, and it doesn't come back
-    assert picks.page(oldest) == b"" and len(picks.entries) == 2
+    codes.append(picks.keep_page(oldest, b"<p>old</p>"))                  # two newer lists pushed it out, and it doesn't come back
+    assert [picks.page(code) for code in codes] == [b"", b""] and len(picks.entries) == 2
 
 
 def test_an_old_shortlist_is_forgotten_even_when_nobody_asks_for_it_again():

@@ -6,7 +6,7 @@
                                                               └▶ neither: ask for a business name or an address, and show no company
                                      A name search that finds nobody goes on to the companies at the address, when the note gives one (question Q153).
                                      A page that lists companies is answered with its own address, the next line, and not with the page (decision d44).
-    GET  /results/{token}            that page, as it was made, for an hour at most. So the Back button finds it again
+    GET  /results/{code}             that page, as it was made, for an hour at most. So the Back button finds it again
     GET  /company/{document_number}  the report for one company
     GET  /terms, /privacy            the terms of use and what the app keeps about a visit, linked from the footer (Dec 17, 2026)
     GET  /healthz                    "ok", and nothing else
@@ -167,7 +167,9 @@ class Picks:
     page that answers a POST can't be shown again by the Back button: the browser would have
     to send the search a second time, and Chrome shows an error page in its place. Keeping
     the page and not only the fields means that Back is instant, and that nobody can make the
-    database search again without spending one of their searches.
+    database search again without spending one of their searches. The page has a random code
+    of its own, because the token stands in the address of every report opened from the list:
+    whoever is sent the link of one report must not get the whole list with it.
 
     It holds EXTRACTED fields, in the page too, and the registration number of a matched trade name, which
     is the state's, never the note. It forgets an entry after an hour, and keeps
@@ -183,7 +185,7 @@ class Picks:
 
     def __init__(self, keep: int = 200, seconds: float = 3600, clock: Callable[[], float] = time.monotonic):
         self.keep, self.seconds, self.clock = keep, seconds, clock
-        self.entries: OrderedDict[str, tuple[float, dict[str, Identification], bytes]] = OrderedDict()
+        self.entries: OrderedDict[str, tuple[float, dict[str, Identification], str, bytes]] = OrderedDict()
         self.lock = threading.Lock()        # one thread at a time may change the entries
 
     def put(self, identifications: dict[str, Identification]) -> str:
@@ -191,23 +193,24 @@ class Picks:
         token = secrets.token_urlsafe(16)   # 16 random bytes as text: it cannot be guessed, and it says nothing about the search
         with self.lock:
             self.forget_old()
-            self.entries[token] = (self.clock(), identifications, b"")   # the page comes after, because its links hold the token
+            self.entries[token] = (self.clock(), identifications, "", b"")   # the page and its code come after, because its links hold the token
             while len(self.entries) > self.keep:
                 self.entries.popitem(last=False)   # drop the oldest
         return token
 
-    def keep_page(self, token: str, html: bytes) -> None:
-        """Keep the finished page of a shortlist beside its identifications. Its hour still counts from put()."""
+    def keep_page(self, token: str, html: bytes) -> str:
+        """Keep the finished page of a shortlist beside its identifications, and return the page's own code. Its hour still counts from put()."""
+        code = secrets.token_urlsafe(16)
         with self.lock:
             if entry := self.entries.get(token):   # gone already only when 200 other lists were made meanwhile
-                self.entries[token] = (entry[0], entry[1], html)
+                self.entries[token] = (entry[0], entry[1], code, html)
+        return code
 
-    def page(self, token: str) -> bytes:
-        """The page the token stands for, or b"" when it was forgotten or never was."""
+    def page(self, code: str) -> bytes:
+        """The page this code stands for, or b"" when it was forgotten or never was. A shortlist's token opens no page."""
         with self.lock:
             self.forget_old()
-            entry = self.entries.get(token)
-            return entry[2] if entry else b""
+            return next((html for _, _, kept, html in self.entries.values() if kept == code), b"")
 
     def get(self, token: str | None, document_number: str) -> Identification | None:
         """How this company was identified on the shortlist the token stands for, or None."""
@@ -280,11 +283,11 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
 
         303 is the status that says "now GET this other address". The browser's history then
         holds that address and no POST, so the Back button shows the list again. The address
-        holds a random token and nothing about the search.
+        holds a random code and nothing about the search.
         """
         token = picks.put(identifications)
-        picks.keep_page(token, page(request, name, token=token, **context).body)
-        return RedirectResponse(f"/results/{token}", status_code=303)
+        code = picks.keep_page(token, page(request, name, token=token, **context).body)
+        return RedirectResponse(f"/results/{code}", status_code=303)
 
     async def answered(request: Request, call_next) -> Response:
         """Let the request through to its page, and turn anything that goes wrong there into an empty 500.
@@ -562,10 +565,10 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             not_shown=[labelled(candidate_for_page(found, "Strong", short.city_given, with_street=False)) for found in short.not_shown],   # only a Strong candidate is ever in not_shown. No street: these cannot be picked (Q140)
         )
 
-    @app.get("/results/{token}")
-    def results(request: Request, token: str):
+    @app.get("/results/{code}")
+    def results(request: Request, code: str):
         """A list of companies that a search made less than an hour ago. No model call and no database: it is the page as it was made."""
-        kept = picks.page(token)
+        kept = picks.page(code)
         if not kept:                        # an hour has passed, the app was restarted, or there never was such a list
             return page(request, "message.html", status=404, heading=wording.SEARCH_HEADING, message=wording.RESULTS_GONE, form=True)
         return HTMLResponse(kept)
