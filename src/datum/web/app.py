@@ -100,9 +100,9 @@ from datum import wording
 from datum.models import Fact, Identification, SiteOnPage, read_extracted
 from datum.name_ranking import PostgresNameLookup
 from datum.last_step import LAST_STEP_SECONDS, Reordered, last_step
-from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, on_second_line, only_fit, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
+from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, comes_first, companies_of, on_second_line, only_fit, place_compared, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
 from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_reasons
-from datum.search import AddressMatches, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, name_or_zip_code, search_kind, search_pool, shortlist, street_parts, trade_name_evidence
+from datum.search import AddressMatches, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, name_or_zip_code, search_kind, search_pool, shortlist, trade_name_evidence
 from datum.web import limits, site_text
 
 HERE = Path(__file__).resolve().parent                     # src/datum/web/
@@ -588,12 +588,14 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             return registration_fact(found.trade_name, sentence) if sentence else None
 
         # The label says that a place agrees only when one was typed: a street with its house number, a city or a ZIP code.
-        compared = place_given or bool(street_parts(street)[0])
+        compared = place_compared(city, zip_code, street)
         said = {}
         for found in (*listed, *short.not_shown):
             fit = fits[found.company.document_number]
             said[found.company.document_number] = (fit.name, place_that_fits(found_sites, found, fit, city, zip_code, street) if compared else None)
-        in_order = sorted(zip(short.levels, listed), key=lambda pair: pair[1].company.document_number != alone)   # that company first, the others as they were
+        # The labels are final here, so here the companies that fit name and place go in front (decision d53), and the one that fits best before them (decision d42).
+        by_label = sorted(zip(short.levels, listed), key=lambda pair: not (compared and comes_first(pair[1], fits[pair[1].company.document_number], business_name)))
+        in_order = sorted(by_label, key=lambda pair: pair[1].company.document_number != alone)
         cards = [card(level, found) for level, found in in_order]
         labels = [said[shown.document_number] for shown in cards]
         any_sites = any(shown.sites for shown in cards) or bool(without_a_company)
@@ -618,7 +620,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             tie="" if alone or asked else wording.label_tie_text(labels),   # rule W7. The question already asks which one is meant
             no_zip=wording.no_zip_text(zip_code, in_zip or near_by or any(has_zip_code(found, zip_code) for found in short.candidates), any_sites,
                                        any(shown.sites for shown in cards) and all(shown.sites.nearest for shown in cards if shown.sites)),   # question Q105: a typed ZIP code that nobody on the list has
-            search_order=wording.page_order_text(labels, moved_up=in_order[0][1] is not listed[0]),   # rule S12: said once, in the fold, when a company that agrees with less stands above one that agrees with more
+            search_order=wording.page_order_text(labels, moved_up=bool(alone) and in_order[0][1] is not listed[0]),   # rule S12: said once, in the fold, when a company that agrees with less stands above one that agrees with more
             you_typed=wording.YOU_TYPED.format(fields=wording.joined(typed)),
             not_shown_line=wording.more_namesakes_text(short.tied_not_shown, short.city_given),
             not_shown=[explained(labelled(candidate_for_page(found, "Strong", short.city_given, with_street=False, on=on)), found) for found in short.not_shown],   # only a Strong candidate is ever in not_shown. No street: these cannot be picked (Q140)

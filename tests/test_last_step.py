@@ -6,6 +6,9 @@ to the page: every company with its own record, nobody lost, and the list from b
 Run from ~/datum:  pytest
 """
 
+import re
+from dataclasses import replace
+
 import pytest
 
 import datum.last_step as step
@@ -162,3 +165,21 @@ def test_the_page_shows_the_list_from_before_when_the_step_fails(trouble, caplog
     assert after.status_code == 200 and one.entity_name in after.text and "5 Invented Blvd" in after.text      # the step alone is left out, and the locations stay
     assert [after.text.index(it.entity_name) < after.text.index(that.entity_name) for it, that in ((one, other),)] == [before.text.index(one.entity_name) < before.text.index(other.entity_name)]
     assert "company_name_places" not in caplog.text and "Quill" not in caplog.text
+
+
+@pytest.mark.parametrize("fields, line, second, store, why", [
+    ({"street": "814 A1A"}, "1 HEAD OFFICE RD", None, True, "a street address alone, without a city or a ZIP code"),
+    ({"street": "814 A1A", "zip_code": "32259"}, "SUITE 5", "814 A1A", False, "the street stands on the second address line, which only the page reads"),
+    ({"zip_code": "32256"}, "1 HEAD OFFICE RD", None, True, "a ZIP code alone"),
+])
+def test_on_the_page_nobody_stands_above_a_company_whose_label_says_that_name_and_place_match(fields, line, second, store, why):
+    """The third review found both of the first two: the order was made before the last labels were, and for fewer kinds of notes."""
+    strangers = [company(f"L1000000000{at}", f"QUILL FERN {word} LLC") for at, word in enumerate(("ALPHA", "BRAVO", "CHARLIE", "DELTA", "ECHO", "FOXTROT")[:6 if store else 2], start=1)]
+    two = [replace(company(f"L2000000000{at}", f"QUILL FERN SHOP {word} LLC", city="JACKSONVILLE", zip_code="32258"), principal_address_1=line, principal_address_2=second) for at, word in enumerate(("ONE", "TWO"), start=1)]
+    stores = [place(f"9{at}", "QUILL FERN SHOP", one.document_number, street="814 A1A", zip5="32256") for at, one in enumerate(two)] if store else []
+    # The step's own order puts the strangers first, so that only the labels can move the two.
+    lookup = FakeNameLookup([row(one.document_number, "QUILL FERN", "02110", "BOSTON") for one in strangers] + [row(one.document_number, "QUILL FERN AND MANY MORE WORDS", "02110", "BOSTON") for one in two])
+    text = page(lookup, [*strangers, *two], stores, business_name="Quill Fern", **fields).text
+    labels = re.findall(r"Name and place match|Only the name matches", text[text.index("QUILL FERN"):])
+    assert text.count("QUILL FERN SHOP ") >= 2 and max(text.index(one.entity_name) for one in two) < min(text.index(one.entity_name) for one in strangers if one.entity_name in text), why
+    assert labels[:2] == ["Name and place match"] * 2 and "Only the name matches" in labels, why

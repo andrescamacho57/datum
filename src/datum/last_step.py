@@ -8,11 +8,12 @@ name_ranking.py knows names, places and numbers. This module turns its answer ba
 companies a page shows. A company that only this step found gets its own full record, and the
 trade name that brought it here with the record of that registration, so that every card
 cites its sources as before (CLAUDE.md rule 3). Labels and reasons are worked out by
-places.what_fits(), which this step doesn't touch, and places.fitting_first() then puts the
-companies in front whose label says that name and place match.
+places.what_fits(), which this step doesn't touch. places.fitting_first() then lets the
+companies into the few a page shows that fit name and place, and the page puts those in
+front by the labels it prints (places.comes_first).
 
 The page can do without the step. When a table is missing or a question takes too long, the
-app keeps the list from before (web.app).
+app goes on with the list from before (web.app).
 """
 
 from collections.abc import Callable
