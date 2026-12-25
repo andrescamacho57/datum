@@ -507,7 +507,8 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                     pool = companies_that_go_by(search_backend, business_name, city, street, zip_code)
                     if not pool:
                         return ask()
-                    found_sites = Found(pool)
+                    # Their locations are read, so that a card compares the typed place with them as every card does. A company that only a location's name brings in stays out.
+                    found_sites = or_else(lambda: with_sites(places_backend, pool, business_name, city, zip_code, street, add_companies=False), Found(pool))
                 else:
                     pool = search_pool(search_backend, business_name, city, zip_code=zip_code)
                     found_sites = or_else(lambda: with_sites(places_backend, pool, business_name, city, zip_code, street), Found(pool))   # leg N2

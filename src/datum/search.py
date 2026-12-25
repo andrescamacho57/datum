@@ -2087,11 +2087,12 @@ def one_letter_apart(first: str, second: str) -> bool:
 
 
 def goes_by(typed_name: str, candidate: Candidate) -> bool:
-    """True for an ACTIVE company whose registered name, or active trade name, is the typed name but for one letter. The legal ending and a THE in front are left out of both."""
-    def plain(name: str) -> str:
-        return re.sub("^THE ", "", without_suffixes(name_key(name)))
+    """True for an ACTIVE company whose registered name, or active trade name, is the typed name but for one letter, by one of their readings(). The legal ending and a THE in front are left out of both."""
+    def without_the(name: str) -> str:
+        return re.sub(r"^\s*the\s+", "", name, flags=re.IGNORECASE)
     names = [candidate.company.entity_name, *([candidate.trade_name.trade_name] if candidate.trade_name else [])]
-    return candidate.company.status_code == "A" and any(same_name(typed_name, name) or one_letter_apart(plain(typed_name), plain(name)) for name in names)
+    return candidate.company.status_code == "A" and any(
+        one_letter_apart(without_suffixes(typed), without_suffixes(known)) for name in names for typed, known in readings(without_the(typed_name), without_the(name)))
 
 
 def companies_that_go_by(backend: SearchBackend, business_name: str, city: str, street: str, zip_code: str = "") -> list[Candidate]:
@@ -2106,7 +2107,8 @@ def companies_that_go_by(backend: SearchBackend, business_name: str, city: str, 
     With a street, or with no name in the reply, there is nobody to show: "the pool guy off
     race track rd" describes somebody. The note itself is never looked up (rule W6, question Q99).
     """
-    if street.strip() or not business_name.strip():
+    name = business_name.strip()
+    if street.strip() or not name or name.startswith("<") and name.endswith(">"):    # "<UNKNOWN>" is the model saying that it read none
         return []
     return [found for found in search_pool(backend, business_name, city, zip_code=zip_code) if goes_by(business_name, found)]
 

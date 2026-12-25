@@ -565,7 +565,7 @@ def test_a_description_that_is_a_registered_name_keeps_the_question_and_lists_wh
     base = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
     def company(number, name, **changed):
         return replace(base, document_number=f"T2600000040{number}", entity_name=name, name_key=name_key(name), **changed)
-    people = [company(1, "THE ZENTRIQ PAINTER LLC"), company(2, "ZENTRIQ PAINTERS, INC."), company(3, "ZENTRIQ PAINTER SUPPLY LLC"), company(4, "ZENTRIQ PAINTER CORP", status_code="I")]
+    people = [company(1, "THE ZENTRIQ PAINTER LLC"), company(2, "ZENTRIQ PAINTER, INC."), company(3, "ZENTRIQ PAINTER SUPPLY LLC"), company(4, "ZENTRIQ PAINTER CORP", status_code="I")]
     def answer(people=people, **fields):
         read = {"business_name": "Zentriq painter", "city": "", "street": "", "is_specific": False, **fields}
         return client_for(make(extract=lambda note: read, companies=people, by_name=people)[0]).post("/search", data={"note": "a note"})
@@ -575,7 +575,7 @@ def test_a_description_that_is_a_registered_name_keeps_the_question_and_lists_wh
     assert f"{wording.MAYBE_ITS_NAME_HEADING} " in text and wording.MAYBE_ITS_NAME_MANY in text and page.text.index("add its name or its street address") < page.text.index("<article>")
     assert "Read as: Zentriq painter" in text and "match the name you typed" not in text and wording.PLACE_HINT not in text   # the question stands in for the line about a tie and for the one about a place
     assert wording.MAYBE_ITS_NAME_ONE in seen(answer(people[:1]).text)
-    for asked in (answer(street="Race Track Rd"), answer(business_name=""), answer(business_name="Pool guy")):
+    for asked in (answer(street="Race Track Rd"), answer(business_name=""), answer(business_name="Pool guy"), answer(business_name="<UNKNOWN>", people=[company(5, "UNKNOWN LLC")])):
         assert wording.ASK_FOR_A_BUSINESS_ON_A_PAGE in seen(asked.text) and "/company/" not in asked.text
 
 

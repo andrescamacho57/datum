@@ -148,6 +148,8 @@ def run(note: str, extract: Callable[[str], dict], search_backend: SearchBackend
             # Only the error's class name is printed, so a wrong key does not look like a passing
             # fault. The error's message is NOT printed: its text could quote the note.
             return None
+        if kind == "name" or kind == "ask" and business_name and not street:   # first settle whether a number is a part of the name
+            business_name, zip_code = name_or_zip_code(search_backend, business_name, zip_code, extracted.name_with_zip)
         by_those_words = companies_that_go_by(search_backend, business_name, city, street, zip_code) if kind == "ask" else []   # decision d50, as on the page
         if kind == "ask" and not by_those_words:   # no business, and no street that begins with a house number: ask, and show no company (acceptance test A2)
             extra = ask_for_more(wording.ASK_FOR_A_BUSINESS_ON_A_PAGE)   # the web page's own question, so the two cannot drift apart
@@ -164,7 +166,6 @@ def run(note: str, extract: Callable[[str], dict], search_backend: SearchBackend
                 break
             note += " " + extra
             continue
-        business_name, zip_code = name_or_zip_code(search_backend, business_name, zip_code, extracted.name_with_zip)
         say("\n" + wording.READ_AS.format(fields=", ".join(wording.name_typed(business_name, city, street, zip_code))))
         if by_those_words:
             say(wording.MAYBE_ITS_NAME_HEADING + " " + wording.count_text(len(by_those_words), wording.MAYBE_ITS_NAME_ONE, wording.MAYBE_ITS_NAME_MANY))

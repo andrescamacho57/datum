@@ -449,7 +449,7 @@ def nearest_first(places: list[Place], typed: Typed, sign: Sign = Sign(())) -> l
 
 # --- The name search with sites ------------------------------------------------------------------
 
-def with_sites(backend: PlacesBackend, pool: list[Candidate], business_name: str, city: str = "", zip_code: str = "", street: str = "") -> Found:
+def with_sites(backend: PlacesBackend, pool: list[Candidate], business_name: str, city: str = "", zip_code: str = "", street: str = "", add_companies: bool = True) -> Found:
     """The name search's list, with each company's sites, and with the companies that a site by the typed name supports moved up.
 
     `pool` is what search.search_pool() returned, in its order. A site supports a company
@@ -460,6 +460,9 @@ def with_sites(backend: PlacesBackend, pool: list[Candidate], business_name: str
     A company moved up this way stands behind the ones that were in that group already
     (behind_its_group). One company can then pass them: the one that has most of the sites by
     the typed name (chain_first). A company that is not active is never moved.
+
+    With add_companies=False the list keeps the companies it came with: nobody joins it
+    through the name of a site, and no site without a company is handed over (decision d50).
     """
     sign = Sign.read(business_name)
     read = backend.named(list(sign.words), city, zip_code) if sign.words else []
@@ -473,7 +476,7 @@ def with_sites(backend: PlacesBackend, pool: list[Candidate], business_name: str
 
     in_pool = {candidate.company.document_number for candidate in pool}
     most_sites_first = sorted(by_company, key=lambda number: (not any(typed.step_of_company(site) < 2 for site in by_company[number]), -len(by_company[number]), number))
-    missing = [number for number in most_sites_first if number not in in_pool][:MOST_ADDED]
+    missing = [number for number in most_sites_first if add_companies and number not in in_pool][:MOST_ADDED]
     added = [candidate if candidate.every_word else replace(candidate, found_by_registered_name=False)   # its card may not say that its registered name was found
              for candidate in rank(backend.companies(missing), business_name, city, limit=None, zip_code=zip_code)] if missing else []
 
@@ -492,7 +495,7 @@ def with_sites(backend: PlacesBackend, pool: list[Candidate], business_name: str
         for site in nearest_first(of_rest, place_typed(backend, of_rest, city, zip_code, street), sign):
             unlisted[site.document_number] = unlisted.get(site.document_number, ()) + (site,)
     return Found(ordered, sites, len(read) < MOST_SITES, len(of_shown) < MOST_SITES, frozenset(candidate.company.document_number for candidate in added),
-                 tuple(site for site in by_typed_name if not site.document_number and (not typed.is_given or typed.step_of_company(site) < 2 or site.here)),
+                 tuple(site for site in by_typed_name if add_companies and not site.document_number and (not typed.is_given or typed.step_of_company(site) < 2 or site.here)),
                  {number: tuple(found) for number, found in by_company.items()}, unlisted, typed.measured_from)
 
 

@@ -82,6 +82,14 @@ def test_a_card_shows_the_principal_address_and_the_nearest_location_with_every_
     assert " mile" not in text and not re.search(r"\bopen\b", text)            # no distance, and no word on whether the store is open
 
 
+def test_a_company_listed_under_the_question_is_compared_with_its_locations_and_nobody_joins_through_one():
+    # Decision d50. The first version read no location there, so a card said that the town may be different for a company with a location in it.
+    asked = page_for([MIAMI, STORE], business_name="Invented Air Conditioning", is_specific=False, city="Miami")
+    text = words(asked.text)
+    assert wording.MAYBE_ITS_NAME_HEADING in text and "7 Invented Ave Miami, FL 33101" in text and "may be different" not in text
+    assert "/company/" not in page_for([STORE], business_name="Invented Air #1", is_specific=False).text   # only a location has that name, so it is asked about
+
+
 def test_an_address_is_labelled_once_for_the_eye_or_for_the_ear():
     with_sites, without = page_for([STORE], zip_code="33426").text, page_for([], zip_code="33426").text
     assert '<span class="unseen">Principal address: </span>' in without and '<p class="where-label">Principal address</p>' not in without

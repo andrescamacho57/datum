@@ -931,6 +931,9 @@ def test_the_terminal_ranks_by_a_typed_zip_code_and_says_when_nobody_listed_has_
     in_name = Talk(["1"])                   # the number is a part of a registered name (search.name_or_zip_code), as on the page
     saved = run(in_name, tmp_path, fields={**fields, "name_with_zip": "Zentriq Plumbing 32259"}, companies=[first, second, named]).read_text()
     assert "T26000000203" in saved and 'the business name "Zentriq Plumbing 32259"' in saved and "ZIP code" not in in_name.everything.replace(wording.CONFIRMED_ONLY, "")   # that sentence is on every report
+    maybe = Talk(["1"])                     # and the same when the note was read as a description (decision d50): the number is settled before the lookup
+    saved = run(maybe, tmp_path, fields={**fields, "is_specific": False, "name_with_zip": "Zentriq Plumbing 32259"}, companies=[first, second, named]).read_text()
+    assert "T26000000203" in saved and wording.MAYBE_ITS_NAME_ONE in maybe.everything and "T26000000202" not in maybe.everything
     behind = Talk(["1"])                    # the same companies, and the number typed somewhere else than in the name
     assert "T26000000202" in run(behind, tmp_path, fields=fields, companies=[first, second, named]).read_text() and 'the ZIP code "32259"' in behind.everything
     alone = Talk(["1"])
