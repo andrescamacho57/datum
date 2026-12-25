@@ -98,7 +98,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException   # wha
 
 from datum import wording
 from datum.models import Fact, Identification, SiteOnPage, read_extracted
-from datum.places import AtAddress, Found, PlacesBackend, Site, companies_of, on_second_line, only_fit, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
+from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, on_second_line, only_fit, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
 from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_reasons
 from datum.search import AddressMatches, SearchBackend, address_after_no_name, address_search, everyone_by_that_name, evidence, has_zip_code, name_or_zip_code, search_kind, search_pool, shortlist, street_parts, trade_name_evidence
 from datum.web import limits, site_text
@@ -538,10 +538,9 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             return page(request, "message.html", heading=wording.SEARCH_HEADING, message=message, read_as=read_as, form=True, counts=left_out)
 
         listed = [replace(found, company=replace(found.company, principal_address_2=second_lines.get(found.company.document_number))) for found in short.candidates]
-        without = fits
-        fits = fits | {found.company.document_number: on_second_line(fits[found.company.document_number], found, city, zip_code, street) for found in listed}
-        if any(found.company.status_code == "A" and fits[found.company.document_number].at_street and not without[found.company.document_number].at_street for found in listed if found.company.document_number != alone):
-            alone = ""                      # another active company is at the typed street after all, so neither stands alone
+        fits |= {found.company.document_number: on_second_line(fits[found.company.document_number], found, city, zip_code, street) for found in listed}
+        if alone and or_else(lambda: another_on_second_line(alone, listed, found_sites, city, zip_code, street), False):
+            alone = ""
         sites = {found.company.document_number: found_sites.sites.get(found.company.document_number, ()) for found in short.candidates}
         place_given = bool(city or zip_code)
 

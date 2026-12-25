@@ -403,7 +403,8 @@ def difference(page):
     ({"street": "100 PALM PLAZA", "principal_address_2": "950 PALM RD"}, {"street": "950 palm rd"}, None, "Name and place match"),
     ({"street": "100 PALM PLAZA", "principal_address_2": "940-960 PALM RD"}, {"street": "950 palm rd", "city": "boynton beach"}, "The street may be different. You typed 950 Palm Rd. The state has 100 Palm Plaza, 940-960 Palm Rd.", "Name and city match"),
     ({"street": "100 PALM PLAZA", "principal_address_2": "NORTH TOWER 950 PALM RD"}, {"street": "950 palm rd", "city": "boynton beach"}, "The street may be different. You typed 950 Palm Rd. The state has 100 Palm Plaza.", "Name and city match"),
-    ({"principal_address_2": "SUITE 5"}, {"street": "950 palm rd", "city": "boynton beach"}, "The street may be different. You typed 950 Palm Rd. The state has 1 Invented Way, Suite 5.", "Name and city match"),
+    ({"principal_address_2": "STE 5 JANE INVENTED"}, {"street": "950 palm rd", "city": "boynton beach"}, "The street may be different. You typed 950 Palm Rd. The state has 1 Invented Way.", "Name and city match"),
+    ({"principal_address_2": "SUITE 5"}, {"street": "950 palm rd", "city": "boynton beach"}, "The street may be different. You typed 950 Palm Rd. The state has 1 Invented Way.", "Name and city match"),
     ({"street": "950 PALM BLVD", "principal_address_2": "SUITE 5", "principal_zip": "33426"}, {"street": "palm blvd", "zip_code": "33499"}, None, "Only the name matches"),   # no house number was typed
     ({"street": "SUITE 5", "principal_address_2": "950 PALM RD"}, {"street": "12 palm rd", "city": "boynton beach"}, "The street may be different. You typed 12 Palm Rd. The state has Suite 5, 950 Palm Rd.", "Name and city match"),
     ({"city": "PLAM BEACH"}, {"city": "palm beach"}, "The city may be different. You typed Palm Beach. The state has Plam Beach, FL.", "Only the name matches"),
@@ -499,14 +500,18 @@ def test_only_a_second_line_at_the_typed_house_number_puts_a_company_at_the_type
     assert on_second_line(already, candidate, "", "", typed) is already     # a company whose place agrees keeps what decided it
 
 
-def test_a_company_does_not_stand_alone_before_another_one_whose_second_line_is_the_typed_street():
+@pytest.mark.parametrize("typed", [{"zip_code": "33426"}, {"zip_code": "33426", "city": "boynton beach"}])
+def test_a_company_does_not_stand_alone_before_another_active_one_whose_second_line_is_the_typed_street(typed):
     first = at(principal_zip="33426", entity_name="QUILLIX LLC", name_key="QUILLIX LLC")[0]
     other = replace(first, document_number="T27000000009", entity_name="QUILLIX PAINT LLC", name_key="QUILLIX PAINT LLC", principal_zip="33499", principal_address_1="100 PALM PLAZA")
-    typed = {"business_name": "quillix", "zip_code": "33426", "street": "950 palm rd"}
-    heading = "The active company with a matching name that comes closest"
-    assert "Is this the company you mean?" in page_for([], companies=[first, other], **typed).text
-    beside = page_for([], companies=[first, replace(other, principal_address_2="950 PALM RD")], **typed).text
-    assert "Which company do you mean?" in beside and heading not in beside
+    there = replace(other, principal_address_2="950 PALM RD")
+
+    def alone(*companies, street="950 palm rd"):
+        return "Is this the company you mean?" in page_for([], companies=list(companies), business_name="quillix", street=street, **typed).text
+
+    assert alone(first, other) and not alone(first, there)
+    assert alone(first, replace(there, status_code="I"))                    # a closed company hides nobody
+    assert alone(first, there, street="1 invented way")                     # the lone one is at the typed street itself
 
 
 def test_the_line_about_a_city_cites_the_record_that_names_it():

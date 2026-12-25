@@ -576,7 +576,9 @@ def with_difference(card: Candidate, search: Found, found: SearchCandidate, fit:
         line, lines = on_record.text if on_record else "", [split_unit(on_record.text)[0]] if on_record else []
     else:
         on_record, place, town = card.street, place_for_card(company), company.principal_city or ""
-        line, lines = street_for_head(company) if on_record else "", principal_lines(company)
+        second = street_for_card(company.principal_address_2)
+        line = ", ".join([on_record.text] + [second] * second[:1].isdigit()) if on_record else ""    # no other second line: a name can stand behind a suite
+        lines = principal_lines(company)
     another_street = on_street is False and bool(line) and not on_typed_street(lines, street)
     another_city = bool(city.strip() and town) and not (same_city(city, town) or names_an_area(city) or place_that_fits(search, found, fit, city, zip_code, street) == "city")
     if not (another_street or another_city):

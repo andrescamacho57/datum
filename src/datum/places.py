@@ -684,6 +684,15 @@ def on_second_line(fit: Fit, candidate: Candidate, city: str, zip_code: str, str
     return replace(fit, place=AT_THE_ADDRESS, reach=AT_THE_ADDRESS, at_street=True)
 
 
+def another_on_second_line(alone: str, listed: list[Candidate], found: Found, city: str, zip_code: str, street: str) -> bool:
+    """Whether the second address line of another active company is on the typed street, and no record of the lone one is. Then no company stands alone (d47)."""
+    lone = next((candidate for candidate in listed if candidate.company.document_number == alone), None)
+    if lone is None or has_typed_street(found, lone, city, zip_code, street):
+        return False
+    return any(candidate is not lone and candidate.company.status_code == "A" and candidate.company.principal_address_2
+               and has_typed_street(Found([]), replace(candidate, company=replace(candidate.company, principal_address_1=None)), city, zip_code, street) for candidate in listed)
+
+
 def place_that_fits(found: Found, candidate: Candidate, fit: Fit, city: str = "", zip_code: str = "", street: str = "") -> bool | str:
     """How a card's label says that the place agrees: True, False, "apart" for a location under another name, or, when no record is at the typed street, "city" or "area".
 
