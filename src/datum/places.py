@@ -34,7 +34,7 @@ from typing import Protocol
 
 from datum import wording
 from datum.search import (
-    COMPANY_COLUMNS, ORDINAL, SHORTLIST_SIZE, Candidate, Company, TradeName, city_key, city_matches, company_from_row,
+    CANDIDATE_POOL, COMPANY_COLUMNS, ORDINAL, SHORTLIST_SIZE, Candidate, Company, TradeName, city_key, city_matches, company_from_row,
     holds_every_word_for_order, name_holds_every_word, name_key, place_for_order, rank, trade_place_agreement, typed_words, zip_code_matches,
 )
 
@@ -574,6 +574,8 @@ def only_fit(pool: list[Candidate], fits: dict[str, Fit]) -> str:
     unless the winner has that very name: folding that company away could hide the one thing a
     contractor needs to know.
     """
+    if sum(fits[candidate.company.document_number].own_name for candidate in pool) >= CANDIDATE_POOL:
+        return ""                                          # AZTEC alone: the search brings back 200 names, all of them have the word, and so more were left out that nobody compared
     active = [candidate for candidate in pool if candidate.company.status_code == "A" and fits[candidate.company.document_number].name]
     closest = min(active, key=lambda candidate: fits[candidate.company.document_number].place, default=None)
     if closest is None or not fits[closest.company.document_number].both or closest not in pool[:SHORTLIST_SIZE]:
