@@ -40,14 +40,14 @@ Making a guard on one of these weaker counts too, wherever it is written, such a
 ## How deep to review
 
 - **Everyday changes** get one review by one fresh reviewer. Nobody reads the fixes again, unless a fix changed how Datum behaves.
-- **Careful changes** are matching, report words, privacy, security, downloads, loads, public pages, and what steers later work: briefs, rulings and skills. They get a new review after each round of fixes until one finds nothing Important. When code under `src/` changes, run `/security-review` too.
-- **Three reviews, then step back.** When the third still finds an Important problem, don't patch it and merge, because nobody would have read that fix. Choose a different approach, a smaller change, or dropping it. A new attempt gets three reviews of its own, and if it ends the same way, drop it. Review rounds alone never bring a change to Andres.
+- **Careful changes** are matching, report words, privacy, security, downloads, loads, public pages, and what steers later work: briefs, rulings and skills. They get a new review after each round of fixes until one finds nothing Important, three at most. When code under `src/` changes, run `/security-review` too.
+- **Three reviews, then step back.** When the third still finds an Important problem, don't patch it, because nobody would read that fix. Choose a different approach, a smaller change, or dropping it. One new attempt, however it is split, gets three reviews. If it ends the same way, drop it. Review rounds alone never bring a change to Andres.
 - **When you drop a change**, close its pull request with the reason, and put one line in the day's message to Andres that says what stays broken. If they asked for the change, add what was tried and what you recommend.
 
 ## What a finding looks like
 
 - It quotes a file and a line, and it names the test that would catch the problem.
-- It names the whole kind of mistake, so that the author fixes every case at once. A later review repeats no finding, and the third reads only what changed since the second.
+- It names the whole kind of mistake, so that the author fixes every case at once. A later review first checks that each earlier Important finding is fixed, and says which are not. It repeats no other finding. The third reads only that and what changed since the second.
 - It is **Important** when it causes one of the failures above. Anything else is a **Nit**. A review lists three nits at most, and a nit never stops a merge.
 - Wording is a nit. A false sentence that a contractor or the public will read is Important.
 - Assume honest mistakes, and not a person who hides things on purpose (`docs/SECURITY.md`).

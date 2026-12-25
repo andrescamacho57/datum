@@ -1,6 +1,6 @@
 # How a change travels in Datum
 
-`REVIEW.md` says who merges, what goes to Andres and what a reviewer looks for. This page holds the practical limits: size, stacks, titles and descriptions. It was cut from 6,186 words on Dec 24, 2026, and Git keeps the older rules and their reasons. Briefs under `docs/prompts/` that were written before that date still speak of risk tiers, of three reviewers, of a fix-only check and of a row in the review log for each pull request. Where any other file and these two pages differ on how a change is reviewed or merged, these two pages win. What a brief says about privacy, cost and when to stop still holds. The one exception is a stop because of review rounds or a fix-only check: there `REVIEW.md` decides, and the change doesn't go to Andres.
+`REVIEW.md` says who merges, what goes to Andres and what a reviewer looks for. This page holds the practical limits: size, stacks, titles and descriptions. It was cut from 6,186 words on Dec 24, 2026, and Git keeps the older rules and their reasons. Briefs under `docs/prompts/` that were written before that date still speak of risk tiers, of three reviewers, of a fix-only check and of a row in the review log for each pull request. Where any other file and these two pages differ on how a change is reviewed or merged, these two pages win. What a brief says about privacy, cost and when to stop still holds. The one exception is a stop because of review rounds or a fix-only check: there `REVIEW.md` decides, and that stop alone doesn't send the change to Andres.
 
 ## The steps
 
