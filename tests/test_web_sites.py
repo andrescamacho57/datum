@@ -472,6 +472,84 @@ def test_a_city_or_a_zip_code_the_record_lacks_is_left_out_and_never_made_up(cit
     assert (shown.place.text if shown.place else None) == place
 
 
+def report_for(places, companies=None, failing=False, **fields):
+    """The report as a contractor reaches it, from the first card. With no fields it is opened by its number."""
+    companies = elsewhere() if companies is None else companies
+    held = FakePlaces(places, companies, MIDDLES)
+    app, _ = make(extract=lambda typed: {"business_name": "Invented Air", "city": "", "street": "", "is_specific": True, **fields}, companies=companies, places=held)
+    browser = client_for(app)
+    link = re.search(r'href="(/company/[^"]+)"', browser.post("/search", data={"note": "a note"}).text).group(1) if fields else f"/company/{CHAIN}"
+    if failing:
+        held.of_companies = lambda *asked: 1 / 0
+    answer = browser.get(link)
+    assert answer.status_code == 200
+    return answer.text
+
+
+def section(report):
+    found = re.search(r'<section class="locations">.*?</section>', report, flags=re.DOTALL)
+    return found.group() if found else ""
+
+
+def test_a_report_lists_the_company_s_locations_each_with_its_record():
+    many = [replace(MIAMI, place_id=str(n), place_name=f"INVENTED AIR #{n}", street=f"{n} INVENTED AVE", house_number=str(n), citation=f"Florida food store permit {n}", latitude=25.77 - n / 1000) for n in range(100, 131)]
+    listed = section(report_for([*many, STORE, ACCOUNT], zip_code="33426"))
+    text = words(listed)
+    assert "<h2>32 Florida locations found on record</h2>" in listed
+    before, fold = listed.split('<details class="fold sites">')
+    assert before.count('<div class="site">') == 3 and fold.count('<div class="site">') == MOST_IN_FOLD
+    assert "<summary>29 more locations</summary>" in fold and "4 more not listed here." in words(fold)
+    first = words(before.split('<div class="site">')[1])
+    assert "INVENTED AIR #1 " in first and "100 Invented Plaza Unit 8" in first and "Boynton Beach, FL 33426" in first            # one location, and both of its records
+    assert "Florida food store permit 9001" in first and "Invented County business property tax account tax-1, 2026 roll" in first and first.count("fetched") == 2
+    assert STORE.source_url in before and text.count(wording.SITES_NOTE) == 1
+    assert "INVENTED AIR #100" in words(before.split('<div class="site">')[2])
+
+
+@pytest.mark.parametrize("fields, first", [
+    ({"zip_code": "33101"}, "INVENTED AIR #2"), ({"city": "miami"}, "INVENTED AIR #2"), ({"zip_code": "33426"}, "INVENTED AIR #1"),
+    ({"business_name": "Invented Air #2", "zip_code": "33426"}, "INVENTED AIR #2"),              # the typed store number wins over the place
+    ({"street": "8 Invented Ave", "zip_code": "33426"}, "QUARTZ GRILL"),                         # and the typed address over the name
+])
+def test_a_report_s_locations_are_sorted_by_what_was_typed(fields, first):
+    other = replace(MIAMI, place_id="1", place_name="QUARTZ GRILL", name_key="QUARTZ GRILL", street="8 INVENTED AVE", house_number="8", city="AVENTURA")
+    listed = section(report_for([other, STORE, MIAMI], **fields))
+    assert first in words(listed.split('<div class="site">')[1])
+    if first != "QUARTZ GRILL":
+        assert "QUARTZ GRILL" in words(listed.split('<div class="site">')[3])                    # the ones under another name are last
+    assert not re.search("nearest|come first|sorted", words(listed), flags=re.IGNORECASE)            # reviews found every such sentence untrue in rare cases (question Q163)
+
+
+def test_a_report_with_one_location_has_no_fold():
+    listed = section(report_for([STORE], zip_code="33426"))
+    assert "<h2>1 Florida location found on record</h2>" in listed and "<details" not in listed
+    assert "<summary>1 more location</summary>" in section(report_for([STORE, MIAMI, *(replace(MIAMI, place_id=str(n), street=f"{n} INVENTED AVE", house_number=str(n)) for n in (50, 60))], zip_code="33426"))
+
+
+def test_a_report_never_counts_locations_that_were_not_all_read(monkeypatch):
+    monkeypatch.setattr("datum.report_builder.MOST_SITES", 40)
+    many = [replace(MIAMI, place_id=str(n), street=f"{n} INVENTED AVE", house_number=str(n)) for n in range(100, 140)]
+    listed = section(report_for(many, zip_code="33426"))
+    assert "<h2>Florida locations found on record</h2>" in listed and "<summary>More locations</summary>" in listed and wording.SITES_NOT_LISTED_SOME in words(listed)
+    assert not re.search(r"\b(40|37|12) (more|Florida)", words(listed))
+
+
+def test_the_typed_place_reaches_every_step_of_a_report_s_locations(monkeypatch):
+    at_the_door = section(report_for([STORE, MIAMI], street="7 Invented Ave", city=""))
+    assert words(at_the_door).index("7 Invented Ave") < words(at_the_door).index("100 Invented Plaza")
+    both_zips = [replace(STORE, zip5="33437"), ACCOUNT]                                  # two records of one store give two ZIP codes, and the page shows the typed one
+    assert "Boynton Beach, FL 33426" in words(section(report_for(both_zips, zip_code="33426"))) and "Boynton Beach, FL 33437" in words(section(report_for(both_zips, zip_code="33437")))
+    monkeypatch.setattr("datum.places.MOST_SITES", 1)                                    # a chain with more records than one question brings back: the ones in the typed place come first
+    monkeypatch.setattr("datum.report_builder.MOST_SITES", 1)
+    assert "7 Invented Ave" in section(report_for([STORE, MIAMI], zip_code="33101")) and "100 Invented Plaza" in section(report_for([MIAMI, STORE], zip_code="33426"))
+
+
+def test_a_report_without_locations_is_the_report_it_was():
+    assert section(report_for([])) == "" == section(report_for([replace(STORE, document_number="T26000000009")], zip_code="33426"))
+    failed = report_for([STORE], failing=True, zip_code="33426")
+    assert section(failed) == "" and wording.HEADING_RECORDS in failed
+
+
 @pytest.mark.parametrize("here, in_zip, near, placed, zip_code, measured_from, label", [
     (True, True, True, True, "33426", "33426", "On record at the house number and street you typed"),
     (False, True, True, True, "33426", "33426", "In ZIP code 33426"),

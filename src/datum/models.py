@@ -135,6 +135,16 @@ class SitesOnCard(Frozen):
     trades_as: Fact | None = None           # the name on the record of the first location, for an active company: it holds every typed word and is not the company's own name
 
 
+class SitesInReport(Frozen):
+    """The locations of one company in its report (question Q159). A company with none has no such object."""
+
+    heading: str                            # how many are on record, or no number when not all were read
+    first: tuple[SiteOnPage, ...]           # the ones that stand open
+    others: tuple[SiteOnPage, ...] = ()     # the ones in the fold
+    others_line: str = ""                   # the fold's summary
+    not_listed: str = ""                    # how many the fold leaves out. "" when none
+
+
 class Candidate(Frozen):
     """One company on the shortlist, as a page shows it. Everything it says about the company is a Fact, so it carries its source."""
 
@@ -300,6 +310,7 @@ class Report(Frozen):
     identification_matched: tuple[Fact, ...] = ()
     matched_at: SiteOnPage | None = None    # Identification.matched_at and matched_by, shown right under the identification line
     matched_by: Fact | None = None
+    sites: SitesInReport | None = None      # the company's locations on record. The web app adds them, and the terminal's report has none
     trade_names: tuple[Fact, ...] = ()      # leg J1: the names the company is registered to trade under, each citing its registration
     licenses: tuple[Fact, ...] = ()         # leg K1: the DBPR contractor licenses that name the company and are current and active in DBPR's file. () when none
 
