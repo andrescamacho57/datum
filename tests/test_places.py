@@ -23,7 +23,7 @@ from datum.places import (
     nearest_first, only_fit, place_from_row, place_typed, road, road_on_record, sites_at, split_unit, what_fits,
     with_sites, without_inactive,
 )
-from datum.search import COMPANY_COLUMNS, Company, TradeName, rank
+from datum.search import COMPANY_COLUMNS, Company, TradeName, rank, street_parts
 from datum.web import site_text
 
 PIPELINE_TESTS = REPO_ROOT / "pipeline" / "tests"
@@ -835,9 +835,10 @@ def test_each_rule_about_a_place_on_the_page_of_matching_rules_is_what_the_code_
     assert "when it is in the ZIP code, in the city, or at the house number and street you typed. The city on record may be longer, so Ponte Vedra also finds Ponte Vedra Beach." in rules[1]
     for typed in ({"zip_code": "32082"}, {"city": "Ponte Vedra Beach"}, {"city": "Ponte Vedra"}, {"street": "100 main st"}):
         assert agrees(own, **typed) and agrees(away, sites=[store], **typed) and not agrees(away, **typed), typed
-    assert "With a ZIP code, a location within 25 miles of it matches too." in rules[1]
+    assert "With a ZIP code, a location within 25 miles of it matches too, when Datum knows where that ZIP code is." in rules[1]
     near, far = place("p1", "QUILL PIZZA", "T1", zip5=None, city="", at=(30.08, -81.58)), place("p1", "QUILL PIZZA", "T1", zip5=None, city="", at=(28.0, -81.58))
     assert agrees(away, sites=[near], zip_code="32223") and not agrees(away, sites=[far], zip_code="32223")
+    assert not agrees(away, sites=[near], zip_code="32222")                 # MIDDLES has no middle for this one
 
     assert rules[2].startswith("When you typed a city or a ZIP code, the same house number and street in another town matches in two cases only: its ZIP code begins with the same three digits as the one you typed, or it is a location within those 25 miles.")
     assert not agrees(own, street="100 main st", city="Miami") and not agrees(own, street="100 main st", zip_code="32250")     # a principal address is never measured in miles
@@ -848,3 +849,10 @@ def test_each_rule_about_a_place_on_the_page_of_matching_rules_is_what_the_code_
     for typed, matches in (({"zip_code": "32082"}, True), ({"city": "Ponte Vedra Beach"}, True), ({"city": "Duval"}, True), ({"city": "Ponte Vedra"}, False), ({"street": "100 main st"}, False)):
         assert bool(agrees(away, trade, **typed)) is matches, typed
     assert len(rules) == 4                                                 # a fifth rule needs its own lines here
+
+
+def test_the_page_of_matching_rules_gives_the_reason_a_label_leaves_the_place_out_as_the_app_decides_it():
+    # A street without a house number is a place that was typed and cannot be compared, so the page may not say that none was typed.
+    (labels,) = [paragraphs for heading, paragraphs in site_text.MATCHING_SECTIONS if heading == "What the labels mean"]
+    assert labels[-1] == "Name matches, and Similar name: you gave no house number, city or ZIP code to compare, so only the name was compared."
+    assert not street_parts("Beach Blvd")[0] and street_parts("10 Beach Blvd")[0] == "10"   # what app.py asks before it lets a label speak of a place

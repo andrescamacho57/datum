@@ -398,6 +398,7 @@ WHY_NAME = {
     "trade typed": "Its trade name is the name you typed.", "trade holds": "Its trade name holds every word you typed.", "trade similar": "Its trade name is similar.",
     "site holds": "The name {name}, on record for one of its locations, holds every word you typed.", "site similar": "The name {name}, on record for one of its locations, is similar.",
 }
+WHY_NO_ENDING = "The legal ending you typed is not in that name."                            # no comparison reads the ending, and an LLC and an INC are two legal entities
 WHY_NAME_AND_PLACE = "The name you typed, and its principal address is in {place}."          # both on the company's own record, so one sentence and one source
 WHY_TRADE_NAME_AND_PLACE = {
     "trade typed": "Its trade name is the name you typed, and is registered {registered}.",

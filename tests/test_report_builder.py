@@ -519,7 +519,7 @@ def reasoned(company, typed, city="", zip_code="", street="", trade_name=None, s
     fit = what_fits(Found(found, {company.document_number: sites} if sites else {}), typed, city, zip_code, street=street)[company.document_number]
     compared = bool(city or zip_code or street)
     card = with_locations(candidate_for_page(found[0], "Possible", bool(city)), sites, typed)
-    return with_reasons(card, found[0], fit, compared, bool(city)), wording.MATCH_LABELS[fit.name, ("apart" if fit.agrees is None else fit.agrees) if compared else None]
+    return with_reasons(card, found[0], fit, typed, compared, bool(city), bool(zip_code)), wording.MATCH_LABELS[fit.name, ("apart" if fit.agrees is None else fit.agrees) if compared else None]
 
 
 def test_each_reason_is_short_follows_the_label_and_cites_the_record_it_states():
@@ -538,6 +538,12 @@ def test_each_reason_is_short_follows_the_label_and_cites_the_record_it_states()
          [("The name you typed.", company), ("Its principal address is at the house number and street you typed.", company)], None),
         (dict(typed="Harbor", city="Saint Augustine"), both, [("Its name holds every word you typed.", company), ("Its principal address is in St. Augustine.", company)], None),
         (dict(typed="Invented Harbor", city="Tampa"), only, [("The name you typed.", company), ("Its principal address is in St. Augustine.", company)], None),
+        (dict(typed="Invented Harbor", zip_code="32250"), only, [("The name you typed.", company), ("Its principal address is in St. Augustine, ZIP code 32084.", company)], None),   # both, so that a city that has the typed ZIP code too doesn't read as a contradiction
+        (dict(typed="Invented Harbor L.L.C.", city="Saint Augustine"), both, [("The name you typed, and its principal address is in St. Augustine.", company)], None),
+        (dict(typed="Invented Harbor Inc", city="Saint Augustine"), both,
+         [("The name you typed, and its principal address is in St. Augustine.", company), ("The legal ending you typed is not in that name.", company)], None),   # an INC and an LLC are two companies
+        (dict(typed="Harbor Inc"), "Name matches", [("Its name holds every word you typed.", company), ("The legal ending you typed is not in that name.", company)], None),
+        (dict(typed="Sunny Subs LLC", trade_name=trade), "Name matches", [("Its trade name holds every word you typed.", by_name), ("The legal ending you typed is not in that name.", by_name)], None),
         (dict(typed="Invented Harbr", city="Tampa"), close, [("A similar name.", company), ("Its principal address is in St. Augustine.", company)], None),
         (dict(typed="Invented Harbr", city="Saint Augustine"), place_only, [("A similar name.", company), ("Its principal address is in St. Augustine.", company)], None),
         (dict(typed="Invented Sunny Subs", trade_name=trade), "Name matches", [("Its trade name is the name you typed.", by_name)], None),
@@ -584,13 +590,13 @@ def test_a_reason_that_rests_on_a_location_cites_the_location_and_the_card_says_
     found = rank([own], "quill and fern", "", limit=None, zip_code="33426")
     stores = (Site((fx.a_location("9001", "OTHER SIGN", own.document_number),)), Site((fx.a_location("9002", "QUILL & FERN #5", own.document_number, "7 INVENTED AVE", zip5="33101", city="MIAMI"),)))
     card = with_locations(candidate_for_page(found[0], "Possible", False), stores, "quill and fern", "33426", place_given=True)
-    card = with_reasons(card, found[0], what_fits(Found(found, {own.document_number: stores}), "quill and fern", zip_code="33426")[own.document_number], True, False)
+    card = with_reasons(card, found[0], what_fits(Found(found, {own.document_number: stores}), "quill and fern", zip_code="33426")[own.document_number], "quill and fern", True, False, True)
     assert card.sites.first.name.text == "OTHER SIGN" and card.sites.trades_as is None and [reason.text for reason in card.reasons] == ["The name matches through QUILL & FERN #5, a location on record."]
     # A company that is not active trades as nothing today, so it has no pill and may show no location. Then the card itself says where the name came from.
     gone = replace(own, status_code="I")
     card, _ = reasoned(gone, "quill and fern", sites=(Site((sign,)),))
     out_of_view = with_reasons(card.model_copy(update={"sites": None}), rank([gone], "quill and fern", "", limit=None)[0],
-                               what_fits(Found(rank([gone], "quill and fern", "", limit=None), {gone.document_number: (Site((sign,)),)}), "quill and fern")[gone.document_number], False, False)
+                               what_fits(Found(rank([gone], "quill and fern", "", limit=None), {gone.document_number: (Site((sign,)),)}), "quill and fern")[gone.document_number], "quill and fern", False, False)
     assert [(reason.text, reason.citation) for reason in out_of_view.reasons] == [("The name matches through QUILL & FERN #4, a location on record.", permit)]
 
 

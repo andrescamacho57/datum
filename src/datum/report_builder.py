@@ -32,7 +32,7 @@ from typing import Protocol                 # a Protocol describes an interface:
 from datum import wording                   # every fixed sentence and label
 from datum.models import AddressCandidate, Candidate, Fact, Flag, Identification, Report, SiteOnPage, SitesOnCard
 from datum.places import AT_THE_ADDRESS, AtAddress, Fit, Place, Sign, Site
-from datum.search import COMPANY_COLUMNS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, zip_code_matches
+from datum.search import COMPANY_COLUMNS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, lacks_the_typed_ending, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
 DOCUMENT_NUMBER = re.compile(r"[A-Z0-9]{5,12}")
@@ -462,7 +462,7 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
     return candidate.model_copy(update={"sites": on_card})
 
 
-def with_reasons(card: Candidate, found: SearchCandidate, fit: Fit, compared: bool, city_given: bool) -> Candidate:
+def with_reasons(card: Candidate, found: SearchCandidate, fit: Fit, business_name: str, compared: bool, city_given: bool, zip_given: bool = False) -> Candidate:
     """The same card with why the company is on the list, in one or two short sentences, each with the record it states.
 
     `fit` is the comparison behind the card's label, so a sentence cannot say more or less
@@ -478,7 +478,7 @@ def with_reasons(card: Candidate, found: SearchCandidate, fit: Fit, compared: bo
     city = wording.place_title_case(company.principal_city or "")
     if city and company.principal_state and company.principal_state != "FL":
         city = f"{city}, {company.principal_state}"
-    place = ", ".join(part for part in (city, f"ZIP code {company.principal_zip[:5]}" if found.zip_match else "") if part)
+    place = ", ".join(part for part in (city, f"ZIP code {company.principal_zip[:5]}" if zip_given and re.match("[0-9]{5}", company.principal_zip or "") else "") if part)
 
     if fit.registered_name:
         name = "typed" if found.exact_name else "holds"
@@ -512,6 +512,8 @@ def with_reasons(card: Candidate, found: SearchCandidate, fit: Fit, compared: bo
         why = (own(wording.WHY_NAME_AND_PLACE.format(place=place)),)
     else:
         why = (about_the_name(), own(wording.WHY_PLACE.format(place=place) if place else wording.WHY_NO_PLACE))
+    if fit.name and lacks_the_typed_ending(business_name, by_name.place_name if of_site else trade.trade_name if of_trade else company.entity_name):
+        why = (why[0], why[0].model_copy(update={"text": wording.WHY_NO_ENDING}), *why[1:])   # about the name in the sentence before it, so with its source
     if city_given and found.city_in_name and not fit.agrees:
         why += (own(wording.WHY_CITY_IN_NAME),)
 

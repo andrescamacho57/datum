@@ -2003,7 +2003,7 @@ def test_a_registration_number_in_the_registers_shape_links_to_the_registrations
     assert card.count("dos.sunbiz.org") == 1 and "dos.fl.gov" not in card   # one link, to the registration's page, and none to the search page beside it
     assert "search page" not in seen(card) and "https://" not in seen(card)   # nothing still describes the search page, and no address stands as text
     # The note about that link stands on the page of matching rules since Dec 24, 2026: the link is built, and Datum does not check the page.
-    assert "The link of a trade name registration is built from its number to open the state's own page for it. Datum does not check what that page shows." in seen(client_for(app).get("/matching").text)
+    assert "When the link of a trade name registration opens the state's own page for it, Datum built that link from the registration's number and does not check what the page shows." in seen(client_for(app).get("/matching").text)
     # A number in any other shape keeps the state's search page and the sentence about it: the fixture's X number, as every other test here shows.
     other = replace(registered, registration_number="X26000900001")
     plain = client_for(make(extract=lambda note: dict(fields), trade_names=[(owner, other)], by_name=[c for c in companies if c is not owner])[0]).post(
@@ -2779,7 +2779,7 @@ def test_a_typed_zip_code_puts_its_company_first_and_the_page_and_the_report_say
     assert cards[1].count(trade_source_line("X26000900001")) == 1 and "<small>(Source:" not in cards[1]
     fold = seen(page_fold(page))
     reasons = ["The name you typed, and its principal address is in Miami, ZIP code 32259.",
-               "Its trade name is the name you typed, and is registered with a mailing address in ZIP code 32259.", "The name you typed. Its principal address is in Miami."]
+               "Its trade name is the name you typed, and is registered with a mailing address in ZIP code 32259.", "The name you typed. Its principal address is in Miami, ZIP code 33130."]
     assert [fold.index(reason) for reason in reasons] == sorted(fold.index(reason) for reason in reasons)
     report = seen(browser.get(re.search(r'href="(/company/T26000000302[^"]+)"', page).group(1)).text)
     assert 'the business name "Zentriq Plumbing", the ZIP code "32259"' in report and "principal ZIP code on record is the one you gave" in report
