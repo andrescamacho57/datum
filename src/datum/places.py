@@ -25,7 +25,7 @@ the companies a site supports, so every rule of that order holds for the rest.
 """
 
 import re                                                  # takes a typed street and a store's name apart
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace          # small records, and copies of them with one field changed
 from datetime import datetime, timezone
 from functools import lru_cache                            # a chain's records repeat their streets, and each is taken apart once
@@ -34,8 +34,8 @@ from typing import Protocol
 
 from datum import wording
 from datum.search import (
-    COMPANY_COLUMNS, ORDINAL, SHORTLIST_SIZE, Candidate, Company, TradeName, city_key, city_matches, company_from_row,
-    holds_every_word_for_order, name_holds_every_word, name_key, place_for_order, rank, trade_place_agreement, typed_words, zip_code_matches,
+    COMPANY_COLUMNS, ORDINAL, SHORTLIST_SIZE, TYPING_SLIP, Candidate, Company, TradeName, city_key, city_matches, company_from_row,
+    holds_every_word_for_order, jaro_winkler_similarity, name_holds_every_word, name_key, place_for_order, rank, trade_place_agreement, typed_words, zip_code_matches,
 )
 
 NEAR_MILES = 25                                            # a site this close to the middle of the typed ZIP code counts as being there: about the reach of one job
@@ -383,6 +383,20 @@ class Typed:
         return 1 if self.holds(site) else 2
 
 
+CITY_SHORT_FORMS = {"FT": "FORT", "MT": "MOUNT", "PT": "PORT", "N": "NORTH", "S": "SOUTH", "E": "EAST", "W": "WEST", "BCH": "BEACH", "SPGS": "SPRINGS", "JAX": "JACKSONVILLE", "WPB": "WEST PALM BEACH"}
+# How the state's file shortens the words of Florida's cities. One active company in six in the cities called Fort has FT. The order
+# of the list does not read this: there a city still agrees as city_matches() says.
+
+
+def long_form(city: str | None) -> str:
+    return " ".join(CITY_SHORT_FORMS.get(word, word) for word in city_key(city or "").split())
+
+
+def same_city(typed: str, on_record: str | None) -> bool:
+    """city_matches(), and "Fort Pierce" is FT PIERCE."""
+    return city_matches(typed, on_record) or city_matches(long_form(typed), long_form(on_record))
+
+
 def place_typed(backend: PlacesBackend, places: list[Place], city: str, zip_code: str, street: str = "") -> Typed:
     """The typed place, with the middle of every ZIP code these records need."""
     if not (zip_code or city.strip()):
@@ -503,13 +517,16 @@ def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = 
     in_city = NEAR_THE_PLACE if zip_code else IN_THE_PLACE     # the ZIP code is the more exact of the two
     from_the_zip = found.measured_from == zip_code             # with nothing on record in the typed ZIP code, distances run from the city, and "near" then says nothing about the ZIP code
 
-    closed_up = set(typed_words(name_key(re.sub("['\u2019]", "", business_name))))    # as the mart writes a site's name: OREILLY for O'REILLY
+    without_apostrophes = typed_words(name_key(re.sub("['\u2019]", "", business_name)))
+    closed_up = set(without_apostrophes)                       # as the mart writes a site's name: OREILLY for O'REILLY
+    twice = {word: without_apostrophes.count(word) for word in closed_up if without_apostrophes.count(word) > 1}    # a typed "L & L" is not L C G
 
     def holds_it(name: str) -> bool:
-        return name_holds_every_word(business_name, name) or bool(closed_up) and closed_up <= set(name_key(re.sub("['\u2019]", "", name)).split())
+        words = name_key(re.sub("['\u2019]", "", name)).split()
+        return all(words.count(word) >= times for word, times in twice.items()) and (name_holds_every_word(business_name, name) or bool(closed_up) and closed_up <= set(words))
 
     def site_holds_it(site: Site) -> bool:
-        return any(holds_it(record.place_name) or bool(closed_up) and closed_up <= set(record.name_key.split()) for record in site.records)
+        return any(holds_it(record.place_name) or bool(closed_up) and not twice and closed_up <= set(record.name_key.split()) for record in site.records)
 
     def at_the_street(agrees: bool, zips: Iterable[str | None], near: bool = False) -> int:
         """The step of a record at the typed house number and street. The same line stands in many towns, so the town has to agree. A ZIP code alone names no town, and people get it wrong by a
@@ -517,32 +534,36 @@ def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = 
         near = near or bool(zip_code) and any((one or "")[:3] == zip_code[:3] for one in zips)
         return AT_THE_ADDRESS if agrees or not typed.is_given or near and not city.strip() else NEAR_THE_PLACE if near else ELSEWHERE
 
+    def holds(site: Site) -> bool:
+        return typed.holds(site) or any(same_city(city, record.city) for record in site.records)
+
     def of_site(site: Site) -> int:
         if any(zip_code and record.zip5 == zip_code for record in site.records):
             step = IN_THE_PLACE
         else:
-            step = in_city if typed.holds(site) else NEAR_THE_PLACE if site.near and from_the_zip else ELSEWHERE
-        return min(step, at_the_street(typed.holds(site), (record.zip5 for record in site.records), step < ELSEWHERE)) if site.here else step
+            step = in_city if holds(site) else NEAR_THE_PLACE if site.near and from_the_zip else ELSEWHERE
+        return min(step, at_the_street(holds(site), (record.zip5 for record in site.records), step < ELSEWHERE)) if site.here else step
 
     def registered_place(trade: TradeName) -> tuple[int, str]:
         """How close the place on a trade name's registration comes, and the sentence that says so. search.rank() asks this only for a name that fits, because there it moves a company up. Here the name is judged apart."""
         if zip_code_matches(zip_code, trade.mailing_zip):
             return IN_THE_PLACE, wording.MATCHED_BY_ZIP.format(trade_name=trade.trade_name, zip_code=trade.mailing_zip)
-        if agrees := trade_place_agreement(city, trade):
+        if agrees := trade_place_agreement(city, trade) or (long_form(city) and long_form(city) == long_form(trade.mailing_city) and "city"):
             return in_city, (wording.MATCHED_BY_COUNTY.format(trade_name=trade.trade_name, county=trade.registration_county) if agrees == "county"
                              else wording.MATCHED_BY_CITY.format(trade_name=trade.trade_name, city=trade.mailing_city))
         return ELSEWHERE, ""
 
     def fit(candidate: Candidate) -> Fit:
         company, number = candidate.company, candidate.company.document_number
+        in_the_city = same_city(city, company.principal_city)
         named = holds_it(company.entity_name) or candidate.trade_name is not None and holds_it(candidate.trade_name.trade_name)
         by_name = tuple(site for site in found.by_name.get(number, ()) + found.sites.get(number, ()) if site_holds_it(site))
         steps = [ELSEWHERE]
         if at_typed_address([split_unit(company.principal_address_1 or "")[0]], typed_road):
-            steps.append(at_the_street(zip_code_matches(zip_code, company.principal_zip) or candidate.city_match, [company.principal_zip]))
+            steps.append(at_the_street(zip_code_matches(zip_code, company.principal_zip) or in_the_city, [company.principal_zip]))
         if candidate.zip_match:
             steps.append(IN_THE_PLACE)
-        if candidate.city_match:
+        if in_the_city:
             steps.append(in_city)
         own, (registered, sentence) = min(steps), registered_place(candidate.trade_name) if candidate.trade_name else (ELSEWHERE, "")
         sites = by_name + found.sites.get(number, ())
@@ -590,21 +611,42 @@ def only_fit(pool: list[Candidate], fits: dict[str, Fit]) -> str:
     return "" if closed_namesake and not closest.exact_name else closest.company.document_number
 
 
-def stands_alone(number: str, fits: dict[str, Fit], everyone: list[tuple[Company, TradeName | None]] | None, business_name: str, city: str = "", zip_code: str = "", street: str = "") -> bool:
-    """False when another active company with every typed word in its name is on the register as close to the typed place as this one, or when nobody can say.
+def stands_alone(number: str, found: Found, fits: dict[str, Fit], everyone: list[tuple[Company, TradeName | None]] | None, middles: Callable[[list[str], str], dict[str, tuple[float, float]]],
+                 business_name: str, city: str = "", zip_code: str = "", street: str = "") -> bool:
+    """False when another active company with every typed word in its name may be the one that is meant, or when nobody can say.
 
     `everyone` is search.everyone_by_that_name()'s answer. Each of its names is judged by
     itself, by the same what_fits(), because the pool keeps one trade name of a company and
-    another one may be the one registered in the typed place.
+    another one may be the one registered in the typed place. Three more things are a doubt
+    here, though no label says so:
+
+      - the typed house number and street, in whatever town the record puts them
+      - for a company that fits by its city: the same ZIP code as that company's, or a city but a
+        typing slip away, because the state's file has PLAM BEACH and FT LAUDERDAL too
+      - for a company that is only near the typed place: any other within the same NEAR_MILES,
+        by the middle of its ZIP code (`middles`, PlacesBackend.middles). A store 16 miles
+        away says less than a principal address 5 miles away
     """
     if everyone is None:
         return False
-    for company, trade in everyone:
-        if company.document_number != number and company.status_code == "A":
-            alike = rank([company], business_name, city, limit=None, trade_names=[(company, trade)] if trade else [], zip_code=zip_code)
-            if what_fits(Found(alike), business_name, city, zip_code, street)[company.document_number].place <= fits[number].place:
-                return False
-    return True
+    place, typed_road = fits[number].place, road(split_unit(street)[0])
+    winners_zip = next((candidate.company.principal_zip or "")[:5] for candidate in found.pool if candidate.company.document_number == number)
+    others = [(company, trade) for company, trade in everyone if company.document_number != number and company.status_code == "A"]
+    for company, trade in others:
+        alike = rank([company], business_name, city, limit=None, trade_names=[(company, trade)] if trade else [], zip_code=zip_code)
+        if what_fits(Found(alike), business_name, city, zip_code, street)[company.document_number].place <= place:
+            return False
+        if at_typed_address([split_unit(company.principal_address_1 or "")[0]], typed_road):
+            return False
+        if place == IN_THE_PLACE and not zip_code and (zip_code_matches(winners_zip, company.principal_zip) or jaro_winkler_similarity(long_form(city), long_form(company.principal_city)) >= TYPING_SLIP):
+            return False
+    if place != NEAR_THE_PLACE or not others:
+        return True
+    zip_codes = {on_record[:5] for company, trade in others for on_record in (company.principal_zip, trade.mailing_zip if trade else None) if on_record}
+    known = middles(sorted(zip_codes | ({zip_code} if zip_code else set())), city)
+    here = known.get(zip_code) or known.get("")
+    distances = {one: miles_between(here, known.get(one)) for one in zip_codes}
+    return here is not None and not any(miles <= NEAR_MILES if miles is not None else one[:3] == zip_code[:3] for one, miles in distances.items())   # a ZIP code of post office boxes has no middle, so its first three digits speak for it
 
 
 def group_of(candidate: Candidate, by_company: dict[str, list[Site]], typed: Typed) -> tuple[bool, int]:

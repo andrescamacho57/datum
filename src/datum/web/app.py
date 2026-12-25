@@ -436,7 +436,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                 short = shortlist(found_sites.pool, city_given=bool(city))
                 fits = what_fits(found_sites, business_name, city, zip_code, street)
                 alone = only_fit(found_sites.pool, fits)
-                if alone and not or_else(lambda: stands_alone(alone, fits, everyone_by_that_name(search_backend, business_name), business_name, city, zip_code, street), False):
+                if alone and not or_else(lambda: stands_alone(alone, found_sites, fits, everyone_by_that_name(search_backend, business_name), places_backend.middles, business_name, city, zip_code, street), False):
                     alone = ""                                     # when the register cannot be asked, the page shows the list, which claims less
                 at_address = None if short.candidates else address_after_no_name(search_backend, street, city)   # question Q153: the name found nobody, so the address in the note is tried
                 at, shown, left_out = locations_at(places_backend, street, city, zip_code) if at_address is not None else (AtAddress(), {}, [])

@@ -1379,7 +1379,8 @@ def everyone_by_that_name(backend: "PostgresBackend | FakeBackend", business_nam
     comes once for each name that holds them, with the trade name when it is one.
     """
     typed = name_key(business_name)
-    asked = [(typed, ""), *((key, "") for key, _ in other_spellings(business_name))]
+    closed_up = name_key(re.sub("['\u2019]", "", business_name))    # a typed "O'Dell" can be ODELL
+    asked = [(typed, ""), (closed_up, ""), *((key, "") for key, _ in other_spellings(business_name))]
     for word in typed.split():                                     # other_spellings() splits every word at once: "tonys builders" is TONY S BUILDER S there, and no name has both
         elided = ELISION.sub(r"\1 \2", word)
         for apart in (possessive_spelling(word), elided, possessive_spelling(elided)):
