@@ -5,14 +5,24 @@ The fit itself needs numpy and scipy, which the project doesn't install, and a d
 Run from ~/datum:  pytest
 """
 
+import pytest
+
 from datum import name_ranking as ranking
-from evals.fit_name_ranking import NAMES, PARTS, Choice, file_and_count, part_of, place_of
+from evals.fit_name_ranking import NAMES, PARTS, Choice, file_and_count, parts_of, place_of
 from test_name_ranking import FakeNameLookup, row
 
 
-def test_all_notes_of_a_company_are_in_one_part_and_every_part_is_used():
-    assert part_of("L20000000001") == part_of("L20000000001")
-    assert {part_of(f"L2000000{at:04}") for at in range(100)} == set(range(PARTS))
+def test_notes_that_share_a_company_or_a_chain_are_in_one_part_and_every_part_is_used():
+    chain = [{"document_number": "L1 L2", "chain": "QUILL"}, {"document_number": "L3", "chain": "QUILL"}, {"document_number": "L2"}, {"document_number": "L3 L4", "chain": "FERN"}, {"document_number": "L4"}]
+    alone = [{"document_number": f"L2000000{at:04}"} for at in range(100)]
+    parts = parts_of(chain + alone)
+    assert len(set(parts[:len(chain)])) == 1                               # L3 is in both chains, so no note of either may stand apart
+    assert set(parts[len(chain):]) == set(range(PARTS)) and parts == parts_of(chain + alone)
+
+
+def test_a_note_with_several_right_companies_and_no_chain_is_refused():
+    with pytest.raises(ValueError, match="needs its chain"):
+        parts_of([{"document_number": "L1 L2", "chain2": "QUILL"}])
 
 
 def test_a_number_behind_a_file_is_how_much_its_notes_count():
