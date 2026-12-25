@@ -36,6 +36,9 @@ What it does, in order:
        and sites company_places that names a company (leg N2), belongs to a company
                  company_search holds. Both tables are loaded in step 2 like the others and have
                  no narrow table. One row without its company stops the run here.
+       lookup    build company_name_places (every name of an active company beside the place it
+                 stands in), company_name_words and company_zip_middles from the same new tables,
+                 and check all three against the tables they are made from (name_lookup.py).
     7. index     build the indexes on the new tables, including the trigram indexes the search uses.
     8. swap      in ONE transaction: drop each old table and give the new one its name. A
                  transaction is all-or-nothing, so the app sees the old tables until the
@@ -69,8 +72,9 @@ street line and no owner's name is among them (rule P1 of docs/prompts/trade_nam
 Why there is a second way to run (leg F3): steps 2 to 8 write a second copy of EVERY table
 before the swap, which needs about as much free disk as the whole database takes. When only
 the trade names have changed, `--only-trade-names` loads company_trade_names and its narrow
-table and nothing else (load_trade_names_only below). The other tables are not read from a
-file, written or dropped, and the app goes on reading them throughout.
+table (load_trade_names_only below), and then builds the lookup tables again, because the
+trade names are in them. The other tables are not read from a file, written or dropped, and
+the app goes on reading them throughout.
 
 Hidden records never get here (working rule W9): the export keeps only rows whose is_shown
 is true, and the two flag tables below also carry CHECK (is_shown), so Postgres itself
@@ -96,6 +100,9 @@ Run from ~/datum with the project's virtual environment active, after scripts 23
     python src/datum/load_postgres.py --only-trade-names    # company_trade_names and its narrow table alone, after script 28
     python src/datum/load_postgres.py --only-licenses       # company_licenses alone, after script 29
     python src/datum/load_postgres.py --only-places         # company_places alone, after script 31
+    python src/datum/load_postgres.py --only-name-lookup    # the lookup tables of name_lookup.py alone, from the tables the app reads now. It needs no file
+A load of the trade names or the sites alone builds the lookup tables again at its end,
+because their names are in them too.
 """
 
 import argparse                             # reads --only-trade-names from the command line
@@ -106,6 +113,10 @@ import sys                                  # the exit code
 import time                                 # times the index build
 from dataclasses import dataclass           # writes __init__ and friends for a class of plain fields
 from pathlib import Path                    # file paths that work on any operating system
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # so `import datum.name_lookup` works when this file is run as a script
+
+from datum import name_lookup               # noqa: E402  (the path line above has to come first)
 
 # --- Settings -------------------------------------------------------------------------
 REPO_ROOT = Path(__file__).resolve().parents[2]            # this file is src/datum/load_postgres.py → go up 2 folders to the repo root
@@ -516,6 +527,13 @@ PLACES_CHECK_SQL = places_check_sql(f"company_search{NEW}")
 PLACES_ONLY_CHECK_SQL = places_check_sql("company_search")
 
 
+NAME_PLACES = Table(name=name_lookup.NAME_PLACES, columns=name_lookup.NAME_PLACES_COLUMNS, indexes=name_lookup.NAME_PLACES_INDEXES, check="source in ('r', 't', 'm', 'c', 'p')")
+NAME_WORDS = Table(name=name_lookup.NAME_WORDS, columns=name_lookup.NAME_WORDS_COLUMNS, primary_key="kind, key")
+ZIP_MIDDLES = Table(name=name_lookup.ZIP_MIDDLES, columns=name_lookup.ZIP_MIDDLES_COLUMNS, primary_key="zip5")
+LOOKUP_TABLES = (NAME_PLACES, NAME_WORDS, ZIP_MIDDLES)
+# The tables of the search's last step (name_ranking.py). name_lookup.py says what they hold and why.
+
+
 class ExportError(ValueError):
     """The export on disk is not what this module expects. Nothing has been swapped in when it is raised."""
 
@@ -598,6 +616,32 @@ def copy_file(conn, path: Path, table: Table) -> None:
             copy.write(block)
 
 
+LOOKUP_EXTENSION_SQL = "create extension if not exists btree_gin"
+
+
+def build_name_lookup(conn, read_from: str) -> dict:
+    """Fill the temporary copies of the three lookup tables and check them. `read_from` is the ending of the tables they are built from: NEW in a full load, "" for the live ones.
+
+    btree_gin is an extension that comes with Postgres. It lets one index hold a ZIP code
+    beside the trigrams of a name, so that "names like this one in this ZIP code" is one lookup.
+    """
+    conn.execute(LOOKUP_EXTENSION_SQL)
+    for table in LOOKUP_TABLES:
+        conn.execute(f"drop table if exists {table.name}{NEW}")
+        conn.execute(create_statement(table))
+    conn.execute(name_lookup.name_places_fill(NEW, read_from))
+    conn.execute(name_lookup.name_words_fill(NEW))
+    conn.execute(name_lookup.zip_middles_fill(NEW, read_from))
+    counts = conn.execute(name_lookup.lookup_check(NEW, read_from)).fetchone()
+    return dict(zip(name_lookup.KINDS, zip(counts[::2], counts[1::2])))
+
+
+def lookup_error(lookup: dict) -> str:
+    """What is wrong with the lookup tables just built, or "" when they hold as much of every kind as their sources say."""
+    wrong = [f"{held:,} {name_lookup.KINDS[kind]} where the source has {expected:,}" for kind, (held, expected) in lookup.items() if held != expected]
+    return f"the lookup tables are not right, nothing was swapped in: {'; '.join(wrong)}" if wrong else ""
+
+
 def load(conn, export_dir: Path = EXPORT_DIR) -> dict:
     """Load every table from the export and swap them in. Returns the counts and timings.
 
@@ -617,6 +661,7 @@ def load(conn, export_dir: Path = EXPORT_DIR) -> dict:
     conn.execute("set time zone 'UTC'")                            # times are shown in UTC for this session; the files already say Z
     conn.execute(f"set maintenance_work_mem = '{INDEX_MEMORY}'")   # this session only: a faster index build
     conn.execute(f"set work_mem = '{SORT_MEMORY}'")                # this session only: room to sort 13 million rows in steps 4 and 5
+    conn.execute(LOOKUP_EXTENSION_SQL)                             # first, so that a database that refuses it is known before anything is copied
     for table in TABLES:                                           # step 2: load into temporary tables
         conn.execute(f"drop table if exists {table.name}{NEW}")    # left over from a run that stopped early
         conn.execute(create_statement(table))
@@ -690,23 +735,29 @@ def load(conn, export_dir: Path = EXPORT_DIR) -> dict:
             "nothing was swapped in"
         )
 
+    lookup = build_name_lookup(conn, NEW)                          # the lookup tables of the search's last step, built from the rows just loaded
+    if problem := lookup_error(lookup):
+        for table in TABLES + (NAMES, ADDRESSES, TRADE_NAMES) + LOOKUP_TABLES:
+            conn.execute(f"drop table if exists {table.name}{NEW}")
+        raise ExportError(problem)
+
     index_seconds = {}
-    for table in TABLES + (NAMES, ADDRESSES, TRADE_NAMES):         # step 7: indexes, on the temporary tables
+    for table in TABLES + (NAMES, ADDRESSES, TRADE_NAMES) + LOOKUP_TABLES:   # step 7: indexes, on the temporary tables
         for statement in index_statements(table):
             started = time.perf_counter()                          # a clock for measuring durations
             conn.execute(statement)
             index_seconds[statement.split()[2].replace(NEW, "")] = time.perf_counter() - started   # word 3 of the statement is the index name
         conn.execute(f"analyze {table.name}{NEW}")                 # refresh the statistics the query planner uses
 
-    with conn.transaction():                                       # step 8: the swap, all or nothing, the three narrow tables included
-        for table in TABLES + (NAMES, ADDRESSES, TRADE_NAMES):
+    with conn.transaction():                                       # step 8: the swap, all or nothing, the narrow tables included
+        for table in TABLES + (NAMES, ADDRESSES, TRADE_NAMES) + LOOKUP_TABLES:
             for statement in swap_statements(table):
                 conn.execute(statement)
     names = {"rows": names_rows, "company_rows": company_rows, "only_in_names": only_in_names, "only_in_companies": only_in_companies}
     addresses = {"rows": address_rows, "company_rows": company_rows_again, "only_in_addresses": only_in_addresses, "only_in_companies": without_an_address_row}
     trade_names = {"rows": trade_rows, "active_rows": active_rows, "only_in_narrow": not_active,
                    "only_in_trade_names": without_a_narrow_row, "without_a_company": without_a_company}
-    return {"expected": expected, "loaded": loaded, "index_seconds": index_seconds, "names": names, "addresses": addresses, "trade_names": trade_names}
+    return {"expected": expected, "loaded": loaded, "index_seconds": index_seconds, "names": names, "addresses": addresses, "trade_names": trade_names, "lookup": lookup}
 
 
 def load_trade_names_only(conn, export_dir: Path = EXPORT_DIR) -> dict:
@@ -831,9 +882,33 @@ def load_places_only(conn, export_dir: Path = EXPORT_DIR) -> dict:
     return load_one_table(conn, "company_places", PLACES_ONLY_CHECK_SQL, export_dir)
 
 
+def load_name_lookup_only(conn) -> dict:
+    """Build the lookup tables from the tables the app reads now, and swap those three in. It reads no file and touches no other table."""
+    conn.execute("set time zone 'UTC'")                            # the same three session settings as load()
+    conn.execute(f"set maintenance_work_mem = '{INDEX_MEMORY}'")
+    conn.execute(f"set work_mem = '{SORT_MEMORY}'")
+    lookup = build_name_lookup(conn, "")
+    if problem := lookup_error(lookup):
+        for table in LOOKUP_TABLES:
+            conn.execute(f"drop table if exists {table.name}{NEW}")
+        raise ExportError(problem)
+    index_seconds = {}
+    for table in LOOKUP_TABLES:
+        for statement in index_statements(table):
+            started = time.perf_counter()
+            conn.execute(statement)
+            index_seconds[statement.split()[2].replace(NEW, "")] = time.perf_counter() - started
+        conn.execute(f"analyze {table.name}{NEW}")
+    with conn.transaction():
+        for table in LOOKUP_TABLES:
+            for statement in swap_statements(table):
+                conn.execute(statement)
+    return {"expected": {}, "loaded": {}, "index_seconds": index_seconds, "lookup": lookup}
+
+
 def sizes(conn) -> list[tuple[str, str, str]]:
     """(relation, kind, size) for every table and index this module made, biggest first."""
-    names = [table.name for table in TABLES + (NAMES, ADDRESSES, TRADE_NAMES)]
+    names = [table.name for table in TABLES + (NAMES, ADDRESSES, TRADE_NAMES) + LOOKUP_TABLES]
     rows = conn.execute(
         """
         select c.relname,
@@ -858,29 +933,38 @@ def main(argv: list[str] | None = None) -> int:
     """Command line: load the export and print the counts, the index build times and the sizes."""
     parser = argparse.ArgumentParser(description="Copy the exported marts into the Postgres database the web app reads.")
     parser.add_argument("--only-trade-names", action="store_true",
-                        help="load company_trade_names and its narrow table alone, and leave every other table as it is")
+                        help="load company_trade_names and its narrow table alone, then build the lookup tables again. Every other table stays as it is")
     parser.add_argument("--only-licenses", action="store_true",
                         help="load company_licenses alone, and leave every other table as it is")
     parser.add_argument("--only-places", action="store_true",
-                        help="load company_places alone, and leave every other table as it is")
+                        help="load company_places alone, then build the lookup tables again. Every other table stays as it is")
+    parser.add_argument("--only-name-lookup", action="store_true",
+                        help="build the lookup tables of the search's last step from the tables already in the database. It reads no file")
     args = parser.parse_args(argv)
-    if args.only_trade_names + args.only_licenses + args.only_places > 1:   # each loads one thing alone: two together are two runs, or a full load's job
-        parser.error("give one of --only-trade-names, --only-licenses and --only-places, not two")
+    if args.only_trade_names + args.only_licenses + args.only_places + args.only_name_lookup > 1:   # each loads one thing alone: two together are two runs, or a full load's job
+        parser.error("give one of --only-trade-names, --only-licenses, --only-places and --only-name-lookup, not two")
     import psycopg                                                 # imported here so the tests, which never open a database, don't need the driver loaded
     with psycopg.connect(os.environ.get("DATUM_PG_DSN", DEFAULT_DSN), autocommit=True) as conn:
         try:
-            if args.only_licenses:
+            if args.only_name_lookup:
+                result = load_name_lookup_only(conn)
+            elif args.only_licenses:
                 result = load_licenses_only(conn)
-            elif args.only_places:
-                result = load_places_only(conn)
-            elif args.only_trade_names:
-                result = load_trade_names_only(conn)
+            elif args.only_places or args.only_trade_names:
+                result = load_places_only(conn) if args.only_places else load_trade_names_only(conn)
+                try:
+                    again = load_name_lookup_only(conn)            # the names of the sites and the trade names are in the lookup tables too
+                except BaseException:                              # Ctrl-C too: the build takes minutes
+                    print(f"{', '.join(result['loaded'])} IS LOADED AND LIVE. The lookup tables are NOT: they still hold the names from before. Run --only-name-lookup.")
+                    raise
+                result |= {"lookup": again["lookup"], "index_seconds": result["index_seconds"] | again["index_seconds"]}
             else:
                 result = load(conn)
         except ExportError as error:
-            print(f"NOT LOADED: {error}")
+            print(f"NOT LOADED: {error}")                          # said of the tables the message names
             return 1
-        print(f"{'table':<26}{'Snowflake exported':>20}{'Postgres loaded':>18}")
+        if result["loaded"]:                                       # empty when only the lookup tables were built
+            print(f"{'table':<26}{'Snowflake exported':>20}{'Postgres loaded':>18}")
         for name in result["loaded"]:                              # every exported table of a full load, or the one table of a load of one alone
             print(f"{name:<26}{result['expected'][name]:>20,}{result['loaded'][name]:>18,}")
         if "names" in result:                                      # the two narrow tables only a full load builds
@@ -895,6 +979,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{TRADE_NAMES.name}: {trade['rows']:,} rows built from company_trade_names' {trade['active_rows']:,} active registrations with an expiration date; "
                   f"{trade['only_in_narrow']} only in {TRADE_NAMES.name}, {trade['only_in_trade_names']} only in company_trade_names, "
                   f"{trade['without_a_company']} with no company in company_search")
+        if "lookup" in result:
+            print("lookup tables: " + ", ".join(f"{held:,} of {expected:,} {name_lookup.KINDS[kind]}" for kind, (held, expected) in result["lookup"].items()))
         for index, seconds in result["index_seconds"].items():
             print(f"index {index}: built in {seconds:.1f} seconds")
         for name, kind, pretty in sizes(conn):
