@@ -9,7 +9,8 @@ Read this before you change a page. The approved look of the home page is the ca
 3. **No verdict in the design.** Nothing is green or red, and there is no tick, cross, shield, star or gauge. A flag is a plain card like any other record. Two exceptions were approved: "Active with the state" sits on a pale teal (question Q146), and a quiet check mark may stand inside a closed "How we matched these" fold, beside a typed part that agrees with the record (Q129 and Q130).
 4. **Light and dark themes, and paper.** Every page has to read well in both themes, and a report has to print.
 5. **A result card answers one question: is this the place?** (Andres, December 24, 2026.) It shows the name, the addresses with the local one first, the status and the license. A label says what matched, in words and with no grade. When one company alone fits the name and the place, it is the only card, and the others wait behind one tap (decision d42). The reasons and every source stay one tap away in a closed fold, and the report holds the rest.
-6. **Nothing comes from another site.** Fonts, styles and scripts are our own files.
+6. **A report's first screen answers four questions.** (Andres, December 24, 2026, decision d46.) Is the company registered, are there federal tax liens, does a contractor license name it, and what did Datum not check? Each source's answer has the date its data runs through. The state's own record is one tap away, and everything else stands below. A page never assumes why somebody is searching.
+7. **Nothing comes from another site.** Fonts, styles and scripts are our own files.
 
 ## The words
 

@@ -20,7 +20,8 @@ holds the calm look of the approved home page mockup, docs/design/home_direction
 static/datum.js, of a few lines: it changes the Search button's label while a search runs. It
 reads nothing that was typed, and every page works the same without it. Since leg H1 the home
 page loads a second one, static/motion.js, which moves the page as it scrolls and is held to
-the same rule.
+the same rule. A report that a search led to loads static/back.js, a line that goes back to the
+results the way the browser's own Back button does (decision d46).
 
 Run it from ~/datum with the virtual environment active and Postgres running:
     PYTHONPATH=src uvicorn datum.web.app:app --host 127.0.0.1
@@ -586,7 +587,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         except Exception as error:          # the database cannot be reached, or no source may be shown
             log.warning("the report failed: %s", type(error).__name__)
             return page(request, "message.html", status=503, heading=wording.SEARCH_HEADING, message=wording.REPORT_UNAVAILABLE, form=False)
-        return page(request, "report.html", report=report, day=wording.day_text)
+        return page(request, "report.html", report=report, day=wording.day_text, long_day=wording.long_day_text, from_results=identification is not None)
 
     app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
     return app

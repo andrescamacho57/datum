@@ -234,7 +234,7 @@ def test_a_cards_tags_are_styled_by_one_rule_and_only_the_active_tag_has_the_sof
     assert len(soft) == 1 and soft[0].strip() == "border-color: var(--chip); background: var(--chip);"   # the soft teal, and nothing else: no other color, weight or mark
     wrong, seen = found_in(css)
     assert wrong == []
-    assert {".tag.soft", ".tags", ".caution strong", ".summary strong", "small", ".home .hero h1 span"} <= seen   # the pattern really finds the rules that end in a label
+    assert {".tag.soft", ".tags", ".caution strong", "small", ".home .hero h1 span"} <= seen   # the pattern really finds the rules that end in a label
     assert sorted(selector for selector, _ in rules if re.search(r"\.(tag|soft)(?![\w-])", selector)) == [".tag", ".tag.soft"]   # no other rule names a tag, as a part of any selector
     for planted in (".tags span:last-child { color: var(--teal); }", ".tags span + span { border-color: var(--teal); }", ".tags > :first-child { background: var(--chip); }",
                     "p.tags span { font-weight: 400; }", "article span { color: var(--muted); }", ".tag.soft { color: var(--link); }", ".tag:first-child { opacity: 0.5; }",
@@ -266,12 +266,12 @@ def test_a_card_reads_top_to_bottom_in_the_order_andres_gave_and_its_fold_is_clo
     assert card.count("<ul") == 1 and card.index('<details class="fold why">') < card.index('<ul class="reasons">') < card.rindex("</details>")   # every reason is inside the last fold
     assert card.rindex('<p class="source') < card.rindex("</details>") and "LABEL_SOURCE" not in card[:card.index('<details class="fold why">')]   # and so is every source
     assert "candidate.evidence" not in card and "candidate.mark" not in card  # the old bullets, with the status among them, and the mark beside the name are gone
-    # The head of a report lays the same three parts out in the same order, with the card's own classes, so one set of rules styles both (Dec 18, 2026).
+    # The head of a report lays the name, the pill and the address out in the same order, with the card's own classes, so one set of rules styles both (Dec 18, 2026).
     report = (WEB / "templates" / "report.html").read_text()
-    head = [report.index(part) for part in ("<h1>", '<p class="trades-as"><span class="trade-name"><span class="trade-label">{{ w.LABEL_TRADES_AS }}</span>',
-                                            "links.address_row(report.head_street, report.head_place)", '<p class="tags"><span class="tag{% if report.head_status.text == w.ACTIVE_TAG %} soft{% endif %}">',
+    head = [report.index(part) for part in ('<h1 class="company">', '<p class="trades-as"><span class="trade-name"><span class="trade-label">{{ w.LABEL_TRADES_AS }}</span>',
+                                            "links.address_row(report.head_street, report.head_place)",
                                             '<section class="summary">')]
-    assert head == sorted(head) and report.count('<span class="tag') == 2 and "{{ report.head_label }}" in report
+    assert head == sorted(head) and '<span class="tag' not in report    # the status is the first row under it (decision d46)
     row = re.search(r"\{% macro address_row\(street, place, aloud=w\.LABEL_ADDRESS\) -%\}(.*?)\{%- endmacro %\}", (WEB / "templates" / "_links.html").read_text(), flags=re.DOTALL).group(1)
     row = row[row.index('<p class="where">'):]                                # the markup, after the line that builds the map link from the same two values
     assert row.index("<svg") < row.index("street.text") < row.index("place.text") and 'aria-hidden="true"' in row   # the pin, the street, the city and state; the pin is not read aloud
@@ -514,7 +514,15 @@ def test_the_one_script_reads_nothing_that_was_typed_sends_nothing_and_holds_no_
     form = (WEB / "templates" / "_form.html").read_text()
     assert 'data-busy="{{ w.SEARCH_BUSY }}"' in form and form.count("<script") == 1                 # the label comes from wording.py, through the page
     assert '<form method="post" action="/search">' in form and 'type="submit"' in form              # and the form is a plain one, which a browser sends with no script
-    assert [path.name for path in sorted((WEB / "static").glob("*.js"))] == ["datum.js", "motion.js"]   # this script, and since leg H1 the one that moves the home page, which the next test reads
+    assert [path.name for path in sorted((WEB / "static").glob("*.js"))] == ["back.js", "datum.js", "motion.js"]   # this script, the one that goes back to the results, and the one that moves the home page. The next two tests read those
+
+
+def test_the_way_back_is_the_browsers_own_and_the_script_reads_and_keeps_nothing():
+    # Decision d46. The whole code, typed out: it shows one line and presses Back. It fails on any other line in it.
+    code = re.sub(r"/\*.*?\*/|//[^\n]*", " ", (WEB / "static" / "back.js").read_text(), flags=re.DOTALL)
+    assert " ".join(code.split()) == ('(function () { "use strict"; var line = document.querySelector(".back"); if (!line || !window.navigation || !navigation.canGoBack) { return; } line.hidden = false; '
+                                      'line.querySelector("button").addEventListener("click", function () { history.back(); }); }());')
+    assert [path.name for path in TEMPLATES if "back.js" in path.read_text()] == ["report.html"]
 
 
 def test_the_motion_script_reads_nothing_typed_sends_nothing_holds_no_word_and_is_off_for_reduced_motion():
@@ -723,7 +731,7 @@ def test_a_folds_summary_row_is_at_least_44_pixels_tall_and_every_fold_starts_cl
     for path in folded:
         text = path.read_text()
         assert not re.search(r'<details[^>]*\bopen\b', text), path.name   # closed until it is opened
-        assert "<script" not in text and not re.search(r"\bon[a-z]+=", text), path.name   # the browser's own element, and no script
+        assert "<script" not in text.replace('<script src="/static/back.js" defer></script>', "") and not re.search(r"\bon[a-z]+=", text), path.name   # the browser's own element, and no script
     paper = without_comments(CSS).split("@media print")[1]
     assert re.search(r"details::details-content\s*\{[^{}]*content-visibility: visible", paper)   # paper prints what a fold holds ...
     assert re.search(r"@supports selector\(::details-content\)\s*\{\s*\.fold > summary\s*\{[^{}]*display: none", paper)   # ... and leaves off the row that opens it
