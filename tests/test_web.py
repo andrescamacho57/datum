@@ -19,6 +19,7 @@ import hashlib                              # the checksums of the two font file
 import inspect                              # reads the source of the module under test
 import logging                              # the level at which the logs are captured
 import re                                   # patterns for links, widths and banned words
+import time                                 # makes a step slow on purpose
 from contextlib import contextmanager       # turns a function with one `yield` into something to open with `with`
 from dataclasses import replace             # a copy of a frozen dataclass with one field changed
 from datetime import date, datetime, timedelta, timezone   # a fetch time in UTC, and an expiration date
@@ -1698,6 +1699,23 @@ def test_the_back_button_finds_a_list_again_at_an_address_of_its_own():
         token = re.search(r"\?from=([A-Za-z0-9_-]{22})", page.text).group(1)
         assert browser.get("/results/" + token).status_code == 404 and sent.headers["location"].rsplit("/")[-1] not in page.text   # a report's link, sent to someone, doesn't open the list
         assert handed == [NOTE]                                           # and the model was asked once
+
+
+def test_the_answer_to_a_search_says_how_long_each_step_took_and_nothing_else():
+    steps = lambda answer: re.sub(r"\d+", "N", answer.headers.get("server-timing", ""))   # noqa: E731
+    post = lambda **given: client_for(make(**given)[0]).post("/search", data={"note": NOTE}, follow_redirects=False)   # noqa: E731
+    by_address = {"business_name": "", "city": "", "street": "1 Invented Way", "is_specific": False}
+
+    def unreachable(note):
+        raise RuntimeError(note)
+    assert steps(post()) == steps(post(extract=lambda note: by_address)) == "model;dur=N, companies;dur=N"
+    assert steps(post(extract=unreachable)) == "model;dur=N"               # a step that failed took time too
+    assert steps(client_for(make()[0]).get("/")) == ""
+
+    def slow(note):
+        time.sleep(0.05)
+        return by_address
+    assert 50 <= int(re.match(r"model;dur=(\d+)", post(extract=slow).headers["server-timing"]).group(1)) < 5000   # milliseconds
 
 
 def test_a_list_is_shown_again_without_the_database_and_without_spending_a_search():
