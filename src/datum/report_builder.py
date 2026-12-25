@@ -30,7 +30,7 @@ from datetime import date, datetime, timezone   # dates on the record, fetch tim
 from typing import Protocol                 # a Protocol describes an interface: "anything with these methods"
 
 from datum import wording                   # every fixed sentence and label
-from datum.models import AddressCandidate, Candidate, Fact, Flag, Identification, Report, SiteOnPage, SitesInReport, SitesOnCard
+from datum.models import AddressCandidate, Candidate, Fact, Flag, Glance, Identification, Report, SiteOnPage, SitesInReport, SitesOnCard
 from datum.places import MOST_SITES, AtAddress, Fit, Place, PlacesBackend, Sign, Site, nearest_first, place_typed
 from datum.search import COMPANY_COLUMNS, HOME_UNIT_WORDS, OFFICE_UNIT_WORDS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, words_as_written, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
@@ -632,6 +632,46 @@ def address_counts(found: AddressMatches) -> list[Fact]:
     ) if fact is not None]
 
 
+def glance_rows(registration: Glance, flags: tuple[Flag, ...], license_rows: list[LicenseRow], licenses: tuple[Fact, ...], sources: list[SourceRow]) -> tuple[Glance, ...]:
+    """The rows that open a report's page: the registration, the federal liens, and the licenses when there is one (decision d46).
+
+    Every number is counted from the very flags and licenses the page lists further down, so
+    the two cannot disagree. A source that may not be shown gets no row, and a company with no
+    license on record gets no license row, because a missing one is no finding (leg K1).
+    """
+    shown = {row.source: row for row in sources if row.is_shown}
+
+    def counted(text: str, records: list[Fact]) -> Fact:   # a count is as fresh as its oldest input, as in count_fact()
+        first = records[0]
+        return first.model_copy(update={"text": text, "fetched_at": min(record.fetched_at for record in records),
+                                        "fetched_at_is_approximate": any(record.fetched_at_is_approximate for record in records)})
+
+    rows = [registration]
+    source = shown.get("sunbiz_flr")
+    if source:
+        liens = [flag for flag in flags if flag.flag_type == "federal_tax_lien"]
+        still_open = [flag for flag in liens if not flag.is_closed_lien]
+        text, detail = wording.glance_liens_text(len(still_open), len(liens) - len(still_open)), None
+        if still_open and all(flag.fact_date for flag in still_open):
+            newest = max(still_open, key=lambda flag: flag.fact_date)
+            line = wording.GLANCE_NEWEST_LIEN if len(still_open) > 1 else wording.GLANCE_OPEN_LIEN_FILED if len(liens) > 1 else wording.GLANCE_LIEN_FILED
+            detail = newest.fact.model_copy(update={"text": line.format(day=wording.long_day_text(newest.fact_date))})
+        none_found = Fact(text=text, source_url=source.source_url, citation=source.label, fetched_at=in_utc(source.fetched_at),
+                          fetched_at_is_approximate=source.fetched_at_is_approximate)
+        rows.append(Glance(label=wording.GLANCE_LIENS, fact=counted(text, [flag.fact for flag in liens]) if liens else none_found, detail=detail, as_of=source.data_through))
+    inactive = [flag.fact for flag in flags if flag.flag_type == "dbpr_license_inactive"]
+    lines = []
+    if licenses:
+        listed = {fact.citation for fact in licenses}
+        lines.append(counted(wording.GLANCE_LICENSES_ACTIVE.format(licenses=wording.licenses_text([row.license_type for row in license_rows if row.citation in listed], len(licenses))), list(licenses)))
+    if inactive:
+        lines.append(counted(wording.GLANCE_LICENSES_INACTIVE.format(licenses=wording.licenses_text([], len(inactive))), inactive))
+    if lines:
+        source = shown.get("dbpr_license")
+        rows.append(Glance(label=wording.HEADING_LICENSES, fact=lines[0], detail=lines[1] if len(lines) > 1 else None, as_of=source.data_through if source else None))
+    return tuple(rows)
+
+
 class ReportBuilder:
     """Builds a Report for one document number. It reads through a ReportBackend and takes its words from wording.py."""
 
@@ -687,6 +727,11 @@ class ReportBuilder:
 
         flags = self.company_record_flags(company, built_on, fact) + self.linked_flags(self.backend.flags(company.document_number))
 
+        registration = Glance(
+            label=wording.GLANCE_REGISTRATION, as_of=company.published_on,
+            fact=fact(wording.glance_registration_text(status_on_record, company.file_date, built_on, any(flag.flag_type == "new_company" for flag in flags))),
+        )
+
         sources = sorted(self.backend.sources(), key=lambda row: row.list_order)
         checked = tuple(
             Fact(
@@ -704,7 +749,8 @@ class ReportBuilder:
             )
             for row in sorted(self.backend.trade_names(company.document_number, built_on), key=lambda row: (row.trade_name, row.registration_number))
         )
-        licenses = license_facts(self.backend.licenses(company.document_number, built_on), built_on)   # leg K1: () for a company no current, active license names
+        license_rows = self.backend.licenses(company.document_number, built_on)
+        licenses = license_facts(license_rows, built_on)   # leg K1: () for a company no current, active license names
         not_checked = tuple(
             row.label + (wording.COMING_SOON if row.source in wording.COMING_SOON_SOURCES else "")   # by the row's source, so a new label keeps it
             for row in sources if not row.is_shown
@@ -740,7 +786,8 @@ class ReportBuilder:
             caution = ""
         return Report(
             document_number=company.document_number, built_on=built_on, name=company.entity_name,
-            headline=headline, company=rows, company_source=company_source, flags=flags,
+            headline=headline, glance=glance_rows(registration, flags, license_rows, licenses, sources),
+            glance_not_checked=wording.not_checked_text(*(any(row.source == source and row.is_shown for row in sources) for source in ("sunbiz_flr", "duval"))), company=rows, company_source=company_source, flags=flags,
             sources_checked=checked, sources_not_checked=not_checked, identification=identified,
             sources_checked_more=tuple(row.data_through_note.strip() for row in sources if row.is_shown), identification_more=identified_more,
             identification_groups=identified_groups, identification_matched=identified_matched, matched_at=identification.matched_at if identification else None,
@@ -757,8 +804,6 @@ class ReportBuilder:
             # pill never says a name whose registration and source are not on this page.
             head_trade_name=next((name for name in trade_names if identification is not None and identification.trade_registration
                                   and name.citation == wording.TRADE_NAME_CITATION.format(registration_number=identification.trade_registration)), None),
-            head_status=fact(wording.status_tag(company.status_code)),
-            head_label=label,
         )
 
     @staticmethod

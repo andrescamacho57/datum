@@ -366,5 +366,13 @@
   "why": "Andres's decision of Dec 24, 2026, on a draft. The card hid its source in a fold, and three long texts on one page explained the same match. A contractor needs to see at a glance whether it is the right company and where to check it.",
   "status": "Approved",
   "revisit": "When a contractor asks why a company is on the list, or opens the wrong one. Also when search results by address are brought to the same card."
+ },
+ {
+  "id": "d46",
+  "date": "Dec 24, 2026",
+  "decision": "A report's page opens with four facts, and each source's fact has the date its data runs through: the Florida registration (status, and the year or day on record), the federal tax liens (how many are open and closed), the contractor licenses when one names the company, and what Datum did not check. Under them stand a button to the state's own record, a closed fold named \"What this report can miss\" with the sentence of rule W4, and, when a search led to the report, a way back to the results. The company's name is the title. The count of flags, the flags and every record stand below, as before. This answers part (1) of question Q127. The list of what is not checked gains payment history and the licenses outside DBPR's construction file, and its line on fictitious names now speaks only of the ones a report doesn't list, such as those registered together with a person. The row on liens counts only what the report lists, and never says that a company has none. The report in the terminal keeps its summary.",
+  "why": "Andres's decision of Dec 24, 2026, on a picture. The goal is that a contractor knows within ten seconds what they are looking at and what is on the record. The first phone screen held about 125 words and named no lien, only a count of flags.",
+  "status": "Approved",
+  "revisit": "When fewer than four of five contractors can say the four answers after ten seconds, or when a county's liens or a court's cases are added."
  }
 ]

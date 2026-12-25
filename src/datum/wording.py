@@ -96,6 +96,7 @@ NEW_COMPANY_MONTHS = 12                     # "Date on record within 12 months",
 # record" from facts the report shows further down, and they give no verdict. The order is the
 # rule's: the status as of the day the state published the record, the entity type and the year
 # of the date on record, the summary line (summary_line below), and then CONFIRMED_ONLY.
+# Since decision d46 the web page opens with the rows of GLANCE_* below, and only the terminal still prints this paragraph.
 SUMMARY_STATUS = "{status} with the state as of {day}."
 # "As of" the published date, and never "is active": a change after that date is not checked
 # (rule W5 lists it), and a company first seen in a daily file has a later date than the snapshot.
@@ -106,6 +107,27 @@ SUMMARY_TYPE_DATE_AHEAD = "{entity_type}, with a date on record in {year}, which
 SUMMARY_TYPE_NO_DATE = "{entity_type}, with no date on record."
 SUMMARY_NO_TYPE = "Entity type not on record"                  # stands where the entity type would, when the state has none
 HEADING_RECORDS = "The records behind this summary"            # the company record table and the two lists of sources sit under it
+
+# --- The four facts that open a report's page (decision d46) ------------------------------
+# Andres's goal of Dec 24, 2026: a contractor knows within ten seconds what they are looking at and what is on the record.
+# Each row says what one source holds, with the day that source's data runs through. No row says why somebody is looking.
+GLANCE_REGISTRATION = "Florida registration"
+GLANCE_LIENS = "Federal tax liens"
+GLANCE_AS_OF = "as of {day}"
+GLANCE_NO_STATUS = "No status given"
+GLANCE_SINCE = "{status}, on record since {since}"
+GLANCE_DATE_AHEAD = "{status}, with a date on record in {year}, which is in the future"
+GLANCE_NO_DATE = "{status}, with no date on record"
+GLANCE_NO_LIEN = "None shown for this company"             # never "none" and never "none matched": a lien under another name can be missed, and one that
+                                                            # is matched is held back when the state's files contradict each other about it (ruling R7)
+GLANCE_LIEN_FILED = "Filed {day}"
+GLANCE_OPEN_LIEN_FILED = "Open one filed {day}"             # beside a closed one, so that the date can't be read as the closed one's
+GLANCE_NEWEST_LIEN = "Newest open one filed {day}"
+GLANCE_LICENSES_ACTIVE = "{licenses}, current and active"
+GLANCE_LICENSES_INACTIVE = "{licenses}, inactive"
+OPEN_RECORD = "Open the state's own record"
+FOLD_CAN_MISS = "What this report can miss"                 # holds CONFIRMED_ONLY, which stood in view until decision d46
+BACK_TO_RESULTS = "Not the right company? Back to your results"
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 # --- A flag card ------------------------------------------------------------------------
@@ -124,11 +146,13 @@ COMING_SOON = " (coming soon)"              # after three lines of "Not checked"
 COMING_SOON_SOURCES = ("duval",)            # the rows of source_coverage, by their source, whose "Not checked" line ends with COMING_SOON
 NOT_CHECKED_ALWAYS = (                      # what no table of flags lists. Datum has loaded none of them, except that since leg F1 it holds the fictitious names
                                             # that companies own. Since leg J1 a report lists some of them, those of registrations owned only by companies,
-                                            # and it can't see the registrations a person co-owns (question Q89), so the line stays (question Q128)
+                                            # and it can't see the registrations a person co-owns (question Q89), so the line names those (question Q128, decision d46)
     "Court cases" + COMING_SOON,
     "UCC (Uniform Commercial Code) filings" + COMING_SOON,
     "Recorded documents in other counties",
-    "Fictitious names (the names a business trades under)",
+    "How a business pays its bills (its payment history)",
+    "Electrical and other licenses that are not in DBPR's construction file",
+    "Fictitious names (the names a business trades under) that are not listed here, such as ones registered together with a person",
     "Changes to a company's status after the snapshot date",
 )
 
@@ -900,6 +924,38 @@ def summary_record_text(entity_type: str | None, on_record: date | None, built_o
         return SUMMARY_TYPE_NO_DATE.format(entity_type=entity_type)
     sentence = SUMMARY_TYPE_DATE_AHEAD if on_record > built_on else SUMMARY_TYPE_SINCE
     return sentence.format(entity_type=entity_type, year=on_record.year)
+
+
+def glance_registration_text(status: str | None, on_record: date | None, built_on: date, is_new: bool) -> str:
+    """The first row's answer. A company on record for less than a year gets the whole date, because the year alone hides how new it is."""
+    status = status or GLANCE_NO_STATUS
+    if on_record is None:
+        return GLANCE_NO_DATE.format(status=status)
+    if on_record > built_on:
+        return GLANCE_DATE_AHEAD.format(status=status, year=on_record.year)
+    return GLANCE_SINCE.format(status=status, since=long_day_text(on_record) if is_new else on_record.year)
+
+
+def glance_liens_text(open_liens: int, closed_liens: int) -> str:
+    """The second row's answer: how many liens the report lists of each kind. A kind it lists none of is left out, because a matched
+    lien can be held back (ruling R7), so "none open" could be false. That is why the row never says it."""
+    counts = [f"{count} {kind}" for count, kind in ((open_liens, "open"), (closed_liens, "closed")) if count]
+    return ", ".join(counts) or GLANCE_NO_LIEN
+
+
+def licenses_text(license_types: list[str | None], count: int) -> str:
+    """"2 plumbing licenses", or "3 licenses" when they are of more than one kind or of a kind without a name in DBPR's words."""
+    kinds = {(kind or "").lower().removeprefix("certified ").removeprefix("registered ") for kind in license_types}
+    kind = kinds.pop() if len(kinds) == 1 else ""
+    if kind not in ("general contractor", "building contractor", "residential contractor"):   # a "building license" would read as a permit
+        kind = kind.removesuffix(" contractor")
+    return f"{count} {kind + ' ' if kind else ''}license{'' if count == 1 else 's'}"
+
+
+def not_checked_text(liens_checked: bool, county_checked: bool) -> str:
+    """The last row: the big things a report doesn't look at. The whole list stands further down, under HEADING_NOT_CHECKED."""
+    text = ("" if liens_checked else "federal tax liens, ") + ("liens in other counties" if county_checked else "county liens") + ", court cases and payment history"
+    return text[0].upper() + text[1:]
 
 
 def summary_line(flag_count: int, sources_checked: int, closed_liens: int = 0) -> str:

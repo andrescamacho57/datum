@@ -281,6 +281,15 @@ def read_extracted(reply: dict) -> Extracted:
     )
 
 
+class Glance(Frozen):
+    """One of the rows that open a report's page (decision d46): what one source holds, and the day its data runs through."""
+
+    label: str
+    fact: Fact                              # the answer. One that counts records carries the oldest fetch time among them
+    detail: Fact | None = None              # a smaller line under it
+    as_of: date | None                      # None when the source is not among the ones a report may call checked
+
+
 class Report(Frozen):
     """Everything one report page shows. Both the terminal and the web app lay out this object and add no sentence of their own."""
 
@@ -293,11 +302,11 @@ class Report(Frozen):
     head_street: Fact | None = None         # the street under the title, from the record's two address lines (report_builder.street_for_head). None when it has none, or only
     # lines that a card would not show either: a care-of mark or no digit. The address row of the table below shows both lines whole.
     head_place: Fact | None = None          # the city and state under it, shown also when the street is not (question Q140). None when the record has no principal city
-    # The pill and the tags of a shortlist card, at the head of the page too (Dec 18, 2026). The pill is one of `trade_names` below, the one the
+    # The pill of a shortlist card, at the head of the page too (Dec 18, 2026). It is one of `trade_names` below, the one the
     # search matched, so its source stands on the same page; None when the report was not opened from such a card or its own list does not hold that registration.
     head_trade_name: Fact | None = None
-    head_status: Fact | None = None         # the status tag, as a card says it, with the company record's source
-    head_label: str = ""                    # what matched, as the card said it. "" when opened by its number, found by address or built by the terminal
+    glance: tuple[Glance, ...] = ()         # the page's first rows. The terminal prints `headline` and `summary` in their place
+    glance_not_checked: str = ""            # the row under them. It is about Datum and not about the company, so it is no Fact
     company_source: Fact                    # the line that cites the company record as a whole
     flags: tuple[Flag, ...]                 # the company-record flags first, then the linked records, newest first
     sources_checked: tuple[Fact, ...]       # one line per source whose flags may be shown (rule W5)

@@ -85,7 +85,7 @@ def test_each_state_shows_the_thing_it_is_named_for():
     assert states["12_report_federal_lien"].html.count("<article>") == 2 and states["12_report_federal_lien"].html.count("<h3>Florida Department of State federal lien filing") == 2
     assert "Florida DBPR license" not in text["12_report_federal_lien"]    # two liens and no license: state 13 is the one with a license
     assert "Florida DBPR license" in text["13_report_inactive_license"]
-    assert "Inactive with the state as of" in text["14_report_inactive_company"]
+    assert "Inactive, on record since" in text["14_report_inactive_company"]
     assert "New company" in text["15_report_new_company"]
     assert "No flags found in the sources checked." in text["16_report_no_flags"]
     assert "chosen by the user from a shortlist." in text["17_report_from_shortlist"]

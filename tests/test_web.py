@@ -1229,7 +1229,7 @@ def test_a_report_reached_from_the_shortlist_says_how_the_company_was_identified
     link = re.search(r'href="(/company/T26000000001\?from=[^"]+)"', shortlist.text).group(1)
     answer = browser.get(link)
     text = seen(answer.text)
-    assert answer.status_code == 200 and "Datum company check: INVENTED AIR CONDITIONING, LLC" in text
+    assert answer.status_code == 200 and '<h1 class="company">INVENTED AIR CONDITIONING, LLC</h1>' in answer.text and "Datum company check" not in text
     assert ('How this company was identified: from the business name "Invented Air Conditioning", the city "Boynton Beach" · name and place match (' in text
             and "· chosen by the user from a shortlist." in text)
     assert "1 flag found in 3 sources checked. 1 closed lien is shown below." in text   # the open lien is counted and the closed one is named (questions Q36 and Q101)
@@ -1243,41 +1243,31 @@ def test_a_report_opened_by_its_number_alone_claims_no_match_level(browser):
         assert "How this company was identified: opened by its document number, so no match level applies." in text and "match level Strong" not in text
 
 
-# --- The head of a report carries the card's pill and tags (Dec 18, 2026) ---
+# --- The head of a report carries the card's pill (Dec 18, 2026), and under it stand the four facts (decision d46) ---
 
 PILL = '<p class="trades-as"><span class="trade-name"><span class="trade-label">Trades as</span> <span class="as-recorded">{name}</span></span></p>'
 
 
 def report_head(html: str) -> str:
-    return html[html.index("<h1>"):html.index('<section class="summary">')]
+    return html[html.index("<h1 class="):html.index('<section class="summary">')]
 
 
-def test_the_head_of_a_report_says_the_status_tag_always_and_the_match_level_only_when_a_name_search_led_to_it(browser):
-    # Opened by its number: the status, as a card's tag says it, and no level, because no search rated the company.
-    active, inactive = report_head(browser.get("/company/" + fx.LIEN_COMPANY).text), report_head(browser.get("/company/" + fx.INACTIVE_COMPANY).text)
-    assert active.count('<p class="tags"><span class="tag soft">Active with the state</span></p>') == 1 and "name" not in active.split('<p class="tags">')[1].lower()
-    assert inactive.count('<p class="tags"><span class="tag">Inactive with the state</span></p>') == 1 and "soft" not in inactive   # the soft teal is the active tag's alone (Q146)
-    assert "trades-as" not in active and "trades-as" not in inactive      # no pill without a matched trade name
-    # A record with no status: the gap is said, as on a card, and is never filled in with a status. It fails if the head says Active or Inactive.
+def glance_of(html: str) -> list[tuple[str, ...]]:
+    """The rows of the panel that opens a report: the label, the source's day when the row has one, the answer, and the smaller line under it when it has one."""
+    panel = html[html.index('<section class="summary">'):html.index("</section>", html.index('<section class="summary">'))]
+    return [tuple(" ".join(part.split()) for part in re.findall(r">([^<>]+)<", row) if part.strip()) for row in re.findall(r"<div>(.*?)</div>", panel, flags=re.DOTALL)]
+
+
+def test_the_status_stands_in_the_first_row_of_a_report_and_a_gap_in_it_is_said(browser):
+    # Decision d46: the panel's first row states the status, so the head no longer repeats it as a tag, and what matched stands in the line on how the company was identified.
+    active, inactive = browser.get("/company/" + fx.LIEN_COMPANY).text, browser.get("/company/" + fx.INACTIVE_COMPANY).text
+    assert glance_of(active)[0] == ("Florida registration", "as of Oct 7, 2026", "Active, on record since 2019")
+    assert glance_of(inactive)[0][2].startswith("Inactive, on record since ") and 'class="tag' not in active + inactive
+    assert "trades-as" not in report_head(active) + report_head(inactive)  # no pill without a matched trade name
     base = next(c for c in fx.load_companies() if c.document_number == fx.LIEN_COMPANY)
-    for code in (None, "", "X"):
-        unknown = report_head(client_for(make(companies=[replace(base, status_code=code)])[0]).get("/company/" + fx.LIEN_COMPANY).text)
-        assert unknown.count('<p class="tags"><span class="tag">Status not on record</span></p>') == 1 and "ctive with the state" not in unknown, code
-    assert active.index("</h1>") < active.index('<p class="where">') < active.index('<p class="tags">')   # under the address, as on a card
-    # Opened from a shortlist: the level its card showed, for each of the five cards, whatever the level.
-    shortlist = browser.post("/search", data={"note": NOTE}).text
-    cards = re.findall(r"<article>.*?</article>", shortlist, flags=re.DOTALL)
-    levels = set()
-    for card in cards:
-        link = re.search(r'href="(/company/T\d{11}\?from=[^"]+)"', card).group(1)
-        tags = re.search(r'<p class="tags">.*?</p>', card).group(0)
-        assert report_head(browser.get(link).text).count(tags) == 1, link  # the very tags of the card: the same status, the same dot, the same level
-        levels.add(re.findall(r">([^<>]*)</span>", tags)[-1])
-    assert len(cards) == 5 and len(levels) >= 2                           # more than one level was read
-    # Found by its address: rule S4 keeps a match level for names, so the head says the status alone.
-    by_address = client_for(make(extract=lambda note: dict(BY_ADDRESS), companies=at_palm_pkwy(active=2, inactive=0))[0])
-    link = re.search(r'href="(/company/T\d{11}\?from=[^"]+)"', by_address.post("/search", data={"note": "8586 palm pwwy"}).text).group(1)
-    assert '<p class="tags"><span class="tag soft">Active with the state</span></p>' in report_head(by_address.get(link).text)
+    for code in (None, "", "X"):                                          # it fails if the row says Active or Inactive for a record with no status
+        unknown = client_for(make(companies=[replace(base, status_code=code)])[0]).get("/company/" + fx.LIEN_COMPANY).text
+        assert glance_of(unknown)[0][2] == "No status given, on record since 2019", code
 
 
 def test_the_head_of_a_report_shows_the_trade_name_pill_of_its_card_and_only_a_name_the_report_itself_lists():
@@ -1307,14 +1297,14 @@ def test_the_head_of_a_report_shows_the_trade_name_pill_of_its_card_and_only_a_n
     browser, page = opened(listed)
     head = report_head(page)
     assert head.count(pill) == 1 and "INVENTED OTHER NAME" not in head    # the matched name, and not the company's other one
-    assert head.index("</h1>") < head.index('<p class="trades-as">') < head.index('<p class="where">') < head.index('<p class="tags">')   # the card's order
+    assert head.index("</h1>") < head.index('<p class="trades-as">') < head.index('<p class="where">')   # the card's order
     assert "X26000900001" in page[page.index('<section class="trade-names">'):]   # and the registration it is on, with its link, is on the page
     assert "trades-as" not in report_head(browser.get("/company/" + owner.document_number).text)   # the same report opened by its number: no search matched a name
     # The registration is not among the report's names: another one is, it expired before the report was built, or the report lists none (as for a
     # registration linked to the company by name and ZIP code, which a report leaves out). No pill, and nothing in its place.
     for report_names in ([listed[1]], [(listed[0][0], fx.BUILT_ON - timedelta(days=1)), listed[1]], []):
         head = report_head(opened(report_names)[1])
-        assert "trades-as" not in head and "SUNNY" not in head and '<p class="tags">' in head
+        assert "trades-as" not in head and "SUNNY" not in head and '<p class="where">' in head
 
 
 @pytest.mark.parametrize("document_number", [fx.LIEN_COMPANY, fx.LICENSE_COMPANY, fx.INACTIVE_COMPANY, fx.NEW_COMPANY, fx.NO_FLAG_COMPANY, fx.GAPS_COMPANY])
@@ -1327,7 +1317,7 @@ def test_no_report_page_holds_a_word_that_reassures_or_judges(browser, document_
     assert "Sourced public-record facts, not advice. Verify on the official record before relying on them." in text
     has_flags = "<h2>Flags</h2>" in answer.text
     assert ("No flags found in the sources checked." in text) == (not has_flags)
-    assert "None" not in text                                             # a gap in the record is said in words, never printed as None
+    assert "None" not in text.replace("None shown for this company", "")                                             # a gap in the record is said in words, never printed as None
     assert "Sources checked" in text and "Not checked" in text and "Court cases" in text
 
 
@@ -1346,32 +1336,45 @@ def test_a_report_page_whose_only_flag_is_a_closed_lien_says_so_above_its_card()
 
 
 @pytest.mark.parametrize("document_number", [fx.LIEN_COMPANY, fx.LICENSE_COMPANY, fx.INACTIVE_COMPANY, fx.NEW_COMPANY, fx.NO_FLAG_COMPANY])
-def test_the_report_page_opens_with_a_summary_that_agrees_with_the_records_under_it(browser, document_number):
-    # Phase D, leg D2 (working rule S9). Everything is read off the page a contractor sees: the summary at the top, and the rows below.
+def test_the_report_page_opens_with_four_facts_that_agree_with_the_records_under_them(browser, document_number):
+    # Decision d46, in place of working rule S9's paragraph. Everything is read off the page a contractor sees: the rows at the top, and the records below.
     answer = browser.get("/company/" + document_number)
-    summary = re.search(r"<p><strong>((Active|Inactive) with the state as of Oct 7, 2026\. ([^<]+?), on record since (\d{4})\. "
-                        r"(No flags found in the sources checked\.|(\d+) flags? found in 3 sources checked\.(?: (\d+) closed liens? (?:is|are) shown below\.)?))</strong></p>\n<p>([^<]+)</p>", answer.text)
-    assert summary, answer.text[:900]
-    _, status, entity_type, year, count_line, count, closed_named, next_paragraph = summary.groups()
+    rows = {row[0]: row[1:] for row in glance_of(answer.text)}
 
     def row(label):
         return re.search(rf'<tr><th scope="row">{label}</th><td class="as-recorded">([^<]*)</td></tr>', answer.text).group(1)
 
-    assert (status, entity_type, year) == (row("Status with the state"), row("Entity type"), row("Date on record")[:4])   # the same status, type and year as the table
-    cards = answer.text.count("<article>")
-    closed_liens = answer.text.count('<span class="label">Status:</span> closed')   # in these five reports the only closed records are federal liens
-    assert count_line == "No flags found in the sources checked." if cards == 0 else count == str(cards - closed_liens)   # the count is the flag cards on the page, closed liens aside (question Q36)
-    assert closed_named == (str(closed_liens) if closed_liens else None)  # the closed ones are named after the count (question Q101)
-    assert closed_liens == (1 if document_number == fx.LIEN_COMPANY else 0)
-    assert next_paragraph == W4_SENTENCE                                  # rule W4's sentence comes right after the summary line, in view (question Q127)
-    assert seen(answer.text).count(summary.group(1)) == 1 and answer.text.count("with the state as of") == 1   # the summary is on the page once, not a second time lower down
-    assert f"data published 2026-10-07{CUE}</button>" in answer.text      # the date in the summary is the record's published date, as the table has it
+    as_of, registration = rows["Florida registration"]
+    status, since = re.fullmatch(r"(Active|Inactive), on record since (.+)", registration).groups()
+    on_record = date.fromisoformat(row("Date on record")[:10])
+    assert status == row("Status with the state") and as_of == "as of Oct 7, 2026" and f"data published 2026-10-07{CUE}</button>" in answer.text
+    assert since == ("Jun 15, 2026" if document_number == fx.NEW_COMPANY else str(on_record.year))   # a company under a year old shows the whole date
+    cards = re.findall(r"<article>.*?</article>", answer.text, flags=re.DOTALL)
+    liens = [card for card in cards if "federal lien filing" in card]
+    closed = sum('<span class="label">Status:</span> closed' in card for card in liens)
+    expected = {(0, 0): ("None shown for this company",), (1, 1): ("1 open, 1 closed", "Open one filed Nov 16, 2026"), (1, 0): ("1 open", "Filed May 1, 2019")}
+    assert rows["Federal tax liens"] == ("as of Nov 16, 2026",) + expected[len(liens) - closed, closed]   # counted off the cards on the page
+    assert rows.get("Contractor licenses") == (("as of Nov 10, 2026", "1 license, inactive") if document_number == fx.LICENSE_COMPANY else None)   # and no row for a company with none
+    assert rows["Not checked"] == ("County liens, court cases and payment history",)
+    assert list(rows) == [label for label in ("Florida registration", "Federal tax liens", "Contractor licenses", "Not checked") if label in rows]
+    count = re.search(r"(\d+) flags? found in 3 sources checked\.", seen(answer.text))
+    assert int(count.group(1)) == len(cards) - closed if cards else "No flags found in the sources checked." in seen(answer.text)   # question Q36
     text = seen(answer.text)
-    order = [text.index(part) for part in (summary.group(1), "The records behind this summary", "Legal name", "Sources checked", "Not checked", "How this company was identified")]
-    assert order == sorted(order)                                         # the summary first, and the details under their heading
+    order = [text.index(part) for part in ("Not checked", "Open the state's own record", "What this report can miss", W4_SENTENCE, "The records behind this summary",
+                                           "Legal name", "Sources checked", "How this company was identified", "Report built 2026-11-24")]
+    assert order == sorted(order) and BANNED.findall(text) == []
     if cards:
-        assert text.index(summary.group(1)) < text.index("Flags") < text.index("The records behind this summary")   # the flags the summary counts come before the details
-    assert "<h2>The records behind this summary</h2>" in answer.text and BANNED.findall(text) == []
+        assert text.index(W4_SENTENCE) < text.index("Flags") < text.index("The records behind this summary")
+    assert f'<p class="open-record">{record_link(SUNBIZ, "Open the state&#39;s own record", document_number)}</p>' in answer.text   # it sends this company's document number
+
+
+def test_a_report_offers_the_way_back_to_the_results_only_when_a_search_led_to_it(browser):
+    line = '<p class="back" hidden><button type="button" class="as-link">Not the right company? Back to your results</button></p>\n<script src="/static/back.js" defer></script>'
+    link = re.search(r'href="(/company/T26000000001\?from=[^"]+)"', browser.post("/search", data={"note": NOTE}).text).group(1)
+    page = browser.get(link).text
+    assert page.count(line) == 1 and "/results/" not in page               # decision d44: the page people send each other says nothing about where the list is
+    for address in ("/company/" + fx.LIEN_COMPANY, "/company/" + fx.LIEN_COMPANY + "?from=not-a-real-token"):
+        assert "Back to your results" not in browser.get(address).text and "back.js" not in browser.get(address).text
 
 
 def test_the_report_page_states_every_company_fact_and_cites_the_company_record(browser):
@@ -1432,11 +1435,12 @@ def test_every_checked_source_and_every_unchecked_one_is_on_the_page(browser):
         assert label in text
     for item in ("Florida DBPR discipline records against construction license holders", "Duval County recorded liens, tax warrants and judgments (coming soon)") + wording.NOT_CHECKED_ALWAYS:
         assert f"<li>{item}</li>" in answer.text.replace("&#39;", "'")
-    assert text.index("Sources checked") < text.index("Not checked") < text.index("How this company was identified")
+    assert text.index("Sources checked") < text.rindex("Not checked") < text.index("How this company was identified")
 
 
 HOW = "How we matched these"                # the two summaries of a fold, typed out, not read from wording.py
 MORE = "More about this source"
+CAN_MISS = "What this report can miss"
 
 
 def test_a_report_folds_its_rule_sentences_and_source_notes_closed_and_keeps_every_link_and_line_in_view():
@@ -1447,21 +1451,22 @@ def test_a_report_folds_its_rule_sentences_and_source_notes_closed_and_keeps_eve
     answer = browser.get(link)
     page = folds_of(answer.text)
     report = fx.builder().build(fx.LIEN_COMPANY, None)
-    assert [fold["summary"] for fold in page.folds] == [MORE, MORE, MORE]   # one note per checked source
+    assert [fold["summary"] for fold in page.folds] == [CAN_MISS, MORE, MORE, MORE]   # rule W4's sentence, and one note per checked source
     assert not any(fold["open"] for fold in page.folds)                    # closed until opened
-    assert f"1 flag found in 3 sources checked. 1 closed lien is shown below. {W4_SENTENCE}" in page.outside   # rule W4's sentence stays in view after the summary line (question Q127)
-    for fold, (fact, note) in zip(page.folds, zip(report.sources_checked, report.sources_checked_more)):
+    assert page.folds[0]["text"] == W4_SENTENCE and W4_SENTENCE not in page.outside   # decision d46 answers question Q127: one tap away, right under the four facts
+    for fold, (fact, note) in zip(page.folds[1:], zip(report.sources_checked, report.sources_checked_more)):
         assert note and fold["text"].startswith(note) and note not in page.outside   # the source's note is folded ...
         assert (f"<li>{record_link(fact.source_url, fact.citation, fx.LIEN_COMPANY)}: data through "
                 in answer.text.replace("&#39;", "'"))                   # ... and its link stays in view, on its name, at the start of its own line
         assert f"{fact.citation}: data through " in page.outside
     assert "How this company was identified: from the business name" in page.outside   # a name search has no rule sentence, so nothing there folds
-    for line in ("Active with the state as of Oct 7, 2026.", "1 flag found in 3 sources checked.", "Sourced public-record facts, not advice.",
-                 "Court cases (coming soon)", "Fictitious names (the names a business trades under)", "Not checked"):
+    for line in ("Active, on record since 2019", "1 flag found in 3 sources checked.", "Sourced public-record facts, not advice.",
+                 "Court cases (coming soon)", "Fictitious names (the names a business trades under) that are not listed here, such as ones registered together with a person", "Not checked"):
         assert line in page.outside, line
     assert answer.text.count("<article>") >= 1 and page.articles_inside == 0   # every flag card stays in view
-    quiet = folds_of(browser.get("/company/" + fx.NO_FLAG_COMPANY).text)   # with no flag, the sentence is what keeps the line from reading as an all-clear
-    assert f"No flags found in the sources checked. {W4_SENTENCE}" in quiet.outside
+    quiet = folds_of(browser.get("/company/" + fx.NO_FLAG_COMPANY).text)   # with no flag
+    assert "No flags found in the sources checked." in quiet.outside and quiet.folds[0]["summary"] == CAN_MISS
+    assert "None shown for this company" in quiet.outside and "County liens, court cases and payment history" in quiet.outside   # and what keeps the first screen from reading as an all-clear
 
 
 def test_the_report_of_a_company_found_by_its_address_folds_the_rule_and_keeps_what_was_typed_in_view():
@@ -1511,7 +1516,7 @@ def test_folding_moves_text_and_changes_no_word_of_a_report():
         report = fx.builder().build(document_number, None)
         for fact in report.sources_checked:
             assert f"{' '.join(fact.text.split())} Source: {fact.citation} · {fact.fetched_text}" in unfolded, fact.citation
-        assert f"{report.summary} {W4_SENTENCE}" in unfolded
+        assert report.summary in unfolded and W4_SENTENCE in unfolded
         assert f"How this company was identified: {report.identification.text}" in unfolded
 
 
@@ -1796,8 +1801,8 @@ def test_a_report_shows_its_companys_trade_names_under_the_summary_each_linked_t
             '<li>' + record_link("https://dos.fl.gov/sunbiz/search/", "INVENTED ACORN &lt;b&gt;&amp;&lt;/b&gt; CO") + ' '
             '<span class="registration">Florida Division of Corporations fictitious name registration Z26000000001 · fetched 2026-12-03</span></li>') in page   # escaped, never markup
     text = seen(page)
-    assert text.index("Active with the state as of") < text.index("Also registered to trade under:") < text.index("The records behind this summary")
-    assert "<li>Fictitious names (the names a business trades under)</li>" in page   # question Q128: the report did not check them all
+    assert text.index("Active, on record since") < text.index("Also registered to trade under:") < text.index("The records behind this summary")
+    assert "<li>Fictitious names (the names a business trades under) that are not listed here, such as ones registered together with a person</li>" in page   # question Q128: the report did not check them all
     assert BANNED.findall(text) == []
     without = client_for(make()[0]).get("/company/" + fx.NO_FLAG_COMPANY).text
     assert 'class="trade-names"' not in without and "trade name registration" not in seen(without).lower()
@@ -2611,7 +2616,7 @@ def test_a_report_page_lists_every_license_under_the_flags_with_the_caveat_once_
             'A status that changed after the file was fetched is not here.</small></p>\n</section>') in page
     assert page.count("held by a person who qualifies the business") == 1    # the caveat once, whatever the number of licenses
     text = seen(page)
-    assert text.index("Active with the state as of") < text.index("Licensed as:") < text.index("The records behind this summary")
+    assert text.index("Active, on record since") < text.index("Licensed as:") < text.index("The records behind this summary")
     assert "CCC0000009" not in page and "suspended" not in page           # ruling R12: a status about discipline reaches no page
     assert "CCC0000006" not in page                                       # its date passed the day before the page was built
     # On a report with flags the licenses stand under them, and never between the summary and the flags.
@@ -2669,7 +2674,7 @@ def test_a_shortlist_card_shows_the_street_as_the_state_has_it_and_nothing_when_
 
 def test_a_report_page_says_the_principal_address_under_its_title_and_only_when_the_state_has_one(browser):
     answer = browser.get("/company/" + fx.LIEN_COMPANY)
-    head = answer.text[answer.text.index("<h1>"):answer.text.index('<section class="summary">')]
+    head = answer.text[answer.text.index("<h1 class="):answer.text.index('<section class="summary">')]
     # Laid out as a shortlist card lays it out (Dec 18, 2026): a pin, the street in title case, and the city and state under it.
     assert ('<p class="where">' + map_link("1+INVENTED+WAY%2C+BOYNTON+BEACH%2C+FL") + '<svg class="pin"' in head
             and '<span class="lines"><span class="unseen">Principal address: </span>' + map_street("1 Invented Way")
@@ -2679,7 +2684,7 @@ def test_a_report_page_says_the_principal_address_under_its_title_and_only_when_
     assert answer.text.count("1 INVENTED WAY, BOYNTON BEACH, FL 33426") == 1 and "33426" not in head
     # The fixture company with no address on record: the row says so, and the head of the page says nothing, and draws no pin.
     gaps = browser.get("/company/" + fx.GAPS_COMPANY)
-    gaps_head = gaps.text[gaps.text.index("<h1>"):gaps.text.index('<section class="summary">')]
+    gaps_head = gaps.text[gaps.text.index("<h1 class="):gaps.text.index('<section class="summary">')]
     assert "Principal address" not in gaps_head and "Not on record" not in gaps_head and "<svg" not in gaps_head
     assert '<tr><th scope="row">Principal address</th><td class="as-recorded">Not on record</td></tr>' in gaps.text
     # A street line that says "in care of" somebody, or holds no digit, is not repeated at the head, as a card does not show it,
@@ -2687,7 +2692,7 @@ def test_a_report_page_says_the_principal_address_under_its_title_and_only_when_
     base = next(company for company in fx.load_companies() if company.document_number == fx.LIEN_COMPANY)
     for line in ("C/O INVENTED PERSON 12 INVENTED WAY", "INVENTED PERSON"):
         held = client_for(make(companies=[replace(base, principal_address_1=line)])[0]).get("/company/" + fx.LIEN_COMPANY)
-        held_head = held.text[held.text.index("<h1>"):held.text.index('<section class="summary">')]
+        held_head = held.text[held.text.index("<h1 class="):held.text.index('<section class="summary">')]
         assert 'class="street' not in held_head and "PERSON" not in held_head.upper()
         assert '<span class="unseen">Principal address: </span><span class="place as-recorded">Boynton Beach, FL</span></span></p>' in held_head
         assert held.text.count(line) == 1 and f'<td class="as-recorded">{line}, BOYNTON BEACH, FL 33426</td>' in held.text
@@ -2719,7 +2724,7 @@ def test_a_map_link_is_googles_documented_search_address_with_the_address_url_en
 
 
 def report_head_of(html: str) -> str:
-    return html[html.index("<h1>"):html.index('<section class="summary">')]
+    return html[html.index("<h1 class="):html.index('<section class="summary">')]
 
 
 def test_the_address_on_a_card_and_at_the_head_of_a_report_is_one_link_to_a_map_in_a_new_tab_and_only_when_the_street_is_shown():
@@ -2739,7 +2744,7 @@ def test_the_address_on_a_card_and_at_the_head_of_a_report_is_one_link_to_a_map_
     whole = (r'<p class="where">' + re.escape(opening) + r'<svg class="pin"[^>]*>.*?</svg><span class="lines"><span class="unseen">Principal address: </span>'
              + re.escape(map_street("12 Invented Track Rd #4 &amp; &lt;5&gt;") + '<span class="unseen">, </span><span class="place as-recorded">Boynton Beach, FL</span>' + MAP_CUE + '</span></a></p>'))
     report = browser.get("/company/" + fx.LIEN_COMPANY).text
-    head = report[report.index("<h1>"):report.index('<section class="summary">')]
+    head = report[report.index("<h1 class="):report.index('<section class="summary">')]
     for where in (by_number[fx.LIEN_COMPANY], head):
         assert len(re.findall(whole, where)) == 1 and where.count("<a class=\"map-link\"") == 1   # one link, and the pin, the street and the city inside it
     assert report.count("google.") == 1                                   # the head's link and no other: the record's row further down is plain text

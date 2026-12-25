@@ -1,20 +1,26 @@
 {% extends "base.html" %}
 {% import "_links.html" as links with context %}
 {% block content %}
-<h1>{{ w.REPORT_TITLE.format(name=report.name) }}</h1>
-<p class="built"><small>{{ w.BUILT_ON.format(day=day(report.built_on)) }}</small></p>
-{# The principal address under the title, laid out as a shortlist card lays it out (Dec 18, 2026): the same record as the row of the company's record
+<h1 class="company">{{ report.name }}</h1>
+{# The principal address under the name, laid out as a shortlist card lays it out (Dec 18, 2026): the same record as the row of the company's record
    further down, which carries its source. No street line that a card would not show either (a care-of mark, or no digit); the city and state then stand alone.
-   Above it the "Trades as" pill of the card the report was opened from, and under it the card's tags: the status always, what matched when a name search led here. #}
+   Above it the "Trades as" pill of the card the report was opened from. The status is the first row of the panel, so it is no tag here (decision d46). #}
 {% if report.head_trade_name %}<p class="trades-as"><span class="trade-name"><span class="trade-label">{{ w.LABEL_TRADES_AS }}</span> <span class="as-recorded">{{ report.head_trade_name.text }}</span></span></p>
 {% endif %}{{ links.address_row(report.head_street, report.head_place) }}
-{% if report.head_status %}<p class="tags"><span class="tag{% if report.head_status.text == w.ACTIVE_TAG %} soft{% endif %}">{{ report.head_status.text }}</span>{% if report.head_label %} <span class="dot">·</span> <span class="tag">{{ report.head_label }}</span>{% endif %}</p>
+{% if report.caution %}<p class="caution"><strong>{{ report.caution }}</strong></p>
 {% endif %}<section class="summary">
-{% if report.caution %}<p class="caution"><strong>{{ report.caution }}</strong></p>{% endif %}
-<p><strong>{% for fact in report.headline %}{{ fact.text }} {% endfor %}{{ report.summary }}</strong></p>
-<p>{{ report.confirmed_only }}</p>
+<dl>
+{% for row in report.glance %}<div><dt><span>{{ row.label }}</span>{% if row.as_of %} <span>{{ w.GLANCE_AS_OF.format(day=long_day(row.as_of)) }}</span>{% endif %}</dt><dd>{{ row.fact.text }}{% if row.detail %} <small class="detail">{{ row.detail.text }}</small>{% endif %}</dd></div>
+{% endfor %}<div><dt>{{ w.HEADING_NOT_CHECKED }}</dt><dd>{{ report.glance_not_checked }}</dd></div>
+</dl>
 </section>
-{% if report.trade_names %}<section class="trade-names">
+<p class="open-record">{{ links.record_link(report.company_source, report.document_number, w.OPEN_RECORD) }}</p>
+<details class="fold"><summary>{{ w.FOLD_CAN_MISS }}</summary>
+<p>{{ report.confirmed_only }}</p>
+</details>
+{% if from_results %}<p class="back" hidden><button type="button" class="as-link">{{ w.BACK_TO_RESULTS }}</button></p>
+<script src="/static/back.js" defer></script>
+{% endif %}{% if report.trade_names %}<section class="trade-names">
 <p><strong>{{ w.TRADE_NAMES_LABEL }}:</strong></p>
 <ul>
 {% for fact in report.trade_names %}<li>{{ links.record_link(fact, text=fact.text) }} <span class="registration">{{ fact.citation }} · {{ fact.fetched_text }}</span></li>
@@ -22,6 +28,7 @@
 </section>
 {% endif %}{% if report.flags %}<section class="flags">
 <h2>{{ w.HEADING_FLAGS }}</h2>
+<p>{{ report.summary }}</p>
 {% for flag in report.flags %}<article>
 <h3>{{ flag.title }}</h3>
 <ul class="record">
@@ -55,7 +62,8 @@
 </section>
 {% endif %}<section class="records">
 <h2>{{ w.HEADING_RECORDS }}</h2>
-<table>
+{% if not report.flags %}<p>{{ report.summary }}</p>
+{% endif %}<table>
 <tbody>
 {% for label, fact in report.company %}<tr><th scope="row">{{ label }}</th><td class="as-recorded">{{ fact.text }}</td></tr>
 {% endfor %}<tr><th scope="row">{{ w.LABEL_COMPANY_SOURCE }}</th><td>{{ links.record_link(report.company_source, report.document_number, report.company_source.text) }} · {{ report.company_source.fetched_text }}</td></tr>
@@ -91,6 +99,7 @@
 </details>{% endif %}
 </section>
 {{ links.sunbiz_form(report.company_source, report.document_number) }}
+<p class="built"><small>{{ w.BUILT_ON.format(day=day(report.built_on)) }}</small></p>
 <p class="disclaimer"><em>{{ report.disclaimer }}</em></p>
 <p class="action"><a href="/">{{ w.SEARCH_AGAIN }}</a></p>
 {% endblock %}
