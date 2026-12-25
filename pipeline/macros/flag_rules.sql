@@ -165,10 +165,14 @@
         -- greatest returns NULL if either side is NULL, so coalesce gives it
         -- the first value again when there is no such file.
 
-        'Open or closed is read from the state''s federal lien files through '
+        case when a.is_other_number
+             then 'The street number on this lien differs from the one in the company''s principal address. ' else '' end
+            || 'Open or closed is read from the state''s federal lien files through '
             || to_char(t.through_date, 'YYYY-MM-DD')
             || '. A release or a refiling filed after that date is not reflected. The state''s files carry no dollar amount.' as caveat,
-        -- Two single quotes inside a text value make one apostrophe.
+        -- Two single quotes inside a text value make one apostrophe. The first
+        -- sentence is ruling R40: a lien is linked by name and ZIP code, so
+        -- the reader is told when the street number is another one.
 
         {% if possible_match -%}
         coalesce(pr.is_shown, false)                 as is_shown,
@@ -195,6 +199,9 @@
     inner join {{ ref('int_federal_liens_status') }} as s
         on s.filing_doc_number = l.source_record_id
     cross join lien_files_through as t
+    left join {{ ref('int_federal_lien_streets') }} as a
+        on  a.source_record_id = l.source_record_id
+        and a.document_number = l.document_number
     left join manifest as mf
         on mf.source = 'sunbiz_flr' and mf.source_file = s.filing_source_file
     left join manifest as mr
