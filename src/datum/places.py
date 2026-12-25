@@ -700,33 +700,6 @@ def place_that_fits(found: Found, candidate: Candidate, fit: Fit, city: str = ""
     return "city" if any(same_city(city, town) for town in towns if town) else "area"
 
 
-ONE_NUMBER = re.compile(r"\s*(\d+)\s+(?!(?:[-&/,+]|(?:AND|TO|THRU|THROUGH)\b|\d+(?:[\s/]|$)))", re.IGNORECASE)   # a line that begins with one plain house number: not 100-110, 100 & 102 or 950 1/2
-
-
-def surely_another_number(typed: str, on_record: str) -> bool:
-    """True when both lines begin with one plain house number, and the typed one stands nowhere in the record's. 104 may be in 100-110 PALM RD, and ONE TOWER CT may be 1."""
-    numbers = [ONE_NUMBER.match(line) for line in (typed, on_record)]
-    return all(numbers) and int(numbers[0][1]) not in map(int, re.findall("[0-9]+", on_record))
-
-
-ONLY_A_UNIT = re.compile(r"\W*(?:(?:STE|SUITE|UNIT|BLDG|BUILDING|APT|APARTMENT|RM|ROOM|FL|FLOOR)\b\W*|#\W*)[A-Z0-9-]{0,8}\W*|\W*[0-9]+(?:ST|ND|RD|TH) FL(?:OOR)?\W*", re.IGNORECASE)
-
-
-def may_be_a_range(site: Place) -> bool:
-    """True when the unit on a location's record may be the end of its house number: the mart reads 5840-5850 PALM RD as house 5840, unit 5850."""
-    first, last = site.house_number or "", site.unit or ""
-    return first.isdigit() and last.isdigit() and len(first) == len(last) and 0 < int(last) - int(first) < 100
-
-
-def surely_on_no_record(found: Found, candidate: Candidate, street: str) -> bool:
-    """True when every address line Datum read for this company has another house number than the typed one. One line that can't settle it is enough for "may be"."""
-    company, number = candidate.company, candidate.company.document_number
-    second = company.principal_address_2 or ""
-    lines = [company.principal_address_1 or ""] + ([second] if second.strip() and not ONLY_A_UNIT.fullmatch(second) else [])
-    records = [record for site in found.sites.get(number, ()) + found.by_name.get(number, ()) + found.unlisted.get(number, ()) for record in site.records]
-    return found.all_read and all(surely_another_number(street, line) for line in lines + [record.street for record in records]) and not any(map(may_be_a_range, records))
-
-
 def names_an_area(place: str) -> bool:
     """True when what was typed as a city is a county or a region, which no city on record can be compared with."""
     words = name_key(place).removeprefix("THE ")

@@ -31,7 +31,7 @@ from typing import Protocol                 # a Protocol describes an interface:
 
 from datum import wording                   # every fixed sentence and label
 from datum.models import AddressCandidate, Candidate, Difference, Fact, Flag, Glance, Identification, Report, SiteOnPage, SitesInReport, SitesOnCard
-from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, names_an_area, nearest_first, on_typed_street, place_that_fits, place_typed, principal_lines, split_unit, surely_on_no_record
+from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, names_an_area, nearest_first, on_typed_street, place_that_fits, place_typed, principal_lines, split_unit
 from datum.search import COMPANY_COLUMNS, HOME_UNIT_WORDS, OFFICE_UNIT_WORDS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, same_city, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, words_as_written, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
@@ -560,8 +560,9 @@ def with_difference(card: Candidate, search: Found, found: SearchCandidate, fit:
 
     The typed address stands beside the one the card shows first: a location in or near the
     typed place, or else the principal address. A street line the card leaves out (a care-of
-    mark, or no digit) is not printed here either. A city is never more than "may be"
-    different, because people type a neighborhood or the town next door: Mandarin is in Jacksonville.
+    mark, or no digit) is not printed here either. It always says "may be": 5844 can
+    stand inside 5840-5850, Mandarin is in Jacksonville, and three reviews of a rule for when to
+    be sure each found lines that claimed too much. Both addresses are there to compare.
     """
     on_street, company = has_typed_street(search, found, city, zip_code, street), found.company
     if on_street or on_street is None and fit.agrees is not False:
@@ -580,12 +581,11 @@ def with_difference(card: Candidate, search: Found, found: SearchCandidate, fit:
     another_city = bool(city.strip() and town) and not (same_city(city, town) or names_an_area(city) or place_that_fits(search, found, fit, city, zip_code, street) == "city")
     if not (another_street or another_city):
         return card
-    sure = another_street and surely_on_no_record(search, found, street)
     typed = ", ".join(part for part in (wording.title_case(street) if another_street else "", wording.title_case(city) if another_city else "") if part)
     recorded = ", ".join(part for part in (wording.title_case(line) if another_street else "", wording.place_title_case(place) if another_city else "") if part)
     text = (wording.DIFFERENT_LOCATION if location else wording.DIFFERENT_PRINCIPAL).format(typed=typed, recorded=recorded)
     return card.model_copy(update={"different": Difference(
-        headline=(wording.DIFFERENT if sure else wording.MAY_BE_DIFFERENT)[another_street, another_city],
+        headline=wording.MAY_BE_DIFFERENT[another_street, another_city],
         detail=(location.place if another_city else on_record).model_copy(update={"text": text}) if location else company_fact(company, text),
         says_the_place=another_city or not (city.strip() or zip_code))})
 

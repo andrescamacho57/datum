@@ -334,9 +334,8 @@ def test_the_words_of_the_redesigned_card_are_held_here_as_literal_text_and_hold
     assert list(wording.MATCH_LABELS.values()) == [
         "Name and place match", "Name and city match", "Name and area match", "Name and place match different records", "Only the name matches", "Name matches",
         "Similar name, place matches", "Similar name, city matches", "Similar name, area matches", "Similar name only", "Similar name"]   # decisions d42 and d47
-    assert (wording.DIFFERENT, wording.MAY_BE_DIFFERENT) == (
-        {(True, False): "The street is different.", (True, True): "The address is different."},
-        {(True, False): "The street may be different.", (False, True): "The city may be different.", (True, True): "The address may be different."})
+    assert wording.MAY_BE_DIFFERENT == {
+        (True, False): "The street may be different.", (False, True): "The city may be different.", (True, True): "The address may be different."}
     assert (wording.DIFFERENT_PRINCIPAL, wording.DIFFERENT_LOCATION) == ("You typed {typed}. The state has {recorded}.", "You typed {typed}. Its location on record is at {recorded}.")
     assert (wording.LABEL_TRADES_AS, wording.FOLD_HOW_MATCHED, wording.MATCHING_RULES_LINK) == ("Trades as", "How we matched these", "Read the matching rules")
     assert (wording.count_text(1, wording.ONE_COMPANY_MORE_ONE, wording.ONE_COMPANY_MORE_MANY), wording.count_text(4, wording.ONE_COMPANY_MORE_ONE, wording.ONE_COMPANY_MORE_MANY)) == ("No, show 1 other company", "No, show 4 other companies")

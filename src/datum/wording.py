@@ -415,9 +415,8 @@ MATCH_CAUTIONS = {
     (False, False): "The name is only similar to the one you typed, and nothing Datum compared puts this company in the place you typed. Check that this is the company you mean.",
     (False, None): "The name is only similar to the one you typed, and you gave no house number, city or ZIP code to compare. Check that this is the company you mean.",
 }
-# What stands on a card and on a report when the typed address is not the one on record (decision d47). It says what was typed and what the record has, and leaves
-# the judging to the reader. "May be" stands where a comparison of two lines can't settle it: a post office box, ONE for 1, 5844 in 5840-5850, a typing slip, or a city alone, because people type a neighborhood.
-DIFFERENT = {(True, False): "The street is different.", (True, True): "The address is different."}
+# What stands on a card and on a report when no record of the company matched the typed address (decision d47). It shows what was typed and what the record has, and
+# leaves the judging to the reader. It never says "is different": 5844 can stand inside 5840-5850, and three reviews of a rule for when to be sure each found it wrong.
 MAY_BE_DIFFERENT = {(True, False): "The street may be different.", (False, True): "The city may be different.", (True, True): "The address may be different."}
 DIFFERENT_PRINCIPAL = "You typed {typed}. The state has {recorded}."
 DIFFERENT_LOCATION = "You typed {typed}. Its location on record is at {recorded}."

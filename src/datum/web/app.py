@@ -499,7 +499,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             with open_backends() as (search_backend, report_backend, places_backend):
                 business_name, zip_code = name_or_zip_code(search_backend, business_name, zip_code, extracted.name_with_zip)
                 pool = search_pool(search_backend, business_name, city, zip_code=zip_code)
-                found_sites = or_else(lambda: with_sites(places_backend, pool, business_name, city, zip_code, street), Found(pool, all_read=False))   # leg N2
+                found_sites = or_else(lambda: with_sites(places_backend, pool, business_name, city, zip_code, street), Found(pool))   # leg N2
                 short = shortlist(found_sites.pool, city_given=bool(city))
                 fits = what_fits(found_sites, business_name, city, zip_code, street)
                 alone = only_fit(found_sites.pool, fits)
@@ -517,7 +517,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                     log.warning("the license read failed: %s", type(error).__name__)
                     licenses = {}
                 # A street can stand on the second address line, which the search doesn't read (decision d47). A failed read costs only this comparison.
-                second_lines = {} if not street else or_else(lambda: {number: full.principal_address_2 for found in short.candidates if (full := report_backend.company(number := found.company.document_number))}, None)
+                second_lines = {} if not street else or_else(lambda: {number: full.principal_address_2 for found in short.candidates if (full := report_backend.company(number := found.company.document_number))}, {})
         except Exception as error:          # the database cannot be reached, or the search took too long
             log.warning("the search failed: %s", type(error).__name__)
             message = site_text.LIMIT_TIME if isinstance(error, limits.SearchTookTooLong) else wording.SEARCH_UNAVAILABLE
@@ -537,9 +537,11 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             message = wording.nobody_found_text(at_address is not None, at_address is not None and at_address.too_many, bool(city))
             return page(request, "message.html", heading=wording.SEARCH_HEADING, message=message, read_as=read_as, form=True, counts=left_out)
 
-        listed = [replace(found, company=replace(found.company, principal_address_2=(second_lines or {}).get(found.company.document_number))) for found in short.candidates]
-        addresses = found_sites if second_lines is not None else replace(found_sites, all_read=False)   # an unread line may be the typed street
-        fits |= {found.company.document_number: on_second_line(fits[found.company.document_number], found, city, zip_code, street) for found in listed}
+        listed = [replace(found, company=replace(found.company, principal_address_2=second_lines.get(found.company.document_number))) for found in short.candidates]
+        without = fits
+        fits = fits | {found.company.document_number: on_second_line(fits[found.company.document_number], found, city, zip_code, street) for found in listed}
+        if any(found.company.status_code == "A" and fits[found.company.document_number].at_street and not without[found.company.document_number].at_street for found in listed if found.company.document_number != alone):
+            alone = ""                      # another active company is at the typed street after all, so neither stands alone
         sites = {found.company.document_number: found_sites.sites.get(found.company.document_number, ()) for found in short.candidates}
         place_given = bool(city or zip_code)
 
@@ -551,7 +553,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             made = labelled(with_licenses(candidate_for_page(found, level, short.city_given), licenses.get(number, []), on))
             made = or_else(lambda: with_locations(made, sites[number], business_name, zip_code, place_given, found_sites.measured_from, found_sites.all_read, found.zip_match), made)
             if compared:                    # a street with no house number, and no city or ZIP code beside it, is no place to compare
-                made = or_else(lambda: with_difference(made, addresses, found, fits[number], city, zip_code, street), made)
+                made = or_else(lambda: with_difference(made, found_sites, found, fits[number], city, zip_code, street), made)
             return explained(made, found)
 
         def explained(made, found):         # why it is on the list, from the same comparison as its label
