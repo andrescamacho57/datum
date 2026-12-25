@@ -95,7 +95,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException   # wha
 from datum import wording
 from datum.models import Fact, Identification, SiteOnPage, read_extracted
 from datum.places import AtAddress, Found, PlacesBackend, Site, companies_of, only_fit, sites_at, stands_alone, what_fits, with_sites, without_inactive
-from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, registration_fact, site_for_page, with_licenses, with_locations, with_reasons
+from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, registration_fact, site_for_page, sites_in_report, with_licenses, with_locations, with_reasons
 from datum.search import AddressMatches, SearchBackend, address_after_no_name, address_search, everyone_by_that_name, evidence, has_zip_code, name_or_zip_code, search_kind, search_pool, shortlist, street_parts, trade_name_evidence
 from datum.web import limits, site_text
 
@@ -583,8 +583,9 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         """The report for one company. The `from` part of the address is a random token from a shortlist, or absent."""
         identification = picks.get(request.query_params.get("from"), document_number)
         try:
-            with open_backends() as (_, report_backend, _):
+            with open_backends() as (_, report_backend, places_backend):
                 report = ReportBuilder(report_backend, today).build(document_number, identification)
+                report = report.model_copy(update={"sites": or_else(lambda: sites_in_report(places_backend, report.document_number, identification), None)})
         except CompanyNotFound:             # not the shape of a document number, or no such company: a plain 404
             return page(request, "message.html", status=404, heading=wording.NOT_FOUND_HEADING, message=wording.NOT_FOUND, form=False)
         except Exception as error:          # the database cannot be reached, or no source may be shown

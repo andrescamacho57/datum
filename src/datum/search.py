@@ -163,6 +163,7 @@ class Company:
     source_url: str                         # the official page to check the record on (CLAUDE.md rule 3)
     fetched_at: datetime                    # when Datum fetched that file, UTC (CLAUDE.md rule 3)
     fetched_at_is_approximate: bool         # True when that time is an estimate
+    principal_address_2: str | None = None  # the second address line. Only a report reads it, so no search fetches it and it is not in COMPANY_COLUMNS
 
     def __post_init__(self) -> None:        # runs right after __init__: refuse a company that breaks rule 3
         if "://" not in (self.source_url or ""):                   # must be a full address: scheme://host/path
@@ -1646,7 +1647,7 @@ def shortlist(pool: list[Candidate], city_given: bool, limit: int = SHORTLIST_SI
     )
 
 
-COMPANY_COLUMNS = (                         # the columns of company_search, in the order Company's fields are declared
+COMPANY_COLUMNS = (                         # the columns of company_search, in the order Company's fields are declared. The second address line, its last field, is the report's own
     "document_number", "entity_name", "name_key", "status_code", "filing_type", "file_date",
     "principal_address_1", "principal_city", "principal_state", "principal_zip",
     "published_on", "source_url", "fetched_at", "fetched_at_is_approximate",
@@ -1910,7 +1911,7 @@ class PostgresBackend:
 
 
 def company_from_row(row) -> Company:
-    """One database row, in COMPANY_COLUMNS order, as a Company whose fetch time is in UTC.
+    """One database row, in COMPANY_COLUMNS order, as a Company whose fetch time is in UTC. A report's row has the second address line behind it.
 
     A fetch time that arrives with another zone is the same moment written differently, so
     it is converted. One that arrives with NO zone is ambiguous, and Company refuses it.

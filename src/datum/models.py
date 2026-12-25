@@ -140,6 +140,16 @@ class SitesOnCard(Frozen):
     trades_as: Fact | None = None           # the name on the record of the first location, for an active company: it holds every typed word and is not the company's own name
 
 
+class SitesInReport(Frozen):
+    """The locations of one company in its report (question Q159). A company with none has no such object."""
+
+    heading: str                            # how many are on record, or no number when not all were read
+    first: tuple[SiteOnPage, ...]           # the ones that stand open
+    others: tuple[SiteOnPage, ...] = ()     # the ones in the fold
+    others_line: str = ""                   # the fold's summary
+    not_listed: str = ""                    # how many the fold leaves out. "" when none
+
+
 class Candidate(Frozen):
     """One company on the shortlist, as a page shows it. Everything it says about the company is a Fact, so it carries its source."""
 
@@ -280,8 +290,8 @@ class Report(Frozen):
     headline: tuple[Fact, Fact]             # the summary's first two sentences (rule S9): the status as of the published date, and the entity
                                             # type with the year on record. Each is a Fact, built from the same values as the rows below
     company: tuple[tuple[str, Fact], ...]   # the company's own record: (label, fact) rows in display order
-    head_street: Fact | None = None         # the street line under the title, as a shortlist card shows it (Dec 18, 2026): None when the record has no street line
-    # or one a card would not show either, a care-of mark or no digit (report_builder.street_for_card). The address row of the table below is unchanged.
+    head_street: Fact | None = None         # the street under the title, from the record's two address lines (report_builder.street_for_head). None when it has none, or only
+    # lines that a card would not show either: a care-of mark or no digit. The address row of the table below shows both lines whole.
     head_place: Fact | None = None          # the city and state under it, shown also when the street is not (question Q140). None when the record has no principal city
     # The pill and the tags of a shortlist card, at the head of the page too (Dec 18, 2026). The pill is one of `trade_names` below, the one the
     # search matched, so its source stands on the same page; None when the report was not opened from such a card or its own list does not hold that registration.
@@ -306,6 +316,7 @@ class Report(Frozen):
     identification_matched: tuple[Fact, ...] = ()
     matched_at: SiteOnPage | None = None    # Identification.matched_at and matched_by, shown right under the identification line
     matched_by: Fact | None = None
+    sites: SitesInReport | None = None      # the company's locations on record. The web app adds them, and the terminal's report has none
     trade_names: tuple[Fact, ...] = ()      # leg J1: the names the company is registered to trade under, each citing its registration
     licenses: tuple[Fact, ...] = ()         # leg K1: the DBPR contractor licenses that name the company and are current and active in DBPR's file. () when none
 

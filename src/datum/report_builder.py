@@ -30,9 +30,9 @@ from datetime import date, datetime, timezone   # dates on the record, fetch tim
 from typing import Protocol                 # a Protocol describes an interface: "anything with these methods"
 
 from datum import wording                   # every fixed sentence and label
-from datum.models import AddressCandidate, Candidate, Fact, Flag, Identification, Report, SiteOnPage, SitesOnCard
-from datum.places import AT_THE_ADDRESS, AtAddress, Fit, Place, Sign, Site
-from datum.search import COMPANY_COLUMNS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, words_as_written, zip_code_matches
+from datum.models import AddressCandidate, Candidate, Fact, Flag, Identification, Report, SiteOnPage, SitesInReport, SitesOnCard
+from datum.places import AT_THE_ADDRESS, MOST_SITES, AtAddress, Fit, Place, PlacesBackend, Sign, Site, nearest_first, place_typed
+from datum.search import COMPANY_COLUMNS, HOME_UNIT_WORDS, OFFICE_UNIT_WORDS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, words_as_written, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
 DOCUMENT_NUMBER = re.compile(r"[A-Z0-9]{5,12}")
@@ -218,6 +218,22 @@ def street_for_card(line: str | None) -> str:
     return street
 
 
+UNIT_LINE = re.compile(r"#|(" + "|".join(OFFICE_UNIT_WORDS + HOME_UNIT_WORDS) + r")([^A-Z]|$)", re.IGNORECASE)   # how a line that is only a suite or a unit begins
+
+
+def street_for_head(company: Company) -> str:
+    """The street under a report's title: the address lines that street_for_card lets through, or "" when there is none.
+
+    On about 1 in 7 records with a second line, the first is a care-of line or has no digit, and the street is the second.
+    But the name of a care-of line can run on into the second ("C/O", then a person and the street), and the head's street
+    also goes to the map link. So the second line has to begin with a number, or name a unit behind a first line that is shown.
+    """
+    first, second = street_for_card(company.principal_address_1), street_for_card(company.principal_address_2)
+    if not (second[:1].isdigit() or first and UNIT_LINE.match(second)):
+        second = ""
+    return ", ".join(line for line in (first, second) if line)
+
+
 def place_for_card(company: Company) -> str:
     """The city and state of a principal address as a card and the head of a report show them, as the state has them, or "" when the record has no city."""
     if not company.principal_city:          # no city on record: no place is shown, and a state alone is not one
@@ -300,8 +316,8 @@ def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool,
 
 
 def address_text(company: Company) -> str:
-    """A company's principal address on one line, as the state has it: street, city, then state and ZIP code. Empty when the state has none."""
-    street_and_city = ", ".join(part for part in (company.principal_address_1, company.principal_city) if part)
+    """A company's principal address on one line, as the state has it: both street lines, city, then state and ZIP code. Empty when the state has none."""
+    street_and_city = ", ".join(part for part in (company.principal_address_1, company.principal_address_2, company.principal_city) if part)
     state_and_zip = " ".join(part for part in (company.principal_state, company.principal_zip) if part)
     return ", ".join(part for part in (street_and_city, state_and_zip) if part)
 
@@ -337,6 +353,7 @@ def with_licenses(candidate: Candidate, rows: list[LicenseRow], on: date) -> Can
     return candidate.model_copy(update={"licenses": facts}) if facts else candidate
 
 
+MOST_OPEN = 3                               # how many of a company's locations stand open in its report. The others wait in a fold, because a report is read on a phone
 MOST_IN_FOLD = 25                           # how many of a company's other locations a card lists. A chain can have over a thousand
 ZIP_REACH = 10                              # miles. 99 in 100 permits stand within 8.2 of the middle of their ZIP code, so a location that is only placed by its ZIP code can be this far from where it was put
 
@@ -531,6 +548,24 @@ def with_reasons(card: Candidate, found: SearchCandidate, fit: Fit, business_nam
     return card.model_copy(update={"why": why, "reasons": reasons})
 
 
+def sites_in_report(backend: PlacesBackend, document_number: str, identification: Identification | None) -> SitesInReport | None:
+    """The company's locations on record for its report, in the order of its card, with the first MOST_OPEN standing open. None when no record lists one.
+
+    The page doesn't say how they are sorted: three reviews found such a sentence untrue in rare cases (question Q163)."""
+    business_name, city, zip_code, street = (identification.business_name, identification.city, identification.zip_code, identification.street) if identification else ("", "", "", "")
+    records = backend.of_companies([document_number], city, zip_code)
+    if not records:
+        return None
+    sites, all_read = nearest_first(records, place_typed(backend, records, city, zip_code, street), Sign.read(business_name)), len(records) < MOST_SITES
+    first, others = (tuple(site_for_page(site, typed_zip=zip_code) for site in part) for part in (sites[:MOST_OPEN], sites[MOST_OPEN:MOST_OPEN + MOST_IN_FOLD]))
+    not_listed = len(sites) - len(first) - len(others)
+    return SitesInReport(
+        heading=wording.count_text(len(sites), wording.SITES_ONE, wording.SITES_MANY) if all_read else wording.SITES_SOME,
+        first=first, others=others,
+        others_line="" if not others else wording.count_text(len(sites) - len(first), wording.REPORT_SITES_ONE_MORE, wording.REPORT_SITES_MORE) if all_read else wording.REPORT_SITES_SOME_MORE,
+        not_listed="" if not_listed <= 0 else wording.SITES_NOT_LISTED.format(count=not_listed) if all_read else wording.SITES_NOT_LISTED_SOME,
+    )
+
 
 def company_fact(company: Company, text: str) -> Fact:
     """A statement about a company, or worked out from its record, as a Fact with that record's source and fetch time."""
@@ -707,7 +742,7 @@ class ReportBuilder:
             # The head of the page repeats the address for a reader telling namesakes apart, laid out as a card lays it out and
             # under a card's rule: a street line with a care-of mark or no digit is not repeated, and the city and state then
             # stand alone (question Q140). The row below still shows the record whole.
-            head_street=fact(street_for_card(company.principal_address_1)) if street_for_card(company.principal_address_1) else None,
+            head_street=fact(street_for_head(company)) if street_for_head(company) else None,
             head_place=fact(place_for_card(company)) if place_for_card(company) else None,
             # The pill is taken from the report's own list of trade names, by the registration number the search matched, and never from
             # the search itself: a registration that list does not hold gets no pill (the list keeps only registrations linked to the company
@@ -817,7 +852,12 @@ def render_markdown(report: Report) -> str:
 class PostgresReportBackend:
     """Reads five tables from Postgres. Every value a person supplies travels as a parameter, never as SQL text."""
 
-    COMPANY_SQL = f"select {', '.join(COMPANY_COLUMNS)} from company_search where document_number = %(document_number)s"
+    COMPANY_SQL = (
+        f"select {', '.join(COMPANY_COLUMNS)}, to_jsonb(company_search) ->> 'principal_address_2' "
+        "from company_search where document_number = %(document_number)s"
+    )
+    # The second address line is read through to_jsonb, which turns the row into JSON: a database loaded before
+    # that column existed then gives NULL, where naming the column would be an error and no report would open.
     FLAGS_SQL = f"select {', '.join(FLAG_COLUMNS)} from company_flags where document_number = %(document_number)s and is_shown"
     SOURCES_SQL = f"select {', '.join(SOURCE_COLUMNS)} from source_coverage order by list_order"
     TRADE_NAME_COLUMNS = "registration_number, trade_name, source_url, fetched_at, fetched_at_is_approximate"

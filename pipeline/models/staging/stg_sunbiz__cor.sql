@@ -104,6 +104,11 @@ parsed as (
         trim(substr(line, 221, 42))                   as principal_address_1,
         -- Characters 221–262: first street line of the main business address.
 
+        nullif(trim(substr(line, 263, 42)), '')       as principal_address_2,
+        -- Characters 263–304: second line of the same address, often a suite,
+        -- and the street itself when the first line is a "C/O". nullif makes a
+        -- blank line a true NULL: about 3 in 4 companies have none.
+
         trim(substr(line, 305, 28))                   as principal_city,
         -- Characters 305–332: city of the main business address.
 
