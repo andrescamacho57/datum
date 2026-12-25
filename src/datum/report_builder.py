@@ -685,10 +685,13 @@ class ReportBuilder:
         if on_record is not None and one_year_before(built_on) <= on_record <= built_on:   # the rule: date on record within 12 months
             # A date in the future is not "within 12 months". It is shown in the company's own
             # record, with its "may be an effective date" note, and it raises no flag.
+            title, text, caveat = wording.FLAG_NEW_TITLE, wording.FLAG_NEW_TEXT, wording.FLAG_NEW_CAVEAT
+            if company.filing_type in wording.OUT_OF_STATE_TYPES:   # only its Florida registration is new (decision d43)
+                title, text, caveat = wording.FLAG_NEW_IN_FLORIDA_TITLE, wording.FLAG_NEW_IN_FLORIDA_TEXT, wording.FLAG_NEW_IN_FLORIDA_CAVEAT
             flags.append(Flag(
-                kind="company_record", flag_type="new_company", title=wording.FLAG_NEW_TITLE,
-                fact=fact(wording.FLAG_NEW_TEXT.format(day=wording.day_text(on_record))), fact_date=on_record,
-                status=None, status_note=None, caveat=wording.FLAG_NEW_CAVEAT,
+                kind="company_record", flag_type="new_company", title=title,
+                fact=fact(text.format(day=wording.day_text(on_record))), fact_date=on_record,
+                status=None, status_note=None, caveat=caveat,
             ))
         return tuple(flags)
 
@@ -774,7 +777,7 @@ class PostgresReportBackend:
         f"select {TRADE_NAME_COLUMNS} from company_trade_names where document_number = %(document_number)s "
         "and status = 'active' and expiration_date >= %(on)s and linked_by_document_number"
     )
-    # Leg J1. Active; not expired on the day the report is built, which is the search's own rule (search.py: the state's
+    # Leg J1. Active; not expired on the day the report is built, the search's rule too, whose day still ends in UTC (search.py: the state's
     # letter can still say active for a registration whose date has passed, and a page must not say a company "is
     # registered" under a name that ran out), and which a NULL date fails too; and a registration that names the company
     # by its document number. The primary key's index finds a company's rows.
