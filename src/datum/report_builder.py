@@ -582,7 +582,12 @@ def with_difference(card: Candidate, search: Found, found: SearchCandidate, fit:
     another_street = on_street is False and bool(line) and not on_typed_street(lines, street)
     another_city = bool(city.strip() and town) and not (same_city(city, town) or names_an_area(city) or place_that_fits(search, found, fit, city, zip_code, street) == "city")
     if not (another_street or another_city):
-        return card
+        # The record has an address line, and none that a card may print (a care-of line, or no digit). The report's own row has it whole.
+        unseen = principal_lines(company) if on_street is False and not line else []
+        if not unseen or on_typed_street(unseen, street):
+            return card
+        text = wording.STREET_IN_REPORT.format(typed=wording.title_case(street).rstrip("."))
+        return card.model_copy(update={"different": Difference(headline=wording.CHECK_THE_STREET, detail=company_fact(company, text), says_the_place=False)})
     typed = ", ".join(part for part in (wording.title_case(street) if another_street else "", wording.title_case(city) if another_city else "") if part)
     recorded = ", ".join(part for part in (wording.title_case(line) if another_street else "", wording.place_title_case(place) if another_city else "") if part)
     text = (wording.DIFFERENT_LOCATION if location else wording.DIFFERENT_PRINCIPAL).format(typed=typed.rstrip("."), recorded=recorded.rstrip("."))   # the sentence brings its own period: "700 UNIVERSE BLVD."
@@ -590,6 +595,15 @@ def with_difference(card: Candidate, search: Found, found: SearchCandidate, fit:
         headline=wording.MAY_BE_DIFFERENT[another_street, another_city],
         detail=(location.place if another_city else on_record).model_copy(update={"text": text}) if location else company_fact(company, text),
         says_the_place=another_city or not (city.strip() or zip_code))})
+
+
+def difference_in_report(identification: Identification) -> Difference | None:
+    """The line of with_difference() as the report shows it. A card points to the report for an address it can't print, and the report points to its own row."""
+    different = identification.different
+    if different is None or different.headline != wording.CHECK_THE_STREET:
+        return different
+    text = wording.STREET_BELOW.format(typed=wording.title_case(identification.street).rstrip("."))
+    return different.model_copy(update={"detail": different.detail.model_copy(update={"text": text})})
 
 
 def sites_in_report(backend: PlacesBackend, document_number: str, identification: Identification | None) -> SitesInReport | None:
@@ -833,7 +847,7 @@ class ReportBuilder:
             sources_checked_more=tuple(row.data_through_note.strip() for row in sources if row.is_shown), identification_more=identified_more,
             identification_groups=identified_groups, identification_matched=identified_matched, matched_at=identification.matched_at if identification else None,
             matched_by=identification.matched_by if identification else None, trade_names=trade_names, licenses=licenses,
-            caution=caution, different=identification.different if identification else None,
+            caution=caution, different=difference_in_report(identification) if identification else None,
             # The head of the page repeats the address for a reader telling namesakes apart, laid out as a card lays it out and
             # under a card's rule: a street line with a care-of mark or no digit is not repeated, and the city and state then
             # stand alone (question Q140). The row below still shows the record whole.
