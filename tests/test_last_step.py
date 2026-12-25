@@ -13,7 +13,7 @@ import datum.web.app as web
 from datum.last_step import last_step, put_in_order
 from datum.models import Extracted
 from datum.name_ranking import read_fields
-from datum.places import FakePlaces, with_sites
+from datum.places import FakePlaces, what_fits, with_sites
 from datum.search import FakeBackend, TradeName, rank
 from test_name_ranking import MIDDLES, FakeNameLookup, row
 from test_places import FETCHED, company, place
@@ -49,13 +49,42 @@ def test_a_company_that_shares_only_the_typed_town_or_street_is_a_stranger(typed
     assert put_in_order(lookup, FakePlaces([], [owner]).companies, [], read_fields(lookup, typed, town, "", street), typed, town).pool == []
 
 
-def test_a_note_with_an_address_whose_name_found_nobody_goes_on_to_the_address_unless_the_name_is_in_that_place():
-    away, there = company("T1", "QUILL HARBOR LLC", city="MIAMI", zip_code="33101"), company("T2", "QUILL HARBOR WORKS LLC", city="SAINT JOHNS", zip_code="32259")
-    def pool(*rows):
-        lookup = FakeNameLookup(rows)
-        return numbers(put_in_order(lookup, FakePlaces([], [away, there]).companies, [], read_fields(lookup, "Quill Harbor Painting", "", "32259", "814 A1A"), "Quill Harbor Painting", "", "32259").pool)
-    assert pool(row("T1", away.entity_name, "33101", "MIAMI")) == []
-    assert pool(row("T1", away.entity_name, "33101", "MIAMI"), row("T2", there.entity_name)) == ["T2"]
+def test_a_stranger_with_the_shopping_center_in_its_name_stays_out_and_a_slip_in_the_rarest_word_does_not():
+    center, slip = company("T1", "PALM SHORES TOWN CENTER HOTEL LLC", zip_code="32259"), company("T2", "ZORBLATT PALM SHORES TOWN CENTER LLC", zip_code="32259")
+    lookup = FakeNameLookup([row("T1", center.entity_name), row("T2", slip.entity_name)], common=("PALM", "SHORES", "TOWN", "CENTER", "HOTEL"))
+    assert numbers(again([], lookup, [center, slip], "Zorblat Palm Shores Town Center", "32259").pool) == ["T2"]
+
+
+@pytest.mark.parametrize("name, street, joins, why", [
+    ("ZORBAS SAINT JOHNS LLC", "5 OTHER RD", False, "somewhat alike and in the city: the page of the typed address is the better answer"),
+    ("ZORBLATT LLC", "5 OTHER RD", True, "a letter off, in the typed place"),
+    ("ZORBAS SAINT JOHNS LLC", "814 A1A", True, "at the typed address"),
+])
+def test_a_note_with_an_address_whose_name_found_nobody_goes_on_to_the_address(name, street, joins, why):
+    there = company("T1", name, zip_code="32259")
+    lookup = FakeNameLookup([row("T1", name, street=street)])
+    read = read_fields(lookup, "Zorblat", "Saint Johns", "", "814 A1A")
+    assert numbers(put_in_order(lookup, FakePlaces([], [there]).companies, [], read, "Zorblat", "Saint Johns").pool) == ["T1"] * joins, why
+    known = rank([company("T2", "ZORBLAT FARMS LLC")], "Zorblat", "Saint Johns", limit=None)      # with somebody from before there is no address page to keep
+    assert "T1" in numbers(put_in_order(lookup, FakePlaces([], [there]).companies, known, read, "Zorblat", "Saint Johns").pool)
+
+
+def test_the_companies_whose_card_says_that_name_and_place_match_stand_first():
+    """Zaxbys with a Gainesville ZIP code, Dec 25, 2026: the tax roll lists the shop under its owner's name, and owners with an office nearby stood before it."""
+    shop, office, closed = company("T1", "HARBOR CHICKEN INC", zip_code="33101"), company("T2", "BSB OCALA LLC", city="JACKSONVILLE", zip_code="32256"), company("T3", "QUILL FERN OF OCALA INC", "I", zip_code="32259")
+    trades = [trade("T1", "QUILL FERN", "G1", "33101", "MIAMI"), trade("T2", "QUILL FERN", "G2", "32256", "JACKSONVILLE")]
+    lookup = FakeNameLookup([row("T2", "QUILL FERN", "32256", "JACKSONVILLE", source="t", record_id="G2"), row("T1", "QUILL FERN", "33101", "MIAMI", source="t", record_id="G1")], trades)
+    stores = FakePlaces([place("91", "HARBOR CHICKEN INC", "T1", street="5 INVENTED BLVD", zip5="32256", at=MIDDLES["32256"]), place("92", "NAILS", None, zip5="32259", at=MIDDLES["32259"])], [shop, office], MIDDLES)
+    backend, read = FakeBackend([]), Extracted(business_name="Quill Fern", city="", street="", is_specific=True, zip_code="32259")
+    backend.name_lookup = lookup
+    pool = rank([closed], "Quill Fern", "", limit=None, trade_names=[(office, trades[1]), (shop, trades[0])], zip_code="32259")
+    found = with_sites(stores, pool, "Quill Fern", "", "32259", reorder=last_step(backend, stores, read, "Quill Fern", "", "32259"))
+    fits = what_fits(found, "Quill Fern", "", "32259")
+    assert numbers(found.pool)[0] == "T1" and fits["T1"].both and not fits["T2"].both
+    assert fits["T3"].both and numbers(found.pool)[-1] == "T3"             # closed, and typed without its full name
+    whole = "Quill Fern of Ocala"
+    found = with_sites(stores, rank([closed, office], whole, "", limit=None, zip_code="32259"), whole, "", "32259", reorder=last_step(backend, stores, read.model_copy(update={"business_name": whole}), whole, "", "32259"))
+    assert numbers(found.pool)[0] == "T3"
 
 
 def test_nobody_from_before_is_lost_not_even_past_the_part_that_is_weighed(monkeypatch):

@@ -33,6 +33,7 @@ from math import cos, hypot, radians                       # the distance betwee
 from typing import TYPE_CHECKING, Protocol
 
 from datum import wording
+from datum.name_lookup import core_key
 from datum.search import (
     COMPANY_COLUMNS, ORDINAL, SHORTLIST_SIZE, TYPING_SLIP, Candidate, Company, TradeName, city_key, city_matches, company_from_row,
     holds_every_word_for_order, jaro_winkler_similarity, long_form, name_holds_every_word, name_key, place_for_order, rank, same_city, trade_place_agreement, typed_words, zip_code_matches,
@@ -494,6 +495,8 @@ def with_sites(backend: PlacesBackend, pool: list[Candidate], business_name: str
     if reorder:
         again = reorder(ordered)
         ordered, by_location = again.pool, again.by_location
+        if typed.is_given:
+            ordered = fitting_first(backend, Found(ordered, {}, by_name={number: tuple(found) for number, found in by_company.items()}, measured_from=typed.measured_from), business_name, city, zip_code, street)
     shown = [candidate.company.document_number for candidate in ordered[:SHORTLIST_SIZE]]
     of_shown = backend.of_companies(shown, city, zip_code) if shown else []
     together = {place.place_id: place for place in of_shown + [place for place in named if place.document_number in shown]}
@@ -932,6 +935,26 @@ def spellings_of(city: str) -> list[str]:
     """A typed city as the records may write it: ST JOHNS, ST. JOHNS and SAINT JOHNS."""
     saint = city_key(city)
     return sorted({city.strip().upper(), saint, saint.replace("SAINT ", "ST "), saint.replace("SAINT ", "ST. ")} - {""})
+
+
+def fitting_first(backend: PlacesBackend, found: Found, business_name: str, city: str, zip_code: str, street: str) -> list[Candidate]:
+    """The list with the companies in front whose card will say that name and place match (decisions d42 and d53). Inside both groups the order stays.
+
+    It asks what_fits(), as the cards do, so the order and the cards can't tell two stories. A
+    company that is not active comes to the front only with its own full name: a closed shop
+    may not pass the open ones, and somebody who types the full name of a closed company means it.
+    """
+    numbers = [candidate.company.document_number for candidate in found.pool if candidate.company.status_code == "A"]
+    places = backend.of_companies(numbers, city, zip_code) if numbers else []
+    sites: dict[str, tuple[Site, ...]] = {}
+    for site in nearest_first(places, place_typed(backend, places, city, zip_code, street), Sign.read(business_name)):
+        sites[site.document_number] = sites.get(site.document_number, ()) + (site,)
+    fits = what_fits(replace(found, sites=sites), business_name, city, zip_code, street)
+
+    def in_front(candidate: Candidate) -> bool:
+        company = candidate.company
+        return fits[company.document_number].both and (company.status_code == "A" or core_key(company.entity_name) == core_key(business_name))
+    return sorted(found.pool, key=lambda candidate: not in_front(candidate))
 
 
 class PostgresPlaces:

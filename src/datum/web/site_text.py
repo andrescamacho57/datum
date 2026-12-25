@@ -112,11 +112,11 @@ MATCHING_SECTIONS = (
     # wording.MATCH_LABELS, every one of the eleven.
     ("Why other companies are listed",
      ("Two companies can have almost the same name, and one wrong letter can point to another company. So Datum lists the closest names it found, active or not, and you choose.",
-      "First come the companies whose name on record holds every word you typed, with a record in the place you typed or within 25 miles of the ZIP code. "
+      "First come the active companies whose card says that both the name and the place match. A company that is not active joins them only when you typed its full name. "
       "Inside that group, and after it, the order comes from how much of the name agrees, how rare its words are among registered names, how close the place on record is, and how Datum's first search ranked the company. "
       "Not being active with the state counts against a company, but one with a closer name can still stand above an active one. The order says nothing about how good a business is.",
       "When your words may only describe a business, such as \"the painter\", Datum asks for its name. Under the question it lists only active companies that have those words as their name, or a name very close to it.")),
-    # search.shortlist(): five at most, and a company known by a location can join them. The second: name_ranking.Weighed.fits, MEASURES and NOT_ACTIVE (decision d53). The third: search.companies_that_go_by() (decision d50).
+    # search.shortlist(): five at most, and a company known by a location can join them. The second: places.fitting_first(), name_ranking.MEASURES and NOT_ACTIVE (decision d53). The third: search.companies_that_go_by() (decision d50).
     ("What the sources and dates are",
      ("Datum reads files that the state and the counties publish. The date is the day Datum fetched the file, and \"about\" means that the day is an estimate. "
       "A change made after that day is not shown, so open the link to see the record as it is now.",

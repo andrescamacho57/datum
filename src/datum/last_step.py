@@ -1,6 +1,6 @@
 """last_step.py: how the name search's last step joins the app's search.
 
-    the list from before ──▶ places.with_sites() ──▶ put_in_order() ──▶ the list in its final order ──▶ the page
+    the list from before ──▶ places.with_sites() ──▶ put_in_order() ──▶ places.fitting_first() ──▶ the page
                                                          ▲
                                             name_ranking.py finds, measures and orders names
 
@@ -8,7 +8,8 @@ name_ranking.py knows names, places and numbers. This module turns its answer ba
 companies a page shows. A company that only this step found gets its own full record, and the
 trade name that brought it here with the record of that registration, so that every card
 cites its sources as before (CLAUDE.md rule 3). Labels and reasons are worked out by
-places.what_fits(), which this step doesn't touch.
+places.what_fits(), which this step doesn't touch, and places.fitting_first() then puts the
+companies in front whose label says that name and place match.
 
 The page can do without the step. When a table is missing or a question takes too long, the
 app keeps the list from before (web.app).
@@ -21,6 +22,7 @@ from datum.name_ranking import FROM_BEFORE, NameLookup, Typed, Weighed, in_order
 from datum.search import SHORTLIST_SIZE, Candidate, Company, TradeName, rank, street_parts
 
 HOLDS_ENOUGH, LETTERS_ENOUGH = 0.6, 0.75                    # a company the search before didn't find joins the list from here on: this much of the typed words, or of the letters
+A_LETTER_OFF = 0.85                                         # of the letters: one slip in a name of seven letters or more
 LAST_STEP_SECONDS = 12.0                                    # after this much of a search's time the page goes on with the list from before (web.app)
 
 
@@ -37,11 +39,23 @@ def close_enough(one: Weighed) -> bool:
 
     The typed name alone is judged, without the town or the street that a reading can put into
     it: PONTE VEDRA BEACH REALTY holds most of "Zorblat Ponte Vedra Beach" and nothing of Zorblat.
-    The line was drawn on 6,300 test notes. The right company was found only here 465 times, and 4 of those
-    fall under it.
+    And it has to hold something of the rarest typed word, because a name can carry more than a
+    town: "Zorblat St Johns Town Center". The lines were drawn on 6,300 test notes. The right
+    company came among the first five and was found only here 451 times, and 6 of those fall
+    under them.
     """
-    held, _, letters = one.without_town or one.own
-    return held >= HOLDS_ENOUGH or letters >= LETTERS_ENOUGH
+    name = one.without_town or one.own
+    return name.letters >= A_LETTER_OFF or name.rarest > 0 and (name.letters >= LETTERS_ENOUGH or name.words >= HOLDS_ENOUGH)
+
+
+def better_than_the_address(one: Weighed) -> bool:
+    """True when a company answers a note with a street address better than the page of that address does: it stands at the typed address, or its name in the typed place is a letter off.
+
+    That page is what a name nobody has leads to (question Q153), and a stranger with a somewhat
+    similar name in the same city may not take its place.
+    """
+    at_the_address = one.measures["house"] and not (one.measures["zipmiss"] or one.measures["citymiss"])
+    return bool(at_the_address) or one.in_typed_place and (one.without_town or one.own).letters >= A_LETTER_OFF
 
 
 def put_in_order(lookup: NameLookup, companies: Callable[[list[str]], list[Company]], pool: list[Candidate], typed: Typed, business_name: str, city: str = "", zip_code: str = "") -> Reordered:
@@ -54,9 +68,9 @@ def put_in_order(lookup: NameLookup, companies: Callable[[list[str]], list[Compa
     before = [candidate.company.document_number for candidate in pool]
     ranked = in_order(weigh(lookup, typed, [row_of(candidate.company) for candidate in pool[:FROM_BEFORE]], before))
     known = {candidate.company.document_number: candidate for candidate in pool}
-    # With a typed house number and nobody found by the name so far, the page can still show who is at that address (question Q153). Only a company in the typed place is a better answer than that.
+    # With a typed house number and nobody found by the name so far, the page can still show who is at that address.
     address_left = not pool and bool(street_parts(typed.street)[0])
-    ranked = [one for one in ranked if one.row.document_number in known or close_enough(one) and (one.in_reach or not address_left)]
+    ranked = [one for one in ranked if one.row.document_number in known or close_enough(one) and (not address_left or better_than_the_address(one))]
     top = ranked[:SHORTLIST_SIZE]
     new = [one.row for one in ranked if one.row.document_number not in known]
 
