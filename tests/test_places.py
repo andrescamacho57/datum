@@ -844,16 +844,27 @@ def test_a_town_whose_name_only_begins_with_the_typed_city_counts_when_it_is_nea
     assert typed.holds(Site((replace(park, latitude=None, longitude=None, zip5=None),))) and Typed("jacksonville").holds(Site((park,)))      # and so does one that nothing places
 
 
-def test_the_word_store_at_the_end_of_a_typed_name_finds_the_signs_that_lost_it():
-    numbered, plain = place("p1", "QUILL TREE STORE # 5406", "D1", "1 INVENTED ST"), place("p2", "QUILL TREE # 06887", "D1", "2 INVENTED ST", zip5="33101")
-    assert numbered.name_key == "QUILL TREE" == plain.name_key                                             # as the mart writes both
-    sign = Sign.read("Quill Tree Store")
-    assert [sign.fit(numbered), sign.fit(plain)] == [0, 2] and in_order([plain, numbered], typed_place("", "32223"), "Quill Tree Store") == ["p1", "p2"]
-    assert Sign.read("Quill 5406 Tree").fit(numbered) == 2                                                 # its number is no word of the name
+def test_the_word_store_at_the_end_of_a_typed_name_puts_no_sign_before_a_nearer_one():
+    # The mart takes "STORE # 5406" off a sign, and one that is QUILL TREE STORE alone keeps the word. Neither may pass a nearer store of the other kind.
+    for here, away in (("QUILL TREE STORE # 5406", "QUILL TREE # 06887"), ("QUILL TREE # 1", "QUILL TREE STORE"), ("QUILL TREE # 1", "QUILL TREE STORE # 2")):
+        near, far = place("p2", here, "D1", "1 INVENTED ST"), place("p1", away, "D1", "2 INVENTED ST", zip5="33101")
+        assert in_order([far, near], typed_place("", "32223"), "Quill Tree Store") == ["p2", "p1"], here
+    other = place("p0", "FERN", "D1", "3 INVENTED ST")
+    assert in_order([other, far], typed_place("", "32223"), "Quill Tree Store") == ["p1", "p0"]            # the name still goes before the place
+    assert Sign.read("Quill Tree Store").fit(near) == 2                                                    # but no page says that this sign holds every typed word
+    assert Sign.read("Store").for_order().words == ("STORE",) and Sign.read("Store Quill").for_order().words == ("STORE", "QUILL")
+
+
+def test_an_address_in_a_far_town_that_begins_with_the_typed_one_is_still_found():
+    park = place("p1", "QUILL", "D1", "10 INVENTED ST", city="JACKSONVILLE PARK", zip5="33101", at=(27.80, -81.66))
+    assert [site.records[0].place_id for site in sites_at(FakePlaces([park], middles=MIDDLES), "10 Invented St", "jacksonville", "").others] == ["p1"]
 
 
 def test_the_typed_unit_stands_before_the_others_at_that_address():
     units = [place(f"p{unit}", "QUILL", "D1", "11112 INVENTED BLVD", unit=unit) for unit in ("210", "230", "250")] + [place("p0", "QUILL", "D1", "9 INVENTED ST")]
+    assert in_order([replace(one, place_name="FERN", name_key="FERN") if one.unit == "250" else one for one in units], typed_place("", "32223", "11112 Invented Blvd #250"), "Quill") == ["p250", "p210", "p230", "p0"]     # under another name too
+    account = place("tax1", "QUILL", "D1", "11112 INVENTED BLVD")
+    assert in_order([units[2], account, replace(units[0], document_number="D2")], typed_place("", "32223", "11112 Invented Blvd #250"))[0] == "p250"                 # a record of that store without a unit takes nothing away
     elsewhere = [place("p1", "FERN", "D1", "9 INVENTED ST"), place("p2", "QUILL", "D1", "8 INVENTED ST"), place("p3", "FERN", "D1", "7 INVENTED ST", unit="250")]
     assert in_order(elsewhere, typed_place("", "32223", "11112 Invented Blvd #250"), "Quill") == ["p2", "p3", "p1"]      # a unit at another address says nothing
     whole = place("p9", "QUILL", "D1", "11112 INVENTED BLVD")

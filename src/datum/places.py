@@ -150,13 +150,15 @@ class Sign:
 
         STUDIO ONE is not a store of STUDIO 54, because nothing says that 54 is a store's number.
         """
-        # The mart takes "STORE #5406" off a sign's name, and the STORE of "Dollar Tree Store" stays in the typed one.
-        on_record = set(place.name_key.split()) | {"STORE"} & set(name_key(place.place_name).split())
-        if not self.words or not set(self.words) <= on_record:
+        if not self.words or not set(self.words) <= set(place.name_key.split()):
             return 2
         if not self.number or self.number in name_key(place.place_name).split():
             return 0
         return 1 if self.is_store_number else 2
+
+    def for_order(self) -> "Sign":
+        """The name without a STORE at its end. The mart takes "STORE #5406" off a sign, so for "Dollar Tree Store" the one sign that keeps the word would pass every nearer one."""
+        return replace(self, words=self.words[:-1]) if self.words[1:] and self.words[-1] == "STORE" else self
 
 
 # --- Streets -------------------------------------------------------------------------------------
@@ -420,7 +422,7 @@ def streets_as_typed(places: list[Place], typed: Typed, typed_road: Road) -> set
 
 def nearest_first(places: list[Place], typed: Typed, sign: Sign = Sign(())) -> list[Site]:
     """The sites of these records: one at the typed address first, in the typed unit before the others there, then the ones by the typed name when a `sign` is given, then the ones in the typed ZIP code or city, then the nearest. With no place typed, by city and street."""
-    line, unit = split_unit(typed.street)
+    (line, unit), sign = split_unit(typed.street), sign.for_order()
     here = streets_as_typed(places, typed, road(line))
 
     def seen(site: Site) -> Site:                          # the site with what the typed place says about it
@@ -741,7 +743,8 @@ def sites_at(backend: PlacesBackend, street: str, city: str = "", zip_code: str 
               or [place for place in places if road_on_record(place.street).fits(typed_road)] or places)
     sites = nearest_first(places, typed)
     if typed.is_given:
-        there = [site for site in sites if typed.holds(site)]
+        # At one typed address any town that begins with the typed one will do, however far: 10 Main St, Oakland can only mean the one in OAKLAND PARK when no other is on record.
+        there = [site for site in sites if typed.holds(site) or any(city_matches(city, record.city) for record in site.records)]
         zip_codes = {record.zip5 for site in there for record in site.records} - {None}
         sites = [site for site in sites if (site in there or any(record.zip5 in zip_codes for record in site.records) if there else site.miles is not None and site.miles <= NEAR_MILES)]
 
