@@ -21,6 +21,7 @@ a 500-character note of single letters kept a copy of the register busy for 35 t
 """
 
 import ipaddress                            # a header's value is believed only when it is a network address
+import math                                 # rounds a wait up to a whole minute
 import threading                            # a lock, because requests are answered on several threads
 import time                                 # the clock the window is measured on
 from collections import OrderedDict, deque  # the addresses seen, oldest first, and each one's search times
@@ -97,6 +98,12 @@ class SearchesPerVisitor:
             while len(self.times) > self.most:
                 self.times.popitem(last=False)
             return True
+
+    def minutes_to_wait(self, visitor: str) -> int:
+        """In how many minutes, rounded up, this address may search again: when the oldest search it still has in the window leaves it."""
+        with self.lock:
+            kept = self.times.get(visitor)
+            return max(1, math.ceil((kept[0] + self.seconds - self.clock()) / 60)) if kept else 1
 
 
 class ModelCallsPerDay:

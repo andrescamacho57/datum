@@ -1572,15 +1572,19 @@ def test_an_address_that_names_no_company_gets_a_plain_404_that_repeats_nothing(
     answer = browser.get(address)
     # Since leg E1 every page has the header (the link past it, the name, the link to a new search) and the footer (the disclaimer). Between them the 404 says what it did.
     # Since leg H1 the footer also holds the year, the place and Datum's own contact address, and since Dec 17, 2026 it ends with the links to the terms and the privacy page.
-    assert answer.status_code == 404 and seen(answer.text) == ("Datum Skip to content Datum Beta New search Not found Nothing was found at this address. Search again "
+    assert answer.status_code == 404 and seen(answer.text) == ("Not found | Datum Skip to content Datum Beta New search Not found Nothing was found at this address. Search again "
                                                                 "Sourced public-record facts, not advice. Verify on the official record before relying on them. "
                                                                 "© 2026 Datum Jacksonville, Florida hello@datumriskservices.com Terms Privacy")
     assert "script" not in answer.text.lower().replace('<meta name="robots"', "") and "nonsense" not in answer.text and "T26000000099" not in answer.text
 
 
-def test_the_search_address_takes_only_a_post(browser):
-    answer = browser.get("/search?note=jane+doe")                         # a note in an address would land in a history and a log
-    assert answer.status_code == 405 and "jane" not in answer.text and "Nothing was found at this address." in seen(answer.text)
+def test_the_searchs_own_address_leads_to_the_search_box_and_searches_nothing():
+    # Until Dec 24, 2026 somebody who opened /search from the address bar got an error page. A note in an address would land in a history and a log, so it is dropped.
+    app, handed = make()
+    answer = client_for(app).get("/search?note=jane+doe", follow_redirects=False)
+    assert (answer.status_code, answer.headers["location"], answer.text) == (303, "/", "")
+    assert 'name="note"' in client_for(app).get("/search").text and handed == []
+    assert client_for(app).put("/search").status_code == 405
 
 
 # --- The token that links a shortlist to a report ---------------------------------------------------
@@ -2107,6 +2111,27 @@ def test_the_shortlist_fold_lists_what_was_typed_and_the_strong_companies_it_lef
     assert fold.count('<p class="matched-name">INVENTED AIR CONDITIONING LLC</p>') == 7   # five on the list and the two Strong ones left off it
 
 
+@pytest.mark.parametrize("note", ["CFC1234567", "cgc 000001", "EC13000000", "license # RF0000001", "Florida license number: CCC0000001", "DBPR lic. no. RA-0000008"])
+def test_a_license_number_alone_gets_a_link_to_the_states_license_search_and_spends_no_model_call(note):
+    caps = capped(Clock())
+    app, handed = make(caps=caps)
+    answer = client_for(app).post("/search", data={"note": note})
+    assert answer.status_code == 200 and handed == [] and caps.model_calls.used == 0 and note not in answer.text      # the page doesn't show back what was typed (rule W6)
+    assert ("That looks like a license number. Datum searches by a business's name or its street address. "
+            "DBPR, the state's licensing agency, has a search by license number. DBPR's license search page") in seen(answer.text)
+    assert f'<a href="{web.DBPR_LICENSE_SEARCH}" target="_blank" rel="noopener noreferrer">' in answer.text and 'name="note"' in answer.text
+    project = (Path(__file__).parents[1] / "pipeline" / "dbt_project.yml").read_text()
+    assert f'dbpr_license_search_url: "{web.DBPR_LICENSE_SEARCH}"' in project           # the page a report's license lines link to
+
+
+@pytest.mark.parametrize("note", ["FL 32202", "sr 200", "invented plumbing CFC1234567", "no 1 roofing", "a1a 123456", "L26000000001", "F08000000001", "904-555-0100", "ABC Supply 1234567"])
+def test_a_note_that_is_not_a_license_number_alone_is_searched_as_before(note):
+    # A state and a ZIP code, a road, a business with its license number, a phone number and Sunbiz's own document numbers.
+    app, handed = make()
+    client_for(app).post("/search", data={"note": note})
+    assert handed == [note]
+
+
 # --- The two spending caps of the public beta (src/datum/web/limits.py, Dec 17, 2026) ---------
 
 class Clock:
@@ -2126,11 +2151,26 @@ def test_a_visitor_over_the_search_limit_is_asked_to_try_later_and_no_model_call
     first, other = client_for(app), client_for(app, address="::1")
     assert [first.post("/search", data={"note": NOTE}).status_code for _ in range(3)] == [200, 200, 200]
     refused = first.post("/search", data={"note": NOTE})
-    assert refused.status_code == 429 and site_text.LIMIT_VISITOR in seen(refused.text)
+    assert refused.status_code == 429 and "You can search again in about 10 minutes." in seen(refused.text)
+    clock.now += 8 * 60 + 30
+    assert "You can search again in about 2 minutes." in seen(first.post("/search", data={"note": NOTE}).text)   # 90 seconds are left: the page never names a shorter wait than the real one
+    clock.now += 31
+    assert "You can search again in about a minute." in seen(first.post("/search", data={"note": NOTE}).text)
+    clock.now -= 9 * 60 + 1
     assert len(handed) == 3 and "INVENTED AIR CONDITIONING" not in refused.text   # no fourth call, and no company on the page
     assert other.post("/search", data={"note": NOTE}).status_code == 200          # another address still has its own allowance
     clock.now += 10 * 60                                                          # the window slides past the first three searches
     assert first.post("/search", data={"note": NOTE}).status_code == 200 and len(handed) == 5
+
+
+def test_the_wait_counts_from_the_oldest_search_in_the_window():
+    clock = Clock()
+    browser = client_for(make(caps=capped(clock, searches=3))[0])
+    for later in (0, 300, 240):                                           # searches at 0, 300 and 540 seconds
+        clock.now += later
+        assert browser.post("/search", data={"note": NOTE}).status_code == 200
+    clock.now += 1                                                        # the first of them leaves the window 59 seconds from here
+    assert "You can search again in about a minute." in seen(browser.post("/search", data={"note": NOTE}).text)
 
 
 def test_an_empty_note_counts_toward_the_visitors_limit_but_spends_no_model_call():
@@ -2215,7 +2255,7 @@ def test_the_real_start_in_public_mode_opens_every_page_and_keeps_the_caps(monke
     assert home.status_code == 200 and "www-authenticate" not in home.headers
     visitor.post("/search", data={"note": NOTE})
     refused = visitor.post("/search", data={"note": NOTE})
-    assert refused.status_code == 429 and site_text.LIMIT_VISITOR in seen(refused.text)
+    assert refused.status_code == 429 and "You can search again in about 10 minutes." in seen(refused.text)
     monkeypatch.setenv("APP_PUBLIC", "Yes")                               # anything but exactly "yes" keeps the code, and there is none
     with pytest.raises(RuntimeError, match="will not start"):
         web.create_app_from_environment()
@@ -2444,11 +2484,11 @@ def test_a_public_app_lets_search_engines_list_its_three_pages_that_show_no_comp
 def test_a_public_app_keeps_every_other_address_out_of_a_search_engines_list(method, path):
     # Fails if a shortlist, a report, an error or any other spelling of the three pages loses its noindex, which is how a company's record would be listed.
     visitor = client_for(make(public=True, local_only=False)[0], signed_in=False, address="203.0.113.9")
-    answer = visitor.request(method, "http://testserver" + path, data={"note": NOTE} if method == "POST" else None, follow_redirects=path == "/search")   # with the host written out, "//terms" stays a path
+    answer = visitor.request(method, "http://testserver" + path, data={"note": NOTE} if method == "POST" else None, follow_redirects=method == "POST")   # a GET of /search only points at the home page, which may be listed. With the host written out, "//terms" stays a path
     assert answer.headers["x-robots-tag"] == "noindex, nofollow" and 'rel="canonical"' not in answer.text
     assert KEPT_OUT in answer.text or not answer.text.startswith("<!doctype html>")   # every page that is sent. An answer to HEAD has no body
     if (method, path) in (("POST", "/search"), ("GET", "/company/" + fx.LIEN_COMPANY)):   # a real shortlist and a real report, so the check is about what matters most
-        assert answer.status_code == 200 and "<title>Datum</title>" in answer.text and "INVENTED AIR" in answer.text   # and no company's name is in a title
+        assert answer.status_code == 200 and " | Datum</title>" in answer.text and "INVENTED AIR" in answer.text
 
 
 def test_an_error_in_place_of_a_listed_page_still_says_noindex(monkeypatch):
@@ -2487,6 +2527,20 @@ def test_a_search_result_and_a_shared_link_show_the_words_of_the_old_public_page
         ("type", "website"), ("url", "https://datumriskservices.com/"), ("title", "Datum"),
         ("description", "Public-records checks on commercial clients, built for small trade and construction contractors.")]
     assert "<title>Terms of use | Datum</title>" in browser.get("/terms").text and "<title>Privacy | Datum</title>" in browser.get("/privacy").text
+
+
+def test_a_tab_says_which_page_it_holds(browser):
+    # Decided by Andres on Dec 24, 2026. A report's tab carries the company's name, so three open reports can be told apart. A list's tab
+    # says only what the page asks: neither what was typed nor a company's name.
+    def title(answer):
+        return re.search(r"<title>(.*?)</title>", answer.text).group(1)
+    listed = browser.post("/search", data={"note": NOTE})
+    assert title(listed) == ("Is this the company you mean? | Datum" if wording.ONE_COMPANY_HEADING in listed.text else "Which company do you mean? | Datum")
+    report = browser.get("/company/" + fx.LIEN_COMPANY)
+    assert title(report) == re.search(r'<h1 class="company">(.*?)</h1>', report.text).group(1) + " | Datum" and "INVENTED AIR" in title(report)
+    assert title(browser.post("/search", data={"note": " "})) == "Check a company | Datum"
+    at_address = client_for(make(extract=lambda note: {"business_name": "", "city": "", "street": "1 Invented Way", "is_specific": False})[0]).post("/search", data={"note": NOTE})
+    assert title(at_address).endswith(" | Datum") and "INVENTED" not in title(at_address)
 
 
 def test_a_public_app_is_built_without_a_code_and_still_refuses_other_machines_unless_told():

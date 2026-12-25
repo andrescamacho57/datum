@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "_links.html" as links with context %}
+{% block title %}{{ report.name }} | {{ w.APP_NAME }}{% endblock %}
 {% block content %}
 <h1 class="company">{{ report.name }}</h1>
 {# The principal address under the name, laid out as a shortlist card lays it out (Dec 18, 2026): the same record as the row of the company's record

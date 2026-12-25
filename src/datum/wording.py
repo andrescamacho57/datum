@@ -672,6 +672,8 @@ NOTE_TOO_LONG = "That is too long to search for. Type the business's name and it
 ASK_FOR_A_BUSINESS_ON_A_PAGE = "That describes a business but doesn't name one. Add its name, or its street address beginning with the house number."
 # Acceptance test A2. Since leg D4 the terminal asks this very sentence too (rule S18), because it
 # has the search by address now, so the page and the terminal cannot drift apart.
+LOOKS_LIKE_A_LICENSE_NUMBER = "That looks like a license number. Datum searches by a business's name or its street address. DBPR, the state's licensing agency, has a search by license number."
+# DBPR stands for the Department of Business and Professional Regulation. The page links to that search under this sentence.
 NO_COMPANY_FOUND = "No company with a name close to that was found. Check the spelling of the business's name."
 NO_COMPANY_FOUND_SO_ADDRESS = "No company with a name close to that was found, so Datum looked for the street address you gave."
 ADDRESS_ZIP_NOT_COMPARED = "This search doesn't compare the ZIP code you typed with a company's principal address, so check the one in each address below."
@@ -817,10 +819,12 @@ SKIP_TO_CONTENT = "Skip to content"
 SEARCH_BUSY = "Searching…"
 # What the Search button says from the tap until the answer arrives, which takes a second or two.
 # The search form's script, static/datum.js, puts it there, and a page with no script never shows it.
-SEARCH_EXAMPLE = "For example: acme roofing jacksonville"
-# One example under the search box, typed the way a contractor types. ACME is the stock name for
-# a made-up business, so the line names no client of anybody's, and the search does not treat it
-# differently from any other note.
+SEARCH_EXAMPLE = "For example: florida power and light juno beach"
+# One example under the search box, typed the way a contractor types. A visitor may type it as it
+# stands, so it has to find an active company at once. The made-up "acme roofing jacksonville" of
+# leg E1 found five inactive companies, none of them in Jacksonville (question Q124). This one is
+# a utility that everybody in Florida knows. On Dec 24, 2026 it was the one company on the page,
+# active, and its report had no flag.
 
 RESULTS_GONE = "This list of companies is no longer kept. Search again to see it."   # a list has an address of its own for an hour at most (decision d44)
 NOT_FOUND_HEADING = "Not found"

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "_links.html" as links with context %}
+{% block title %}{{ w.ONE_COMPANY_HEADING if alone else w.SHORTLIST_HEADING }} | {{ w.APP_NAME }}{% endblock %}
 {% block content %}
 <h1>{{ w.ONE_COMPANY_HEADING if alone else w.SHORTLIST_HEADING }}</h1>
 {% if no_zip %}<p class="callout">{{ no_zip }}</p>{% endif %}

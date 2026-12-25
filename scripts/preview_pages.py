@@ -154,6 +154,7 @@ def page_states() -> list[State]:
     add("07_address_too_many", "An address with too many companies to list", search(client(companies=at_one_address(40, 11), fields=BY_ADDRESS)))
     add("08_address_not_found", "An address that no company matches", search(client(fields=BY_ADDRESS)))
     add("09_ask_for_more", "A note that names no business", search(client(fields={"business_name": "", "city": "", "street": "race track rd", "is_specific": False})))
+    add("09b_license_number", "A license number typed alone, with a link to the state's own search", search(client(), "CFC1234567"))
     add("10_search_unavailable", "The extraction step is down", search(client(failing_extract=True)))
     add("11_not_found", "An address of the app that names no page", client().get("/company/nonsense"))
     add("12_report_federal_lien", "A report with two federal lien flags", client().get("/company/" + fx.LIEN_COMPANY))
