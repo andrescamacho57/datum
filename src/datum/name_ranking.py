@@ -17,9 +17,8 @@ This step does three things about that.
      words are, and how close the place is. Each measure is a number from 0 to 1. The measures
      are added up, each with its own weight. The weights were fitted on 4,200 test notes whose
      company is known (evals/fit_name_ranking.py), and they are the same for every search.
-  3. It puts the companies that fit both the name and the place first (Weighed.fits), and
-     inside both groups it goes by the sum. No model is asked, and the same words always give
-     the same list.
+  3. It puts them in order by that sum. No model is asked, and the same words always give the
+     same list.
 
 It reads only the fields the model returned, never the note itself (rule W6, question Q99).
 It decides an ORDER and nothing else. What a card says about a company, its match level and
@@ -29,7 +28,7 @@ its label, is worked out from the company's records by the same code as before.
 import json
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from functools import lru_cache
 from math import log
 from pathlib import Path
@@ -39,13 +38,15 @@ from rapidfuzz import fuzz
 from rapidfuzz.distance import OSA, JaroWinkler            # OSA counts the letters that were left out, added, changed or swapped with the next one
 
 from datum.name_lookup import core_key, town_key
-from datum.places import miles_between
+from datum.places import PostgresPlaces, miles_between
 from datum.search import TRADE_NAME_COLUMNS, Company, TradeName, trade_name_from_row
 
 NAMES_COUNTED = 4_000_000                                   # about how many names the word counts were made from: it only sets the scale of "rare"
 STANDS_FOR_RARE = 2                                         # what an unlisted word counts as (name_lookup.RAREST_COUNTED)
 NOT_ACTIVE = 3.0                                            # what a company that is not active loses. Set by hand: the test notes were drawn from active companies, so they can't teach it
-MOST_MEASURED = 120                                         # how many names are weighed in the end
+MOST_COMPANIES = 120                                        # how many companies are weighed in the end, beside the ones that are never left out (weigh)
+MOST_WORDS = 15                                             # of a typed name. Each one is compared with every word of every name that was found, so a note of 150 short words would take 20 seconds
+MOST_OF_A_STREET = 80                                       # letters, for the same reason
 MOST_ROWS_OF_A_COMPANY = 3
 FROM_BEFORE = 60                                            # how many companies of the list from before are weighed again
 MILES = 25.0                                                # from here on a place counts as far (places.NEAR_MILES)
@@ -146,6 +147,7 @@ def readings_of(name: str, town: str, street: str, name_with_zip: str, towns: se
     found: dict[tuple[str, str], Reading] = {}
 
     def add(key: str, how: str, place: str = town) -> None:
+        key = " ".join(key.split()[:MOST_WORDS])
         if key:
             found.setdefault((key, place), Reading(key, place, how))
 
@@ -189,11 +191,9 @@ OWN_LETTERS = 6                                             # "TSS GROUP" has 3 
 
 
 def read_fields(lookup: NameLookup, business_name: str, city: str = "", zip_code: str = "", street: str = "", name_with_zip: str = "") -> Typed:
-    name, town, zip5, street = core_key(business_name) if business_name.strip() else "", typed_town(city), zip_code.strip()[:5], street.strip()
+    name, town, zip5, street = core_key(business_name) if business_name.strip() else "", typed_town(city), zip_code.strip()[:5], street.strip()[:MOST_OF_A_STREET]
     splits = [part for _, part in town_splits(name)] if name and not town else []
     towns = lookup.towns_among(splits) if splits else set()
-    if not (zip5 or town) and re.match(r"3[234]\d{3}\b", street):          # "32259 main st" may begin with a ZIP code
-        zip5 = street[:5]
     readings = readings_of(name, town, street, name_with_zip.strip(), towns)
     place = town or next((reading.town for reading in readings if reading.town), "")
     middles = lookup.middles([zip5] if zip5 else [], place) if zip5 or place else {}
@@ -346,6 +346,14 @@ TOGETHER = (                                                # two measures that 
 )
 
 
+class NameHeld(NamedTuple):
+    """How a name on record agrees with one reading of the typed name."""
+
+    words: float = 0.0                                      # how much of the typed words it holds, by rarity ("rec")
+    letters: float = 0.0                                    # the two names as letters ("cmp")
+    rarest: float = 0.0                                     # how well it holds the rarest typed word, which is mostly the one that names the business
+
+
 @dataclass(frozen=True)
 class Weighed:
     """One name with its measures."""
@@ -354,26 +362,13 @@ class Weighed:
     measures: dict[str, float]
     rough: float                                            # a plain sum, to choose the row of a company and the names that are weighed at all
     place_before: int = 0                                   # the company's place on the list from before, from 1. 0 when it wasn't on it
-    own: tuple[float, float, float] = (0.0, 0.0, 0.0)       # "rec", "recx" and "cmp" of the name as it was typed, without a town or a street put into it
-    without_town: tuple[float, float, float] | None = None  # the same for the name without the town that stood in it, when there was one
-    in_place: bool = False                                  # this record is in the typed place
-    nearby: bool = False                                    # it is outside the typed ZIP code and within MILES of it
+    own: NameHeld = NameHeld()                              # how the name as it was typed agrees, without a town or a street put into it
+    without_town: NameHeld | None = None                    # the same for the name without the town that stood in it, when there was one
 
     @property
-    def in_reach(self) -> bool:
-        return self.in_place or self.nearby
-
-    @property
-    def fits(self) -> bool:
-        """The name on record holds every word of the typed one, and the record is in the typed place or near it.
-
-        For a company that is not active only its own full name in the typed place counts: a
-        closed shop nearby may not pass the open ones, and somebody who types the name and
-        the town of a closed company means that one.
-        """
-        if self.row.active:
-            return self.in_reach and max(self.own[1], self.without_town[1] if self.without_town else 0) > .999
-        return bool(self.measures["exact"] and (self.measures["zip"] or self.measures["city"] or self.measures["house"]))
+    def in_typed_place(self) -> bool:
+        """The record names the typed ZIP code or, when none was typed, the typed town or county."""
+        return bool(self.measures["zip"] or self.measures["zipmiss"] == 0 and (self.measures["city"] or self.measures["county"]))
 
     @property
     def values(self) -> list[float]:
@@ -387,8 +382,17 @@ class Measurer:
     def __init__(self, typed: Typed, rarity: Rarity, middles: dict[str, tuple[float, float]]):
         self.typed, self.rarity, self.middles = typed, rarity, middles
         self.readings = typed.readings or (Reading("", typed.town, "nothing"),)
+        self.rarest = [self.rarest_word(words_of(reading.name)) for reading in self.readings]
         self.names: dict[tuple[int, str, str], dict[str, float]] = {}
         self.likeness = lru_cache(None)(word_likeness)      # for one search only: nothing that was typed stays in the app's memory
+
+    def rarest_word(self, words: list[str]) -> str:
+        """The word that fewest names hold. Not a number while there is another word: the number of a store is on few records."""
+        return max([word for word in words if not HAS_A_DIGIT.search(word)] or words, key=self.rarity.of, default="")
+
+    def name_held(self, at: int, row: NameRow, one: dict[str, float]) -> NameHeld:
+        rarest = held([self.rarest[at]], words_of(row.name_key), self.rarity, likeness=self.likeness)[0] if self.rarest[at] else 0.0
+        return NameHeld(one["rec"], one["cmp"], 1.0 if one["exact"] else rarest)
 
     def name_measures(self, at: int, row: NameRow) -> dict[str, float]:
         known = self.names.get((at, row.name_key, row.name))
@@ -414,14 +418,13 @@ class Measurer:
         return measures
 
     def of(self, row: NameRow, place_before: int = 0) -> Weighed:
-        typed, best, own, without_town = self.typed, None, (0.0, 0.0, 0.0), None
+        typed, best, own, without_town = self.typed, None, NameHeld(), None
         for at, reading in enumerate(self.readings):
             one = dict(self.name_measures(at, row))
-            alone = (one["rec"], one["recx"], one["cmp"])
             if reading.how == Reading._field_defaults["how"]:
-                own = alone
+                own = self.name_held(at, row, one)
             elif reading.how == TOWN_SPLIT:
-                without_town = max(without_town or alone, alone)
+                without_town = max(without_town or NameHeld(), self.name_held(at, row, one))
             town = reading.town
             if town and row.source == "c":
                 one["county"] = float(row.town == county_or_town(town))
@@ -445,8 +448,7 @@ class Measurer:
         one["todayrr"] = 1 / place_before if place_before else 0.0
         one["noname"] = float(not typed.name)
         one["allplace"] = float(bool(one["city"] or one["zip"] or one["house"] or one["townin"] or one["county"]) and not one["zipmiss"] and not one["citymiss"])
-        in_place = bool(one["zip"] or one["house"] or not typed.zip5 and (one["city"] or one["cityfuzzy"] or one["county"]))
-        return Weighed(row, one, rough + .5 * one["zip"] + .3 * one["near"] + .7 * one["house"] + .4 * one["todayrr"], place_before, own, without_town, in_place, bool(typed.zip5 and not in_place and one["near"]))
+        return Weighed(row, one, rough + .5 * one["zip"] + .3 * one["near"] + .7 * one["house"] + .4 * one["todayrr"], place_before, own, without_town)
 
 
 def weigh(lookup: NameLookup, typed: Typed, before: list[NameRow] | None = None, order_before: list[str] | None = None) -> list[Weighed]:
@@ -473,19 +475,15 @@ def weigh(lookup: NameLookup, typed: Typed, before: list[NameRow] | None = None,
     by_company: dict[str, list[Weighed]] = {}
     for row in rows:
         by_company.setdefault(row.document_number, []).append(measurer.of(row, places.get(row.document_number, 0)))
-    best = []
-    for own in by_company.values():
-        if any(one.row.source == "p" for one in own):       # a head office nearby says nothing about where the shops are when their own places are on record
-            own = [replace(one, nearby=False) if one.row.source != "p" else one for one in own]
-        own.sort(key=by_rough_sum)
-        best += own[:MOST_ROWS_OF_A_COMPANY]
-        best += [one for one in own[MOST_ROWS_OF_A_COMPANY:] if one.fits][:not any(one.fits for one in own[:MOST_ROWS_OF_A_COMPANY])]   # the store nearby, when closer names of the company stand far away
-    return sorted(best, key=by_rough_sum)[:MOST_MEASURED]
+    companies = sorted((sorted(names, key=by_rough_sum)[:MOST_ROWS_OF_A_COMPANY] for names in by_company.values()), key=lambda names: by_rough_sum(names[0]))
+    # A chain can have more stores in the state than are weighed. The one in the typed place, and every company of the list from before, is weighed all the same.
+    kept = companies[:MOST_COMPANIES] + [names for names in companies[MOST_COMPANIES:] if names[0].place_before or any(one.in_typed_place for one in names)]
+    return sorted((one for names in kept for one in names), key=by_rough_sum)
 
 
 def by_rough_sum(one: Weighed) -> tuple:
     """The best first, and always in one order: a tie is settled by the record itself, never by the order the database answered in."""
-    return -one.rough - .5 * one.fits, one.row.document_number, one.row.source, one.row.record_id or ""
+    return -one.rough, one.row.document_number, one.row.source, one.row.record_id or ""
 
 
 # --- The order -----------------------------------------------------------------------------------
@@ -510,17 +508,15 @@ def score(one: Weighed, by: tuple[float, ...] | None = None) -> float:
 def in_order(weighed: list[Weighed], by: tuple[float, ...] | None = None) -> list[Weighed]:
     """One name for each company, the best first.
 
-    The companies that fit both the name and the place stand before the others (decision d42:
-    the closest place wins). Without that, a chain's exact name at the other end of the state
-    can pass the shop a few miles away that trades under a longer one. Inside both groups the
-    score decides, in steps of a tenth. Among equals a registered name stands first, because
-    it is the company's own record, then the list from before decides, and then the number.
+    The score decides, in steps of a tenth. Among equals a registered name stands first,
+    because it is the company's own record, then the list from before decides, and then the
+    number. Whether a company fits what was typed is not judged here but where its card is
+    (places.fitting_first).
     """
     best: dict[str, tuple[tuple, Weighed]] = {}
-    fitting = {one.row.document_number for one in weighed if one.fits}
     for one in weighed:
         number = one.row.document_number
-        key = (number not in fitting, -round(score(one, by), 1), one.row.source != "r", one.place_before or FROM_BEFORE + 1, number, one.row.source, one.row.record_id or "")
+        key = (-round(score(one, by), 1), one.row.source != "r", one.place_before or FROM_BEFORE + 1, number, one.row.source, one.row.record_id or "")
         if number not in best or key < best[number][0]:
             best[number] = (key, one)
     return [one for _, one in sorted(best.values(), key=lambda pair: pair[0])]
@@ -584,13 +580,7 @@ class PostgresNameLookup:
     def middles(self, zip_codes: list[str], town: str) -> dict[str, tuple[float, float]]:
         found = {zip5: (latitude, longitude) for zip5, latitude, longitude in
                  self.conn.execute("select zip5, latitude, longitude from company_zip_middles where zip5 = any(%s)", (zip_codes,)).fetchall()} if zip_codes else {}
-        if town and not found:
-            row = self.conn.execute(
-                "select percentile_cont(0.5) within group (order by latitude), percentile_cont(0.5) within group (order by longitude) from company_zip_middles "
-                "where zip5 in (select zip5 from company_name_places where town = %s and source in ('r', 'p') limit 2000)", (town,)).fetchone()
-            if row and row[0] is not None:
-                found[""] = (row[0], row[1])
-        return found
+        return found or (PostgresPlaces(self.conn).middles([], town) if town else {})       # of the stores in the town: its names on record are hundreds of thousands in a large city
 
     def trade_names(self, registrations: list[tuple[str, str]]) -> list[TradeName]:
         """The full rows of these (document number, registration number) pairs, each with its source. One that had run out when the state's list was read is no name to show (decision d51)."""

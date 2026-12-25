@@ -9,6 +9,7 @@ Run from ~/datum:  pytest
 """
 
 import json
+import re
 from contextlib import contextmanager
 from dataclasses import replace
 
@@ -17,7 +18,10 @@ from rapidfuzz import fuzz
 
 from datum import name_ranking as ranking
 from datum.name_lookup import NAME_PLACES_COLUMNS, core_key, town_key
-from datum.name_ranking import MORE_IN_NAME, TOWN_SPLIT, NameRow, PostgresNameLookup, Typed, held, in_order, read_fields, readings_of, street_likeness, weigh, word_likeness, words_of
+from datum.name_ranking import (
+    MORE_IN_NAME, MOST_COMPANIES, MOST_OF_A_STREET, MOST_WORDS, TOWN_SPLIT, NameRow, PostgresNameLookup, Typed, held, in_order, read_fields, readings_of, street_likeness, weigh,
+    word_likeness, words_of,
+)
 from datum.search import TRADE_NAME_COLUMNS, TradeName
 
 MIDDLES = {"32259": (30.08, -81.55), "32256": (30.22, -81.55), "33101": (25.77, -80.20)}
@@ -131,18 +135,34 @@ def test_a_company_at_the_typed_house_number_is_found_by_that_alone():
     assert "T1" not in first(rows, "Qxill & Partners", street="78 Harbor Rd")
 
 
-def test_a_store_near_the_typed_zip_code_beats_the_exact_name_far_away():
-    """A chain without a store in the typed ZIP code: the shop a few miles away trades under a longer name, and an exact name stands at the other end of the state."""
-    far = [row(f"T{at}", "QUILL FERN", "33101", "MIAMI", source="t", record_id=f"G{at}") for at in range(1, 5)]
-    near = row("T9", "HAGAN QUILL FERN OF THE BEACHES", "32256", "JACKSONVILLE", source="p", record_id="9")
-    assert first([*far, near], "Quill Fern", "32259", before=("T1", "T2", "T3", "T4", "T9"))[0] == "T9"
+def test_the_far_stores_of_a_chain_never_push_out_the_one_in_the_typed_place_or_a_company_of_the_list_from_before():
+    """Culvers with a Tallahassee ZIP code, Dec 25, 2026: 120 far stores filled the list, and the one in that ZIP code was not on the page."""
+    far = [row(f"F{at:03}", "QUILL FERN", "33101", "MIAMI", source=source, record_id=f"{source}{at}") for at in range(MOST_COMPANIES + 10) for source in "tp"]
+    order = first([*far, row("T1", "HAGAN QUILL FERN OF THE BEACHES"), row("T2", "FERN CO", "33101", "MIAMI")], "Quill Fern", "32259", before=("F000", "T2"))
+    assert order[0] == "T1" and "T2" in order and len(order) == MOST_COMPANIES + 2
 
 
-def test_a_head_office_nearby_is_no_shop_nearby():
-    office = [row("T1", "QUILL FERN", "32256", "JACKSONVILLE", source="t", record_id="G1"), row("T1", "QUILL FERN #4", "33101", "MIAMI", source="p", record_id="4")]
-    shop = [row("T2", "HARBOR FOODS", "33101", "MIAMI"), row("T2", "HARBOR QUILL FERN", "32256", "JACKSONVILLE", source="p", record_id="5")]
-    assert first(office + shop, "Quill Fern", "32259", before=("T1", "T2"))[0] == "T2"
-    assert first(office[:1] + shop, "Quill Fern", "32259", before=("T1", "T2"))[0] == "T1", "with no location on record, the address of the company is where it is"
+def test_only_a_record_in_the_typed_zip_code_or_the_very_town_is_in_the_typed_place():
+    def in_place(place, **typed):
+        lookup = FakeNameLookup([place])
+        one, = weigh(lookup, read_fields(lookup, "Quill Fern", **typed), [], ["T1"])
+        return one.in_typed_place
+    here = row("T1", "QUILL FERN", "32259", "SAINT JOHNS")
+    assert in_place(here, zip_code="32259") and in_place(here, city="Saint Johns")
+    assert not in_place(here, zip_code="32256", city="Saint Johns")
+    assert not in_place(row("T1", "QUILL FERN", "32550", "MIRAMAR BEACH"), city="Miramar")      # 472 miles away
+
+
+def test_a_very_long_note_is_cut_before_it_is_compared():
+    lookup = FakeNameLookup([])
+    typed = read_fields(lookup, "ab cd " * 80, "", "32259", "77 Harbor Rd " * 40)
+    assert max(len(reading.name.split()) for reading in typed.readings) == MOST_WORDS and len(typed.street) == MOST_OF_A_STREET
+
+
+def test_the_rarest_word_is_judged_apart_so_that_a_town_in_the_name_can_not_carry_a_stranger():
+    lookup = FakeNameLookup([row("T1", "SAINT JOHNS ROOFING LLC"), row("T2", "ZORBLAT ROOFING LLC")])
+    held = {one.row.document_number: one.own for one in weigh(lookup, read_fields(lookup, "Zorblatt Roofing", "", "32259"), [], ["T1", "T2"])}
+    assert held["T1"].rarest == 0 < held["T1"].words and held["T2"].rarest > .8
 
 
 def test_nothing_typed_or_nothing_found_gives_an_empty_list():
@@ -215,20 +235,21 @@ class Connection:
     def fetchall(self):
         return []
 
-    def fetchone(self):
-        return None
+    @contextmanager
+    def transaction(self):
+        yield
 
 
 def test_nothing_typed_is_ever_part_of_a_question_and_every_column_is_one_the_loader_fills():
     conn = Connection()
     lookup, typed = PostgresNameLookup(conn), "ZQX'; DROP"
     for ask in (lambda: lookup.in_place("zip5", typed, typed), lambda: lookup.in_place("town", typed, "ZQX"), lambda: lookup.anywhere(typed), lambda: lookup.exactly(typed), lambda: lookup.at_house(typed, typed, "", typed, typed),
-                lambda: lookup.at_house(typed, "", typed, typed, typed), lambda: lookup.of_companies([typed]), lambda: lookup.towns_among([typed]), lambda: lookup.names_with([typed]), lambda: lookup.middles([typed], typed),
+                lambda: lookup.at_house(typed, "", typed, typed, typed), lambda: lookup.of_companies([typed]), lambda: lookup.towns_among([typed]), lambda: lookup.names_with([typed]), lambda: lookup.middles([typed], ""), lambda: lookup.middles([], typed),
                 lambda: lookup.trade_names([(typed, typed)])):
         assert not ask()
-    assert all(" order by " in sql for sql, _ in conn.asked if " limit " in sql and "percentile" not in sql)     # rows that are cut off are cut in one order
+    assert all(" order by " in sql for sql, _ in conn.asked if " limit " in sql)     # rows that are cut off are cut in one order
     assert "expiration_date >= (fetched_at at time zone 'UTC')::date" in conn.asked[-1][0]                       # decision d51: a name that had run out when the list was read is not shown
-    assert conn.asked and all("ZQX" not in sql and sql.count("%s") == len(values) for sql, values in conn.asked)
+    assert conn.asked and all("ZQX" not in sql and (sql.count("%s") or len(set(re.findall(r"%\((\w+)\)s", sql)))) == len(values) for sql, values in conn.asked)
     assert set(ranking.ROW_COLUMNS) <= {column for column, *_ in NAME_PLACES_COLUMNS}
     assert set(TRADE_NAME_COLUMNS) <= set(TradeName.__dataclass_fields__)
 
@@ -254,5 +275,5 @@ def test_a_typed_place_is_two_things_at_once():
     lookup = FakeNameLookup([])
     typed = read_fields(lookup, "Quill Fern", "Jax", "32259-1234", "")
     assert (typed.town, typed.zip5, typed.middle) == ("JACKSONVILLE", "32259", MIDDLES["32259"])
-    assert read_fields(lookup, "Quill Fern", "", "", "32259 main st").zip5 == "32259"
+    assert read_fields(lookup, "Quill Fern", "", "", "32615 US Hwy 19 N").zip5 == ""        # a house number, and also a ZIP code 150 miles from that house
     assert isinstance(typed, Typed) and replace(typed, zip5="").zip5 == ""
