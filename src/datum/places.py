@@ -505,8 +505,11 @@ def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = 
 
     closed_up = set(typed_words(name_key(re.sub("['\u2019]", "", business_name))))    # as the mart writes a site's name: OREILLY for O'REILLY
 
+    def holds_it(name: str) -> bool:
+        return name_holds_every_word(business_name, name) or bool(closed_up) and closed_up <= set(name_key(re.sub("['\u2019]", "", name)).split())
+
     def site_holds_it(site: Site) -> bool:
-        return any(name_holds_every_word(business_name, record.place_name) or bool(closed_up) and closed_up <= set(record.name_key.split()) for record in site.records)
+        return any(holds_it(record.place_name) or bool(closed_up) and closed_up <= set(record.name_key.split()) for record in site.records)
 
     def at_the_street(agrees: bool, zips: Iterable[str | None], near: bool = False) -> int:
         """The step of a record at the typed house number and street. The same line stands in many towns, so the town has to agree. A ZIP code alone names no town, and people get it wrong by a
@@ -532,7 +535,7 @@ def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = 
 
     def fit(candidate: Candidate) -> Fit:
         company, number = candidate.company, candidate.company.document_number
-        named = name_holds_every_word(business_name, company.entity_name) or candidate.trade_name is not None and name_holds_every_word(business_name, candidate.trade_name.trade_name)
+        named = holds_it(company.entity_name) or candidate.trade_name is not None and holds_it(candidate.trade_name.trade_name)
         by_name = tuple(site for site in found.by_name.get(number, ()) + found.sites.get(number, ()) if site_holds_it(site))
         steps = [ELSEWHERE]
         if at_typed_address([split_unit(company.principal_address_1 or "")[0]], typed_road):
@@ -560,7 +563,7 @@ def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = 
     return fits | {number: Fit(True, of_site(site), of_site(site), site) for number, site in cut_off.items()}
 
 
-def only_fit(pool: list[Candidate], fits: dict[str, Fit], left_out: bool = False) -> str:
+def only_fit(pool: list[Candidate], fits: dict[str, Fit]) -> str:
     """The document number of the one active company that fits both the typed name and the typed place, and comes closer to that place than any other. "" when there is none.
 
     The whole pool is asked and not only the five a page lists, so that a tie with a company
@@ -572,11 +575,9 @@ def only_fit(pool: list[Candidate], fits: dict[str, Fit], left_out: bool = False
     line, the sushi counter in a supermarket would hide the supermarket. A closed company whose
     registered name is exactly the typed one, and whose place agrees too, stops it as well,
     unless the winner has that very name: folding that company away could hide the one thing a
-    contractor needs to know. `left_out` is search.Watched.left_out: with names that nobody
-    compared, nobody stands alone.
+    contractor needs to know. The pool is what one search brings back and not the whole
+    register, so a page asks stands_alone() too.
     """
-    if left_out:
-        return ""
     active = [candidate for candidate in pool if candidate.company.status_code == "A" and fits[candidate.company.document_number].name]
     closest = min(active, key=lambda candidate: fits[candidate.company.document_number].place, default=None)
     if closest is None or not fits[closest.company.document_number].both or closest not in pool[:SHORTLIST_SIZE]:
@@ -587,6 +588,23 @@ def only_fit(pool: list[Candidate], fits: dict[str, Fit], left_out: bool = False
         return ""
     closed_namesake = any(candidate.exact_name and candidate.company.status_code != "A" and fits[candidate.company.document_number].both for candidate in pool)
     return "" if closed_namesake and not closest.exact_name else closest.company.document_number
+
+
+def stands_alone(number: str, fits: dict[str, Fit], everyone: list[tuple[Company, TradeName | None]] | None, business_name: str, city: str = "", zip_code: str = "", street: str = "") -> bool:
+    """False when another active company with every typed word in its name is on the register as close to the typed place as this one, or when nobody can say.
+
+    `everyone` is search.everyone_by_that_name()'s answer. Each of its names is judged by
+    itself, by the same what_fits(), because the pool keeps one trade name of a company and
+    another one may be the one registered in the typed place.
+    """
+    if everyone is None:
+        return False
+    for company, trade in everyone:
+        if company.document_number != number and company.status_code == "A":
+            alike = rank([company], business_name, city, limit=None, trade_names=[(company, trade)] if trade else [], zip_code=zip_code)
+            if what_fits(Found(alike), business_name, city, zip_code, street)[company.document_number].place <= fits[number].place:
+                return False
+    return True
 
 
 def group_of(candidate: Candidate, by_company: dict[str, list[Site]], typed: Typed) -> tuple[bool, int]:

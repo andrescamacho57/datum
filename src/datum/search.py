@@ -1362,33 +1362,41 @@ def search_pool(backend: SearchBackend, business_name: str, city: str = "", pool
     return typed_names_keep_their_places(business_name, found, everyone)
 
 
-class Watched:
-    """A search backend that remembers whether a lookup left names out that hold every typed word (decision d42).
+MOST_BY_ONE_NAME = 2000
+# How many registrations everyone_by_that_name() reads for one spelling. SALON and FLORIDA SERVICES have more.
 
-    Both lookups of step 1 put the names with every typed word first and stop at a limit. When
-    an answer is full and all of its names have the words, the register holds more of them, and
-    nobody compared those with the typed place. "Aztec" is such a name. So is "7-Eleven", with
-    200 trade names of only 31 companies, which is why the answers are watched and not the pool.
+ELISION = re.compile("^(O(?=[^AEIOU])|[DL](?=[AEIOU]))([A-Z]{4,})$")
+# A word that can be a name with an apostrophe after its first letter: ONEIL and OBRIEN, DANGELO and LOREAL.
+
+
+def everyone_by_that_name(backend: "PostgresBackend | FakeBackend", business_name: str) -> list[tuple[Company, TradeName | None]] | None:
+    """Every company whose registered name or active trade name holds every typed word, or None when there are too many to read (decision d42).
+
+    Step 1 looks for the names NEAREST to the typed one, and stops at a limit. So a typed "Gulf
+    Builders" never brings back a GULF BREEZE BUILDERS, and a typed "Aztec" only 200 of 524.
+    That is right for a list, and not enough to say that one company alone fits. This asks for
+    the words themselves, with and without the apostrophe each of them can hide. A company
+    comes once for each name that holds them, with the trade name when it is one.
     """
-
-    def __init__(self, backend: SearchBackend, business_name: str):
-        self.backend, self.business_name, self.left_out = backend, business_name, False
-        if getattr(backend, "by_trade_name", None):                # search_pool() asks whether a backend has this step
-            self.by_trade_name = self.watched_trade_names
-
-    def watch(self, names: list[str], limit: int) -> None:
-        if len(names) >= limit and all(name_holds_every_word(self.business_name, name) for name in names):
-            self.left_out = True
-
-    def nearest(self, search_key: str, limit: int) -> list[Company]:
-        found = self.backend.nearest(search_key, limit)
-        self.watch([company.entity_name for company in found], limit)
-        return found
-
-    def watched_trade_names(self, search_key: str, limit: int) -> list[tuple[Company, TradeName]]:
-        found = self.backend.by_trade_name(search_key, limit)
-        self.watch([trade_name.trade_name for _, trade_name in found], limit)
-        return found
+    typed = name_key(business_name)
+    asked = [(typed, ""), *((key, "") for key, _ in other_spellings(business_name))]
+    for word in typed.split():                                     # other_spellings() splits every word at once: "tonys builders" is TONY S BUILDER S there, and no name has both
+        elided = ELISION.sub(r"\1 \2", word)
+        for apart in (possessive_spelling(word), elided, possessive_spelling(elided)):
+            if apart != word:
+                asked.append((re.sub(rf"\b{word}\b", apart, typed), apart))
+    spellings: dict[tuple[str, ...], tuple[str, str]] = {}
+    for key, together in asked:
+        spellings.setdefault(tuple(typed_words(key)), (key, together))   # AND is no typed word, so the two spellings of an "and" are one question
+    everyone = []
+    for spelling, together in spellings.values():
+        if max(map(len, typed_words(spelling)), default=0) < 3:    # the index is made of runs of three characters, so it cannot look up a shorter word
+            return None
+        for found in (backend.registered_with(spelling, MOST_BY_ONE_NAME, together), backend.trading_with(spelling, MOST_BY_ONE_NAME, together)):
+            if len(found) >= MOST_BY_ONE_NAME:
+                return None
+            everyone += found
+    return everyone
 
 
 def name_or_zip_code(backend: SearchBackend, business_name: str, zip_code: str, name_with_zip: str) -> tuple[str, str]:
@@ -1834,6 +1842,46 @@ class PostgresBackend:
         split = len(COMPANY_COLUMNS)                               # the company's columns come first, then the trade name's
         return [(company_from_row(row[:split]), trade_name_from_row(row[split:])) for row in rows]
 
+    REGISTERED_WITH_SQL = (
+        f"select {', '.join('c.' + column for column in COMPANY_COLUMNS)} "
+        "from (select document_number from company_search_names where {holds_the_words} limit %(limit)s) as held "
+        "join company_search as c using (document_number)"
+    )
+    TRADING_WITH_SQL = (
+        f"select {', '.join('c.' + column for column in COMPANY_COLUMNS)}, "
+        f"{', '.join('t.' + column for column in TRADE_NAME_COLUMNS)} "
+        "from (select document_number, registration_number from company_search_trade_names "
+        "where {holds_the_words} and expiration_date >= current_date limit %(limit)s) as held "
+        "join company_trade_names as t using (document_number, registration_number) "
+        "join company_search as c using (document_number)"
+    )
+    # The two questions of everyone_by_that_name(). {holds_the_words} becomes the condition that
+    # holding() writes, and only that: the typed words travel beside the SQL as values.
+
+    def holding(self, sql: str, search_key: str, limit: int, together: str = "") -> list[tuple]:
+        """The rows whose name holds every word of the key. Asked inside a savepoint, so that a failure leaves the connection able to answer.
+
+        `@>` is the rule, whole word against whole word, and no index answers it. The `like`
+        conditions say less, that the letters stand somewhere in the name, and the trigram
+        index answers those: it leaves a few hundred names of 13 million to compare. They
+        are written out one by one because Postgres does not use that index for `like all`.
+        `together` are two of the words that have to stand side by side.
+        """
+        words = typed_words(search_key)
+        letters = {f"like_{at}": f"%{word}%" for at, word in enumerate([*words, *filter(None, [together])])}
+        condition = " and ".join([*(f"name_key like %({name})s" for name in letters), "string_to_array(name_key, ' ') @> %(words)s::text[]"])
+        with self.conn.transaction():
+            return self.conn.execute(sql.replace("{holds_the_words}", condition), {"words": words, "limit": limit, **letters}).fetchall()
+
+    def registered_with(self, search_key: str, limit: int, together: str = "") -> list[tuple[Company, None]]:
+        """Up to `limit` companies whose registered name holds every word of the key, in no order."""
+        return [(company_from_row(row), None) for row in self.holding(self.REGISTERED_WITH_SQL, search_key, limit, together)]
+
+    def trading_with(self, search_key: str, limit: int, together: str = "") -> list[tuple[Company, TradeName]]:
+        """The same for active trade names, each with its company."""
+        split = len(COMPANY_COLUMNS)
+        return [(company_from_row(row[:split]), trade_name_from_row(row[split:])) for row in self.holding(self.TRADING_WITH_SQL, search_key, limit, together)]
+
     AT_HOUSE_NUMBER_SQL = (
         f"select {', '.join('c.' + column for column in COMPANY_COLUMNS)}, found.street_words "
         "from (select document_number, street_words from company_search_addresses "
@@ -1917,6 +1965,13 @@ class FakeBackend:
     def by_trade_name(self, search_key: str, limit: int) -> list[tuple[Company, TradeName]]:
         self.trade_name_calls.append((search_key, limit))
         return self.trade_names[:limit]
+
+    def registered_with(self, search_key: str, limit: int, together: str = "") -> list[tuple[Company, None]]:
+        """Those whose name holds every word of the key, as Postgres compares them: whole words, legal endings included."""
+        return [(company, None) for company in self.companies if set(typed_words(search_key)) <= set(company.name_key.split()) and together in company.name_key][:limit]
+
+    def trading_with(self, search_key: str, limit: int, together: str = "") -> list[tuple[Company, TradeName]]:
+        return [(company, trade) for company, trade in self.trade_names if set(typed_words(search_key)) <= set(name_key(trade.trade_name).split()) and together in name_key(trade.trade_name)][:limit]
 
     def at_house_number(self, house_number: str, typed_words: tuple[str, ...], limit: int) -> list[tuple[Company, str]]:
         """Every company it holds whose principal address begins with this house number, with the words after the number.

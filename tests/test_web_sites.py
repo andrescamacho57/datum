@@ -19,9 +19,9 @@ import pytest
 import datum.web.app as web
 import report_fixtures as fx
 from datum import wording
-from datum.places import FakePlaces, PostgresPlaces, Site
+from datum.places import FakePlaces, Found, PostgresPlaces, Site, only_fit, stands_alone, what_fits
 from datum.report_builder import MOST_IN_FOLD, ZIP_REACH, candidate_for_page, is_nearest, shown_zip, site_for_page, with_locations
-from datum.search import CANDIDATE_POOL, TradeName, rank
+from datum.search import MOST_BY_ONE_NAME, FakeBackend, TradeName, everyone_by_that_name, name_key, rank
 from datum.web.limits import TimeLimited
 from test_web import client_for, make, nobody_by_name
 
@@ -223,17 +223,55 @@ def test_a_company_whose_store_in_the_typed_place_has_another_name_says_so_and_i
     assert "its location in or near the place you typed is on record under another name" in report and f"{wording.LABEL_MATCHED_AT}: NAIL BAR" in report
 
 
-def test_nobody_stands_alone_when_the_register_holds_more_of_the_typed_name_than_one_lookup_brings_back():
-    here = replace(elsewhere(entity_name="QUILLIX INC", name_key="QUILLIX INC")[0], principal_zip="33426")
-    far = [replace(here, document_number=f"T{n}", entity_name=f"QUILLIX {n} LLC", name_key=f"QUILLIX {n} LLC", principal_zip="33101") for n in range(1, CANDIDATE_POOL)]
-    near_miss = replace(far[0], entity_name="QUILLIN LLC", name_key="QUILLIN LLC")
-    franchise = replace(far[0], entity_name="LEGAL HOLDINGS LLC", name_key="LEGAL HOLDINGS LLC")      # one company with 200 trade names, as 7-ELEVEN, INC. has them
-    signs = [(franchise, TradeName(document_number="T1", trade_name=f"QUILLIX #{n}", registration_number=f"X26000{n:06}", status="active", filed_date=fx.BUILT_ON, expiration_date=fx.BUILT_ON.replace(year=2031),
-                                   source_url="https://dos.sunbiz.org/ficinam.html", fetched_at=here.fetched_at, fetched_at_is_approximate=False)) for n in range(CANDIDATE_POOL)]
-    for by_name, trade_names, alone in (([here, *far[1:]], [], True), ([here, *far], [], False), ([here, *far[1:], near_miss], [], True),   # the lookup puts the names with the word first, so one without it shows that none was left out
-                                        ([here], signs[1:], True), ([here], signs, False)):
-        app, _ = make(extract=lambda typed: {"business_name": "Quillix", "city": "", "street": "", "is_specific": True, "zip_code": "33426"}, companies=[here, *far], by_name=by_name, trade_names=trade_names)
-        assert ("Is this the company you mean?" in client_for(app).post("/search", data={"note": "a note"}).text) == alone, (len(by_name), len(trade_names))
+def test_nobody_stands_alone_when_the_register_has_another_with_the_typed_words_in_the_typed_place():
+    """The lookup hands back the first company only, as the real one does for a name with a word between the typed ones. The register is asked for the words themselves."""
+    here = replace(elsewhere(entity_name="QUILL BUILDERS LLC", name_key="QUILL BUILDERS LLC")[0], principal_zip="33426", principal_city="MIAMI", principal_address_1="7 INVENTED AVE")
+
+    def other(name="QUILL BREEZE BUILDERS LLC", **changes):
+        return replace(here, **({"document_number": "T9", "entity_name": name, "name_key": name} | changes))
+
+    def trading(name="QUILL BREEZE BUILDERS", mailing_zip="33426", status="active", mailing_city=None):
+        return (other("LEGAL HOLDINGS LLC", principal_zip="33101", principal_city="TAMPA"), TradeName(
+            document_number="T9", trade_name=name, registration_number="X26000900001", status=status, filed_date=fx.BUILT_ON, expiration_date=fx.BUILT_ON.replace(year=2031), mailing_zip=mailing_zip, mailing_city=mailing_city,
+            source_url="https://dos.sunbiz.org/ficinam.html", fetched_at=here.fetched_at, fetched_at_is_approximate=False))
+
+    def stands_open(companies, trade_names, down=False, **typed):
+        app, _ = make(extract=lambda note: {"business_name": "Quill Builders", "city": "", "street": "", "is_specific": True, **typed}, companies=[here, *companies], trade_names=trade_names)
+        backend = app.state.search_backend
+        backend.nearest, backend.by_trade_name = lambda key, limit: [here], lambda key, limit: []
+        if down:
+            backend.trading_with = lambda *asked: 1 / 0
+        return "Is this the company you mean?" in client_for(app).post("/search", data={"note": "a note"}).text
+
+    zip_code, city = {"zip_code": "33426"}, {"city": "Miami"}
+    street = {**zip_code, "street": "7 Invented Ave"}
+    for typed, companies, trade_names, alone in (
+            (zip_code, [], [], True), (zip_code, [other()], [], False), (city, [other()], [], False), (zip_code, [other(principal_zip="33101")], [], True), (city, [other(principal_city="TAMPA")], [], True),
+            (street, [other()], [], False), (street, [other(principal_address_1="9 QUARTZ RD")], [], True), (city, [], [trading(mailing_city="MIAMI")], False), (city, [], [trading(mailing_city="TAMPA")], True),
+            (zip_code, [other(status_code="I")], [], True), (zip_code, [other("QUILL BREEZE LLC")], [], True), (zip_code, [], [trading()], False), (zip_code, [], [trading(mailing_zip="33101")], True),
+            (zip_code, [], [trading(status="expired")], True), (zip_code, [], [trading(mailing_zip="33101"), trading()], False),          # one company, and its second trade name is the one here
+            (zip_code, [other(document_number=f"T{n}", principal_zip="33101") for n in range(10, 9 + MOST_BY_ONE_NAME)], [], False)):       # too many to read, so nobody can say
+        assert stands_open(companies, trade_names, **typed) == alone, (typed, companies[:1], trade_names)
+    assert not stands_open([], [], down=True, **zip_code)
+
+
+@pytest.mark.parametrize("typed, other", [("quills builders", "QUILL'S BREEZE BUILDERS LLC"), ("dangles menders", "DANGLE'S BREEZE MENDERS LLC"), ("quills menders", "QUILL'S BREEZE MENDERS LLC"), ("quill's builders", "QUILLS BREEZE BUILDERS LLC"), ("quill and builders", "QUILL & BREEZE BUILDERS LLC"),
+                                          ("oquill builders", "O'QUILL BREEZE BUILDERS LLC"), ("oquills builders", "O'QUILL'S BREEZE BUILDERS LLC"), ("dangle builders", "D'ANGLE BREEZE BUILDERS LLC")])
+def test_the_register_is_asked_for_every_spelling_of_the_typed_words(typed, other):
+    companies = [replace(elsewhere()[0], document_number=f"T{at}", entity_name=name, name_key=name_key(name), principal_zip="33426") for at, name in enumerate((typed.upper(), other))]
+    everyone = everyone_by_that_name(FakeBackend(companies), typed)
+    assert {company.document_number for company, _ in everyone} == {"T0", "T1"}
+    pool = rank(companies[:1], typed, zip_code="33426")
+    fits = what_fits(Found(pool), typed, zip_code="33426")
+    assert only_fit(pool, fits) == "T0" and not stands_alone("T0", fits, everyone, typed, zip_code="33426") and stands_alone("T0", fits, everyone[:1], typed, zip_code="33426")
+    trade = TradeName(document_number="T0", trade_name=other, registration_number="X26000900001", status="active", filed_date=fx.BUILT_ON, expiration_date=fx.BUILT_ON.replace(year=2031),
+                      source_url="https://dos.sunbiz.org/ficinam.html", fetched_at=companies[0].fetched_at, fetched_at_is_approximate=False)
+    under_it = rank([], typed, trade_names=[(replace(companies[0], entity_name="LEGAL HOLDINGS LLC", name_key="LEGAL HOLDINGS LLC"), trade)])
+    assert what_fits(Found(under_it), typed)["T0"].name and what_fits(Found(rank(companies[1:], typed)), typed)["T1"].name   # a trade name is read like a registered one
+
+
+def test_nobody_can_say_who_else_has_a_name_too_short_for_the_index():
+    assert everyone_by_that_name(FakeBackend(elsewhere()), "A 1") is None
 
 
 def test_the_companies_with_the_typed_name_that_did_not_fit_on_the_list_wait_in_the_fold_too():
@@ -797,7 +835,7 @@ def test_without_the_stores_table_every_page_is_what_it_was_and_the_log_names_on
     empty = page_for([], **fields)
     token = re.compile(r"from=[\w-]+")                                    # a random token, new on every page
     assert broken.status_code == 200 and token.sub("", broken.text) == token.sub("", empty.text)
-    assert "the read of the locations failed: LookupError" in caplog.text and "INVENTED" not in caplog.text and "company_places" not in caplog.text
+    assert "a read the page can do without failed: LookupError" in caplog.text and "INVENTED" not in caplog.text and "company_places" not in caplog.text
 
 
 def test_the_new_sentences_hold_no_banned_word_and_never_say_that_a_business_is_open():
