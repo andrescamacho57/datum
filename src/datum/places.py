@@ -1018,7 +1018,7 @@ def fitting_first(backend: PlacesBackend, found: Found, business_name: str, city
     def group(candidate: Candidate) -> int:
         fit = fits[candidate.company.document_number]
         return label_group((fit.name, place_that_fits(read, candidate, fit, city, zip_code, street)), candidate, business_name)
-    return nearest_of_one_name(backend, sorted(found.pool, key=group), group, read, fits, typed, business_name)
+    return nearest_of_one_name(backend, sorted(found.pool, key=group), group, read, typed, business_name)
 
 
 STEP_MILES = 5                                             # distances are compared in steps this long, because a ZIP code's middle says no more than that
@@ -1033,13 +1033,15 @@ def by_that_name(site: Site, letters: str) -> bool:
     return any(record.name_key.replace(" ", "") == letters for record in site.records)     # name_key has no store number
 
 
-def nearest_of_one_name(backend: PlacesBackend, ordered: list[Candidate], group: Callable[[Candidate], int], found: Found, fits: dict[str, Fit], typed: Typed, business_name: str) -> list[Candidate]:
+def nearest_of_one_name(backend: PlacesBackend, ordered: list[Candidate], group: Callable[[Candidate], int], found: Found, typed: Typed, business_name: str) -> list[Candidate]:
     """The list with the nearest first among the active companies that go by exactly the typed name (decision d62). They trade places inside their group, and nobody else moves.
 
     Five companies can share one trade name, V PIZZA, and then the name says nothing about
-    which is meant. The typed address comes first, then the typed ZIP code or city, which
+    which is meant. One at the typed address stands in a group before the others by its
+    label (label_group). Inside a group comes first the typed ZIP code or city, which
     counts as one place, then the others in steps of STEP_MILES. Companies in one step, and
-    the ones Datum has no position for, stay where the score put them.
+    the ones Datum has no position for, stay where the score put them. With both typed the
+    ZIP code decides, unless Datum has no position for it.
 
     A company is in the typed place when a location by the typed name is there, or its
     principal address, as its label says too. Outside of it, a company is as far as its
@@ -1086,16 +1088,19 @@ def nearest_of_one_name(backend: PlacesBackend, ordered: list[Candidate], group:
     middles = typed.middles | (backend.middles(zip_codes, "") if zip_codes else {})
     start = middles.get(typed.zip_code) if typed.zip_code in middles else middles.get("")    # as Typed.miles() measures a location
 
-    def in_the_typed_place(site: Site) -> bool:            # same_city() besides, because a record may say FT LAUDERDALE
-        return typed.step(site) == 0 if typed.zip_code else typed.holds(site) or any(same_city(typed.city, record.city) for record in site.records)
+    by_zip = bool(typed.zip_code) and (typed.zip_code in middles or not typed.city.strip())
+
+    def is_there(town: str | None, zip_code: str | None) -> bool:       # same_city(), because a record may say FT LAUDERDALE
+        return bool(typed.zip_code) and zip_code == typed.zip_code or not by_zip and same_city(typed.city, town)
+
+    def in_the_typed_place(site: Site) -> bool:
+        return not by_zip and typed.holds(site) or any(is_there(record.city, record.zip5) for record in site.records)
 
     def step(candidate: Candidate) -> int | None:
-        if fits[number(candidate)].place == AT_THE_ADDRESS:
-            return -1
         sites, registered = by_the_name(candidate), registered_at(candidate)
-        if any(map(in_the_typed_place, sites)) or any(zip_code == typed.zip_code if typed.zip_code else same_city(typed.city, town) for town, zip_code in registered):
+        if any(map(in_the_typed_place, sites)) or any(is_there(*place) for place in registered):
             return 0
-        if not sites and not typed.zip_code and city_in_name(typed.city, candidate.company.name_key):
+        if not sites and not by_zip and city_in_name(typed.city, candidate.company.name_key):
             return None                                    # BH STORAGE RUSKIN, LLC for "cubesmart ruskin": an office elsewhere says little about its shop, so it keeps its place
         miles = [site.miles for site in sites] or [miles_between(start, middles.get(zip_code)) for _, zip_code in registered]
         known = [distance for distance in miles if distance is not None]

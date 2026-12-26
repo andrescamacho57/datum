@@ -23,12 +23,12 @@ def trades_as(owner, name="QUILL PIZZA", number="X1", mailing_zip="", mailing_ci
                             source_url="https://dos.sunbiz.org/ficinam.html", fetched_at=FETCHED, fetched_at_is_approximate=False, mailing_zip=mailing_zip, mailing_city=mailing_city)
 
 
-def listed(owners, places=(), typed="quill pizza", city="", zip_code=TYPED, street=""):
+def listed(owners, places=(), typed="quill pizza", city="", zip_code=TYPED, street="", middles=MIDDLES):
     """The order of the list when it came in as `owners` stand: a company, or a (company, trade name) pair."""
     pool = [rank([], typed, city, limit=None, zip_code=zip_code, trade_names=[one])[0] if isinstance(one, tuple) else rank([one], typed, city, limit=None, zip_code=zip_code)[0] for one in owners]
     known = [candidate.company for candidate in pool]
     found = Found(pool, measured_from=zip_code or city)
-    return [candidate.company.document_number for candidate in fitting_first(FakePlaces(list(places), known, MIDDLES), found, typed, city, zip_code, street)]
+    return [candidate.company.document_number for candidate in fitting_first(FakePlaces(list(places), known, middles), found, typed, city, zip_code, street)]
 
 
 FAR_SHOPS = [place("1", "QUILL PIZZA", "FAR", "9 HENDRIX AVE", zip5=FURTHER), place("2", "QUILL PIZZA", "FAR", "7 HENDRIX AVE", zip5=FURTHER)]
@@ -87,9 +87,19 @@ def test_an_office_in_the_typed_place_is_never_put_behind_a_shop_that_is_only_ne
 def test_a_typed_city_is_one_place_however_a_record_spells_it():
     one, two = (company(number, f"QUILL PIZZA {ending}", city="JACKSONVILLE", zip_code=zip_code) for number, ending, zip_code in (("ONE", "LLC", FURTHER), ("TWO", "INC", NEXT)))
     assert listed([one, two], city="Jacksonville", zip_code="") == ["ONE", "TWO"] and listed([two, one], city="Jacksonville", zip_code="") == ["TWO", "ONE"]
+    known = MIDDLES | {"FORT LAUDERDALE": (26.12, -80.14), "33309": (26.19, -80.17), "33316": (26.10, -80.13)}
     for spelled in ("FORT LAUDERDALE", "FT LAUDERDALE"):
-        shop = place("s", "QUILL PIZZA", "ONE", "1 INVENTED ST", zip5=FURTHER, city=spelled)
-        assert listed([company("ONE", "QUILL PIZZA LLC"), trades_as(company("TWO", "FERN LLC", city="FORT LAUDERDALE", zip_code=NEXT))], [shop], city="Fort Lauderdale", zip_code="") == ["ONE", "TWO"]
+        shops = [place("1", "QUILL PIZZA", "ONE", "1 INVENTED ST", zip5="33309", city=spelled), place("2", "QUILL PIZZA", "TWO", "2 INVENTED ST", zip5="33316", city="FORT LAUDERDALE")]
+        assert listed([company("ONE", "QUILL PIZZA LLC"), company("TWO", "QUILL PIZZA INC")], shops, city="Fort Lauderdale", zip_code="", middles=known) == ["ONE", "TWO"], spelled
+
+
+def test_with_a_city_and_a_zip_code_the_zip_code_decides_when_datum_can_place_it():
+    in_the_city, next_door = company("CITY", "QUILL PIZZA LLC", city="JACKSONVILLE", zip_code=FURTHER), company("NEXT", "QUILL PIZZA INC")
+    shops = [place("c", "QUILL PIZZA", "CITY", "1 JOSE BLVD", zip5=FURTHER), place("n", "QUILL PIZZA", "NEXT", "2 JOSE BLVD", zip5=NEXT, city="ORANGE PARK")]      # 11 and 5 miles from the typed ZIP code
+    assert listed([in_the_city, next_door], shops, city="Jacksonville", zip_code=CLOSE) == ["NEXT", "CITY"]
+    also = company("ALSO", "QUILL PIZZA INC", city="JACKSONVILLE", zip_code=CLOSE)
+    for order in ([in_the_city, also], [also, in_the_city]):                                           # 32260 has no middle: then the city is one place, as without a ZIP code
+        assert listed(order, city="Jacksonville", zip_code="32260") == [one.document_number for one in order]
 
 
 def test_a_company_with_the_typed_city_in_its_name_keeps_its_place_until_a_location_says_where_it_is():
