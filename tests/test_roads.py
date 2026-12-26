@@ -83,6 +83,9 @@ def test_a_name_somebody_goes_by_is_not_taken_apart_for_a_street_beside_it():
     roofer = replace(company("T3", "QUILLIX ROOFING LLC"), principal_address_1="9 MAIN ST")
     assert split("Quillix Main Street Grill", "Bay St", companies=[grill, roofer]) == ("Quillix Main Street Grill", "Bay St")
     assert split("Quillix Main Street", "Bay St", companies=[grill, roofer]) == ("Quillix Main Street", "Bay St")
+    race = company("T4", "QUILLIX RACE LLC")
+    assert split("Quillix Race", "Track Rd", companies=[CHAIN, race]) == ("Quillix Race", "Track Rd")      # without that company the two are one road
+    assert split("Quillix Race", "Track Rd") == ("Quillix", "Race Track Rd")
 
 
 def test_a_road_in_another_town_takes_nothing_off_a_name():
@@ -102,6 +105,12 @@ def test_an_address_counts_only_for_a_company_the_page_would_list():
     office = replace(company("T2", "QUILLIX WINDOWS LLC"), principal_address_1="6 MAIN ST")
     assert split("Quillix Main Street", companies=[*others, office], places=[]) == ("Quillix Main Street", "")
     assert split("Quillix Windows Main Street", companies=[*others, office], places=[]) == ("Quillix Windows", "Main Street")
+
+
+def test_one_of_many_by_a_word_counts_when_it_has_exactly_that_name():
+    others = [company(f"M{n}", f"QUILLIX NUMBER {n} LLC") for n in range(6)]
+    office = replace(company("T2", "QUILLIX LLC"), principal_address_1="6 MAIN ST")
+    assert split("Quillix Main Street", companies=[*others, office], places=[]) == ("Quillix", "Main Street")
 
 
 def test_after_its_time_is_up_a_name_stays_as_it_was_read(monkeypatch):
@@ -143,7 +152,7 @@ def test_a_road_is_one_whether_its_name_is_written_as_one_word_or_two():
     lines = ["2750 RACE TRACK RD", "5 RACETRACK RD", "6 RACE TRACK BLVD", "7 TRACK RD"]
     assert on_typed_street(lines, "Racetrack Road") == on_typed_street(lines, "race track rd") == set(lines[:2])
     assert on_typed_street(lines, "2750 Racetrack Rd") == {"2750 RACE TRACK RD"}
-    assert not on_typed_street(["9 1 17 ST"], "11 7 St")    # digits are never run together
+    assert not on_typed_street(["9 1 17 ST"], "9 11 7 St")    # digits are never run together
 
 
 def test_at_a_house_number_the_road_as_it_was_typed_wins_and_a_highway_keeps_all_its_names():
