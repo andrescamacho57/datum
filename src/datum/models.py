@@ -256,6 +256,8 @@ class Identification(Frozen):
     place_fits: bool | Literal["apart", "city", "area"] | None = None   # and does a place (None too when no place was typed, "apart" when only a location with another name is there). They say what matched on the report, in place of the level
     different: Difference | None = None     # the line of the card that says the typed street or city is not the one on record
     also_different: tuple[Difference, ...] = ()   # the lines about the typed unit and ZIP code. A report shows them also when the page said it once above its list
+    unit: str = ""                          # in a search by address, the typed unit beside the street, and
+    addresses_there: tuple[str, ...] = ()   # the company's locations at that address, each with its unit. The report compares the two (report_builder.other_unit)
     name_not_found: str = ""                # the business name the extraction step read, when the name search listed nobody and the address was tried instead
     matched_at: SiteOnPage | None = None    # the location on record that decided one of the two, with its sources, when no record of the company's own did
     matched_by: Fact | None = None          # what a trade name's registration says, with its source, when its place is the one that matched

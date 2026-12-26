@@ -97,10 +97,10 @@ from fastapi.templating import Jinja2Templates                 # renders the HTM
 from starlette.exceptions import HTTPException as StarletteHTTPException   # what the framework raises for an unknown address
 
 from datum import wording
-from datum.models import Difference, Fact, Identification, LocationInFront, SiteOnPage, read_extracted
+from datum.models import Fact, Identification, LocationInFront, SiteOnPage, read_extracted
 from datum.last_step import Reordered, last_step
-from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, holds_unit, label_group, on_second_line, only_fit, place_compared, place_that_fits, sites_at, stands_alone, unit_typed, what_fits, with_sites, without_inactive
-from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, differences_at_address, has_zip, left_out_counts, location_in_front, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_reasons, with_unit_and_zip
+from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, label_group, on_second_line, only_fit, place_compared, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
+from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, location_in_front, registration_fact, site_for_page, sites_in_report, with_difference, with_its_unit, with_licenses, with_locations, with_reasons, with_unit_and_zip, zip_at_address
 from datum.search import AddressMatches, Company, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, name_or_zip_code, search_kind, search_pool, shortlist
 from datum.web import limits, site_text
 from datum.web.ahead import Connections, Helpers
@@ -428,11 +428,12 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         def not_listed_text(count: int) -> str:
             return wording.SITES_NOT_LISTED.format(count=count) if count > 0 else ""
 
-        def differing(company: Company | None, site: Site | None) -> tuple[Difference, ...]:
-            """The lines about the typed unit and ZIP code on the report of a company, or of one of the locations."""
+        def compared_there(company: Company | None, site: Site | None) -> dict:
+            """What the report of a company, or of one of the locations, compares with the typed unit and ZIP code."""
             number = site.document_number if site else company.document_number
             there = [one for one in at.in_unit + at.others if one.document_number == number]
-            return or_else(lambda: differences_at_address(company, site, there, shown.get(site), zip_code, street, unit), ())
+            return {"unit": unit, "addresses_there": tuple(with_its_unit(record) for one in there for record in one.records),
+                    "also_different": or_else(lambda: zip_at_address(company, site, there, zip_code, at.measured_from), ())}
 
         def here(document_number: str) -> tuple[tuple[SiteOnPage, ...], str]:
             """The locations of a company that stands on the page by its principal address, and the line for those its card leaves out."""
@@ -442,10 +443,10 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         locations = bool(at.in_unit or at.others)
         identifications = {
             company.document_number: Identification(found_by="address", street=street, city=city, zip_code=zip_code, tied_others=len(found.active) - 1, name_not_found=name_not_found,
-                                                     also_different=differing(company, None))
+                                                     **compared_there(company, None))
             for company in found.active     # only a listed company can be opened from this page
         } | {
-            key: Identification(found_by="address", street=street, city=city, zip_code=zip_code, name_not_found=name_not_found, also_different=differing(companies.get(site.document_number), site),
+            key: Identification(found_by="address", street=street, city=city, zip_code=zip_code, name_not_found=name_not_found, **compared_there(companies.get(site.document_number), site),
                                 location=LocationInFront(label=wording.SITE_ANYWHERE, site=shown[site]))
             for key, site in locations_listed.items()
         }

@@ -301,41 +301,26 @@ def unit_typed(street: str, unit: str = "") -> str:
     return unit.strip() or (whole[len(line):].strip(" ,.") if whole.upper().startswith(line) else key)
 
 
-UNIT_WORDS = "STE|SUITE|UNIT|BLDG|BUILDING|APT|APARTMENT|RM|ROOM|BAY|LOT|SPACE|SP|STORE"
-A_BUILDING = re.compile(r"\b(?:BLDG|BUILDING)[ .#:]*(?:[A-Z]|[A-Z]?[0-9]+[A-Z]?)\b(?!-)")       # BLDG 4, and not BLDG 4-200, which has a unit
-HOUSE_RANGE = re.compile(r"^\s*([0-9]+)\s*-\s*([0-9]+)(?=\s)")
+ONE_UNIT = re.compile(r"(?:(?:STE|SUITE|UNIT|APT|APARTMENT|RM|ROOM)(?:[ .#:]+|(?=[0-9]))|#\s*)([A-Z]{0,2}-?[0-9]{1,5}(?:-?[A-Z])?|[A-Z])")
 
 
-def names_a_unit(address: str) -> bool:
-    """Whether an address line has a suite or a unit. A building alone is none, and neither is the range of house numbers in 1016-1020 PALM RD."""
-    line = HOUSE_RANGE.sub(lambda found: found[1] if int(found[2]) > int(found[1]) else found[0], address.upper())
-    return bool(split_unit(A_BUILDING.sub(" ", line))[1])
+def one_unit(text: str) -> str | None:
+    """The key of the unit behind a street, when it is one plain unit such as "Suite 110", "#8" or "Unit A-1". None for anything else.
 
-
-def unit_pieces(text: str) -> list[str]:
-    """The numbers, letters and words behind a house number, each as unit_key() writes it: STE.110/112 is 110 and 112, and A-01 is A and 1."""
-    behind = re.sub(r"^\s*[0-9]+", "", text.upper())
-    apart = re.sub(rf"\b(?:{UNIT_WORDS})(?=[^A-Z]|$)", " ", behind)
-    return [key for piece in re.findall("[A-Z0-9]+", apart) if (key := re.sub("(?<![0-9])0+(?=[0-9])", "", piece))]
-
-
-def holds_unit(text: str, unit: str) -> bool:
-    """Whether an address may hold this unit, however either of them is written: STE110, STE. 110, BLDG 4-110, 110/112, 100-120, or 110 A for 110A.
-
-    It would rather say yes, because its one use is to doubt the unit when the answer is no.
+    110-112, A1-A5, 110 A&B, BLDG 4-200 and SUITE 5 BLDG D can each be written in more ways
+    than a pattern knows. Two reviews of Dec 26, 2026 found a right unit doubted that way, so
+    a unit is compared only when both sides are this plain.
     """
-    typed, held = unit_pieces(f"1 {unit}"), unit_pieces(text)
-    joined = {"".join(held[at:at + size]) for size in (1, 2, 3) for at in range(len(held))}
-    if "".join(typed) in joined or len(typed) > 1 and re.fullmatch("[0-9]{2,}", typed[-1]) and typed[-1] in held:   # BUILDING 4 SUITE 200, beside a record that gives only the suite
-        return True
-    for first, last in re.findall(r"\b([0-9]+|[A-Z]) ?(?:-|THRU|THROUGH|TO) ?([0-9]+|[A-Z])\b", re.sub(r"^\s*[0-9]+", "", text.upper())):   # a range of suites, in numbers or in letters
-        if len(typed) == 1 and typed[0].isdigit() and first.isdigit() and last.isdigit():
-            last = first[:-len(last)] + last if len(last) < len(first) else last                   # 110-12 is 110 to 112
-            if int(first) <= int(typed[0]) <= int(last):
-                return True
-        elif len(typed) == 1 and len(typed[0]) == 1 and first <= typed[0] <= last and first.isalpha() and last.isalpha():
-            return True
-    return False
+    found = ONE_UNIT.fullmatch(text.upper().strip(" ,."))
+    return re.sub("(?<![0-9])0+(?=[0-9])", "", found[1].replace("-", "")) if found else None
+
+
+def unit_behind(address: str) -> str | None:
+    """one_unit() of what an address line has behind its street, and "" when it has nothing there."""
+    line = address.upper().strip(" ,.")
+    street = split_unit(line)[0]
+    behind = line[len(street):].strip(" ,.") if line.startswith(street) else line
+    return one_unit(behind) if behind else ""
 
 
 # --- Sites and distances -------------------------------------------------------------------------
@@ -927,6 +912,7 @@ class AtAddress:
     in_unit: tuple[Site, ...] = ()          # the sites on record in that unit
     others: tuple[Site, ...] = ()           # every other site at the address, in the order of their units
     left_out: tuple[Site, ...] = ()         # the sites whose company is not active, which a page counts and does not list (without_inactive)
+    measured_from: str = ""                 # what a site is near to, as in Found
 
 
 def words_on_record(line: str) -> list[str]:
@@ -974,7 +960,7 @@ def sites_at(backend: PlacesBackend, street: str, city: str = "", zip_code: str 
         return (not site.first("unit"), not digits, int(digits or 0), site.first("unit"), site.records[0].place_name, site.records[0].place_id)
 
     in_unit = tuple(site for site in sites if unit_key(unit) and any(unit_key(record.unit) == unit_key(unit) for record in site.records))
-    return AtAddress(unit, in_unit, tuple(sorted((site for site in sites if site not in in_unit), key=by_unit)))
+    return AtAddress(unit, in_unit, tuple(sorted((site for site in sites if site not in in_unit), key=by_unit)), measured_from=typed.measured_from)
 
 
 def companies_of(backend: PlacesBackend, sites: tuple[Site, ...]) -> dict[str, Company]:
@@ -989,7 +975,7 @@ def without_inactive(at: AtAddress, companies: dict[str, Company]) -> AtAddress:
         return not site.document_number or site.document_number in companies and companies[site.document_number].status_code == "A"
     in_unit, others = tuple(filter(stays, at.in_unit)), tuple(filter(stays, at.others))
     left_out = tuple(site for site in at.in_unit + at.others if not stays(site))
-    return AtAddress(at.unit, in_unit, others, left_out)
+    return AtAddress(at.unit, in_unit, others, left_out, at.measured_from)
 
 
 def address_order(active: tuple[Company, ...], at: AtAddress) -> list[str]:

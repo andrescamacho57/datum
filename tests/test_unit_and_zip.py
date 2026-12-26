@@ -15,7 +15,7 @@ import pytest
 
 import report_fixtures as fx
 from datum import wording
-from datum.places import FakePlaces, holds_unit, unit_typed
+from datum.places import FakePlaces, one_unit, unit_behind, unit_typed
 from test_web import client_for, make, nobody_by_name
 from test_web_sites import CHAIN, MIAMI, MIDDLES, STORE, cards, words
 
@@ -58,6 +58,9 @@ def test_another_unit_at_the_right_street_is_said_on_the_card_and_on_the_report(
     ("1016 INVENTED BLVD", "STE110", "suite 110"), ("1016 INVENTED BLVD UNIT110", None, "suite 110"), ("1016 INVENTED BLVD STE.110", None, "suite 110"), ("1016 INVENTED BLVD", "STE 110/112", "suite 112"),
     ("1016 INVENTED BLVD STE 110,112", None, "suite 112"), ("1016 INVENTED BLVD STE 100 THRU 120", None, "suite 110"), ("1016 INVENTED BLVD STE 110-12", None, "suite 111"), ("1016 INVENTED BLVD STE A-D", None, "suite B"),
     ("1016 INVENTED BLVD STE 110 A", None, "suite 110A"), ("1016 INVENTED BLVD STE A-01", None, "suite A1"), ("1016 INVENTED BLVD BLDG 4 STE 200", None, "suite 4-200"), ("1016 INVENTED BLVD STE 200", None, "building 4 suite 200"),
+    ("1016 INVENTED BLVD", "110", "suite 110"), ("1016 INVENTED BLVD", "200B", "suite 200B"), ("1016 INVENTED BLVD", "110 BLDG 4", "suite 110"), ("1016 INVENTED BLVD STE 200", "110", "suite 110"),
+    ("1016 INVENTED BLVD STE A1-A5", None, "suite A3"), ("1016 INVENTED BLVD STE 101A-101D", None, "suite 101B"), ("1016 INVENTED BLVD STE 110A-C", None, "suite 110B"), ("1016 INVENTED BLVD STE 110 A&B", None, "suite 110B"),
+    ("1016 INVENTED BLVD STE #101-#105", None, "suite 103"), ("1016 INVENTED BLVD STE 5 BLDG D", None, "suite D-5"), ("1016 INVENTED BLVD STE 110", None, "suite 110-112"), ("1016 INVENTED BLVD BLDG 4 STE 5", None, "suite 5 bldg 4"),
     ("1016 INVENTED BLVD BLDG 4", None, "suite 200"), ("1016-1020 INVENTED BLVD", None, "suite 5"), ("1016 INVENTED BLVD STE 200", None, "building 4"),       # a building and a range of house numbers are no unit
     ("1016 INVENTED BLVD", "TOWER B SUITE 110", "suite 999"),     # the card can't show that second line, so there is nothing to put beside the typed one
     ("1016 INVENTED BLVD", None, "suite 110"),                    # a record with no unit says nothing about one
@@ -71,9 +74,8 @@ def test_a_typed_range_of_house_numbers_is_no_unit():
     assert not any(line.startswith(UNIT) for line in both(at("1016 INVENTED BLVD STE 5"), street="1016-1020 invented blvd"))
 
 
-@pytest.mark.parametrize("line, typed", [("1016 INVENTED BLVD STE 110A", "suite 110"), ("1016 INVENTED BLVD STE 100-120", "suite 130"), ("1016 INVENTED BLVD STE A-D", "suite F"), ("1016 INVENTED BLVD STE A1", "suite B1"),
-                                         ("1016 INVENTED BLVD BLDG 4 STE 200", "suite 300"), ("1016 INVENTED BLVD STE110", "suite 11")])
-def test_a_unit_that_no_reading_of_the_record_holds_gets_the_line(line, typed):
+@pytest.mark.parametrize("line, typed", [("1016 INVENTED BLVD STE 110A", "suite 110"), ("1016 INVENTED BLVD STE A1", "suite B1"), ("1016 INVENTED BLVD STE110", "suite 11"), ("1016 INVENTED BLVD APT B", "#C")])
+def test_another_plain_unit_gets_the_line(line, typed):
     assert [said.startswith(UNIT) for said in both(at(line), street="1016 invented blvd", unit=typed)] == [True]
 
 
@@ -100,11 +102,17 @@ def test_a_care_of_line_is_never_printed_for_its_unit():
     assert UNIT not in page and UNIT not in report
 
 
-@pytest.mark.parametrize("text, unit, held", [
-    ("1016 A BLVD UNIT 110", "suite 999", False), ("110 A BLVD UNIT 5", "suite 110", False), ("8 A BLVD UNIT 110", "#1", False), ("6001-24 A BLVD", "unit 24", True), ("1016 A BLVD STE B", "suite b", True),
+@pytest.mark.parametrize("text, key", [
+    ("Suite 110", "110"), ("STE.110", "110"), ("ste110", "110"), ("#0110", "110"), ("Unit A-01", "A1"), ("apt b", "B"), ("STE 110A", "110A"),
+    ("STE 110-112", None), ("STE A1-A5", None), ("STE 110A&B", None), ("BLDG 4", None), ("SUITE 5 BLDG D", None), ("suite no. 5", None), ("110", None), ("2ND FLOOR", None), ("TOWER B SUITE 110", None),
 ])
-def test_what_may_hold_a_unit(text, unit, held):
-    assert holds_unit(text, unit) is held
+def test_only_a_plain_unit_is_compared(text, key):
+    assert one_unit(text) == key
+
+
+@pytest.mark.parametrize("address, key", [("1016 A Blvd", ""), ("1016 A Blvd, Suite 110", "110"), ("1016 A Blvd BLDG 4 STE 200", None), ("6001-24 A BLVD", None), ("1016 A BLVD 110", None), ("9 STATE RD 13", "")])
+def test_what_an_address_has_behind_its_street(address, key):
+    assert unit_behind(address) == key
 
 
 @pytest.mark.parametrize("street, unit, typed", [("1 A St", "Suite 9", "Suite 9"), ("1 A St, Suite 9", "", "Suite 9"), ("1 A St #9", "", "#9"), ("6001-24 Argyle", "", "24"), ("1 A St", "", "")])
@@ -184,6 +192,27 @@ def test_a_right_unit_gets_no_line_when_only_the_principal_address_has_it(unit_o
     home, there = at("100 INVENTED PLAZA UNIT 9"), replace(STORE, unit=unit_on_the_roll or None)
     assert UNIT not in pages(home, [there], **{**BY_ADDRESS, "street": "100 invented plaza"}, unit="suite 9")[1]
     assert UNIT in pages(home, [there], **{**BY_ADDRESS, "street": "100 invented plaza"}, unit="suite 10")[1]
+
+
+def address_report(company, places, link=0, **typed):
+    """The report opened from an address page, with the search as the database answers it: it doesn't read the second address line, and only the report does."""
+    short = replace(company, principal_address_2=None)
+    app = make(extract=lambda text: {**BY_ADDRESS, "city": "", **typed}, companies=[company], by_name=[short], places=FakePlaces(list(places), [short], MIDDLES))[0]
+    browser = client_for(app)
+    page = browser.post("/search", data={"note": "a note"}).text
+    return words(browser.get(re.findall(r'href="(/company/[^"]+)"', page)[link].replace("&amp;", "&")).text)
+
+
+def test_the_report_reads_the_second_address_line_that_the_search_by_address_leaves_out():
+    assert UNIT not in address_report(at("100 INVENTED PLAZA", "SUITE 9"), [STORE], street="100 invented plaza", unit="suite 9")
+    assert f"{UNIT} You typed Suite 999. The state has 1016 Invented Blvd, Suite 110." in address_report(at("1016 INVENTED BLVD", "SUITE 110"), [], unit="suite 999")
+
+
+@pytest.mark.parametrize("zip5, typed, middles", [("33436", "33426", {}), ("33426", "33427", {"33427": (26.54, -80.08)})])
+def test_a_picked_location_gets_no_zip_line_when_the_company_has_the_typed_one_or_it_is_near(zip5, typed, middles, monkeypatch):
+    for zip_code, middle in middles.items():
+        monkeypatch.setitem(MIDDLES, zip_code, middle)
+    assert ZIP not in address_report(at("100 INVENTED PLAZA UNIT 8"), [replace(STORE, zip5=zip5)], link=-1, street="100 invented plaza", unit="#8", zip_code=typed)
 
 
 def test_a_location_opened_from_an_address_page_has_its_own_lines():
