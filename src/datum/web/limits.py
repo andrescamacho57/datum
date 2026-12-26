@@ -1,6 +1,6 @@
 """limits.py: the two spending caps of the public beta (Dec 17, 2026), and the time one search may hold the database (Dec 24, 2026).
 
-Once the app is open to anyone, every search costs one call to Claude, the extraction step, and
+Once the app is open to anyone, every search costs a call to Claude, or two, the extraction step, and
 nobody is watching the bill in real time. Two caps keep a mistake or a script from running it up:
 
     APP_SEARCHES_PER_VISITOR    searches one network address may run in one window. Default 20

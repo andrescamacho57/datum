@@ -4,7 +4,7 @@
     python -m evals.extract_eval --cases FILE --extracted FILE     # one file of notes and what a prompt read from each
     python -m evals.extract_eval --examples 0                      # the counts only, with no note printed
 
-The extraction step is the one call to the Claude API in a search: src/datum/extract.py turns a
+The extraction step is where a search calls the Claude API: src/datum/extract.py turns a
 contractor's note into a business name, a city and a street. evals/synth_run.py scores the SEARCH on
 what that step returned. This script scores the step itself, one note at a time, by comparing the words
 of the note with the words of the fields that came back. Nothing here calls a model or opens a

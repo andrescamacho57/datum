@@ -422,10 +422,11 @@ MAY_BE_LEFT_OUT = frozenset("A AND AT BY FL FLA FLORIDA GUY IN NEAR OF OFF ON TH
 def leaves_a_word_out(note: str, fields: dict) -> bool:
     """True when a typed word is in none of the fields the note was read into. Plain code, no model (CLAUDE.md rule 1).
 
-    A number has to be there as it was typed. For a word it is enough that a word with the
-    same first letter came back, or one that holds it or is held by it: "jax" is read as
-    Jacksonville, "ac" as Air Conditioning, and a slip is corrected. So this sees a word
-    that is gone, and not one that was changed.
+    A number has to be there, alone or inside a longer one. For a word it is enough that a
+    word with the same first letter came back, or one that holds it, or one of two letters
+    or more that it holds: "jax" is read as Jacksonville, "ac" as Air Conditioning, and a
+    slip is corrected. So this misses a word that is gone when another one begins with the
+    same letter, and it can't see a word that was changed.
     """
     read = name_key(" ".join(fields[name] for name in ("business_name", "city", "street", "unit"))).split()
     typed = name_key(note.replace(fields["zip_code"], " ") if fields["zip_code"] else note).split()
@@ -433,7 +434,7 @@ def leaves_a_word_out(note: str, fields: dict) -> bool:
     def came_back(word: str) -> bool:
         if word.isdigit():
             return any(word in other for other in read)
-        return any(word[0] == other[0] or word in other or other in word for other in read)
+        return any(word[0] == other[0] or word in other or (len(other) > 1 and other in word) for other in read)
     return not all(word in MAY_BE_LEFT_OUT or came_back(word) for word in typed)
 
 

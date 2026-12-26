@@ -14,7 +14,7 @@ Run from ~/datum with the virtual environment active, and Postgres running:
     python src/datum/report.py
 and type the note when it asks ("ferguson ac boynton beach"). The note is NOT given after the
 command: the shell keeps every command line in its history file, and the note is never kept.
-Needs: ANTHROPIC_API_KEY in the environment (the extraction step is one call to the Claude
+Needs: ANTHROPIC_API_KEY in the environment (the extraction step is one or two calls to the Claude
 API), and the local Postgres database datum_dev that src/datum/load_postgres.py fills.
 
 This file is a THIN WRAPPER. It asks, it prints and it saves, and that is all:

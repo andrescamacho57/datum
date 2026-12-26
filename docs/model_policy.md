@@ -64,6 +64,7 @@ Each note was read both ways in the same run from Andres's Mac, and both answers
 | Synthetic notes, half of the cases | 500 | 376, 429, 84 | 384, 434, 78 |
 | All | 4,000 | 3,607, 3,770, 241 | 3,627, 3,788, 236 |
 
+- **The gate of decision d31** passes on the whole: none of the 14 checked cases got worse, the notes with the right company in the first five rose by 18, and the share of searched notes with a wrong company first fell from 6.1% (241 of 3,961) to 5.9% (236 of 3,978). On hidden set 2 alone that share rose, by two notes.
 - **Time.** A note took 0.83 seconds on average, the second look included, and 1.85 the careful way.
 - **The 14 checked cases** are read as before, except that Chick-fil-A comes back as Chick-Fil-A, which the search treats as the same name.
 - **Cost.** About $0.0002 a search, as before. The longer prompt costs what the shorter answer saves. Both readings count toward the 2,000 model calls a day.

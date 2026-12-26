@@ -32,7 +32,7 @@ Uvicorn is the program that serves a FastAPI app. PYTHONPATH=src tells Python wh
 code a visitor must give) and ANTHROPIC_API_KEY (for the extraction step).
 
 Four rules shape this file (docs/prompts/florida_master.md, section 6):
-  W6  The typed note is used for one extraction call and then dropped. It arrives by POST,
+  W6  The typed note is used for the extraction step, one call or two, and then dropped. It arrives by POST,
       so it is never part of an address, a browser history or an access log. This file
       never logs it, never stores it and never shows it back. When the extraction step
       fails, only the error's class name is logged, because an error's message can quote

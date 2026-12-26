@@ -55,7 +55,7 @@ graph LR
     INT -->|dbt| MART[Marts<br/>company_search, company_flags,<br/>company_trade_names, ...]
     MART -->|export + load_postgres.py| PG[(Postgres<br/>what the app reads)]
     PG --> APP[FastAPI web app<br/>search, shortlist, report]
-    NOTE[A contractor's typed note] -->|one small model call:<br/>pull out name, street, city| APP
+    NOTE[A contractor's typed note] -->|a small model reads it, twice if needed:<br/>pull out name, street, city| APP
 ```
 
 **Read it left to right.** The state and the county publish files. Python code
@@ -69,9 +69,11 @@ and a type, intermediate decides which company a lien or a license belongs to, a
 the marts are the finished tables. The marts are copied to
 Postgres, and the web app reads only Postgres.
 
-**Where a model is used, and where it is not.** One small model call reads the
-typed note and pulls out the business name, the street and the city. Everything
-after that is plain code that a test can check: the search, the order of the
+**Where a model is used, and where it is not.** A small model reads the
+typed note and pulls out the business name, the street and the city. When plain code
+sees that a typed word went missing, or that nothing was found to search, the model
+reads the note a second time, more carefully. Everything after that is plain code that
+a test can check: the search, the order of the
 results, the links between records, and every sentence on a report. No model writes
 a fact, and the note itself is never logged or stored.
 

@@ -354,7 +354,9 @@ def reply_with(**read):
 def test_a_good_quick_reading_is_the_only_one(extract):
     # Fails if every note is read twice, or if the quick reading is asked for with the careful one's settings, which takes twice as long.
     client = TwoReplies([reply_with(business_name="Zebra Glass", city="Ocala")])
-    assert extract.extract_fields(client, "zebra glass ocala")["business_name"] == "Zebra Glass"
+    asked_the_cap = []
+    read = extract.extract_fields(client, "zebra glass ocala", may_ask_again=lambda: asked_the_cap.append(1) or True)
+    assert read["business_name"] == "Zebra Glass" and asked_the_cap == []   # and a second call that isn't made is not counted
     (request,) = client.asked
     assert request["system"] == extract.QUICK.prompt and request["output_config"]["effort"] == "low"
     assert list(request["output_config"]["format"]["schema"]["properties"]) == ["street", "city", "business_name", "is_specific"]
@@ -365,6 +367,9 @@ def test_a_good_quick_reading_is_the_only_one(extract):
     ("le quill 171 24th ave ne ocala", reply_with(street="171 24th ave ne", city="Ocala", is_specific=False)),   # the name is gone
     ("bright zebra 34470", reply_with(business_name="Bright")),                                               # a word is gone, beside a ZIP code that belongs in no field
     ("we fly zebra", reply_with(is_specific=False)),                                                          # nothing to search: the page would ask
+    ("the painter", reply_with(business_name="Painter", is_specific=False)),                                  # no word is gone, and the page would ask all the same
+    ("a & b zebra tampa", reply_with(business_name="A & B Zebra")),                                           # the town is gone, and the single letters don't vouch for it
+    ("zebra 12 1123", reply_with(business_name="Zebra 1235")),                                                # a number can't be another one with the same first digit
     ("zebra glass ocala", Reply(GOOD[:30], stop_reason="max_tokens")),                                        # a reply that is refused
 ])
 def test_a_quick_reading_that_is_not_enough_is_followed_by_the_careful_one(extract, note, quick):
@@ -387,6 +392,18 @@ def test_a_quick_reading_that_is_not_enough_is_followed_by_the_careful_one(extra
 def test_a_word_that_came_back_another_way_is_not_left_out(extract, note, read):
     # Fails if ordinary notes are read twice, which would take back most of the time saved.
     assert not extract.leaves_a_word_out(note, {"unit": "", "zip_code": "", **read})
+
+
+def test_a_failed_request_is_not_followed_by_a_second_reading(extract):
+    # Fails if an outage makes the app ask twice as often. The client has tried a failed request again already.
+    class Down(Client):
+        def create(self, **request):
+            super().create(**request)
+            raise ConnectionError
+    client = Down(None)
+    with pytest.raises(ConnectionError):
+        extract.extract_fields(client, "zebra glass ocala")
+    assert len(client.asked) == 1
 
 
 def test_the_careful_reading_counts_against_the_days_allowance(extract):
