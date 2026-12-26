@@ -494,5 +494,13 @@
   "why": "Andres asked how the terms could protect Datum without slowing anybody down or keeping programs out. A link at the bottom of a page alone may not bind a visitor (Vitacost.com v. McCants, a Florida appeals court, 2017). A checkbox is stronger, but it costs a tap on every visit and stops programs. The line does nothing about a business that never used Datum. Accurate records, their links and quick corrections do that.",
   "status": "Approved",
   "revisit": "When a lawyer has read the terms, before Datum is offered to contractors beyond the launch. If the line is not enough, a checkbox on the first search is the next step."
+ },
+ {
+  "id": "d62",
+  "date": "Dec 26, 2026",
+  "decision": "When several active companies go by exactly the typed name, and a city, a ZIP code or an address was typed with it, the nearest one comes first. They trade places among themselves, inside the groups of decision d53, and no other company moves. The typed address comes first, then the typed ZIP code, or the typed city when no ZIP code was typed that Datum can place, and then the others in steps of five miles. A whole city counts as one place. What counts is a location by the typed name or the principal address: a company is in the typed place when one of them is there, and outside of it a company is as far as its nearest location by that name, or as its principal address when it has none. Companies in one step stay where the score put them. So does a company whose place nobody can measure, and one with no location by that name when only its own name, or the mailing address of its trade name, points to the typed place. Under Datum's own question, such as for \"the painter\", the list keeps the order it had.",
+  "why": "Andres typed V Pizza and their ZIP code, and a shop 15 miles away stood above one 7 miles away. Five companies share one registration of that name, and its one mailing address made all five look equally near. They said that everything should only improve the search, and answered yes on Dec 26, 2026 on the condition that the full test shows no search got worse. The first trial, on 500 saved notes, moved the right company out of first place in none of the 380 where it was there, and brought 3 more to first place, so the gain is small. Two looser rules were tried and dropped. One was for every name that holds the typed words, and it changed twice as many lists for two more right companies in first place. The other counted a mailing address as a place, and it could put a company behind it before a real shop next door.",
+  "status": "Approved",
+  "revisit": "When searches from real contractors can be scored, or when a contractor picks a company below the first and nearer one."
  }
 ]
