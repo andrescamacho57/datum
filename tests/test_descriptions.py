@@ -72,6 +72,15 @@ def test_a_code_is_believed_only_when_the_name_agrees_or_counties_rarely_get_it_
     assert (kind and kind.one) == one
 
 
+@pytest.mark.parametrize("name, code", [
+    ("QUILL ROOFING", "238210"), ("QUILL PLUMBING", "238320"), ("QUILL TATTOO", "812111"), ("QUILL HEARING CARE", "621320"), ("QUILL EYE CARE", "621340"), ("QUILL PRESCHOOL", "611519"),
+    ("QUILL HAIR SALON", "812113"), ("QUILL SMOKE AND WINE", "459930"), ("QUILL POOLS", "561720"), ("QUILL AIRCRAFT RESTORATIONS", "481111"), ("QUILL FAMILY PRACTICE", "622110"),
+    ("QUILL AUTO REPAIR", "441120"),                                            # a longer phrase speaks for its words: AUTO alone could be a dealer
+])
+def test_a_sibling_of_the_trade_in_the_name_is_another_trade(name, code):
+    assert code in kinds() and kind_of((name,), code) is None
+
+
 def test_many_records_of_one_business_are_believed_where_one_is_not():
     assert kind_of(("QUILL",), RARE) is None and kind_of(("QUILL",), RARE, many_records=True) == kinds()[RARE]
     assert kind_of(("QUILL ROOFING",), RESTAURANT, many_records=True) is None
@@ -109,6 +118,11 @@ def test_the_records_under_the_trade_name_that_was_typed_go_before_the_others():
     assert "dental practice" in said("QUILL LLC", records, ["ZENTRIQ", "FERN DENTAL"], matched="FERN DENTAL")
 
 
+def test_nothing_is_said_when_the_typed_trade_name_has_no_record_and_names_another_trade():
+    records = [fx.a_tax_record("FERN DENTAL", DENTIST, "T1")]
+    assert said("QUILL LLC", records, ["QUILL CONSTRUCTION"], matched="QUILL CONSTRUCTION") is None and "dental practice" in said("QUILL LLC", records, ["ZENTRIQ"], matched="ZENTRIQ")
+
+
 def test_a_record_without_a_company_counts_only_at_the_companys_own_address_and_under_its_own_name():
     there = fx.a_tax_record("ZENTRIQ", BAR, street="2560 INVENTED ST")
     def own(record, street="2560 INVENTED STREET", trade_names=("ZENTRIQ",)):
@@ -134,6 +148,13 @@ def test_a_license_speaks_when_no_tax_record_does_and_never_against_one():
     assert "roofing contractor, according to its county tax record" in said("QUILL ROOFING LLC", [fx.a_tax_record("QUILL ROOFING", ROOFER, "T1")], licenses=["CCC"])
 
 
+def test_a_license_does_not_say_what_a_company_is_when_a_record_or_a_name_says_another_thing():
+    for code in ("457110", "813110", "624410", "811210", "713990"):                                                # a truck stop, a church, a day care, a doubtful code, and one without words
+        assert "contractor" not in (said("QUILL LLC", [fx.a_tax_record("QUILL", code, "T1")], licenses=["CGC"]) or "")
+    assert "general contractor" in said("QUILL LLC", [fx.a_tax_record("QUILL", "999999", "T1")], licenses=["CGC"])   # a record that says nothing stops nobody
+    assert said("QUILL MEDICAL LLC", [], licenses=["CGC"]) is None and said("QUILL LLC", [], ["QUILL DENTAL"], matched="QUILL DENTAL", licenses=["CGC"]) is None
+
+
 def stores(name="ZENTRIQ GRILL", code=RESTAURANT, count=MANY_RECORDS, start=0):
     return [fx.a_tax_record(name, code, f"T{n}", f"{n} INVENTED WAY", place_id=f"tax-{n:03}") for n in range(start, start + count)]
 
@@ -148,6 +169,14 @@ def test_a_franchise_is_told_by_the_other_stores_of_its_brand():
         assert describe_brand("FERN LANE, INC.", other, stores()) is None
     assert describe_brand("FERN PAINTING, INC.", "ZENTRIQ GRILL", stores()) is None
     assert describe_brand("FERN LANE, INC.", "ZENTRIQ GRILL", [replace(store, document_number="T1") for store in stores()]) is None   # the places of one company are no brand's
+
+
+def test_a_name_that_only_begins_like_a_brand_is_not_its_store():
+    brand = [replace(store, city="PALM BAY") for store in stores("ZENTRIQ FERN")]                               # a brand whose name says nothing, like FIVE GUYS
+    for store in ("ZENTRIQ FERN", "ZENTRIQ FERN #12", "ZENTRIQ FERN OF PALM BAY", "ZENTRIQ FERN BARTRAM PARK", "ZENTRIQ FERN RESTAURANT NO 4"):
+        assert describe_brand("FERN LANE, INC.", store, brand).kind.one == "a restaurant", store
+    for other in ("ZENTRIQ FERN PREMIER ROTTWEILERS", "ZENTRIQ FERN PEANUTS", "ZENTRIQ FERN STAGING DESIGN", "ZENTRIQ FERN AIR"):
+        assert describe_brand("FERN LANE, INC.", other, brand) is None, other
 
 
 # --- What a page is given -----------------------------------------------------------------------

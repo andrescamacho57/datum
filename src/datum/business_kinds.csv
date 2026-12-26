@@ -1,41 +1,41 @@
 code,official_title,one,many,names_checked,names_that_fit
 111219,Other Vegetable (except Potato) and Melon Farming,a vegetable or melon farm,,110,108
 111310,Orange Groves,an orange grove,,183,178
-111421,Nursery and Tree Production,a plant or tree nursery,,368,361
-111422,Floriculture Production,a flower grower,,39,36
+111421,Nursery and Tree Production,a plant or tree nursery,,368,360
+111422,Floriculture Production,a flower grower,,39,37
 112111,Beef Cattle Ranching and Farming,a cattle ranch or farm,,360,345
 112920,Horses and Other Equine Production,a horse farm,,236,228
 221114,Solar Electric Power Generation,a solar power company,,6,2
 221122,Electric Power Distribution,an electric utility,,16,14
 221210,Natural Gas Distribution,a natural gas utility,,39,36
-221310,Water Supply and Irrigation Systems,a water or irrigation utility,,106,0
-236115,New Single-Family Housing Construction (except For-Sale Builders),a home builder,,2410,2310
+221310,Water Supply and Irrigation Systems,a water or irrigation utility,,108,0
+236115,New Single-Family Housing Construction (except For-Sale Builders),a home builder,,2415,2326
 236116,New Multifamily Housing Construction (except For-Sale Builders),an apartment builder,,157,150
-236117,New Housing For-Sale Builders,a home builder,,259,252
-236118,Residential Remodelers,a home remodeling contractor,,1072,921
-236210,Industrial Building Construction,an industrial building contractor,,327,304
-236220,Commercial and Institutional Building Construction,a commercial or institutional building contractor,,640,587
-237110,Water and Sewer Line and Related Structures Construction,a water or sewer line contractor,,128,104
-237130,Power and Communication Line and Related Structures Construction,a power or communication line contractor,,26,25
-237210,Land Subdivision,a land development company,,278,258
-237310,"Highway, Street, and Bridge Construction","a road, paving or bridge contractor",,212,209
-238110,Poured Concrete Foundation and Structure Contractors,a concrete contractor,,584,583
-238120,Structural Steel and Precast Concrete Contractors,a structural steel or precast concrete contractor,,54,48
-238130,Framing Contractors,a framing contractor,,173,171
-238140,Masonry Contractors,a masonry contractor,,489,487
-238150,Glass and Glazing Contractors,a glass contractor,,206,206
-238160,Roofing Contractors,a roofing contractor,,1309,1299
-238170,Siding Contractors,a siding or gutter contractor,,91,90
-238210,Electrical Contractors and Other Wiring Installation Contractors,an electrical or wiring contractor,,2189,2159
-238220,"Plumbing, Heating, and Air-Conditioning Contractors","a plumbing, heating or air conditioning contractor",,3047,2996
-238310,Drywall and Insulation Contractors,a drywall or insulation contractor,,594,591
-238320,Painting and Wall Covering Contractors,a painting or wall covering contractor,,1340,1330
-238330,Flooring Contractors,a flooring contractor,,786,784
-238340,Tile and Terrazzo Contractors,"a tile, stone or terrazzo contractor",,561,556
-238350,Finish Carpentry Contractors,a finish carpentry contractor,,855,829
-238390,Other Building Finishing Contractors,a building finishing contractor,,295,282
-238910,Site Preparation Contractors,a site preparation contractor,,440,419
-311811,Retail Bakeries,a bakery,bakeries,292,287
+236117,New Housing For-Sale Builders,a home builder,,259,253
+236118,Residential Remodelers,a home remodeling contractor,,1074,938
+236210,Industrial Building Construction,an industrial building contractor,,331,305
+236220,Commercial and Institutional Building Construction,a commercial or institutional building contractor,,643,589
+237110,Water and Sewer Line and Related Structures Construction,a water or sewer line contractor,,129,108
+237130,Power and Communication Line and Related Structures Construction,a power or communication line contractor,,27,26
+237210,Land Subdivision,a land development company,,281,258
+237310,"Highway, Street, and Bridge Construction","a road, paving or bridge contractor",,216,213
+238110,Poured Concrete Foundation and Structure Contractors,a concrete contractor,,586,569
+238120,Structural Steel and Precast Concrete Contractors,a structural steel or precast concrete contractor,,55,37
+238130,Framing Contractors,a framing contractor,,173,163
+238140,Masonry Contractors,a masonry contractor,,490,441
+238150,Glass and Glazing Contractors,a glass contractor,,207,206
+238160,Roofing Contractors,a roofing contractor,,1309,1290
+238170,Siding Contractors,a siding or gutter contractor,,91,82
+238210,Electrical Contractors and Other Wiring Installation Contractors,an electrical or wiring contractor,,2194,2142
+238220,"Plumbing, Heating, and Air-Conditioning Contractors","a plumbing, heating or air conditioning contractor",,3056,2979
+238310,Drywall and Insulation Contractors,a drywall or insulation contractor,,595,553
+238320,Painting and Wall Covering Contractors,a painting or wall covering contractor,,1342,1305
+238330,Flooring Contractors,a flooring contractor,,788,770
+238340,Tile and Terrazzo Contractors,"a tile, stone or terrazzo contractor",,563,551
+238350,Finish Carpentry Contractors,a finish carpentry contractor,,856,795
+238390,Other Building Finishing Contractors,a building finishing contractor,,296,228
+238910,Site Preparation Contractors,a site preparation contractor,,443,395
+311811,Retail Bakeries,a bakery,bakeries,293,286
 311812,Commercial Bakeries,a commercial bakery,,71,63
 312113,Ice Manufacturing,an ice manufacturer,,4,0
 312120,Breweries,a brewery,breweries,151,151
@@ -44,230 +44,230 @@ code,official_title,one,many,names_checked,names_that_fit
 325412,Pharmaceutical Preparation Manufacturing,a drug manufacturer,,24,13
 327310,Cement Manufacturing,a cement manufacturer,,22,15
 327320,Ready-Mix Concrete Manufacturing,a ready-mix concrete company,,30,27
-327331,Concrete Block and Brick Manufacturing,a concrete block or brick manufacturer,,26,21
-327390,Other Concrete Product Manufacturing,a concrete products manufacturer,,34,24
-327991,Cut Stone and Stone Product Manufacturing,a cut stone or stone products maker,,81,75
-332312,Fabricated Structural Metal Manufacturing,a structural metal fabricator,,39,34
-332321,Metal Window and Door Manufacturing,a metal window or door manufacturer,,62,59
-332322,Sheet Metal Work Manufacturing,a sheet metal shop,,17,12
-332710,Machine Shops,a machine shop,,96,73
+327331,Concrete Block and Brick Manufacturing,a concrete block or brick manufacturer,,26,18
+327390,Other Concrete Product Manufacturing,a concrete products manufacturer,,34,23
+327991,Cut Stone and Stone Product Manufacturing,a cut stone or stone products maker,,81,72
+332312,Fabricated Structural Metal Manufacturing,a structural metal fabricator,,40,34
+332321,Metal Window and Door Manufacturing,a metal window or door manufacturer,,63,59
+332322,Sheet Metal Work Manufacturing,a sheet metal shop,,19,12
+332710,Machine Shops,a machine shop,,106,73
 336413,Other Aircraft Parts and Auxiliary Equipment Manufacturing,an aircraft parts or equipment manufacturer,,35,26
-336611,Ship Building and Repairing,a ship builder or ship repair company,,156,151
+336611,Ship Building and Repairing,a ship builder or ship repair company,,157,151
 336612,Boat Building,a boat builder,,108,101
 337110,Wood Kitchen Cabinet and Countertop Manufacturing,a kitchen cabinet or countertop maker,,362,324
-339112,Surgical and Medical Instrument Manufacturing,a medical or surgical instrument manufacturer,,46,37
+339112,Surgical and Medical Instrument Manufacturing,a medical or surgical instrument manufacturer,,48,36
 339116,Dental Laboratories,a dental laboratory,,235,228
 339950,Sign Manufacturing,a sign maker,,286,277
-423110,Automobile and Other Motor Vehicle Merchant Wholesalers,a vehicle wholesaler,,149,127
-423120,Motor Vehicle Supplies and New Parts Merchant Wholesalers,an auto parts or supplies wholesaler,,70,64
+423110,Automobile and Other Motor Vehicle Merchant Wholesalers,a vehicle wholesaler,,149,125
+423120,Motor Vehicle Supplies and New Parts Merchant Wholesalers,an auto parts or supplies wholesaler,,72,56
 423130,Tire and Tube Merchant Wholesalers,a tire wholesaler,,89,87
 423210,Furniture Merchant Wholesalers,a furniture wholesaler,,56,49
-423220,Home Furnishing Merchant Wholesalers,a home furnishings wholesaler,,44,27
-423310,"Lumber, Plywood, Millwork, and Wood Panel Merchant Wholesalers",a lumber or wood products wholesaler,,104,90
-423320,"Brick, Stone, and Related Construction Material Merchant Wholesalers","a brick, stone or masonry materials supplier",,72,66
+423220,Home Furnishing Merchant Wholesalers,a home furnishings wholesaler,,44,24
+423310,"Lumber, Plywood, Millwork, and Wood Panel Merchant Wholesalers",a lumber or wood products wholesaler,,107,90
+423320,"Brick, Stone, and Related Construction Material Merchant Wholesalers","a brick, stone or masonry materials supplier",,72,65
 423330,"Roofing, Siding, and Insulation Material Merchant Wholesalers","a roofing, siding or insulation materials supplier",,54,44
 423390,Other Construction Material Merchant Wholesalers,a construction materials supplier,,77,59
-423430,Computer and Computer Peripheral Equipment and Software Merchant Wholesalers,a computer equipment or software wholesaler,,36,30
-423450,"Medical, Dental, and Hospital Equipment and Supplies Merchant Wholesalers","a medical, dental or hospital equipment supplier",,243,219
+423430,Computer and Computer Peripheral Equipment and Software Merchant Wholesalers,a computer equipment or software wholesaler,,38,30
+423450,"Medical, Dental, and Hospital Equipment and Supplies Merchant Wholesalers","a medical, dental or hospital equipment supplier",,248,216
 423510,Metal Service Centers and Other Metal Merchant Wholesalers,a metal supplier,,19,0
-423610,"Electrical Apparatus and Equipment, Wiring Supplies, and Related Equipment Merchant Wholesalers",an electrical equipment or supplies wholesaler,,72,63
+423610,"Electrical Apparatus and Equipment, Wiring Supplies, and Related Equipment Merchant Wholesalers",an electrical equipment or supplies wholesaler,,73,63
 423620,"Household Appliances, Electric Housewares, and Consumer Electronics Merchant Wholesalers",an appliance or electronics wholesaler,,52,34
-423690,Other Electronic Parts and Equipment Merchant Wholesalers,an electronic parts or equipment wholesaler,,49,12
+423690,Other Electronic Parts and Equipment Merchant Wholesalers,an electronic parts or equipment wholesaler,,51,13
 423710,Hardware Merchant Wholesalers,a hardware wholesaler,,30,17
 423720,Plumbing and Heating Equipment and Supplies (Hydronics) Merchant Wholesalers,a plumbing or heating supplies wholesaler,,51,40
-423730,Warm Air Heating and Air-Conditioning Equipment and Supplies Merchant Wholesalers,a heating or air conditioning supplies wholesaler,,36,30
+423730,Warm Air Heating and Air-Conditioning Equipment and Supplies Merchant Wholesalers,a heating or air conditioning supplies wholesaler,,37,30
 423810,Construction and Mining (except Oil Well) Machinery and Equipment Merchant Wholesalers,a construction or mining equipment dealer,,41,22
 423820,Farm and Garden Machinery and Equipment Merchant Wholesalers,a farm or garden equipment dealer,,27,17
-423830,Industrial Machinery and Equipment Merchant Wholesalers,an industrial machinery or equipment supplier,,73,44
+423830,Industrial Machinery and Equipment Merchant Wholesalers,an industrial machinery or equipment supplier,,77,45
 423840,Industrial Supplies Merchant Wholesalers,an industrial supplies company,,21,8
-423860,Transportation Equipment and Supplies (except Motor Vehicle) Merchant Wholesalers,a transportation equipment supplier,,61,35
+423860,Transportation Equipment and Supplies (except Motor Vehicle) Merchant Wholesalers,a transportation equipment supplier,,62,35
 423910,Sporting and Recreational Goods and Supplies Merchant Wholesalers,a sporting or recreational goods wholesaler,,145,43
 423930,Recyclable Material Merchant Wholesalers,a recycling or scrap materials company,,91,73
 423940,"Jewelry, Watch, Precious Stone, and Precious Metal Merchant Wholesalers","a jewelry, watch or precious metal wholesaler",,49,40
-424210,Drugs and Druggists' Sundries Merchant Wholesalers,a drug or drugstore supplies wholesaler,,54,31
-424350,Clothing and Clothing Accessories Merchant Wholesalers,a clothing or accessories wholesaler,,37,33
+424210,Drugs and Druggists' Sundries Merchant Wholesalers,a drug or drugstore supplies wholesaler,,54,34
+424350,Clothing and Clothing Accessories Merchant Wholesalers,a clothing or accessories wholesaler,,38,33
 424410,General Line Grocery Merchant Wholesalers,a grocery wholesaler,,83,65
 424460,Fish and Seafood Merchant Wholesalers,a fish or seafood wholesaler,,77,70
-424480,Fresh Fruit and Vegetable Merchant Wholesalers,a fruit or vegetable wholesaler,,23,21
+424480,Fresh Fruit and Vegetable Merchant Wholesalers,a fruit or vegetable wholesaler,,23,20
 424490,Other Grocery and Related Products Merchant Wholesalers,a food wholesaler,,92,64
 424690,Other Chemical and Allied Products Merchant Wholesalers,a chemical supplier,,19,0
 424710,Petroleum Bulk Stations and Terminals,a fuel storage or terminal company,,45,39
 424720,Petroleum and Petroleum Products Merchant Wholesalers (except Bulk Stations and Terminals),a fuel distributor,,75,69
-424930,"Flower, Nursery Stock, and Florists' Supplies Merchant Wholesalers",a plant or flower wholesaler,,201,180
+424930,"Flower, Nursery Stock, and Florists' Supplies Merchant Wholesalers",a plant or flower wholesaler,,201,179
 424940,Tobacco Product and Electronic Cigarette Merchant Wholesalers,a tobacco or e-cigarette wholesaler,,79,76
-441110,New Car Dealers,a new car dealership,new car dealerships,449,439
-441120,Used Car Dealers,a used car dealership,used car dealerships,2096,2061
+441110,New Car Dealers,a new car dealership,new car dealerships,450,437
+441120,Used Car Dealers,a used car dealership,used car dealerships,2104,2050
 441210,Recreational Vehicle Dealers,an RV dealership,RV dealerships,50,13
-441222,Boat Dealers,a boat dealership,boat dealerships,384,371
+441222,Boat Dealers,a boat dealership,boat dealerships,384,370
 441227,"Motorcycle, ATV, and All Other Motor Vehicle Dealers",a motorcycle or other motor vehicle dealer,motorcycle or other motor vehicle dealerships,182,89
-441330,Automotive Parts and Accessories Retailers,an auto parts or accessories store,auto parts or accessories stores,794,749
+441330,Automotive Parts and Accessories Retailers,an auto parts or accessories store,auto parts or accessories stores,795,745
 441340,Tire Dealers,a tire shop,tire shops,624,622
 444110,Home Centers,a home improvement store,home improvement stores,92,47
 444120,Paint and Wallpaper Retailers,a paint or wallpaper store,paint or wallpaper stores,46,26
 444140,Hardware Retailers,a hardware store,hardware stores,247,212
-444180,Other Building Material Dealers,a building materials store,building materials stores,447,330
-444230,Outdoor Power Equipment Retailers,an outdoor power equipment store,outdoor power equipment stores,56,49
-444240,"Nursery, Garden Center, and Farm Supply Retailers","a plant nursery, garden center or farm supply store","plant nursery, garden center or farm supply stores",406,386
+444180,Other Building Material Dealers,a building materials store,building materials stores,448,324
+444230,Outdoor Power Equipment Retailers,an outdoor power equipment store,outdoor power equipment stores,56,46
+444240,"Nursery, Garden Center, and Farm Supply Retailers","a plant nursery, garden center or farm supply store","plant nursery, garden center or farm supply stores",406,385
 445110,Supermarkets and Other Grocery Retailers (except Convenience Retailers),a grocery store,grocery stores,791,768
 445113,Other Supermarkets and Grocery (Florida code),a grocery store,grocery stores,90,87
-445131,Convenience Retailers,a convenience store,convenience stores,943,882
+445131,Convenience Retailers,a convenience store,convenience stores,943,881
 445132,Vending Machine Operators,a vending machine company,,151,131
-445230,Fruit and Vegetable Retailers,a produce market,produce markets,46,42
+445230,Fruit and Vegetable Retailers,a produce market,produce markets,46,41
 445240,Meat Retailers,a meat market,meat markets,155,152
 445250,Fish and Seafood Retailers,a fish or seafood market,fish or seafood markets,117,113
-445291,Baked Goods Retailers,a baked goods shop,baked goods shops,222,215
+445291,Baked Goods Retailers,a baked goods shop,baked goods shops,222,214
 445292,Confectionery and Nut Retailers,a candy or nut shop,candy or nut shops,12,10
-445298,All Other Specialty Food Retailers,a specialty food shop,specialty food shops,341,301
+445298,All Other Specialty Food Retailers,a specialty food shop,specialty food shops,341,298
 445320,"Beer, Wine, and Liquor Retailers","a beer, wine or liquor store","beer, wine or liquor stores",813,782
-449110,Furniture Retailers,a furniture store,furniture stores,404,376
-449121,Floor Covering Retailers,a flooring store,flooring stores,414,393
-449122,Window Treatment Retailers,a window treatment store,window treatment stores,60,38
-449129,All Other Home Furnishings Retailers,a home furnishings store,home furnishings stores,115,85
-449210,Electronics and Appliance Retailers,an electronics or appliance store,electronics or appliance stores,368,284
-455110,Department Stores,a department store,department stores,49,23
-455211,Warehouse Clubs and Supercenters,a warehouse club or supercenter,warehouse clubs or supercenters,14,4
-456110,Pharmacies and Drug Retailers,a pharmacy or drugstore,pharmacies or drugstores,1109,1096
-456120,"Cosmetics, Beauty Supplies, and Perfume Retailers","a cosmetics, beauty supply or perfume store","cosmetics, beauty supply or perfume stores",411,389
-456130,Optical Goods Retailers,an eyewear store,eyewear stores,181,174
-456191,Food (Health) Supplement Retailers,a vitamin or supplement store,vitamin or supplement stores,195,182
-457110,Gasoline Stations with Convenience Stores,a gas station with a convenience store,gas stations with convenience stores,1376,1291
-457120,Other Gasoline Stations,a gas station,gas stations,237,217
+449110,Furniture Retailers,a furniture store,furniture stores,404,373
+449121,Floor Covering Retailers,a flooring store,flooring stores,415,405
+449122,Window Treatment Retailers,a window treatment store,window treatment stores,60,37
+449129,All Other Home Furnishings Retailers,a home furnishings store,home furnishings stores,116,86
+449210,Electronics and Appliance Retailers,an electronics or appliance store,electronics or appliance stores,369,284
+455110,Department Stores,a department store,department stores,49,1
+455211,Warehouse Clubs and Supercenters,a warehouse club or supercenter,warehouse clubs or supercenters,14,3
+456110,Pharmacies and Drug Retailers,a pharmacy or drugstore,pharmacies or drugstores,1110,1096
+456120,"Cosmetics, Beauty Supplies, and Perfume Retailers","a cosmetics, beauty supply or perfume store","cosmetics, beauty supply or perfume stores",411,387
+456130,Optical Goods Retailers,an eyewear store,eyewear stores,183,174
+456191,Food (Health) Supplement Retailers,a vitamin or supplement store,vitamin or supplement stores,197,181
+457110,Gasoline Stations with Convenience Stores,a gas station with a convenience store,gas stations with convenience stores,1376,1290
+457120,Other Gasoline Stations,a gas station,gas stations,237,215
 457210,Fuel Dealers,a fuel dealer,,53,43
 458110,Clothing and Clothing Accessories Retailers,a clothing or accessories store,clothing or accessories stores,701,575
 458210,Shoe Retailers,a shoe store,shoe stores,168,161
-458310,Jewelry Retailers,a jewelry store,jewelry stores,755,742
+458310,Jewelry Retailers,a jewelry store,jewelry stores,756,745
 458320,Luggage and Leather Goods Retailers,a luggage or leather goods store,luggage or leather goods stores,2,0
-459110,Sporting Goods Retailers,a sporting goods store,sporting goods stores,409,322
-459120,"Hobby, Toy, and Game Retailers","a hobby, toy or game store","hobby, toy or game stores",46,3
-459130,"Sewing, Needlework, and Piece Goods Retailers","a sewing, needlework or fabric store","sewing, needlework or fabric stores",25,1
-459140,Musical Instrument and Supplies Retailers,a musical instrument or music supply store,musical instrument or music supply stores,71,68
-459210,Book Retailers and News Dealers,a bookstore or newsstand,bookstores or newsstands,93,74
+459110,Sporting Goods Retailers,a sporting goods store,sporting goods stores,409,325
+459120,"Hobby, Toy, and Game Retailers","a hobby, toy or game store","hobby, toy or game stores",46,2
+459130,"Sewing, Needlework, and Piece Goods Retailers","a sewing, needlework or fabric store","sewing, needlework or fabric stores",26,0
+459140,Musical Instrument and Supplies Retailers,a musical instrument or music supply store,musical instrument or music supply stores,72,68
+459210,Book Retailers and News Dealers,a bookstore or newsstand,bookstores or newsstands,94,74
 459310,Florists,a flower shop,flower shops,310,301
 459410,Office Supplies and Stationery Retailers,an office supply or stationery store,office supply or stationery stores,26,0
-459420,"Gift, Novelty, and Souvenir Retailers","a gift, novelty or souvenir shop","gift, novelty or souvenir shops",169,112
-459510,Used Merchandise Retailers,a store for used goods,stores for used goods,408,288
+459420,"Gift, Novelty, and Souvenir Retailers","a gift, novelty or souvenir shop","gift, novelty or souvenir shops",170,112
+459510,Used Merchandise Retailers,a store for used goods,stores for used goods,410,288
 459910,Pet and Pet Supplies Retailers,a pet or pet supply store,pet or pet supply stores,198,167
-459920,Art Dealers,an art dealer or gallery,art galleries,143,113
-459930,Manufactured (Mobile) Home Dealers,a mobile or manufactured home dealer,mobile or manufactured home dealers,59,54
+459920,Art Dealers,an art dealer or gallery,art galleries,144,113
+459930,Manufactured (Mobile) Home Dealers,a mobile or manufactured home dealer,mobile or manufactured home dealers,59,53
 459991,"Tobacco, Electronic Cigarette, and Other Smoking Supplies Retailers",a tobacco or vape shop,tobacco or vape shops,1059,985
-481111,Scheduled Passenger Air Transportation,an airline,,23,22
+481111,Scheduled Passenger Air Transportation,an airline,,52,48
 484110,"General Freight Trucking, Local",a trucking company,,679,630
 484121,"General Freight Trucking, Long-Distance, Truckload",a trucking company,,217,212
 484122,"General Freight Trucking, Long-Distance, Less Than Truckload",a trucking company,,75,70
-484210,Used Household and Office Goods Moving,a moving company,,162,151
+484210,Used Household and Office Goods Moving,a moving company,,163,151
 484220,"Specialized Freight (except Used Goods) Trucking, Local",a trucking company,,110,99
-485310,Taxi and Ridesharing Services,a taxi or ride service,,65,56
-487210,"Scenic and Sightseeing Transportation, Water","a boat tour, sightseeing or fishing charter company",,357,345
-488410,Motor Vehicle Towing,a towing company,,437,406
-488510,Freight Transportation Arrangement,a freight or shipping logistics company,,310,288
+485310,Taxi and Ridesharing Services,a taxi or ride service,,66,55
+487210,"Scenic and Sightseeing Transportation, Water","a boat tour, sightseeing or fishing charter company",,357,344
+488410,Motor Vehicle Towing,a towing company,,438,312
+488510,Freight Transportation Arrangement,a freight or shipping logistics company,,313,290
 492110,Couriers and Express Delivery Services,a courier or package delivery company,,96,84
 492210,Local Messengers and Local Delivery,a local delivery company,,37,25
-493110,General Warehousing and Storage,a warehouse or storage company,,398,326
+493110,General Warehousing and Storage,a warehouse or storage company,,400,326
 512110,Motion Picture and Video Production,a film or video production company,,51,40
 512131,Motion Picture Theaters (except Drive-Ins),a movie theater,movie theaters,11,3
 512240,Sound Recording Studios,a recording studio,recording studios,22,18
 513110,Newspaper Publishers,a newspaper publisher,,48,38
-513210,Software Publishers,a software publisher,,46,35
+513210,Software Publishers,a software publisher,,47,35
 516110,Radio Broadcasting Stations,a radio broadcaster,,38,31
 516120,Television Broadcasting Stations,a television broadcaster,,18,16
-517111,Wired Telecommunications Carriers,"a phone, cable or internet provider",,22,21
+517111,Wired Telecommunications Carriers,"a phone, cable or internet provider",,23,21
 517112,Wireless Telecommunications Carriers (except Satellite),a wireless phone company,,107,96
 517121,Telecommunications Resellers,a phone or telecom services reseller,,70,67
-517122,Agents for Wireless Telecommunications Services,a cell phone store or agent,cell phone stores or agencies,38,38
-517810,All Other Telecommunications,a telecommunications company,,65,43
-518210,"Computing Infrastructure Providers, Data Processing, Web Hosting, and Related Services","a computing, data processing or web hosting company",,66,31
-522110,Commercial Banking,a bank,bank branches,225,222
-522291,Consumer Lending,a consumer lending company,,66,51
-522310,Mortgage and Nonmortgage Loan Brokers,a mortgage or loan broker,,514,472
-523150,Investment Banking and Securities Intermediation,an investment firm,,35,5
-523940,Portfolio Management and Investment Advice,an investment advice firm,,84,17
-524210,Insurance Agencies and Brokerages,an insurance agency,insurance agencies,2618,2433
-524291,Claims Adjusting,an insurance claims adjusting company,,33,18
+517122,Agents for Wireless Telecommunications Services,a cell phone store or agent,cell phone stores or agencies,39,38
+517810,All Other Telecommunications,a telecommunications company,,68,43
+518210,"Computing Infrastructure Providers, Data Processing, Web Hosting, and Related Services","a computing, data processing or web hosting company",,70,31
+522110,Commercial Banking,a bank,bank branches,238,234
+522291,Consumer Lending,a consumer lending company,,101,86
+522310,Mortgage and Nonmortgage Loan Brokers,a mortgage or loan broker,,577,521
+523150,Investment Banking and Securities Intermediation,an investment firm,,154,121
+523940,Portfolio Management and Investment Advice,an investment advice firm,,501,429
+524210,Insurance Agencies and Brokerages,an insurance agency,insurance agencies,2818,2506
+524291,Claims Adjusting,an insurance claims adjusting company,,44,25
 531110,Lessors of Residential Buildings and Dwellings,a company that rents out homes or apartments,,0,0
-531120,Lessors of Nonresidential Buildings (except Miniwarehouses),a company that rents out commercial space,,1038,784
+531120,Lessors of Nonresidential Buildings (except Miniwarehouses),a company that rents out commercial space,,1052,790
 531130,Lessors of Miniwarehouses and Self-Storage Units,a self-storage facility,self-storage facilities,714,701
-531210,Offices of Real Estate Agents and Brokers,a real estate company,,4450,4290
-531311,Residential Property Managers,a property management company,,540,506
-531312,Nonresidential Property Managers,a property management company,,230,200
-531320,Offices of Real Estate Appraisers,a real estate appraisal firm,,317,316
-531390,Other Activities Related to Real Estate,a real estate services company,,749,677
-532111,Passenger Car Rental,a car rental business,car rental locations,227,214
-532120,"Truck, Utility Trailer, and RV (Recreational Vehicle) Rental and Leasing","a truck, trailer or RV rental company",,26,7
+531210,Offices of Real Estate Agents and Brokers,a real estate company,,4513,4300
+531311,Residential Property Managers,a property management company,,541,507
+531312,Nonresidential Property Managers,a property management company,,231,201
+531320,Offices of Real Estate Appraisers,a real estate appraisal firm,,323,318
+531390,Other Activities Related to Real Estate,a real estate services company,,843,687
+532111,Passenger Car Rental,a car rental business,car rental locations,227,213
+532120,"Truck, Utility Trailer, and RV (Recreational Vehicle) Rental and Leasing","a truck, trailer or RV rental company",,27,7
 532210,Consumer Electronics and Appliances Rental,an electronics or appliance rental company,,33,6
 532283,Home Health Equipment Rental,a home medical equipment rental company,,47,37
-532284,Recreational Goods Rental,a recreational equipment rental business,,154,121
-532310,General Rental Centers,an equipment rental center,equipment rental centers,46,28
-532412,"Construction, Mining, and Forestry Machinery and Equipment Rental and Leasing",a heavy equipment rental company,,95,72
-532420,Office Machinery and Equipment Rental and Leasing,an office equipment rental or leasing company,,149,38
-532490,Other Commercial and Industrial Machinery and Equipment Rental and Leasing,an equipment rental or leasing company,,327,136
-541110,Offices of Lawyers,a law firm,,3119,3058
-541191,Title Abstract and Settlement Offices,a real estate title or closing company,,52,36
-541211,Offices of Certified Public Accountants,an accounting firm,,1020,1007
-541213,Tax Preparation Services,a tax preparation service,,924,898
-541214,Payroll Services,a payroll services company,,11,3
-541219,Other Accounting Services,an accounting or bookkeeping service,,680,604
-541310,Architectural Services,an architecture firm,,477,439
-541320,Landscape Architectural Services,a landscape architecture or design firm,,253,226
-541330,Engineering Services,an engineering firm,,225,109
-541340,Drafting Services,a drafting service,,20,10
-541350,Building Inspection Services,a building inspection company,,238,234
-541370,Surveying and Mapping (except Geophysical) Services,a surveying or mapping company,,160,158
-541380,Testing Laboratories and Services,a testing laboratory,,70,43
-541410,Interior Design Services,an interior design firm,,358,304
-541430,Graphic Design Services,a graphic design firm,,182,122
-541511,Custom Computer Programming Services,a software development company,,170,122
-541512,Computer Systems Design Services,a computer systems design company,,145,105
-541519,Other Computer Related Services,a computer services company,,217,165
-541613,Marketing Consulting Services,a marketing consulting firm,,354,302
-541620,Environmental Consulting Services,an environmental consulting firm,,27,8
-541810,Advertising Agencies,an advertising agency,,244,222
-541820,Public Relations Agencies,a public relations agency,,18,11
+532284,Recreational Goods Rental,a recreational equipment rental business,,154,120
+532310,General Rental Centers,an equipment rental center,equipment rental centers,48,28
+532412,"Construction, Mining, and Forestry Machinery and Equipment Rental and Leasing",a heavy equipment rental company,,100,72
+532420,Office Machinery and Equipment Rental and Leasing,an office equipment rental or leasing company,,190,37
+532490,Other Commercial and Industrial Machinery and Equipment Rental and Leasing,an equipment rental or leasing company,,360,135
+541110,Offices of Lawyers,a law firm,,3141,3075
+541191,Title Abstract and Settlement Offices,a real estate title or closing company,,622,599
+541211,Offices of Certified Public Accountants,an accounting firm,,1062,1049
+541213,Tax Preparation Services,a tax preparation service,,978,951
+541214,Payroll Services,a payroll services company,,13,5
+541219,Other Accounting Services,an accounting or bookkeeping service,,745,667
+541310,Architectural Services,an architecture firm,,530,489
+541320,Landscape Architectural Services,a landscape architecture or design firm,,255,229
+541330,Engineering Services,an engineering firm,,1207,1094
+541340,Drafting Services,a drafting service,,23,13
+541350,Building Inspection Services,a building inspection company,,243,239
+541370,Surveying and Mapping (except Geophysical) Services,a surveying or mapping company,,170,168
+541380,Testing Laboratories and Services,a testing laboratory,,75,48
+541410,Interior Design Services,an interior design firm,,362,308
+541430,Graphic Design Services,a graphic design firm,,184,124
+541511,Custom Computer Programming Services,a software development company,,176,126
+541512,Computer Systems Design Services,a computer systems design company,,157,116
+541519,Other Computer Related Services,a computer services company,,228,175
+541613,Marketing Consulting Services,a marketing consulting firm,,373,316
+541620,Environmental Consulting Services,an environmental consulting firm,,47,28
+541810,Advertising Agencies,an advertising agency,,246,223
+541820,Public Relations Agencies,a public relations agency,,19,12
 541850,Indoor and Outdoor Display Advertising,a display advertising company,,93,66
 541921,"Photography Studios, Portrait",a photography studio,photography studios,445,399
-541922,Commercial Photography,a commercial photography business,,112,97
-541940,Veterinary Services,a veterinary practice,veterinary practices,1198,1178
-561311,Employment Placement Agencies,an employment agency,,157,96
-561320,Temporary Help Services,a temporary staffing agency,,87,62
+541922,Commercial Photography,a commercial photography business,,113,97
+541940,Veterinary Services,a veterinary practice,veterinary practices,1213,1178
+561311,Employment Placement Agencies,an employment agency,,163,96
+561320,Temporary Help Services,a temporary staffing agency,,88,62
 561431,Private Mail Centers,a mailbox or shipping store,mailbox or shipping stores,115,103
-561439,Other Business Service Centers (including Copy Shops),a copy or business services shop,copy or business services shops,82,28
-561492,Court Reporting and Stenotype Services,a court reporting service,,6,0
-561510,Travel Agencies,a travel agency,,471,451
-561611,Investigation and Personal Background Check Services,an investigation or background check company,,128,112
-561612,Security Guards and Patrol Services,a security guard or patrol company,,163,156
-561621,Security Systems Services (except Locksmiths),a security systems company,,259,219
+561439,Other Business Service Centers (including Copy Shops),a copy or business services shop,copy or business services shops,86,28
+561492,Court Reporting and Stenotype Services,a court reporting service,,7,0
+561510,Travel Agencies,a travel agency,,474,451
+561611,Investigation and Personal Background Check Services,an investigation or background check company,,131,113
+561612,Security Guards and Patrol Services,a security guard or patrol company,,165,156
+561621,Security Systems Services (except Locksmiths),a security systems company,,260,219
 561622,Locksmiths,a locksmith company,,129,124
-561710,Exterminating and Pest Control Services,a pest control company,,738,730
-561720,Janitorial Services,a janitorial service,,1427,1344
-561730,Landscaping Services,a landscaping or lawn care company,,3971,3842
-561740,Carpet and Upholstery Cleaning Services,a carpet or upholstery care company,,214,194
+561710,Exterminating and Pest Control Services,a pest control company,,738,706
+561720,Janitorial Services,a janitorial service,,1427,1260
+561730,Landscaping Services,a landscaping or lawn care company,,3972,3814
+561740,Carpet and Upholstery Cleaning Services,a carpet or upholstery care company,,214,181
 562111,Solid Waste Collection,a trash collection company,,82,62
 562910,Remediation Services,an environmental remediation company,,17,7
 562991,Septic Tank and Related Services,a septic tank or related services company,,112,105
 611110,Elementary and Secondary Schools,a school,schools,442,427
-611310,"Colleges, Universities, and Professional Schools",a college or professional school,colleges or professional schools,27,15
-611512,Flight Training,a flight school,,55,54
-611519,Other Technical and Trade Schools,a trade or technical school,trade or technical schools,146,99
+611310,"Colleges, Universities, and Professional Schools",a college or professional school,colleges or professional schools,28,15
+611512,Flight Training,a flight school,,56,54
+611519,Other Technical and Trade Schools,a trade or technical school,trade or technical schools,151,98
 611610,Fine Arts Schools,"a dance, music or art school","dance, music or art schools",279,267
-611620,Sports and Recreation Instruction,a sports or recreation instruction business,sports or recreation schools,472,446
-611691,Exam Preparation and Tutoring,a tutoring or exam prep center,tutoring or exam prep centers,78,68
-621111,Offices of Physicians (except Mental Health Specialists),a medical practice,medical practices,6309,6006
-621210,Offices of Dentists,a dental practice,dental practices,4309,4289
-621310,Offices of Chiropractors,a chiropractic practice,chiropractic practices,1453,1384
-621320,Offices of Optometrists,an eye care practice,eye care practices,550,521
-621340,"Offices of Physical, Occupational and Speech Therapists, and Audiologists","a physical, occupational, speech or hearing therapy practice","physical, occupational, speech or hearing therapy practices",1249,1178
+611620,Sports and Recreation Instruction,a sports or recreation instruction business,sports or recreation schools,490,462
+611691,Exam Preparation and Tutoring,a tutoring or exam prep center,tutoring or exam prep centers,78,67
+621111,Offices of Physicians (except Mental Health Specialists),a medical practice,medical practices,6430,6030
+621210,Offices of Dentists,a dental practice,dental practices,4310,4289
+621310,Offices of Chiropractors,a chiropractic practice,chiropractic practices,1454,1385
+621320,Offices of Optometrists,an eye care practice,eye care practices,558,520
+621340,"Offices of Physical, Occupational and Speech Therapists, and Audiologists","a physical, occupational, speech or hearing therapy practice","physical, occupational, speech or hearing therapy practices",1254,1151
 621391,Offices of Podiatrists,a podiatry practice,podiatry practices,163,160
-621399,Offices of All Other Miscellaneous Health Practitioners,a health care practice,health care practices,1346,1145
+621399,Offices of All Other Miscellaneous Health Practitioners,a health care practice,health care practices,1358,1111
 621492,Kidney Dialysis Centers,a kidney dialysis center,kidney dialysis centers,156,149
-621493,Freestanding Ambulatory Surgical and Emergency Centers,a surgery or emergency center,surgery or emergency centers,203,190
-621498,All Other Outpatient Care Centers,an outpatient care center,outpatient care centers,501,438
-621511,Medical Laboratories,a medical laboratory,medical laboratories,228,185
-621512,Diagnostic Imaging Centers,a medical imaging center,medical imaging centers,236,229
-621610,Home Health Care Services,a home health care company,,1019,948
+621493,Freestanding Ambulatory Surgical and Emergency Centers,a surgery or emergency center,surgery or emergency centers,210,198
+621498,All Other Outpatient Care Centers,an outpatient care center,outpatient care centers,509,439
+621511,Medical Laboratories,a medical laboratory,medical laboratories,231,184
+621512,Diagnostic Imaging Centers,a medical imaging center,medical imaging centers,240,234
+621610,Home Health Care Services,a home health care company,,1024,948
 621991,Blood and Organ Banks,a blood or organ bank,blood or organ banks,5,2
-622110,General Medical and Surgical Hospitals,a hospital,hospitals,163,149
-623110,Nursing Care Facilities (Skilled Nursing Facilities),a nursing home,nursing homes,277,246
-623311,Continuing Care Retirement Communities,a retirement community,retirement communities,52,43
-623312,Assisted Living Facilities for the Elderly,an assisted living facility,assisted living facilities,216,178
+622110,General Medical and Surgical Hospitals,a hospital,hospitals,217,205
+623110,Nursing Care Facilities (Skilled Nursing Facilities),a nursing home,nursing homes,277,255
+623311,Continuing Care Retirement Communities,a retirement community,retirement communities,53,44
+623312,Assisted Living Facilities for the Elderly,an assisted living facility,assisted living facilities,216,194
 624410,Child Care Services,a child care center,child care centers,1366,1338
 711110,Theater Companies and Dinner Theaters,a theater company,,5,3
 711120,Dance Companies,a dance company,,108,96
@@ -276,10 +276,10 @@ code,official_title,one,many,names_checked,names_that_fit
 713120,Amusement Arcades,an arcade,arcades,13,1
 713910,Golf Courses and Country Clubs,a golf or country club,golf or country clubs,396,380
 713930,Marinas,a marina,marinas,222,206
-713940,Fitness and Recreational Sports Centers,"a gym, fitness or recreational sports center","gym, fitness or recreational sports centers",1290,1249
+713940,Fitness and Recreational Sports Centers,"a gym, fitness or recreational sports center","gym, fitness or recreational sports centers",1293,1251
 713950,Bowling Centers,a bowling center,bowling centers,32,30
-721110,Hotels (except Casino Hotels) and Motels,a hotel or motel,hotels or motels,1073,1015
-721191,Bed-and-Breakfast Inns,a bed-and-breakfast,bed-and-breakfasts,36,31
+721110,Hotels (except Casino Hotels) and Motels,a hotel or motel,hotels or motels,1075,1015
+721191,Bed-and-Breakfast Inns,a bed-and-breakfast,bed-and-breakfasts,37,31
 721211,RV (Recreational Vehicle) Parks and Campgrounds,an RV park or campground,RV parks or campgrounds,190,167
 722214,Franchise Bar-B-Que (Florida code),a restaurant,restaurants,44,44
 722215,Franchise Hamburger (Florida code),a hamburger restaurant,hamburger restaurants,176,176
@@ -290,35 +290,35 @@ code,official_title,one,many,names_checked,names_that_fit
 722310,Food Service Contractors,a food service contractor,,92,81
 722320,Caterers,a catering company,,255,244
 722330,Mobile Food Services,a food truck or mobile food business,,316,297
-722410,Drinking Places (Alcoholic Beverages),a bar or nightclub,bars or nightclubs,573,545
-722511,Full-Service Restaurants,a restaurant,restaurants,4630,4506
-722513,Limited-Service Restaurants,a restaurant,restaurants,4335,4274
+722410,Drinking Places (Alcoholic Beverages),a bar or nightclub,bars or nightclubs,573,549
+722511,Full-Service Restaurants,a restaurant,restaurants,4631,4518
+722513,Limited-Service Restaurants,a restaurant,restaurants,4338,4275
 722514,"Cafeterias, Grill Buffets, and Buffets",a restaurant,restaurants,206,203
 722515,Snack and Nonalcoholic Beverage Bars,a café or snack shop,cafés or snack shops,938,908
-811111,General Automotive Repair,an auto repair shop,auto repair shops,3389,3268
-811114,Specialized Automotive Repair,an auto repair shop,auto repair shops,280,246
-811121,"Automotive Body, Paint, and Interior Repair and Maintenance","an auto body, paint or interior shop","auto body, paint or interior shops",1011,978
+811111,General Automotive Repair,an auto repair shop,auto repair shops,3397,3230
+811114,Specialized Automotive Repair,an auto repair shop,auto repair shops,281,246
+811121,"Automotive Body, Paint, and Interior Repair and Maintenance","an auto body, paint or interior shop","auto body, paint or interior shops",1012,972
 811122,Automotive Glass Replacement Shops,an auto glass shop,auto glass shops,204,202
-811191,Automotive Oil Change and Lubrication Shops,an oil change shop,oil change shops,180,177
+811191,Automotive Oil Change and Lubrication Shops,an oil change shop,oil change shops,181,177
 811192,Car Washes,a car wash,car washes,597,570
-811198,All Other Automotive Repair and Maintenance,an auto service business,auto service shops,434,395
-811210,Electronic and Precision Equipment Repair and Maintenance,an electronics or precision equipment repair business,,271,174
-811310,Commercial and Industrial Machinery and Equipment (except Automotive and Electronic) Repair and Maintenance,a commercial or industrial equipment repair company,,392,289
-811411,Home and Garden Equipment Repair and Maintenance,a home or garden equipment repair business,,63,17
-811412,Appliance Repair and Maintenance,an appliance repair business,,210,184
-811420,Reupholstery and Furniture Repair,an upholstery or furniture repair business,,172,147
-812111,Barber Shops,a barber shop,barber shops,1357,1330
-812112,Beauty Salons,a hair or beauty salon,hair or beauty salons,4769,4707
-812113,Nail Salons,a nail salon,nail salons,2089,2086
+811198,All Other Automotive Repair and Maintenance,an auto service business,auto service shops,436,389
+811210,Electronic and Precision Equipment Repair and Maintenance,an electronics or precision equipment repair business,,277,174
+811310,Commercial and Industrial Machinery and Equipment (except Automotive and Electronic) Repair and Maintenance,a commercial or industrial equipment repair company,,399,293
+811411,Home and Garden Equipment Repair and Maintenance,a home or garden equipment repair business,,63,18
+811412,Appliance Repair and Maintenance,an appliance repair business,,211,187
+811420,Reupholstery and Furniture Repair,an upholstery or furniture repair business,,173,147
+812111,Barber Shops,a barber shop,barber shops,1358,1325
+812112,Beauty Salons,a hair or beauty salon,hair or beauty salons,4769,4692
+812113,Nail Salons,a nail salon,nail salons,2089,2083
 812210,Funeral Homes and Funeral Services,a funeral home,funeral homes,275,256
 812220,Cemeteries and Crematories,a cemetery or crematory,cemeteries or crematories,45,35
 812310,Coin-Operated Laundries and Drycleaners,a laundromat or garment care shop,laundromat or garment care shops,544,536
 812320,Drycleaning and Laundry Services (except Coin-Operated),a laundry or garment care service,laundry or garment care services,402,400
 812332,Industrial Launderers,an industrial laundry company,,68,68
-812910,Pet Care (except Veterinary) Services,a pet care business,,625,533
+812910,Pet Care (except Veterinary) Services,a pet care business,,625,536
 812930,Parking Lots and Garages,a parking company,,26,2
-813110,Religious Organizations,a religious organization,,3375,3319
+813110,Religious Organizations,a religious organization,,3377,3317
 813211,Grantmaking Foundations,a grantmaking foundation,,15,2
-813410,Civic and Social Organizations,a social or civic club,,229,181
-813910,Business Associations,a business association,,46,5
-813920,Professional Organizations,a professional organization,,54,9
+813410,Civic and Social Organizations,a social or civic club,,230,181
+813910,Business Associations,a business association,,50,5
+813920,Professional Organizations,a professional organization,,58,9
