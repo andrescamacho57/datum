@@ -11,8 +11,8 @@ spelling at the other end of the state stands in front of it.
 
 This step does three things about that.
   1. It looks for names IN the typed ZIP code, town and street, where a loose comparison is
-     enough (name_lookup.py). The list that search_pool() made joins them, so nothing that
-     was found before is lost.
+     enough (name_lookup.py), and around them when the name seems misspelled. The list that
+     search_pool() made joins them, so nothing that was found before is lost.
   2. It measures every name against what was typed: how much of it agrees, by how rare the
      words are, and how close the place is. Each measure is a number from 0 to 1. The measures
      are added up, each with its own weight. The weights were fitted on 4,200 test notes whose
@@ -115,6 +115,7 @@ class NameLookup(Protocol):
     """The questions this step asks of the lookup tables."""
 
     def in_place(self, column: str, place: str, name_key: str) -> list[NameRow]: ...      # names a little like this one. `column` is "zip5" or "town"
+    def nearby(self, middle: tuple[float, float], name_key: str) -> list[NameRow]: ...    # names a little like this one, in the ZIP codes within MILES of the typed place
     def anywhere(self, name_key: str, zip5: str) -> list[NameRow]: ...                    # names much like this one, in the whole state
     def exactly(self, squeezed: str, zip5: str) -> list[NameRow]: ...                     # names with the same letters. Of too many, the ones in the postal area of the typed ZIP code
     def at_house(self, house_number: str, zip5: str, town: str, street: str, name_key: str) -> list[NameRow]: ...   # the ones whose street and name are most like these: one address can hold 99,000 companies
@@ -183,9 +184,10 @@ def row_of(company: Company) -> NameRow:
 # --- Finding names -------------------------------------------------------------------------------
 
 READINGS_ASKED = 6
-SURE = 0.97                                                 # a name this close (Jaro-Winkler) stands in the typed place or at the typed house number, so the rest of the state isn't asked for near names
+SURE = 0.97                                                 # a name this close (Jaro-Winkler) stands in the typed place or at the typed house number, so neither the places around it nor the rest of the state is asked for near names
 ON_THE_STREET = 0.7
 COMMON = 20_000                                             # names. SERVICES and GROUP stand in more
+LONG_NAME = 10                                              # letters. From here on a typed name may hold two slips and not one (but_for_a_slip)
 OWN_LETTERS = 6                                             # "TSS GROUP" has 3 of its own. Asking the whole state for something like it reads 100,000 names, takes seconds and finds other groups
 
 
@@ -199,8 +201,16 @@ def read_fields(lookup: NameLookup, business_name: str, city: str = "", zip_code
     return Typed(name, town, zip5, street, readings, middles.get(zip5) or middles.get(""))
 
 
-def find(lookup: NameLookup, typed: Typed) -> list[NameRow]:
-    """The names worth weighing: loosely like the typed one in the typed place, exactly it anywhere, and whoever is at the typed house number."""
+def find(lookup: NameLookup, typed: Typed, before: Iterable[NameRow] = ()) -> list[NameRow]:
+    """The names worth weighing: loosely like the typed one in the typed place, exactly it anywhere, and whoever is at the typed house number.
+
+    When nobody in the typed place holds the typed name, not even but for a slip, and nobody found
+    so far, here or on the list from `before`, holds every typed word, the name may be misspelled,
+    and the places around are asked too (decision d54). A chain's nearest store is often one ZIP
+    code further on, and only a loose comparison finds it, which the whole state is too large for.
+    Such a name has to hold the typed one but for a slip, so that a neighbor with a somewhat
+    similar name doesn't stand in front of the company that is meant.
+    """
     rows: dict[tuple, NameRow] = {}
     asked, in_place = set(), set()
 
@@ -226,8 +236,19 @@ def find(lookup: NameLookup, typed: Typed) -> list[NameRow]:
         if not (typed.zip5 or typed.town or number) or max((JaroWinkler.similarity(plainest, name_key) for name_key in in_place), default=0) < SURE:
             common = lookup.names_with(plainest.split())
             if len("".join(word for word in plainest.split() if common.get(word, 0) < COMMON)) >= OWN_LETTERS:
+                spelled_right = any(set(plainest.split()) <= set(row.name_key.split()) for row in (*rows.values(), *before))
+                if typed.middle and not spelled_right and not any(but_for_a_slip(plainest, name_key) for name_key in in_place):
+                    take(("nearby",), lambda: [row for row in lookup.nearby(typed.middle, plainest) if but_for_a_slip(plainest, row.name_key)])
                 take(("anywhere",), lambda: lookup.anywhere(plainest, typed.zip5))
     return list(rows.values())
+
+
+def but_for_a_slip(typed: str, name_key: str) -> bool:
+    """True when the typed name stands in the name on record but for a slip: CULERS in CULVERS OF TALLAHASSEE. Spaces don't count, and the words around it are a store's number or town."""
+    letters, words = squeezed(typed), name_key.split()
+    slips = 1 if len(letters) < LONG_NAME else 2
+    ends = range(len(letters) - slips, len(letters) + slips + 1)                # a slip can make the name longer or shorter
+    return any(OSA.distance(letters, "".join(words[at:])[:end], score_cutoff=slips) <= slips for at in range(len(words)) for end in ends)
 
 
 def county_or_town(town: str) -> str:
@@ -462,7 +483,7 @@ def weigh(lookup: NameLookup, typed: Typed, before: list[NameRow] | None = None,
     lookup table holds active companies only.
     """
     order_before = (order_before or [])[:FROM_BEFORE]
-    rows = find(lookup, typed)
+    rows = find(lookup, typed, before or ())
     seen = set(rows)
     if order_before:
         rows += [row for row in lookup.of_companies(order_before) if row not in seen]
@@ -549,6 +570,13 @@ class PostgresNameLookup:
                              *([[letters[0], letters[1:2] or letters[0]]] if starts else []))
             found += [row for row in more if OSA.distance(squeezed(row.name_key), letters) <= (1 if len(letters) <= 5 else 2)]
         return found
+
+    def nearby(self, middle: tuple[float, float], name_key: str) -> list[NameRow]:
+        around = [zip5 for zip5, *position in self.conn.execute("select zip5, latitude, longitude from company_zip_middles order by zip5").fetchall() if miles_between(middle, tuple(position)) <= MILES]
+        letters = squeezed(name_key)
+        stores_first = "source <> 'p', document_number, source, record_id"      # a store stands where its record says. A trade name's mailing address can be its owner's home
+        return (self.rows(f"zip5 = any(%s) and name_key %% %s order by similarity(name_key, %s) desc, {stores_first} limit 60", around, name_key, name_key)
+                + self.rows(f"zip5 = any(%s) and squeezed %% %s order by similarity(squeezed, %s) desc, {stores_first} limit 40", around, letters, letters)) if around else []
 
     def anywhere(self, name_key: str, zip5: str) -> list[NameRow]:
         self.like_enough(LIKE_ENOUGH_ANYWHERE)
