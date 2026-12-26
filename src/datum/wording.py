@@ -849,7 +849,7 @@ SITE_ZIP_FROM = {
 # that other businesses' records give the same address ("same_address") is not here: it helps to find the location, and is not shown, because its record is not on the page.
 WHICH_ONE_ZIP = "This company has locations by the name you typed at {count} addresses in ZIP code {zip_code}. Which one do you mean?"
 WHICH_ONE_ROAD = "This company has locations by the name you typed at {count} addresses on that street. Which one do you mean?"
-WHICH_ONE_MORE = "{count} more are not in this list."
+WHICH_ONE_MORE = "Not in this list: {count} more."
 # The count is this one company's: another company on the page can run stores by the same name. An address and not a location is counted: a store and the pharmacy inside it are two records and one place to go (decision d64).
 SITES_ONE = "1 Florida location found on record"
 SITES_MANY = "{count} Florida locations found on record"
