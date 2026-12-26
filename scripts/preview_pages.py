@@ -297,6 +297,23 @@ MEASURE = """
 CONTENT_TYPES = {".css": "text/css", ".js": "text/javascript", ".woff2": "font/woff2", ".svg": "image/svg+xml", ".md": "text/markdown", ".txt": "text/plain"}
 
 
+STAND_IN_LISTENER = """
+window.SpeechRecognition = window.webkitSpeechRecognition = class {
+  start() { setTimeout(() => { this.onstart(); this.onresult({results: [[{transcript: window.say || 'Publix Super Markets 3 3811'}]]}); }, 20); }
+  stop() { this.onend(); }
+  abort() { this.onend(); }
+};
+"""
+
+
+SPOKEN = {                                  # what a browser hears, and what the box has to hold: a ZIP code and a house number in one piece, and a name's own numbers left alone
+    "Culvers 3 2 2 2 3": "Culvers 32223", "Culvers three two two two three": "Culvers 32223", "Firehouse Subs 3 2256": "Firehouse Subs 32256",
+    "85 86 Palm Parkway": "8586 Palm Parkway", "3 300 Publix corporate Parkway Lakeland": "3300 Publix corporate Parkway Lakeland", "85 86 Palm Parkway 3 2836": "8586 Palm Parkway 32836",
+    "24 7 Towing Ocala": "24 7 Towing Ocala", "84 Lumber 32224": "84 Lumber 32224", "Studio 54 3 2 2 5 6": "Studio 54 32256", "Pier 1 Tampa": "Pier 1 Tampa", "Five Guys 32256": "Five Guys 32256",
+    "Lowe's 3224": "Lowe's 3224", "V Pizza, 32259.": "V Pizza, 32259",
+}
+
+
 def shoot(states: list[State], out: Path) -> dict:
     """Photograph every state at each width and in each theme, and measure each page. Returns the measurements."""
     from playwright.sync_api import sync_playwright   # imported here, so the first half works without Playwright installed
@@ -329,7 +346,7 @@ def shoot(states: list[State], out: Path) -> dict:
         else:
             route.abort()
 
-    measured: dict = {"pages": {}, "sheets": {}, "search_button": {}, "outside_requests": outside}
+    measured: dict = {"pages": {}, "sheets": {}, "search_button": {}, "microphone": {}, "outside_requests": outside}
     with sync_playwright() as playwright:
         try:
             browser = playwright.chromium.launch(channel="chrome")   # the Google Chrome that is already installed
@@ -363,21 +380,42 @@ def shoot(states: list[State], out: Path) -> dict:
                 page.goto(f"{PREVIEW_HOST}/state/01_home")
                 page.evaluate("() => { window.taps = 0; window.addEventListener('submit', (e) => { if (!e.defaultPrevented) { window.taps += 1; } e.preventDefault(); }); }")
                 page.locator("#note").fill("acme roofing jacksonville")
-                page.locator("button").click()
-                seen["label_while_waiting"] = page.locator("button").inner_text()
-                seen["aria_busy_while_waiting"] = page.locator("button").get_attribute("aria-busy")
+                page.locator("[data-busy]").click()
+                seen["label_while_waiting"] = page.locator("[data-busy]").inner_text()
+                seen["aria_busy_while_waiting"] = page.locator("[data-busy]").get_attribute("aria-busy")
                 page.screenshot(path=str(out / "01_home_searching_390_light.png"))
-                page.locator("button").click()  # a second tap, as after a search that was stopped in the browser: the script must not block it
+                page.locator("[data-busy]").click()  # a second tap, as after a search that was stopped in the browser: the script must not block it
                 seen["taps_let_through_of_two"] = page.evaluate("() => window.taps")
-                seen["label_after_the_second_tap"] = page.locator("button").inner_text()
+                seen["label_after_the_second_tap"] = page.locator("[data-busy]").inner_text()
             page.goto(f"{PREVIEW_HOST}/state/01_home")   # then a real search, sent by the browser itself
             page.locator("#note").fill("acme roofing jacksonville")
             sent_before = len(searches)
-            page.locator("button").click()
+            page.locator("[data-busy]").click()
             page.wait_for_selector("article")   # the shortlist arrived
             seen["searches_sent"] = len(searches) - sent_before
             seen["page_after_the_answer"] = page.locator("h1").inner_text()
             measured["search_button"]["scripts on" if scripts_on else "scripts off"] = seen
+            context.close()
+        for width in (390, 1280):               # the microphone, with a stand-in that hears one sentence: no sound is recorded and nothing is sent
+            context = browser.new_context(viewport={"width": width, "height": 844}, device_scale_factor=2, reduced_motion="reduce")
+            context.route("**/*", answer)
+            context.add_init_script(STAND_IN_LISTENER)
+            page = context.new_page()
+            page.goto(f"{PREVIEW_HOST}/state/01_home")
+            page.locator(".mic").click()
+            page.wait_for_function("() => document.querySelector('#note').value")
+            page.screenshot(path=str(out / f"01_home_listening_{width}_light.png"))
+            seen = {"while_listening": page.locator(".mic").inner_text()}
+            page.locator(".mic").click()        # the second tap ends it
+            seen |= {"box": page.locator("#note").input_value(), "said": page.locator(".heard").inner_text(), "name_after": page.locator(".mic").inner_text()}
+            page.screenshot(path=str(out / f"01_home_heard_{width}_light.png"))
+            for spoken in SPOKEN:
+                page.evaluate("(words) => { window.say = words; document.querySelector('#note').value = ''; }", spoken)
+                page.locator(".mic").click()
+                page.wait_for_function("() => document.querySelector('#note').value")
+                page.locator(".mic").click()
+                seen.setdefault("written", {})[spoken] = page.locator("#note").input_value()
+            measured["microphone"][str(width)] = seen
             context.close()
         context = browser.new_context()         # paper: each report as a PDF on US Letter, to count the sheets the print layout needs
         context.route("**/*", answer)
@@ -418,6 +456,9 @@ def problems(measured: dict) -> list[str]:
     for mode, seen in (("on", on), ("off", off)):
         if seen and (seen["searches_sent"] != 1 or seen["page_after_the_answer"] not in ("Which company do you mean?", "Is this the company you mean?")):
             found.append(f"with scripts switched {mode}, a search did not go through: {seen}")
+    for width, seen in measured["microphone"].items():
+        if seen != {"while_listening": "Stop listening", "box": "Publix Super Markets 33811", "said": "Check the words, then tap Search.", "name_after": "Speak your search", "written": SPOKEN}:
+            found.append(f"the microphone at {width} pixels did not put what it heard in the box, or did not stop: {seen}")
     for scheme in SCHEMES:                  # and the same look on every page of a theme, whatever the page and the width
         looks = {look for name, page in measured["pages"].items() if name.endswith(f"_{scheme}.png") for look in page["labelLooks"]}
         if len(looks) > 1:

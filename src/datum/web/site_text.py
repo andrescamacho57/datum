@@ -53,7 +53,7 @@ FOOTER_PRIVACY = "Privacy"
 # Rule W4 holds: neither page uses a word of wording.BANNED_WORDS, so "credit" is not written even where the FCRA would name it.
 LEGAL_BETA = "Beta"
 TERMS_UPDATED = "Last updated December 17, 2026."
-PRIVACY_UPDATED = "Last updated December 25, 2026."   # the words read from a search are shown back (question Q165)
+PRIVACY_UPDATED = "Last updated December 26, 2026."   # the microphone in the search box
 LEGAL_CONTACT = "Questions go to"              # followed on the page by the contact address, as a link
 
 TERMS_TITLE = "Terms of use"
@@ -136,6 +136,11 @@ PRIVACY_SECTIONS = (
     # src/datum/extract.py, ask_model(): one call to the Messages API. The client in create_app_from_environment keeps the Anthropic
     # library's default of two retries after a failed request. src/datum/web/app.py, rule W6: the note arrives by POST and is never
     # logged, stored or shown back; tests/test_web.py checks all three.
+    ("If you use the microphone",
+     ("The microphone in the search box is off until you tap it, and your browser asks you before it is used. "
+      "Your browser, not Datum, turns your speech into words. It may do that on your device or send the recording to a speech service, such as Google's or Apple's, whose own privacy terms apply. "
+      "Datum never receives the recording. The words appear in the search box, and nothing is sent to Datum until you tap Search. From then on they are handled like words you type.",)),
+    # src/datum/web/static/voice.js: the browser's own speech recognition, started by a tap only. It sends no request, and tests/test_web_design.py holds it to that.
     ("What Datum read from it",
      ("The business name, city, ZIP code and street read from your search are kept in the app's memory, "
       "so that a report opened from the list can say how its company was found. They are not written to disk "

@@ -799,6 +799,17 @@ SKIP_TO_CONTENT = "Skip to content"
 SEARCH_BUSY = "Searching…"
 # What the Search button says from the tap until the answer arrives, which takes a second or two.
 # The search form's script, static/datum.js, puts it there, and a page with no script never shows it.
+VOICE_START = "Speak your search"
+VOICE_STOP = "Stop listening"
+VOICE_ASKING = "Starting the microphone. If your browser asks, allow it."
+VOICE_LISTENING = "Listening. Say the business's name and where it is."
+VOICE_CHECK = "Check the words, then tap Search."
+VOICE_NOTHING = "Nothing was heard. Tap the microphone and try again, or type the name."
+VOICE_BLOCKED = "The microphone is off for this page. Allow it in your browser's settings, or type the name."
+VOICE_UNABLE = "This browser can't listen right now. Type the name, or use the microphone key on your phone's keyboard."
+# The microphone in the search box (static/voice.js). The first two are its name for a screen reader, and the others stand under the
+# box, one at a time. VOICE_CHECK is there because speech is read by ear: "Culvers" can come out as "Colvers", and one wrong letter can
+# point to another company. So the words wait in the box, and a person sends them.
 SEARCH_EXAMPLE = "For example: florida power and light juno beach"
 # One example under the search box, typed the way a contractor types. A visitor may type it as it
 # stands, so it has to find an active company at once. The made-up "acme roofing jacksonville" of
