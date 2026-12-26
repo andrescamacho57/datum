@@ -442,7 +442,7 @@ def store_number(name: str) -> str:
     return Sign.read(name).number.lstrip("0")
 
 
-def names_another_store(trade_name: str, typed: Sign, site: Site | None, explained: bool) -> bool:
+def names_another_store(trade_name: str, typed: str, site: Site | None, explained: bool) -> bool:
     """True when a registered trade name carries the number of another store than the one a card shows.
 
     A chain registers the name of each store, and the search finds one of them by its words
@@ -453,7 +453,7 @@ def names_another_store(trade_name: str, typed: Sign, site: Site | None, explain
     when the card says without the trade name why the company is there.
     """
     name, number = Sign.read(trade_name), store_number(trade_name)
-    if not number or number == typed.number.lstrip("0"):
+    if not number or number in (word.lstrip("0") for word in name_key(typed).split()):
         return False
     if site and any(number in (word.lstrip("0") for word in name_key(record.place_name).split()) for record in site.records):
         return False
@@ -474,7 +474,7 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
     fits_own_name = bool(sign.words) and set(sign.words) <= set(own_name)
 
     def right_store(card: Candidate, site: Site | None = None, explained: bool = fits_own_name) -> Candidate:
-        if card.trade_name and names_another_store(card.trade_name.text, sign, site, explained):
+        if card.trade_name and names_another_store(card.trade_name.text, business_name, site, explained):
             return card.model_copy(update={"trade_name": None, "trade_source": None, "trade_source_opens": ""})
         return card
 
@@ -496,9 +496,9 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
     trades_as = place_fact(on_sign, on_sign.place_name) if on_sign else None
     on_page = site_for_page(first, typed_zip=zip_code) if first else None
     leads = bool(first and (first.here or prints_zip or first.near and not principal_in_zip))
-    before, candidate = candidate, right_store(candidate, first if leads else None, fits_own_name or bool(leads and trades_as))
-    if candidate is not before and not leads:
-        trades_as = None                    # the pill would name a store right above the principal address. The location says its name itself
+    candidate = right_store(candidate, first if leads else None, fits_own_name or bool(leads and trades_as))
+    if place_given and not leads and on_sign and store_number(on_sign.place_name):
+        trades_as = None                    # the pill would give that store's number to the principal address under it. The location says its name itself
     if on_page and leads:                   # a location that does not lead stands under the principal address, and a name above that one would be read as the name there
         # A registered trade name stands in the pill before a location's name. "Trades as CINEMARK PALACE 20" is no name of the theater under it, so that one keeps its own.
         above = candidate.trade_name or trades_as or candidate.name
@@ -926,7 +926,7 @@ class ReportBuilder:
                                 and name.citation == wording.TRADE_NAME_CITATION.format(registration_number=identification.trade_registration)), None)
         location = under_its_pill(identification.location, head_trade_name) if identification else None
         number = store_number(location.site.name.text) if location else ""
-        # The page folds a long list, so the one that matched and the ones with the number of the location above come first.
+        # The page folds a long list, so the one in the pill and the ones with the number of the location above come first.
         trade_names = tuple(sorted(trade_names, key=lambda name: (name is not head_trade_name, not number or store_number(name.text) != number)))
         license_rows = self.backend.licenses(company.document_number, built_on)
         licenses = license_facts(license_rows, built_on)   # leg K1: () for a company no current, active license names
