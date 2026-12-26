@@ -618,7 +618,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         def card(level, found):
             number = found.company.document_number
             made = labelled(with_licenses(candidate_for_page(found, level, short.city_given, on=on), licenses.get(number, []), on))
-            made = or_else(lambda: with_locations(made, sites[number], business_name, zip_code, place_given, found_sites.measured_from, found_sites.all_read, found.zip_match, place_compared(city, zip_code, street)), made)
+            made = or_else(lambda: with_locations(made, sites[number], business_name, zip_code, place_given, found_sites.measured_from, found_sites.all_read, found.zip_match, place_compared(city, zip_code, street), street), made)
             if compared:                    # a street with no house number, and no city or ZIP code beside it, is no place to compare
                 made = or_else(lambda: with_difference(made, found_sites, found, fits[number], city, zip_code, street), made)
             if compared and said[number][1] is not False:       # when nothing agrees with the typed place, the label and the report's caution say so
