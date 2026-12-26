@@ -156,6 +156,32 @@ The two published copies of Duval's roll do not hold the same accounts: 30,194 a
 | Duval | `https://paopropertysearch.coj.net/Tangible/Detail.aspx?TPP=<account number>`, a page for that account (verified for one account). The site has no robots file, so nothing is disallowed. The site's search page says that its data "should not be used for any official business" (read by a person on Dec 23, 2026, question Q154). No program of Datum's requests this site: a person opens the page from a link |
 | the other 66 | None found that works for every county. A citation gives the state's page above, the county and the account number, the way ruling R9 does for a federal lien |
 
+## The kind of business, and what a page may say from it
+
+Since the draft of December 26, 2026, a card and a report can say in one sentence what a company is, read from `NAICS_CD` (`src/datum/descriptions.py`). NAICS is the standard list of kinds of business. A code can be wrong, because the county or the business's own return chose it, so four things stand between the code and the page:
+
+1. **Everyday words that are never narrower than the code's official title** (`src/datum/business_kinds.csv`, 323 codes). A code that says little has no words, and neither has one about mental health or addiction.
+2. **The name must not disagree.** `src/datum/business_words.csv` holds words that state a trade, such as ROOFING, and the codes that say the same. Every word that states a trade has to agree with the code, and the next trade in the official list is already another one: a plumbing company that the county lists as a painter gets no sentence.
+3. **A name that says nothing** gets a sentence only for a business that customers walk into: vehicle dealers, health and child care, lodging, food and drink, and auto repair. Among the other kinds, such as contractors and shops, 9 of 37 did not fit in the checks below. The code also has to be one that counties rarely get wrong. `names_checked` and `names_that_fit` in `business_kinds.csv` count, for each code, the names that state a trade and those with at least one word that fits (from the 461,474 accounts with a code, December 26, 2026). At least 60 names and 94 in 100 are asked for. The sentence then only says how the county lists the company. One exception: ten records or more of one company with the same code are believed in every kind that counties rarely get wrong. 56 companies are in it, such as a chain of grocery stores.
+4. **Two thirds of all the company's records have to agree.** One that says something else, or too little, counts against the sentence. After a search for one of its trade names, only the records under that name count.
+
+**How often it is right.** ChatGPT (Plus, effort High, with web search, in temporary chats) was given names and addresses and asked what each business is, without seeing Datum's words. The rules were changed after each check, and every check used new companies.
+
+| Check | Companies | Found on the web | Fit | Did not fit |
+|---|---|---|---|---|
+| Third | 100 | 95 | 89 | 6 |
+| Fourth | 100 | 96 | 89 | 7 |
+| Fifth | 100 | 91 | 83 | 8 |
+| Sixth, only names that say nothing, in the walk-in kinds | 60 | 53 | 50 | 3 |
+
+What the fourth and the fifth say together, by what a sentence rests on: where the name says the same as the code it fit 92 of 97, from the other stores of a brand 30 of 30, and from the code alone 50 of 60. That last number is why rule 3 now asks for a walk-in kind. The sixth check tried this rule on companies that no check had seen before, and 50 of 53 fit (94 in 100). So of the sentences that are left, about 95 in 100 fit. The rest is mostly the county's own record saying something else than the web does, and every sentence names that record.
+
+Not checked this way: sentences from a contractor license (the license itself states the trade), and the changes from the last reviews of the pull request, which made some everyday words wider and took sentences away.
+
+**A contractor license** speaks only when every name of the company that states a trade states the license's, and every tax record it has says that trade or too little to disagree, because a license says what a company may do and not what it does. **A brand** speaks for a company that is registered to trade under it, when the words behind the brand say which store it is, or when the brand states its own trade.
+
+**How many companies get a sentence.** 120,972 active companies from their own records or contractor licenses. In two sets of random registered companies that is about 3 to 8 in 100, and among companies with a store on record 26 in 100. A company without one gets no line at all (decision d60).
+
 ## Limits that a page has to say or respect
 
 - **It is a picture of January 1.** A store that opened later in the year is missing, and one that closed is still there. So a page says "on record" with the year, and never "open".

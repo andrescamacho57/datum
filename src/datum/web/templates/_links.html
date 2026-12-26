@@ -34,6 +34,14 @@
 {% macro record_source(record, of="") -%}
 <p class="source">{% if of or record.text != record.citation %}<span class="which-record">{% if of %}<span class="as-recorded">{{ of }}</span>{% endif %}{% if record.text != record.citation %}{% if of %}: {% endif %}{{ record.citation }}{% endif %}</span> {% endif %}{{ record_link(record, text=record.text) }}<span class="fetched">{{ record.fetched_line }}</span></p>
 {%- endmacro %}
+{# The record that says what the company is. When its link opens a page where many records can be looked up, the line above it says which one. #}
+{% macro about_source(about) -%}
+<p class="source">{% if about.opens %}<span class="which-record">{{ about.citation }}</span> {% endif %}{{ record_link(about, text=about.opens) }}<span class="fetched">{{ about.fetched_line }}</span></p>
+{%- endmacro %}
+{# A trade name's registration as a source line. #}
+{% macro trade_source(source, opens) -%}
+<p class="source">{% if opens %}<span class="which-record">{{ source.text }}</span> {{ record_link(source, text=opens) }}{% else %}{{ record_link(source, text=source.text) }}{% endif %}<span class="fetched">{{ source.fetched_line }}</span></p>
+{%- endmacro %}
 {# The sources of a card about one location: the first record that lists it and its company's own stand in view, and more records wait behind one tap (decision d45). #}
 {% macro site_sources(site, form="") -%}
 {% set more = site.records|length - 1 %}<div class="card-sources">

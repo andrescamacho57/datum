@@ -114,11 +114,10 @@ def test_a_cut_word_a_second_row_and_a_band_that_stops_short_are_problems_and_th
     # test runs it, so problems() is given a measurement here in the form that half returns.
     page = {"scrollWidth": 768, "innerWidth": 768, "wide": [], "small": [], "labelLooks": [], "cut": [], "under": False, "short": []}
 
-    def found(microphone=None, **changed) -> list[str]:
-        return preview_pages.problems({"outside_requests": [], "pages": {"01_home.png": page | changed}, "search_button": {}, "microphone": microphone or {}, "sheets": {}})
+    def found(**changed) -> list[str]:
+        return preview_pages.problems({"outside_requests": [], "pages": {"01_home.png": page | changed}, "search_button": {}, "sheets": {}})
 
     assert found() == []
-    assert len(found(microphone={"390": {"box": ""}})) == 1               # the microphone heard a sentence and the box stayed empty
     assert found(cut=["Contact"]) == ["01_home.png: the header cuts a word in two: Contact"]
     assert found(under=True) == found(under=True, scrollWidth=390, innerWidth=390) == ["01_home.png: the header takes two rows"]
     assert found(under=True, scrollWidth=240, innerWidth=240) == []         # on a zoomed phone the name and the button have no room on one row

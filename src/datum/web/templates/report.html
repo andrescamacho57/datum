@@ -23,6 +23,12 @@
 <p class="where-label">{{ w.LABEL_ADDRESS }}</p>
 {{ links.address_row(report.head_street, report.head_place, "") }}</div>
 {% endif %}{% else %}{{ links.address_row(report.head_street, report.head_place) }}
+{% endif %}{% if report.about %}<p class="about">{{ report.about.text }}</p>
+<details class="fold about-source"><summary>{{ w.FOLD_ABOUT }}</summary>
+{% if report.about.detail %}<p>{{ report.about.detail }}</p>
+{% endif %}{{ links.about_source(report.about) }}
+{% if report.about.trade_source %}{{ links.trade_source(report.about.trade_source, report.about.trade_source_opens) }}
+{% endif %}</details>
 {% endif %}{{ links.differences(report) }}{% if report.caution %}<p class="caution"><strong>{{ report.caution }}</strong></p>
 {% endif %}<section class="summary">
 <dl>
@@ -122,6 +128,8 @@
 {{ links.sunbiz_form(report.company_source, report.document_number) }}
 <p class="built"><small>{{ w.BUILT_ON.format(day=day(report.built_on)) }}</small></p>
 <p class="disclaimer"><em>{{ report.disclaimer }}</em></p>
+<p class="disclaimer">{{ s.WRONG_ON_REPORT }} <a href="{{ s.CONTACT_MAILTO }}">{{ s.CONTACT_EMAIL }}</a> {{ s.WRONG_ON_REPORT_END }}</p>
+<p class="colophon"><a href="/terms">{{ s.FOOTER_TERMS }}</a> <a href="/privacy">{{ s.FOOTER_PRIVACY }}</a></p>
 <p class="action"><a href="/">{{ w.SEARCH_AGAIN }}</a></p>
 {% endblock %}
 {% block footer %}{% endblock %}

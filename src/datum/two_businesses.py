@@ -1,4 +1,4 @@
-"""two_businesses.py: what to do with a note that names the business that pays and the job site (decision d59).
+"""two_businesses.py: what to do with a note that names the business that pays and the job site (decision d62).
 
 extract_two.py reads such a note in two parts. Plain code decides here whether they name two
 businesses, which part a search is for when they don't, and what the page says it left out.

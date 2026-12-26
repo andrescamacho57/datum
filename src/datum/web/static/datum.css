@@ -291,6 +291,7 @@ input {
 input:focus-visible { border-color: var(--ink); outline-offset: 2px; }
 form small { color: var(--muted); }
 .example { display: block; }
+.agree-terms a { padding-block: var(--space-2) var(--space-5); color: inherit; }   /* the terms, under the Search button: the text's own color, because teal is too faint on the landscape, and more room for a thumb */
 button {
   min-height: 3.5rem;
   margin-top: var(--space-2);
@@ -320,32 +321,6 @@ button[aria-busy="true"]::before {              /* a small ring that turns, besi
 }
 @keyframes turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { button[aria-busy="true"]::before { animation: none; } }   /* someone who asked for less motion gets the label alone */
-/* The microphone at the end of the box (static/voice.js). It is hidden until the script finds a browser that can listen, an iPhone or an iPad, so a
-   box with no microphone keeps its full width. While it listens it fills with the button's own dark ink: a state, and no signal color. */
-.ask { position: relative; }
-.beside-mic { padding-right: 3.75rem; }
-.mic {
-  position: absolute;
-  top: 50%;
-  right: 0.375rem;
-  display: grid;
-  place-items: center;
-  width: 44px;                                  /* --tap, in pixels */
-  min-height: var(--tap);
-  margin: calc(var(--tap) / -2) 0 0;
-  padding: 0;
-  background: transparent;
-  color: var(--ink);
-}
-.mic[hidden] { display: none; }
-.mic svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.mic:hover { background: var(--chip); }
-.mic.on { background: var(--accent); color: var(--on-accent); animation: hearing 1.4s ease-in-out infinite alternate; }
-@keyframes hearing { from { box-shadow: 0 0 0 0 var(--teal); } to { box-shadow: 0 0 0 4px var(--teal); } }
-@media (prefers-reduced-motion: reduce) { .mic.on { animation: none; box-shadow: 0 0 0 3px var(--teal); } }
-.listening input::placeholder { color: transparent; }   /* the home page's typed example would look like words it heard */
-.heard { display: block; font-size: var(--text-sm); font-weight: 600; }
-output.heard:empty { display: none; }
 .again { margin-top: var(--space-7); padding-top: var(--space-5); border-top: 1px solid var(--rule); }
 
 /* --- Lines of a page ----------------------------------------------------------------------------- */
@@ -475,6 +450,7 @@ article h2 a, article h3 a, .site-company > a { display: inline-block; padding-b
 .section { margin-top: var(--space-6); }
 article > .fold { margin-bottom: var(--space-2); }   /* a card's own fold, such as its other locations: close above the next line */
 .reason { margin-bottom: var(--space-3); font-size: var(--text-sm); }   /* the one sentence of a card whose address does not explain its label */
+.about { margin-block: var(--space-2) var(--space-3); }   /* what the company is, in one sentence, right under its name */
 .card-sources { margin-top: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--rule); font-size: var(--text-sm); }   /* where to check the card, and when each record was fetched: in view, by Andres's wish of Dec 24, 2026 */
 .sources-label { margin: 0 0 calc(-1 * var(--space-2)); color: var(--muted); font-size: var(--text-xs); }
 .card-sources .source { padding-top: 0; border-top: 0; }
@@ -577,7 +553,7 @@ th[scope="row"] { width: 34%; padding-right: var(--space-4); font-weight: 600; }
 @media (width >= 40rem) {
   main { padding-block: var(--space-7); }
   form { grid-template-columns: minmax(0, 1fr) auto; }
-  label, form small, .heard { grid-column: 1 / -1; }
+  label, form small { grid-column: 1 / -1; }
   button { grid-column: 2; grid-row: 2; margin-top: 0; }             /* the button sits beside the box, and the hint under both */
   article { padding: var(--space-5) var(--space-5) var(--space-4); }
   .sources { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-6); }

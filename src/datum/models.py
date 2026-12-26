@@ -85,6 +85,15 @@ class TradeNameFact(Fact):
     note: str = ""                          # wording.trade_name_note(): said under the name once the registration's last day has passed (decision d51)
 
 
+class About(Fact):
+    """One sentence on what a company is, with the record that says so as its source (descriptions.py)."""
+
+    detail: str = ""                        # for the report: the record's code and what the official list calls it. "" when a license says it
+    opens: str = ""                         # what the source's link opens, when it is not the record's own page (wording.TAX_ROLL_PAGE_LINK)
+    trade_source: Fact | None = None        # the registration of the trade name in the sentence, as Candidate.trade_source has it. None when the sentence has none
+    trade_source_opens: str = ""            # as Candidate.trade_source_opens
+
+
 class Flag(Frozen):
     """A fact shown under "Flags": something on the public record that a contractor would want to see before a job."""
 
@@ -202,6 +211,7 @@ class Candidate(Frozen):
     different_zip: Difference | None = None   # the same for the typed ZIP code (report_builder.with_other_zip)
     licenses: tuple[Fact, ...] = ()         # leg K1: the DBPR contractor licenses that name the company and are current and active, each citing its license. () when none
     sites: SitesOnCard | None = None        # leg N2: its locations on record. None when Datum holds none
+    about: About | None = None              # what the company is, in one sentence. None when no record says it clearly
     # The reasons are Facts too. "ACTIVE" and "principal city on record is TAMPA, ..." are
     # statements about the company, and "name is similar (93/100)" is worked out from its name,
     # so each carries the company record's source address and fetch time (rule W1, and CLAUDE.md
@@ -375,6 +385,7 @@ class Report(Frozen):
     matched_at: SiteOnPage | None = None    # Identification.matched_at and matched_by, shown right under the identification line
     matched_by: Fact | None = None
     sites: SitesInReport | None = None      # the company's locations on record. The web app adds them, and the terminal's report has none
+    about: About | None = None              # what the company is, as on a card. The web app adds it too
     trade_names: tuple[TradeNameFact, ...] = ()   # leg J1: the names the company is registered to trade under, each citing its registration
     licenses: tuple[Fact, ...] = ()         # leg K1: the DBPR contractor licenses that name the company and are current and active in DBPR's file. () when none
 
