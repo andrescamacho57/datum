@@ -5,6 +5,7 @@ as if it were the one. Every company, store and record here is invented.
 """
 
 import re
+from dataclasses import replace
 
 import pytest
 
@@ -74,7 +75,8 @@ def test_every_location_the_card_asks_about_has_its_source_on_the_card():
     ([STORE, SECOND], {"street": "Fourth Ave"}),
     ([SECOND, THIRD], {"street": "Other Rd", "zip_code": "33499", "city": "Boynton Beach"}),   # a ZIP code on no record, which the card compares too
     ([SECOND, LANTANA], {"zip_code": "", "city": "Boynton Beach", "street": "Other Rd"}),   # one on the road in the typed city, and one on it in the next town
-    ([LANTANA, NEXT_DOOR], {"zip_code": "33462", "city": "Lantana"}),                      # one of the two in the ZIP code has the typed city
+    ([SECOND, THIRD], {"street": "Other Rd"}),                                             # a road and a ZIP code: "on the street you typed" would count others too
+    ([SECOND, THIRD], {"zip_code": "", "city": "Boynton Beach", "street": "Other Rd"}),
     ([STORE, SECOND], {"zip_code": "", "city": "Boynton Beach"}),                          # a city holds too many to ask about
     ([STORE, SECOND], {"zip_code": ""}),                                                   # no place at all
     ([STORE, fx.a_location("tax-1", "INVENTED AIR PHARMACY", CHAIN)], {}),                 # two records of one address are one place to go
@@ -99,9 +101,27 @@ def test_one_store_under_two_spellings_of_its_road_is_one_address():
     assert QUESTION.format(2) in words(search(permit, account, SECOND)[1])
 
 
-def test_beside_a_zip_code_a_city_on_no_record_there_does_not_silence_the_question():
-    _, card = search(LANTANA, NEXT_DOOR, zip_code="33462", city="Jacksonville")
-    assert len(choices(card)) == 2
+@pytest.mark.parametrize("city", ["Lantana", "Hypoluxo", "Jacksonville", ""])
+def test_every_location_in_the_zip_code_is_offered_whatever_city_stands_beside_it(city):
+    _, card = search(LANTANA, NEXT_DOOR, STORE, zip_code="33462", city=city)
+    assert "at 2 addresses in ZIP code 33462." in words(card) and len(choices(card)) == 2
+
+
+def test_a_first_location_whose_zip_code_is_a_neighbors_is_not_offered_and_not_lost():
+    neighbors = replace(fx.a_location("9340", "INVENTED AIR #4", CHAIN, "5 OTHER RD", at=(26.53, -80.08)), zip_from="same_address")
+    _, card = search(neighbors, SECOND, THIRD)
+    assert len(choices(card)) == 2 and wording.OTHER_SITES_ONE in words(card) and "5 Other Rd" in words(card)
+
+
+def test_a_store_word_at_the_end_of_the_name_is_no_other_name():
+    assert len(choices(search(STORE, SECOND, business_name="Invented Air Store")[1])) == 2
+
+
+def test_a_trade_name_with_a_store_s_number_does_not_stand_above_the_question():
+    card = candidate_for_page(rank(elsewhere(), "invented air", "", limit=None)[0], "Possible", False)
+    numbered = card.model_copy(update={"trade_name": card.name.model_copy(update={"text": "INVENTED AIR #1"})})
+    assert with_locations(numbered, (Site((STORE,)),), "invented air", ZIP, place_given=True).trade_name
+    assert with_locations(numbered, (Site((STORE,)), Site((SECOND,))), "invented air", ZIP, place_given=True).trade_name is None
 
 
 def test_nothing_is_counted_or_asked_when_not_every_location_was_read():
@@ -117,12 +137,6 @@ def test_two_towns_and_two_sides_of_a_city_are_two_addresses():
     assert len(choices(search(*towns, zip_code="", street="Main St")[1])) == 3 and len(choices(search(*towns[:2], zip_code="", street="Main St")[1])) == 2
     sides = [fx.a_location("9310", "INVENTED AIR #7", CHAIN, "100 NW 7TH AVE"), fx.a_location("9311", "INVENTED AIR #8", CHAIN, "100 SW 7TH ST")]
     assert len(choices(search(*sides)[1])) == 2
-
-
-def test_with_a_road_and_a_zip_code_only_the_locations_that_fit_both_are_offered():
-    on_the_road_elsewhere = fx.a_location("9320", "INVENTED AIR #9", CHAIN, "50 OTHER RD", zip5="33435", at=(26.55, -80.07))
-    _, card = search(STORE, SECOND, THIRD, on_the_road_elsewhere, street="Other Rd")
-    assert sorted(said.split(" INVENTED")[0] for _, said in choices(card)) == ["20 Other Rd", "30 Other Rd"]
 
 
 def test_the_name_of_one_location_does_not_stand_above_the_question():
