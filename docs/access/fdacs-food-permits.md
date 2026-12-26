@@ -50,7 +50,7 @@ The service describes itself in these words:
 
 ### Two other sites of the department that Datum's programs stay away from
 
-- **The main site, `www.fdacs.gov`.** Its robots file (<https://www.fdacs.gov/robots.txt>, 2026-12-24T02:04:10Z) lets in a list of named search engines and tells every other program to stay out (`User-agent: *`, `Disallow: /`). It has a page titled "Internet Disclaimer", <https://www.fdacs.gov/Privacy-Policy/Internet-Disclaimer>, that this run did not read for that reason. **A person has to open it once**, because it is the one place where the department may say something about reuse. One slip is on record here: the privacy policy page and one address that does not exist were requested in the same step as the robots file, before anyone had read it. The privacy policy says nothing about reuse. No program of Datum's requests that site again.
+- **The main site, `www.fdacs.gov`.** Its robots file (<https://www.fdacs.gov/robots.txt>, 2026-12-24T02:04:10Z) lets in a list of named search engines and tells every other program to stay out (`User-agent: *`, `Disallow: /`). It has a page titled "Internet Disclaimer", <https://www.fdacs.gov/Privacy-Policy/Internet-Disclaimer>, that this run did not read for that reason. **Nobody has read it yet.** It is the one place where the department may say something about reuse, and so it is left for the lawyer who answers question Q156. One slip is on record here: the privacy policy page and one address that does not exist were requested in the same step as the robots file, before anyone had read it. The privacy policy says nothing about reuse. No program of Datum's requests that site again.
 - **The permit search page, `foodpermit.fdacs.gov`.** It closed the connection on a program (2026-12-24), so nothing of Datum's requests it.
 
 ## What Datum takes, and what it never asks for
@@ -105,7 +105,7 @@ It names the six fields to show, so it does not show the contacts or the risk wo
 
 ## Open questions
 
-1. What does the department's "Internet Disclaimer" page say? A person has to read it.
+1. What does the department's "Internet Disclaimer" page say? It is left for the lawyer, with question Q156.
 2. Is silence enough to show these rows in a paid product? For the lawyer's list.
 3. What do the 70 type codes mean? A question for the Division of Food Safety.
 4. How often does the state refresh the layer? Not stated. Two copies a week apart would show it.
