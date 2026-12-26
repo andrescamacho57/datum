@@ -238,4 +238,6 @@ def test_the_page_of_matching_rules_tells_the_order_as_the_code_makes_it():
     text = " ".join(line for _, lines in site_text.MATCHING_SECTIONS for line in lines)
     assert 'First come the active companies labeled "Name and place match", then the ones labeled "Name and city match" or "Name and area match", and then all the others.' in text
     assert "A company that is not active joins the first two groups only when you typed its full name." in text
+    assert "Active companies in a group that have exactly the name you typed are put in order of distance, as far as the records show where they are" in text      # tests/test_nearest_of_one_name.py
+    assert "What counts is a location by that name or the principal address." in text
     assert label_group((True, True), closed, "Quill Fern") == 2 and label_group((True, True), closed, "Quill Fern Market") == 0
