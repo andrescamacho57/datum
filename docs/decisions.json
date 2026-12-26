@@ -438,5 +438,13 @@
   "why": "Andres's yes of Dec 25, 2026, after a test on 594 new notes that name a chain and a ZIP code with none of its stores. A misspelled chain often listed companies from other parts of the state. With this step a company that has a store within 25 miles comes first on 82 of the 164 misspelled notes, from 67, and on 507 of all 594, from 492. On 309 misspelled chains with the ZIP code of one of their stores, a company with a store there comes first 256 times, from 247. The version that was tested first asked the places around more often. Reviews showed that it moved some companies whose name was typed right, and some stores in the typed ZIP code, out of first place, so it asks only when neither is found. Two costs: a search that asks the places around takes 0.1 to 0.4 seconds longer on the test copy, and an invented name with a ZIP code can list somebody a little more often.",
   "status": "Approved",
   "revisit": "When searches from real contractors can be scored, or when the average search has to get faster."
+ },
+ {
+  "id": "d55",
+  "date": "Dec 26, 2026",
+  "decision": "Claude keeps merging finished changes by itself, with no end date. The five conditions and the owner's list of six from decision d40 stay as they are, with the review limits of decision d52. This replaces the end date in decision d40, by which finished changes would have waited for Andres again after December 31.",
+  "why": "Andres's answer of Dec 26, 2026, on the third day of the trial: \"I want you to keep merging without asking me. So let's move on past the free trial.\" They decided before the scorecard of the trial week.",
+  "status": "Approved",
+  "revisit": "Thursday, December 31, 2026, when Andres sees the scorecard of the first week. After that, whenever a merged change had to be taken back or a live check failed."
  }
 ]

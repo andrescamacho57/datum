@@ -138,7 +138,7 @@ file, and the private key lives outside the repo.
 - **The search evaluation** described above. Since late November a change to the
   search is kept only when no checked case gets worse than before it.
 - **Every change goes through a pull request.** An AI reviewer with a
-  fresh context reads it. Since Dec 24, 2026, on a one-week trial, the AI agent merges
+  fresh context reads it. Since Dec 24, 2026, the AI agent merges
   a change that passes five conditions, and Andres is asked first about six kinds of
   decisions. `REVIEW.md` has both lists and `docs/review_process.md` has the steps.
 - **A check of the live site** after every release. GitHub types searches with known

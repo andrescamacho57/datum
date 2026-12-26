@@ -1,6 +1,6 @@
 # REVIEW.md: how a change goes live in Datum
 
-Claude builds, reviews and merges. Andres decides what is on the owner's list. This is a trial until December 31, 2026, 9 PM Eastern. If Andres has not said "keep it" by then, finished pull requests wait for their yes again. The approach is Anthropic's: ask what could go wrong with this change and which check should catch it, not whether a person read every line (https://claude.dev/blog/solving-code-review-at-anthropic/).
+Claude builds, reviews and merges. Andres decides what is on the owner's list. It was tried from December 24, 2026, and Andres kept it for good on December 26 (decision d55). The approach is Anthropic's: ask what could go wrong with this change and which check should catch it, not whether a person read every line (https://claude.dev/blog/solving-code-review-at-anthropic/).
 
 ## What failure looks like
 
