@@ -30,7 +30,8 @@ from datetime import date, datetime, timezone   # dates on the record, fetch tim
 from typing import Protocol                 # a Protocol describes an interface: "anything with these methods"
 
 from datum import wording                   # every fixed sentence and label
-from datum.models import AddressCandidate, Candidate, Difference, Fact, Flag, Glance, Identification, Report, SiteOnPage, SitesInReport, SitesOnCard, TradeNameFact
+from datum.descriptions import Description, brand_keys, describe, describe_brand, licensed_trade, own_records
+from datum.models import About, AddressCandidate, Candidate, Difference, Fact, Flag, Glance, Identification, Report, SiteOnPage, SitesInReport, SitesOnCard, TradeNameFact
 from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, names_an_area, nearest_first, on_typed_street, place_that_fits, place_typed, principal_lines, split_unit
 from datum.search import COMPANY_COLUMNS, HOME_UNIT_WORDS, OFFICE_UNIT_WORDS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, may_still_be_registered, same_city, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, words_as_written, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
@@ -356,6 +357,44 @@ def with_licenses(candidate: Candidate, rows: list[LicenseRow], on: date) -> Can
     return candidate.model_copy(update={"licenses": facts}) if facts else candidate
 
 
+def about_fact(found: Description, licenses: list[LicenseRow], on: date) -> About:
+    """A description as its sentence, with the source and fetch time of the record that says it."""
+    record, kind = found.record, found.kind
+    if record is None:                      # said by a contractor license
+        cited = license_facts([row for row in licenses if licensed_trade([row.occupation_code])], on)[0]
+        return About(text=wording.about_text(kind.one, kind.many, from_license=True), source_url=cited.source_url, citation=cited.citation,
+                     fetched_at=cited.fetched_at, fetched_at_is_approximate=cited.fetched_at_is_approximate, opens=wording.LICENSE_SEARCH_LINK)
+    brand = record.place_name if found.brand_records else ""
+    one_page = found.brand_records or record.source_url.startswith(wording.TAX_ROLL_PAGE)   # many accounts have no page together, and most have none of their own
+    return About(
+        text=wording.about_text(kind.one, kind.many, found.trade_name, found.towns, found.places, brand, name_agrees=found.name_agrees),
+        source_url=wording.TAX_ROLL_PAGE if one_page else record.source_url,
+        citation=wording.ABOUT_BRAND_CITATION.format(count=found.brand_records, brand=wording.title_case(brand)) if brand else record.citation,
+        fetched_at=in_utc(record.fetched_at), fetched_at_is_approximate=record.fetched_at_is_approximate,
+        detail=wording.ABOUT_DETAIL.format(code=record.industry_code, title=kind.official_title), opens=wording.TAX_ROLL_PAGE_LINK if one_page else "",
+    )
+
+
+def about_company(places: PlacesBackend, company: Company, trade_names: list[str], licenses: list[LicenseRow], on: date, matched_trade_name: str = "") -> dict[str, About | str]:
+    """What a card or a report says about what the company is, as the fields to set: `about`, or `no_about` when no record says it clearly.
+
+    Nothing for a company that is not active, because a tax account says what stood at an address on the first of
+    January. Nothing either from a database that was loaded before the stores table held the kinds of business.
+    """
+    if company.status_code != "A" or not places.tells_kinds():
+        return {}
+    trade_names = list(dict.fromkeys(filter(None, (matched_trade_name, *trade_names))))
+    street = company.principal_address_1 or ""
+    records = own_records(places.tax_records(company.document_number, street.split(" ")[0], (company.principal_zip or "")[:5]), company.entity_name, street, trade_names)
+    held = [row for row in licenses if license_facts([row], on)]          # current and active on this day, as the license line has it
+    found = describe(company.entity_name, trade_names, records, matched_trade_name, [row.occupation_code for row in held])
+    if not found and not records:
+        by_brand = [brand for name in ([matched_trade_name] if matched_trade_name else trade_names[:MOST_BRANDS]) if (brand := describe_brand(company.entity_name, name, places.tax_records_named(brand_keys(name))))]
+        found = by_brand[0] if by_brand and len({brand.kind for brand in by_brand}) == 1 else None
+    return {"about": about_fact(found, held, on)} if found else {"no_about": wording.NO_ABOUT}
+
+
+MOST_BRANDS = 5                             # how many of a company's trade names are looked up as brands. One company can have dozens
 MOST_OPEN = 3                               # how many of a company's locations stand open in its report. The others wait in a fold, because a report is read on a phone
 MOST_IN_FOLD = 25                           # how many of a company's other locations a card lists. A chain can have over a thousand
 ZIP_REACH = 10                              # miles. 99 in 100 permits stand within 8.2 of the middle of their ZIP code, so a location that is only placed by its ZIP code can be this far from where it was put

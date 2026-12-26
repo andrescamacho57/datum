@@ -84,6 +84,26 @@ PLACE_COLUMNS = tuple(Place.__dataclass_fields__)          # the columns are ask
 
 
 @dataclass(frozen=True)
+class TaxRecord:
+    """What one business property tax account says about the kind of business at its address (descriptions.py)."""
+
+    place_id: str
+    place_name: str
+    street: str
+    city: str | None
+    county: str
+    industry_code: str                      # the county's code for the kind of business (NAICS, the standard list of kinds)
+    document_number: str | None             # the company, on a CONFIRMED link only
+    source_url: str
+    citation: str
+    fetched_at: datetime
+    fetched_at_is_approximate: bool
+
+
+TAX_RECORD_COLUMNS = tuple(TaxRecord.__dataclass_fields__)
+
+
+@dataclass(frozen=True)
 class Site:
     """One site, with every record that lists it. The first record is the one whose name and address a page shows."""
 
@@ -118,13 +138,16 @@ class Found:
 
 
 class PlacesBackend(Protocol):
-    """Anything that can answer the five questions about sites. The first three give at most MOST_SITES records, the ones in the typed ZIP code or city before the others."""
+    """Anything that can answer the questions about sites. The first three give at most MOST_SITES records, the ones in the typed ZIP code or city before the others."""
 
     def named(self, words: list[str], city: str, zip_code: str) -> list[Place]: ...                    # the places whose name holds every one of these words
     def of_companies(self, document_numbers: list[str], city: str, zip_code: str) -> list[Place]: ...
     def at_house_number(self, house_number: str, words: list[str]) -> list[Place]: ...                 # those whose street has at least one of these words. More may come back: sites_at() decides
     def companies(self, document_numbers: list[str]) -> list[Company]: ...
     def middles(self, zip_codes: list[str], city: str) -> dict[str, tuple[float, float]]: ...          # the middle of each ZIP code, and of the city under ""
+    def tells_kinds(self) -> bool: ...                                                                 # whether the stores table holds the kinds of business. A database loaded before Dec 2026 does not
+    def tax_records(self, document_number: str, house_number: str, zip_code: str) -> list[TaxRecord]: ...   # the company's own, and those without a company at this house number and ZIP code
+    def tax_records_named(self, name_keys: list[str]) -> list[TaxRecord]: ...                          # those with one of these very names
 
 
 # --- Names ---------------------------------------------------------------------------------------
@@ -954,6 +977,11 @@ def place_from_row(row) -> Place:
     return Place(*values)
 
 
+def tax_record_from_row(row) -> TaxRecord:
+    *values, fetched_at, is_approximate = row
+    return TaxRecord(*values, fetched_at.astimezone(timezone.utc), is_approximate)
+
+
 def spellings_of(city: str) -> list[str]:
     """A typed city as the records may write it: ST JOHNS, ST. JOHNS and SAINT JOHNS."""
     saint = city_key(city)
@@ -981,7 +1009,7 @@ def fitting_first(backend: PlacesBackend, found: Found, business_name: str, city
 
 
 class PostgresPlaces:
-    """The five questions, asked of the app's database. Every value travels as a parameter."""
+    """The questions, asked of the app's database. Every value travels as a parameter."""
 
     SELECT = f"select {', '.join(PLACE_COLUMNS)} from company_places "
     TYPED_PLACE_FIRST = "order by coalesce(zip5 = %(zip_code)s, false) desc, coalesce(city = any(%(cities)s), false) desc, place_id limit %(limit)s"
@@ -989,6 +1017,12 @@ class PostgresPlaces:
     OF_COMPANIES_SQL = SELECT + f"where document_number = any(%(numbers)s) {TYPED_PLACE_FIRST}"
     AT_HOUSE_NUMBER_SQL = SELECT + "where house_number = %(house_number)s and regexp_split_to_array(upper(street), '[^A-Z0-9]+') && %(words)s::text[] order by place_id limit %(limit)s"
     COMPANIES_SQL = f"select {', '.join(COMPANY_COLUMNS)} from company_search where document_number = any(%(numbers)s) order by document_number"
+    TAX_RECORD = f"select {', '.join(TAX_RECORD_COLUMNS)} from company_places where industry_code is not null and "
+    TAX_RECORDS_SQL = TAX_RECORD + ("(document_number = %(number)s or document_number is null and house_number = %(house_number)s and zip5 = %(zip_code)s) "
+                                    "order by place_id limit %(limit)s")
+    # The first words are the shortest of the names, which each longer one holds as well, so the index name_words finds them all.
+    TAX_RECORDS_NAMED_SQL = TAX_RECORD + "string_to_array(name_key, ' ') @> string_to_array(%(shortest)s, ' ') and name_key = any(%(name_keys)s) order by place_id limit %(limit)s"
+    HAS_KINDS_SQL = "select exists (select from information_schema.columns where table_name = 'company_places' and column_name = 'industry_code')"
     MIDDLE = ("percentile_cont(0.5) within group (order by latitude), percentile_cont(0.5) within group (order by longitude) "
               "from company_places where position_from = 'record' and ")
     ZIP_MIDDLES_SQL = f"select zip5, {MIDDLE} zip5 = any(%(zip_codes)s) group by zip5"
@@ -997,6 +1031,7 @@ class PostgresPlaces:
 
     def __init__(self, conn):
         self.conn = conn                    # the connection of a search.PostgresBackend, which sets UTC
+        self.has_kinds: bool | None = None  # whether the stores table holds the kind of business. None until somebody asks
 
     def rows(self, sql: str, **values) -> list:
         """The rows of one question, asked inside a savepoint: when it fails, such as before the table is loaded, the connection can still answer the questions after it."""
@@ -1018,6 +1053,17 @@ class PostgresPlaces:
     def companies(self, document_numbers: list[str]) -> list[Company]:
         return [company_from_row(row) for row in self.rows(self.COMPANIES_SQL, numbers=document_numbers)]
 
+    def tells_kinds(self) -> bool:
+        if self.has_kinds is None:          # a merge reaches the live app before the table is loaded again
+            self.has_kinds = bool(self.rows(self.HAS_KINDS_SQL)[0][0])
+        return self.has_kinds
+
+    def tax_records(self, document_number: str, house_number: str, zip_code: str) -> list[TaxRecord]:
+        return [tax_record_from_row(row) for row in self.rows(self.TAX_RECORDS_SQL, number=document_number, house_number=house_number, zip_code=zip_code, limit=MOST_SITES)]
+
+    def tax_records_named(self, name_keys: list[str]) -> list[TaxRecord]:
+        return [tax_record_from_row(row) for row in self.rows(self.TAX_RECORDS_NAMED_SQL, name_keys=name_keys, shortest=min(name_keys, key=len), limit=MOST_SITES)] if name_keys else []
+
     def middles(self, zip_codes: list[str], city: str) -> dict[str, tuple[float, float]]:
         rows = self.rows(self.ZIP_MIDDLES_SQL, zip_codes=zip_codes) if zip_codes else []
         rows = rows + self.rows(self.CITY_MIDDLE_SQL, cities=spellings_of(city)) if city.strip() else rows
@@ -1025,9 +1071,11 @@ class PostgresPlaces:
 
 
 class FakePlaces:
-    """The five questions for the tests: places and companies held in memory, and a middle for each place name. It answers as the statements above do, the limit included."""
+    """The questions for the tests: places and companies held in memory, and a middle for each place name. It answers as the statements above do, the limit included."""
 
-    def __init__(self, places: list[Place] | None = None, companies: list[Company] | None = None, middles: dict[str, tuple[float, float]] | None = None):
+    def __init__(self, places: list[Place] | None = None, companies: list[Company] | None = None, middles: dict[str, tuple[float, float]] | None = None,
+                 tax_records: list[TaxRecord] | None = None):
+        self.held_records = tax_records     # None for a database that holds no kinds of business
         self.held, self.held_companies, self.held_middles = list(places or []), list(companies or []), dict(middles or {})   # a city's middle stands under one of spellings_of(city)
 
     def typed_place_first(self, places: list[Place], city: str, zip_code: str) -> list[Place]:
@@ -1048,3 +1096,13 @@ class FakePlaces:
     def middles(self, zip_codes: list[str], city: str) -> dict[str, tuple[float, float]]:
         found = {zip_code: self.held_middles[zip_code] for zip_code in zip_codes if zip_code in self.held_middles}
         return found | {"": self.held_middles[name] for name in spellings_of(city) if name in self.held_middles}
+
+    def tells_kinds(self) -> bool:
+        return self.held_records is not None
+
+    def tax_records(self, document_number: str, house_number: str, zip_code: str) -> list[TaxRecord]:
+        """Every record without a company at this house number, whatever its ZIP code: a TaxRecord has none, and own_records() looks at the street."""
+        return [record for record in self.held_records if record.document_number == document_number or record.document_number is None and record.street.split(" ")[0] == house_number]
+
+    def tax_records_named(self, name_keys: list[str]) -> list[TaxRecord]:
+        return [record for record in self.held_records if core_key(record.place_name) in name_keys]

@@ -880,6 +880,46 @@ TOO_MANY_PRINCIPAL_HERE = "Too many companies have a matching principal address 
 TOO_MANY_PRINCIPAL_ADD_A_NAME = "Add the business's name to find one."   # only for a note that gave no name
 
 
+# --- What a company is ("This company trades as Sinsations. The county tax record lists it as a bar or nightclub.") ---
+# Each sentence names the record that says so, because a county can have the kind of business wrong: about 1 in 14 do not fit what the web says
+# (docs/access/tax-roll.md). What the record says is then still told truly. The words for a kind are in business_kinds.csv.
+ABOUT_IS = "This company is {one}, according to {source}."
+ABOUT_RUNS = "This company runs {many}{where}, according to {source}."
+ABOUT_TRADES_AS = "This company trades as {trade_name}, {one}, according to {source}."
+ABOUT_TRADES_AS_AND_RUNS = "This company trades as {trade_name} and runs {many}{where}, according to {source}."
+# When no name says what the business does, the county's record is the only one that does, so the sentence is about the record.
+ABOUT_LISTED = "The county tax record lists this company as {one}."
+ABOUT_LISTED_TRADES_AS = "This company trades as {trade_name}. The county tax record lists it as {one}."
+ABOUT_BRAND = "This company trades as {trade_name}. County tax records list {brand} as {one}."
+ABOUT_TAX_RECORD = "its county tax record"
+ABOUT_TAX_RECORDS = "its county tax records"
+ABOUT_LICENSE = "its state contractor license"
+ABOUT_IN = " in {place}"
+ABOUT_STATE = "Florida"                                        # for locations in more than one city: the records are of Florida's counties alone
+ABOUT_DETAIL = "The record's code for the kind of business is {code}. The official list calls it \"{title}\"."
+ABOUT_BRAND_CITATION = "{count} business property tax accounts under the name {brand}"
+FOLD_ABOUT = "The record that says so"
+NO_ABOUT = "Datum has no public record that says clearly what kind of business this is."
+
+
+def about_text(one: str, many: str, trade_name: str = "", towns: tuple[str, ...] = (), places: int = 0, brand: str = "", from_license: bool = False, name_agrees: bool = True) -> str:
+    """The sentence on what a company is. `towns` and `places` are where its records are and at how many addresses, `brand` is set when the records are of other stores by its trade name,
+    and `name_agrees` is False when the code alone says it."""
+    trade_name = title_case(trade_name)
+    if brand:
+        return ABOUT_BRAND.format(trade_name=trade_name, brand=title_case(brand), one=one)
+    runs = bool(many) and places > 1        # a firm, such as a contractor, is one business wherever it works
+    where = ABOUT_IN.format(place=title_case(towns[0]) if len(towns) == 1 else ABOUT_STATE) if runs and towns else ""   # one place needs no town: the address stands right under the sentence, and a contractor's account can be in another town
+    if runs:
+        sentence = ABOUT_TRADES_AS_AND_RUNS if trade_name else ABOUT_RUNS
+    elif name_agrees:
+        sentence = ABOUT_TRADES_AS if trade_name else ABOUT_IS
+    else:
+        sentence = ABOUT_LISTED_TRADES_AS if trade_name else ABOUT_LISTED
+    source = ABOUT_LICENSE if from_license else ABOUT_TAX_RECORDS if places > 1 else ABOUT_TAX_RECORD
+    return sentence.format(one=one, many=many, trade_name=trade_name, where=where, source=source)
+
+
 def site_label(here: bool, in_zip: bool, near: bool, nearest: bool, zip_code: str, measured_from: str) -> str:
     """What a card says about the first of a company's locations. `nearest` is True when no other one is nearer and every one could be placed, and `measured_from` is the typed place that distances were measured from, "" when there was none."""
     place = (f"ZIP code {measured_from}" if measured_from == zip_code else title_case(measured_from)) if measured_from else ""

@@ -9,7 +9,13 @@
 {% if report.head_trade_name %}<p class="trades-as"><span class="trade-name"><span class="trade-label">{{ w.LABEL_TRADES_AS }}</span> <span class="as-recorded">{{ report.head_trade_name.text }}</span></span></p>
 {% if report.head_trade_name.note %}<p class="note">{{ report.head_trade_name.note }}</p>
 {% endif %}{% endif %}{{ links.address_row(report.head_street, report.head_place) }}
-{% if report.different %}<p class="different"><strong>{{ report.different.headline }}</strong><br>{{ report.different.detail.text }}</p>
+{% if report.about %}<p class="about">{{ report.about.text }}</p>
+<details class="fold about-source"><summary>{{ w.FOLD_ABOUT }}</summary>
+{% if report.about.detail %}<p>{{ report.about.detail }}</p>
+{% endif %}{{ links.about_source(report.about) }}
+</details>
+{% elif report.no_about %}<p class="about none">{{ report.no_about }}</p>
+{% endif %}{% if report.different %}<p class="different"><strong>{{ report.different.headline }}</strong><br>{{ report.different.detail.text }}</p>
 {% endif %}{% if report.caution %}<p class="caution"><strong>{{ report.caution }}</strong></p>
 {% endif %}<section class="summary">
 <dl>

@@ -449,6 +449,8 @@ article h2 a, article h3 a, .site-company > a { display: inline-block; padding-b
 .section { margin-top: var(--space-6); }
 article > .fold { margin-bottom: var(--space-2); }   /* a card's own fold, such as its other locations: close above the next line */
 .reason { margin-bottom: var(--space-3); font-size: var(--text-sm); }   /* the one sentence of a card whose address does not explain its label */
+.about { margin-block: var(--space-2) var(--space-3); }   /* what the company is, in one sentence, right under its name */
+.about.none { color: var(--muted); font-size: var(--text-sm); }
 .card-sources { margin-top: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--rule); font-size: var(--text-sm); }   /* where to check the card, and when each record was fetched: in view, by Andres's wish of Dec 24, 2026 */
 .sources-label { margin: 0 0 calc(-1 * var(--space-2)); color: var(--muted); font-size: var(--text-xs); }
 .card-sources .source { padding-top: 0; border-top: 0; }
