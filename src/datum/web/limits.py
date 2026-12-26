@@ -164,6 +164,12 @@ class TimeLimited:
         part.ends = min(self.ends, self.began + seconds)
         return part
 
+    def on(self, conn) -> "TimeLimited":
+        """Another connection with the same allowance: both have to end when the search does (web/ahead.py)."""
+        other = type(self)(conn, 0, self.clock)
+        other.began, other.ends = self.began, self.ends
+        return other
+
     def __getattr__(self, name: str):
         """Python calls this for whatever this class lacks: the connection's own answers."""
         return getattr(self.conn, name)

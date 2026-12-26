@@ -349,6 +349,13 @@ def test_a_city_key_is_capitals_with_one_space_between_words_and_one_spelling_of
     assert city_key("Route 1a") == "ROUTE 1A" and city_key("29 Palms") == "29 PALMS"      # a digit is kept, and it does not cut a word
 
 
+def test_the_short_way_to_a_city_key_gives_what_the_long_way_gives():
+    # A town of letters and spaces alone is not read letter by letter. Fails if the two ways part, for a space of another kind, a digit or an empty text.
+    for text in ("Fort  Lauderdale", " ocala ", "", "  ", "ST\tJOHNS", "ST\u00a0JOHNS", "29 Palms", "Straße", "O'Brien", "Miamí", "st. pete"):
+        letter_by_letter = "".join(letter if letter.isalnum() else " " for letter in text.upper()).split()
+        assert city_key(text) == " ".join("SAINT" if word in ("ST", "SAINT") else word for word in letter_by_letter), repr(text)
+
+
 def test_no_city_that_agreed_before_question_q41_stops_agreeing():
     # The comparison used to be: the record's city, in capitals, begins with what was typed. That reading still counts on its
     # own, so the new one can only add matches. Every pair below agreed before the change.
