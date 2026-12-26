@@ -1785,6 +1785,7 @@ def test_every_page_has_a_viewport_tag_and_loads_only_the_apps_own_style_sheets(
         # the page itself: every <script> tag is exactly this one, with no code between its tags, and no tag carries an on... handler.
         scripts = re.findall(r"<script[^>]*>.*?</script>", answer.text, flags=re.DOTALL)
         expected = ['<script src="/static/datum.js" defer></script>'] if '<form method="post" action="/search">' in answer.text else []   # a record link's form loads nothing
+        expected += ['<script src="/static/voice.js" defer></script>'] if expected else []   # and the microphone in its search box
         if answer is pages[0]:              # the home page also loads the file that moves it as it scrolls (leg H1), and no other page does
             expected.append('<script src="/static/motion.js" defer></script>')
         assert scripts == expected and answer.text.count("<script") == len(scripts)
@@ -2576,7 +2577,9 @@ def test_the_privacy_page_names_every_thing_the_app_keeps_and_for_how_long(brows
                      "Datum does not save what you typed, does not write it to a log and does not show it back on a page.",
                      "at most the 200 most recent lists are kept", "Lists older than an hour are dropped the next time anyone gets a list of companies, goes back to one or opens a report from one",
                      "The page with your list is kept with them, so that your browser's Back button can show it again.", "Anyone you give that address to can open the list until it is dropped.",
-                     "Once 10 minutes have passed since your last search, they are dropped the next time anyone searches", "The app sets no cookies"):
+                     "Once 10 minutes have passed since your last search, they are dropped the next time anyone searches", "The app sets no cookies",
+                     "The microphone in the search box is off until you tap it.", "the keyboard's own microphone does the listening, under your device's settings.", "Anywhere else, it works only if you allow it in your browser.", "Your browser or device, not Datum, turns your speech into words.", "send the recording to a speech service, such as Google's or Apple's",
+                     "Datum never receives the recording.", "nothing is sent to Datum until you tap Search"):
         assert sentence in text, sentence
     # The numbers the page states are the ones the code holds.
     assert web.Picks().keep == 200 and web.Picks().seconds == 3600
@@ -2595,7 +2598,7 @@ def test_the_footer_of_every_page_but_a_report_links_to_the_terms_and_the_privac
 def test_the_terms_and_privacy_words_hold_no_banned_word_and_no_address_outside_the_app():
     texts = [site_text.TERMS_INTRO, site_text.PRIVACY_INTRO] + [part for heading, paragraphs in site_text.TERMS_SECTIONS + site_text.PRIVACY_SECTIONS
                                                                 for part in (heading, *paragraphs)]
-    assert len(texts) == 27                                               # two introductions, a heading and a paragraph for each of 12 sections, and a second paragraph about a list of companies
+    assert len(texts) == 29                                               # two introductions, a heading and a paragraph for each of 13 sections, and a second paragraph about a list of companies
     for text in texts:
         assert not BANNED.findall(text) and "http" not in text, text
 
@@ -3132,7 +3135,7 @@ def test_a_number_that_belongs_to_a_name_is_read_back_as_a_part_of_it_and_no_pag
 
 def test_the_privacy_page_gives_the_day_its_words_last_changed_and_the_terms_page_its_own():
     browser = client_for(make()[0])
-    assert "Last updated December 25, 2026." in seen(browser.get("/privacy").text)     # the day it began to say that the words read are shown back
+    assert "Last updated December 26, 2026." in seen(browser.get("/privacy").text)     # the day it began to speak of the microphone
     assert "Last updated December 17, 2026." in seen(browser.get("/terms").text)
 
 
