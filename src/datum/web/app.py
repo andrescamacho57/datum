@@ -97,8 +97,8 @@ from fastapi.staticfiles import StaticFiles                    # serves the file
 from fastapi.templating import Jinja2Templates                 # renders the HTML templates, with auto-escaping on
 from starlette.exceptions import HTTPException as StarletteHTTPException   # what the framework raises for an unknown address
 
-from datum import wording
-from datum.models import Difference, Extracted, Fact, Identification, LocationInFront, PayerAndSite, SiteOnPage, read_extracted, read_payer_and_site
+from datum import two_businesses, wording
+from datum.models import Difference, Fact, Identification, LocationInFront, PayerAndSite, SiteOnPage, read_extracted, read_payer_and_site
 from datum.last_step import Reordered, last_step
 from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, label_group, on_second_line, only_fit, place_compared, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
 from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, location_in_front, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_other_zip, with_reasons, zip_at_address
@@ -499,15 +499,12 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.address_not_found_text(found.house_number, city_given=bool(city)), read_as=read_as, words_read=words, form=True, counts=left_out)
         return address_page(request, found, at, shown, left_out, companies, street, city, zip_code, words, typed=typed)
 
-    def address_read(part: Extracted) -> str:
-        return wording.words_read("", part.city, f"{part.street} {part.unit}".strip(), part.zip_code)
-
     def which_business(request: Request, parts: PayerAndSite) -> Response:
         """The question for a note that names the business that pays and another one at the job site. It lists no company, because the choice is the contractor's.
 
         Each answer is a form with the words Datum read for that business, and sends them as a search of their own.
         """
-        choices = [(label, part.business_name, address_read(part), wording.words_read(part.business_name, part.city, f"{part.street} {part.unit}".strip(), part.zip_code))
+        choices = [(label, part.business_name, two_businesses.address_read(part), wording.words_read(part.business_name, part.city, f"{part.street} {part.unit}".strip(), part.zip_code))
                    for label, part in ((wording.LABEL_PAYER, parts.payer), (wording.LABEL_JOB_SITE, parts.job_site))]
         return list_page(request, "which_business.html", {}, choices=choices)
 
@@ -535,13 +532,10 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             with timed(request, "model"):
                 reply = extract(note)       # the ONLY use of the note. The reply is checked here, inside the try
             if parts := read_payer_and_site(reply):
-                if parts.two_businesses:
+                if two_businesses.names_two(parts):
                     return which_business(request, parts)
-                extracted = parts.the_one_named
-                if extracted is parts.payer and parts.job_site.street:   # a street with no business on it. The payer's records are not compared with it, and the page says so
-                    request.state.left_out_note = wording.JOB_SITE_LEFT_OUT.format(address=address_read(parts.job_site))
-                elif extracted is parts.job_site and not parts.payer.business_name:     # a person, "the owner", or a name the model lost (1 of 120 readings). Never silently: the one that pays is the one to check
-                    request.state.left_out_note = wording.PAYER_NOT_READ
+                extracted = two_businesses.the_one_named(parts)
+                request.state.left_out_note = two_businesses.left_out_text(parts, extracted)
             else:
                 extracted = read_extracted(reply)
             business_name, city, street, zip_code = extracted.business_name, extracted.city, extracted.street, extracted.zip_code

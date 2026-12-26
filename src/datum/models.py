@@ -20,7 +20,6 @@ Rule W6 is enforced the same way. Identification has no field for the note a con
 typed, and it refuses any field it does not declare, so the note has nowhere to travel.
 """
 
-import re                                   # compares two names by their words alone
 from datetime import date, datetime         # a fact's fetch time, and the dates on a report
 from typing import Literal                  # Literal["a", "b"] = the value must be one of these exact texts
 from urllib.parse import urlsplit           # cuts an address into scheme, host and path, to check that it is a full one
@@ -301,18 +300,6 @@ class PayerAndSite(Frozen):
 
     payer: Extracted
     job_site: Extracted
-
-    @property
-    def two_businesses(self) -> bool:
-        """Whether the note names two, and not one business in both parts."""
-        names = {" ".join(re.findall(r"\w+", part.business_name.upper())) for part in (self.payer, self.job_site)}
-        return len(names) == 2 and "" not in names
-
-    @property
-    def the_one_named(self) -> Extracted:
-        """The part to search when there are not two to choose from: the one with a name, and the one with a street when both have the same name or none."""
-        with_name = [part for part in (self.job_site, self.payer) if part.business_name] or [self.job_site, self.payer]
-        return next((part for part in with_name if part.street), with_name[0])
 
 
 def read_payer_and_site(reply: dict) -> PayerAndSite | None:

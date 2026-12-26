@@ -1169,7 +1169,9 @@ LABEL_PAYER = "Who pays"
 LABEL_JOB_SITE = "Job site"
 CHECK_THIS_BUSINESS = "Check this business"
 JOB_SITE_LEFT_OUT = "The job site you gave, {address}, is not part of this search."
-PAYER_NOT_READ = "This search is for the job site. Datum read no business name for who pays. To check that business, search for its name alone."
+PAYER_ADDRESS_LEFT_OUT = "The address you gave for who pays, {address}, is not part of this search."
+JOB_SITE_SEARCHED = "This search is for the job site."
+PAYER_NOT_READ = "Datum read no business name for who pays. If a business pays, search for its name to check it."
 
 
 NAME_NOT_FOUND = "No company with a name close to \"{business_name}\" was found. This company is here by its address alone. Check that this is the company you mean."

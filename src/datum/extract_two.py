@@ -24,7 +24,7 @@ SITE = re.compile(r"""\b(?:
     job\s?-?site | work\s?-?site | site\s+(?:is|address)\b | site\s*: | service\s+(?:at|address|location)\b | (?:job|work|project)\s+(?:is\s+)?at\b | (?:job|work|project)\s+(?:address|location)\b
     | (?:job|project)\s*: | lugar\s+de(?:l)?\s+trabajo | sitio\s+de(?:l)?\s+trabajo | direcci[oó]n\s+del?\s+trabajo | trabajo\s+(?:es\s+)?en\b | (?:la\s+)?obra\s*(?::|es\b|en\b|est[aá]\b)
     )""", re.IGNORECASE | re.VERBOSE)
-BILL_SOMEBODY = re.compile(r"(?:^|[.;,\n]\s*)(?:please\s+)?(?:bill|invoice)\s+(?!to\b)\w", re.IGNORECASE)   # "Job site: 5840 Fern Rd. Bill Quil Fern Company". Only at the start of a clause, and only beside a word for the site
+BILL_SOMEBODY = re.compile(r"(?:[.;,\n]\s*(?:please\s+)?bill|^please\s+bill|(?:^|[.;,\n]\s*)(?:please\s+)?invoice)\s+(?!to\b)\w", re.IGNORECASE)   # "Job site: 5840 Fern Rd. Bill Quil Fern Company". Never the first word of a note, where Bill is a name: "Bill Reyes Roofing, job site in Ocala"
 
 PROMPT = """A contractor's note names the business that pays for a job (payer) and the place of the job (job_site), in English or Spanish.
 Return ONLY what the note says. Never invent a legal company name, and never move a word from one part to the other.
