@@ -443,7 +443,7 @@
   "id": "d55",
   "date": "Dec 26, 2026",
   "decision": "Claude keeps merging finished changes by itself, with no end date. The five conditions and the owner's list of six from decision d40 stay as they are, with the review limits of decision d52. This replaces the end date in decision d40, by which finished changes would have waited for Andres again after December 31.",
-  "why": "Andres's answer of Dec 26, 2026, on the second day of the trial: \"I want you to keep merging without asking me. So let's move on past the free trial.\" They decided before the scorecard of the trial week, and so this rests on what they saw and not on its numbers.",
+  "why": "Andres's answer of Dec 26, 2026, on the third day of the trial: \"I want you to keep merging without asking me. So let's move on past the free trial.\" They decided before the scorecard of the trial week.",
   "status": "Approved",
   "revisit": "Thursday, December 31, 2026, when Andres sees the scorecard of the first week. After that, whenever a merged change had to be taken back or a live check failed."
  }
