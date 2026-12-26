@@ -1803,7 +1803,7 @@ def test_every_page_has_a_viewport_tag_and_loads_only_the_apps_own_style_sheets(
 def test_nothing_of_datums_own_sets_a_width_wider_than_a_phone():
     # Acceptance test A11: usable at 390 pixels. tests/test_web_design.py reads the same files for a width hidden behind a variable.
     own = [WEB / "static" / "datum.css"] + sorted((WEB / "templates").glob("*.html"))
-    assert len(own) == 15                                                 # the style sheet and fourteen templates, three for the locations on record (leg N2), two of them for the address results (leg D1), one for record links and one for the terms and privacy pages (Dec 17, 2026)
+    assert len(own) == 16                                                 # the style sheet and fifteen templates, three for the locations on record (leg N2), two of them for the address results (leg D1), one for record links and one for the terms and privacy pages (Dec 17, 2026)
     for path in own:
         text = path.read_text()
         widths = [int(number) for number in re.findall(r"width\s*[:=]\s*[\"']?(\d+)\s*px", text)]
