@@ -2562,7 +2562,7 @@ def test_the_terms_say_what_andres_asked_for_with_beta_at_the_top(browser):
     text = seen(answer.text)
     assert answer.status_code == 200 and "New search Beta Terms of use Datum is in beta." in text   # "Beta" is the first word of the page's own content
     for sentence in ("Datum shows public business records published by the State of Florida and its counties, each with a link to its official source.",
-                     "The kind of business comes from a code in a public record, which Datum puts into everyday words. The code can be wrong or out of date.",
+                     "The kind of business comes mostly from a code in a public record, which Datum puts into everyday words. The code can be wrong or out of date.",
                      "If something about your business is wrong Write to the address below and we will check it.",
                      "What Datum shows is information, not legal, financial or business advice.",
                      "What Datum shows is not a consumer report. Datum looks up businesses, never a person.",

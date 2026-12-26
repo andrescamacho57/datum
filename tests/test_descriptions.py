@@ -215,6 +215,7 @@ def test_every_sentence_cites_the_record_it_is_read_from():
     fact = about([record])["about"]
     assert (fact.source_url, fact.citation, fact.fetched_at, fact.fetched_at_is_approximate, fact.opens) == (record.source_url, record.citation, record.fetched_at, True, wording.TAX_ROLL_PAGE_LINK)
     assert COOLING in fact.detail and kinds()[COOLING].official_title in fact.detail
+    assert fact.detail.endswith("A code can be wrong or out of date.")
     own_page = about([replace(record, source_url="https://example.com/account/1")])["about"]
     assert own_page.source_url == "https://example.com/account/1" and own_page.opens == ""                    # Jacksonville has a page for each account
     brand = about(stores(), trade_names=["ZENTRIQ GRILL MIAMI"], company=replace(COMPANY, entity_name="FERN LANE, INC."))["about"]
