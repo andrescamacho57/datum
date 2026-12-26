@@ -111,9 +111,10 @@ def test_a_sentence_about_a_trade_name_that_left_the_pill_says_which_one(registr
     assert f"The place matches through its trade name, which was registered {said}." in stays
 
 
+@pytest.mark.parametrize("typed", [{"zip_code": "33426"}, {"street": "1 invented way"}])
 @pytest.mark.parametrize("registration", [replace(registered("INVENTED AIR #1017"), mailing_zip="33426"), None])
-def test_no_store_stands_in_the_pill_above_the_principal_address(registration):
-    card, report = searched(registration, places=(MIAMI,), zip_code="33426", company=replace(OWNER, principal_zip="33426"))
+def test_no_store_stands_in_the_pill_above_the_principal_address(registration, typed):
+    card, report = searched(registration, places=(MIAMI,), company=replace(OWNER, principal_zip="33426"), **typed)
     assert "Trades as" not in card and "Trades as" not in head(report) and "INVENTED AIR #2 7 Invented Ave" in card
 
 
