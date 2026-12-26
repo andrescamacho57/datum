@@ -307,6 +307,7 @@ records as (
         p.document_number,
         p.link_status,
         p.matched_on,
+        cast(null as varchar)                        as industry_code,
         '{{ var("fdacs_permit_url_start") }}' || p.permit_number || '{{ var("fdacs_permit_url_end") }}' as source_url,
         'Florida food store permit ' || p.permit_number as citation,
         p.source_file,
@@ -333,6 +334,7 @@ records as (
         a.document_number,
         a.link_status,
         a.matched_on,
+        a.industry_code,
         iff(a.county_number = '26', '{{ var("duval_tax_account_url") }}' || a.account_number, '{{ var("tax_roll_page_url") }}'),
         a.county_name || ' County business property tax account ' || a.account_number || ', ' || year(a.roll_date) || ' roll',
         a.source_file,
@@ -484,6 +486,9 @@ select
     p.document_number,
     p.link_status,
     p.matched_on,
+    p.industry_code,
+    -- The county's code for the kind of business (NAICS). The app turns it into words
+    -- (src/datum/descriptions.py). A permit has none.
     p.source_url,
     p.citation,
     p.source_file,

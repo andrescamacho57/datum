@@ -286,6 +286,7 @@ TABLES = (
             ("source_file", "text not null"),
             ("fetched_at", "timestamptz not null"),     # ... and when the file was fetched
             ("fetched_at_is_approximate", "boolean not null"),
+            ("industry_code", "text"),                  # the county's code for the kind of business, which descriptions.py puts into words. NULL for a permit
         ),
         primary_key="place_id",
         indexes=(
