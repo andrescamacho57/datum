@@ -1,15 +1,29 @@
 {% extends "base.html" %}
 {% import "_links.html" as links with context %}
+{% macro registered(fact) %}<li>{{ links.record_link(fact, text=fact.text) }} <span class="registration">{{ fact.citation }} · {{ fact.fetched_text }}{% if fact.note %}<br>{{ fact.note }}{% endif %}</span></li>{% endmacro %}
 {% block title %}{{ report.name }} | {{ w.APP_NAME }}{% endblock %}
 {% block content %}
 <h1 class="company">{{ report.name }}</h1>
 {# The principal address under the name, laid out as a shortlist card lays it out (Dec 18, 2026): the same record as the row of the company's record
    further down, which carries its source. No street line that a card would not show either (a care-of mark, or no digit); the city and state then stand alone.
    Above it the "Trades as" pill of the card the report was opened from. The status is the first row of the panel, so it is no tag here (decision d46). #}
-{% if report.head_trade_name %}<p class="trades-as"><span class="trade-name"><span class="trade-label">{{ w.LABEL_TRADES_AS }}</span> <span class="as-recorded">{{ report.head_trade_name.text }}</span></span></p>
-{% if report.head_trade_name.note %}<p class="note">{{ report.head_trade_name.note }}</p>
-{% endif %}{% endif %}{{ links.address_row(report.head_street, report.head_place) }}
-{% if report.different %}<p class="different"><strong>{{ report.different.headline }}</strong><br>{{ report.different.detail.text }}</p>
+{% set trades_as = report.head_trade_name or (report.location and report.location.trades_as) %}{% if trades_as %}<p class="trades-as"><span class="trade-name"><span class="trade-label">{{ w.LABEL_TRADES_AS }}</span> <span class="as-recorded">{{ trades_as.text }}</span></span></p>
+{% if report.head_trade_name and report.head_trade_name.note %}<p class="note">{{ report.head_trade_name.note }}</p>
+{% endif %}{% endif %}{% if report.location %}<div class="site">
+<p class="where-label">{{ report.location.label }}</p>
+{# As on a card about one location (decision d45): one source in view and the others behind a tap, so that the panel below stays on a phone's first screen. #}
+{% with site = report.location.site, sources_below = true %}{% include "_site.html" %}
+{% if site.zip_note %}<p class="note">{{ site.zip_note }}</p>
+{% endif %}<p class="site-records"><small>{{ links.site_records(site, stop=1) }}</small></p>
+{% if site.records|length > 1 %}<details class="fold"><summary>{{ w.count_text(site.records|length - 1, w.MORE_SOURCES_ONE, w.MORE_SOURCES_MANY) }}</summary>
+<p class="site-records"><small>{{ links.site_records(site, start=1) }}</small></p>
+</details>
+{% endif %}{% endwith %}</div>
+{% if report.head_street or report.head_place %}<div class="site">
+<p class="where-label">{{ w.LABEL_ADDRESS }}</p>
+{{ links.address_row(report.head_street, report.head_place, "") }}</div>
+{% endif %}{% else %}{{ links.address_row(report.head_street, report.head_place) }}
+{% endif %}{% if report.different %}<p class="different"><strong>{{ report.different.headline }}</strong><br>{{ report.different.detail.text }}</p>
 {% endif %}{% if report.caution %}<p class="caution"><strong>{{ report.caution }}</strong></p>
 {% endif %}<section class="summary">
 <dl>
@@ -26,9 +40,14 @@
 {% endif %}{% if report.trade_names %}<section class="trade-names">
 <p><strong>{{ w.TRADE_NAMES_LABEL }}:</strong></p>
 <ul>
-{% for fact in report.trade_names %}<li>{{ links.record_link(fact, text=fact.text) }} <span class="registration">{{ fact.citation }} · {{ fact.fetched_text }}{% if fact.note %}<br>{{ fact.note }}{% endif %}</span></li>
+{% for fact in report.trade_names_in_view %}{{ registered(fact) }}
 {% endfor %}</ul>
-</section>
+{% if report.trade_names_in_fold %}<details class="fold"><summary>{{ w.count_text(report.trade_names_in_fold|length, w.MORE_TRADE_NAMES_ONE, w.MORE_TRADE_NAMES_MANY) }}</summary>
+<ul>
+{% for fact in report.trade_names_in_fold %}{{ registered(fact) }}
+{% endfor %}</ul>
+</details>
+{% endif %}</section>
 {% endif %}{% if report.flags %}<section class="flags">
 <h2>{{ w.HEADING_FLAGS }}</h2>
 <p>{{ report.summary }}</p>

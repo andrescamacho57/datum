@@ -30,9 +30,9 @@ from datetime import date, datetime, timezone   # dates on the record, fetch tim
 from typing import Protocol                 # a Protocol describes an interface: "anything with these methods"
 
 from datum import wording                   # every fixed sentence and label
-from datum.models import AddressCandidate, Candidate, Difference, Fact, Flag, Glance, Identification, Report, SiteOnPage, SitesInReport, SitesOnCard, TradeNameFact
+from datum.models import AddressCandidate, Candidate, Difference, Fact, Flag, Glance, Identification, LocationInFront, Report, SiteOnPage, SitesInReport, SitesOnCard, TradeNameFact
 from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, names_an_area, nearest_first, on_typed_street, place_that_fits, place_typed, principal_lines, split_unit
-from datum.search import COMPANY_COLUMNS, HOME_UNIT_WORDS, OFFICE_UNIT_WORDS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, may_still_be_registered, same_city, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, words_as_written, zip_code_matches
+from datum.search import COMPANY_COLUMNS, HOME_UNIT_WORDS, OFFICE_UNIT_WORDS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, may_still_be_registered, name_key, same_city, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, words_as_written, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
 DOCUMENT_NUMBER = re.compile(r"[A-Z0-9]{5,12}")
@@ -437,20 +437,52 @@ def bare(name: str) -> str:
     return " ".join(re.sub(r"[^A-Z0-9]+", " ", name.upper().replace("'", "")).split())
 
 
+def store_number(name: str) -> str:
+    """The number of a store in its name, without leading zeros: 54 in PUBLIX # 0054. "" when the name has none."""
+    return Sign.read(name).number.lstrip("0")
+
+
+def names_another_store(trade_name: str, typed: str, site: Site | None, explained: bool) -> bool:
+    """True when a registered trade name carries the number of another store than the one a card shows.
+
+    A chain registers the name of each store, and the search finds one of them by its words
+    alone: PUBLIX #1017 for a "publix" at the address of #1397. `site` is the location the
+    card begins with, or None. A number that was typed stays, and so does the location's own.
+    A number may only be a part of a name (STUDIO 54), so without a # or a word such as STORE
+    it counts as a store's only beside a location that has another one. `explained` is True
+    when the card says without the trade name why the company is there.
+    """
+    name, number = Sign.read(trade_name), store_number(trade_name)
+    if not number or number in (word.lstrip("0") for word in name_key(typed).split()):
+        return False
+    if site and any(number in (word.lstrip("0") for word in name_key(record.place_name).split()) for record in site.records):
+        return False
+    return bool(site) and any(store_number(record.place_name) for record in site.records) or name.is_store_number and explained
+
+
 def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name: str, zip_code: str = "", place_given: bool = False, measured_from: str = "", all_read: bool = True,
-                   principal_in_zip: bool = False) -> Candidate:
+                   principal_in_zip: bool = False, compared: bool = False) -> Candidate:
     """The same card with the company's locations on record, in the order they come in (places.nearest_first). A company with none gets the card back as it was.
 
     With a place typed, the first location stands beside the principal address and the others in a fold.
     With none typed, no location is nearer than another, so all of them stand in the fold, unless there is only one.
     `principal_in_zip` is True when the principal address itself is in the typed ZIP code. A location that is only near it then stands second.
+    `compared` is True when a city, a ZIP code or a street with its house number was typed (places.place_compared). It moves no location: with it, no store's number stands over the principal address.
     `all_read` is False when the company has more locations than were read: then nothing is counted and none is called the nearest.
+    A trade name that names another store than the first location leaves the card, with its source (names_another_store).
     """
+    sign, own_name = Sign.read(business_name), Sign.read(candidate.name.text).words
+    fits_own_name = bool(sign.words) and set(sign.words) <= set(own_name)
+
+    def right_store(card: Candidate, site: Site | None = None, explained: bool = fits_own_name) -> Candidate:
+        if card.trade_name and names_another_store(card.trade_name.text, business_name, site, explained):
+            return card.model_copy(update={"trade_name": None, "trade_source": None, "trade_source_opens": ""})
+        return card
+
     if not sites:
-        return candidate
+        return right_store(candidate)
     in_front = place_given or sites[0].here or len(sites) == 1
     first, others = (sites[0], sites[1:]) if in_front else (None, sites)
-    sign, own_name = Sign.read(business_name), Sign.read(candidate.name.text).words
 
     def by_typed_name(site: Site) -> Place | None:
         """The record whose name holds every typed word (wording.EVERY_WORD_BUT). The company's own legal name, read as the mart reads a location's name, is left out: on a tax account it is only the same name once more, and confirms nothing."""
@@ -465,6 +497,9 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
     trades_as = place_fact(on_sign, on_sign.place_name) if on_sign else None
     on_page = site_for_page(first, typed_zip=zip_code) if first else None
     leads = bool(first and (first.here or prints_zip or first.near and not principal_in_zip))
+    candidate = right_store(candidate, first if leads else None, fits_own_name or bool(leads and trades_as))
+    if compared and not leads and on_sign and store_number(on_sign.place_name):
+        trades_as = None                    # the pill would give that store's number to the principal address under it. The location says its name itself
     if on_page and leads:                   # a location that does not lead stands under the principal address, and a name above that one would be read as the name there
         # A registered trade name stands in the pill before a location's name. "Trades as CINEMARK PALACE 20" is no name of the theater under it, so that one keeps its own.
         above = candidate.trade_name or trades_as or candidate.name
@@ -522,18 +557,23 @@ def with_reasons(card: Candidate, found: SearchCandidate, fit: Fit, business_nam
         name = "similar" if found.found_by_registered_name or trade is None else "trade similar"
     of_trade, of_site = name.startswith("trade"), name.startswith("site")
 
+    pill_gone = trade is not None and card.trade_name is None      # with_locations() took it away, because it names another store: then each sentence about it says its name
+
+    def of_registration(text: str) -> Fact:
+        return registration_fact(trade, wording.naming_the_trade_name(text, trade.trade_name) if pill_gone else text)
+
     def about_the_name() -> Fact:
         text = wording.WHY_NAME[name]
-        return place_fact(by_name, text.format(name=by_name.place_name)) if of_site else registration_fact(trade, text) if of_trade else own(text)
+        return place_fact(by_name, text.format(name=by_name.place_name)) if of_site else of_registration(text) if of_trade else own(text)
 
     if not compared:
         why = (about_the_name(),)
     elif fit.agrees is None:
         why = (about_the_name(), place_fact(by_place, wording.WHY_PLACE_APART.format(place=place_there) if place_there else wording.WHY_PLACE_APART_NEAR))
     elif fit.registered_with and of_trade:
-        why = (registration_fact(trade, wording.WHY_TRADE_NAME_AND_PLACE[name].format(registered=fit.registered_with)),)
+        why = (of_registration(wording.WHY_TRADE_NAME_AND_PLACE[name].format(registered=fit.registered_with)),)
     elif fit.registered_with:
-        why = (about_the_name(), registration_fact(trade, wording.WHY_PLACE_TRADE.format(registered=fit.registered_with)))
+        why = (about_the_name(), of_registration(wording.WHY_PLACE_TRADE.format(registered=fit.registered_with)))
     elif by_place:
         text = wording.WHY_PLACE_SITE_STREET if fit.site.here else wording.WHY_PLACE_SITE if place_there else wording.WHY_PLACE_SITE_NEAR
         why = (about_the_name(), place_fact(by_place, text.format(place=place_there, in_place=in_place(place_there))))
@@ -551,8 +591,10 @@ def with_reasons(card: Candidate, found: SearchCandidate, fit: Fit, business_nam
     reasons = ()
     if of_site and by_name.place_name not in names_shown:
         reasons += (place_fact(by_name, (wording.CARD_NAME_BY_SITE if fit.name else wording.CARD_SIMILAR_BY_SITE).format(name=by_name.place_name)),)
+    if of_trade and pill_gone and not (card.sites and card.sites.trades_as):   # no location's name took its place
+        reasons += (registration_fact(trade, (wording.CARD_NAME_BY_TRADE if fit.name else wording.CARD_SIMILAR_BY_TRADE).format(name=trade.trade_name)),)
     if compared and fit.registered_with:
-        reasons += (registration_fact(trade, wording.CARD_PLACE_BY_TRADE.format(registered=fit.registered_with)),)
+        reasons += (of_registration(wording.CARD_PLACE_BY_TRADE.format(registered=fit.registered_with)),)
     elif compared and by_place and by_place.citation not in [record.citation for record in (in_view.records if in_view else ())]:
         reasons += (place_fact(by_place, wording.CARD_PLACE_BY_SITE),)
     return card.model_copy(update={"why": why, "reasons": reasons})
@@ -607,6 +649,17 @@ def difference_in_report(identification: Identification) -> Difference | None:
         return different
     text = wording.STREET_BELOW.format(typed=wording.title_case(identification.street).rstrip("."))
     return different.model_copy(update={"detail": different.detail.model_copy(update={"text": text})})
+
+
+def location_in_front(card: Candidate) -> LocationInFront | None:
+    """The location a card begins with, for its report. None when the card begins with the principal address."""
+    return LocationInFront(label=card.sites.label, site=card.sites.first, trades_as=card.sites.trades_as) if card.sites and card.sites.first and card.sites.leads else None
+
+
+def under_its_pill(location: LocationInFront | None, trade_name: Fact | None) -> LocationInFront | None:
+    """The same location, with its own name left out only when the report's pill right above it says that name."""
+    pill = trade_name or location and location.trades_as
+    return location and location.model_copy(update={"site": location.site.model_copy(update={"name_above": bool(pill) and bare(pill.text) == bare(location.site.name.text)})})
 
 
 def sites_in_report(backend: PlacesBackend, document_number: str, identification: Identification | None) -> SitesInReport | None:
@@ -799,6 +852,16 @@ class ReportBuilder:
             registration_fact(row, row.trade_name, wording.trade_name_note(row.expiration_date, built_on))
             for row in sorted(self.backend.trade_names(company.document_number, built_on), key=lambda row: (row.trade_name, row.registration_number))
         )
+        # The pill is taken from the report's own list of trade names, by the registration number the search matched, and never from
+        # the search itself: a registration that list does not hold gets no pill (the list keeps only registrations linked to the company
+        # by its document number, and the search also reads the few linked by name and ZIP code), so the
+        # pill never says a name whose registration and source are not on this page.
+        head_trade_name = next((name for name in trade_names if identification is not None and identification.trade_registration
+                                and name.citation == wording.TRADE_NAME_CITATION.format(registration_number=identification.trade_registration)), None)
+        location = under_its_pill(identification.location, head_trade_name) if identification else None
+        number = store_number(location.site.name.text) if location else ""
+        # The page folds a long list, so the one in the pill and the ones with the number of the location above come first.
+        trade_names = tuple(sorted(trade_names, key=lambda name: (name is not head_trade_name, not number or store_number(name.text) != number)))
         license_rows = self.backend.licenses(company.document_number, built_on)
         licenses = license_facts(license_rows, built_on)   # leg K1: () for a company no current, active license names
         not_checked = tuple(
@@ -814,6 +877,8 @@ class ReportBuilder:
         label = wording.MATCH_LABELS.get(matched, "")   # "" when no page led here
         if identification is None:
             identified = fact(wording.IDENTIFIED_BY_NUMBER)
+        elif identification.found_by == "address" and location:
+            identified = fact(wording.identified_by_location_text(identification.street, identification.city, identification.zip_code))
         elif identification.found_by == "address":
             house_number = street_parts(identification.street)[0]   # the house number the address search read, from the same extracted street
             if not house_number:
@@ -852,12 +917,7 @@ class ReportBuilder:
             # stand alone (question Q140). The row below still shows the record whole.
             head_street=fact(street_for_head(company)) if street_for_head(company) else None,
             head_place=fact(place_for_card(company)) if place_for_card(company) else None,
-            # The pill is taken from the report's own list of trade names, by the registration number the search matched, and never from
-            # the search itself: a registration that list does not hold gets no pill (the list keeps only registrations linked to the company
-            # by its document number, and the search also reads the few linked by name and ZIP code), so the
-            # pill never says a name whose registration and source are not on this page.
-            head_trade_name=next((name for name in trade_names if identification is not None and identification.trade_registration
-                                  and name.citation == wording.TRADE_NAME_CITATION.format(registration_number=identification.trade_registration)), None),
+            head_trade_name=head_trade_name, location=location,
         )
 
     @staticmethod
