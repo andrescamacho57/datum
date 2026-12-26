@@ -144,7 +144,7 @@ def test_with_no_place_typed_the_locations_stand_in_a_closed_fold_and_the_page_s
 
 def test_a_card_lists_twenty_five_other_locations_and_counts_the_rest():
     many = [fx.a_location(str(n), f"INVENTED AIR #{n}", CHAIN, f"{n} INVENTED AVE") for n in range(1, 31)]
-    text = words(cards(page_for(many, zip_code="33426").text)[0])
+    text = words(cards(page_for(many, city="Boynton Beach").text)[0])
     assert "29 other Florida locations found on record" in text and "4 more not listed here." in text
     assert text.count("Florida food store permit") == 26                   # the first and the 25 in the fold
 

@@ -8,7 +8,15 @@
 {% if candidate.trade_name and candidate.trade_name.note %}<p class="note">{{ candidate.trade_name.note }}</p>
 {% endif %}{% endif %}{% if candidate.about %}<p class="about">{{ candidate.about.text }}</p>
 {% endif %}{% set first = candidate.sites.first if candidate.sites else None %}{% set leads = first and candidate.sites.leads %}
-{% for part in (("location", "principal") if leads else ("principal", "location")) %}{% if part == "location" and first %}<div class="site">
+{% for part in (("location", "principal") if leads else ("principal", "location")) %}{% if part == "location" and first and candidate.sites.choices %}<div class="site which-one">
+{# Several locations fit equally well (decision d64). The card asks, and each answer opens the report with that location in front. #}
+<p class="where-label" id="which-{{ candidate.document_number }}">{{ candidate.sites.choices_line }}</p>
+<ul class="choices" aria-labelledby="which-{{ candidate.document_number }}">
+{% for site in candidate.sites.choices %}<li>{% if token %}<a href="/company/{{ candidate.document_number }}?from={{ token }}&amp;at={{ loop.index }}">{% endif %}<span class="choice-street as-recorded">{{ w.title_case(site.street.text) if site.street else site.name.text }}</span>{% if site.street %}<span class="unseen">, </span><span class="choice-place as-recorded">{{ site.name.text }}{% if site.place %} · {{ w.place_title_case(site.place.text) }}{% endif %}</span>{% endif %}{% if token %}</a>{% endif %}</li>
+{% endfor %}</ul>
+{% if candidate.sites.choices_more %}<p class="note">{{ candidate.sites.choices_more }}</p>
+{% endif %}</div>
+{% elif part == "location" and first %}<div class="site">
 <p class="where-label">{{ candidate.sites.label }}</p>
 {% with site = first, sources_below = True %}{% include "_site.html" %}{% endwith %}</div>
 {% elif part == "principal" and (candidate.street or candidate.place) %}<div class="site">
@@ -23,7 +31,7 @@
 <p class="tags">{% if candidate.status %}<span class="tag{% if candidate.status.text == w.ACTIVE_TAG %} soft{% endif %}">{{ candidate.status.text }}</span> <span class="dot">·</span> {% endif %}<span class="tag">{{ candidate.label }}</span></p>
 {{ links.differences(candidate) }}{% if candidate.licenses %}{% with license = candidate.licenses[0] %}<p class="license"><strong>{{ w.LICENSE_LABEL }}:</strong> <span class="as-recorded">{{ license.text }}</span>{% if candidate.licenses|length > 1 %} {{ w.license_more_text(candidate.licenses|length - 1) }}{% endif %} <small>({{ w.LICENSE_CARD_NOTE }})</small></p>
 {% endwith %}{% endif %}{% for reason in candidate.reasons %}<p class="reason as-recorded">{{ reason.text }}{{ links.other_source(reason, candidate) }}</p>
-{% endfor %}{% if token %}{{ links.open_report("/company/" ~ candidate.document_number ~ "?from=" ~ token, candidate.name.text) }}{% endif %}{% set shown = ((candidate.licenses[:1]|map(attribute="citation")|list) + (first.records|map(attribute="citation")|list if first else [])) %}{% set about = candidate.about if candidate.about and candidate.about.citation not in shown else None %}{% set about_trade = candidate.about.trade_source if candidate.about and candidate.about.trade_source and (not candidate.trade_source or candidate.trade_source.text != candidate.about.trade_source.text) else None %}{% set more = shown|length + (1 if about else 0) + (1 if about_trade else 0) %}<div class="card-sources">
+{% endfor %}{% if token %}{{ links.open_report("/company/" ~ candidate.document_number ~ "?from=" ~ token, candidate.name.text) }}{% endif %}{% set in_front = candidate.sites.choices or (first,) if first else () %}{% set shown = ((candidate.licenses[:1]|map(attribute="citation")|list) + (in_front|map(attribute="records")|sum(start=())|map(attribute="citation")|list)) %}{% set about = candidate.about if candidate.about and candidate.about.citation not in shown else None %}{% set about_trade = candidate.about.trade_source if candidate.about and candidate.about.trade_source and (not candidate.trade_source or candidate.trade_source.text != candidate.about.trade_source.text) else None %}{% set more = shown|length + (1 if about else 0) + (1 if about_trade else 0) %}<div class="card-sources">
 <p class="sources-label">{{ w.LABEL_SOURCES if more or candidate.trade_source else w.LABEL_SOURCE }}</p>
 <p class="source">{{ links.record_link(candidate.source, candidate.document_number) }}<span class="fetched">{{ candidate.source.fetched_line }}</span></p>
 {% if candidate.trade_source %}{{ links.trade_source(candidate.trade_source, candidate.trade_source_opens) }}
@@ -31,9 +39,9 @@
 {% if about %}{{ links.about_source(about) }}
 {% endif %}{% if about_trade %}{{ links.trade_source(about_trade, candidate.about.trade_source_opens) }}
 {% endif %}{% if candidate.licenses %}<p class="source"><span class="which-record">{{ candidate.licenses[0].citation }}</span> {{ links.record_link(candidate.licenses[0], text=w.LICENSE_SEARCH_LINK) }}<span class="fetched">{{ candidate.licenses[0].fetched_line }}</span></p>
-{% endif %}{% if first %}{% if first.zip_note %}<p class="note">{{ first.zip_note }}</p>
-{% endif %}{% for record in first.records %}{{ links.record_source(record) }}
-{% endfor %}{% endif %}</details>
+{% endif %}{% for site in in_front %}{% if site.zip_note %}<p class="note">{% if in_front|length > 1 and site.street %}<span class="as-recorded">{{ w.title_case(site.street.text) }}</span>: {% endif %}{{ site.zip_note }}</p>
+{% endif %}{% for record in site.records %}{{ links.record_source(record, (w.title_case(site.street.text) if site.street else site.name.text) if in_front|length > 1 else "") }}
+{% endfor %}{% endfor %}</details>
 {% endif %}</div>
 {{ links.sunbiz_form(candidate.source, candidate.document_number) }}
 </article>
