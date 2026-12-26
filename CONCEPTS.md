@@ -1335,3 +1335,100 @@ warehouse in between, that would be plain ETL.
   data sources ([chapter 9](https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch09.html)). Datum
   sends nothing back to the state. Databricks also uses the word for copying warehouse tables into Postgres for an app
   ([Databricks](https://docs.databricks.com/aws/en/oltp/projects/sync-tables)), and that is the sense used here.
+
+---
+
+## Making a Search Faster: Measure the Parts, Then Stop Waiting in Line (Dec 25)
+
+On the evening of Dec 25, 2026 an average live search went from 3.2 seconds to 1.4. The first step was not a fix. It
+was a measurement.
+
+- **Measure the parts first.** Pull request 209 made each answer of the site carry a `Server-Timing` header, a line
+  that the browser gets with the page and that says how long each part took
+  ([MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Server-Timing)). Reading the note with
+  the model took about 1.6 seconds, and finding the companies about 1.35. Neither part alone could bring the average
+  under 2 seconds without being cut hard, so both had to change.
+- **Ask side by side.** The search asked Postgres its questions one after another, and some of them twice. Most don't
+  need each other's answers. Now helpers ask the slow ones at the same time, each on its own database connection
+  (`src/datum/web/ahead.py`, pull request 211). This is called concurrency. When three questions of 0.3 seconds each
+  wait in line, they take 0.9 seconds. Side by side they take about as long as the slowest one.
+- **Keep connections open.** Opening a database connection takes time too, so up to nine stay open between searches.
+  That is the idea of a connection pool.
+- **Remember an answer for one search only.** Each search has a notebook. A question that was already asked is not
+  asked again, and the notebook is dropped when the search ends, so nothing that was typed is kept.
+- **Prove that only the speed changed.** 3,800 saved searches went through the old and the new version, and all of
+  them showed the same companies in the same order.
+
+| Part of a live search, on average | Before | After |
+|---|---|---|
+| The model reads the note | 1.6 s | 0.7 s |
+| The database finds the companies | 1.35 s | 0.7 s |
+| The whole search | 3.2 s | 1.4 s |
+
+- **How to say the gain.** 3.2 to 1.4 seconds is about 56% less time, or a bit over twice as fast. The two times are
+  the clearest, because a percentage can be read in two ways.
+- **The limits.** Before is 6 searches and after is 18, so the averages are rough. A chain with many registrations
+  still takes about 2 seconds in the database alone.
+- **The tradeoff.** The database does several things at once for one visitor, and the code has threads (helpers that
+  run at the same time) to keep in order. In exchange nobody waits in line.
+
+---
+
+## Effort Against Instructions: a Model That Thinks Less Needs to Be Told More (Dec 25)
+
+A model call takes longer the more text the model has to write, and its thinking is text too. The `effort` setting
+says how much text the model spends on a reply, its thinking included
+([Anthropic](https://platform.claude.com/docs/en/build-with-claude/effort)). Datum's one model call reads a typed note
+and returns the name, street, city and ZIP code. Since pull request 212 it runs at `low` effort.
+
+- **What went wrong at first.** At `low` effort without the copied note described below, the scores fell a little
+  under the old way's.
+- **What repaired it.** The model first copies the note word for word and then sorts the words, and the copy is thrown
+  away at once. The instructions are twice as long, with more rules and 21 invented examples. Reading long
+  instructions costs little time, and writing a long answer costs a lot.
+- **So the two changes did different jobs.** Less thinking brought the speed. The copy and the longer instructions
+  protected the accuracy.
+
+| 4,000 test notes, read both ways | Before | After |
+|---|---|---|
+| Right company first | 3,607 | 3,642 |
+| Right company among the first five | 3,770 | 3,800 |
+| Wrong company first | 241 | 230 |
+| Average time to read a note | 1.85 s | 0.88 s |
+
+- **How to read that table.** It shows that nothing was lost. It doesn't show a real gain, because the model doesn't
+  read a note the same way every time, and a difference of a few notes in 1,000 means little.
+- **The tradeoff.** A search costs about $0.0003, up from $0.0002, because every word of the instructions is paid for.
+  At the app's limit of 2,000 model calls a day, that is at most about $20 a month.
+- **A rule can shape the design.** Rule W6 says that a typed note is used for one model call and then dropped. A
+  version that read each note twice was built and set aside, because it would have weakened that rule.
+- **Two rules in one prompt can fight.** The new line "keep every word" worked against the older rule that leaves a
+  person's name out. A reviewer noticed, the prompt was changed, and all 4,000 notes were read again. The numbers are
+  in `docs/model_policy.md`, under "The quick reading".
+
+---
+
+## A Last Ranking Step With Fitted Weights (Dec 25)
+
+On two sets of 1,000 test notes with a name and a place, the right company stood first 943 and 937 times, up from 853
+and 850. No model is asked for this. It is plain code, so the same words always give the same list
+(`src/datum/name_ranking.py`, pull requests 205 to 208, decision d53).
+
+- **First, look where the person pointed.** The new step looks for names like the typed one in the typed ZIP code,
+  town and street. In a small place a loose comparison is safe, because few names compete. That is how a misspelled
+  name is found. The section "Two-Stage Retrieval" above says why this matters: a ranking can only order what the
+  search has found.
+- **Then add up the evidence.** Each company gets one sum: how much of the typed name agrees, with rare words counting
+  more, how close the place is, and where the older search had put it.
+- **Where the weights come from.** How much each part counts was not guessed. A program tried weights on practice
+  notes whose right company is known, and moved them until the right company got the highest sum as often as possible
+  (`evals/fit_name_ranking.py`). This is called learning to rank, and the method here is a conditional logit, which
+  treats each note as a choice among the names that were found.
+- **Test on notes the program has not learned from.** A score on the practice notes says little, because the weights
+  were made to fit them. The 943 and 937 come from sets kept aside. Earlier versions had been scored on both sets, so
+  they are a fair test and no longer a fresh one.
+- **Don't mix this score with the one above.** 943 of 1,000 is the new ranking on notes with a name and a place. 3,642
+  of 4,000 is the faster reading on a mix that also holds harder notes.
+- **The tradeoff.** The live database grew by about 2 GB for the lookup tables. An invented name with a city also
+  lists somebody more often than before, in 15 of 20 tries, up from 10. Each card then says that the name is only
+  similar.
