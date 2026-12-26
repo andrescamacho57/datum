@@ -13,16 +13,17 @@
     GET  /terms, /privacy            the terms of use and what the app keeps about a visit, linked from the footer (Dec 17, 2026)
     GET  /healthz                    "ok", and nothing else
     GET  /robots.txt                 tells search engines to stay out, or lets them in when the app is public. Needs no code when the app is hosted
-    GET  /static/...                 the style sheet, the two scripts, the two font files and the small picture a browser shows on its tab
+    GET  /static/...                 the style sheet, the scripts, the two font files and the small picture a browser shows on its tab
 
 The app is FastAPI (a Python web framework) with pages rendered on the server from Jinja
 templates (decision d20). Since leg E1 the pages are styled by one style sheet of Datum's own,
 static/datum.css, in place of Pico CSS, and static/README.md says why. Since leg H1 that sheet
-holds the calm look of the approved home page mockup, docs/design/home_direction_b.html. There is one script,
+holds the calm look of the approved home page mockup, docs/design/home_direction_b.html. The search form has a script,
 static/datum.js, of a few lines: it changes the Search button's label while a search runs. It
 reads nothing that was typed, and every page works the same without it. Since leg H1 the home
 page loads a second one, static/motion.js, which moves the page as it scrolls and is held to
-the same rule. A report that a search led to loads static/back.js, a line that goes back to the
+the same rule. Every page with the search box also loads static/voice.js, the microphone: the
+browser turns speech into words and puts them in the box, and no recording reaches the app. A report that a search led to loads static/back.js, a line that goes back to the
 results the way the browser's own Back button does (decision d46).
 
 Run it from ~/datum with the virtual environment active and Postgres running:

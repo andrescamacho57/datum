@@ -456,6 +456,14 @@
   "revisit": "When a list of store openings and closings is loaded, or when somebody reports a store under a wrong number."
  },
  {
+  "id": "d57",
+  "date": "Dec 26, 2026",
+  "decision": "The search box has a microphone. A visitor taps it, speaks, checks the words in the box and taps Search. The browser's own speech recognition does the work, so it is free and Datum never gets a recording. Depending on the browser, the voice goes to a speech service such as Google's or Apple's, and the privacy page says so. The page never searches by itself after somebody spoke.",
+  "why": "Andres asked for it on Dec 26, 2026, so that people don't have to type, and said yes the same day after reading how it works and what was tested. In a test with computer-made speech, 40 searches in a clear American voice gave the same first company as typing in 30 cases, and 20 of 40 with a Spanish accent, which is why the visitor checks the words first. On the same 120 recordings the free service wrote 65 exactly right, and an open model that paid services sell wrote 69. A paid service would also need a key and would send recordings through Datum.",
+  "status": "Approved",
+  "revisit": "When real visitors report misheard names, or when many of them use a browser that can't listen."
+ },
+ {
   "id": "d58",
   "date": "Dec 26, 2026",
   "decision": "The card and the report say what was typed beside what is on record when a suite, a unit or a ZIP code is not there. A typed unit that no address of the company shows gets \"Check the suite or unit\", with the typed unit and the address the page begins with, when that one is on the typed street and has a unit too. A record with no unit gets no line, because there is nothing to compare. The line calls no unit another one: a record can leave it out, write it in words or give a range, so the reader compares the two, as with \"Check the street\" in decision d49. A ZIP code is compared with every one on record for the company: when none is the typed one, and no location is near it, the line shows both. That line says \"may be\", as decision d47 does. After a search by address the ZIP code is compared with the records at that address. The label and the order of the list stay as they were. A company whose label says that only the name matches gets no line about the ZIP code, because the label says it. A list with several companies says it about the ZIP code once, above the cards, and each report has its own line. After a search by address the report has the lines, and the page has none, because it can't list every record there. A report opened after a name found nobody says that no company with a close name was found, with that name as Datum read it.",

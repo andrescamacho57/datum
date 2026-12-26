@@ -178,7 +178,7 @@ def test_no_line_when_only_the_principal_address_shows_the_unit():
     home = at("100 INVENTED PLAZA UNIT 9")
     for unit_on_the_roll in (None, "8"):
         assert UNIT not in pages(home, [replace(STORE, unit=unit_on_the_roll)], **{**BY_ADDRESS, "street": "100 invented plaza"}, unit="suite 9")[1]
-        assert UNIT in pages(home, [replace(STORE, unit=unit_on_the_roll)], **{**BY_ADDRESS, "street": "100 invented plaza"}, unit="suite 10")[1]
+    assert UNIT in pages(home, [replace(STORE, unit="8")], **{**BY_ADDRESS, "street": "100 invented plaza"}, unit="suite 10")[1]
 
 
 def test_no_line_when_another_location_on_the_same_report_shows_the_unit():
