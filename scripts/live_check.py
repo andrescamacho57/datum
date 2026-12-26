@@ -47,7 +47,8 @@ PAGES = (
     ("/", ('name="note"', "Check a company")),
     ("/terms", ("not a consumer report",)),
     ("/privacy", ("what the Datum app keeps about a visit",)),
-    ("/company/P24771", ("CINEMARK USA, INC.", "https://search.sunbiz.org/")),
+    # A report leaves out the sentence on what a company is, and says nothing, when company_places has lost its column industry_code (then load it again), when a read failed or when the record changed.
+    ("/company/F08000004915", ("This company runs grocery stores in Florida, according to its county tax records.", "Florida locations found on record", "https://search.sunbiz.org/")),
 )
 
 
