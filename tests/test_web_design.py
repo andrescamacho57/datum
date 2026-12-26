@@ -503,6 +503,16 @@ def test_the_new_interface_text_is_held_in_wording_and_says_nothing_about_a_comp
     assert home.count(wording.SEARCH_EXAMPLE) == 1 and home.index(wording.SEARCH_HINT) < home.index(wording.SEARCH_EXAMPLE) < home.index('<button type="submit"')
 
 
+def test_every_search_form_says_right_after_its_button_that_a_search_agrees_to_the_terms():
+    # Decision d60. No checkbox: the form still sends the note alone, so nobody has to tap more and a program can still search.
+    line = '</button>\n<small class="agree">By searching, you agree to our <a href="/terms">terms</a>. Check the official record before you rely on it.</small>\n</form>'
+    forms = 0
+    for state in preview_pages.page_states():
+        assert state.html.count('action="/search"') == state.html.count(line), state.name
+        forms += state.html.count(line)
+    assert forms > 3 and "checkbox" not in (WEB / "templates" / "_form.html").read_text()
+
+
 def test_the_one_script_reads_nothing_that_was_typed_sends_nothing_and_holds_no_word_of_its_own():
     # Rule W6: the note goes to the extraction step and nowhere else. The script only changes the button's label, so its code may not
     # touch a field's contents, the network, or anything a browser keeps. This reads the code with its comments removed.

@@ -478,5 +478,13 @@
   "why": "Andres asked for it so that a contractor sees at once that it is the right place, although the registered name hides what the business is. They asked for a source behind every line and no cost for each search, and saw a draft with its numbers first. Checked on the web by ChatGPT, about 95 in 100 sentences fit. A note on the cards without a sentence was dropped, because it stood on nearly every list. After a question about the legal risk, they said to add the three lines to the terms and the pages and go live.",
   "status": "Approved",
   "revisit": "When a business says that its line is wrong, when a lawyer answers whether Florida's protection for reports of official records covers a site like Datum, or when another official source names more kinds of business."
+ },
+ {
+  "id": "d60",
+  "date": "Dec 26, 2026",
+  "decision": "A line under every Search button says: \"By searching, you agree to our terms. Check the official record before you rely on it.\" The terms begin with what that means: a visitor checks the official record, and doesn't hold Datum responsible for a mistake in it. There is no checkbox.",
+  "why": "Andres asked how the terms could protect Datum without slowing anybody down or keeping programs out. A link at the bottom of a page alone may not bind a visitor (Vitacost.com v. McCants, a Florida appeals court, 2017). A checkbox is stronger, but it costs a tap on every visit and stops programs. The line does nothing about a business that never used Datum. Accurate records, their links and quick corrections do that.",
+  "status": "Approved",
+  "revisit": "When a lawyer has read the terms, before Datum is offered to contractors beyond the launch. If the line is not enough, a checkbox on the first search is the next step."
  }
 ]

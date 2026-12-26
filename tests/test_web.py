@@ -2561,7 +2561,9 @@ def test_the_terms_say_what_andres_asked_for_with_beta_at_the_top(browser):
     answer = browser.get("/terms")
     text = seen(answer.text)
     assert answer.status_code == 200 and "New search Beta Terms of use Datum is in beta." in text   # "Beta" is the first word of the page's own content
-    for sentence in ("Datum shows public business records published by the State of Florida and its counties, each with a link to its official source.",
+    for sentence in ("When you use Datum By searching, you agree to these terms. Datum repeats public records, and those can hold mistakes. "
+                     "You check the official record before you decide anything, and you don't hold Datum responsible for a mistake in it.",
+                     "Datum shows public business records published by the State of Florida and its counties, each with a link to its official source.",
                      "The kind of business comes mostly from a code in a public record, which Datum puts into everyday words. The code can be wrong or out of date.",
                      "If something about your business is wrong Write to the address below and we will check it.",
                      "What Datum shows is information, not legal, financial or business advice.",
@@ -2601,7 +2603,7 @@ def test_the_end_of_every_page_links_to_the_terms_and_the_privacy_page(browser):
 def test_the_terms_and_privacy_words_hold_no_banned_word_and_no_address_outside_the_app():
     texts = [site_text.TERMS_INTRO, site_text.PRIVACY_INTRO] + [part for heading, paragraphs in site_text.TERMS_SECTIONS + site_text.PRIVACY_SECTIONS
                                                                 for part in (heading, *paragraphs)]
-    assert len(texts) == 33                                               # two introductions, a heading and a paragraph for each of 15 sections, and a second paragraph about a list of companies
+    assert len(texts) == 35                                               # two introductions, a heading and a paragraph for each of 16 sections, and a second paragraph about a list of companies
     for text in texts:
         assert not BANNED.findall(text) and "http" not in text, text
 
