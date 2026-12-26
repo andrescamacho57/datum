@@ -1173,7 +1173,8 @@ def test_a_name_that_finds_nobody_goes_on_to_the_address_in_the_note_and_the_pag
     assert text.count(S8_SENTENCE) == 1 and S16_SENTENCE not in text
     report = seen(browser.get(links[0][0]).text)
     assert ('How this company was identified: from the street "8586 palm pwwy" · found by its principal address on record') in report
-    assert "Claire Plaza" not in report and "match level" not in report    # the report says how it was found, and that was not by the name
+    assert "match level" not in report                                     # the report says how it was found, and that was not by the name
+    assert report.count("Claire Plaza") == 1 and 'No company with a name close to "Claire Plaza Center" was found. This company is here by its address alone.' in report   # (review of Dec 26, 2026)
 
 
 ZIP_NOT_COMPARED = "This search doesn't compare the ZIP code you typed with a company's principal address, so check the one in each address below."
@@ -2573,7 +2574,7 @@ def test_the_privacy_page_names_every_thing_the_app_keeps_and_for_how_long(brows
     text = seen(browser.get("/privacy").text)
     assert text.index("Beta Privacy") < text.index("What you type")
     for sentence in ("sent to Anthropic's Claude API", "A ZIP code is read by Datum's own code.",
-                     "The business name, city, ZIP code and street read from your search are kept in the app's memory", "If that request fails, it is sent again, at most twice more.",
+                     "The business name, city, ZIP code, street and unit read from your search are kept in the app's memory", "If that request fails, it is sent again, at most twice more.",
                      "Datum does not save what you typed, does not write it to a log and does not show it back on a page.",
                      "at most the 200 most recent lists are kept", "Lists older than an hour are dropped the next time anyone gets a list of companies, goes back to one or opens a report from one",
                      "The page with your list is kept with them, so that your browser's Back button can show it again.", "Anyone you give that address to can open the list until it is dropped.",

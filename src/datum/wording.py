@@ -432,6 +432,9 @@ MATCH_CAUTIONS = {
 MAY_BE_DIFFERENT = {(True, False): "The street may be different.", (False, True): "The city may be different.", (True, True): "The address may be different."}
 DIFFERENT_PRINCIPAL = "You typed {typed}. The state has {recorded}."
 DIFFERENT_LOCATION = "You typed {typed}. Its location on record is at {recorded}."
+DIFFERENT_LOCATION_ZIP = "You typed {typed}. Its location on record is in {recorded}."
+ZIP_MAY_BE_DIFFERENT = "The ZIP code may be different."
+A_ZIP_CODE = "ZIP code {zip_code}"
 CHECK_THE_STREET = "Check the street."             # the record's street line is one that a card may not print (question Q140), so there is nothing to put beside the typed one (decision d49)
 STREET_IN_REPORT = "You typed {typed}. The full principal address is in the report."
 STREET_BELOW = "You typed {typed}. The full principal address is further down this page."      # the same line, on the report itself
@@ -1157,6 +1160,9 @@ def address_heading(locations: bool) -> str:
 def address_tried_text(zip_given: bool) -> str:
     """What stands above the companies at the address, when a name search listed nobody and the address in the note was tried."""
     return f"{NO_COMPANY_FOUND_SO_ADDRESS} {ADDRESS_ZIP_NOT_COMPARED}" if zip_given else NO_COMPANY_FOUND_SO_ADDRESS
+
+
+NAME_NOT_FOUND = "No company with a name close to \"{business_name}\" was found. This company is here by its address alone. Check that this is the company you mean."
 
 
 def nobody_found_text(address_tried: bool, too_many_there: bool = False, city_given: bool = False) -> str:

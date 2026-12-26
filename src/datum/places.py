@@ -753,6 +753,17 @@ def place_that_fits(found: Found, candidate: Candidate, fit: Fit, city: str = ""
     return "city" if any(same_city(city, town) for town in towns if town) else "area"
 
 
+def zip_on_no_record(found: Found, candidate: Candidate, zip_code: str) -> bool:
+    """True when a ZIP code was typed, every one on record for this company is another, and none of its locations is near the typed one.
+
+    A company with no ZIP code on record gives nothing to compare, so the answer is False.
+    """
+    number, trade = candidate.company.document_number, candidate.trade_name
+    sites = found.sites.get(number, ()) + found.by_name.get(number, ()) + found.unlisted.get(number, ())
+    on_record = {(code or "")[:5] for code in (candidate.company.principal_zip, trade and trade.mailing_zip, *(record.zip5 for site in sites for record in site.records))} - {""}
+    return bool(zip_code and on_record) and zip_code not in on_record and not (found.measured_from == zip_code and any(site.near for site in sites))
+
+
 def names_an_area(place: str) -> bool:
     """True when what was typed as a city is a county or a region, which no city on record can be compared with."""
     words = name_key(place).removeprefix("THE ")
@@ -872,6 +883,7 @@ class AtAddress:
     in_unit: tuple[Site, ...] = ()          # the sites on record in that unit
     others: tuple[Site, ...] = ()           # every other site at the address, in the order of their units
     left_out: tuple[Site, ...] = ()         # the sites whose company is not active, which a page counts and does not list (without_inactive)
+    measured_from: str = ""                 # what a site is near to, as in Found
 
 
 def words_on_record(line: str) -> list[str]:
@@ -919,7 +931,7 @@ def sites_at(backend: PlacesBackend, street: str, city: str = "", zip_code: str 
         return (not site.first("unit"), not digits, int(digits or 0), site.first("unit"), site.records[0].place_name, site.records[0].place_id)
 
     in_unit = tuple(site for site in sites if unit_key(unit) and any(unit_key(record.unit) == unit_key(unit) for record in site.records))
-    return AtAddress(unit, in_unit, tuple(sorted((site for site in sites if site not in in_unit), key=by_unit)))
+    return AtAddress(unit, in_unit, tuple(sorted((site for site in sites if site not in in_unit), key=by_unit)), measured_from=typed.measured_from)
 
 
 def companies_of(backend: PlacesBackend, sites: tuple[Site, ...]) -> dict[str, Company]:
@@ -934,7 +946,7 @@ def without_inactive(at: AtAddress, companies: dict[str, Company]) -> AtAddress:
         return not site.document_number or site.document_number in companies and companies[site.document_number].status_code == "A"
     in_unit, others = tuple(filter(stays, at.in_unit)), tuple(filter(stays, at.others))
     left_out = tuple(site for site in at.in_unit + at.others if not stays(site))
-    return AtAddress(at.unit, in_unit, others, left_out)
+    return AtAddress(at.unit, in_unit, others, left_out, at.measured_from)
 
 
 def address_order(active: tuple[Company, ...], at: AtAddress) -> list[str]:

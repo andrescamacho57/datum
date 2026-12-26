@@ -132,7 +132,7 @@ PRIVACY_SECTIONS = (
      ("What you type in the search box is sent to Anthropic's Claude API, which reads the business name, city and street out of it. A ZIP code is read by Datum's own code. "
       "If that request fails, it is sent again, at most twice more. "
       "Datum does not save what you typed, does not write it to a log and does not show it back on a page. "
-      "The business name, street, city and ZIP code read from it can be shown to you, for example above the results and in the search box.",)),
+      "The business name, street, unit, city and ZIP code read from it can be shown to you, for example above the results and in the search box.",)),
     # src/datum/extract.py, ask_model(): one call to the Messages API. The client in create_app_from_environment keeps the Anthropic
     # library's default of two retries after a failed request. src/datum/web/app.py, rule W6: the note arrives by POST and is never
     # logged, stored or shown back; tests/test_web.py checks all three.
@@ -144,7 +144,7 @@ PRIVACY_SECTIONS = (
       "Datum never receives the recording. The words appear in the search box, and nothing is sent to Datum until you tap Search. From then on they are handled like words you type.",)),
     # src/datum/web/static/voice.js: the browser's own speech recognition, started by a tap only. It sends no request, and tests/test_web_design.py holds it to that.
     ("What Datum read from it",
-     ("The business name, city, ZIP code and street read from your search are kept in the app's memory, "
+     ("The business name, city, ZIP code, street and unit read from your search are kept in the app's memory, "
       "so that a report opened from the list can say how its company was found. They are not written to disk "
       "and at most the 200 most recent lists are kept. Lists older than an hour are dropped the next time anyone gets a list of companies, "
       "goes back to one or opens a report from one, "
