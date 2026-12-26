@@ -24,7 +24,7 @@ from datum.name_ranking import (
 )
 from datum.search import TRADE_NAME_COLUMNS, TradeName
 
-MIDDLES = {"32259": (30.08, -81.55), "32256": (30.22, -81.55), "33101": (25.77, -80.20)}
+MIDDLES = {"32259": (30.08, -81.55), "32256": (30.22, -81.55), "32110": (29.65, -81.55), "33101": (25.77, -80.20)}      # 32256 is 10 miles from 32259, and 32110 is 30
 
 
 def row(number, name, zip5="32259", town="SAINT JOHNS", street="1 MAIN ST", source="r", record_id=None, active=True):
@@ -49,6 +49,10 @@ class FakeNameLookup:
     def in_place(self, column, place, name_key):
         self.asked.append(column)
         return self.like([one for one in self.table if getattr(one, column) == place], name_key, 45)
+
+    def nearby(self, middle, name_key):
+        self.asked.append("nearby")
+        return self.like([one for one in self.table if one.zip5 in MIDDLES and ranking.miles_between(middle, MIDDLES[one.zip5]) <= ranking.MILES], name_key, 45)
 
     def anywhere(self, name_key, zip5):
         self.asked.append("anywhere")
@@ -105,6 +109,41 @@ def test_a_trade_name_registered_with_a_mailing_address_in_the_typed_zip_code_be
     others = [row(f"T{at}", "QUIK-FERN-A", "33101", "MIAMI", source="t", record_id=f"G{at}") for at in range(1, 5)]
     local = row("T9", "QUIK-FERN-A ORANGE PARK", source="m", record_id="G9")
     assert first([*others, local], "Quic Fern A", "32259", before=("T1", "T2", "T3", "T4", "T9"))[0] == "T9"
+
+
+def test_a_misspelled_chain_finds_its_store_in_a_neighboring_zip_code():
+    """Decision d54: such a note listed look-alikes from other parts of the state, because no store of the chain is in the typed ZIP code."""
+    store, far = row("T1", "QUILLFERN STORE #104947", "32256", "JACKSONVILLE", source="p", record_id="P1"), row("T2", "QUILTERN CARS LLC", "33101", "MIAMI")
+    assert first([store, far], "Quilfern", "32259") == ["T1"]                   # the whole state is asked for closer names only, so without the places around nobody is found
+    assert first([store._replace(zip5="32110"), far], "Quilfern", "32259") == []
+
+
+def test_a_name_that_is_spelled_right_never_brings_its_neighbors():
+    """A review of decision d54 found correct names of far companies in second place, behind one around the typed place that shares a word or most letters."""
+    meant = row("T1", "QUILLFERN BROOK LLC", "33101", "MIAMI")
+
+    def asked(name, before=()):
+        lookup = FakeNameLookup([meant])
+        weigh(lookup, read_fields(lookup, name, "", "32259"), list(before), [one.document_number for one in before])
+        return "nearby" in lookup.asked
+    assert not asked("Quillfern Brook")
+    assert asked("Quillfern") and not asked("Quillfern", [meant])               # a part of the name, which only the list from before finds
+    assert asked("Quilfern Brook", [meant])
+
+
+def test_a_misspelled_chain_with_a_store_in_the_typed_zip_code_shows_that_store():
+    """The second review of decision d54: the store one ZIP code further on stood on the card, because a store's number makes its name look less like the typed one."""
+    here, around = row("T1", "QUILLFERN #6486", source="p", record_id="P1"), row("T1", "QUILLFERN #6568", "32256", "JACKSONVILLE", source="p", record_id="P2")
+    lookup = FakeNameLookup([here, around])
+    assert in_order(weigh(lookup, read_fields(lookup, "Quilfern", "", "32259")))[0].row == here and "nearby" not in lookup.asked
+
+
+@pytest.mark.parametrize("typed, on_record, expected", [
+    ("QUILFERN", "QUILLFERN OF ORANGE PARK", True), ("QUILLFERN", "BROOK QUILL FERN 12", True), ("QUILL FRN", "QUILL FERN", True), ("QUILLFRENMARKT", "QUILL FERN MARKET", True),
+    ("QUILERN", "QUILL FERN", False), ("SKELDING", "ART WELDING", False), ("QUILLFERN", "QUILL", False),
+])
+def test_a_neighbors_name_joins_when_it_holds_the_typed_one_but_for_a_slip(typed, on_record, expected):
+    assert ranking.but_for_a_slip(typed, on_record) is expected
 
 
 def test_an_inactive_company_stands_behind_an_active_one_of_the_same_name_and_is_still_listed():
@@ -240,6 +279,21 @@ def test_the_whole_state_is_asked_only_when_the_typed_place_gave_no_close_name_a
     assert not asked("TSS Group"), "a question about one short word and a common one reads 100,000 names"
 
 
+def test_the_places_around_are_asked_only_when_the_typed_place_gave_no_close_name():
+    rows = [row("T1", "QUILL & FERN LLC")]
+
+    def asked(name, zip_code="", city=""):
+        lookup = FakeNameLookup(rows)
+        ranking.find(lookup, read_fields(lookup, name, city, zip_code))
+        return "nearby" in lookup.asked
+    assert asked("Quilt Farm", "32256") and asked("Quilt Farm", city="Miami")
+    assert not asked("Quil Fern", "32259"), "a close name stands in the typed ZIP code"
+    assert not asked("Quill Fern", "32256"), "a company has this very name, so it is not misspelled"
+    assert not asked("Quilt Farm"), "no place was typed"
+    assert not asked("Quilt Farm", "99999"), "nobody knows where this ZIP code is"
+    assert not asked("TSS Group", "32259"), "a short word and a common one read too many names"
+
+
 def test_the_weights_file_holds_one_weight_for_each_measure():
     kept = json.loads(ranking.WEIGHTS_FILE.read_text(encoding="utf-8"))["weights"]
     assert list(kept) == [*ranking.MEASURES, *("*".join(pair) for pair in ranking.TOGETHER)]
@@ -278,6 +332,19 @@ def test_nothing_typed_is_ever_part_of_a_question_and_every_column_is_one_the_lo
     assert conn.asked and all("ZQX" not in sql and (sql.count("%s") or len(set(re.findall(r"%\((\w+)\)s", sql)))) == len(values) for sql, values in conn.asked)
     assert set(ranking.ROW_COLUMNS) <= {column for column, *_ in NAME_PLACES_COLUMNS}
     assert set(TRADE_NAME_COLUMNS) <= set(TradeName.__dataclass_fields__)
+
+
+def test_the_places_around_are_the_zip_codes_within_the_miles_and_nothing_typed_is_part_of_the_question():
+    class Middles(Connection):
+        def fetchall(self):
+            return [(zip5, *position) for zip5, position in MIDDLES.items()] if "company_zip_middles" in self.asked[-1][0] else []
+    conn = Middles()
+    assert PostgresNameLookup(conn).nearby(MIDDLES["32259"], "ZQX'; DROP") == []
+    middles, *questions = conn.asked
+    assert [values[0] for _, values in questions] == [["32259", "32256"]] * 2   # Miami is 300 miles away
+    assert [values[1] for _, values in questions] == ["ZQX'; DROP", "ZQX';DROP"]
+    assert all("ZQX" not in sql and sql.count("%s") == len(values) and " desc, source <> 'p', " in sql for sql, values in questions)     # among equal names a store's own record comes before the limit
+    assert not PostgresNameLookup(conn).nearby((0.0, 0.0), "QUILL FERN") and len(conn.asked) == 4       # with no ZIP code around, only the middles are read
 
 
 def test_the_loose_comparison_of_the_whole_state_is_put_back_for_the_questions_after_it():

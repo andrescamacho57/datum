@@ -430,5 +430,13 @@
   "why": "Andres's goal of Dec 25, 2026: the right company in first place for 90% of reasonable searches, against the same kind of note a chatbot would get, and their yes the same day to take it live. On 1,000 sealed notes the version before this one put the right company first 964 times, and the search of that morning 844 times. Then Andres typed a misspelled chain with its ZIP code and found the local shop fifth, below four shops of the same name elsewhere, because the shop's ZIP code stood only in the mailing address of its trade name registration. The table holds those addresses since, and the weights also learned from 896 notes like that one: 93% first, from 80%.",
   "status": "Approved",
   "revisit": "When searches from real contractors can be scored, or when a new source of names is loaded. New weights are scored once on notes nobody has used."
+ },
+ {
+  "id": "d54",
+  "date": "Dec 25, 2026",
+  "decision": "When a city or a ZIP code was typed, no name in it holds the typed one but for a slip, and no company found so far holds every typed word, the name may be misspelled. The search then also looks in the ZIP codes whose middle is within 25 miles, for names that hold the typed one but for one slip, or two from ten letters on. What it finds is weighed with the same weights as every other name (decision d53), and the labels, reasons and sources on a card are worked out as before. A name made only of common or very short words is not looked for around the place, because that question reads too many names.",
+  "why": "Andres's yes of Dec 25, 2026, after a test on 594 new notes that name a chain and a ZIP code with none of its stores. A misspelled chain often listed companies from other parts of the state. With this step a company that has a store within 25 miles comes first on 82 of the 164 misspelled notes, from 67, and on 507 of all 594, from 492. On 309 misspelled chains with the ZIP code of one of their stores, a company with a store there comes first 256 times, from 247. The version that was tested first asked the places around more often. Reviews showed that it moved some companies whose name was typed right, and some stores in the typed ZIP code, out of first place, so it asks only when neither is found. Two costs: a search that asks the places around takes 0.1 to 0.4 seconds longer on the test copy, and an invented name with a ZIP code can list somebody a little more often.",
+  "status": "Approved",
+  "revisit": "When searches from real contractors can be scored, or when the average search has to get faster."
  }
 ]
