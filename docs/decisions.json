@@ -454,5 +454,13 @@
   "why": "A review of Dec 26, 2026 typed a chain and the address of one store. The card named another store right above that address, and the report began with the other store and the head office in another city. Andres said the same day to fix what the review found.",
   "status": "Approved",
   "revisit": "When a list of store openings and closings is loaded, or when somebody reports a store under a wrong number."
+ },
+ {
+  "id": "d57",
+  "date": "Dec 26, 2026",
+  "decision": "Datum compares a typed suite or unit, and a typed ZIP code, with what is on record, and says on the card and on the report when the two may differ. A unit is compared only on the typed street, only when a record of the company there has a unit, and there is no line when any of those records may hold the typed one. A ZIP code is compared with every one on record for the company: when none is the typed one, and no location is near it, the line shows both. Both lines say \"may be\", as decision d47 does. When only the city agrees, because the typed ZIP code is on no record and no street was typed, the label says \"Name and city match\". A list with several companies says it about the ZIP code once, above the cards, and each report has its own line. A page of an address search says when no address on it shows the typed unit. A report opened after a name found nobody says that no company with a close name was found, with that name as Datum read it.",
+  "why": "A review of Dec 26, 2026 typed the wrong suite and got no warning, and typed a wrong ZIP code whose warning was gone from the report. An invented name with a real address led to a report that said nothing of the name. Andres said the same day to fix what the review found. Four reviews of pull request 201 showed that a sentence saying that a unit is not on record can be false, so these lines show both units and leave the judging to the reader.",
+  "status": "Approved",
+  "revisit": "When a reader says that a line appeared for the right unit or the right ZIP code."
  }
 ]
