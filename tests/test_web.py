@@ -2340,7 +2340,7 @@ def test_the_real_start_in_public_mode_opens_every_page_and_keeps_the_caps(monke
 
     import anthropic
 
-    def refuses(client, note):
+    def refuses(client, note, may_ask_again):
         raise RuntimeError("no model in tests")
 
     # A stand-in for datum.extract, so the test never imports the real one, which reads the local secrets file.
@@ -2361,13 +2361,16 @@ def test_the_real_start_in_public_mode_opens_every_page_and_keeps_the_caps(monke
 
 
 def test_the_real_start_hands_its_cap_settings_to_the_app(monkeypatch):
-    # Fails if create_app_from_environment builds its caps but does not hand them to the app.
+    # Fails if create_app_from_environment builds its caps but does not hand them to the app, or if a note's second reading is not counted with the first.
     import sys
     import types
 
     import anthropic
 
-    def refuses(client, note):
+    second = []
+
+    def refuses(client, note, may_ask_again):
+        second.append(may_ask_again())
         raise RuntimeError("no model in tests")
 
     # A stand-in for datum.extract, so the test never imports the real one, which reads the local secrets file.
@@ -2379,6 +2382,7 @@ def test_the_real_start_hands_its_cap_settings_to_the_app(monkeypatch):
     browser.post("/search", data={"note": NOTE})                          # spends the day's one call, and fails as the stand-in does
     refused = browser.post("/search", data={"note": NOTE})
     assert refused.status_code == 429 and site_text.LIMIT_TODAY in refused.text
+    assert second == [False]
     monkeypatch.setenv("APP_SEARCHES_PER_VISITOR", "0")
     with pytest.raises(RuntimeError, match="APP_SEARCHES_PER_VISITOR is not a whole number above zero"):
         web.create_app_from_environment()
@@ -2527,7 +2531,7 @@ def test_the_real_app_stops_a_search_that_takes_too_long_and_limits_the_report_p
     conn = SlowConnection(Clock(), error=StoppedByPostgres(PRIVATE[0]))
     monkeypatch.setattr(psycopg, "connect", always(conn))
     monkeypatch.setattr(ahead, "questions_ahead", lambda read: [])         # the search's own questions are counted here. tests/test_ahead.py has the helpers' ones
-    monkeypatch.setitem(sys.modules, "datum.extract", types.SimpleNamespace(extract_fields=lambda client, note: dict(FIELDS)))
+    monkeypatch.setitem(sys.modules, "datum.extract", types.SimpleNamespace(extract_fields=lambda client, note, may_ask_again: dict(FIELDS)))
     monkeypatch.setattr(anthropic, "Anthropic", lambda **options: object())
     monkeypatch.setenv("APP_ACCESS_CODE", CODE)
     one_allowance, made = limits.TimeLimited, []
@@ -2572,7 +2576,7 @@ def test_the_privacy_page_names_every_thing_the_app_keeps_and_for_how_long(brows
     text = seen(browser.get("/privacy").text)
     assert text.index("Beta Privacy") < text.index("What you type")
     for sentence in ("sent to Anthropic's Claude API", "A ZIP code is read by Datum's own code.",
-                     "The business name, city, ZIP code and street read from your search are kept in the app's memory", "If that request fails, it is sent again, at most twice more.",
+                     "The business name, city, ZIP code and street read from your search are kept in the app's memory", "When the first answer is not good enough, it is sent a second time.", "If a request fails, it is sent again, at most twice more.",
                      "Datum does not save what you typed, does not write it to a log and does not show it back on a page.",
                      "at most the 200 most recent lists are kept", "Lists older than an hour are dropped the next time anyone gets a list of companies, goes back to one or opens a report from one",
                      "The page with your list is kept with them, so that your browser's Back button can show it again.", "Anyone you give that address to can open the list until it is dropped.",

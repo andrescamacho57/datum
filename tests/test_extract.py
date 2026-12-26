@@ -120,6 +120,8 @@ def test_prompt_v6_holds_every_rule_a_search_depends_on(extract):
     # prompt that is edited is a prompt no gate has seen. Any edit changes this fingerprint: the change that makes one runs the gate,
     # and then writes the new number here. tests/fixtures/extract/note_place_replies.json records the same number.
     assert hashlib.sha256(extract.SYSTEM_PROMPT.encode()).hexdigest() == "7647f17dd01f489c9540e5da3fcec1fd3cd2697208bf6a2194650bea0b766b64"
+    # The quick reading's prompt, as it was measured on Dec 25, 2026. The same holds for it.
+    assert hashlib.sha256(extract.QUICK.prompt.encode()).hexdigest() == "945353c73758f3b731dab63ebcd7157654e696e74c8ce92a8217201f2a66b4bd"
 
 
 def test_the_apps_model_is_the_one_that_read_the_committed_seed(extract):
@@ -226,13 +228,14 @@ GOOD = '{"business_name": "Zebra Glass", "city": "Ocala", "street": "", "is_spec
 def test_the_call_forces_no_tool_and_asks_for_a_reply_held_to_the_schema(extract):
     # Sonnet 5.5 answers a forced tool choice with an error, so a call that names one can run on Haiku only.
     client = Client(Reply(GOOD))
-    assert extract.ask_model(client, "zebra glass ocala") == {"business_name": "Zebra Glass", "city": "Ocala", "street": "", "is_specific": True}
+    assert extract.ask_model(client, "zebra glass ocala", extract.CAREFUL) == {"business_name": "Zebra Glass", "city": "Ocala", "street": "", "is_specific": True}
     (request,) = client.asked                                             # one call for one note
     assert "tool_choice" not in request and "tools" not in request
     assert request["output_config"]["format"] == {"type": "json_schema", "schema": extract.REPLY_SCHEMA}
+    assert list(request["output_config"]["format"]["schema"]["properties"]) == ["business_name", "city", "street", "is_specific"]
     assert request["model"] == extract.MODEL and request["system"] == extract.SYSTEM_PROMPT
     assert request["max_tokens"] == extract.MAX_TOKENS >= 1000            # the model thinks before it answers, and a low cap would cut the reply short
-    assert request["output_config"]["effort"] == extract.EFFORT == "medium"
+    assert request["output_config"]["effort"] == extract.CAREFUL.effort == "medium"
     assert request["messages"] == [{"role": "user", "content": "zebra glass ocala"}]
     assert extract.REPLY_SCHEMA["additionalProperties"] is False and sorted(extract.REPLY_SCHEMA["required"]) == sorted(extract.FIELD_TYPES)
 
@@ -329,11 +332,69 @@ def test_the_extraction_step_is_the_call_alone_and_the_notes_words_never_become_
     # extract_fields() calls with_note_fallback() again, so turning the fallback on is a decision and not a side effect.
     from datum.search import search_kind
     client = Client(Reply(reply))
-    out = extract.extract_fields(client, note)
+    out = extract.extract_fields(client, note)                            # both readings say the same here
     assert out == {**json.loads(reply), "zip_code": "", "name_with_zip": "", "unit": ""}                   # the model's reply as it came: no word of the note was added
     assert extract.with_note_fallback(note, out) != out                   # and the fallback would have changed it, so the line above can fail
     assert search_kind(out["business_name"], out["street"], out["is_specific"]) == "ask"   # the app asks for more details, as it does on main
-    assert len(client.asked) == 1
+
+
+# --- Dec 25, 2026: a quick reading, and a careful one when code can see that the quick one may not be enough ----------
+
+class TwoReplies(Client):
+    """Answers the quick reading with the first reply and the careful one with the second."""
+    def create(self, **request):
+        super().create(**request)
+        return self.reply[len(self.asked) - 1]
+
+
+def reply_with(**read):
+    return Reply(json.dumps(fields(**{"is_specific": True, **read})))
+
+
+def test_a_good_quick_reading_is_the_only_one(extract):
+    # Fails if every note is read twice, or if the quick reading is asked for with the careful one's settings, which takes twice as long.
+    client = TwoReplies([reply_with(business_name="Zebra Glass", city="Ocala")])
+    assert extract.extract_fields(client, "zebra glass ocala")["business_name"] == "Zebra Glass"
+    (request,) = client.asked
+    assert request["system"] == extract.QUICK.prompt and request["output_config"]["effort"] == "low"
+    assert list(request["output_config"]["format"]["schema"]["properties"]) == ["street", "city", "business_name", "is_specific"]
+
+
+@pytest.mark.parametrize("note, quick", [
+    ("zebra 1123", reply_with(business_name="Zebra")),                                                        # a number is gone
+    ("le quill 171 24th ave ne ocala", reply_with(street="171 24th ave ne", city="Ocala", is_specific=False)),   # the name is gone
+    ("bright zebra 34470", reply_with(business_name="Bright")),                                               # a word is gone, beside a ZIP code that belongs in no field
+    ("we fly zebra", reply_with(is_specific=False)),                                                          # nothing to search: the page would ask
+    ("zebra glass ocala", Reply(GOOD[:30], stop_reason="max_tokens")),                                        # a reply that is refused
+])
+def test_a_quick_reading_that_is_not_enough_is_followed_by_the_careful_one(extract, note, quick):
+    careful = reply_with(business_name="Careful Zebra")
+    client = TwoReplies([quick, careful])
+    assert extract.extract_fields(client, note)["business_name"] == "Careful Zebra"
+    assert [request["system"] for request in client.asked] == [extract.QUICK.prompt, extract.SYSTEM_PROMPT]
+    assert [request["messages"][0]["content"] for request in client.asked] == [note, note]
+
+
+@pytest.mark.parametrize("note, read", [
+    ("zebra ac jax", fields("Zebra Air Conditioning", "Jacksonville")),                    # short forms written out
+    ("zebra hoa 34470", {**fields("Zebra Homeowners Association"), "zip_code": "34470"}),
+    ("the zebra guy off quill rd", fields("Zebra", street="quill rd")),                    # words around a name
+    ("zebra holdngs & suplies st pete", fields("Zebra Holdings & Supplies", "St Petersburg")),   # slips corrected
+    ("zebra 12 quill rd #8 ocala", {**fields("Zebra", "Ocala", "12 quill rd"), "unit": "#8"}),
+    ("ft lauderdale zebra's", fields("Fort Lauderdale Zebra's")),
+    ("", fields()),
+])
+def test_a_word_that_came_back_another_way_is_not_left_out(extract, note, read):
+    # Fails if ordinary notes are read twice, which would take back most of the time saved.
+    assert not extract.leaves_a_word_out(note, {"unit": "", "zip_code": "", **read})
+
+
+def test_the_careful_reading_counts_against_the_days_allowance(extract):
+    # Fails if a note can cost a call that the daily cap never sees. With none left, a quick reading stands, and one that was refused stays refused.
+    client = TwoReplies([reply_with(business_name="Zebra")])
+    assert extract.extract_fields(client, "zebra 1123", may_ask_again=lambda: False)["business_name"] == "Zebra" and len(client.asked) == 1
+    with pytest.raises(ValueError, match="no call is left for a careful one"):
+        extract.extract_fields(TwoReplies([Reply(GOOD[:30], stop_reason="max_tokens")]), "zebra 1123", may_ask_again=lambda: False)
 
 
 # --- Dec 16, 2026: a place the reply gives twice, and the six lookups that were dead ends in the live app -------------
@@ -423,10 +484,10 @@ def test_five_dead_ends_of_dec_16_are_read_with_the_place_out_of_the_name_and_th
         company("T00000000041", "THE VESKELL COMPANY", "JACKSONVILLE"), company("T00000000042", "VESKEL SOLUTIONS LLC", "OCALA"),
     ])
     saved, replies = note_place_replies()
-    assert saved["model"] == extract.MODEL and saved["effort"] == extract.EFFORT
+    assert saved["model"] == extract.MODEL and saved["effort"] == extract.CAREFUL.effort
     assert saved["prompt_sha256"] == hashlib.sha256(extract.SYSTEM_PROMPT.encode()).hexdigest()   # the replies are this prompt's: a prompt change captures them again
     for row, name, place, company_name in replies:
-        out = extract.extract_fields(Client(Reply(row["reply_text"], stop_reason=row["stop_reason"])), row["note"])
+        out = extract.fields_of(row["note"], extract.read_reply(Reply(row["reply_text"], stop_reason=row["stop_reason"])))
         assert out == {**fields(name, place, is_specific=True), "zip_code": "", "name_with_zip": "", "unit": ""}, row["note"]
         place_words = set(name_key(place).split()) | {"COUNTY", "IN"}
         assert not place_words & set(name_key(out["business_name"]).split()), row["note"]      # no word of the place, and no joining word, is left in the name

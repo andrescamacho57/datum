@@ -704,7 +704,7 @@ def create_app_from_environment() -> FastAPI:
     local_only = not other_machines_allowed(os.environ.get("APP_ALLOW_OTHER_MACHINES"))
     caps = limits.caps_from(limits.settings_from_environment(os.environ))   # read before the app is built, so a bad setting stops the start
     public = public_mode(os.environ.get("APP_PUBLIC"))
-    return create_app(access_code, lambda note: extract_fields(claude, note), open_backends,
+    return create_app(access_code, lambda note: extract_fields(claude, note, may_ask_again=caps.model_calls.take), open_backends,
                       local_only=local_only, caps=caps, public=public)
 
 

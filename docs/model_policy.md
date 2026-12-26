@@ -9,7 +9,7 @@
 | Helper agents (the other subagents) | Opus 5.6 | No smaller model for judgment work. A subagent that names no model runs on the model of the session that calls it |
 | Scheduled tasks (roadmap refresh, outreach) | Opus 5.6 | Judgment-heavy and unattended |
 | Chats and threads in the Claude app | Opus 5.6 | The best model reviews, teaches and writes the documents |
-| Field extraction inside the app (`src/datum/extract.py`) | Haiku 5.5 | Paid per token through the API, not the plan. The smallest model that passes the eval |
+| Field extraction inside the app (`src/datum/extract.py`) | Haiku 5.5, a quick reading at `low` effort first and a careful one at `medium` for about 1 note in 30 | Paid per token through the API, not the plan. The smallest model that passes the eval, and the quick reading takes less than half the time |
 
 **The rule behind the table.** Andres set it on Dec 23, 2026: always use the best model, and when it is not clear which one that is, let artificial intelligence benchmarks decide. Opus 5.6 took over from Fable 5.2 because it is better and also cheaper, but the rule asks for the best model and not for the cheapest. The one job in the table that does not follow it is the app's extraction call. The smallest model that passes the eval does it, and Andres kept it there on Dec 19, 2026, because most of the misses start in the search and not in the reading of the note.
 
@@ -47,8 +47,27 @@ Each row is one stretch of time in which the choice for a job stayed the same. W
 | Scheduled tasks | Opus 5.6 | Dec 22, 2026 | now | The newest Opus | For the date, the project's notes 🟡. The task list on Dec 23, 2026 shows it for six of eight Datum tasks. The outreach scorecard and the gift card replies show no model 🟡 |
 | Chats and threads | Fable 5.2 at `medium` effort, with the project's main chat on Opus 5.5 | Dec 17, 2026 | Dec 23, 2026 | To use the plan's weekly Fable allowance on the work that gains most from it, and Opus 5.5 for the steady work | Andres in the project chat, Dec 17, 2026 |
 | Chats and threads | Opus 5.6 at `max` effort until the plan's reset on Dec 24, then `high` | Dec 23, 2026 | now | The best model | Andres in the project chat, Dec 23, 2026 |
-| Field extraction | Haiku 5.5 | Oct 26, 2026 | now | Extraction is a simple task. Sonnet 5.5 was tested twice in December, and the second time the rule was that it had to beat Haiku on two measures. It led on one and tied on the other, and so Haiku stayed. On Dec 19, 2026 Andres kept Haiku again, because most of the misses start in the search and not in the reading of the note 🟡 | Commit `8371321`, `PROGRESS.md`, Day 5, questions Q94 and Q100 in `docs/open_questions.md`, and Andres in a project thread, Dec 19, 2026 |
+| Field extraction | Haiku 5.5, at `medium` effort | Oct 26, 2026 | Dec 25, 2026 | Extraction is a simple task. Sonnet 5.5 was tested twice in December, and the second time the rule was that it had to beat Haiku on two measures. It led on one and tied on the other, and so Haiku stayed. On Dec 19, 2026 Andres kept Haiku again, because most of the misses start in the search and not in the reading of the note 🟡 | Commit `8371321`, `PROGRESS.md`, Day 5, questions Q94 and Q100 in `docs/open_questions.md`, and Andres in a project thread, Dec 19, 2026 |
+| Field extraction | Haiku 5.5 at `low` effort with a prompt of its own, and at `medium` with the prompt from before when code sees that the first reading left a word out or found nothing to search | Dec 25, 2026 | now | Andres asked for an average search under 2 seconds without losing accuracy. The numbers are below, under "The quick reading" | Andres in the project chat, Dec 25, 2026 |
 | Writing synthetic test notes | Sonnet 5.5 🟡 | Dec 10, 2026 | Dec 13, 2026 | A note should not be written by the model that reads it, which is Haiku | The reports of legs G1, G3 and F3. They say "sonnet", and no log confirms the version |
+
+### The quick reading (Dec 25, 2026)
+
+Each note was read both ways in the same run from Andres's Mac, and both answers went through the real results page on a copy of the register. "First" counts the notes whose right company stands first, and "five" those where it is among the first five. "Wrong first" counts the notes where another company stands first.
+
+| Set of notes | Notes | Careful way for every note: first, five, wrong first | Quick way with a careful second look: first, five, wrong first |
+|---|---|---|---|
+| Practice notes | 1,000 | 937, 970, 41 | 938, 971, 40 |
+| Hidden set 1 | 1,000 | 944, 964, 31 | 950, 971, 29 |
+| Hidden set 2 | 1,000 | 946, 971, 31 | 948, 972, 33 |
+| Synthetic notes, panel | 500 | 404, 436, 54 | 407, 440, 56 |
+| Synthetic notes, half of the cases | 500 | 376, 429, 84 | 384, 434, 78 |
+| All | 4,000 | 3,607, 3,770, 241 | 3,627, 3,788, 236 |
+
+- **Time.** A note took 0.83 seconds on average, the second look included, and 1.85 the careful way.
+- **The 14 checked cases** are read as before, except that Chick-fil-A comes back as Chick-Fil-A, which the search treats as the same name.
+- **Cost.** About $0.0002 a search, as before. The longer prompt costs what the shorter answer saves. Both readings count toward the 2,000 model calls a day.
+- **What the numbers can't show.** The prompt was tuned on the practice and the synthetic notes, so only the two hidden sets are a fair test, and earlier versions of the search had been scored on those too. The same note read twice the careful way can come out differently, and so a difference of ten notes in 1,000 means little.
 
 ### What the commits show
 

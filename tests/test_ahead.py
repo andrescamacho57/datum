@@ -269,7 +269,7 @@ def test_the_real_app_sends_the_helpers_off_and_shows_a_page(monkeypatch):
 
     import datum.web.app as web
 
-    monkeypatch.setitem(sys.modules, "datum.extract", SimpleNamespace(extract_fields=lambda client, note: {"business_name": "Quill Fern", "city": "Ocala", "street": "", "is_specific": True}))
+    monkeypatch.setitem(sys.modules, "datum.extract", SimpleNamespace(extract_fields=lambda client, note, may_ask_again: {"business_name": "Quill Fern", "city": "Ocala", "street": "", "is_specific": True}))
     monkeypatch.setattr(anthropic, "Anthropic", lambda **options: object())
     monkeypatch.setattr(psycopg, "connect", always(Connection()))
     monkeypatch.setenv("APP_ACCESS_CODE", "")

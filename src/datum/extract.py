@@ -1,5 +1,13 @@
 """extract.py: step 1 of Datum search.
 
+Two readings (2026-12-25). A note is read quickly first: low effort, a prompt of its own
+(quick_prompt.py) and a reply in the order the fields are worked out in. That takes about 0.7
+seconds, and the reading before it took 1.8. When code can see that the quick reading is not
+good enough (asks_for_a_careful_reading()), the note is read again as it was until then: prompt
+v6 at medium effort. About 1 note in 30 is. On 4,000 notes with a known answer the right
+company then stands first for 3,627, and for 3,607 when every note is read the careful way.
+docs/model_policy.md has the numbers set by set.
+
 A typed ZIP code (question Q105, 2026-12-24) is read from the note by plain code,
 typed_zip_code(), and not by the model: the prompt and the reply's four fields are unchanged.
 extract_fields() hands it on as a fifth field, zip_code. When the model had left the number in the
@@ -70,7 +78,8 @@ The checked cases are read from pipeline/seeds/test_set.csv and written to
 pipeline/seeds/extracted_inputs.csv. For the draft cases, which git ignores (working rule S1):
     python src/datum/extract.py --test-set evals/draft_cases.csv --output evals/draft_extracted.csv --cases 101 102
 Needs the environment variable ANTHROPIC_API_KEY (the SDK reads it automatically). Each case is
-one paid call to the Claude API, about $0.0002 on Haiku 5.5 (on Dec 16, 2026 prompt v6 read about 1,320 tokens and wrote about 160 per call, over 1,714 calls).
+one paid call to the Claude API, or two, about $0.0002 each on Haiku 5.5 (on Dec 25, 2026 the quick prompt read about 2,100 tokens
+and wrote about 60 per call, over 3,089 calls. The careful one reads about 1,320 and writes about 220).
 """
 
 import argparse                 # reads --cases, --test-set and --output from the command line
@@ -79,6 +88,7 @@ import json                     # reads the model's reply, which is JSON text
 import re                       # the pattern of a typed ZIP code
 import sys                      # the exit code, and the import path
 from collections.abc import Callable   # the type of "a function that turns a note into fields"
+from dataclasses import dataclass   # a small class that only holds values
 from pathlib import Path        # build file paths that work on any operating system
 
 import anthropic                # Anthropic's SDK: wraps the HTTPS (REST) calls to the Claude API
@@ -91,14 +101,15 @@ REPO_ROOT = Path(__file__).resolve().parents[2]          # this file is src/datu
 sys.path.insert(0, str(REPO_ROOT / "src"))               # so `import datum.search` works when this file is run as a script
 
 from datum.places import split_unit   # noqa: E402
-from datum.search import FILLER_WORDS, city_key, name_key, without_suffixes   # noqa: E402  (the path line above has to come first)
+from datum.quick_prompt import QUICK_PROMPT   # noqa: E402
+from datum.search import FILLER_WORDS, city_key, name_key, search_kind, without_suffixes   # noqa: E402  (the path line above has to come first)
 
 TEST_SET = REPO_ROOT / "pipeline" / "seeds" / "test_set.csv"            # the default input: the hand-checked test cases
 OUTPUT = REPO_ROOT / "pipeline" / "seeds" / "extracted_inputs.csv"      # the default output: one row of fields per case
 COLUMNS = ("case_id", "input_text", "business_name", "city", "street", "is_specific", "model")   # the output's columns, in file order
 MODEL = "claude-haiku-5-5"      # the smallest, cheapest Claude model: extraction is a simple task
 
-# The instructions the model follows on every call. Kept short and specific.
+# The instructions of the careful reading. Kept short and specific.
 SYSTEM_PROMPT = """You extract search fields from a contractor's note about a commercial client in Florida.
 Return ONLY what the note says or clearly implies. Never invent a legal company name.
 Work in this order, because each field is what the fields before it left over.
@@ -153,7 +164,19 @@ REPLY_SCHEMA = {
 FIELD_TYPES = {"business_name": str, "city": str, "street": str, "is_specific": bool}   # what read_reply() checks, field by field
 NOT_JSON = object()   # stands for a reply that could not be read as JSON. Not None: the JSON text `null` reads as None, and that is JSON
 MAX_TOKENS = 2000   # the cap on the reply. Both models think before they answer and thinking counts toward the cap, so it sits far above the few fields a reply holds
-EFFORT = "medium"   # how much the model thinks before it answers. Haiku 5.5's own default, written out: at "low" it left the name empty for more notes (leg G3)
+
+
+@dataclass(frozen=True)
+class Reading:
+    """One way to have a note read."""
+
+    prompt: str
+    effort: str                 # how much the model thinks before it answers
+    order: tuple[str, ...]      # the reply's fields, in the order the model writes them
+
+
+CAREFUL = Reading(SYSTEM_PROMPT, "medium", tuple(REPLY_SCHEMA["properties"]))   # Haiku 5.5's own default effort, written out: at "low" this prompt left the name empty for more notes (leg G3)
+QUICK = Reading(QUICK_PROMPT, "low", ("street", "city", "business_name", "is_specific"))   # the prompt's own order: with little thought before it, the reply is where the fields are worked out
 
 
 def read_reply(response) -> dict:
@@ -191,13 +214,14 @@ def read_reply(response) -> dict:
     return fields
 
 
-def ask_model(client: anthropic.Anthropic, note: str) -> dict:
+def ask_model(client: anthropic.Anthropic, note: str, reading: Reading) -> dict:
     """Send one note to Claude and return the four fields it read, checked by read_reply()."""
+    schema = {**REPLY_SCHEMA, "properties": {name: REPLY_SCHEMA["properties"][name] for name in reading.order}, "required": list(reading.order)}
     response = client.messages.create(                   # one HTTPS POST to the Messages API
         model=MODEL,
         max_tokens=MAX_TOKENS,
-        system=SYSTEM_PROMPT,
-        output_config={"effort": EFFORT, "format": {"type": "json_schema", "schema": REPLY_SCHEMA}},
+        system=reading.prompt,
+        output_config={"effort": reading.effort, "format": {"type": "json_schema", "schema": schema}},
         # No tool and no tool_choice: Sonnet 5.5 answers a forced tool choice with an error, and the schema above does the tool's job.
         # No temperature setting: the API rejects it for these models. Repeatability comes
         # from saving the output to a CSV instead: the eval always scores that saved file.
@@ -377,15 +401,10 @@ def typed_unit(note: str, street: str, business_name: str) -> str:
     return "" if set(name_key(unit).split()[-1:]) & set(name_key(business_name).split()) else unit
 
 
-def extract_fields(client: anthropic.Anthropic, note: str) -> dict:
-    """The extraction step, as the app and the command run it: one call to Claude, its reply as read_reply() checked it, the typed ZIP code and the typed unit beside it, and the place taken off the end of the name when the reply gives it twice.
-
-    The code fallback is not applied (question Q99): a reply with no business name and no
-    street goes to the search as it came, and the app asks for more details.
-    """
-    fields = ask_model(client, note)
-    zip_code = typed_zip_code(note, fields["street"])
-    fields = {**fields, **{name: zip_code_off_the_end(fields[name], zip_code) for name in ("city", "street")}}
+def fields_of(note: str, reply: dict) -> dict:
+    """The model's reply with what plain code adds to it: the typed ZIP code and the typed unit beside it, and the place taken off the end of the name when the reply gives it twice."""
+    zip_code = typed_zip_code(note, reply["street"])
+    fields = {**reply, **{name: zip_code_off_the_end(reply[name], zip_code) for name in ("city", "street")}}
     fields["unit"] = typed_unit(note, fields["street"], fields["business_name"])
     as_read = place_out_of_name(fields)                    # the name with the number where the model left it
     name = name_without_zip_code(as_read["business_name"], zip_code)
@@ -395,6 +414,54 @@ def extract_fields(client: anthropic.Anthropic, note: str) -> dict:
         return {**as_read, "zip_code": "", "name_with_zip": ""}
     # The place is looked for again, because the number can have stood behind it ("Zentriq Ocala 34470").
     return {**place_out_of_name({**fields, "business_name": name}), "zip_code": zip_code, "name_with_zip": as_read["business_name"]}
+
+
+MAY_BE_LEFT_OUT = frozenset("A AND AT BY FL FLA FLORIDA GUY IN NEAR OF OFF ON THE".split())   # words around a name and a place that a good reading can drop
+
+
+def leaves_a_word_out(note: str, fields: dict) -> bool:
+    """True when a typed word is in none of the fields the note was read into. Plain code, no model (CLAUDE.md rule 1).
+
+    A number has to be there as it was typed. For a word it is enough that a word with the
+    same first letter came back, or one that holds it or is held by it: "jax" is read as
+    Jacksonville, "ac" as Air Conditioning, and a slip is corrected. So this sees a word
+    that is gone, and not one that was changed.
+    """
+    read = name_key(" ".join(fields[name] for name in ("business_name", "city", "street", "unit"))).split()
+    typed = name_key(note.replace(fields["zip_code"], " ") if fields["zip_code"] else note).split()
+
+    def came_back(word: str) -> bool:
+        if word.isdigit():
+            return any(word in other for other in read)
+        return any(word[0] == other[0] or word in other or other in word for other in read)
+    return not all(word in MAY_BE_LEFT_OUT or came_back(word) for word in typed)
+
+
+def asks_for_a_careful_reading(note: str, fields: dict) -> bool:
+    """True when code can see that a quick reading may not be enough: the page would ask for more details, or a typed word is gone."""
+    return search_kind(fields["business_name"], fields["street"], fields["is_specific"]) == "ask" or leaves_a_word_out(note, fields)
+
+
+def extract_fields(client: anthropic.Anthropic, note: str, may_ask_again: Callable[[], bool] = lambda: True) -> dict:
+    """The extraction step, as the app and the command run it: a quick reading by Claude, and a careful one when the quick one may not be enough.
+
+    may_ask_again is asked before the second call. The app counts both calls against the
+    day's allowance there, and when none is left the quick reading stands.
+
+    The code fallback is not applied (question Q99): a reply with no business name and no
+    street goes to the search as it came, and the app asks for more details.
+    """
+    try:
+        quick = fields_of(note, ask_model(client, note, QUICK))
+    except ValueError:                                      # the reply is not what was asked for. A failed request is another error, and the client has tried it again already
+        quick = None
+    if quick is not None and not asks_for_a_careful_reading(note, quick):
+        return quick
+    if may_ask_again():
+        return fields_of(note, ask_model(client, note, CAREFUL))
+    if quick is None:
+        raise ValueError("the quick reading was refused, and no call is left for a careful one")
+    return quick
 
 
 def read_rows(path: Path) -> list[dict]:
@@ -434,7 +501,7 @@ def extract_cases(case_ids: list[str], test_set: Path, output: Path, extract: Ca
             writer.writeheader()                         # a new file starts with the column names
         for case_id in case_ids:
             case = cases[case_id]
-            fields = extract(case["input_text"])         # one paid call
+            fields = extract(case["input_text"])         # one paid call, or two
             writer.writerow({
                 "case_id": case_id,                      # the join key back to the file of cases
                 "input_text": case["input_text"],
