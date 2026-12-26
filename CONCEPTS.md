@@ -1322,11 +1322,11 @@ has its own name. The first is part of ELT, because the data goes into the wareh
 because the data comes out of it. If a program had cleaned the files and written them straight to Postgres, with no
 warehouse in between, that would be plain ETL.
 
-- **The example.** On Dec 25, 2026 Andres started a load of the finished tables into the live app's database, with the
-  new list of 500,535 stores among them. Snowflake had unloaded the tables into compressed files, and the Mac had
-  downloaded those. `src/datum/load_postgres.py` copies the files into new Postgres tables, compares every row count
-  with Snowflake's, and only then swaps the new tables in, all in one step. Little is left to transform. The loader
-  mostly builds smaller search tables and indexes.
+- **The example.** On Dec 25, 2026 Andres loaded the finished tables into the live app's database, 500,535 store
+  records among them. It took about 45 minutes. Snowflake had unloaded the tables into compressed files, and the Mac
+  had downloaded those. `src/datum/load_postgres.py` copied the files into new Postgres tables, compared every row
+  count with Snowflake's, and only then swapped the new tables in, all in one step. Little is left to transform. The
+  loader mostly builds smaller search tables and indexes.
 - **The lesson.** Postgres holds a copy, so nobody corrects a record there. A mistake is fixed in Snowflake and loaded
   again, because the next load would overwrite a fix made in the copy.
 - **The tradeoff.** Lookups are fast and never wake the warehouse, but the app is only as fresh as the last load, and
