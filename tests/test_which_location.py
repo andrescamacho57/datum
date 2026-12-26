@@ -159,4 +159,4 @@ def test_a_long_list_is_cut_and_the_card_says_how_many_are_left():
     many = [fx.a_location(str(9100 + n), f"INVENTED AIR #{n}", CHAIN, f"{n} OTHER RD") for n in range(10, 10 + MOST_CHOICES + 2)]
     _, card = search(*many)
     assert QUESTION.format(MOST_CHOICES + 2) in words(card) and len(choices(card)) == MOST_CHOICES
-    assert "2 more are not in this list." in words(card) and "2 other Florida locations found on record" in words(card)
+    assert "Not in this list: 2 more." in words(card) and "2 other Florida locations found on record" in words(card)
