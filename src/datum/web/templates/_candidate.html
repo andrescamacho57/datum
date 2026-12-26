@@ -39,7 +39,7 @@
 {% if about %}{{ links.about_source(about) }}
 {% endif %}{% if about_trade %}{{ links.trade_source(about_trade, candidate.about.trade_source_opens) }}
 {% endif %}{% if candidate.licenses %}<p class="source"><span class="which-record">{{ candidate.licenses[0].citation }}</span> {{ links.record_link(candidate.licenses[0], text=w.LICENSE_SEARCH_LINK) }}<span class="fetched">{{ candidate.licenses[0].fetched_line }}</span></p>
-{% endif %}{% for site in in_front %}{% if site.zip_note %}<p class="note">{{ site.zip_note }}</p>
+{% endif %}{% for site in in_front %}{% if site.zip_note %}<p class="note">{% if in_front|length > 1 and site.street %}<span class="as-recorded">{{ w.title_case(site.street.text) }}</span>: {% endif %}{{ site.zip_note }}</p>
 {% endif %}{% for record in site.records %}{{ links.record_source(record, (w.title_case(site.street.text) if site.street else site.name.text) if in_front|length > 1 else "") }}
 {% endfor %}{% endfor %}</details>
 {% endif %}</div>

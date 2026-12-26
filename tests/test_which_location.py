@@ -63,7 +63,11 @@ def test_every_location_the_card_asks_about_has_its_source_on_the_card():
 @pytest.mark.parametrize("places, typed", [
     ([STORE, MIAMI], {}),                                                                  # one in the ZIP code
     ([STORE, SECOND], {"business_name": "Invented Air #3"}),                               # its number was typed
+    ([STORE, SECOND], {"business_name": "Invented Air #99"}),                              # a number that is on no record: "this name is on record" would be false
     ([STORE, SECOND], {"street": "20 Other Rd"}),                                          # its address was typed
+    ([STORE, SECOND], {"street": "25 Fourth Ave"}),                                        # and one on no record: the card compares it with one location, and says so
+    ([STORE, SECOND], {"street": "Fourth Ave"}),
+    ([SECOND, THIRD], {"street": "Other Rd", "zip_code": "33499", "city": "Boynton Beach"}),   # a ZIP code on no record, which the card compares too
     ([STORE, SECOND], {"zip_code": "", "city": "Boynton Beach"}),                          # a city holds too many to ask about
     ([STORE, SECOND], {"zip_code": ""}),                                                   # no place at all
     ([STORE, fx.a_location("tax-1", "INVENTED AIR PHARMACY", CHAIN)], {}),                 # two records of one address are one place to go
@@ -80,8 +84,37 @@ def test_a_road_with_several_locations_on_it_is_asked_about_too():
     assert len(choices(card)) == 2
 
 
+def test_one_store_under_two_spellings_of_its_road_is_one_address():
+    permit = fx.a_location("9006", "INVENTED AIR #6", CHAIN, "100 RACE TRACK RD")
+    account = fx.a_location("tax-6", "INVENTED AIR CONDITIONING INC", CHAIN, "100 RACETRACK RD")
+    for typed in ({}, {"zip_code": "", "street": "Racetrack Road"}):
+        assert choices(search(permit, account, **typed)[1]) == []
+    assert QUESTION.format(2) in words(search(permit, account, SECOND)[1])
+
+
+def test_two_towns_and_two_sides_of_a_city_are_two_addresses():
+    towns = [fx.a_location(str(9300 + n), f"INVENTED AIR #{n}", CHAIN, street, zip5=zip5, city=city)
+             for n, (street, zip5, city) in enumerate((("100 MAIN ST", ZIP, "BOYNTON BEACH"), ("100 MAIN ST", "33101", "MIAMI"), ("200 MAIN ST", "33601", "TAMPA")), start=1)]
+    assert len(choices(search(*towns, zip_code="", street="Main St")[1])) == 3 and len(choices(search(*towns[:2], zip_code="", street="Main St")[1])) == 2
+    sides = [fx.a_location("9310", "INVENTED AIR #7", CHAIN, "100 NW 7TH AVE"), fx.a_location("9311", "INVENTED AIR #8", CHAIN, "100 SW 7TH ST")]
+    assert len(choices(search(*sides)[1])) == 2
+
+
+def test_with_a_road_and_a_zip_code_only_the_locations_that_fit_both_are_offered():
+    on_the_road_elsewhere = fx.a_location("9320", "INVENTED AIR #9", CHAIN, "50 OTHER RD", zip5="33435", at=(26.55, -80.07))
+    _, card = search(STORE, SECOND, THIRD, on_the_road_elsewhere, street="Other Rd")
+    assert sorted(said.split(" INVENTED")[0] for _, said in choices(card)) == ["20 Other Rd", "30 Other Rd"]
+
+
+def test_the_name_of_one_location_does_not_stand_above_the_question():
+    pharmacy = fx.a_location("9005", "INVENTED AIR PHARMACY", CHAIN, "10 OTHER RD")
+    assert "Trades as" not in words(search(pharmacy, SECOND)[1])
+    same = [fx.a_location(str(9330 + n), "INVENTED AIR EXPRESS", CHAIN, f"{n} OTHER RD") for n in (1, 2)]
+    assert "Trades as INVENTED AIR EXPRESS" in words(search(*same)[1])
+
+
 def test_a_long_list_is_cut_and_the_card_says_how_many_are_left():
     many = [fx.a_location(str(9100 + n), f"INVENTED AIR #{n}", CHAIN, f"{n} OTHER RD") for n in range(10, 10 + MOST_CHOICES + 2)]
     _, card = search(*many)
     assert QUESTION.format(MOST_CHOICES + 2) in words(card) and len(choices(card)) == MOST_CHOICES
-    assert wording.WHICH_ONE_MORE.format(count=2) in words(card) and "2 other Florida locations found on record" in words(card)
+    assert "2 more are not in this list." in words(card) and "2 other Florida locations found on record" in words(card)
