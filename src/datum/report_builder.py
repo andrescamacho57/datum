@@ -24,14 +24,14 @@ What the builder may and may not say:
 """
 
 import re                                   # the shape of a document number
-from collections.abc import Callable        # the type of "a function that returns today's date"
+from collections.abc import Callable, Iterable   # the type of "a function that returns today's date", and of anything to loop over
 from dataclasses import dataclass, replace  # writes __init__ and friends for a class of plain fields, and copies one with a field changed
 from datetime import date, datetime, timezone   # dates on the record, fetch times, and the UTC zone
 from typing import Protocol                 # a Protocol describes an interface: "anything with these methods"
 
 from datum import wording                   # every fixed sentence and label
 from datum.models import AddressCandidate, Candidate, Difference, Fact, Flag, Glance, Identification, LocationInFront, Report, SiteOnPage, SitesInReport, SitesOnCard, TradeNameFact
-from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, names_an_area, nearest_first, on_typed_street, place_that_fits, place_typed, principal_lines, split_unit
+from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, holds_unit, names_an_area, nearest_first, on_typed_street, place_that_fits, place_typed, principal_lines, split_unit, unit_typed, zip_on_no_record
 from datum.search import COMPANY_COLUMNS, HOME_UNIT_WORDS, OFFICE_UNIT_WORDS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, may_still_be_registered, name_key, same_city, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, words_as_written, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
@@ -634,6 +634,73 @@ def with_difference(card: Candidate, search: Found, found: SearchCandidate, fit:
         says_the_place=another_city or not (city.strip() or zip_code))})
 
 
+def unit_difference(address: Fact, typed: str, text: str) -> Difference:
+    """The line for a typed unit, beside the address on record that has another one."""
+    detail = text.format(typed=wording.title_case(typed).rstrip("."), recorded=wording.title_case(address.text).rstrip("."))
+    return Difference(headline=wording.UNIT_MAY_BE_DIFFERENT, detail=address.model_copy(update={"text": detail}), says_the_place=False)
+
+
+def zip_difference(address: Fact, typed: str, recorded: str, text: str) -> Difference:
+    """The line for a typed ZIP code, beside the one on record."""
+    detail = text.format(typed=wording.A_ZIP_CODE.format(zip_code=typed), recorded=wording.A_ZIP_CODE.format(zip_code=recorded[:5]))
+    return Difference(headline=wording.ZIP_MAY_BE_DIFFERENT, detail=address.model_copy(update={"text": detail}), says_the_place=False)
+
+
+def other_unit(company: Company | None, location: SiteOnPage | None, records: Iterable[Place], street: str, unit: str) -> Difference | None:
+    """The line for a typed unit that no record at the typed street may hold. None when no unit is on record there, because a record can leave it out.
+
+    `location` is the one the page shows first, and `records` are all the ones read for the
+    company. It always says "may be", for the reasons in with_difference().
+    """
+    typed = unit_typed(street, unit)
+    if not typed:
+        return None
+    lines = [f"1 {line}" if UNIT_LINE.match(line) else line for line in (company.principal_address_1, company.principal_address_2) if line] if company else []   # a line that is only a suite is read as the end of a street line
+    if not on_typed_street([split_unit(line)[0] for line in lines], street):
+        lines = []
+    records = list(records)
+    here = on_typed_street({record.street for record in records}, street)
+    at_sites = [f"{record.street} {record.unit or ''}" for record in records if record.street in here]
+    if any(holds_unit(line, typed) for line in lines + at_sites):
+        return None
+    if location and split_unit(location.street.text)[1] and on_typed_street([split_unit(location.street.text)[0]], street):
+        return unit_difference(location.street, typed, wording.DIFFERENT_LOCATION)
+    head = street_for_head(company) if any(split_unit(line)[1] for line in lines) else ""
+    return unit_difference(company_fact(company, head), typed, wording.DIFFERENT_PRINCIPAL) if head else None
+
+
+def other_zip(company: Company | None, site: Site | None, zip_code: str) -> Difference | None:
+    """The line for a typed ZIP code that is not the one on record: the location's when there is one, or else the principal address's."""
+    record = shown_zip(site, zip_code) if site else None
+    if record:
+        return zip_difference(place_fact(record, ""), zip_code, record.zip5, wording.DIFFERENT_LOCATION_ZIP)
+    return zip_difference(company_fact(company, ""), zip_code, company.principal_zip, wording.DIFFERENT_PRINCIPAL) if company and company.principal_zip and not site else None
+
+
+def with_unit_and_zip(card: Candidate, search: Found, found: SearchCandidate, zip_code: str = "", street: str = "", unit: str = "") -> Candidate:
+    """The same card with a line for a typed unit, and one for a typed ZIP code, that no record of the company has. A review of Dec 26, 2026 found both lost on the way to the report.
+
+    No ZIP line beside one that shows two cities: that one says already that the place differs.
+    """
+    number, leads = found.company.document_number, bool(card.sites and card.sites.leads)
+    sites = search.sites.get(number, ())
+    records = [record for site in sites + search.by_name.get(number, ()) for record in site.records]
+    lines = [other_unit(found.company, card.sites.first if leads else None, records, street, unit)]
+    if zip_on_no_record(search, found, zip_code) and not (card.different and card.different.says_the_place):
+        lines.append(other_zip(found.company, sites[0] if leads else None, zip_code))
+    return card.model_copy(update={"also_different": tuple(line for line in lines if line)})
+
+
+def differences_at_address(company: Company | None, site: Site | None, there: Iterable[Site], shown: SiteOnPage | None, zip_code: str, street: str, unit: str) -> tuple[Difference, ...]:
+    """The same two lines for a report opened from an address page: about the location that was picked, or about the principal address when `site` is None. `there` are the company's locations at that address."""
+    records = [record for one in there for record in one.records]
+    lines = [other_unit(company, shown, records, street, unit)]
+    on_record = {record.zip5 for record in (site.records if site else records)} | ({(company.principal_zip or "")[:5]} if company and not site else set())
+    if zip_code and zip_code not in on_record:
+        lines.append(other_zip(company, site, zip_code))
+    return tuple(line for line in lines if line)
+
+
 def difference_in_report(identification: Identification) -> Difference | None:
     """The line of with_difference() as the report shows it. A card points to the report for an address it can't print, and the report points to its own row."""
     different = identification.different
@@ -894,7 +961,7 @@ class ReportBuilder:
         elif identification is not None and identification.level == "Possible":
             caution = wording.possible_caution(identification.found_by_registered_name, zip_code_matches(identification.zip_code, company.principal_zip), identification.registration_zip_agrees)
         else:
-            caution = ""
+            caution = wording.NAME_NOT_FOUND.format(business_name=identification.name_not_found) if identification is not None and identification.name_not_found else ""
         return Report(
             document_number=company.document_number, built_on=built_on, name=company.entity_name,
             headline=headline, glance=glance_rows(registration, flags, license_rows, licenses, sources),
@@ -903,7 +970,7 @@ class ReportBuilder:
             sources_checked_more=tuple(row.data_through_note.strip() for row in sources if row.is_shown), identification_more=identified_more,
             identification_groups=identified_groups, identification_matched=identified_matched, matched_at=identification.matched_at if identification else None,
             matched_by=identification.matched_by if identification else None, trade_names=trade_names, licenses=licenses,
-            caution=caution, different=difference_in_report(identification) if identification else None,
+            caution=caution, different=difference_in_report(identification) if identification else None, also_different=identification.also_different if identification else (),
             # The head of the page repeats the address for a reader telling namesakes apart, laid out as a card lays it out and
             # under a card's rule: a street line with a care-of mark or no digit is not repeated, and the city and state then
             # stand alone (question Q140). The row below still shows the record whole.

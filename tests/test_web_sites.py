@@ -926,7 +926,8 @@ def test_with_nothing_measured_the_page_calls_nothing_the_nearest():
     text = words(page_for([MIAMI], zip_code="33999").text)                                         # nothing is on record in that ZIP code, so it has no middle
     assert "No address on this page has the ZIP code 33999 on record." in text and "earest" not in text and "Location on record INVENTED AIR #2 7 Invented Ave" in text
     in_city = words(page_for([MIAMI], companies=elsewhere(), zip_code="33999", city="miami").text)       # near the city, and nowhere near a ZIP code that nobody has
-    assert "No address on this page has the ZIP code 33999 on record." in in_city and "Miami 7 Invented Ave" in in_city
+    assert "Miami 7 Invented Ave" in in_city
+    assert "No address on this page" not in in_city and "The ZIP code may be different. You typed ZIP code 33999. Its location on record is in ZIP code 33101." in in_city   # said once, on the one card
 
 
 def test_with_more_locations_than_are_read_the_card_gives_no_count_and_calls_none_the_nearest(monkeypatch):

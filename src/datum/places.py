@@ -294,6 +294,28 @@ def unit_key(unit: str | None) -> str:
     return re.sub("[^A-Z0-9]", "", (unit or "").upper()).lstrip("0")
 
 
+def unit_typed(street: str, unit: str = "") -> str:
+    """The unit as somebody typed it, "Suite 999": beside the street, or at the end of its line. "" when none was typed."""
+    line, key = split_unit(street)
+    whole = street.strip()
+    return unit.strip() or (whole[len(line):].strip(" ,.") if whole.upper().startswith(line) else key)
+
+
+def holds_unit(text: str, unit: str) -> bool:
+    """Whether an address, from behind its house number on, may hold this unit: as a word of it, as a part of BLDG 4-200, or inside 100-110.
+
+    It would rather say yes, because its one use is to doubt the unit when the answer is no.
+    """
+    key = unit_key(split_unit(f"1 {unit}")[1])
+    for word in re.sub(r"^\s*[0-9]+", "", text.upper()).replace("#", " ").replace("&", " ").split():
+        parts = [unit_key(part) for part in word.split("-")]
+        if key in (unit_key(word), *parts):
+            return True
+        if len(parts) == 2 and key.isdigit() and all(part.isdigit() for part in parts) and int(parts[0]) <= int(key) <= int(parts[1]):
+            return True
+    return False
+
+
 # --- Sites and distances -------------------------------------------------------------------------
 
 def same_town(one: Place, other: Place) -> bool:
@@ -740,17 +762,29 @@ def another_on_second_line(alone: str, listed: list[Candidate], found: Found, ci
 def place_that_fits(found: Found, candidate: Candidate, fit: Fit, city: str = "", zip_code: str = "", street: str = "") -> bool | str:
     """How a card's label says that the place agrees: True, False, "apart" for a location under another name, or, when no record is at the typed street, "city" or "area".
 
-    "city" stands when a record names the typed city. "area" is the rest: the ZIP code, the
+    "city" stands when a record names the typed city, also when no street was typed and the typed ZIP code is on no record. "area" is the rest: the ZIP code, the
     county, or a location within NEAR_MILES. It words the label and moves nobody (d47).
     """
     if fit.agrees is not True:
         return "apart" if fit.agrees is None else False
-    if has_typed_street(found, candidate, city, zip_code, street) is not False:
+    on_street = has_typed_street(found, candidate, city, zip_code, street)
+    if on_street or on_street is None and not (city.strip() and zip_on_no_record(found, candidate, zip_code)):   # the typed city agrees and the typed ZIP code doesn't: the label says which
         return True
     number = candidate.company.document_number
     towns = [candidate.company.principal_city, candidate.trade_name and candidate.trade_name.mailing_city]
     towns += [record.city for site in found.sites.get(number, ()) + found.by_name.get(number, ()) for record in site.records]
     return "city" if any(same_city(city, town) for town in towns if town) else "area"
+
+
+def zip_on_no_record(found: Found, candidate: Candidate, zip_code: str) -> bool:
+    """True when a ZIP code was typed, every one on record for this company is another, and none of its locations is near the typed one.
+
+    A company with no ZIP code on record gives nothing to compare, so the answer is False.
+    """
+    number, trade = candidate.company.document_number, candidate.trade_name
+    sites = found.sites.get(number, ()) + found.by_name.get(number, ()) + found.unlisted.get(number, ())
+    on_record = {(code or "")[:5] for code in (candidate.company.principal_zip, trade and trade.mailing_zip, *(record.zip5 for site in sites for record in site.records))} - {""}
+    return bool(zip_code and on_record) and zip_code not in on_record and not (found.measured_from == zip_code and any(site.near for site in sites))
 
 
 def names_an_area(place: str) -> bool:

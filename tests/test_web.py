@@ -1173,7 +1173,8 @@ def test_a_name_that_finds_nobody_goes_on_to_the_address_in_the_note_and_the_pag
     assert text.count(S8_SENTENCE) == 1 and S16_SENTENCE not in text
     report = seen(browser.get(links[0][0]).text)
     assert ('How this company was identified: from the street "8586 palm pwwy" · found by its principal address on record') in report
-    assert "Claire Plaza" not in report and "match level" not in report    # the report says how it was found, and that was not by the name
+    assert "match level" not in report                                     # the report says how it was found, and that was not by the name
+    assert report.count("Claire Plaza") == 1 and 'No company with a name close to "Claire Plaza Center" was found. This company is here by its address alone.' in report   # (review of Dec 26, 2026)
 
 
 ZIP_NOT_COMPARED = "This search doesn't compare the ZIP code you typed with a company's principal address, so check the one in each address below."
