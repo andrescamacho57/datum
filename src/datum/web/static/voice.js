@@ -5,16 +5,16 @@
    device, or by the browser maker's own service. The privacy page says so.
 
    What it does:
-     1. The button is hidden in the page and is shown only by a browser that can listen. Without this file, or in a
+     1. The button is hidden in the page and is shown only by a browser that can listen, or on an iPhone or iPad (4). Without this file, or in a
         browser that can't, the page is the one it always was, and a phone's keyboard still has its own microphone.
      2. A tap starts it and the words appear as they are heard. It stops by itself a moment after the last word, or
         with a second tap. It never sends the form: one wrong letter can mean another company, so a person reads the
         words first and taps Search.
      3. New words take the place of what the box held, and only once something was heard. When a person types, it
-        stops at once. It never moves the keyboard's place on the page.
+        stops at once. Only on an iPhone or iPad does it move the keyboard's place on the page.
      4. On an iPhone or an iPad it doesn't listen at all. There the browser says that it listens and then often hears nothing, in
-        Safari and in Chrome alike, and no page can repair that (https://bugs.webkit.org/show_bug.cgi?id=321436, open in December
-        2026). So the tap opens the keyboard, and a line says to use the keyboard's own microphone, which works.
+        Safari and in Chrome alike, and no simple repair is known (https://bugs.webkit.org/show_bug.cgi?id=321436, open in
+        December 2026). So the tap opens the keyboard, and a line says to use the keyboard's own microphone, which works.
 
    What it may never do: read what the box holds, send a request, keep anything, or stop the form. It holds no
    sentence: each one stands on the button in the page, which took it from wording.py. */
@@ -137,9 +137,10 @@
       opened = true;
       says.textContent = button.getAttribute("data-keyboard");
       box.focus();                                          // this is what opens the keyboard
+      box.select();                                         // so that a second try takes the place of the first, as it does elsewhere
     });
     box.addEventListener("input", function () {             // the first words are there, spoken or typed
-      if (opened) { says.textContent = button.getAttribute("data-check"); }
+      if (opened) { opened = false; says.textContent = button.getAttribute("data-check"); }   // once: a screen reader reads each change aloud
     });
     button.hidden = false;
     box.classList.add("beside-mic");

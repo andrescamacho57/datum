@@ -26,13 +26,13 @@ pytestmark = pytest.mark.skipif(NODE is None and not os.environ.get("CI"), reaso
 
 # A page of five parts, a clock that moves only when a step says so, and an ear that hears what a step says.
 PAGE = """
-let now = 0, timers = [], ears = [], sent = 0, focused = 0;
+let now = 0, timers = [], ears = [], sent = 0, focused = 0, selected = 0, said = 0;
 const part = (extra) => Object.assign({on: {}, classes: new Set(), hidden: true, textContent: "",
   addEventListener(name, run) { (this.on[name] = this.on[name] || []).push(run); }, fire(name) { (this.on[name] || []).forEach((run) => run({})); },
-  focus() { focused += 1; }, getAttribute(name) { return name; },
+  focus() { focused += 1; }, select() { selected += 1; }, getAttribute(name) { return name; },
   classList: {toggle() {}, add() {}}}, extra);
 const form = part({querySelector: () => part({}), submit() { sent += 1; }, requestSubmit() { sent += 1; }});
-const box = part({value: "", maxLength: 500, form}), says = part({}), name = part({});
+const box = part({value: "", maxLength: 500, form}), says = {set textContent(text) { this.now = text; said += 1; }, get textContent() { return this.now || ""; }}, name = part({});
 const mic = part({querySelector: () => name});
 global.document = {querySelector: (which) => ({".mic": mic, "#note": box, ".heard": says})[which]};
 global.window = part({isSecureContext: true, setTimeout(run, wait) { timers.push({run, at: now + wait}); return timers.length; }, clearTimeout(id) { if (timers[id - 1]) { timers[id - 1].run = null; } },
@@ -58,7 +58,7 @@ PHONES = {   # what each device says it is. The last two are the traps: an iPad 
 def play(*steps, phone="", listens=True):
     """Run the script, do these steps in order, and say what the page then holds."""
     script = (ROOT / "src" / "datum" / "web" / "static" / "voice.js").read_text()
-    report = 'console.log(JSON.stringify({box: box.value, says: says.textContent, name: name.textContent, ears: ears.length, calls: ears.length ? ears.at(-1).calls : [], sent, focused, shown: !mic.hidden}));'
+    report = 'console.log(JSON.stringify({box: box.value, says: says.textContent, name: name.textContent, ears: ears.length, calls: ears.length ? ears.at(-1).calls : [], sent, focused, selected, said, shown: !mic.hidden}));'
     device = json.dumps(PHONES[phone])
     there = f"Object.defineProperty(globalThis, 'navigator', {{value: {device}}});" + ("" if listens else "delete window.SpeechRecognition;")
     code = f"{PAGE}\n{there}\n{script}\nfor (const [step, ...given] of {json.dumps(steps)}) {{ steps[step](...given); }}\n{report}"
@@ -117,8 +117,10 @@ def test_each_failure_has_its_own_sentence_and_leaves_what_was_typed(error, says
 def test_an_iphone_and_an_ipad_open_the_keyboard_and_never_say_that_they_listen(phone, listens):
     # WebKit bug 321436, seen on Andres's iPhone on Dec 26, 2026: the page said "Listening" and no word came.
     tapped = play(["tap"], ["wait", 60000], phone=phone, listens=listens)
-    assert tapped["shown"] and tapped["ears"] == 0 and tapped["focused"] == 1 and (tapped["says"], tapped["name"]) == ("data-keyboard", "")
+    assert tapped["shown"] and tapped["ears"] == 0 and tapped["focused"] == tapped["selected"] == 1 and (tapped["says"], tapped["name"]) == ("data-keyboard", "")
     dictated = play(["tap"], ["type", "Culvers 32223"], phone=phone, listens=listens)
+    word_by_word = play(["tap"], *[["type", "Culvers 32223"[:end]] for end in range(1, 14)], phone=phone, listens=listens)
+    assert word_by_word["said"] == 2                                      # the line changes twice, whatever the number of words
     assert (dictated["box"], dictated["says"], dictated["sent"]) == ("Culvers 32223", "data-check", 0)
     assert play(["type", "Culvers"], phone=phone)["says"] == ""          # whoever only types is told nothing
 

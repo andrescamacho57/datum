@@ -812,7 +812,7 @@ VOICE_CHECK = "Check the words, then tap Search."
 VOICE_NOTHING = "Nothing was heard. Tap the microphone and try again, or type the name."
 VOICE_BLOCKED = "Your browser couldn't use a microphone. Make sure one is connected and allowed for this page, or type the name."
 VOICE_UNABLE = "This browser can't listen right now. Type the name, or use the microphone key on your phone's keyboard."
-VOICE_KEYBOARD = "Tap the microphone on your keyboard, then say the business's name and where it is."
+VOICE_KEYBOARD = "Tap the microphone on your keyboard and say the business's name and where it is, or type it."
 # The microphone in the search box (static/voice.js). VOICE_KEYBOARD is for iPhones and iPads, whose browsers can't be relied on to
 # listen, so the button opens the keyboard there. The first two are its name for a screen reader, and the others stand under the
 # box, one at a time. VOICE_CHECK is there because speech is read by ear: "Culvers" can come out as "Colvers", and one wrong letter can

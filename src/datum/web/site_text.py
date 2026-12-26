@@ -137,9 +137,10 @@ PRIVACY_SECTIONS = (
     # library's default of two retries after a failed request. src/datum/web/app.py, rule W6: the note arrives by POST and is never
     # logged, stored or shown back; tests/test_web.py checks all three.
     ("If you use the microphone",
-     ("The microphone in the search box is off until you tap it, and it works only if you allow it in your browser. "
-      "On an iPhone or iPad, tapping it opens your keyboard, and the keyboard's own microphone does the listening. "
-      "Your browser or phone, not Datum, turns your speech into words. It may do that on your device or send the recording to a speech service, such as Google's or Apple's, whose own privacy terms apply. "
+     ("The microphone in the search box is off until you tap it. "
+      "On an iPhone or iPad, tapping it opens your keyboard, and the keyboard's own microphone does the listening, under your device's settings. "
+      "Anywhere else, it works only if you allow it in your browser. "
+      "Your browser or device, not Datum, turns your speech into words. It may do that on your device or send the recording to a speech service, such as Google's or Apple's, whose own privacy terms apply. "
       "Datum never receives the recording. The words appear in the search box, and nothing is sent to Datum until you tap Search. From then on they are handled like words you type.",)),
     # src/datum/web/static/voice.js: the browser's own speech recognition, started by a tap only. It sends no request, and tests/test_web_design.py holds it to that.
     ("What Datum read from it",
