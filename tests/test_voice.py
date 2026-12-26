@@ -64,7 +64,7 @@ def test_a_zip_code_and_a_house_number_are_joined_and_a_names_own_numbers_are_le
 @pytest.mark.parametrize(("pieces", "box"), [
     (("Publix", "three two two five nine"), "Publix 32259"),                          # a pause between the name and the ZIP code
     (("Publix", "Publix Super", "Publix Super Markets"), "Publix Super Markets"),     # a phone that repeats itself
-    (("Publix", "publix"), "publix"), (("", "Publix", ""), "Publix"),
+    (("Publix", "Publix", "Ocala", "Ocala"), "Publix Ocala"), (("Publix", "publix"), "publix"), (("", "Publix", ""), "Publix"),
 ])
 def test_the_pieces_a_browser_gives_become_one_line_with_nothing_twice(pieces, box):
     assert play(["tap"], ["hear", *pieces])["box"] == box
@@ -94,7 +94,7 @@ def test_a_browser_that_never_stops_is_cut_off_even_when_it_keeps_on_hearing():
     assert cut["calls"] == ["start", "stop", "abort"] and cut["name"] == "data-start" and cut["box"] != "too late"
 
 
-@pytest.mark.parametrize(("error", "says"), [("not-allowed", "data-blocked"), ("audio-capture", "data-missing"), ("no-speech", "data-nothing"),
+@pytest.mark.parametrize(("error", "says"), [("not-allowed", "data-blocked"), ("audio-capture", "data-blocked"), ("no-speech", "data-nothing"),
                                              ("network", "data-unable"), ("service-not-allowed", "data-unable"), ("aborted", "data-unable")])
 def test_each_failure_has_its_own_sentence_and_leaves_what_was_typed(error, says):
     failed = play(["type", "Publix"], ["tap"], ["fail", error])

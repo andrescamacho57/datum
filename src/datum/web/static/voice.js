@@ -54,12 +54,18 @@
   }
 
   // Some phones give the same words again, longer each time, as if each were a new piece: "Publix", "Publix Super", "Publix Super
-  // Markets". A piece that begins with all the words so far takes their place. Any other piece comes after them.
+  // Markets". A piece that begins with everything so far, or with the piece before it, takes its place. Any other comes after them.
   function together(results) {
-    return Array.prototype.reduce.call(results, function (all, result) {
+    var pieces = [];
+    function begins(piece, words) { return piece.toLowerCase().indexOf(words.toLowerCase()) === 0; }
+    Array.prototype.forEach.call(results, function (result) {
       var piece = result[0].transcript.trim();
-      return piece.toLowerCase().indexOf(all.toLowerCase()) === 0 ? piece : (all + " " + piece).trim();
-    }, "");
+      if (!piece) { return; }
+      if (begins(piece, pieces.join(" "))) { pieces = [piece]; }
+      else if (begins(piece, pieces[pieces.length - 1])) { pieces[pieces.length - 1] = piece; }
+      else { pieces.push(piece); }
+    });
+    return pieces.join(" ");
   }
 
   function show(on) {
@@ -111,7 +117,7 @@
       quiet = window.setTimeout(stop, PAUSE);
     };
     ear.onerror = function (event) {
-      problem = { "not-allowed": "data-blocked", "audio-capture": "data-missing", "no-speech": "data-nothing" }[event.error] || "data-unable";
+      problem = { "not-allowed": "data-blocked", "audio-capture": "data-blocked", "no-speech": "data-nothing" }[event.error] || "data-unable";
     };
     ear.onend = done;                                       // comes after every error too
 

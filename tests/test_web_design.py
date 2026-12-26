@@ -543,7 +543,7 @@ def test_the_microphone_writes_what_it_heard_and_never_reads_the_box_sends_anyth
     assert len(pattern) == 2 and [text for text in texts if " " in text and text not in pattern] == ["use strict", " ", " "]   # every other piece of text is a name, a street word or a digit: it holds no sentence
     form = (WEB / "templates" / "_form.html").read_text()
     said = set(re.findall(r'(data-[a-z]+)="\{\{ w\.VOICE_[A-Z]+ \}\}"', form))
-    assert said == {text for text in texts if text.startswith("data-")} and len(said) == 9         # each sentence it can ask for is on the button, and each on the button is used
+    assert said == {text for text in texts if text.startswith("data-")} and len(said) == 8         # each sentence it can ask for is on the button, and each on the button is used
     assert '<button type="button" class="mic" hidden ' in form and code.count("button.hidden = false") == 1   # a browser that can't listen, or runs no script, never shows it
     assert code.index("if (!Listener || !button || !window.isSecureContext) { return; }") < code.index("addEventListener")   # and it stops there, before it changes anything
     assert len(re.findall(r"\blisten\b", code)) == 2 and "if (current) { current.halt(); } else { listen(); }" in code   # its definition and one use: it starts from the tap and from nothing else
@@ -552,10 +552,10 @@ def test_the_microphone_writes_what_it_heard_and_never_reads_the_box_sends_anyth
 
 
 def test_the_words_of_the_microphone_are_typed_out_here_and_say_nothing_about_a_company():
-    words = (wording.VOICE_START, wording.VOICE_STOP, wording.VOICE_ASKING, wording.VOICE_LISTENING, wording.VOICE_CHECK, wording.VOICE_NOTHING, wording.VOICE_BLOCKED, wording.VOICE_MISSING, wording.VOICE_UNABLE)
+    words = (wording.VOICE_START, wording.VOICE_STOP, wording.VOICE_ASKING, wording.VOICE_LISTENING, wording.VOICE_CHECK, wording.VOICE_NOTHING, wording.VOICE_BLOCKED, wording.VOICE_UNABLE)
     assert words == ("Speak your search", "Stop listening", "Starting the microphone. If your browser asks, allow it.", "Listening. Say the business's name and where it is.",
                      "Check the words, then tap Search.", "Nothing was heard. Tap the microphone and try again, or type the name.",
-                     "The microphone is off for this page. Allow it in your browser's settings, or type the name.", "No microphone was found. Type the name instead.",
+                     "Your browser couldn't use a microphone. Check that one is connected and allowed for this page, or type the name.",
                      "This browser can't listen right now. Type the name, or use the microphone key on your phone's keyboard.")
     assert not re.search(r"\b(" + "|".join(W4_WORDS) + ")", " ".join(words), re.IGNORECASE)
 
