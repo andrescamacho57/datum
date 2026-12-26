@@ -3,7 +3,7 @@
 **Owner:** Andres Camacho
 **Build started:** 2026-10-12
 **Current milestone:** getting version 0.1.0 ready to launch, estimated for Dec 28, 2026; the steps are under "## Next"
-**Status (Dec 23, 2026):** live as a public beta. The app runs on Railway, a hosting service, at datumriskservices.com, and the www and app addresses open it too. Anyone can open it, with a Beta tag on every page and limits on searches
+**Status (Dec 25, 2026):** live as a public beta, with local stores in the search. The app runs on Railway, a hosting service, at datumriskservices.com, and the www and app addresses open it too. Anyone can open it, with a Beta tag on every page and limits on searches
 
 Approved decisions live in `docs/decisions.json` and `docs/phase_b_rulings.md` (the Agenda
 dashboard was retired on Nov 12). This file is the build log: what got done, what I learned, what's next.
@@ -662,8 +662,8 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
   seconds too, and so most of the wait seems to be the model reading the note. The memory was left as it is for
   now, and having the app log the time of each part is on the Next list.
 - **What is left of the move.** Step 11 checks the cost after a day. Step 10 ended with `REVIEW.md`, whose rule for
-  the old page now covers the app's home page. The guide still reads as a plan that nobody has run, and
-  correcting it is on the Next list.
+  the old page now covers the app's home page. The guide still read as a plan that nobody had run, and pull
+  request 176 corrected it on Dec 24.
 - **The first survey.** A contractor answered all six questions of the 3-minute survey, and the $10 gift card
   promised for it went out the same afternoon. The answers stay out of this file, because the repo is public.
   No contractor has agreed to a research call yet.
@@ -712,6 +712,97 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
   cannot show, mutation testing, slowly changing dimensions, and `robots.txt` against `noindex`. It also corrects
   a sentence that said hooks always run. `UNIX_COMMANDS.md` gains the flags that choose a model for one session.
 
+### Day 16 — 2026-12-24: stores get a company, reports get five corrections, and Claude starts to merge
+
+- **The short version.** Three rules made the search better in the morning. In the evening five false or
+  misleading report lines were corrected. In between, Andres started a one-week trial in which Claude merges
+  finished work by itself.
+- **The search, in the morning (pull requests 138 to 141).** A company with exactly the typed ZIP code now stands
+  first among names that fit. "And" and "&" count as one word. When a name finds nobody, the search goes on to
+  the typed address. For 1,558 searches of a brand with a ZIP code, a company that registered the brand there
+  came first 1,512 times, up from 129. Those searches were made from the same records the rule reads, so they
+  don't show how a contractor types.
+- **JOES and JOE'S (pull request 171, decision d41).** They count as one word. Of 1,860 names from the register
+  that hold such a word, the right company came first for 1,781, up from 1,433.
+- **A search stops after 20 seconds (pull request 159).** Postgres then stops the question it is on, and the page
+  says so.
+- **The stores (pull requests 131 to 136, 148 to 156, 169 and 170).** The state's company records hold a head
+  office and not the places where a company does business. Two public records do: the list of food store permits
+  and the business property tax roll. Legs N1 and N2, two stages of the build, download both, tie each store to
+  its company, and show it. On a test copy, 400 stores typed as a name and a ZIP code put the right company first
+  392 times, up from 271.
+- **The nightly refresh (decision d39).** Andres approved one program that will refresh every source each night.
+  Its first step merged that morning: each state list is stored under its own date, and a lien that the newest
+  list leaves out is closed (pull requests 142 to 147).
+- **DBPR's files.** DBPR is the state office that licenses contractors, and its server refuses programs, so
+  Andres downloads its files by hand (question Q138). The unused download command is gone (pull request 160). A
+  file saved in one folder on the Mac is now checked, dated and uploaded by itself (pull requests 161 and 167).
+- **The state's file server.** A small program on Railway asks each publisher for its newest file names (pull
+  requests 164 and 168). Three publishers answered it. The server that holds the company, lien and trade name
+  lists let it in and then hung up.
+- **How changes go live (decision d40).** Until Dec 31, 9 PM Eastern, Claude merges a finished change when five
+  conditions hold (`REVIEW.md`). Andres is asked first about six kinds of decisions. After every release GitHub
+  runs 23 checks on the live site and opens an issue when one fails (pull requests 162 and 163). Three short
+  pages, `docs/PRODUCT.md`, `docs/DESIGN.md` and `docs/SECURITY.md`, say what Datum is for, how it looks and what
+  it guards against (pull request 165).
+- **Smaller changes that day.** The header and the landscape fill the window (pull request 130). A closed lien
+  leaves the count of flags and is named beside it (pull requests 157 and 158). 2,573 names show their real
+  apostrophe (pull request 174). A report lists the company's stores (pull request 177).
+- **What a day on Railway costs.** The first full day used $0.31, about $9 a month, and the plan's $20 covers it.
+  The model that reads the notes cost $0.11 for the first 514 searches, about $0.0002 each. Pull request 176 made
+  `docs/deploy_railway.md` say what was really done.
+- **The bug hunt (decision d43).** Reports were worked out again from the state's own files, and five kinds of
+  line misled. For example, 245 liens past their expiration date still counted as open, and some licenses stood
+  on the wrong company. Andres said yes to all five corrections (pull requests 179, 181 and 182). A sixth fault
+  needed no answer: from 7 PM on, a report carried tomorrow's date (pull request 178).
+- **The pages, at night.** A search that fits one company shows that one alone (decision d42). The Back button
+  returns to the list (d44). A card shows its source and one short reason (d45). A report opens with four facts
+  (d46). A card says when the typed street may be another one (d47), and has a button that opens the report
+  (d48).
+- **What it taught.** The first correction of the deploy guide missed two settings of the live app. A guide has
+  to be compared with the settings page itself.
+
+### Day 17 — 2026-12-25: the stores go live, and a misspelled name finds its company
+
+- **The short version.** Local stores are in the live search since about 2:30 PM Eastern. By the evening the
+  right company stood first for 943 of 1,000 test notes that give a name and a place, up from 853.
+- **The load.** Andres loaded the finished tables from the Mac into the live database in about 45 minutes. The
+  table of stores holds 500,535 records, and 371,754 of them name a company. A store on two lists has two
+  records, so this is not a count of stores. The corrections of decision d43 that needed new data went live with
+  it. Repeated on the live site that day, the searches that had fallen short on Dec 23 put the right company
+  first.
+- **Who checks the links.** Andres no longer checks links by hand (question Q157). ChatGPT got 30 links between a
+  store and its company, with 9 wrong ones mixed in. It called all 9 wrong. Of the 30 it called 23 right. For the
+  other 7 the official records support the link, but for 3 of them nothing on the web confirms the company at
+  that address. Thirty links say little about a rare mistake.
+- **A release was taken back.** At 3:05 AM three sentences about what a page leaves out went live (pull request
+  192, decision d49). The live check then failed on the search "realy good beer", and pull request 194 took them
+  back nine minutes later. The cause was older: the model that reads a note took that name for a description in
+  about half of the tries. The sentences came back the same night (pull request 195).
+- **The lasting fix (pull request 197, decision d50).** When a note is read as a description and still holds a
+  name, the page keeps its question and lists the companies that go by that name.
+- **Trade names that run out on Dec 31 (pull request 202, decision d51).** 60,084 of them would have left the
+  search on Jan 1, renewed ones included, because Datum learns of a renewal only from the state's January list.
+  They stay, with a note that gives the date.
+- **The new last step of the search (pull requests 205 to 208, decision d53).** Andres's goal is the right
+  company in first place for 90% of reasonable searches. The search now looks for similar names in the typed
+  place, and adds up how well name and place agree. On two sets of 1,000 test notes the right company came first
+  943 and 937 times, up from 853 and 850. An earlier version had been scored on both sets, so they are no longer
+  new to it. An invented name with a city lists somebody more often than before, 15 of 20 tries, up from 10.
+- **Stores near the typed ZIP code (pull request 210, decision d54).** When nobody in the typed place has a name
+  like the typed one, the search also looks in the ZIP codes within 25 miles. For 164 misspelled chains without a
+  store in the typed ZIP code, the right or a local company came first 82 times, up from 67. The two sets of
+  1,000 notes gave the same scores as before.
+- **How fast it is (pull request 209).** A search's answer now says how long the model and the database each
+  took. Andres's next goal is an average under 2 seconds.
+- **Smaller changes.** A typed suite puts the store in that unit first (pull request 201). The search box says
+  that a city or a ZIP code helps (pull request 196). The guide for loading the live database matches the load of
+  that day (pull request 203).
+- **The review rule (pull request 204, decision d52).** Review rounds alone no longer bring a change to Andres.
+  After three rounds the author steps back, tries once more in another way, or drops the change.
+- **The study notes.** `CONCEPTS.md` gains a section on ETL, ELT and reverse ETL, because Andres asked why the
+  load into the app's database isn't plain ETL.
+
 ---
 
 ## Next
@@ -719,41 +810,38 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
 Dates are targets, not deadlines. When work slips, the dates move and the scope stays. The launch
 estimate is Dec 28, 2026. It was Dec 25 until Andres asked for local stores in the search first.
 
-1. Load the food permits and the tax roll into Snowflake (script 30).
-2. Build leg N2: tie each store to its company, and show it.
-3. Open the food department's disclaimer page once, by hand (Q156).
-4. Finish docs/deploy_railway.md: step 11, the check of the cost.
-5. Correct docs/deploy_railway.md and the questions that name site/.
-6. Repeat the Dec 23 searches once the app holds the stores.
-7. Load the newest tax liens and trade names beside the stores.
-8. Say on the card why a lien closed when its release has no date.
-9. Compare five reports with their official pages by hand.
-10. Open the live app on an iPhone.
-11. Correct the home page claims listed in pull request 130.
-12. Upload DBPR's files from one watched folder on the Mac.
-13. See which state servers answer a program on Railway.
-14. Give the nightly refresh its own tables and its own login.
-15. Build the program that refreshes every source (decision d39).
-16. Publish the finished tables from Railway, in one swap.
-17. Switch on the nightly refresh and its alarm, after a second yes.
-18. Show a closed company as closed within days (the events file).
-19. Make the name search forgive a one-letter typo (question Q114).
-20. Test a model call that picks among the closest companies.
-21. Rank a trade name above an exact name, with a card sentence.
-22. Copy seven DBPR license type names into the seed by hand.
-23. Answer question Q125 on a shortlist of inactive exact names.
-24. Say in the app design brief that a shortlist has a rule group.
-25. Say in both app briefs and the MVP plan which pages may be listed.
-26. Read dotted legal endings such as P.A. and L.L.P. in a name search.
-27. Load a newer DBPR construction file before Aug 31, 2027.
-28. Tag version 0.1.0; refresh README.md and docs/PROJECT_CONTEXT.md.
-29. Log how long the model call and the database each take in a search.
-30. Check the 11 new draft cases and grow the test set toward 50.
-31. Keep customer outreach running beside the build.
-32. Decide whether a report or address card may print a care-of name.
-33. Revisit question Q145 with the lawyer review.
-34. Keep the secrets hook on in sessions started in a subfolder.
-35. Google Maps listing as a confirmation hint (after launch).
+1. Bring the average live search under 2 seconds.
+2. Correct the home page claims listed in pull request 130.
+3. Open the live app on an iPhone.
+4. Open the food department's disclaimer page once, by hand (Q156).
+5. Compare five reports with their official pages by hand.
+6. Decide by Dec 31 whether Claude keeps merging (decision d40).
+7. Read the five test visits, then stop them (docs/refresh_railway.md).
+8. Score the saved test notes again with the stores loaded.
+9. Load the state's January lien and trade name lists (decision d51).
+10. Say on the card why a lien closed when its release has no date.
+11. Give the nightly refresh its own tables and its own login.
+12. Build the program that refreshes every source (decision d39).
+13. Publish the finished tables from Railway, in one swap.
+14. Switch on the nightly refresh and its alarm, after a second yes.
+15. Show a closed company as closed within days (the events file).
+16. Check one-word names with a typo and no place typed (question Q114).
+17. Test a model call that picks among the closest companies.
+18. Rank a trade name above an exact name, with a card sentence.
+19. Settle Q161 and Q162, on when one company is shown alone.
+20. Copy seven DBPR license type names into the seed by hand.
+21. Answer question Q125 on a shortlist of inactive exact names.
+22. Say in the app design brief that a shortlist has a rule group.
+23. Say in both app briefs and the MVP plan which pages may be listed.
+24. Read dotted legal endings such as P.A. and L.L.P. in a name search.
+25. Load a newer DBPR construction file before Aug 31, 2027.
+26. Tag version 0.1.0; refresh README.md and docs/PROJECT_CONTEXT.md.
+27. Check the 11 new draft cases and grow the test set toward 50.
+28. Keep customer outreach running beside the build.
+29. Decide whether a report or address card may print a care-of name.
+30. Revisit question Q145 with the lawyer review.
+31. Keep the secrets hook on in sessions started in a subfolder.
+32. Google Maps listing as a confirmation hint (after launch).
 
 Later: a lawyer's review of the questions under "Needs a lawyer before launch", which is no longer a launch
 step because on Dec 10, 2026 Andres decided the MVP needs no paid legal review; and an automatic check of
