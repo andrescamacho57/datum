@@ -111,7 +111,7 @@ def test_the_page_of_matching_rules_says_so():
     text = " ".join(line for _, lines in site_text.MATCHING_SECTIONS for line in lines)
     assert "When the name as Datum read it ends in a road, Datum takes that road for a street if a location by the rest of the name is on record on it, in or near the place you typed" in text
     assert "An active company's principal address on that road counts too, when the company has exactly the rest of the name or few others share its words." in text
-    assert "or on the road you typed without a house number" in text
+    assert "those on a road you typed without a house number come first" in text
 
 
 def test_the_principal_address_of_an_active_company_counts_as_a_store_does():

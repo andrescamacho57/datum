@@ -1033,7 +1033,7 @@ def spellings_of(city: str) -> list[str]:
 
 
 def fitting_first(backend: PlacesBackend, found: Found, business_name: str, city: str, zip_code: str, street: str) -> list[Candidate]:
-    """The list with the companies in front that fit the typed name and place (label_group). Inside a group the order stays.
+    """The list with the companies in front that fit the typed name and place (label_group). Inside a group the order stays, but for a typed road (on_the_road_first).
 
     This decides who is among the few a page shows. The page then asks label_group() once more
     with the labels it prints, so its order and its labels can't tell two stories.
@@ -1041,7 +1041,8 @@ def fitting_first(backend: PlacesBackend, found: Found, business_name: str, city
     numbers = [candidate.company.document_number for candidate in found.pool if candidate.company.status_code == "A"]
     places = backend.of_companies(numbers, city, zip_code) if numbers else []
     sites: dict[str, tuple[Site, ...]] = {}
-    for site in nearest_first(places, place_typed(backend, places, city, zip_code, street), Sign.read(business_name)):
+    typed = place_typed(backend, places, city, zip_code, street)
+    for site in nearest_first(places, typed, Sign.read(business_name)):
         sites[site.document_number] = sites.get(site.document_number, ()) + (site,)
     read = replace(found, sites=sites)
     fits = what_fits(read, business_name, city, zip_code, street)
