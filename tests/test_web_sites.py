@@ -1099,8 +1099,9 @@ def test_an_address_lists_the_typed_unit_then_the_companies_there_and_then_the_o
     assert '<span class="unseen">Location on record: </span>' in page.text   # read aloud, an address says which kind it is
     assert words(re.sub(MORE_SOURCES, "", page.text, flags=re.DOTALL)).count("INVENTED SIGN") == 1    # said on its company's card, and not a second time below
     unit, *_, last = cards(page.text)
-    assert f'<a href="/company/{CHAIN}">INVENTED AIR CONDITIONING, LLC</a>' in unit and "Active with the state" in unit
-    assert f'<p class="open-report"><a href="/company/{CHAIN}">Open the report<span class="unseen"> for INVENTED AIR CONDITIONING, LLC</span></a></p>' in unit and "open-report" not in last   # the company's name, and no token
+    link = re.search(rf'<a href="(/company/{CHAIN}\?at=0&amp;from=[^"]+)">INVENTED AIR CONDITIONING, LLC</a>', unit).group(1)
+    assert "Active with the state" in unit
+    assert f'<p class="open-report"><a href="{link}">Open the report<span class="unseen"> for INVENTED AIR CONDITIONING, LLC</span></a></p>' in unit and "open-report" not in last   # the company's name, and which location was picked
     assert 'form="sunbiz-unit-1"' in unit and 'id="sunbiz-unit-1"' in unit   # its own form, so two links to one company never share an id
     in_view, fold = unit.split('<details class="fold more-sources">')
     assert "Sources Florida food store permit 9001 ↗ Fetched Dec 24, 2026 Florida Division of Corporations (Sunbiz) record, document number T26000000001 ↗ Fetched about Oct 22, 2026" in words(in_view)

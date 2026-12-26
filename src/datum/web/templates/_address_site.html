@@ -1,10 +1,10 @@
 {% import "_links.html" as links with context %}<article>
-{# A business at a typed address (leg N2). Its name links to the report of the company that runs it, opened by document number:
-   the report's line about an address search speaks of principal addresses, and this company was not found by one. #}
+{# A business at a typed address (leg N2). Its name links to the report of the company that runs it, which begins with this location
+   and leads back to the page (`opens`, in app.py). #}{% set address = "/company/" ~ opens[site] ~ "&from=" ~ token if site.company else "" %}
 <h{{ level }} class="as-recorded">{{ site.name.text }}</h{{ level }}>
 {{ links.address_row(site.street, site.place, w.SITE_ANYWHERE) }}
-{% if site.company %}<p class="site-company"><span class="label">{{ w.LABEL_COMPANY }}:</span> <a href="/company/{{ site.document_number }}">{{ site.company.text }}</a> <span class="tag soft">{{ site.status.text }}</span></p>
-{{ links.open_report("/company/" ~ site.document_number, site.company.text) }}{% else %}<p class="note">{{ w.SITE_WITHOUT_A_COMPANY }}</p>
+{% if site.company %}<p class="site-company"><span class="label">{{ w.LABEL_COMPANY }}:</span> <a href="{{ address }}">{{ site.company.text }}</a> <span class="tag soft">{{ site.status.text }}</span></p>
+{{ links.open_report(address, site.company.text) }}{% else %}<p class="note">{{ w.SITE_WITHOUT_A_COMPANY }}</p>
 {% endif %}{{ links.site_sources(site, form_key) }}
 {% if site.company %}{{ links.sunbiz_form(site.company, site.document_number, form_key) }}{% endif %}
 </article>

@@ -371,7 +371,8 @@ def test_the_words_of_the_redesigned_card_are_held_here_as_literal_text_and_hold
     assert {name: text for name, text in vars(wording).items() if name.startswith("WHY_") and isinstance(text, str)} == sentences   # these, and no other
     assert wording.REASONS_LEAVE_OUT == 'The reasons below leave out "the", "and" and legal endings such as LLC, INC and COMPANY.'
     on_the_card = {"CARD_PLACE_BY_TRADE": "The place matches through its trade name, which was registered {registered}.", "CARD_PLACE_BY_SITE": "The place matches through another location on record.",
-                   "CARD_NAME_BY_SITE": "The name matches through {name}, a location on record.", "CARD_SIMILAR_BY_SITE": "The similar name is {name}, a location on record."}
+                   "CARD_NAME_BY_SITE": "The name matches through {name}, a location on record.", "CARD_SIMILAR_BY_SITE": "The similar name is {name}, a location on record.",
+                   "CARD_NAME_BY_TRADE": "The name matches through {name}, another registered trade name."}
     assert {name: text for name, text in vars(wording).items() if name.startswith("CARD_")} == on_the_card
     assert (wording.MAILS_TO_ZIP, wording.MAILS_TO_CITY, wording.NAMES_COUNTY) == ("with a mailing address in ZIP code {zip_code}", "with a mailing address in {city}", "with {county} as its county")
     whole = [*wording.WHY_NAME.values(), *wording.WHY_TRADE_NAME_AND_PLACE.values(), *sentences.values(), *on_the_card.values()]
