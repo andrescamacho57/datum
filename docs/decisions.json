@@ -446,5 +446,37 @@
   "why": "Andres's answer of Dec 26, 2026, on the third day of the trial: \"I want you to keep merging without asking me. So let's move on past the free trial.\" They decided before the scorecard of the trial week.",
   "status": "Approved",
   "revisit": "Thursday, December 31, 2026, when Andres sees the scorecard of the first week. After that, whenever a merged change had to be taken back or a live check failed."
+ },
+ {
+  "id": "d56",
+  "date": "Dec 26, 2026",
+  "decision": "A card and its report name the store at the typed place. A chain registers the name of each store, and the search can match the name of any one of them. When that trade name carries another store's number than the location the card begins with, it leaves the \"Trades as\" line, and the location's own name on record stands there. A number that was typed stays. A trade name with no number stays, and so does one that alone says why the company is on the list, as with a franchise whose shop is on no list Datum reads. When no location leads the card, or the leading one has no number on record, and the company's own registered name holds the typed words, a trade name with a # or a word such as STORE in front of its number is left out too. A sentence that rests on a trade name which left the line says that name. The report begins with the location its card began with, and with its source, above the principal address. A location opened from an address page keeps that location and the way back to the results. A report shows five trade names, the one in its \"Trades as\" line and those of the store above first, and the rest wait behind their count.",
+  "why": "A review of Dec 26, 2026 typed a chain and the address of one store. The card named another store right above that address, and the report began with the other store and the head office in another city. Andres said the same day to fix what the review found.",
+  "status": "Approved",
+  "revisit": "When a list of store openings and closings is loaded, or when somebody reports a store under a wrong number."
+ },
+ {
+  "id": "d57",
+  "date": "Dec 26, 2026",
+  "decision": "The search box has a microphone. A visitor taps it, speaks, checks the words in the box and taps Search. The browser's own speech recognition does the work, so it is free and Datum never gets a recording. Depending on the browser, the voice goes to a speech service such as Google's or Apple's, and the privacy page says so. The page never searches by itself after somebody spoke.",
+  "why": "Andres asked for it on Dec 26, 2026, so that people don't have to type, and said yes the same day after reading how it works and what was tested. In a test with computer-made speech, 40 searches in a clear American voice gave the same first company as typing in 30 cases, and 20 of 40 with a Spanish accent, which is why the visitor checks the words first. On the same 120 recordings the free service wrote 65 exactly right, and an open model that paid services sell wrote 69. A paid service would also need a key and would send recordings through Datum.",
+  "status": "Approved",
+  "revisit": "When real visitors report misheard names, or when many of them use a browser that can't listen."
+ },
+ {
+  "id": "d58",
+  "date": "Dec 26, 2026",
+  "decision": "The card and the report say so when the typed ZIP code is on none of the records Datum compared: \"The ZIP code may be different. You typed ZIP code 33101. The state has ZIP code 33426.\" It is compared with every ZIP code on record for the company, and there is no line when a location is near it. After a search by address it is compared with the records at that address and with the principal address, and only the report has the line, because the page can't list every record there. The label and the order of the list stay as they were. A company whose label says that only the name matches gets no line, because the label says it. When nothing in a list of several companies has the typed ZIP code or is near it, the page says it once, above the cards, and each report has its own line. A report opened after a name found nobody says that no company with a close name was found, with that name as Datum read it. A typed suite that is not on record still gets no warning.",
+  "why": "A review of Dec 26, 2026 typed a wrong ZIP code whose warning was gone from the report, and an invented name with a real address led to a report that said nothing of the name. Andres said the same day to fix what the review found. The review also typed a wrong suite. Two ways to warn about it were built, one that said the suite may be different and one that asked the reader to check it, and six reviews each found right suites that got the line. Records leave a suite out, keep it on a second line, or hold a building or the end of a range of house numbers in its place, and people type ranges too. So it was dropped, as REVIEW.md asks.",
+  "status": "Approved",
+  "revisit": "When a reader says that the line appeared for the right ZIP code, or when a source says which part of its address is the suite."
+ },
+ {
+  "id": "d59",
+  "date": "Dec 26, 2026",
+  "decision": "A note that names the business that pays and another one at the job site gets a question, \"Which business should Datum check?\", with both names and a button for each. No company is listed before the answer. Plain code decides from the words of the note, such as \"bill to\" and \"job site\", whether it is read in two parts, and the model then reads both parts in one call. When only one of the two is a business, Datum searches for that one and says what the search leaves out: the job site's address, or that it read no business name for who pays. One business in both parts is searched as usual.",
+  "why": "A review of Dec 26, 2026 typed such notes, and each time Datum looked up one of the two businesses, most often the job site, and said nothing of the other. The one that pays is the one a contractor most needs to check. Andres said the same day to fix it with this question. Datum could have picked the payer by itself, but a note can also ask about the site, and a silent choice was the fault.",
+  "status": "Approved",
+  "revisit": "When a reader's note with two businesses is still read as one, or when an ordinary search gets the question."
  }
 ]

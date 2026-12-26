@@ -2,8 +2,8 @@
 
 Why it exists: the tests never call the model, so they can't say whether the prompt of
 src/datum/extract_two.py works. This does, on the invented notes of
-tests/fixtures/two_businesses/notes.csv, each with the answer it should give. Every reply is
-saved beside them, and tests/test_two_businesses.py replays the saved ones.
+tests/fixtures/two_businesses/notes.csv, each with the answer it should give. Three runs on
+Dec 26, 2026 gave 118 right readings of 120 (docs/model_policy.md).
 
     python scripts/read_two_businesses.py
 
@@ -11,7 +11,6 @@ It needs ANTHROPIC_API_KEY and makes one paid call per note, about $0.01 for all
 """
 
 import csv
-import json
 import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -37,19 +36,10 @@ def main() -> int:
 
     from datum.extract_two import extract_note
 
-    client, replies = anthropic.Anthropic(), {}
+    client = anthropic.Anthropic()
 
     def ask(row):
-        class Kept:                         # hands the call on, and keeps the text of the reply
-            messages = None
-
-            def create(self, **request):
-                response = client.messages.create(**request)
-                replies[row["case"]] = next((block.text for block in response.content if block.type == "text"), "")
-                return response
-        kept = Kept()
-        kept.messages = kept
-        return differs(row, extract_note(kept, row["note"]))
+        return differs(row, extract_note(client, row["note"]))
 
     rows = list(csv.DictReader((FOLDER / "notes.csv").open(newline="")))
     with ThreadPoolExecutor(4) as pool:
@@ -58,7 +48,6 @@ def main() -> int:
         if faults:
             print(f"{row['case']}. {row['note']}\n     " + "\n     ".join(faults))
     print(f"{sum(not faults for faults in wrong)} of {len(rows)} notes read as they should be")
-    (FOLDER / "replies.json").write_text(json.dumps({row["case"]: json.loads(replies[row["case"]]) for row in rows}, indent=1, ensure_ascii=False) + "\n")
     return 0
 
 

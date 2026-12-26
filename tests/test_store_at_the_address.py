@@ -15,7 +15,7 @@ import pytest
 
 import report_fixtures as fx
 from datum import wording
-from datum.places import FakePlaces, Sign, Site
+from datum.places import FakePlaces, Site
 from datum.report_builder import TradeNameRow, names_another_store
 from datum.search import TradeName
 from test_web import client_for, make
@@ -35,10 +35,10 @@ def row(trade):
 
 
 def searched(trade, places=(STORE, MIAMI), company=OWNER, others=(), **typed):
-    """The one card and the report it opens, for a search that matched this registered trade name."""
+    """The one card and the report it opens, for a search that matched this registered trade name, or the company's own name when it is None."""
     note = {"business_name": "Invented Air", "city": "", "street": "", "is_specific": True, **typed}
-    app, _ = make(extract=lambda text: dict(note), companies=[company], by_name=[], trade_names=[(company, trade)],
-                  places=FakePlaces(list(places), [company], MIDDLES), report_trade_names={"trade_names": {CHAIN: [row(name) for name in (trade, *others)]}})
+    app, _ = make(extract=lambda text: dict(note), companies=[company], by_name=[] if trade else [company], trade_names=[(company, trade)] if trade else [],
+                  places=FakePlaces(list(places), [company], MIDDLES), report_trade_names={"trade_names": {CHAIN: [row(name) for name in (trade, *others) if name]}})
     browser = client_for(app)
     card = cards(browser.post("/search", data={"note": "a note"}).text)[0]
     return words(card), browser.get(re.search(r'href="(/company/[^"]+)"', card).group(1).replace("&amp;", "&")).text
@@ -91,7 +91,36 @@ def test_a_card_whose_location_has_another_name_and_number_says_which_name_match
     market = replace(MIAMI, place_name="FERN MARKET #12", name_key="FERN MARKET")
     card, _ = searched(registered("QUILL BURGERS #1017"), places=(market,), company=HOLDING, business_name="quill burgers", zip_code="33101")
     assert "Trades as" not in card and "FERN MARKET #12 7 Invented Ave" in card
-    assert "The name matches through QUILL BURGERS #1017, another registered trade name. (Source: Florida Division of Corporations fictitious name registration X26000900001" in card
+    assert "The name matches through QUILL BURGERS #1017, a registered trade name. (Source: Florida Division of Corporations fictitious name registration X26000900001" in card
+
+
+def test_a_misspelled_name_beside_a_store_of_another_name_is_said_too():
+    market = replace(MIAMI, place_name="FERN MARKET #12", name_key="FERN MARKET")
+    card, _ = searched(registered("QUILL BURGERS #1017"), places=(market,), company=HOLDING, business_name="quil burgers", zip_code="33101")
+    assert "Similar name" in card and "The similar name is QUILL BURGERS #1017, a registered trade name." in card
+
+
+@pytest.mark.parametrize("registration, typed, said", [
+    ({"mailing_zip": "33101"}, {"zip_code": "33101"}, "with a mailing address in ZIP code 33101"), ({"mailing_city": "MIAMI"}, {"city": "miami"}, "with a mailing address in Miami")])
+def test_a_sentence_about_a_trade_name_that_left_the_pill_says_which_one(registration, typed, said):
+    """ "Its trade name" under "Trades as INVENTED AIR #2" would be read as #2's."""
+    card, _ = searched(replace(registered("INVENTED AIR #1017"), **registration), **typed)
+    assert "Trades as INVENTED AIR #2" in card
+    assert f"The place matches through its trade name INVENTED AIR #1017, which was registered {said}." in card
+    stays, _ = searched(replace(registered("INVENTED AIR EXPRESS"), **registration), **typed)
+    assert f"The place matches through its trade name, which was registered {said}." in stays
+
+
+@pytest.mark.parametrize("typed", [{"zip_code": "33426"}, {"street": "1 invented way"}])
+@pytest.mark.parametrize("registration", [replace(registered("INVENTED AIR #1017"), mailing_zip="33426"), None])
+def test_no_store_stands_in_the_pill_above_the_principal_address(registration, typed):
+    card, report = searched(registration, places=(MIAMI,), company=replace(OWNER, principal_zip="33426"), **typed)
+    assert "Trades as" not in card and "Trades as" not in head(report) and "INVENTED AIR #2 7 Invented Ave" in card
+
+
+def test_a_company_with_no_principal_address_gets_no_empty_label():
+    _, report = searched(registered("INVENTED AIR #1017"), company=replace(OWNER, principal_address_1=None, principal_address_2=None, principal_city=None), zip_code="33101")
+    assert "7 Invented Ave" in head(report) and wording.LABEL_ADDRESS not in head(report)
 
 
 @pytest.mark.parametrize("trade, typed, on_record, explained, another", [
@@ -99,10 +128,11 @@ def test_a_card_whose_location_has_another_name_and_number_says_which_name_match
     ("STUDIO 54", "studio 54", "STUDIO #7", True, False), ("STUDIO 54", "studio", "STUDIO", True, False),       # 54 may be a part of the name, and nothing here says otherwise
     ("CINEMARK PALACE 20", "cinemark", "CINEMARK USA INC", True, False),
     ("PUBLIX #1017", "publix", None, True, True), ("PUBLIX #1017", "publix", None, False, False), ("PUBLIX #1017", "publix 01017", None, True, False),
+    ("INVENTED AIR #1", "invented air 1", "INVENTED AIR #2", True, False), ("INVENTED AIR #1", "invented air no 1", "INVENTED AIR #2", True, False), ("WALMART #4621", "walmart 4621 supercenter", "WALMART #3309", True, False),   # a typed number stays, however it was typed
 ])
 def test_which_numbers_belong_to_another_store(trade, typed, on_record, explained, another):
     site = Site((replace(STORE, place_name=on_record),)) if on_record else None
-    assert names_another_store(trade, Sign.read(typed), site, explained) is another
+    assert names_another_store(trade, typed, site, explained) is another
 
 
 # --- A location opened from an address page -------------------------------------------------------
@@ -115,7 +145,7 @@ def test_a_location_opened_from_an_address_page_leads_its_report_and_the_way_bac
     report = browser.get(re.search(rf'href="(/company/{CHAIN}[^"]+)"', page).group(1).replace("&amp;", "&")).text
     assert "Location on record INVENTED AIR #2 7 Invented Ave Miami, FL 33101 Source: Florida food store permit 9002" in head(report) and wording.BACK_TO_RESULTS in report
     line = words(report[report.index(wording.LABEL_IDENTIFIED):])
-    assert 'from the city "Miami", the street "7 invented ave" · found by a location on record that matches the address' in line and "found by its principal address" not in line
+    assert 'from the city "Miami", the street "7 invented ave" · chosen by the user from the locations on record listed for that address.' in line and "found by its principal address" not in line
 
 
 def test_each_location_of_one_company_opens_its_own():
@@ -126,8 +156,11 @@ def test_each_location_of_one_company_opens_its_own():
 
 @pytest.mark.parametrize("at", ["7", "x", "0' OR 1=1"])
 def test_a_link_to_a_location_that_is_not_on_the_page_says_only_how_the_company_was_opened(at):
-    browser = client_for(make(companies=[OWNER])[0])
-    report = browser.get(f"/company/{CHAIN}", params={"from": "nothing", "at": at})
+    companies = fx.load_companies()
+    note = {"business_name": "", "city": "Miami", "street": "7 invented ave", "is_specific": False}
+    browser = client_for(make(extract=lambda text: dict(note), companies=companies, places=FakePlaces([MIAMI], companies, MIDDLES))[0])
+    token = re.search(r"from=([\w-]+)", browser.post("/search", data={"note": "a note"}).text).group(1)
+    report = browser.get(f"/company/{CHAIN}", params={"from": token, "at": at})
     assert report.status_code == 200 and wording.IDENTIFIED_BY_NUMBER in words(report.text)
 
 

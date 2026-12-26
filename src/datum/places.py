@@ -294,28 +294,6 @@ def unit_key(unit: str | None) -> str:
     return re.sub("[^A-Z0-9]", "", (unit or "").upper()).lstrip("0")
 
 
-def unit_typed(street: str, unit: str = "") -> str:
-    """The unit as somebody typed it, "Suite 999": beside the street, or at the end of its line. "" when none was typed."""
-    line, key = split_unit(street)
-    whole = street.strip()
-    return unit.strip() or (whole[len(line):].strip(" ,.") if whole.upper().startswith(line) else key)
-
-
-def holds_unit(text: str, unit: str) -> bool:
-    """Whether an address, from behind its house number on, may hold this unit: as a word of it, as a part of BLDG 4-200, or inside 100-110.
-
-    It would rather say yes, because its one use is to doubt the unit when the answer is no.
-    """
-    key = unit_key(split_unit(f"1 {unit}")[1])
-    for word in re.sub(r"^\s*[0-9]+", "", text.upper()).replace("#", " ").replace("&", " ").split():
-        parts = [unit_key(part) for part in word.split("-")]
-        if key in (unit_key(word), *parts):
-            return True
-        if len(parts) == 2 and key.isdigit() and all(part.isdigit() for part in parts) and int(parts[0]) <= int(key) <= int(parts[1]):
-            return True
-    return False
-
-
 # --- Sites and distances -------------------------------------------------------------------------
 
 def same_town(one: Place, other: Place) -> bool:
@@ -762,13 +740,12 @@ def another_on_second_line(alone: str, listed: list[Candidate], found: Found, ci
 def place_that_fits(found: Found, candidate: Candidate, fit: Fit, city: str = "", zip_code: str = "", street: str = "") -> bool | str:
     """How a card's label says that the place agrees: True, False, "apart" for a location under another name, or, when no record is at the typed street, "city" or "area".
 
-    "city" stands when a record names the typed city, also when no street was typed and the typed ZIP code is on no record. "area" is the rest: the ZIP code, the
+    "city" stands when a record names the typed city. "area" is the rest: the ZIP code, the
     county, or a location within NEAR_MILES. It words the label and moves nobody (d47).
     """
     if fit.agrees is not True:
         return "apart" if fit.agrees is None else False
-    on_street = has_typed_street(found, candidate, city, zip_code, street)
-    if on_street or on_street is None and not (city.strip() and zip_on_no_record(found, candidate, zip_code)):   # the typed city agrees and the typed ZIP code doesn't: the label says which
+    if has_typed_street(found, candidate, city, zip_code, street) is not False:
         return True
     number = candidate.company.document_number
     towns = [candidate.company.principal_city, candidate.trade_name and candidate.trade_name.mailing_city]
@@ -906,6 +883,7 @@ class AtAddress:
     in_unit: tuple[Site, ...] = ()          # the sites on record in that unit
     others: tuple[Site, ...] = ()           # every other site at the address, in the order of their units
     left_out: tuple[Site, ...] = ()         # the sites whose company is not active, which a page counts and does not list (without_inactive)
+    measured_from: str = ""                 # what a site is near to, as in Found
 
 
 def words_on_record(line: str) -> list[str]:
@@ -953,7 +931,7 @@ def sites_at(backend: PlacesBackend, street: str, city: str = "", zip_code: str 
         return (not site.first("unit"), not digits, int(digits or 0), site.first("unit"), site.records[0].place_name, site.records[0].place_id)
 
     in_unit = tuple(site for site in sites if unit_key(unit) and any(unit_key(record.unit) == unit_key(unit) for record in site.records))
-    return AtAddress(unit, in_unit, tuple(sorted((site for site in sites if site not in in_unit), key=by_unit)))
+    return AtAddress(unit, in_unit, tuple(sorted((site for site in sites if site not in in_unit), key=by_unit)), measured_from=typed.measured_from)
 
 
 def companies_of(backend: PlacesBackend, sites: tuple[Site, ...]) -> dict[str, Company]:
@@ -968,7 +946,7 @@ def without_inactive(at: AtAddress, companies: dict[str, Company]) -> AtAddress:
         return not site.document_number or site.document_number in companies and companies[site.document_number].status_code == "A"
     in_unit, others = tuple(filter(stays, at.in_unit)), tuple(filter(stays, at.others))
     left_out = tuple(site for site in at.in_unit + at.others if not stays(site))
-    return AtAddress(at.unit, in_unit, others, left_out)
+    return AtAddress(at.unit, in_unit, others, left_out, at.measured_from)
 
 
 def address_order(active: tuple[Company, ...], at: AtAddress) -> list[str]:

@@ -74,6 +74,15 @@ Prompt v7 of `src/datum/extract.py` asks for less thought than prompt v6 did. In
 - **What the numbers can't show.** The prompt was tuned on the practice and the synthetic notes, so only the two hidden sets are a fair test, and earlier versions of the search and of this prompt had been scored on those too.
 - **What did not help.** Nearly the same prompt with `medium` effort was slower, `low` effort without the copied note scored a little below prompt v6, and prompt caching saved no time.
 
+### A note that names two businesses (Dec 26, 2026)
+
+A note such as "Bill to Quil Fern Company. Job site is Zentriq Plumbing, Ocala" names the business that pays and another one at the job site. Plain code finds such a note by its words, and then `src/datum/extract_two.py` reads it with a prompt of its own, in place of the ordinary one. It is still one call per note, by the same model at the same effort.
+
+- **How well it reads.** Forty invented notes in English and Spanish, `tests/fixtures/two_businesses/notes.csv`, were read three times from Andres's Mac with `python scripts/read_two_businesses.py`. In 118 of 120 readings every field of both parts was right. Once "The" was left off a hotel's name, and once the business that pays was lost. In that last case the page says that no name was read for who pays.
+- **What it can't show.** The prompt was changed after a first run on 30 of these notes, which gave 25 right, so this is no hidden set. Real notes will be written in more ways.
+- **Ordinary searches are untouched.** None of 3,800 saved notes, and none of 2.6 million company names, has the words that lead here.
+- **Cost.** About $0.0003 a note, as for the ordinary reading.
+
 ### What the commits show
 
 The table above says what was decided. The commits show what ran, because Claude ends a commit message with a `Co-Authored-By` line that names its model. This command counts those lines:

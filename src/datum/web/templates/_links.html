@@ -68,12 +68,12 @@
 {% endfor %}</ul>
 {%- endmacro %}
 {# What was typed beside what is on record, where the two may differ (decision d47). A card and a report say it in the same lines. #}
-{% macro differences(shown) %}{% for line in ([shown.different] if shown.different else []) + shown.also_different|list %}<p class="different"><strong>{{ line.headline }}</strong><br>{{ line.detail.text }}</p>
+{% macro differences(shown) %}{% for line in (shown.different, shown.different_zip) if line %}<p class="different"><strong>{{ line.headline }}</strong><br>{{ line.detail.text }}</p>
 {% endfor %}{% endmacro %}
 {# The next step on a card. The name behind it is only read aloud, because a list has this link once per company. #}
 {% macro open_report(address, name) %}<p class="open-report"><a href="{{ address }}">{{ w.OPEN_REPORT }}<span class="unseen"> {{ w.OPEN_REPORT_ALOUD.format(name=name) }}</span></a></p>
 {% endmacro %}
 {# What the search looked for, as the extraction step read it, and a way to the same words in the box below (decision d48). The typed note itself is never shown. No script: a browser puts the cursor in a box that a link points to. #}
 {% macro read_back(words) %}<p class="read-back"><span class="as-recorded">{{ w.READ_BACK.format(words=words) }}</span> <a href="#note">{{ w.EDIT_SEARCH }}<span class="unseen"> {{ w.EDIT_SEARCH_ALOUD }}</span></a></p>
-{% if site_left_out %}<p class="note">{{ site_left_out }}</p>
+{% if left_out_note %}<p class="note">{{ left_out_note }}</p>
 {% endif %}{% endmacro %}

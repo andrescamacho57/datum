@@ -433,7 +433,6 @@ MAY_BE_DIFFERENT = {(True, False): "The street may be different.", (False, True)
 DIFFERENT_PRINCIPAL = "You typed {typed}. The state has {recorded}."
 DIFFERENT_LOCATION = "You typed {typed}. Its location on record is at {recorded}."
 DIFFERENT_LOCATION_ZIP = "You typed {typed}. Its location on record is in {recorded}."
-UNIT_MAY_BE_DIFFERENT = "The suite or unit may be different."
 ZIP_MAY_BE_DIFFERENT = "The ZIP code may be different."
 A_ZIP_CODE = "ZIP code {zip_code}"
 CHECK_THE_STREET = "Check the street."             # the record's street line is one that a card may not print (question Q140), so there is nothing to put beside the typed one (decision d49)
@@ -478,7 +477,8 @@ NAMES_COUNTY = "with {county} as its county"
 CARD_PLACE_BY_TRADE = "The place matches through its trade name, which was registered {registered}."
 CARD_PLACE_BY_SITE = "The place matches through another location on record."
 CARD_NAME_BY_SITE = "The name matches through {name}, a location on record."
-CARD_NAME_BY_TRADE = "The name matches through {name}, another registered trade name."
+CARD_NAME_BY_TRADE = "The name matches through {name}, a registered trade name."
+CARD_SIMILAR_BY_TRADE = "The similar name is {name}, a registered trade name."
 CARD_SIMILAR_BY_SITE = "The similar name is {name}, a location on record."
 MATCHING_RULES_LINK = "Read the matching rules"
 YOU_TYPED = "You typed {fields}."
@@ -787,7 +787,7 @@ IDENTIFIED_BY_ADDRESS = "from {fields} · found by its principal address on reco
 # and never have to be typed, and round 3 of leg D4's review had replaced every other restatement.
 # So the line says only how the company was found and picked, and identified_by_address_text()
 # follows it with ADDRESS_COMPARED itself, the one description.
-IDENTIFIED_BY_LOCATION = "from {fields} · found by a location on record that matches the address · chosen by the user from the locations listed."
+IDENTIFIED_BY_LOCATION = "from {fields} · chosen by the user from the locations on record listed for that address."
 ADDRESS_OTHERS_ONE = "1 other active company was listed with it."
 ADDRESS_OTHERS_MANY = "{count} other active companies were listed with it."
 # Rule W7 for an address: every company on the list matched equally, so the report of whichever
@@ -807,6 +807,20 @@ SKIP_TO_CONTENT = "Skip to content"
 SEARCH_BUSY = "Searching…"
 # What the Search button says from the tap until the answer arrives, which takes a second or two.
 # The search form's script, static/datum.js, puts it there, and a page with no script never shows it.
+VOICE_START = "Speak your search"
+VOICE_STOP = "Stop listening"
+VOICE_ASKING = "Starting the microphone. If your browser asks, allow it."
+VOICE_LISTENING = "Listening. Say the business's name and where it is."
+VOICE_CHECK = "Check the words, then tap Search."
+VOICE_NOTHING = "Nothing was heard. Tap the microphone and try again, or type the name."
+VOICE_BLOCKED = "Your browser couldn't use a microphone. Make sure one is connected and allowed for this page, or type the name."
+VOICE_UNABLE = "This browser can't listen right now. Type the name, or use the microphone key on your phone's keyboard."
+VOICE_KEYBOARD = "Tap the microphone on your keyboard and say the business's name and where it is, or type it."
+# The microphone in the search box (static/voice.js). VOICE_KEYBOARD is for iPhones and iPads, whose browsers can't be relied on to
+# listen, so the button opens the keyboard there. The first two are its name for a screen reader, and the others stand under the
+# box, one at a time. VOICE_CHECK is there because speech is read by ear: "Culvers" can come out as "Colvers", and one wrong letter can
+# point to another company. So the words wait in the box, and a person sends them. VOICE_BLOCKED names both causes, because Chrome gives
+# one and the same error when the microphone is not allowed and when there is none.
 SEARCH_EXAMPLE = "For example: florida power and light juno beach"
 # One example under the search box, typed the way a contractor types. A visitor may type it as it
 # stands, so it has to find an active company at once. The made-up "acme roofing jacksonville" of
@@ -1148,7 +1162,6 @@ def address_tried_text(zip_given: bool) -> str:
     return f"{NO_COMPANY_FOUND_SO_ADDRESS} {ADDRESS_ZIP_NOT_COMPARED}" if zip_given else NO_COMPANY_FOUND_SO_ADDRESS
 
 
-NO_RECORD_SHOWS_UNIT = "No address on record on this page shows {unit}."      # judged by the very addresses the page prints, so it can't be false about a record it doesn't show
 # A note that names the business that pays and another one at the job site (review of Dec 26, 2026). Until then the page showed the job site and said nothing of the other.
 WHICH_BUSINESS_HEADING = "Which business should Datum check?"
 WHICH_BUSINESS = "Your note names two businesses, and Datum checks one at a time."
@@ -1156,6 +1169,9 @@ LABEL_PAYER = "Who pays"
 LABEL_JOB_SITE = "Job site"
 CHECK_THIS_BUSINESS = "Check this business"
 JOB_SITE_LEFT_OUT = "The job site you gave, {address}, is not part of this search."
+PAYER_NOT_READ = "This search is for the job site. Datum read no business name for who pays. To check that business, search for its name alone."
+
+
 NAME_NOT_FOUND = "No company with a name close to \"{business_name}\" was found. This company is here by its address alone. Check that this is the company you mean."
 
 
@@ -1184,6 +1200,11 @@ def only_inactive_text(active: int, inactive: int) -> str:
 def address_not_found_text(house_number: str, city_given: bool) -> str:
     """The sentences for an address search that matched nobody: "No company matches.", the one description of the comparison, and what to check."""
     return (ADDRESS_NOT_FOUND_IN_CITY if city_given else ADDRESS_NOT_FOUND).format(compared=address_compared_text(house_number, city_given))
+
+
+def naming_the_trade_name(text: str, name: str) -> str:
+    """A sentence about "its trade name" with that name in it, for a card whose pill doesn't say it."""
+    return re.sub("([Ii]ts trade name)", lambda found: f"{found[1]} {name}", text, count=1)
 
 
 def identified_by_location_text(street: str, city: str, zip_code: str) -> str:

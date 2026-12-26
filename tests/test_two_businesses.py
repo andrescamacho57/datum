@@ -134,6 +134,18 @@ def test_a_payer_with_only_an_address_for_the_job_site_is_searched_without_it_an
     assert "The job site you gave, 5840 Fern Rd, Ocala, is not part of this search." in text and "INVENTED AIR CONDITIONING, LLC" in text and "may be different" not in cards(page)[0]
 
 
+@pytest.mark.parametrize("job_site", [part("Invented Air Conditioning", city="Boynton Beach"), part(street="1 Invented Way", city="Boynton Beach"), part("Xylo Zephyr Roofing", "610 Anvil St", "Fort Myers")])
+def test_a_payer_that_was_not_read_is_never_left_out_silently(job_site):
+    """The model lost the payer once in 120 readings: "Project: Lanternfish Brewing, 610 Anvil St, Fort Myers. General contractor: Sable Creek Construction, Cape Coral"."""
+    _, page = asked_for(part(), job_site)
+    assert words(page).count(wording.PAYER_NOT_READ) == 1 and wording.WHICH_BUSINESS_HEADING not in page
+
+
+def test_one_business_in_both_parts_is_searched_with_no_remark():
+    _, page = asked_for(part("Invented Air Conditioning"), part("Invented Air Conditioning", city="Boynton Beach"))
+    assert "job site" not in page.lower()
+
+
 def test_an_ordinary_note_says_nothing_of_a_job_site():
     app, _ = make(extract=lambda note: dict(OWN), companies=fx.load_companies())
     page = client_for(app).post("/search", data={"note": "a note"}).text
