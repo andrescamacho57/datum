@@ -112,6 +112,7 @@ class Site:
     has_position: bool = False              # True when `miles` is from a position on record, and False when it is from the middle of the site's ZIP code. Only the first can make a site the nearest
     near: bool = False                      # in the typed ZIP code or city, or near the typed ZIP code (Typed.step)
     here: bool = False                      # at the typed house number and street, in whatever town: a mistyped ZIP code must not hide it
+    on_road: bool = False                   # on the typed road, when no house number was typed with it, and in or near the typed place when there is one: every town has a MAIN ST
 
     def first(self, name: str) -> str:
         """The first of the records that has this field, or ""."""
@@ -244,6 +245,11 @@ class Reading:
         return all(not one or not two or one == two for one, two in ((self.kind, other.kind), (self.direction, other.direction)))
 
     def agrees(self, other: "Reading") -> bool:
+        """Word by word, or letter by letter: RACETRACK is RACE TRACK. Digits are never run together, because 1 17 is not 11 7."""
+        one, two = "".join(self.name), "".join(other.name)
+        return self.agrees_by_words(other) or one == two and one.isalpha() and self.fits(other)
+
+    def agrees_by_words(self, other: "Reading") -> bool:
         return len(self.name) == len(other.name) and all(map(same_word, self.name, other.name)) and self.fits(other)
 
 
@@ -290,7 +296,7 @@ def at_typed_address(streets: Iterable[str], typed: Road) -> set[str]:
     lines = {street for street in streets if typed.number and road_on_record(street).number == typed.number}
     for reading in (typed.whole, *reversed(typed.others)):
         if found := {street for street in lines if road_on_record(street).whole.agrees(reading)}:
-            return found
+            return {street for street in found if road_on_record(street).whole.agrees_by_words(reading)} or found      # LAKEVIEW DR before LAKE VIEW DR, when both have the number
     return set()
 
 
@@ -430,6 +436,16 @@ class Typed:
             return 1 if site.miles is not None and site.miles <= NEAR_MILES else 2
         return 1 if self.holds(site) else 2
 
+    def has_on_its_road(self, company: Company) -> bool:
+        """True when a principal address is on a road that was typed without a house number, and in the typed place or within NEAR_MILES of it: every town has a MAIN ST."""
+        if not on_the_road(principal_lines(company), self.street):
+            return False
+        zip5 = (company.principal_zip or "")[:5]
+        if not self.is_given or (zip5 == self.zip_code if self.zip_code else same_city(self.city, company.principal_city)):
+            return True
+        miles = miles_between(self.middles.get(self.zip_code) or self.middles.get(""), self.middles.get(zip5))
+        return miles is not None and miles <= NEAR_MILES
+
     def names_the_town(self, site: Site) -> bool:
         """True when a town on record is the typed city or begins with it, however far. It decides which companies and businesses a page shows, as search.city_matches does for a head office, and in_the_city() decides which of one company's sites comes first."""
         return bool(self.city.strip()) and any(city_matches(self.city, record.city) for record in site.records)
@@ -458,19 +474,21 @@ def streets_as_typed(places: list[Place], typed: Typed, typed_road: Road) -> set
 
 
 def nearest_first(places: list[Place], typed: Typed, sign: Sign = Sign(())) -> list[Site]:
-    """The sites of these records: one at the typed address first, in the typed unit before the others there, then the ones by the typed name when a `sign` is given, then the ones in the typed ZIP code or city, then the nearest. With no place typed, by city and street."""
+    """The sites of these records: one at the typed address first, in the typed unit before the others there, then the ones by the typed name when a `sign` is given, then the ones on a road typed without a house number, then the ones in the typed ZIP code or city, then the nearest. With no place typed, by city and street."""
     (line, unit), sign = split_unit(typed.street), sign.for_order()
     here = streets_as_typed(places, typed, road(line))
+    on_road = on_the_road({place.street for place in places}, line)
 
     def seen(site: Site) -> Site:                          # the site with what the typed place says about it
         placed = [record for record in site.records if record.latitude is not None and record.longitude is not None]
         by_zip = placed or [record for record in site.records if record.zip5] or site.records      # a neighbor's ZIP code (ruling R36) says nothing beside the site's own
         site = replace(site, miles=min((miles for miles in map(typed.miles, by_zip) if miles is not None), default=None), has_position=bool(placed))
-        return replace(site, near=typed.step(site) < 2, here=any(record.street in here for record in site.records))
+        near = typed.step(site) < 2
+        return replace(site, near=near, here=any(record.street in here for record in site.records), on_road=(near or not typed.is_given or site.miles is not None and site.miles <= NEAR_MILES) and any(record.street in on_road for record in site.records))
 
     def order(site: Site) -> tuple:
         other_unit = site.here and bool(unit_key(unit)) and all(unit_key(record.unit) != unit_key(unit) for record in site.records)
-        return (not site.here, other_unit, min(map(sign.fit, site.records)), typed.step(site), site.miles is None, site.miles or 0,
+        return (not site.here, other_unit, min(map(sign.fit, site.records)), not site.on_road, typed.step(site), site.miles is None, site.miles or 0,
                 not site.first("city"), site.first("city"), site.records[0].street, site.records[0].place_id)
 
     return sorted(map(seen, merge(places)), key=order)
@@ -520,7 +538,7 @@ def with_sites(backend: PlacesBackend, pool: list[Candidate], business_name: str
     if reorder:
         again = reorder(ordered)
         ordered, by_location = again.pool, again.by_location
-        if place_compared(city, zip_code, street):
+        if place_compared(city, zip_code, street) or whole_road(street):
             ordered = fitting_first(backend, Found(ordered, {}, by_name={number: tuple(found) for number, found in by_company.items()}, measured_from=typed.measured_from), business_name, city, zip_code, street)
     shown = [candidate.company.document_number for candidate in ordered[:SHORTLIST_SIZE]]
     of_shown = backend.of_companies(shown, city, zip_code) if shown else []
@@ -688,6 +706,20 @@ def named_road(street: str) -> tuple[Reading, ...]:
     """The ways to read a typed line that has no house number and names a road: SAN JOSE BLVD. () for any other line. A plaza or a square is more often a shopping center than a road."""
     line = road(split_unit("1 " + LEADS_TO_A_ROAD.sub("", street.strip()))[0])
     return tuple(reading for reading in (line.whole, *line.others) if reading.kind not in ("", "PLZ", "SQ") or any(map(WHOLE_NAME.fullmatch, reading.name)))
+
+
+def whole_road(street: str) -> Reading | None:
+    """A typed line that is a road from its first word to its last, without a house number, or None. MAIN STREET is one, and in MAIN STREET GRILL a word is left over."""
+    if road(split_unit(street)[0]).number:
+        return None
+    whole = road(split_unit("1 " + LEADS_TO_A_ROAD.sub("", street.strip()))[0]).whole
+    return whole if whole.kind not in ("", "PLZ", "SQ") or whole.name and WHOLE_NAME.fullmatch(whole.name[-1]) else None
+
+
+def on_the_road(streets: Iterable[str], street: str) -> set[str]:
+    """Which of these lines of records are on a road typed without a house number, with the whole of its name: A1A BEACH BLVD is not A1A, and PARK PLACE BLVD is not PARK PL. on_typed_street() also takes the shorter ways to read a line."""
+    typed = whole_road(street)
+    return {line for line in streets if typed and road_on_record(line).whole.agrees(typed)}
 
 
 def on_typed_street(streets: Iterable[str], street: str) -> set[str]:
@@ -1038,7 +1070,8 @@ def nearest_of_one_name(backend: PlacesBackend, ordered: list[Candidate], group:
 
     Five companies can share one trade name, V PIZZA, and then the name says nothing about
     which is meant. One at the typed address stands in a group before the others by its
-    label (label_group). Inside a group comes first the typed ZIP code or city, which
+    label (label_group). Inside a group comes first one on a road
+    typed without a house number, then the typed ZIP code or city, which
     counts as one place, then the others in steps of STEP_MILES. Companies in one step, and
     the ones Datum has no position for, stay where the score put them. With both typed the
     ZIP code decides, unless Datum has no position for it.
@@ -1059,7 +1092,7 @@ def nearest_of_one_name(backend: PlacesBackend, ordered: list[Candidate], group:
         return letters in map(letters_of, names) or any(by_that_name(site, letters) for site in found.sites.get(number(candidate), ()) + found.by_name.get(number(candidate), ()))
 
     alike: dict[int, list[int]] = {}                       # for each group, where on the list the companies by the typed name stand
-    if letters and typed.is_given:
+    if letters and (typed.is_given or whole_road(typed.street)):
         for at, candidate in enumerate(ordered):
             if candidate.company.status_code == "A" and goes_by_it(candidate):
                 alike.setdefault(group(candidate), []).append(at)
@@ -1086,7 +1119,14 @@ def nearest_of_one_name(backend: PlacesBackend, ordered: list[Candidate], group:
         trade = candidate.trade_name
         return not by_zip and city_in_name(typed.city, candidate.company.name_key) or bool(trade) and is_there(trade.mailing_city, trade.mailing_zip)
 
+    def on_it(candidate: Candidate) -> bool:
+        return any(site.on_road for site in by_the_name(candidate)) or replace(typed, middles=middles).has_on_its_road(candidate.company)
+
     def step(candidate: Candidate) -> int | None:
+        if on_it(candidate):
+            return -1
+        if not typed.is_given:
+            return 0
         company, sites = candidate.company, by_the_name(candidate)
         office_zip = (company.principal_zip or "")[:5]
         if any(map(in_the_typed_place, sites)) or is_there(company.principal_city, office_zip):
