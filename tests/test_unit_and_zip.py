@@ -71,6 +71,28 @@ def test_no_line_when_a_record_may_have_the_unit_or_gives_none(line, second, typ
     assert both(at(line, second), street="1016 invented blvd", unit=typed) == []
 
 
+THERE = replace(STORE, street="1016 INVENTED BLVD", unit="8")          # another record of the company at the same street
+
+
+@pytest.mark.parametrize("line, second, typed", [
+    ("1016 INVENTED BLVD INVENTED PLAZA", "SUITE 110", "suite 110"), ("1016 INVENTED BLVD OFFICE 110", None, "suite 110"), ("1016 INVENTED BLVD NO 110", None, "suite 110"), ("1016 INVENTED BLVD S-110", None, "suite 110"),
+    ("1016 INVENTED BLVD SUITES 110-112", None, "suite 111"), ("1016 INVENTED BLVD SUTE 110", None, "suite 110"), ("INVENTED PLAZA, 1016 INVENTED BLVD", "SUITE 110", "suite 110"), ("1016 INVENTED RD", "SUITE 110", "suite 110"),
+    ("1016 INVENTED BLVD., 110", None, "suite 110"), ("1016 INVENTED BLVD PH 2", None, "#2"), ("1016 INVENTED BLVD SUITE TWO", None, "suite 2"), ("1016 INVENTED BLVD", "SUITE TWO", "suite 2"), ("1016 INVENTED BLVD", "SUITE A & B", "suite B"),
+    ("1016 INVENTED BLVD", "110", "suite 110"), ("1016 INVENTED BLVD", "SUITE 110", "suite 110"), ("1016 INVENTED BLVD STE A1-A5", None, "suite A3"),
+])
+def test_a_right_unit_is_not_doubted_beside_another_record_at_the_same_street(line, second, typed):
+    """The third review of Dec 26, 2026 found these: the principal address could not be read, and the line then quoted the location's unit 8."""
+    assert both(at(line, second), [THERE], street="1016 invented blvd", unit=typed) == []
+
+
+def test_a_wrong_unit_gets_the_line_beside_another_record_at_the_same_street():
+    assert both(at("1016 INVENTED BLVD", "SUITE 110"), [THERE], street="1016 invented blvd", unit="suite 999") == [f"{UNIT} You typed Suite 999. Its location on record is at 1016 Invented Blvd Unit 8."]
+
+
+def test_a_foreign_postal_code_is_no_zip_code_to_quote():
+    assert ZIP not in pages(replace(at(), principal_zip="M5V 2T6"), city="Boynton Beach", zip_code="33101")[1]
+
+
 def test_a_typed_range_of_house_numbers_is_no_unit():
     assert not any(line.startswith(UNIT) for line in both(at("1016 INVENTED BLVD STE 5"), street="1016-1020 invented blvd"))
 
@@ -192,7 +214,7 @@ def test_a_right_unit_gets_no_line_when_only_the_principal_address_has_it(unit_o
     """The tax roll often leaves the unit out, or has another one. The report shows the principal address too."""
     home, there = at("100 INVENTED PLAZA UNIT 9"), replace(STORE, unit=unit_on_the_roll or None)
     assert UNIT not in pages(home, [there], **{**BY_ADDRESS, "street": "100 invented plaza"}, unit="suite 9")[1]
-    assert UNIT in pages(home, [there], **{**BY_ADDRESS, "street": "100 invented plaza"}, unit="suite 10")[1]
+    assert (UNIT in pages(home, [there], **{**BY_ADDRESS, "street": "100 invented plaza"}, unit="suite 10")[1]) is bool(unit_on_the_roll)      # the line is about the location that was opened, so without a unit of its own there is none
 
 
 def address_report(company, places, link=0, **typed):

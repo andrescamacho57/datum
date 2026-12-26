@@ -31,7 +31,7 @@ from typing import Protocol                 # a Protocol describes an interface:
 
 from datum import wording                   # every fixed sentence and label
 from datum.models import AddressCandidate, Candidate, Difference, Fact, Flag, Glance, Identification, LocationInFront, Report, SiteOnPage, SitesInReport, SitesOnCard, TradeNameFact
-from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, may_be_one_unit, names_an_area, nearest_first, on_typed_street, one_unit, place_that_fits, place_typed, principal_lines, split_unit, unit_behind, unit_typed, zip_on_no_record
+from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, may_be_one_unit, names_an_area, nearest_first, on_typed_street, one_unit, place_that_fits, place_typed, principal_lines, road, split_unit, unit_behind, unit_typed, zip_on_no_record
 from datum.search import COMPANY_COLUMNS, HOME_UNIT_WORDS, OFFICE_UNIT_WORDS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, may_still_be_registered, name_key, same_city, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, words_as_written, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
@@ -654,33 +654,46 @@ def zip_difference(address: Fact, typed: str, recorded: str, text: str) -> Diffe
     return Difference(headline=wording.ZIP_MAY_BE_DIFFERENT, detail=address.model_copy(update={"text": detail}), says_the_place=False)
 
 
-def principal_unit(company: Company | None, street: str) -> str | None:
-    """places.unit_behind() of a company's principal address, when that is on the typed street, and "" when it is not. None when its second line may hold a unit that isn't plain."""
-    if company is None or not on_typed_street(principal_lines(company), street):
+def unit_on_record(street: str, first: str, second: str = "") -> str | None:
+    """The unit an address of a company has at the typed street: its key (places.one_unit), "" when that address is at another house number or gives no unit, and None when it can't be told.
+
+    It can be told only when the line is the typed street with one plain unit or none behind
+    it, and the second line is empty or one plain unit. Any other line with the typed house
+    number in it, such as PALM RD OFFICE 110 or a second line SUITE A & B, may hold the unit
+    in words that no pattern knows.
+    """
+    if road(split_unit(street)[0]).number not in re.findall("[0-9]+", f"{first} {second}"):
         return ""
-    first, second = company.principal_address_1 or "", company.principal_address_2 or ""
-    if second and re.search("[0-9]", second) and one_unit(second) is None:
+    if second and one_unit(second) is None or not on_typed_street([split_unit(first)[0]], street):
         return None
-    return unit_behind(f"{first} {second}" if one_unit(second) else first)
+    return unit_behind(f"{first} {second}")
 
 
 def other_unit(company: Company | None, location: SiteOnPage | None, addresses: Iterable[str], street: str, unit: str) -> Difference | None:
-    """The line for a typed unit that no record at the typed street has. None when no unit is on record there, because a record can leave it out, and when one of the units is not a plain one (places.one_unit).
+    """The line for a typed unit that is on no address of the company at the typed street. None when no unit is on record there, because a record can leave it out.
+
+    It would rather say nothing than doubt a right unit. Three reviews of Dec 26, 2026 found
+    right ones doubted, so there is no line when one address can't be read for certain
+    (unit_on_record), or when the typed unit stands anywhere behind a house number of the company's.
 
     `location` is the one the page shows first, and `addresses` are those of all the
-    locations read for the company, each with its unit. The line always says "may be", for
-    the reasons in with_difference(). It quotes the address as the page shows it, so that
-    address has to have the unit.
+    locations read for the company, each with its unit. The line quotes the address as the
+    page shows it, so that address has to have the unit.
     """
-    typed, addresses = unit_typed(street, unit), list(addresses)
-    here = on_typed_street({split_unit(address)[0] for address in addresses}, street)
-    on_record = {principal_unit(company, street), *(unit_behind(address) for address in addresses if split_unit(address)[0] in here)}
-    if not (key := one_unit(typed)) or None in on_record or any(may_be_one_unit(key, recorded) for recorded in on_record if recorded):
+    typed = unit_typed(street, unit)
+    key = one_unit(typed)
+    if not key or not road(split_unit(street)[0]).number:
         return None
-    if location and unit_behind(location.street.text) and on_typed_street([split_unit(location.street.text)[0]], street):
-        return unit_difference(location.street, typed, wording.DIFFERENT_LOCATION)
-    head = street_for_head(company) if company and principal_unit(company, street) else ""
-    return unit_difference(company_fact(company, head), typed, wording.DIFFERENT_PRINCIPAL) if unit_behind(head) else None
+    lines = [(address, "") for address in addresses] + ([(company.principal_address_1 or "", company.principal_address_2 or "")] if company else [])
+    on_record = {unit_on_record(street, *line) for line in lines}
+    behind = {re.sub("^0+(?=[0-9])", "", word) for line in lines for word in re.findall("[A-Z0-9]+", " ".join(line).upper())[1:]}
+    if None in on_record or any(may_be_one_unit(key, recorded) for recorded in on_record if recorded) or re.sub("[^0-9]", "", key) in behind or key in behind:
+        return None
+    if location:
+        shown = unit_on_record(street, location.street.text) if location.street else ""
+        return unit_difference(location.street, typed, wording.DIFFERENT_LOCATION) if shown else None
+    head = street_for_head(company) if company else ""
+    return unit_difference(company_fact(company, head), typed, wording.DIFFERENT_PRINCIPAL) if head and unit_on_record(street, head) else None
 
 
 def with_its_unit(record: Place) -> str:
@@ -693,7 +706,7 @@ def other_zip(company: Company | None, site: Site | None, zip_code: str) -> Diff
     record = shown_zip(site, zip_code) if site else None
     if record:
         return zip_difference(place_fact(record, ""), zip_code, record.zip5, wording.DIFFERENT_LOCATION_ZIP)
-    return zip_difference(company_fact(company, ""), zip_code, company.principal_zip, wording.DIFFERENT_PRINCIPAL) if company and company.principal_zip and not site else None
+    return zip_difference(company_fact(company, ""), zip_code, company.principal_zip, wording.DIFFERENT_PRINCIPAL) if company and not site and re.fullmatch("[0-9]{5}(-?[0-9]{4})?", (company.principal_zip or "").strip()) else None      # a foreign postal code is no ZIP code
 
 
 def with_unit_and_zip(card: Candidate, search: Found, found: SearchCandidate, zip_code: str = "", street: str = "", unit: str = "") -> Candidate:

@@ -428,10 +428,14 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         def not_listed_text(count: int) -> str:
             return wording.SITES_NOT_LISTED.format(count=count) if count > 0 else ""
 
+        by_company = {}
+        for one in at.in_unit + at.others:
+            by_company.setdefault(one.document_number, []).append(one)
+
         def compared_there(company: Company | None, site: Site | None) -> dict:
             """What the report of a company, or of one of the locations, compares with the typed unit and ZIP code."""
             number = site.document_number if site else company.document_number
-            there = [one for one in at.in_unit + at.others if one.document_number == number]
+            there = by_company.get(number, [])
             return {"unit": unit, "addresses_there": tuple(with_its_unit(record) for one in there for record in one.records),
                     "also_different": or_else(lambda: zip_at_address(company, site, there, zip_code, at.measured_from), ())}
 

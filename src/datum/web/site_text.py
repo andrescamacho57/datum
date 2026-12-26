@@ -137,7 +137,7 @@ PRIVACY_SECTIONS = (
     # library's default of two retries after a failed request. src/datum/web/app.py, rule W6: the note arrives by POST and is never
     # logged, stored or shown back; tests/test_web.py checks all three.
     ("What Datum read from it",
-     ("The business name, city, ZIP code and street read from your search are kept in the app's memory, "
+     ("The business name, city, ZIP code, street and unit read from your search are kept in the app's memory, "
       "so that a report opened from the list can say how its company was found. They are not written to disk "
       "and at most the 200 most recent lists are kept. Lists older than an hour are dropped the next time anyone gets a list of companies, "
       "goes back to one or opens a report from one, "

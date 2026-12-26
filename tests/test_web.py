@@ -2573,7 +2573,7 @@ def test_the_privacy_page_names_every_thing_the_app_keeps_and_for_how_long(brows
     text = seen(browser.get("/privacy").text)
     assert text.index("Beta Privacy") < text.index("What you type")
     for sentence in ("sent to Anthropic's Claude API", "A ZIP code is read by Datum's own code.",
-                     "The business name, city, ZIP code and street read from your search are kept in the app's memory", "If that request fails, it is sent again, at most twice more.",
+                     "The business name, city, ZIP code, street and unit read from your search are kept in the app's memory", "If that request fails, it is sent again, at most twice more.",
                      "Datum does not save what you typed, does not write it to a log and does not show it back on a page.",
                      "at most the 200 most recent lists are kept", "Lists older than an hour are dropped the next time anyone gets a list of companies, goes back to one or opens a report from one",
                      "The page with your list is kept with them, so that your browser's Back button can show it again.", "Anyone you give that address to can open the list until it is dropped.",
