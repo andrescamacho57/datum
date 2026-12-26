@@ -36,7 +36,7 @@ from datum import wording
 from datum.name_lookup import core_key
 from datum.search import (
     COMPANY_COLUMNS, ORDINAL, SHORTLIST_SIZE, TYPING_SLIP, Candidate, Company, TradeName, city_key, city_matches, company_from_row,
-    holds_every_word_for_order, jaro_winkler_similarity, long_form, name_holds_every_word, name_key, place_for_order, rank, same_city, street_parts, trade_place_agreement, typed_words, zip_code_matches,
+    city_in_name, holds_every_word_for_order, jaro_winkler_similarity, long_form, name_holds_every_word, name_key, place_for_order, rank, same_city, street_parts, trade_place_agreement, typed_words, zip_code_matches,
 )
 
 if TYPE_CHECKING:
@@ -1001,7 +1001,7 @@ def spellings_of(city: str) -> list[str]:
 
 
 def fitting_first(backend: PlacesBackend, found: Found, business_name: str, city: str, zip_code: str, street: str) -> list[Candidate]:
-    """The list with the companies in front that fit the typed name and place (label_group). Inside a group the order stays.
+    """The list with the companies in front that fit the typed name and place (label_group). Inside a group the order stays, but for the companies of one name (nearest_of_one_name).
 
     This decides who is among the few a page shows. The page then asks label_group() once more
     with the labels it prints, so its order and its labels can't tell two stories.
@@ -1009,7 +1009,8 @@ def fitting_first(backend: PlacesBackend, found: Found, business_name: str, city
     numbers = [candidate.company.document_number for candidate in found.pool if candidate.company.status_code == "A"]
     places = backend.of_companies(numbers, city, zip_code) if numbers else []
     sites: dict[str, tuple[Site, ...]] = {}
-    for site in nearest_first(places, place_typed(backend, places, city, zip_code, street), Sign.read(business_name)):
+    typed = place_typed(backend, places, city, zip_code, street)
+    for site in nearest_first(places, typed, Sign.read(business_name)):
         sites[site.document_number] = sites.get(site.document_number, ()) + (site,)
     read = replace(found, sites=sites)
     fits = what_fits(read, business_name, city, zip_code, street)
@@ -1017,7 +1018,94 @@ def fitting_first(backend: PlacesBackend, found: Found, business_name: str, city
     def group(candidate: Candidate) -> int:
         fit = fits[candidate.company.document_number]
         return label_group((fit.name, place_that_fits(read, candidate, fit, city, zip_code, street)), candidate, business_name)
-    return sorted(found.pool, key=group)
+    return nearest_of_one_name(backend, sorted(found.pool, key=group), group, read, fits, typed, business_name)
+
+
+STEP_MILES = 5                                             # distances are compared in steps this long, because a ZIP code's middle says no more than that
+
+
+def letters_of(name: str) -> str:
+    """A name without its legal ending and its spaces: V PIZZA, LLC and "vpizza" are one."""
+    return core_key(name).replace(" ", "")
+
+
+def by_that_name(site: Site, letters: str) -> bool:
+    return any(record.name_key.replace(" ", "") == letters for record in site.records)     # name_key has no store number
+
+
+def nearest_of_one_name(backend: PlacesBackend, ordered: list[Candidate], group: Callable[[Candidate], int], found: Found, fits: dict[str, Fit], typed: Typed, business_name: str) -> list[Candidate]:
+    """The list with the nearest first among the active companies that go by exactly the typed name (decision d62). They trade places inside their group, and nobody else moves.
+
+    Five companies can share one trade name, V PIZZA, and then the name says nothing about
+    which is meant. The typed address comes first, then the typed ZIP code or city, which
+    counts as one place, then the others in steps of STEP_MILES. Companies in one step, and
+    the ones Datum has no position for, stay where the score put them.
+
+    How far a company is, is how far its nearest location by the typed name is. With no such
+    location on record its principal address stands in, or the mailing address of its trade
+    name. That one counts only when no other company on the list holds the same registration:
+    owners who share one share its mailing address, which would put all of them equally near.
+    """
+    letters, sign = letters_of(business_name), Sign.read(business_name)
+
+    def number(candidate: Candidate) -> str:
+        return candidate.company.document_number
+
+    def goes_by_it(candidate: Candidate) -> bool:
+        names = [candidate.company.entity_name, *([candidate.trade_name.trade_name] if candidate.trade_name else [])]
+        return letters in map(letters_of, names) or any(by_that_name(site, letters) for site in found.sites.get(number(candidate), ()) + found.by_name.get(number(candidate), ()))
+
+    alike: dict[int, list[int]] = {}                       # for each group, where on the list the companies by the typed name stand
+    if letters and typed.is_given:
+        for at, candidate in enumerate(ordered):
+            if candidate.company.status_code == "A" and goes_by_it(candidate):
+                alike.setdefault(group(candidate), []).append(at)
+    tied = [at for places in alike.values() if len(places) > 1 for at in places]
+    if not tied:
+        return ordered
+
+    holders: dict[str, set[str]] = {}
+    for candidate in ordered:
+        if candidate.trade_name:
+            holders.setdefault(candidate.trade_name.registration_number, set()).add(number(candidate))
+
+    def by_the_name(candidate: Candidate) -> list[Site]:
+        return [site for site in found.sites.get(number(candidate), ()) if by_that_name(site, letters) or any(sign.fit(record) < 2 for record in site.records)]
+
+    def registered_at(candidate: Candidate) -> list[tuple[str, str]]:
+        """The town and the ZIP code of the principal address, and of a mailing address that is this company's alone."""
+        company, trade = candidate.company, candidate.trade_name
+        own = [(company.principal_city or "", (company.principal_zip or "")[:5])]
+        alone = trade and len(holders[trade.registration_number]) == 1
+        return own + ([(trade.mailing_city or "", (trade.mailing_zip or "")[:5])] if alone else [])
+
+    without_a_site = [ordered[at] for at in tied if not by_the_name(ordered[at])]
+    zip_codes = sorted({zip_code for candidate in without_a_site for _, zip_code in registered_at(candidate)} - set(typed.middles) - {""})
+    middles = typed.middles | (backend.middles(zip_codes, "") if zip_codes else {})
+    start = middles.get(typed.zip_code) if typed.zip_code else middles.get("")
+
+    def step(candidate: Candidate) -> int | None:
+        if fits[number(candidate)].place == AT_THE_ADDRESS:
+            return -1
+        if sites := by_the_name(candidate):
+            here = any(typed.step(site) == (0 if typed.zip_code else 1) for site in sites)
+            miles = [site.miles for site in sites]
+        else:
+            registered = registered_at(candidate)
+            here = any(zip_code == typed.zip_code if typed.zip_code else same_city(typed.city, town) for town, zip_code in registered)
+            miles = [miles_between(start, middles.get(zip_code)) for _, zip_code in registered]
+        if here or not typed.zip_code and city_in_name(typed.city, candidate.company.name_key):   # BH STORAGE RUSKIN, LLC for "cubesmart ruskin"
+            return 0
+        known = [distance for distance in miles if distance is not None]
+        return 1 + int(min(known) // STEP_MILES) if known else None
+
+    steps = {at: near for at in tied if (near := step(ordered[at])) is not None}
+    again = list(ordered)
+    for places in alike.values():
+        placed = [at for at in places if at in steps]
+        for at, nearest in zip(placed, sorted(placed, key=steps.__getitem__)):      # sorted() keeps equals in order
+            again[at] = ordered[nearest]
+    return again
 
 
 class PostgresPlaces:
