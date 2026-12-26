@@ -805,7 +805,7 @@ VOICE_ASKING = "Starting the microphone. If your browser asks, allow it."
 VOICE_LISTENING = "Listening. Say the business's name and where it is."
 VOICE_CHECK = "Check the words, then tap Search."
 VOICE_NOTHING = "Nothing was heard. Tap the microphone and try again, or type the name."
-VOICE_BLOCKED = "Your browser couldn't use a microphone. Check that one is connected and allowed for this page, or type the name."
+VOICE_BLOCKED = "Your browser couldn't use a microphone. Make sure one is connected and allowed for this page, or type the name."
 VOICE_UNABLE = "This browser can't listen right now. Type the name, or use the microphone key on your phone's keyboard."
 # The microphone in the search box (static/voice.js). The first two are its name for a screen reader, and the others stand under the
 # box, one at a time. VOICE_CHECK is there because speech is read by ear: "Culvers" can come out as "Colvers", and one wrong letter can

@@ -540,7 +540,7 @@ def test_the_microphone_writes_what_it_heard_and_never_reads_the_box_sends_anyth
         assert forbidden not in code, forbidden
     texts = re.findall(r"\"([^\"]*)\"", code)
     pattern = [text for text in texts if "\\d" in text or text == ")[a-z].* "]                       # the two pieces of the pattern for a house number
-    assert len(pattern) == 2 and [text for text in texts if " " in text and text not in pattern] == ["use strict", " ", " "]   # every other piece of text is a name, a street word or a digit: it holds no sentence
+    assert len(pattern) == 2 and [text for text in texts if " " in text and text not in pattern] == ["use strict", " ", " ", " "]   # every other piece of text is a name, a street word or a digit: it holds no sentence
     form = (WEB / "templates" / "_form.html").read_text()
     said = set(re.findall(r'(data-[a-z]+)="\{\{ w\.VOICE_[A-Z]+ \}\}"', form))
     assert said == {text for text in texts if text.startswith("data-")} and len(said) == 8         # each sentence it can ask for is on the button, and each on the button is used
@@ -555,7 +555,7 @@ def test_the_words_of_the_microphone_are_typed_out_here_and_say_nothing_about_a_
     words = (wording.VOICE_START, wording.VOICE_STOP, wording.VOICE_ASKING, wording.VOICE_LISTENING, wording.VOICE_CHECK, wording.VOICE_NOTHING, wording.VOICE_BLOCKED, wording.VOICE_UNABLE)
     assert words == ("Speak your search", "Stop listening", "Starting the microphone. If your browser asks, allow it.", "Listening. Say the business's name and where it is.",
                      "Check the words, then tap Search.", "Nothing was heard. Tap the microphone and try again, or type the name.",
-                     "Your browser couldn't use a microphone. Check that one is connected and allowed for this page, or type the name.",
+                     "Your browser couldn't use a microphone. Make sure one is connected and allowed for this page, or type the name.",
                      "This browser can't listen right now. Type the name, or use the microphone key on your phone's keyboard.")
     assert not re.search(r"\b(" + "|".join(W4_WORDS) + ")", " ".join(words), re.IGNORECASE)
 
