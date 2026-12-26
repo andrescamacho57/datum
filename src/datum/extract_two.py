@@ -29,10 +29,12 @@ BILL_SOMEBODY = re.compile(r"(?:^|[.;,\n]\s*)(?:please\s+)?(?:bill|invoice)\s+(?
 PROMPT = """A contractor's note names the business that pays for a job (payer) and the place of the job (job_site), in English or Spanish.
 Return ONLY what the note says. Never invent a legal company name, and never move a word from one part to the other.
 First write the note again in typed, word for word. Then fill payer, and then job_site, each with four fields:
-1. street: the house number and the street of THAT part exactly as typed, without its suite or unit, without correcting the spelling, else empty.
+1. street: the house number and the street of THAT part exactly as typed, without its suite or unit, without correcting the spelling, else empty. A PO box is no street.
 2. city: the city of THAT part, with its full name (jax -> Jacksonville, ft lauderdale -> Fort Lauderdale), else empty.
-   One city that stands alone at the end or the start of the note, as a sentence of its own, belongs to both parts.
-3. zip_code: the five-digit ZIP code of THAT part, else empty. One that stands with the city as a sentence of its own belongs to both parts.
+   A city right behind a street, or behind the name of a part, belongs to that part ALONE: leave the other part's city empty.
+   Only a city that is a sentence of its own, with nothing but a state or a ZIP code beside it, belongs to both parts.
+   A city at the end of a name is the city, and no part of the name ("service at zentriq plumbing ocala" -> city Ocala, business_name Zentriq Plumbing).
+3. zip_code: the five-digit ZIP code of THAT part, else empty. It goes where its city goes.
 4. business_name: the name of the business of THAT part, with every word of it, and with common abbreviations expanded
    (AC -> Air Conditioning, mgmt -> Management). Fix obvious misspellings of ordinary words only.
    Leave out the words that only say which part it is: bill to, invoice, is paying, hired us, the GC is, job site, service at, factura a, paga, lugar de trabajo, obra.
@@ -45,6 +47,7 @@ Whole notes and their fields, as payer | job_site, each as street, city, zip_cod
 "Zentriq Plumbing is the job site. Quil Fern Company is paying. Ocala FL 34470" -> "", "Ocala", "34470", "Quil Fern Company" | "", "Ocala", "34470", "Zentriq Plumbing"
 "invoice: quil fern mgmt 12 oak ave suite 4 miami 33101, service at 77 palm ct tampa" -> "12 oak ave", "Miami", "33101", "Quil Fern Management" | "77 palm ct", "Tampa", "", ""
 "Factura a Quil Fern Company. Lugar de trabajo: Zentriq Plumbing, 5840 Fern Rd, Ocala" -> "", "", "", "Quil Fern Company" | "5840 Fern Rd", "Ocala", "", "Zentriq Plumbing"
+"Quil Fern hired us, the job is at 77 Palm Ct Tampa FL 33602" -> "", "", "", "Quil Fern" | "77 Palm Ct", "Tampa", "33602", ""
 "job site 5840 fern rd ocala, dana reyes is paying" -> "", "", "", "" | "5840 fern rd", "Ocala", "", "" (no name)"""
 
 FIELDS = ("street", "city", "zip_code", "business_name")
