@@ -25,7 +25,8 @@
 #      loader does not turn it on itself (docs/hosting_options.md, step 3)
 #   5. runs the existing loader, src/datum/load_postgres.py, with DATUM_PG_DSN set to the address
 #      for that one command. The loader checks every file, loads into new tables, compares every
-#      row count with Snowflake's and swaps the tables in one step
+#      row count with Snowflake's and swaps the tables in one step. With --only-places it swaps the
+#      stores in first, and the lookup tables after it built them
 #
 # Run it from anywhere; it finds the repo from its own path. docs/deploy_railway.md, step 3, says when.
 
@@ -102,7 +103,7 @@ else
 fi
 if ! "$python" "$root/src/datum/load_postgres.py" ${only:+"$only"}; then
   if [ "$only" = "--only-places" ]; then   # the stores can be live already when the lookup tables fail, and then the loader says so
-    echo "The loader stopped. Its own message above says why. Unless it says that company_places is loaded and live, no table was swapped." >&2
+    echo "The loader stopped. Its own message above says why. Unless it says that company_places is loaded and live, or shows the row counts, no table was swapped." >&2
   else
     echo "The loader stopped. Its own message above says why. The app's tables were not swapped, so they are as they were." >&2
   fi
