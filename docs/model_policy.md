@@ -7,7 +7,7 @@
 | Building a leg in Claude Code | Opus 5.6 at `high` effort | The best model writes the code |
 | Reviewing a leg (`reviewer` subagent) | Opus 5.6 | The reviewer starts fresh. It has not seen the conversation in which the change was written, so it judges the change from the diff |
 | Helper agents (the other subagents) | Opus 5.6 | No smaller model for judgment work. A subagent that names no model runs on the model of the session that calls it |
-| Scheduled tasks (roadmap refresh, outreach) | Opus 5.6 | Judgment-heavy and unattended |
+| Scheduled tasks (roadmap refresh, outreach) | Opus 5.6 at `medium` effort | Judgment-heavy and unattended. Andres chose `medium` on Dec 26, 2026 |
 | Chats and threads in the Claude app | Opus 5.6 | The best model reviews, teaches and writes the documents |
 | Field extraction inside the app (`src/datum/extract.py`) | Haiku 5.5 at `low` effort | Paid per token through the API, not the plan. The smallest model that passes the eval |
 
@@ -28,6 +28,7 @@
 - **For one session only**, a flag wins over the file and saves nothing. `claude --model claude-fable-5-2 --effort medium` changes both. `--model` alone keeps the level `high`. `--effort medium` alone also lowers the `reviewer` to `medium`, because it runs on the same model as the session. In the VS Code panel, choose another model or level in the model picker, and the next new session in this repo follows the file again. A session that a phone starts through `claude rc` does not get the flags, so pick the model and the level on the phone ([Remote Control](https://code.claude.com/docs/en/remote-control)).
 - **A test keeps the settings file and the table in step.** `tests/test_claude_settings.py` fails when `.claude/settings.json` and the first row of the table above name a different model or level.
 - **Threads in the Claude app** have a model and an effort setting of their own, on [the project's settings page](https://code.claude.com/docs/en/claude-projects#choose-models-and-let-claude-manage-context).
+- **A scheduled task** has a model setting and no effort setting. All nine Datum tasks wake a thread of their own, and a run takes the model and the effort of that thread. So a change is made in each thread, and the model shown in the task list does not prove what ran.
 - **The `reviewer` subagent** has `model: opus` in its file, which means the newest Opus, or the session's own version when the session already runs on an Opus ([how a subagent's model is chosen](https://code.claude.com/docs/en/sub-agents)). A subagent with no `model:` line in its file runs on the same model as the session that calls it. Three small helpers that come with Claude Code name a smaller model themselves, and they stay as they are: one answers questions about Claude Code, one reads a web page and one sets up the status line.
 
 ## History: which model did which job
@@ -44,7 +45,8 @@ Each row is one stretch of time in which the choice for a job stayed the same. W
 | Helper agents | Opus 5.5 | Nov 18, 2026 | Dec 23, 2026 | No smaller model for judgment work | The project instructions, under a heading dated Nov 18 (commit `58957d9`). No log shows which model each one ran on 🟡 |
 | Helper agents | Opus 5.6 | Dec 23, 2026 | now | The newest Opus | `docs/project_instructions.md`, Dec 23, 2026 |
 | Scheduled tasks | Opus 5.5 | Nov 13, 2026 | Dec 22, 2026 | Judgment-heavy and unattended. The exception, on Fable 5.2, was the task that checks whether outreach email lands in spam | The Datum Roadmap's usage log: all 44 scheduled runs it holds, from Nov 13 to Dec 7. For Dec 8 to Dec 22 and for the exception, the project's notes 🟡 |
-| Scheduled tasks | Opus 5.6 | Dec 22, 2026 | now | The newest Opus | For the date, the project's notes 🟡. The task list on Dec 23, 2026 shows it for six of eight Datum tasks. The outreach scorecard and the gift card replies show no model 🟡 |
+| Scheduled tasks | Opus 5.6 | Dec 22, 2026 | Dec 26, 2026 | The newest Opus | For the date, the project's notes 🟡. The task list on Dec 23, 2026 shows it for six of eight Datum tasks. The outreach scorecard and the gift card replies show no model 🟡 |
+| Scheduled tasks | Opus 5.6 at `medium` effort | Dec 26, 2026 | now | Andres asked for it. Before the change eight of the nine Datum tasks ran at `high` and one, the night research, already at `medium`. The settings of all nine threads were read back after the change | Andres in the project chat, Dec 26, 2026 |
 | Chats and threads | Fable 5.2 at `medium` effort, with the project's main chat on Opus 5.5 | Dec 17, 2026 | Dec 23, 2026 | To use the plan's weekly Fable allowance on the work that gains most from it, and Opus 5.5 for the steady work | Andres in the project chat, Dec 17, 2026 |
 | Chats and threads | Opus 5.6 at `max` effort until the plan's reset on Dec 24, then `high` | Dec 23, 2026 | now | The best model | Andres in the project chat, Dec 23, 2026 |
 | Field extraction | Haiku 5.5 at `low` effort, with a longer prompt | Dec 25, 2026 | now | Andres asked for an average search under 2 seconds without losing accuracy. The numbers are below, under "The quick reading" | Andres in the project chat, Dec 25, 2026 |
