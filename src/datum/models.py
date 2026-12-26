@@ -292,7 +292,7 @@ class Extracted(Frozen):
     is_specific: bool                       # False = the note names no business, so the search must ask and not answer
     zip_code: str = ""                      # the Florida ZIP code typed in the note, five digits. "" when there is none
     name_with_zip: str = ""                 # the business's name with that number in it, when the model read it so. It can be a part of the name: search.name_or_zip_code() looks
-    unit: str = ""                          # the unit typed right behind the street, such as "#8". Only the locations on record are compared with it (places.sites_at)
+    unit: str = ""                          # the unit typed right behind the street, such as "#8". It finds no company: it is compared with the locations at that address (places.sites_at), and with the unit on record (report_builder.other_unit)
 
 
 def read_extracted(reply: dict) -> Extracted:

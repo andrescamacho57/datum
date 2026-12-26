@@ -1149,7 +1149,6 @@ def address_tried_text(zip_given: bool) -> str:
     return f"{NO_COMPANY_FOUND_SO_ADDRESS} {ADDRESS_ZIP_NOT_COMPARED}" if zip_given else NO_COMPANY_FOUND_SO_ADDRESS
 
 
-NO_RECORD_SHOWS_UNIT = "No address on record on this page shows {unit}."      # judged by the very addresses the page prints, so it can't be false about a record it doesn't show
 NAME_NOT_FOUND = "No company with a name close to \"{business_name}\" was found. This company is here by its address alone. Check that this is the company you mean."
 
 

@@ -31,7 +31,7 @@ from typing import Protocol                 # a Protocol describes an interface:
 
 from datum import wording                   # every fixed sentence and label
 from datum.models import AddressCandidate, Candidate, Difference, Fact, Flag, Glance, Identification, LocationInFront, Report, SiteOnPage, SitesInReport, SitesOnCard, TradeNameFact
-from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, holds_unit, names_an_area, nearest_first, on_typed_street, place_that_fits, place_typed, principal_lines, split_unit, unit_typed, zip_on_no_record
+from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, holds_unit, names_a_unit, names_an_area, nearest_first, on_typed_street, place_that_fits, place_typed, principal_lines, split_unit, unit_typed, zip_on_no_record
 from datum.search import COMPANY_COLUMNS, HOME_UNIT_WORDS, OFFICE_UNIT_WORDS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, may_still_be_registered, name_key, same_city, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, words_as_written, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
@@ -667,17 +667,17 @@ def other_unit(company: Company | None, location: SiteOnPage | None, records: It
     company. It always says "may be", for the reasons in with_difference().
     """
     typed = unit_typed(street, unit)
-    if not typed:
+    if not names_a_unit(f"1 {typed}"):
         return None
     lines, records = principal_on_street(company, street), list(records)
     here = on_typed_street({record.street for record in records}, street)
     at_sites = [f"{record.street} {record.unit or ''}" for record in records if record.street in here]
     if any(holds_unit(line, typed) for line in lines + at_sites):
         return None
-    if location and split_unit(location.street.text)[1] and on_typed_street([split_unit(location.street.text)[0]], street):
+    if location and names_a_unit(location.street.text) and on_typed_street([split_unit(location.street.text)[0]], street):
         return unit_difference(location.street, typed, wording.DIFFERENT_LOCATION)
-    head = street_for_head(company) if any(split_unit(line)[1] for line in lines) else ""
-    return unit_difference(company_fact(company, head), typed, wording.DIFFERENT_PRINCIPAL) if head else None
+    head = street_for_head(company) if lines else ""             # the line quotes the address as the page shows it, so that one has to have the unit
+    return unit_difference(company_fact(company, head), typed, wording.DIFFERENT_PRINCIPAL) if names_a_unit(head) else None
 
 
 def other_zip(company: Company | None, site: Site | None, zip_code: str) -> Difference | None:

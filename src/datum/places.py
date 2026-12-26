@@ -301,17 +301,39 @@ def unit_typed(street: str, unit: str = "") -> str:
     return unit.strip() or (whole[len(line):].strip(" ,.") if whole.upper().startswith(line) else key)
 
 
+UNIT_WORDS = "STE|SUITE|UNIT|BLDG|BUILDING|APT|APARTMENT|RM|ROOM|BAY|LOT|SPACE|SP|STORE"
+A_BUILDING = re.compile(r"\b(?:BLDG|BUILDING)[ .#:]*(?:[A-Z]|[A-Z]?[0-9]+[A-Z]?)\b(?!-)")       # BLDG 4, and not BLDG 4-200, which has a unit
+HOUSE_RANGE = re.compile(r"^\s*([0-9]+)\s*-\s*([0-9]+)(?=\s)")
+
+
+def names_a_unit(address: str) -> bool:
+    """Whether an address line has a suite or a unit. A building alone is none, and neither is the range of house numbers in 1016-1020 PALM RD."""
+    line = HOUSE_RANGE.sub(lambda found: found[1] if int(found[2]) > int(found[1]) else found[0], address.upper())
+    return bool(split_unit(A_BUILDING.sub(" ", line))[1])
+
+
+def unit_pieces(text: str) -> list[str]:
+    """The numbers, letters and words behind a house number, each as unit_key() writes it: STE.110/112 is 110 and 112, and A-01 is A and 1."""
+    behind = re.sub(r"^\s*[0-9]+", "", text.upper())
+    apart = re.sub(rf"\b(?:{UNIT_WORDS})(?=[^A-Z]|$)", " ", behind)
+    return [key for piece in re.findall("[A-Z0-9]+", apart) if (key := re.sub("(?<![0-9])0+(?=[0-9])", "", piece))]
+
+
 def holds_unit(text: str, unit: str) -> bool:
-    """Whether an address, from behind its house number on, may hold this unit: as a word of it, as a part of BLDG 4-200, or inside 100-110.
+    """Whether an address may hold this unit, however either of them is written: STE110, STE. 110, BLDG 4-110, 110/112, 100-120, or 110 A for 110A.
 
     It would rather say yes, because its one use is to doubt the unit when the answer is no.
     """
-    key = unit_key(split_unit(f"1 {unit}")[1])
-    for word in re.sub(r"^\s*[0-9]+", "", text.upper()).replace("#", " ").replace("&", " ").split():
-        parts = [unit_key(part) for part in word.split("-")]
-        if key in (unit_key(word), *parts):
-            return True
-        if len(parts) == 2 and key.isdigit() and all(part.isdigit() for part in parts) and int(parts[0]) <= int(key) <= int(parts[1]):
+    typed, held = unit_pieces(f"1 {unit}"), unit_pieces(text)
+    joined = {"".join(held[at:at + size]) for size in (1, 2, 3) for at in range(len(held))}
+    if "".join(typed) in joined or len(typed) > 1 and re.fullmatch("[0-9]{2,}", typed[-1]) and typed[-1] in held:   # BUILDING 4 SUITE 200, beside a record that gives only the suite
+        return True
+    for first, last in re.findall(r"\b([0-9]+|[A-Z]) ?(?:-|THRU|THROUGH|TO) ?([0-9]+|[A-Z])\b", re.sub(r"^\s*[0-9]+", "", text.upper())):   # a range of suites, in numbers or in letters
+        if len(typed) == 1 and typed[0].isdigit() and first.isdigit() and last.isdigit():
+            last = first[:-len(last)] + last if len(last) < len(first) else last                   # 110-12 is 110 to 112
+            if int(first) <= int(typed[0]) <= int(last):
+                return True
+        elif len(typed) == 1 and len(typed[0]) == 1 and first <= typed[0] <= last and first.isalpha() and last.isalpha():
             return True
     return False
 
@@ -762,13 +784,12 @@ def another_on_second_line(alone: str, listed: list[Candidate], found: Found, ci
 def place_that_fits(found: Found, candidate: Candidate, fit: Fit, city: str = "", zip_code: str = "", street: str = "") -> bool | str:
     """How a card's label says that the place agrees: True, False, "apart" for a location under another name, or, when no record is at the typed street, "city" or "area".
 
-    "city" stands when a record names the typed city, also when no street was typed and the typed ZIP code is on no record. "area" is the rest: the ZIP code, the
+    "city" stands when a record names the typed city. "area" is the rest: the ZIP code, the
     county, or a location within NEAR_MILES. It words the label and moves nobody (d47).
     """
     if fit.agrees is not True:
         return "apart" if fit.agrees is None else False
-    on_street = has_typed_street(found, candidate, city, zip_code, street)
-    if on_street or on_street is None and not (city.strip() and zip_on_no_record(found, candidate, zip_code)):   # the typed city agrees and the typed ZIP code doesn't: the label says which
+    if has_typed_street(found, candidate, city, zip_code, street) is not False:
         return True
     number = candidate.company.document_number
     towns = [candidate.company.principal_city, candidate.trade_name and candidate.trade_name.mailing_city]

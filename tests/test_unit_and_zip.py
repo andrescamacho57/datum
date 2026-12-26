@@ -17,7 +17,7 @@ import report_fixtures as fx
 from datum import wording
 from datum.places import FakePlaces, holds_unit, unit_typed
 from test_web import client_for, make, nobody_by_name
-from test_web_sites import CHAIN, MIAMI, MIDDLES, STORE, an_address, cards, words
+from test_web_sites import CHAIN, MIAMI, MIDDLES, STORE, cards, words
 
 COMPANY = next(company for company in fx.load_companies() if company.document_number == CHAIN)          # INVENTED AIR CONDITIONING, LLC, in Boynton Beach
 UNIT, ZIP, NOTICE = wording.UNIT_MAY_BE_DIFFERENT, wording.ZIP_MAY_BE_DIFFERENT, "No address on this page has the ZIP code"
@@ -55,11 +55,26 @@ def test_another_unit_at_the_right_street_is_said_on_the_card_and_on_the_report(
     ("1016 INVENTED BLVD UNIT 110", None, "suite 110"), ("1016 INVENTED BLVD #110", None, "ste 110"), ("1016 INVENTED BLVD", "SUITE 110", "#110"),
     ("1016 INVENTED BLVD BLDG 4 STE 200", None, "suite 200"), ("1016 INVENTED BLVD BLDG 4-200", None, "suite 200"), ("1016 INVENTED BLVD STE A-1", None, "suite A1"),
     ("1016 INVENTED BLVD STE 100-120", None, "suite 110"), ("1016 INVENTED BLVD STE 110 & 112", None, "suite 112"), ("1016 INVENTED BLVD", "SUITE 0110", "suite 110"),
+    ("1016 INVENTED BLVD", "STE110", "suite 110"), ("1016 INVENTED BLVD UNIT110", None, "suite 110"), ("1016 INVENTED BLVD STE.110", None, "suite 110"), ("1016 INVENTED BLVD", "STE 110/112", "suite 112"),
+    ("1016 INVENTED BLVD STE 110,112", None, "suite 112"), ("1016 INVENTED BLVD STE 100 THRU 120", None, "suite 110"), ("1016 INVENTED BLVD STE 110-12", None, "suite 111"), ("1016 INVENTED BLVD STE A-D", None, "suite B"),
+    ("1016 INVENTED BLVD STE 110 A", None, "suite 110A"), ("1016 INVENTED BLVD STE A-01", None, "suite A1"), ("1016 INVENTED BLVD BLDG 4 STE 200", None, "suite 4-200"), ("1016 INVENTED BLVD STE 200", None, "building 4 suite 200"),
+    ("1016 INVENTED BLVD BLDG 4", None, "suite 200"), ("1016-1020 INVENTED BLVD", None, "suite 5"), ("1016 INVENTED BLVD STE 200", None, "building 4"),       # a building and a range of house numbers are no unit
+    ("1016 INVENTED BLVD", "TOWER B SUITE 110", "suite 999"),     # the card can't show that second line, so there is nothing to put beside the typed one
     ("1016 INVENTED BLVD", None, "suite 110"),                    # a record with no unit says nothing about one
     ("1016 INVENTED BLVD UNIT 110", None, ""),                    # and nobody typed one
 ])
 def test_no_line_when_a_record_may_have_the_unit_or_gives_none(line, second, typed):
     assert both(at(line, second), street="1016 invented blvd", unit=typed) == []
+
+
+def test_a_typed_range_of_house_numbers_is_no_unit():
+    assert not any(line.startswith(UNIT) for line in both(at("1016 INVENTED BLVD STE 5"), street="1016-1020 invented blvd"))
+
+
+@pytest.mark.parametrize("line, typed", [("1016 INVENTED BLVD STE 110A", "suite 110"), ("1016 INVENTED BLVD STE 100-120", "suite 130"), ("1016 INVENTED BLVD STE A-D", "suite F"), ("1016 INVENTED BLVD STE A1", "suite B1"),
+                                         ("1016 INVENTED BLVD BLDG 4 STE 200", "suite 300"), ("1016 INVENTED BLVD STE110", "suite 11")])
+def test_a_unit_that_no_reading_of_the_record_holds_gets_the_line(line, typed):
+    assert [said.startswith(UNIT) for said in both(at(line), street="1016 invented blvd", unit=typed)] == [True]
 
 
 def test_a_unit_on_the_second_address_line_is_the_one_that_is_compared():
@@ -103,7 +118,16 @@ def test_a_zip_code_on_no_record_is_said_on_the_card_and_on_the_report_and_no_lo
     page, report = pages(at(), city="Boynton Beach", zip_code="33101")
     line = f"{ZIP} You typed ZIP code 33101. The state has ZIP code 33426."
     assert line in words(cards(page)[0]) and line in words(report) and NOTICE not in words(page)
-    assert "Name and city match" in words(cards(page)[0]) and "Name and place match" not in page        # the label says which part of the place agrees
+    assert "Name and place match" in words(cards(page)[0])        # the label and the order of the list are what they were (decision d57)
+
+
+def test_a_wrong_zip_code_moves_no_company_behind_one_with_no_zip_code_on_record():
+    """The first version gave the right company a lower label, and a longer name with nothing to compare stood before it (review of Dec 26, 2026)."""
+    right = replace(at("9 PALM RD"), entity_name="INVENTED AIR CONDITIONING, LLC")
+    rival = replace(right, document_number="T26000000901", entity_name="INVENTED AIR CONDITIONING SUPPLY LLC", name_key="INVENTED AIR CONDITIONING SUPPLY LLC", principal_address_1="5 OTHER RD", principal_zip=None)
+    note = {"business_name": "Invented Air Conditioning", "city": "Boynton Beach", "street": "", "is_specific": True, "zip_code": "33101"}
+    page = client_for(make(extract=lambda text: dict(note), companies=[rival, right])[0]).post("/search", data={"note": "a note"}).text
+    assert "9 Palm Rd" in words(cards(page)[0])
 
 
 def test_the_line_gives_the_zip_code_of_the_location_the_card_begins_with():
@@ -146,29 +170,20 @@ SUITE = "1016 INVENTED BLVD SUITE 110"      # the search by address leaves out a
 BY_ADDRESS = {"business_name": "", "is_specific": False, "street": "1016 invented blvd"}
 
 
-def test_an_address_page_says_that_no_address_on_it_shows_the_unit_and_the_report_shows_both():
+def test_after_an_address_search_the_report_shows_both_units_and_the_page_judges_none():
+    """The page can't list every record at an address, so a sentence on it about the unit could doubt a right one."""
     page, report = pages(at(SUITE), **BY_ADDRESS, unit="suite 999")
-    assert "No address on record on this page shows Suite 999." in words(page)
-    assert f"{UNIT} You typed Suite 999. The state has 1016 Invented Blvd Suite 110." in words(report)
-    page, report = pages(at(SUITE), **BY_ADDRESS, unit="suite 110")
-    assert "on this page shows" not in page and UNIT not in report
+    assert UNIT not in page and f"{UNIT} You typed Suite 999. The state has 1016 Invented Blvd Suite 110." in words(report)
+    _, report = pages(at(SUITE), **BY_ADDRESS, unit="suite 110")
+    assert UNIT not in report
 
 
 @pytest.mark.parametrize("unit_on_the_roll", ["", "8"])
 def test_a_right_unit_gets_no_line_when_only_the_principal_address_has_it(unit_on_the_roll):
     """The tax roll often leaves the unit out, or has another one. The report shows the principal address too."""
     home, there = at("100 INVENTED PLAZA UNIT 9"), replace(STORE, unit=unit_on_the_roll or None)
-    page, report = pages(home, [there], **{**BY_ADDRESS, "street": "100 invented plaza"}, unit="suite 9")
-    assert "on this page shows" not in page and UNIT not in report
-    page, report = pages(home, [there], **{**BY_ADDRESS, "street": "100 invented plaza"}, unit="suite 10")
-    assert "No address on record on this page shows Suite 10." in words(page) and UNIT in report
-
-
-def test_a_page_that_cannot_list_every_company_there_says_nothing_about_the_unit():
-    crowd = [COMPANY] + [replace(at("100 INVENTED PLAZA"), document_number=f"T2700000{number:04}") for number in range(60)]
-    page = words(an_address([STORE], street="100 invented plaza", companies=crowd, unit="suite 999").text)
-    assert wording.TOO_MANY_PRINCIPAL_HERE in page and "on this page shows" not in page
-    assert "on this page shows" in words(an_address([STORE], street="100 invented plaza", companies=crowd[:3], unit="suite 999").text)
+    assert UNIT not in pages(home, [there], **{**BY_ADDRESS, "street": "100 invented plaza"}, unit="suite 9")[1]
+    assert UNIT in pages(home, [there], **{**BY_ADDRESS, "street": "100 invented plaza"}, unit="suite 10")[1]
 
 
 def test_a_location_opened_from_an_address_page_has_its_own_lines():

@@ -101,12 +101,12 @@ MATCHING_SECTIONS = (
     # places.what_fits(), at_the_street(), registered_place() and places.NEAR_MILES. tests/test_places.py puts each of these sentences beside the code.
     ("What the labels mean",
      ("Name and place match: the name and the place both match.",
-      "Name and city match: you typed a street too, and Datum did not match it to an address on record for the company in or near that place. Or you typed a ZIP code and no street, and that ZIP code is on no record Datum compared. The card shows the typed street beside the one on record when the record has a street line it can show. \"Check the street\" on a card means that the typed street was not matched, and that the card can't show the street line on record.",
+      "Name and city match: you typed a street too, and Datum did not match it to an address on record for the company in or near that place. The card shows the typed street beside the one on record when the record has a street line it can show. \"Check the street\" on a card means that the typed street was not matched, and that the card can't show the street line on record.",
       "Name and area match: the same, when it is the ZIP code, the county or a location within 25 miles that matches.",
       "Name and place match different records: the name is on one record of the company, and the location that matches the place you typed is on record under another name.",
       "Only the name matches: no record that Datum compared puts the company in the place you typed.",
       "Similar name, place matches: the place matches, and the name is only close.",
-      "Similar name, city matches, and Similar name, area matches: the street, or the ZIP code when you typed no street, was not matched either.",
+      "Similar name, city matches, and Similar name, area matches: the street was not matched either.",
       "Similar name only: the name is close, and no record that Datum compared puts the company in the place you typed.",
       "Name matches, and Similar name: you gave no house number, city or ZIP code to compare, so only the name was compared.")),
     # wording.MATCH_LABELS, every one of the eleven.

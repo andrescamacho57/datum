@@ -100,7 +100,7 @@ from datum import wording
 from datum.models import Difference, Fact, Identification, LocationInFront, SiteOnPage, read_extracted
 from datum.last_step import Reordered, last_step
 from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, holds_unit, label_group, on_second_line, only_fit, place_compared, place_that_fits, sites_at, stands_alone, unit_typed, what_fits, with_sites, without_inactive
-from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, differences_at_address, has_zip, left_out_counts, location_in_front, principal_on_street, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_reasons, with_unit_and_zip
+from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, differences_at_address, has_zip, left_out_counts, location_in_front, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_reasons, with_unit_and_zip
 from datum.search import AddressMatches, Company, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, name_or_zip_code, search_kind, search_pool, shortlist
 from datum.web import limits, site_text
 from datum.web.ahead import Connections, Helpers
@@ -451,16 +451,10 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         }
         candidates = [address_candidate_for_page(company, found.house_number, city_given=bool(city), here=here(company.document_number)) for company in found.active]
         in_unit, elsewhere_shown = [shown[site] for site in at.in_unit[:MOST_AT_ADDRESS]], elsewhere[:MOST_AT_ADDRESS]
-        # A typed unit that no address on the page shows. It is judged by the very texts the page prints, so it says nothing about a record that leaves its unit out.
-        # It is also not said when the page can't list all the companies there, or when the principal address of a company on it has that unit: the report shows that address.
-        printed = [candidate.address.text for candidate in candidates] + [site.street.text for site in (*in_unit, *elsewhere_shown, *(site for candidate in candidates for site in candidate.here))]
-        printed += [line for company in companies.values() for line in principal_on_street(company, street)]
-        typed_unit = unit_typed(street, unit)
-        no_unit = wording.NO_RECORD_SHOWS_UNIT.format(unit=wording.title_case(typed_unit)) if typed_unit and printed and not found.too_many and not any(holds_unit(text, typed_unit) for text in printed) else ""
         not_listed = address_counts(found)  # each count is a Fact, so it cites the records it was made from. The terminal takes its counts from the same function
         return list_page(
             request, "address.html", identifications, opens=opens, words_read=words, name_found_nobody=name_found_nobody,
-            heading=wording.address_heading(locations), locations=locations, unit=at.unit, no_unit=no_unit,
+            heading=wording.address_heading(locations), locations=locations, unit=at.unit,
             in_unit=in_unit, more_in_unit=not_listed_text(len(at.in_unit) - MOST_AT_ADDRESS),
             elsewhere=elsewhere_shown, more_elsewhere=not_listed_text(len(elsewhere) - MOST_AT_ADDRESS),
             left_out=left_out,
@@ -614,7 +608,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             made = or_else(lambda: with_locations(made, sites[number], business_name, zip_code, place_given, found_sites.measured_from, found_sites.all_read, found.zip_match, place_compared(city, zip_code, street)), made)
             if compared:                    # a street with no house number, and no city or ZIP code beside it, is no place to compare
                 made = or_else(lambda: with_difference(made, found_sites, found, fits[number], city, zip_code, street), made)
-                agrees = said[number][1] not in (False, "apart")   # when nothing agrees with the typed place, the label and the report's caution say so
+                agrees = said[number][1] is not False       # when nothing agrees with the typed place, the label and the report's caution say so
                 made = or_else(lambda: with_unit_and_zip(made, found_sites, found, zip_code if agrees else "", street, extracted.unit), made)
             return explained(made, found)
 
