@@ -15,7 +15,7 @@ ENDINGS = {"INCORPORATED": "INC", "CORPORATION": "CORP", "COMPANY": "CO", "LIMIT
 
 def name_and_ending(name: str) -> tuple[list[str], set[str]]:
     """The words of a name without THE and AND, and those of its legal ending in one spelling."""
-    key = " ".join(ENDINGS.get(word, word) for word in name_key(name.replace(".", "")).split())      # P.A. is PA
+    key = " ".join(ENDINGS.get(word, word) for word in name_key(name.replace(".", "")).replace("L L C", "LLC").split())      # P.A. is PA
     found = SUFFIX_PATTERN.search(key)
     return typed_words(key), set(found[0].split()) if found else set()
 

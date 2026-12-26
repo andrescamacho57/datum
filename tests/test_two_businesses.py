@@ -48,7 +48,7 @@ def reply(payer, job_site):
 @pytest.mark.parametrize("note", [
     NOTE, "Job site is Zentriq Plumbing at 5840 Fern Rd. Bill to Quil Fern Company.", "Quil Fern is paying. Zentriq Plumbing is the job site. Ocala FL.",
     "Bill to: Quil Fern, 12 Oak Ave Miami. Service at: Zentriq Plumbing, 5840 Fern Rd", "invoice quil fern, jobsite zentriq plumbing ocala", "GC is Quil Fern, project at Zentriq Plaza",
-    "Job site: 5840 Fern Rd, Ocala. Bill Quil Fern Company, Inc.", "Factura a Quil Fern. Lugar de trabajo: Zentriq Plumbing, 5840 Fern Rd", "Quil Fern nos paga, la obra es en Zentriq Plumbing",
+    "Job site: 5840 Fern Rd, Ocala. Bill Quil Fern Company, Inc.", "Job site: 5840 Fern Rd, please bill Quil Fern", "Factura a Quil Fern. Lugar de trabajo: Zentriq Plumbing, 5840 Fern Rd", "Quil Fern nos paga, la obra es en Zentriq Plumbing",
     "hired by Quil Fern, work at Zentriq Plumbing", "Send the invoice to Quil Fern. Service address 5840 Fern Rd",
 ])
 def test_a_note_with_words_for_the_payer_and_for_the_job_site_is_read_in_two_parts(two, note):
@@ -81,6 +81,7 @@ def test_one_call_reads_both_parts_and_the_copy_of_the_note_goes_no_further(two)
 
 @pytest.mark.parametrize("note, payer_street, site_street, units", [
     ("Bill to Quil Fern, 12 Oak Ave Suite 400. Job site: Zentriq, 12 Oak Ave Suite 210", "12 Oak Ave", "12 Oak Ave", ("", "")), ("Job site: Zentriq, 12 Oak Avenue Suite 210. Bill to Quil Fern, 12 Oak Ave", "12 Oak Ave", "12 Oak Avenue", ("", "")),
+    ("Bill to Quil Fern, 12 Oak Ave Suite 400. Job site: Zentriq, Oak Ave Suite 210", "12 Oak Ave", "Oak Ave", ("", "")),
     ("Bill to Quil Fern, 12 Oak Ave Suite 400. Job site: Zentriq, 5840 Fern Rd #7", "12 Oak Ave", "5840 Fern Rd", ("Suite 400", "#7")), ("Bill to Quil Fern. Job site: Zentriq, 5840 Fern Rd #7", "", "5840 Fern Rd", ("", "#7")),
 ])
 def test_no_business_gets_the_suite_of_the_other(two, note, payer_street, site_street, units):
@@ -171,7 +172,7 @@ def test_the_page_says_which_part_it_searched_and_what_it_read_for_the_other(pay
 
 
 @pytest.mark.parametrize("name, other, one", [
-    ("Quil Fern LLC", "Quil Fern", True), ("The Quil Fern Company", "Quil Fern", True), ("Quil & Fern, L.L.C.", "Quil and Fern LLC", True), ("Quil Fern Inc.", "Quil Fern Incorporated", True),
+    ("Quil Fern LLC", "Quil Fern", True), ("The Quil Fern Company", "Quil Fern", True), ("Quil & Fern, L.L.C.", "Quil and Fern LLC", True), ("Quil Fern Inc.", "Quil Fern Incorporated", True), ("Quil Fern L L C", "Quil Fern LLC", True),
     ("Quil Fern Company LLC", "Quil Fern Company", True), ("Quil Fern, P.A.", "Quil Fern", True), ("Quil Fern, P.A.", "Quil Fern PA", True), ("Quil Fern Limited", "Quil Fern Ltd.", True), ("Quil Fern, P.L.L.C.", "Quil Fern PLLC", True),
     ("Quil Fern LLC", "Quil Fern Inc", False), ("Quil Fern", "Quil Fern Plumbing", False), ("Quil Fern", "Zentriq", False),
 ])
