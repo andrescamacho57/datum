@@ -30,7 +30,7 @@ EXPECTED = {
     "12_report_federal_lien": 200, "13_report_inactive_license": 200, "14_report_inactive_company": 200,
     "15_report_new_company": 200, "16_report_no_flags": 200, "17_report_from_shortlist": 200, "17b_report_with_locations": 200, "17c_report_another_street": 200, "18_report_possible_match": 200,
     "19_terms": 200, "20_privacy": 200,
-    "21_shortlist_locations": 200, "22_shortlist_no_place": 200, "23_address_with_a_unit": 200, "24_locations_without_a_company": 200,   # leg N2
+    "21_shortlist_locations": 200, "21b_shortlist_which_one": 200, "21c_report_the_one_picked": 200, "22_shortlist_no_place": 200, "23_address_with_a_unit": 200, "24_locations_without_a_company": 200,   # leg N2
     "25_matching": 200,
 }
 

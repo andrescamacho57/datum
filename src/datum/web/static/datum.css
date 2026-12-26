@@ -442,6 +442,13 @@ article h2 a, article h3 a, .site-company > a { display: inline-block; padding-b
 .where-label { margin: 0 0 var(--space-1); color: var(--muted); font-size: var(--text-xs); }   /* what the address under it is: the principal address, or a location on record (leg N2) */
 .site { margin-block: var(--space-3); }         /* one address on a company's card: its principal address, or a location on record */
 .site + .site { padding-top: var(--space-3); border-top: 1px solid var(--rule); }
+.which-one .where-label { margin-bottom: var(--space-2); color: inherit; font-size: var(--text-sm); font-weight: 500; }   /* a question to answer, so it is not as quiet as a label */
+.choices { margin: 0; padding: 0; list-style: none; border: 1px solid var(--rule); border-radius: var(--radius); }   /* "Which one do you mean?": one row for each location, and the whole row is the link (decision d64) */
+.choices li + li { border-top: 1px solid var(--rule); }
+.choices a { display: block; min-height: var(--tap); padding: var(--space-2) var(--space-3); color: inherit; text-decoration: none; }
+.choice-street { display: block; font-weight: 500; text-decoration: underline; text-decoration-color: var(--rule); text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
+.choices a:hover .choice-street { text-decoration-color: var(--edge); }
+.choice-place { display: block; color: var(--muted); font-size: var(--text-sm); }
 .site-name { margin-bottom: var(--space-1); font-weight: 600; }
 .site-records { margin: 0; color: var(--muted); }
 .record-line { display: block; padding-block: var(--space-2); }                 /* each record that lists a location, on a line of its own */

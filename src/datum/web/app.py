@@ -100,7 +100,8 @@ from datum import wording
 from datum.models import Difference, Fact, Identification, LocationInFront, SiteOnPage, read_extracted
 from datum.last_step import Reordered, last_step
 from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, label_group, on_second_line, only_fit, place_compared, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
-from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, about_company, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, location_in_front, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_other_zip, with_reasons, zip_at_address
+from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, about_company, address_candidate_for_page, address_counts, candidate_for_page, chosen_locations, has_zip, left_out_counts, location_in_front, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_other_zip, with_reasons, zip_at_address
+from datum.roads import road_out_of_name
 from datum.search import AddressMatches, Company, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, name_or_zip_code, search_kind, search_pool, shortlist, trade_name_evidence
 from datum.web import limits, site_text
 from datum.web.ahead import Connections, Helpers
@@ -546,6 +547,11 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                     # Their locations are read, so that a card compares the typed place with them as every card does. A company that only a location's name brings in stays out.
                     found_sites = or_else(lambda: with_sites(places_backend, pool, business_name, city, zip_code, street, add_companies=False), Found(pool))
                 else:
+                    split = or_else(lambda: road_out_of_name(search_backend, places_backend, business_name, street, city, zip_code), (business_name, street))
+                    if split != (business_name, street):           # a road stood in the name (decision d63)
+                        business_name, street = split
+                        street_line = f"{street} {extracted.unit}".strip()
+                        extracted = extracted.model_copy(update={"business_name": business_name, "street": street, "name_with_zip": ""})
                     pool = search_pool(search_backend, business_name, city, zip_code=zip_code)
                     order = last_step(search_backend, places_backend, extracted, business_name, city, zip_code)
                     # Without the lookup tables, or when the step takes too long, the list stays as the steps before it made it.
@@ -612,7 +618,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         def card(level, found):
             number = found.company.document_number
             made = labelled(with_licenses(candidate_for_page(found, level, short.city_given, on=on), licenses.get(number, []), on))
-            made = or_else(lambda: with_locations(made, sites[number], business_name, zip_code, place_given, found_sites.measured_from, found_sites.all_read, found.zip_match, place_compared(city, zip_code, street)), made)
+            made = or_else(lambda: with_locations(made, sites[number], business_name, zip_code, place_given, found_sites.measured_from, found_sites.all_read, found.zip_match, place_compared(city, zip_code, street), city, street), made)
             if compared:                    # a street with no house number, and no city or ZIP code beside it, is no place to compare
                 made = or_else(lambda: with_difference(made, found_sites, found, fits[number], city, zip_code, street), made)
             if compared and said[number][1] is not False:       # when nothing agrees with the typed place, the label and the report's caution say so
@@ -652,6 +658,9 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                 location=location_in_front(shown),
                 trade_registration=found.trade_name.registration_number if shown.trade_name else "",   # the report has the pill of the card
             )
+            for at, location in chosen_locations(shown).items():   # the card asks which location is meant: each answer has a report of its own (decision d64)
+                identifications[f"{found.company.document_number}@{at}"] = identifications[found.company.document_number].model_copy(
+                    update={"location": location} | ({"matched_at": location.site} if identifications[found.company.document_number].matched_at else {}))
         no_zip = wording.no_zip_text(zip_code, in_zip or near_by or any(has_zip_code(found, zip_code) for found in short.candidates), any_sites,
                                      any(shown.sites for shown in cards) and all(shown.sites.nearest for shown in cards if shown.sites))   # question Q105: a typed ZIP code that nobody on the list has
         # The page says it once: on the card when one company stands by itself, and above the list when there are more. The reports have their own line either way.
