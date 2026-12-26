@@ -1,7 +1,19 @@
 """extract.py: step 1 of Datum search.
 
+Prompt v7 (2026-12-25): the same reading in half the time. The model now thinks at low effort,
+and three things make up for that. Its reply begins with the note, copied word for word
+(`typed`), so that no word gets lost on the way to the fields. The fields follow in the order
+the prompt works them out in. And the prompt says more: what is no street, the full names of a
+few towns, that a place which begins a note belongs to the name, that a five-digit number right
+after the name stays there for code to judge (question Q105), and twenty-one whole notes with
+their answers, all with invented names. A person in a sentence about their work is left out as
+before (question Q40), and a note that is nothing but a name is still searched (question Q91).
+The copy of the note is dropped in read_reply(). On 4,000 notes with a known answer the right
+company stands first for 3,642, from 3,607, and a note takes 0.88 seconds on average, from 1.85.
+docs/model_policy.md has the numbers set by set.
+
 A typed ZIP code (question Q105, 2026-12-24) is read from the note by plain code,
-typed_zip_code(), and not by the model: the prompt and the reply's four fields are unchanged.
+typed_zip_code(), and not by the model.
 extract_fields() hands it on as a fifth field, zip_code. When the model had left the number in the
 business's name, name_with_zip is that name, because a few hundred companies are registered with
 such a number in theirs (search.name_or_zip_code). Until then it was dropped, so
@@ -70,7 +82,7 @@ The checked cases are read from pipeline/seeds/test_set.csv and written to
 pipeline/seeds/extracted_inputs.csv. For the draft cases, which git ignores (working rule S1):
     python src/datum/extract.py --test-set evals/draft_cases.csv --output evals/draft_extracted.csv --cases 101 102
 Needs the environment variable ANTHROPIC_API_KEY (the SDK reads it automatically). Each case is
-one paid call to the Claude API, about $0.0002 on Haiku 5.5 (on Dec 16, 2026 prompt v6 read about 1,320 tokens and wrote about 160 per call, over 1,714 calls).
+one paid call to the Claude API, about $0.0003 on Haiku 5.5 (on Dec 25, 2026 prompt v7 read about 2,790 tokens and wrote about 100 per call, over 4,000 calls).
 """
 
 import argparse                 # reads --cases, --test-set and --output from the command line
@@ -101,9 +113,15 @@ MODEL = "claude-haiku-5-5"      # the smallest, cheapest Claude model: extractio
 # The instructions the model follows on every call. Kept short and specific.
 SYSTEM_PROMPT = """You extract search fields from a contractor's note about a commercial client in Florida.
 Return ONLY what the note says or clearly implies. Never invent a legal company name.
-Work in this order, because each field is what the fields before it left over.
+First write the note again in typed, word for word. Then work in this order, because each field is what the fields before it left over.
 1. street: the house number and the street exactly as typed (for example "8586 palm pwwy"), without correcting the spelling, else empty.
+   A street has a word in it. A five-digit number that stands alone right after the name ("zentriq plumbing 32259") is no street:
+   it stays in business_name. After a street or a city it is a ZIP code, and it goes in no field.
 2. city: ONLY if the note contains a city name or a common nickname for one (jax -> Jacksonville).
+   Write its full name: ft lauderdale -> Fort Lauderdale, pt charlotte -> Port Charlotte, st pete -> St Petersburg,
+   boca -> Boca Raton, west palm -> West Palm Beach, cocoa bch -> Cocoa Beach.
+   Otherwise add no word that was not typed: ponte vedra stays Ponte Vedra.
+   A town at the end of the note is nearly always the city, also when it is a small one ("zentriq group margate" -> city Margate).
    Take a place for a city only when you recognise it as a Florida city, town or community
    that a mailing address would name, such as Ocala, Plantation, Gotha, Miami Beach or Key West,
    and only when it was typed after the name ("zentriq plumbing ocala" -> city Ocala).
@@ -112,7 +130,8 @@ Work in this order, because each field is what the fields before it left over.
    ("zentriq plumbing duval county" -> city Duval County, "zentriq plumbing in polk" -> city Polk,
    "zentriq plumbing st johns" -> city St Johns). Never turn a county into a city.
    Never take a city from a word that begins the business name or sits inside it
-   ("ocala breeze roofing" -> city is empty). Otherwise empty.
+   ("ocala breeze roofing" -> city is empty). When the note BEGINS with a place, that place is a part of
+   the name, also when it is a well-known city, and city is empty. Otherwise empty.
 3. business_name: the name of the business, which is every other word that could be part of
    the name, with common abbreviations expanded
    (AC -> Air Conditioning, HVAC stays HVAC, mgmt -> Management, grp -> Group, bros -> Brothers).
@@ -123,7 +142,9 @@ Work in this order, because each field is what the fields before it left over.
    ("zentriq plumbing lake nona" -> Zentriq Plumbing Lake Nona): never drop a typed place.
    Keep ordinary words: business names are often plain phrases (e.g. "best little bakery" ->
    Best Little Bakery). When unsure whether a word belongs to the name, keep it. Keep numbers
-   and single letters too ("harbor 9" -> Harbor 9).
+   and single letters too ("harbor 9" -> Harbor 9). A number of one to four digits with no street word after it is a part of
+   the name ("quil 2759" -> Quil 2759), at its start too ("1 quil freight" -> 1 Quil Freight).
+   Words that stand before a house number are the name ("le quil 171 fern ave" -> Le Quil).
    Fix obvious misspellings of ordinary words, but never change a word that may be the business's
    own invented spelling, and never split one typed word into two or join two into one.
    Leave out street names and filler words like "the guy" or "off".
@@ -132,38 +153,69 @@ Work in this order, because each field is what the fields before it left over.
    named after a person ("reyes drywall") is a business name, and stays whole.
    For a note that is only an address, leave business_name empty.
 4. is_specific: true if the note names a specific business; false if it only describes one
-   (e.g. "the pool guy") and more details are needed to identify it. A short, plain or odd name
-   is still a name: when the words could be a business name, answer true."""
+   (e.g. "the pool guy", "somebody who does floors") and more details are needed to identify it. A short, plain or odd name
+   is still a name, and so is a phrase or a slogan: when the words could be a business name, answer true and keep every one of them.
+   But a person in a sentence about their work ("dana reyes, she does drywall") is still left out. Many names sound like a description ("for sure gutters", "window point", "lets fix it usa").
+Last, see that every typed word stands in street, city or business_name. Only these may be missing: a ZIP code after a street
+or a city, the number of a suite, a person in a sentence
+about their work, a joining word before a place, and words like "the guy" or "off".
+
+Whole notes and their fields:
+"zentriq plumbing lake wales" -> street "", city "Lake Wales", business_name "Zentriq Plumbing", true
+"zentriq halal 32779" -> street "", city "", business_name "Zentriq Halal 32779", true
+"quil fern 4800 n federal hwy boca" -> street "4800 n federal hwy", city "Boca Raton", business_name "Quil Fern", true
+"zentriq of naples 4142 quil fern ave ne naples" -> street "4142 quil fern ave ne", city "Naples", business_name "Zentriq of Naples", true
+"sunrise quil roofing" -> street "", city "", business_name "Sunrise Quil Roofing", true
+"hollywood luxry pools" -> street "", city "", business_name "Hollywood Luxury Pools", true
+"pretty good coffee" -> street "", city "", business_name "Pretty Good Coffee", true
+"for sure gutters sarasota" -> street "", city "Sarasota", business_name "For Sure Gutters", true
+"window point" -> street "", city "", business_name "Window Point", true
+"jo reyes, they do gutters in ocala" -> street "", city "Ocala", business_name "Gutters", false
+"dana reyes handyman ocala" -> street "", city "Ocala", business_name "Dana Reyes Handyman", true
+"dana q reyes" -> street "", city "", business_name "Dana Q Reyes", true
+"1200 zentriq blvd suite 200 ocala" -> street "1200 zentriq blvd", city "Ocala", business_name "", false
+"lets fix it usa" -> street "", city "", business_name "Lets Fix It USA", true
+"quil 2759" -> street "", city "", business_name "Quil 2759", true
+"hold it steady coach 1560 quilfern st deltona" -> street "1560 quilfern st", city "Deltona", business_name "Hold It Steady Coach", true
+"cc quil oaks place plb" -> street "", city "", business_name "CC Quil Oaks Place PLB", true
+"quil marine ponte vedra" -> street "", city "Ponte Vedra", business_name "Quil Marine", true
+"101 via zentriq aventura" -> street "101 via zentriq", city "Aventura", business_name "", false
+"zentriq holdngs & suplies st pete" -> street "", city "St Petersburg", business_name "Zentriq Holdings & Supplies", true
+"the fence guy off quilfern rd" -> street "quilfern rd", city "", business_name "", false"""
 
 # The exact shape we want back. The API holds the reply to this JSON schema (a "structured
-# output"), so the reply is one piece of JSON text with these four fields and nothing else.
+# output"), so the reply is one piece of JSON text with these five fields and nothing else. The
+# model writes them in this order, and with little thought before the reply, the reply is where
+# it works them out: first the note again, then what the prompt takes out of it first.
 # Until leg G3 the same schema was a tool that the call forced the model to use. Sonnet 5.5
 # rejects a forced tool choice, so that call could run on Haiku 5.5 only. This one runs on both.
 REPLY_SCHEMA = {
     "type": "object",
     "properties": {
-        "business_name": {"type": "string"},
-        "city": {"type": "string"},
+        "typed": {"type": "string"},
         "street": {"type": "string"},
+        "city": {"type": "string"},
+        "business_name": {"type": "string"},
         "is_specific": {"type": "boolean"},
     },
-    "required": ["business_name", "city", "street", "is_specific"],   # all four fields must be present
-    "additionalProperties": False,                                    # and no fifth one
+    "required": ["typed", "street", "city", "business_name", "is_specific"],   # all five fields must be present
+    "additionalProperties": False,                                             # and no sixth one
 }
-FIELD_TYPES = {"business_name": str, "city": str, "street": str, "is_specific": bool}   # what read_reply() checks, field by field
+FIELD_TYPES = {"typed": str, "business_name": str, "city": str, "street": str, "is_specific": bool}   # what read_reply() checks, field by field
 NOT_JSON = object()   # stands for a reply that could not be read as JSON. Not None: the JSON text `null` reads as None, and that is JSON
 MAX_TOKENS = 2000   # the cap on the reply. Both models think before they answer and thinking counts toward the cap, so it sits far above the few fields a reply holds
-EFFORT = "medium"   # how much the model thinks before it answers. Haiku 5.5's own default, written out: at "low" it left the name empty for more notes (leg G3)
+EFFORT = "low"      # how much the model thinks before it answers. With prompt v5 this left the name empty for more notes (leg G3). Prompt v7 was written for it
 
 
 def read_reply(response) -> dict:
-    """The four fields of the model's reply, checked in code. Any fault raises ValueError.
+    """The four fields of the model's reply that a search uses, checked in code. Any fault raises ValueError.
 
     The schema is the API's promise, and this is the check of that promise. A reply that
     stopped for any reason but a finished answer (the model declined, or the reply hit the
     cap) is refused, and so is a reply with no text, text that is not JSON, a field missing
     or added, or a value of the wrong kind. No message here holds the reply or the note: an
     error message ends up on a screen or in a log, and the note must not (working rule W6).
+    The fifth field, the model's copy of the note, ends here for the same reason.
     """
     # Each message below is fixed text. None is built from the reply, which can repeat the note's own words (rule W6), and the
     # test that no error is built from the note reads this function too, since the reply is handed to it.
@@ -184,11 +236,11 @@ def read_reply(response) -> dict:
     if fields is NOT_JSON:
         raise ValueError("the model's reply is not JSON")
     if not isinstance(fields, dict) or set(fields) != set(FIELD_TYPES):
-        raise ValueError("the model's reply does not hold exactly the four fields")
+        raise ValueError("the model's reply does not hold exactly the five fields")
     for name, kind in FIELD_TYPES.items():               # the name comes from FIELD_TYPES, never from the reply
         if type(fields[name]) is not kind:               # type(), not isinstance(): True would pass as a number
             raise ValueError(f"the model's reply has the wrong kind of value in {name}")
-    return fields
+    return {name: fields[name] for name in FIELD_TYPES if name != "typed"}
 
 
 def ask_model(client: anthropic.Anthropic, note: str) -> dict:

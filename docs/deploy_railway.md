@@ -49,9 +49,10 @@ Read on Dec 24, 2026, on Railway's usage page and on the Claude Console's cost p
 | Railway Pro plan | $20 a month, and it covers the first $20 of usage ✅ | | $20 |
 | Railway usage | by the minute and the gigabyte | $0.31 on the first full day ✅: $0.23 for the app's and the database's memory and processor, the rest for the disk and its backups | 🟡 about $9 at that pace, inside the plan |
 | Claude API, the extraction step | about $0.0002 a search ✅ | $0.11 for the first 514 searches ✅ | 🟡 about $13 if every day reached `APP_MODEL_CALLS_PER_DAY` = 2,000 |
-| **Total** | | | 🟡 **$20, plus up to about $13 on the API** |
+| **Total** | | | 🟡 **$20, plus up to about $20 on the API** |
 
 - The plan had guessed $13 of usage a month and $0.0004 a search, so both came out lower.
+- Since Dec 25, 2026 the extraction step reads a longer prompt (`docs/model_policy.md`, "The quick reading"), and a search costs about $0.0003. That is still under the plan's guess, and it makes at most about $20 a month if every day reached the cap 🟡.
 - No search was refused for passing a cap (`429` in the log). One of the 514 was stopped by the 20-second limit on a search. 🟡 It was almost certainly our own test of that limit, because it came two and a half minutes after pull request 159, which added the limit, was merged.
 - 🔴 Most of those searches were our own tests. That is an assumption, because the log does not say who searched.
 - 🟡 The store addresses and the nightly refresh will add to this. Decision d39 estimates about $7 a month for the refresh, nearly all of it on Snowflake. Read the pages of step 11 again once both run.

@@ -168,10 +168,11 @@ def find_patterns(note: str, fields: dict, address_note: bool, expected_name: st
     new_city = [word for word in city if word not in typed]
     new_street = [word for word in street if word not in typed]
 
-    for word in list(lost):                                                # 1. an expansion the prompt documents explains its words, and is no failure
+    for word in typed:                                                     # 1. an expansion the prompt documents explains its words, and is no failure
         expansion = documented.get(word)
         if expansion and all(part in returned for part in expansion):
-            lost.remove(word)
+            if word in lost:                                               # not when the word is still there, as in boca -> Boca Raton
+                lost.remove(word)
             new_name = [w for w in new_name if w not in expansion]
             new_city = [w for w in new_city if w not in expansion]
 
