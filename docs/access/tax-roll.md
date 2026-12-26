@@ -173,10 +173,13 @@ Since the draft of December 26, 2026, a card and a report can say in one sentenc
 | Fourth | 100 | 96 | 89 | 7 |
 | Fifth | 100 | 91 | 83 | 8 |
 | Sixth, only names that say nothing, in the walk-in kinds | 60 | 53 | 50 | 3 |
+| Seventh, the rules that went live | 90 | 83 | 78 | 5 |
 
 What the fourth and the fifth say together, by what a sentence rests on: where the name says the same as the code it fit 92 of 97, from the other stores of a brand 30 of 30, and from the code alone 50 of 60. That last number is why rule 3 now asks for a walk-in kind. The sixth check tried this rule on companies that no check had seen before, and 50 of 53 fit (94 in 100). So of the sentences that are left, about 95 in 100 fit. The rest is mostly the county's own record saying something else than the web does, and every sentence names that record.
 
-Not checked this way: sentences from a contractor license (the license itself states the trade), and the changes from the last reviews of the pull request, which made some everyday words wider and took sentences away.
+The seventh check, of December 26, 2026, was the first of the rules as they went live, on 90 new companies. 78 of the 83 it found fit (94 in 100). One of the other five was plainly another business: a liquor store that the county lists as a bar. The other four were near: a seller of flooring listed as a flooring contractor, a pet supply wholesaler as a store, a workshop school as a trade school, and an importer of cabinets as a maker. Four coffee and juice bars that the county lists as restaurants were counted as fitting. Without them it would be 74 of 83.
+
+Not checked this way: sentences from a contractor license, because the license itself states the trade.
 
 **A contractor license** speaks only when every name of the company that states a trade states the license's, and every tax record it has says that trade or too little to disagree, because a license says what a company may do and not what it does. **A brand** speaks for a company that is registered to trade under it, when the words behind the brand say which store it is, or when the brand states its own trade.
 
