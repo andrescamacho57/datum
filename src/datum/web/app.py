@@ -98,10 +98,10 @@ from fastapi.templating import Jinja2Templates                 # renders the HTM
 from starlette.exceptions import HTTPException as StarletteHTTPException   # what the framework raises for an unknown address
 
 from datum import wording
-from datum.models import Fact, Identification, LocationInFront, SiteOnPage, read_extracted
+from datum.models import Difference, Fact, Identification, LocationInFront, SiteOnPage, read_extracted
 from datum.last_step import Reordered, last_step
-from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, label_group, on_second_line, only_fit, place_compared, place_that_fits, sites_at, stands_alone, unit_typed, what_fits, with_sites, without_inactive
-from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, location_in_front, registration_fact, site_for_page, sites_in_report, with_difference, with_its_unit, with_licenses, with_locations, with_reasons, with_unit_and_zip, without_a_unit_it_shows, zip_at_address
+from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, label_group, on_second_line, only_fit, place_compared, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
+from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, location_in_front, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_other_zip, with_reasons, zip_at_address
 from datum.search import AddressMatches, Company, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, name_or_zip_code, search_kind, search_pool, shortlist
 from datum.web import limits, site_text
 from datum.web.ahead import Connections, Helpers
@@ -410,7 +410,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         return or_else(read, (AtAddress(), {}, [], {}))
 
     def address_page(request: Request, found: AddressMatches, at: AtAddress, shown: dict[Site, SiteOnPage], left_out: list[Fact], companies: dict[str, Company], street: str, city: str, zip_code: str, words: str,
-                     name_found_nobody: str = "", typed: tuple[str, ...] = (), name_not_found: str = "", unit: str = "") -> Response:
+                     name_found_nobody: str = "", typed: tuple[str, ...] = (), name_not_found: str = "") -> Response:
         """The page that lists the active companies an address search found and the locations on record there, and counts the others. `name_found_nobody` is the sentence for a note whose name was searched first, and `typed` is all that the note gave.
 
         The typed unit's locations stand first. When none is found the page says nothing of the
@@ -433,12 +433,10 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         for one in at.in_unit + at.others:
             by_company.setdefault(one.document_number, []).append(one)
 
-        def compared_there(company: Company | None, site: Site | None) -> dict:
-            """What the report of a company, or of one of the locations, compares with the typed unit and ZIP code."""
-            number = site.document_number if site else company.document_number
-            there = by_company.get(number, [])
-            return {"unit": unit_typed(street, unit), "addresses_there": tuple(with_its_unit(record) for one in there for record in one.records),
-                    "also_different": or_else(lambda: zip_at_address(company, site, there, zip_code, at.measured_from), ())}
+        def zip_there(company: Company | None, site: Site | None) -> Difference | None:
+            """The line about the typed ZIP code for the report of a company, or of one of the locations."""
+            there = by_company.get(site.document_number if site else company.document_number, [])
+            return or_else(lambda: zip_at_address(company, site, there, zip_code, at.measured_from), None)
 
         def here(document_number: str) -> tuple[tuple[SiteOnPage, ...], str]:
             """The locations of a company that stands on the page by its principal address, and the line for those its card leaves out."""
@@ -448,27 +446,26 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         locations = bool(at.in_unit or at.others)
         identifications = {
             company.document_number: Identification(found_by="address", street=street, city=city, zip_code=zip_code, tied_others=len(found.active) - 1, name_not_found=name_not_found,
-                                                     **compared_there(company, None))
+                                                     different_zip=zip_there(company, None))
             for company in found.active     # only a listed company can be opened from this page
         } | {
-            key: Identification(found_by="address", street=street, city=city, zip_code=zip_code, name_not_found=name_not_found, **compared_there(companies.get(site.document_number), site),
+            key: Identification(found_by="address", street=street, city=city, zip_code=zip_code, name_not_found=name_not_found, different_zip=zip_there(companies.get(site.document_number), site),
                                 location=LocationInFront(label=wording.SITE_ANYWHERE, site=shown[site]))
             for key, site in locations_listed.items()
         }
-        candidates = [address_candidate_for_page(company, found.house_number, city_given=bool(city), here=here(company.document_number)) for company in found.active]
-        in_unit, elsewhere_shown = [shown[site] for site in at.in_unit[:MOST_AT_ADDRESS]], elsewhere[:MOST_AT_ADDRESS]
         not_listed = address_counts(found)  # each count is a Fact, so it cites the records it was made from. The terminal takes its counts from the same function
         return list_page(
             request, "address.html", identifications, opens=opens, words_read=words, name_found_nobody=name_found_nobody,
             heading=wording.address_heading(locations), locations=locations, unit=at.unit,
-            in_unit=in_unit, more_in_unit=not_listed_text(len(at.in_unit) - MOST_AT_ADDRESS),
-            elsewhere=elsewhere_shown, more_elsewhere=not_listed_text(len(elsewhere) - MOST_AT_ADDRESS),
+            in_unit=[shown[site] for site in at.in_unit[:MOST_AT_ADDRESS]], more_in_unit=not_listed_text(len(at.in_unit) - MOST_AT_ADDRESS),
+            elsewhere=elsewhere[:MOST_AT_ADDRESS], more_elsewhere=not_listed_text(len(elsewhere) - MOST_AT_ADDRESS),
             left_out=left_out,
             zip_note=wording.ADDRESS_ZIP_NOT_COMPARED if zip_code and found.active and not name_found_nobody else "",   # after a name search, name_found_nobody says it
             groups=wording.address_rule_groups(street, city, found.house_number, typed),
             active_line=wording.count_text(len(found.active), wording.ADDRESS_ACTIVE_ONE, wording.ADDRESS_ACTIVE_MANY)
             or (" ".join((wording.TOO_MANY_PRINCIPAL_HERE, *(() if name_found_nobody else (wording.TOO_MANY_PRINCIPAL_ADD_A_NAME,)))) if found.too_many else wording.NO_ACTIVE_PRINCIPAL_HERE if locations else wording.ADDRESS_NO_ACTIVE),
-            candidates=candidates, not_listed=not_listed,
+            candidates=[address_candidate_for_page(company, found.house_number, city_given=bool(city), here=here(company.document_number))
+                        for company in found.active], not_listed=not_listed,
             only_inactive=wording.only_inactive_text(len(found.active), len(found.inactive)),   # rule S16: no active company and at least one inactive one
         )
 
@@ -494,12 +491,12 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                                         wording.FIELD_ZIP_CODE.format(value=zip_code) if zip_code else "") if part)
         read_as = wording.READ_AS.format(fields=", ".join(typed))
         if at.in_unit or at.others:
-            return address_page(request, found, at, shown, left_out, companies, street, city, zip_code, words, typed=typed, unit=unit)
+            return address_page(request, found, at, shown, left_out, companies, street, city, zip_code, words, typed=typed)
         if found.too_many:                  # an office tower, a mail drop or an agent's office: no list of fifty would help
             return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.ADDRESS_TOO_MANY, read_as=read_as, words_read=words, form=True, counts=left_out)
         if not (found.active or found.inactive or found.no_status):
             return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.address_not_found_text(found.house_number, city_given=bool(city)), read_as=read_as, words_read=words, form=True, counts=left_out)
-        return address_page(request, found, at, shown, left_out, companies, street, city, zip_code, words, typed=typed, unit=unit)
+        return address_page(request, found, at, shown, left_out, companies, street, city, zip_code, words, typed=typed)
 
     @app.get("/search")
     def search_box():
@@ -591,7 +588,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         if not short.candidates:
             if at_address is not None and (at_address.active or at.in_unit or at.others):
                 return address_page(request, at_address, at, shown, left_out, companies, street, city, zip_code, words, name_found_nobody=wording.address_tried_text(bool(zip_code)), typed=typed,
-                                    name_not_found=business_name, unit=extracted.unit)
+                                    name_not_found=business_name)
             if without_a_company:
                 return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.NO_COMPANY_FOUND_BUT_LOCATIONS if len(found_sites.without_a_company) > 1 else wording.NO_COMPANY_FOUND_BUT_LOCATION, read_as=read_as, words_read=words, form=True, without_a_company=without_a_company,
                             more_without_a_company=more_without_a_company, counts=left_out)
@@ -614,8 +611,8 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             made = or_else(lambda: with_locations(made, sites[number], business_name, zip_code, place_given, found_sites.measured_from, found_sites.all_read, found.zip_match, place_compared(city, zip_code, street)), made)
             if compared:                    # a street with no house number, and no city or ZIP code beside it, is no place to compare
                 made = or_else(lambda: with_difference(made, found_sites, found, fits[number], city, zip_code, street), made)
-                agrees = said[number][1] is not False       # when nothing agrees with the typed place, the label and the report's caution say so
-                made = or_else(lambda: with_unit_and_zip(made, found_sites, found, zip_code if agrees else "", street, extracted.unit), made)
+            if compared and said[number][1] is not False:       # when nothing agrees with the typed place, the label and the report's caution say so
+                made = or_else(lambda: with_other_zip(made, found_sites, found, zip_code), made)
             return explained(made, found)
 
         def explained(made, found):         # why it is on the list, from the same comparison as its label
@@ -643,7 +640,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         for (level, found), shown, label in zip(in_order, cards, labels):
             identifications[found.company.document_number] = Identification(
                 business_name=business_name, city=city, zip_code=zip_code, registration_zip_agrees=found.trade_zip_agrees, street=street, level=level,
-                name_fits=label[0], place_fits=label[1], different=shown.different, also_different=shown.also_different, matched_by=by_registration(found),
+                name_fits=label[0], place_fits=label[1], different=shown.different, different_zip=shown.different_zip, matched_by=by_registration(found),
                 matched_at=or_else(lambda: site_for_page(site, typed_zip=zip_code), None) if (site := fits[found.company.document_number].site) else None,
                 evidence=tuple(evidence(found, short.city_given)), tied_others=labels.count(label) - 1,
                 found_by_registered_name=found.found_by_registered_name,
@@ -653,10 +650,10 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         no_zip = wording.no_zip_text(zip_code, in_zip or near_by or any(has_zip_code(found, zip_code) for found in short.candidates), any_sites,
                                      any(shown.sites for shown in cards) and all(shown.sites.nearest for shown in cards if shown.sites))   # question Q105: a typed ZIP code that nobody on the list has
         # The page says it once: on the card when one company stands by itself, and above the list when there are more. The reports have their own line either way.
-        if no_zip and (alone or len(cards) == 1) and any(line.headline == wording.ZIP_MAY_BE_DIFFERENT for line in cards[0].also_different):
+        if no_zip and (alone or len(cards) == 1) and cards[0].different_zip:
             no_zip = ""
         elif no_zip:
-            cards = [shown.model_copy(update={"also_different": tuple(line for line in shown.also_different if line.headline != wording.ZIP_MAY_BE_DIFFERENT)}) for shown in cards]
+            cards = [shown.model_copy(update={"different_zip": None}) for shown in cards]
         return list_page(
             request, "shortlist.html", identifications,
             words_read=words,
@@ -688,8 +685,6 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             with open_backends() as (_, report_backend, places_backend):
                 report = ReportBuilder(report_backend, today).build(document_number, identification)
                 report = report.model_copy(update={"sites": or_else(lambda: sites_in_report(places_backend, report.document_number, identification), None)})
-                if identification is not None and identification.unit:
-                    report = without_a_unit_it_shows(report, identification.unit)
         except CompanyNotFound:             # not the shape of a document number, or no such company: a plain 404
             return page(request, "message.html", status=404, heading=wording.NOT_FOUND_HEADING, message=wording.NOT_FOUND, form=False)
         except Exception as error:          # the database cannot be reached, or no source may be shown
