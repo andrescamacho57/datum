@@ -96,8 +96,8 @@ from fastapi.staticfiles import StaticFiles                    # serves the file
 from fastapi.templating import Jinja2Templates                 # renders the HTML templates, with auto-escaping on
 from starlette.exceptions import HTTPException as StarletteHTTPException   # what the framework raises for an unknown address
 
-from datum import wording
-from datum.models import Difference, Fact, Identification, LocationInFront, SiteOnPage, read_extracted
+from datum import two_businesses, wording
+from datum.models import Difference, Fact, Identification, LocationInFront, PayerAndSite, SiteOnPage, read_extracted, read_payer_and_site
 from datum.last_step import Reordered, last_step
 from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, label_group, on_second_line, only_fit, place_compared, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
 from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, about_company, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, location_in_front, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_other_zip, with_reasons, zip_at_address
@@ -287,6 +287,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         """Render one template. Every template gets the wording module as `w` and the site's own words as `s`, and holds no sentence of its own."""
         canonical = SITE_ADDRESS + request.scope["path"] if listed(request) else ""   # a page with a canonical address carries no robots tag (templates/base.html)
         return templates.TemplateResponse(request, name, {"w": wording, "s": site_text, "robots": NO_INDEX, "canonical": canonical, "site": SITE_ADDRESS,
+                                                          "other_part": getattr(request.state, "other_part", ""),   # which part of a note with a payer and a job site this search is not about (search())
                                                           "sunbiz": SUNBIZ_DOCUMENT_SEARCH, "maps_url": maps_search_url, **context},
                                           status_code=status)
 
@@ -497,6 +498,15 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.address_not_found_text(found.house_number, city_given=bool(city)), read_as=read_as, words_read=words, form=True, counts=left_out)
         return address_page(request, found, at, shown, left_out, companies, street, city, zip_code, words, typed=typed)
 
+    def which_business(request: Request, parts: PayerAndSite) -> Response:
+        """The question for a note that names the business that pays and another one at the job site. It lists no company, because the choice is the contractor's.
+
+        Each answer is a form with the words Datum read for that business, and sends them as a search of their own.
+        """
+        choices = [(label, part.business_name, two_businesses.address_read(part), wording.words_read(part.business_name, part.city, f"{part.street} {part.unit}".strip(), part.zip_code))
+                   for label, part in ((wording.LABEL_PAYER, parts.payer), (wording.LABEL_JOB_SITE, parts.job_site))]
+        return list_page(request, "which_business.html", {}, choices=choices)
+
     @app.get("/search")
     def search_box():
         """Somebody opened the search's own address, from the address bar or a bookmark. Anything written after it in the address is dropped, not searched."""
@@ -519,7 +529,14 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             return page(request, "message.html", status=429, heading=wording.SEARCH_HEADING, message=site_text.LIMIT_TODAY, form=False)
         try:
             with timed(request, "model"):
-                extracted = read_extracted(extract(note))   # the ONLY use of the note. The reply is checked here, inside the try
+                reply = extract(note)       # the ONLY use of the note. The reply is checked here, inside the try
+            if parts := read_payer_and_site(reply):
+                if two_businesses.names_two(parts):
+                    return which_business(request, parts)
+                extracted = two_businesses.the_one_named(parts)
+                request.state.other_part = two_businesses.other_part_text(parts, extracted)
+            else:
+                extracted = read_extracted(reply)
             business_name, city, street, zip_code = extracted.business_name, extracted.city, extracted.street, extracted.zip_code
             street_line = f"{street} {extracted.unit}".strip()   # for the words the page repeats. The searches compare the street alone
             kind = search_kind(business_name, street, extracted.is_specific)   # "name", "address" or "ask" (working rules S5 and S7)
@@ -731,7 +748,7 @@ def create_app_from_environment() -> FastAPI:
     import anthropic                        # the Claude API client
     import psycopg                          # the Postgres driver
 
-    from datum.extract import extract_fields   # importing it loads the local secrets file into the environment, so it comes BEFORE the code is read
+    from datum.extract_two import extract_note   # importing it loads the local secrets file into the environment, so it comes BEFORE the code is read
 
     access_code = os.environ.get("APP_ACCESS_CODE", "")
     dsn = os.environ.get("DATUM_PG_DSN", "dbname=datum_dev")
@@ -744,7 +761,7 @@ def create_app_from_environment() -> FastAPI:
     local_only = not other_machines_allowed(os.environ.get("APP_ALLOW_OTHER_MACHINES"))
     caps = limits.caps_from(limits.settings_from_environment(os.environ))   # read before the app is built, so a bad setting stops the start
     public = public_mode(os.environ.get("APP_PUBLIC"))
-    return create_app(access_code, lambda note: extract_fields(claude, note), open_backends,
+    return create_app(access_code, lambda note: extract_note(claude, note), open_backends,
                       local_only=local_only, caps=caps, public=public)
 
 

@@ -143,7 +143,7 @@ PRIVACY_TITLE = "Privacy"
 PRIVACY_INTRO = "This page says what the Datum app keeps about a visit, and for how long."
 PRIVACY_SECTIONS = (
     ("What you type",
-     ("What you type in the search box is sent to Anthropic's Claude API, which reads the business name, city and street out of it. A ZIP code is read by Datum's own code. "
+     ("What you type in the search box is sent to Anthropic's Claude API, which reads the business name, city and street out of it. A ZIP code is read by Datum's own code. When you name both a business that pays and a job site, the Claude API also says which ZIP code belongs to which. "
       "If that request fails, it is sent again, at most twice more. "
       "Datum does not save what you typed, does not write it to a log and does not show it back on a page. "
       "The business name, street, unit, city and ZIP code read from it can be shown to you, for example above the results and in the search box.",)),

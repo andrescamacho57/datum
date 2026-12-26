@@ -207,15 +207,14 @@ MAX_TOKENS = 2000   # the cap on the reply. Both models think before they answer
 EFFORT = "low"      # how much the model thinks before it answers. With prompt v5 this left the name empty for more notes (leg G3). Prompt v7 was written for it
 
 
-def read_reply(response) -> dict:
-    """The four fields of the model's reply that a search uses, checked in code. Any fault raises ValueError.
+def reply_as_json(response):
+    """What the model's reply holds, read as JSON, or a ValueError with a fixed text when it is no finished answer.
 
     The schema is the API's promise, and this is the check of that promise. A reply that
     stopped for any reason but a finished answer (the model declined, or the reply hit the
-    cap) is refused, and so is a reply with no text, text that is not JSON, a field missing
-    or added, or a value of the wrong kind. No message here holds the reply or the note: an
-    error message ends up on a screen or in a log, and the note must not (working rule W6).
-    The fifth field, the model's copy of the note, ends here for the same reason.
+    cap) is refused, and so is a reply with no text, and text that is not JSON. No message
+    here or in read_reply() holds the reply or the note: an error message ends up on a
+    screen or in a log, and the note must not (working rule W6).
     """
     # Each message below is fixed text. None is built from the reply, which can repeat the note's own words (rule W6), and the
     # test that no error is built from the note reads this function too, since the reply is handed to it.
@@ -235,6 +234,15 @@ def read_reply(response) -> dict:
                                                          # the decoder's error along with it, and that error holds the reply's text
     if fields is NOT_JSON:
         raise ValueError("the model's reply is not JSON")
+    return fields
+
+
+def read_reply(response) -> dict:
+    """The four fields of the model's reply that a search uses, checked in code: a field missing or added, or a value of the wrong kind, raises ValueError.
+
+    The fifth field, the model's copy of the note, ends here (working rule W6).
+    """
+    fields = reply_as_json(response)
     if not isinstance(fields, dict) or set(fields) != set(FIELD_TYPES):
         raise ValueError("the model's reply does not hold exactly the five fields")
     for name, kind in FIELD_TYPES.items():               # the name comes from FIELD_TYPES, never from the reply
@@ -436,7 +444,11 @@ def extract_fields(client: anthropic.Anthropic, note: str) -> dict:
     street goes to the search as it came, and the app asks for more details.
     """
     fields = ask_model(client, note)
-    zip_code = typed_zip_code(note, fields["street"])
+    return with_zip_and_unit(note, fields, typed_zip_code(note, fields["street"]))
+
+
+def with_zip_and_unit(note: str, fields: dict, zip_code: str) -> dict:
+    """The fields of one business with the typed ZIP code and unit beside them, and with the place and that number taken off its name. Plain code, no model."""
     fields = {**fields, **{name: zip_code_off_the_end(fields[name], zip_code) for name in ("city", "street")}}
     fields["unit"] = typed_unit(note, fields["street"], fields["business_name"])
     as_read = place_out_of_name(fields)                    # the name with the number where the model left it

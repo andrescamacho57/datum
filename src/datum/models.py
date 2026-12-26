@@ -305,6 +305,18 @@ class Extracted(Frozen):
     unit: str = ""                          # the unit typed right behind the street, such as "#8". Only the locations on record are compared with it (places.sites_at)
 
 
+class PayerAndSite(Frozen):
+    """A note that names the business that pays and the job site, each part read as a note of its own (extract_two.py)."""
+
+    payer: Extracted
+    job_site: Extracted
+
+
+def read_payer_and_site(reply: dict) -> PayerAndSite | None:
+    """The two parts of a reply that has them, each checked by read_extracted(). None for the reply to any other note."""
+    return PayerAndSite(payer=read_extracted(reply["payer"]), job_site=read_extracted(reply["job_site"])) if "payer" in reply else None
+
+
 def read_extracted(reply: dict) -> Extracted:
     """Check the extraction step's reply and trim it. Any fault in the reply raises an error here, where the caller expects one.
 

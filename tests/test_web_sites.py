@@ -121,7 +121,7 @@ def test_the_real_app_reads_the_locations_from_postgres(monkeypatch):
             pass
 
     opened = []
-    monkeypatch.setitem(sys.modules, "datum.extract", types.SimpleNamespace(extract_fields=None))   # the real one reads the local secrets file
+    monkeypatch.setitem(sys.modules, "datum.extract_two", types.SimpleNamespace(extract_note=None))   # the real one reads the local secrets file
     monkeypatch.setattr("anthropic.Anthropic", lambda **options: object())
     monkeypatch.setattr("psycopg.connect", always(Connection()))
     monkeypatch.setattr(web, "create_app", lambda code, extract, open_backends, **settings: opened.append(open_backends))

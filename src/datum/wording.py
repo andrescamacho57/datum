@@ -1189,6 +1189,19 @@ def address_tried_text(zip_given: bool) -> str:
     return f"{NO_COMPANY_FOUND_SO_ADDRESS} {ADDRESS_ZIP_NOT_COMPARED}" if zip_given else NO_COMPANY_FOUND_SO_ADDRESS
 
 
+# A note that names the business that pays and another one at the job site (review of Dec 26, 2026). Until then the page showed the job site and said nothing of the other.
+WHICH_BUSINESS_HEADING = "Which business should Datum check?"
+WHICH_BUSINESS = "Datum read one name for who pays and one for the job site, and it checks one at a time."
+LABEL_PAYER = "Who pays"
+LABEL_JOB_SITE = "Job site"
+CHECK_THIS_BUSINESS = "Check this business"
+PAYER_SEARCHED = "This search is for who pays."
+JOB_SITE_READ = "Datum read the job site as {address}."
+PAYER_ADDRESS_READ = "Datum read the address of who pays as {address}."
+JOB_SITE_SEARCHED = "This search is for the job site."
+PAYER_NOT_READ = "Datum read no business name for who pays. If a business pays, search for its name to check it."
+
+
 NAME_NOT_FOUND = "No company with a name close to \"{business_name}\" was found. This company is here by its address alone. Check that this is the company you mean."
 
 

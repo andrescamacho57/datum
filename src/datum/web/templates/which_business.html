@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ w.WHICH_BUSINESS_HEADING }} | {{ w.APP_NAME }}{% endblock %}
+{% block content %}
+<h1>{{ w.WHICH_BUSINESS_HEADING }}</h1>
+<p>{{ w.WHICH_BUSINESS }}</p>
+{# No company stands here, because nothing was looked up yet. Each button sends the words Datum read for that business as a search of its own. #}
+{% for label, name, address, words in choices %}<article class="choice">
+<p class="where-label">{{ label }}</p>
+<h2 class="as-recorded">{{ name }}</h2>
+{% if address %}<p class="note">{{ address }}</p>
+{% endif %}<form method="post" action="/search">
+<input type="hidden" name="note" value="{{ words }}">
+<button type="submit" data-busy="{{ w.SEARCH_BUSY }}">{{ w.CHECK_THIS_BUSINESS }}<span class="unseen">: {{ name }}</span></button>
+</form>
+</article>
+{% endfor %}<section class="again">
+<h2>{{ w.SEARCH_AGAIN }}</h2>
+{% include "_form.html" %}
+</section>
+{% endblock %}

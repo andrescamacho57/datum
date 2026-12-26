@@ -1,0 +1,54 @@
+case,note,payer_name,payer_street,payer_city,payer_zip,site_name,site_street,site_city,site_zip
+1,"Bill to Quil Fern Company. Job site is Zentriq Plumbing Contractors at 5840 Fernview Rd, Jacksonville FL.",Quil Fern Company,,,,Zentriq Plumbing Contractors,5840 Fernview Rd,Jacksonville,
+2,"Job site is Zentriq Plumbing Contractors at 5840 Fernview Rd, Jacksonville FL. Bill to Quil Fern Company.",Quil Fern Company,,,,Zentriq Plumbing Contractors,5840 Fernview Rd,Jacksonville,
+3,Quil Fern Company is paying. Zentriq Plumbing Contractors is the job site. Jacksonville FL.,Quil Fern Company,,Jacksonville,,Zentriq Plumbing Contractors,,Jacksonville,
+4,Zentriq Plumbing Contractors is the job site. Quil Fern Company is paying. Jacksonville FL.,Quil Fern Company,,Jacksonville,,Zentriq Plumbing Contractors,,Jacksonville,
+5,"Factura a Quil Fern Company. Lugar de trabajo: Zentriq Plumbing Contractors, 5840 Fernview Rd, Jacksonville FL.",Quil Fern Company,,,,Zentriq Plumbing Contractors,5840 Fernview Rd,Jacksonville,
+6,"Bill to: Quil Fern Company, 9540 San Quillo Blvd Jacksonville 32257. Service at: Zentriq Plumbing Contractors, 5840 Fernview Rd Jacksonville 32211.",Quil Fern Company,9540 San Quillo Blvd,Jacksonville,32257,Zentriq Plumbing Contractors,5840 Fernview Rd,Jacksonville,32211
+7,"Job site: 9540 San Quillo Blvd, Jacksonville. Bill Zentriq Plumbing Contractors, Inc., 5840 Fernview Rd, Jacksonville FL 32211.","Zentriq Plumbing Contractors, Inc.",5840 Fernview Rd,Jacksonville,32211,,9540 San Quillo Blvd,Jacksonville,
+8,bill to quil fern company job site zentriq plumbing contractors 5840 fernview rd jax,Quil Fern Company,,,,Zentriq Plumbing Contractors,5840 fernview rd,Jacksonville,
+9,"invoice quil fern mgmt, jobsite marlowe pointe apartments 1200 tarpon way tampa 33602",Quil Fern Management,,,,Marlowe Pointe Apartments,1200 tarpon way,Tampa,33602
+10,"GC is Harbinel Builders LLC, project at Marlowe Pointe Apartments, 1200 Tarpon Way, Tampa",Harbinel Builders LLC,,,,Marlowe Pointe Apartments,1200 Tarpon Way,Tampa,
+11,"hired by Harbinel Builders, work at 77 Coralwood Ct Unit 12 Naples 34102",Harbinel Builders,,,,,77 Coralwood Ct,Naples,34102
+12,"Send the invoice to Oskarra Property Group, 12 Oakmere Ave Suite 400, Orlando 32801. Service address: 3300 Willowtip Dr, Kissimmee",Oskarra Property Group,12 Oakmere Ave,Orlando,32801,,3300 Willowtip Dr,Kissimmee,
+13,"Payer: Oskarra Property Group. Job site: Tide & Thimble Cafe, 41 Shorebird Ln, St Pete",Oskarra Property Group,,,,Tide & Thimble Cafe,41 Shorebird Ln,St Petersburg,
+14,"Tide & Thimble Cafe, 41 Shorebird Ln St Petersburg is the job site, billing goes to Oskarra Property Group in Clearwater",Oskarra Property Group,,Clearwater,,Tide & Thimble Cafe,41 Shorebird Ln,St Petersburg,
+15,"job site 5840 fernview rd jacksonville, dana reyes is paying",,,,,,5840 fernview rd,Jacksonville,
+16,"Bill to the owner. Job site is Zentriq Plumbing Contractors, Ocala",,,,,Zentriq Plumbing Contractors,,Ocala,
+17,"Bill to Brightnook AC. Work site: a warehouse at 900 Pellet St, Miami",Brightnook Air Conditioning,,,,,900 Pellet St,Miami,
+18,"Brightnook Supermarkets hired us, job is at their store 1776 Marlin Blvd Miami FL 33132",Brightnook Supermarkets,,,,,1776 Marlin Blvd,Miami,33132
+19,"Bill to Brightnook Supermarkets #1397. Job site: Brightnook Supermarkets #1397, 1776 Marlin Blvd, Miami",Brightnook Supermarkets #1397,,,,Brightnook Supermarkets #1397,1776 Marlin Blvd,Miami,
+20,"Facturar a Construcciones Palmarel LLC, la obra es en Mercado Tres Lunas, 455 SW 8th St, Miami",Construcciones Palmarel LLC,,,,Mercado Tres Lunas,455 SW 8th St,Miami,
+21,Construcciones Palmarel nos paga. Lugar de trabajo 455 SW 8th St Miami 33130,Construcciones Palmarel,,,,,455 SW 8th St,Miami,33130
+22,"Paga Construcciones Palmarel, Hialeah. Sitio de trabajo: Mercado Tres Lunas, Miami",Construcciones Palmarel,,Hialeah,,Mercado Tres Lunas,,Miami,
+23,"invoice to: harbinel bldrs, job site: the marlowe hotel, 9 pier rd key west",Harbinel Builders,,,,The Marlowe Hotel,9 pier rd,Key West,
+24,Service at Marlowe Hotel Key West. Paid by Harbinel Hospitality Group Inc.,Harbinel Hospitality Group Inc.,,,,Marlowe Hotel,,Key West,
+25,"Project: Lanternfish Brewing, 610 Anvil St, Fort Myers. General contractor: Sable Creek Construction, Cape Coral",Sable Creek Construction,,Cape Coral,,Lanternfish Brewing,610 Anvil St,Fort Myers,
+26,"sable creek construction is paying for the lanternfish brewing job, job address 610 anvil st ft myers",Sable Creek Construction,,,,Lanternfish Brewing,610 anvil st,Fort Myers,
+27,"Bill to: Ocala Breeze Roofing. Job site: Quil Fern Company, 300 NE 1st Ave, Ocala 34470",Ocala Breeze Roofing,,,,Quil Fern Company,300 NE 1st Ave,Ocala,34470
+28,"Job site: Quil Fern Company, 300 NE 1st Ave, Ocala 34470
+Bill to: Ocala Breeze Roofing, PO Box 12, Ocala 34478",Ocala Breeze Roofing,,Ocala,34478,Quil Fern Company,300 NE 1st Ave,Ocala,34470
+29,"We're doing drywall at Lanternfish Brewing, job site is 610 Anvil St Fort Myers, and Sable Creek Construction is paying us",Sable Creek Construction,,,,Lanternfish Brewing,610 Anvil St,Fort Myers,
+30,Please bill Sable Creek Construction. Job site Lanternfish Brewing Fort Myers,Sable Creek Construction,,,,Lanternfish Brewing,,Fort Myers,
+31,"Bill to Vellum Oak Partners. Job at 210 Heronsgate Blvd, Sarasota 34236",Vellum Oak Partners,,,,,210 Heronsgate Blvd,Sarasota,34236
+32,"Vellum Oak Partners is paying, job site is Pinwheel Dental, 210 Heronsgate Blvd Suite 5, Sarasota FL 34236",Vellum Oak Partners,,,,Pinwheel Dental,210 Heronsgate Blvd,Sarasota,34236
+33,"bill to vellum oak partners in bradenton, jobsite pinwheel dental sarasota",Vellum Oak Partners,,Bradenton,,Pinwheel Dental,,Sarasota,
+34,Pinwheel Dental is the job site. Vellum Oak Partners is paying. Sarasota FL 34236,Vellum Oak Partners,,Sarasota,34236,Pinwheel Dental,,Sarasota,34236
+35,"Work site: Copperline Gym, 88 Dunlin Ave, Pensacola. Bill to: Tarrowby Holdings LLC, PO Box 771, Mobile AL",Tarrowby Holdings LLC,,Mobile,,Copperline Gym,88 Dunlin Ave,Pensacola,
+36,Paid by Tarrowby Holdings. Service at Copperline Gym Pensacola,Tarrowby Holdings,,,,Copperline Gym,,Pensacola,
+37,"Factura a Tarrowby Holdings LLC, 14 Calle Verde, Doral 33172. Sitio de trabajo: Gimnasio Copperline, 88 Dunlin Ave, Hialeah 33010",Tarrowby Holdings LLC,14 Calle Verde,Doral,33172,Gimnasio Copperline,88 Dunlin Ave,Hialeah,33010
+38,"general contractor is Ironwillow Builders Inc, job address 6 Saltmarsh Loop, Destin 32541",Ironwillow Builders Inc,,,,,6 Saltmarsh Loop,Destin,32541
+39,"Ironwillow Builders hired us to do the tile at The Gilded Crab, job site 19 Harborlight Dr, Panama City Beach",Ironwillow Builders,,,,The Gilded Crab,19 Harborlight Dr,Panama City Beach,
+40,"Job site: Church of the Open Meadow, 700 Larkspur St, Gainesville. Invoice to Ironwillow Builders, Gainesville",Ironwillow Builders,,Gainesville,,Church of the Open Meadow,700 Larkspur St,Gainesville,
+41,"bill to maria quenby, job site is Pinwheel Dental at 210 Heronsgate Blvd, Sarasota",,,,,Pinwheel Dental,210 Heronsgate Blvd,Sarasota,
+42,"Bill to Tobin Marrowick. Service at 88 Dunlin Ave, Pensacola 32501",,,,,,88 Dunlin Ave,Pensacola,32501
+43,"hired by the Marrowicks, job at 19 Harborlight Dr Panama City Beach",,,,,,19 Harborlight Dr,Panama City Beach,
+44,"Job site: the Quenby residence, 6 Saltmarsh Loop, Destin. Bill to Ironwillow Builders Inc",Ironwillow Builders Inc,,,,,6 Saltmarsh Loop,Destin,
+45,Mrs. Olga Vantreight is paying. Job site is Copperline Gym in Pensacola,,,,,Copperline Gym,,Pensacola,
+46,"Factura a Luis Vantreight. Lugar de trabajo: Gimnasio Copperline, 88 Dunlin Ave, Hialeah",,,,,Gimnasio Copperline,88 Dunlin Ave,Hialeah,
+47,"invoice to carlos marrowick 813 555 0100, jobsite tarrowby holdings llc ocala",,,,,tarrowby holdings llc,,Ocala,
+48,"Job site: Jim Quenby's house, 700 Larkspur St, Gainesville. Paid by Vellum Oak Partners",Vellum Oak Partners,,,,,700 Larkspur St,Gainesville,
+49,"Bill to Vantreight Tile LLC. Job site is Quenby & Sons Bakery, Ocala",Vantreight Tile LLC,,,,Quenby & Sons Bakery,,Ocala,
+50,"Steve from Ironwillow Builders is paying, job site 6 Saltmarsh Loop Destin",Ironwillow Builders,,,,,6 Saltmarsh Loop,Destin,
+51,"bill to the homeowner ana marrowick, work site 14 calle verde doral 33172",,,,,,14 calle verde,Doral,33172
+52,"la obra es en 14 Calle Verde, Doral. Nos paga Pedro Quenby",,,,,,14 Calle Verde,Doral,
