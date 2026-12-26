@@ -302,11 +302,29 @@ def unit_typed(street: str, unit: str = "") -> str:
 
 
 def shows_unit(text: str, unit: str) -> bool:
-    """Whether an address shows the numbers of a typed unit, or its letter when it has none: STE110, BLDG 4-110 and 110/112 all show Suite 110. The house number is no unit."""
+    """Whether an address shows a number of a typed unit, or its letter when it has none: STE110, BLDG 4-110 and 110/112 all show Suite 110. The house number is no unit.
+
+    One number is enough: "Suite 110, 2nd Floor" names a floor too, which records leave out."""
     words = re.sub(r"\b(?:STE|SUITE|UNIT|BLDG|BUILDING|APT|APARTMENT|RM|ROOM|BAY|LOT|SPACE|SP|STORE|NO)\b", " ", unit.upper())
     typed = re.findall("[0-9]+", words) or re.findall("[A-Z]+", words)
     behind = {part.lstrip("0") for part in re.findall("[0-9]+|[A-Z]+", re.sub(r"^\s*[0-9]+", "", text.upper()))}
-    return all(part.lstrip("0") in behind for part in typed)
+    return any(part.lstrip("0") in behind for part in typed)
+
+
+BUILDING = re.compile(r"[ ,]+(?:BLDG|BUILDING)[ .#:]*[A-Z0-9-]{1,5}(?![A-Z0-9])")
+ONLY_A_UNIT = re.compile(r"\s*(?:(?:STE|SUITE|UNIT|APT|APARTMENT|RM|ROOM|BAY|LOT|SPACE|SP|STORE)(?:[ .#:]+|(?=[0-9]))|#\s*|(?=[0-9]))[A-Z]?-?[0-9]{0,6}-?[A-Z]?\s*")
+
+
+def has_unit_to_compare(street: str) -> bool:
+    """Whether a street line ends in a suite or a unit that a typed one can be put beside. A building is none, and neither is the end of a range of house numbers: 2602-2610 E CLARK ST, or the tax roll's 2420 CONCORDE DR with 2430 as its unit."""
+    line = BUILDING.sub("", street.upper())
+    unit, house = split_unit(line)[1], re.match(r"\s*([0-9]+)", line)
+    if not unit or UNIT_IN_THE_NUMBER.search(line):
+        return False
+    if not house or not unit.isdigit() or not 2 <= len(unit) <= len(house[1]):      # nobody writes 1016-8 for a range
+        return True
+    further = int(unit) - int(house[1][-len(unit):])
+    return not 0 < further <= (200 if len(unit) == len(house[1]) else 40)
 
 
 # --- Sites and distances -------------------------------------------------------------------------

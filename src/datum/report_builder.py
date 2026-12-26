@@ -31,7 +31,7 @@ from typing import Protocol                 # a Protocol describes an interface:
 
 from datum import wording                   # every fixed sentence and label
 from datum.models import AddressCandidate, Candidate, Difference, Fact, Flag, Glance, Identification, LocationInFront, Report, SiteOnPage, SitesInReport, SitesOnCard, TradeNameFact
-from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, names_an_area, nearest_first, on_typed_street, place_that_fits, place_typed, principal_lines, shows_unit, split_unit, unit_typed, zip_on_no_record
+from datum.places import MOST_SITES, ONLY_A_UNIT, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, has_unit_to_compare, names_an_area, nearest_first, on_typed_street, place_that_fits, place_typed, principal_lines, shows_unit, split_unit, unit_typed, zip_on_no_record
 from datum.search import COMPANY_COLUMNS, HOME_UNIT_WORDS, OFFICE_UNIT_WORDS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, may_still_be_registered, name_key, same_city, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, words_as_written, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
@@ -648,11 +648,17 @@ def zip_difference(address: Fact, typed: str, recorded: str, text: str) -> Diffe
     return Difference(headline=wording.ZIP_MAY_BE_DIFFERENT, detail=address.model_copy(update={"text": detail}), says_the_place=False)
 
 
+def street_with_unit(company: Company) -> str:
+    """The first line of a principal address, as a card shows it, with the second line when that is a unit and nothing else. A name can stand behind a suite, and a card shows none (question Q140)."""
+    first, second = street_for_card(company.principal_address_1), company.principal_address_2 or ""
+    return f"{first}, {second.strip()}" if first and ONLY_A_UNIT.fullmatch(second.upper()) else first
+
+
 def unit_to_check(company: Company | None, location: SiteOnPage | None, addresses: Iterable[str], street: str, unit: str) -> Difference | None:
     """The line that asks the reader to check a typed suite or unit, beside the address the page begins with. None when any address of the company shows that unit, and when the one the page begins with has no unit to compare or is not on the typed street.
 
     It doesn't say that the unit is another one. Records leave a unit out, write it in words or
-    give a range, and four reviews of Dec 26, 2026 found right units doubted by every rule
+    give a range, and reviews of Dec 26, 2026 found right units doubted by every rule
     that judged (decision d58). So it says what was typed and what the record has, and the
     reader compares them, as in "Check the street" (decision d49).
 
@@ -662,9 +668,8 @@ def unit_to_check(company: Company | None, location: SiteOnPage | None, addresse
     every = [*addresses, *((f"1 {company.principal_address_2 or ''}", company.principal_address_1 or "") if company else ())]
     if not typed or not re.search("[0-9A-Za-z]", typed) or any(shows_unit(address, typed) for address in every):
         return None
-    shown = location.street if location else company_fact(company, head) if company and (head := street_for_head(company)) else None
-    line, recorded = split_unit(shown.text) if shown else ("", "")
-    if not recorded or not on_typed_street([line], street):
+    shown = location.street if location else company_fact(company, street_with_unit(company)) if company else None
+    if shown is None or not has_unit_to_compare(shown.text) or not on_typed_street([split_unit(shown.text)[0]], street):
         return None
     text = (wording.DIFFERENT_LOCATION if location else wording.DIFFERENT_PRINCIPAL).format(typed=wording.title_case(typed).rstrip("."), recorded=wording.title_case(shown.text).rstrip("."))
     return Difference(headline=wording.CHECK_THE_UNIT, detail=shown.model_copy(update={"text": text}), says_the_place=False)

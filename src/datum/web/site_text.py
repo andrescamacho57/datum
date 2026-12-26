@@ -132,7 +132,7 @@ PRIVACY_SECTIONS = (
      ("What you type in the search box is sent to Anthropic's Claude API, which reads the business name, city and street out of it. A ZIP code is read by Datum's own code. "
       "If that request fails, it is sent again, at most twice more. "
       "Datum does not save what you typed, does not write it to a log and does not show it back on a page. "
-      "The business name, street, city and ZIP code read from it can be shown to you, for example above the results and in the search box.",)),
+      "The business name, street, unit, city and ZIP code read from it can be shown to you, for example above the results and in the search box.",)),
     # src/datum/extract.py, ask_model(): one call to the Messages API. The client in create_app_from_environment keeps the Anthropic
     # library's default of two retries after a failed request. src/datum/web/app.py, rule W6: the note arrives by POST and is never
     # logged, stored or shown back; tests/test_web.py checks all three.

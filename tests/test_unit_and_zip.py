@@ -15,7 +15,7 @@ import pytest
 
 import report_fixtures as fx
 from datum import wording
-from datum.places import FakePlaces, shows_unit, unit_typed
+from datum.places import FakePlaces, has_unit_to_compare, shows_unit, unit_typed
 from test_web import client_for, make, nobody_by_name
 from test_web_sites import CHAIN, MIAMI, MIDDLES, STORE, cards, words
 
@@ -58,17 +58,39 @@ def test_the_line_asks_the_reader_to_check_and_calls_no_unit_another_one():
     assert "different" not in said and " not " not in said
 
 
-@pytest.mark.parametrize("line, second", [("1016 INVENTED BLVD", None), ("1016 INVENTED BLVD", "SUITE TWO"), ("1016 INVENTED BLVD", "INVENTED PLAZA")])
+@pytest.mark.parametrize("line, second", [
+    ("1016 INVENTED BLVD", None), ("1016 INVENTED BLVD", "SUITE TWO"), ("1016 INVENTED BLVD", "INVENTED PLAZA"), ("1016 INVENTED BLVD BLDG 4", None), ("1016 INVENTED BLVD", "BUILDING 4"),
+    ("1016-1024 INVENTED BLVD", None), ("1016-24 INVENTED BLVD", None),
+])
 def test_no_line_when_the_record_has_no_unit_to_compare(line, second):
     """A record that leaves the unit out says nothing about the typed one, right or wrong."""
     assert not [said for said in both(at(line, second), street="1016 invented blvd", unit="suite 2") if said.startswith(UNIT)]
+
+
+@pytest.mark.parametrize("street, compared", [
+    ("1016 A BLVD UNIT 110", True), ("1016 A BLVD, STE 110", True), ("1016 A BLVD BLDG 4 STE 200", True), ("1016 A BLVD UNIT 1024", False), ("1016 A BLVD UNIT 24", False), ("1016 A BLVD UNIT 8", True), ("1016 A BLVD UNIT 1001", True),
+    ("1016 A BLVD UNIT A", True), ("8 A BLVD UNIT 110", True), ("1016-1024 A BLVD", False), ("1016 A BLVD BUILDING 4", False), ("1016 A BLVD", False),
+])
+def test_a_building_and_the_end_of_a_range_are_no_unit_to_compare(street, compared):
+    """The tax roll keeps the end of 2420-2430 CONCORDE DR as a unit, so a number a little above the house number proves nothing."""
+    assert has_unit_to_compare(street) is compared
+
+
+def test_no_line_beside_a_location_whose_unit_is_the_end_of_its_house_numbers():
+    assert both(at("1 INVENTED WAY"), [replace(STORE, unit="130")], street="100 invented plaza", unit="suite 5") == []
+
+
+@pytest.mark.parametrize("second", ["SUITE 110 SOMEBODY INVENTED", "SUITE 110 ATT: SOMEBODY INVENTED", "SUITE 110, LAW OFFICE OF SOMEBODY INVENTED", "110 SOMEBODY INVENTED"])
+def test_a_name_behind_a_suite_is_on_no_card(second):
+    page, _ = pages(at("1016 INVENTED BLVD", second), street="1016 invented blvd", unit="suite 999")
+    assert "somebody" not in page.lower() and UNIT not in page
 
 
 THERE = replace(STORE, street="1016 INVENTED BLVD", unit="8")          # another record of the company at the same street
 
 
 @pytest.mark.parametrize("line, second, typed", [
-    ("1016 INVENTED BLVD UNIT 110", None, "suite 110"), ("1016 INVENTED BLVD #110", None, "ste 110"), ("1016 INVENTED BLVD", "SUITE 110", "#110"), ("1016 INVENTED BLVD", "STE110", "suite 110"),
+    ("1016 INVENTED BLVD UNIT 110", None, "suite 110"), ("1016 INVENTED BLVD UNIT 110", None, "suite 110, 2nd floor"), ("1016 INVENTED BLVD STE 200", None, "building 4 suite 200"), ("1016 INVENTED BLVD #110", None, "ste 110"), ("1016 INVENTED BLVD", "SUITE 110", "#110"), ("1016 INVENTED BLVD", "STE110", "suite 110"),
     ("1016 INVENTED BLVD BLDG 4 STE 200", None, "suite 200"), ("1016 INVENTED BLVD BLDG 4-200", None, "suite 200"), ("1016 INVENTED BLVD STE A-1", None, "suite A1"), ("1016 INVENTED BLVD", "SUITE 0110", "suite 110"),
     ("1016 INVENTED BLVD", "110", "suite 110"), ("1016 INVENTED BLVD STE.110", None, "suite 110"), ("1016 INVENTED BLVD", "STE 110/112", "suite 112"), ("1016 INVENTED BLVD STE 101A-101D", None, "suite 101B"),
     ("1016 INVENTED BLVD INVENTED PLAZA", "SUITE 110", "suite 110"), ("1016 INVENTED BLVD OFFICE 110", None, "suite 110"), ("INVENTED PLAZA, 1016 INVENTED BLVD", "SUITE 110", "suite 110"), ("1016 INVENTED RD", "SUITE 110", "suite 110"),
