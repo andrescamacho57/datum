@@ -72,26 +72,49 @@ def test_a_mailing_address_counts_only_for_the_one_company_that_holds_the_regist
 
 
 def test_a_shop_says_more_than_the_head_office():
-    office_near = trades_as(company("FAR", "FERN HOLDINGS LLC", zip_code=TYPED))
-    assert listed([office_near, trades_as(company("NEAR", "FIR LLC", zip_code=TYPED))], [*FAR_SHOPS, NEAR_SHOP]) == ["NEAR", "FAR"]
+    office_near = trades_as(company("FAR", "FERN HOLDINGS LLC", zip_code=NEXT))                       # its office is nearer than any shop, and its shops are not
+    assert listed([office_near, trades_as(company("NEAR", "FIR LLC", zip_code=NEXT))], [*FAR_SHOPS, NEAR_SHOP]) == ["NEAR", "FAR"]
 
 
-def test_a_typed_city_is_one_place_and_a_town_in_the_name_is_in_it():
+def test_an_office_in_the_typed_place_is_never_put_behind_a_shop_that_is_only_near_it():
+    # As its label says "Name and place match". With seven of them it would have fallen off the list.
+    office_in = company("IN", "QUILL PIZZA LLC", zip_code=TYPED)
+    near = [company(f"N{n}", "QUILL PIZZA INC", zip_code=MIAMI) for n in range(6)]
+    shops = [place("f", "QUILL PIZZA", "IN", "9 HENDRIX AVE", zip5=FURTHER), *(place(f"n{n}", "QUILL PIZZA", f"N{n}", f"{n + 1} JOSE BLVD", zip5=CLOSE) for n in range(6))]
+    assert listed([office_in, *near], shops)[0] == "IN"
+
+
+def test_a_typed_city_is_one_place_however_a_record_spells_it():
     one, two = (company(number, f"QUILL PIZZA {ending}", city="JACKSONVILLE", zip_code=zip_code) for number, ending, zip_code in (("ONE", "LLC", FURTHER), ("TWO", "INC", NEXT)))
     assert listed([one, two], city="Jacksonville", zip_code="") == ["ONE", "TWO"] and listed([two, one], city="Jacksonville", zip_code="") == ["TWO", "ONE"]
-    out, named = trades_as(company("OUT", "FERN LLC", city="ORLANDO", zip_code=NEXT)), trades_as(company("NAMED", "FERN STORAGE JACKSONVILLE LLC", city="MIAMI", zip_code=MIAMI))
-    assert listed([out, named], city="Jacksonville", zip_code="") == ["NAMED", "OUT"]
+    for spelled in ("FORT LAUDERDALE", "FT LAUDERDALE"):
+        shop = place("s", "QUILL PIZZA", "ONE", "1 INVENTED ST", zip5=FURTHER, city=spelled)
+        assert listed([company("ONE", "QUILL PIZZA LLC"), trades_as(company("TWO", "FERN LLC", city="FORT LAUDERDALE", zip_code=NEXT))], [shop], city="Fort Lauderdale", zip_code="") == ["ONE", "TWO"]
+
+
+def test_a_company_with_the_typed_city_in_its_name_keeps_its_place_until_a_location_says_where_it_is():
+    named, other = trades_as(company("NAMED", "FERN STORAGE JACKSONVILLE LLC", city="MIAMI", zip_code=MIAMI)), trades_as(company("OUT", "FERN LLC", city="ORLANDO", zip_code=NEXT))
+    assert listed([named, other], city="Jacksonville", zip_code="") == ["NAMED", "OUT"]                # its office in Miami does not put it behind
+    assert listed([other, named], city="Jacksonville", zip_code="") == ["OUT", "NAMED"]                # and its name does not put it in front
+    shop = place("m", "QUILL PIZZA", "NAMED", "1 INVENTED ST", zip5=MIAMI, city="MIAMI")
+    assert listed([named, other], [shop], city="Jacksonville", zip_code="") == ["OUT", "NAMED"]
+
+
+def test_distances_count_in_steps_of_five_miles():
+    shop = {number: place(number, "QUILL PIZZA", number, f"{at} JOSE BLVD", zip5=CLOSE, at=(30.08 + miles / 69.1, -81.58)) for at, (number, miles) in enumerate((("SIX", 6), ("NINE", 9), ("ELEVEN", 11)), start=1)}
+    owners = {number: company(number, "QUILL PIZZA LLC") for number in shop}
+    assert listed([owners["NINE"], owners["SIX"]], shop.values()) == ["NINE", "SIX"]                   # both between five and ten
+    assert listed([owners["ELEVEN"], owners["NINE"]], shop.values()) == ["NINE", "ELEVEN"]
 
 
 def test_the_typed_address_comes_before_a_nearer_one():
-    at_it = replace(FAR_SHOPS[0], street="9 HENDRIX AVE", zip5=NEXT)
-    in_the_zip = place("5", "QUILL PIZZA", "IN", "1 OTHER RD", zip5=TYPED)
-    owners = [trades_as(company("IN", "FIR LLC")), trades_as(FAR)]
-    assert listed(owners, [at_it, in_the_zip], street="9 Hendrix Ave") == ["FAR", "IN"]
+    in_the_zip, at_it = place("5", "QUILL PIZZA", "IN", "1 OTHER RD", zip5=TYPED), replace(FAR_SHOPS[0], street="9 HENDRIX AVE", zip5=TYPED)
+    owners = [trades_as(company("IN", "FIR LLC")), trades_as(FAR)]                                     # both in the ZIP code, so only the street tells them apart
+    assert listed(owners, [at_it, in_the_zip]) == ["IN", "FAR"] and listed(owners, [at_it, in_the_zip], street="9 Hendrix Ave") == ["FAR", "IN"]
 
 
 def test_with_no_place_typed_and_for_a_company_that_is_closed_nothing_moves():
     assert listed([trades_as(FAR), trades_as(NEAR)], [*FAR_SHOPS, NEAR_SHOP], zip_code="") == ["FAR", "NEAR"]
-    closed = company("SHUT", "QUILL PIZZA LLC", status="I", zip_code=TYPED)
-    two_far = [company("ONE", "QUILL PIZZA INC", zip_code=TYPED), closed]
-    assert listed(two_far) == ["ONE", "SHUT"] and listed(two_far[::-1]) == ["SHUT", "ONE"]
+    open_far, closed_near = company("ONE", "QUILL PIZZA INC", zip_code=FURTHER), company("SHUT", "QUILL PIZZA LLC", status="I", zip_code=NEXT)
+    assert listed([open_far, closed_near]) == ["ONE", "SHUT"]
+    assert listed([open_far, replace(closed_near, status_code="A")]) == ["SHUT", "ONE"]                # it would, if it were open

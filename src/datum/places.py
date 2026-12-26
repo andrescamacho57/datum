@@ -1041,10 +1041,12 @@ def nearest_of_one_name(backend: PlacesBackend, ordered: list[Candidate], group:
     counts as one place, then the others in steps of STEP_MILES. Companies in one step, and
     the ones Datum has no position for, stay where the score put them.
 
-    How far a company is, is how far its nearest location by the typed name is. With no such
-    location on record its principal address stands in, or the mailing address of its trade
-    name. That one counts only when no other company on the list holds the same registration:
-    owners who share one share its mailing address, which would put all of them equally near.
+    A company is in the typed place when a location by the typed name is there, or its
+    principal address, as its label says too. Outside of it, a company is as far as its
+    nearest location by that name, and its principal address stands in when there is none. So
+    does the mailing address of its trade name, but only when no other company on the list
+    holds the same registration: owners who share one share its mailing address, which would
+    put all of them equally near.
     """
     letters, sign = letters_of(business_name), Sign.read(business_name)
 
@@ -1082,20 +1084,20 @@ def nearest_of_one_name(backend: PlacesBackend, ordered: list[Candidate], group:
     without_a_site = [ordered[at] for at in tied if not by_the_name(ordered[at])]
     zip_codes = sorted({zip_code for candidate in without_a_site for _, zip_code in registered_at(candidate)} - set(typed.middles) - {""})
     middles = typed.middles | (backend.middles(zip_codes, "") if zip_codes else {})
-    start = middles.get(typed.zip_code) if typed.zip_code else middles.get("")
+    start = middles.get(typed.zip_code) if typed.zip_code in middles else middles.get("")    # as Typed.miles() measures a location
+
+    def in_the_typed_place(site: Site) -> bool:            # same_city() besides, because a record may say FT LAUDERDALE
+        return typed.step(site) == 0 if typed.zip_code else typed.holds(site) or any(same_city(typed.city, record.city) for record in site.records)
 
     def step(candidate: Candidate) -> int | None:
         if fits[number(candidate)].place == AT_THE_ADDRESS:
             return -1
-        if sites := by_the_name(candidate):
-            here = any(typed.step(site) == (0 if typed.zip_code else 1) for site in sites)
-            miles = [site.miles for site in sites]
-        else:
-            registered = registered_at(candidate)
-            here = any(zip_code == typed.zip_code if typed.zip_code else same_city(typed.city, town) for town, zip_code in registered)
-            miles = [miles_between(start, middles.get(zip_code)) for _, zip_code in registered]
-        if here or not typed.zip_code and city_in_name(typed.city, candidate.company.name_key):   # BH STORAGE RUSKIN, LLC for "cubesmart ruskin"
+        sites, registered = by_the_name(candidate), registered_at(candidate)
+        if any(map(in_the_typed_place, sites)) or any(zip_code == typed.zip_code if typed.zip_code else same_city(typed.city, town) for town, zip_code in registered):
             return 0
+        if not sites and not typed.zip_code and city_in_name(typed.city, candidate.company.name_key):
+            return None                                    # BH STORAGE RUSKIN, LLC for "cubesmart ruskin": an office elsewhere says little about its shop, so it keeps its place
+        miles = [site.miles for site in sites] or [miles_between(start, middles.get(zip_code)) for _, zip_code in registered]
         known = [distance for distance in miles if distance is not None]
         return 1 + int(min(known) // STEP_MILES) if known else None
 
