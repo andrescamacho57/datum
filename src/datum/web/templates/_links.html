@@ -75,4 +75,5 @@
 {% endmacro %}
 {# What the search looked for, as the extraction step read it, and a way to the same words in the box below (decision d48). The typed note itself is never shown. No script: a browser puts the cursor in a box that a link points to. #}
 {% macro read_back(words) %}<p class="read-back"><span class="as-recorded">{{ w.READ_BACK.format(words=words) }}</span> <a href="#note">{{ w.EDIT_SEARCH }}<span class="unseen"> {{ w.EDIT_SEARCH_ALOUD }}</span></a></p>
-{% endmacro %}
+{% if site_left_out %}<p class="note">{{ site_left_out }}</p>
+{% endif %}{% endmacro %}

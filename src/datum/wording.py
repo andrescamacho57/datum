@@ -1149,6 +1149,13 @@ def address_tried_text(zip_given: bool) -> str:
 
 
 NO_RECORD_SHOWS_UNIT = "No address on record on this page shows {unit}."      # judged by the very addresses the page prints, so it can't be false about a record it doesn't show
+# A note that names the business that pays and another one at the job site (review of Dec 26, 2026). Until then the page showed the job site and said nothing of the other.
+WHICH_BUSINESS_HEADING = "Which business should Datum check?"
+WHICH_BUSINESS = "Your note names two businesses, and Datum checks one at a time."
+LABEL_PAYER = "Who pays"
+LABEL_JOB_SITE = "Job site"
+CHECK_THIS_BUSINESS = "Check this business"
+JOB_SITE_LEFT_OUT = "The job site you gave, {address}, is not part of this search."
 NAME_NOT_FOUND = "No company with a name close to \"{business_name}\" was found. This company is here by its address alone. Check that this is the company you mean."
 
 

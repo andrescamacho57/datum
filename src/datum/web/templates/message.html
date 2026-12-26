@@ -3,7 +3,7 @@
 {% block title %}{{ heading }} | {{ w.APP_NAME }}{% endblock %}
 {% block content %}
 <h1>{{ heading }}</h1>
-{% if read_as %}<p class="read-as">{{ read_as }}</p>{% endif %}
+{% if read_as %}<p class="read-as">{{ read_as }}</p>{% endif %}{% if site_left_out %}<p class="note">{{ site_left_out }}</p>{% endif %}
 <p class="callout"><strong>{{ message }}</strong></p>
 {% if license_search %}<p class="action"><a href="{{ license_search }}" target="_blank" rel="noopener noreferrer">{{ w.LICENSE_SEARCH_LINK }}<span class="new-tab" aria-hidden="true">{{ w.NEW_TAB_MARK }}</span><span class="unseen">{{ w.NEW_TAB }}</span></a></p>
 {% endif %}{% if counts %}{{ links.counts(counts) }}{% endif %}

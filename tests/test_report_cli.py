@@ -400,13 +400,15 @@ def test_no_error_raised_by_the_extraction_step_is_built_from_the_note():
     # STRUCTURE of the code, so it catches the note in an f-string, joined with +, passed to format(), renamed, or copied to another name first.
     source = (Path(report.__file__).parent / "extract.py").read_text()
     assert "raise " in source and raises_that_quote_the_note(source) == []
+    two = (Path(report.__file__).parent / "extract_two.py").read_text()          # the reading of a note that names two businesses
+    assert "raise " in two and raises_that_quote_the_note(two) == []
     # Since leg G3 five functions of extract.py are handed the note or something built from it: the three that take it, usable(),
     # which is handed its words, and read_reply(), which is handed the API's reply. The reply counts, because the model can repeat
     # the note in it. The extraction step calls neither with_note_fallback() nor usable() (question Q99). They are still followed
     # here, because they take a note whoever calls them.
     # Since Dec 16, 2026 there is a sixth, place_out_of_name(), which is handed the fields of the reply. It raises nothing.
     # Since Dec 24 there are two more, which read a ZIP code from the note and take it off the reply's fields. They raise nothing either.
-    assert set(note_holders(source)) == {"extract_fields", "ask_model", "with_note_fallback", "usable", "read_reply", "place_out_of_name", "typed_zip_code", "zip_code_off_the_end", "name_without_zip_code", "typed_unit"}
+    assert set(note_holders(source)) == {"extract_fields", "ask_model", "with_note_fallback", "usable", "read_reply", "reply_as_json", "with_zip_and_unit", "place_out_of_name", "typed_zip_code", "zip_code_off_the_end", "name_without_zip_code", "typed_unit"}
     for body in ('raise ValueError(f"x {note!r}")', 'raise ValueError("x " + note)', 'raise ValueError("x {}".format(note))',
                  'text = note\n    raise ValueError(f"x {text!r}")', 'text = note\n    copy = text[:80]\n    raise ValueError(copy)',
                  'for word in note.split():\n        raise ValueError(word)',                          # a name bound by a loop

@@ -2345,7 +2345,7 @@ def test_the_real_start_in_public_mode_opens_every_page_and_keeps_the_caps(monke
         raise RuntimeError("no model in tests")
 
     # A stand-in for datum.extract, so the test never imports the real one, which reads the local secrets file.
-    monkeypatch.setitem(sys.modules, "datum.extract", types.SimpleNamespace(extract_fields=refuses))
+    monkeypatch.setitem(sys.modules, "datum.extract_two", types.SimpleNamespace(extract_note=refuses))
     monkeypatch.setattr(anthropic, "Anthropic", lambda **options: object())
     monkeypatch.delenv("APP_ACCESS_CODE", raising=False)
     for name, value in (("APP_PUBLIC", "yes"), ("APP_ALLOW_OTHER_MACHINES", "yes"), ("APP_SEARCHES_PER_VISITOR", "1")):
@@ -2372,7 +2372,7 @@ def test_the_real_start_hands_its_cap_settings_to_the_app(monkeypatch):
         raise RuntimeError("no model in tests")
 
     # A stand-in for datum.extract, so the test never imports the real one, which reads the local secrets file.
-    monkeypatch.setitem(sys.modules, "datum.extract", types.SimpleNamespace(extract_fields=refuses))
+    monkeypatch.setitem(sys.modules, "datum.extract_two", types.SimpleNamespace(extract_note=refuses))
     monkeypatch.setattr(anthropic, "Anthropic", lambda **options: object())
     for name, value in (("APP_ACCESS_CODE", CODE), ("APP_SEARCHES_PER_VISITOR", "5"), ("APP_MODEL_CALLS_PER_DAY", "1")):
         monkeypatch.setenv(name, value)
@@ -2484,7 +2484,7 @@ def test_the_real_start_gives_the_last_step_less_time_than_the_search(monkeypatc
 
     from datum.last_step import LAST_STEP_SECONDS
 
-    monkeypatch.setitem(sys.modules, "datum.extract", types.SimpleNamespace(extract_fields=None))
+    monkeypatch.setitem(sys.modules, "datum.extract_two", types.SimpleNamespace(extract_note=None))
     monkeypatch.setattr(anthropic, "Anthropic", lambda **options: object())
     asked_for = []
     monkeypatch.setattr(psycopg, "connect", lambda dsn, **settings: asked_for.append(settings) or types.SimpleNamespace(execute=lambda *question: None, rollback=lambda: None))
@@ -2528,7 +2528,7 @@ def test_the_real_app_stops_a_search_that_takes_too_long_and_limits_the_report_p
     conn = SlowConnection(Clock(), error=StoppedByPostgres(PRIVATE[0]))
     monkeypatch.setattr(psycopg, "connect", always(conn))
     monkeypatch.setattr(ahead, "questions_ahead", lambda read: [])         # the search's own questions are counted here. tests/test_ahead.py has the helpers' ones
-    monkeypatch.setitem(sys.modules, "datum.extract", types.SimpleNamespace(extract_fields=lambda client, note: dict(FIELDS)))
+    monkeypatch.setitem(sys.modules, "datum.extract_two", types.SimpleNamespace(extract_note=lambda client, note: dict(FIELDS)))
     monkeypatch.setattr(anthropic, "Anthropic", lambda **options: object())
     monkeypatch.setenv("APP_ACCESS_CODE", CODE)
     one_allowance, made = limits.TimeLimited, []

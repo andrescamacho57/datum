@@ -20,6 +20,7 @@ Rule W6 is enforced the same way. Identification has no field for the note a con
 typed, and it refuses any field it does not declare, so the note has nowhere to travel.
 """
 
+import re                                   # compares two names by their words alone
 from datetime import date, datetime         # a fact's fetch time, and the dates on a report
 from typing import Literal                  # Literal["a", "b"] = the value must be one of these exact texts
 from urllib.parse import urlsplit           # cuts an address into scheme, host and path, to check that it is a full one
@@ -293,6 +294,30 @@ class Extracted(Frozen):
     zip_code: str = ""                      # the Florida ZIP code typed in the note, five digits. "" when there is none
     name_with_zip: str = ""                 # the business's name with that number in it, when the model read it so. It can be a part of the name: search.name_or_zip_code() looks
     unit: str = ""                          # the unit typed right behind the street, such as "#8". Only the locations on record are compared with it (places.sites_at)
+
+
+class PayerAndSite(Frozen):
+    """A note that names the business that pays and the job site, each part read as a note of its own (extract_two.py)."""
+
+    payer: Extracted
+    job_site: Extracted
+
+    @property
+    def two_businesses(self) -> bool:
+        """Whether the note names two, and not one business in both parts."""
+        names = {" ".join(re.findall(r"\w+", part.business_name.upper())) for part in (self.payer, self.job_site)}
+        return len(names) == 2 and "" not in names
+
+    @property
+    def the_one_named(self) -> Extracted:
+        """The part to search when there are not two to choose from: the one with a name, and the one with a street when both have the same name or none."""
+        with_name = [part for part in (self.job_site, self.payer) if part.business_name] or [self.job_site, self.payer]
+        return next((part for part in with_name if part.street), with_name[0])
+
+
+def read_payer_and_site(reply: dict) -> PayerAndSite | None:
+    """The two parts of a reply that has them, each checked by read_extracted(). None for the reply to any other note."""
+    return PayerAndSite(payer=read_extracted(reply["payer"]), job_site=read_extracted(reply["job_site"])) if "payer" in reply else None
 
 
 def read_extracted(reply: dict) -> Extracted:
