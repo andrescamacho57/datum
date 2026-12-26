@@ -478,5 +478,13 @@
   "why": "Andres tried it on their iPhone, where it heard almost nothing because of an open fault in Apple's browser engine (https://bugs.webkit.org/show_bug.cgi?id=321436). After that the button only opened the keyboard there. They said the same day that it does more harm than good right now.",
   "status": "Approved",
   "revisit": "When question Q168 is taken up, or when contractors ask to speak a search."
+ },
+ {
+  "id": "d60",
+  "date": "Dec 26, 2026",
+  "decision": "A card and a report say in one sentence what a company is, read from the county's code for the kind of business, its contractor licenses, or the other stores of its brand, with a link to the record. For example: \"This company trades as Sinsations. The county tax record lists it as a bar or nightclub.\" A company without a clear record gets no line. The terms say that the kind of business can be wrong and how a business gets a mistake put right, and a report ends with the same offer and with links to the terms and the privacy page.",
+  "why": "Andres asked for it so that a contractor sees at once that it is the right place, although the registered name hides what the business is. They asked for a source behind every line and no cost for each search, and saw a draft with its numbers first. Checked on the web by ChatGPT, about 95 in 100 sentences fit. A note on the cards without a sentence was dropped, because it stood on nearly every list. After a question about the legal risk, they said to add the three lines to the terms and the pages and go live.",
+  "status": "Approved",
+  "revisit": "When a business says that its line is wrong, when a lawyer answers whether Florida's protection for reports of official records covers a site like Datum, or when another official source names more kinds of business."
  }
 ]

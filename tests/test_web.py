@@ -2560,7 +2560,9 @@ def test_the_terms_say_what_andres_asked_for_with_beta_at_the_top(browser):
     answer = browser.get("/terms")
     text = seen(answer.text)
     assert answer.status_code == 200 and "New search Beta Terms of use Datum is in beta." in text   # "Beta" is the first word of the page's own content
-    for sentence in ("Datum shows public business records published by the State of Florida, each with a link to its official source.",
+    for sentence in ("Datum shows public business records published by the State of Florida and its counties, each with a link to its official source.",
+                     "The kind of business comes mostly from a code in a public record, which Datum puts into everyday words. The code can be wrong or out of date.",
+                     "If something about your business is wrong Write to the address below and we will check it.",
                      "What Datum shows is information, not legal, financial or business advice.",
                      "What Datum shows is not a consumer report. Datum looks up businesses, never a person.",
                      "A record may be missing, incomplete or out of date",
@@ -2586,8 +2588,8 @@ def test_the_privacy_page_names_every_thing_the_app_keeps_and_for_how_long(brows
     assert anthropic.DEFAULT_MAX_RETRIES == 2                             # the library's default; create_app_from_environment passes no max_retries
 
 
-def test_the_footer_of_every_page_but_a_report_links_to_the_terms_and_the_privacy_page(browser):
-    for path in ("/", "/terms", "/privacy", "/no-such-page"):
+def test_the_end_of_every_page_links_to_the_terms_and_the_privacy_page(browser):
+    for path in ("/", "/terms", "/privacy", "/no-such-page", "/company/" + fx.LIEN_COMPANY):
         page = browser.get(path).text
         assert '<a href="/terms">Terms</a> <a href="/privacy">Privacy</a></p>' in page, path
     assert client_for(make(local_only=False)[0], signed_in=False, address="203.0.113.9").get("/terms").status_code == 401   # still behind the code while the app is private
@@ -2596,7 +2598,7 @@ def test_the_footer_of_every_page_but_a_report_links_to_the_terms_and_the_privac
 def test_the_terms_and_privacy_words_hold_no_banned_word_and_no_address_outside_the_app():
     texts = [site_text.TERMS_INTRO, site_text.PRIVACY_INTRO] + [part for heading, paragraphs in site_text.TERMS_SECTIONS + site_text.PRIVACY_SECTIONS
                                                                 for part in (heading, *paragraphs)]
-    assert len(texts) == 27                                               # two introductions, a heading and a paragraph for each of 12 sections, and a second paragraph about a list of companies
+    assert len(texts) == 31                                               # two introductions, a heading and a paragraph for each of 14 sections, and a second paragraph about a list of companies
     for text in texts:
         assert not BANNED.findall(text) and "http" not in text, text
 
@@ -3134,7 +3136,7 @@ def test_a_number_that_belongs_to_a_name_is_read_back_as_a_part_of_it_and_no_pag
 def test_the_privacy_page_gives_the_day_its_words_last_changed_and_the_terms_page_its_own():
     browser = client_for(make()[0])
     assert "Last updated December 26, 2026." in seen(browser.get("/privacy").text)     # the day its section on the microphone came and went
-    assert "Last updated December 17, 2026." in seen(browser.get("/terms").text)
+    assert "Last updated December 26, 2026." in seen(browser.get("/terms").text)
 
 
 @pytest.mark.parametrize(("clock", "day"), [

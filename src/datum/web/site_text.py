@@ -52,15 +52,18 @@ FOOTER_PRIVACY = "Privacy"
 # (heading, paragraphs). Every sentence is backed by the file named in the comment beside it, and by nothing else.
 # Rule W4 holds: neither page uses a word of wording.BANNED_WORDS, so "credit" is not written even where the FCRA would name it.
 LEGAL_BETA = "Beta"
-TERMS_UPDATED = "Last updated December 17, 2026."
+TERMS_UPDATED = "Last updated December 26, 2026."
 PRIVACY_UPDATED = "Last updated December 26, 2026."   # the section on the microphone came and went that day (decision d59)
 LEGAL_CONTACT = "Questions go to"              # followed on the page by the contact address, as a link
+
+WRONG_ON_REPORT = "Is something about your business wrong? Write to"   # followed by the contact address, as a link, and the next line
+WRONG_ON_REPORT_END = "and we will check it."
 
 TERMS_TITLE = "Terms of use"
 TERMS_INTRO = "Datum is in beta. By using it you agree to these terms."
 TERMS_SECTIONS = (
     ("What Datum shows",
-     ("Datum shows public business records published by the State of Florida, each with a link to its official source.",)),
+     ("Datum shows public business records published by the State of Florida and its counties, each with a link to its official source.",)),
     # docs/PROJECT_CONTEXT.md, "Version one sources", and rule 3 of CLAUDE.md: every fact carries its source's address.
     ("It is not advice",
      ("What Datum shows is information, not legal, financial or business advice. "
@@ -70,12 +73,18 @@ TERMS_SECTIONS = (
      ("What Datum shows is not a consumer report. Datum looks up businesses, never a person.",)),
     # Rule 2 of CLAUDE.md: business and public records only, never an owner or a guarantor. The FCRA question itself is for the lawyer (Q132).
     ("Records can be incomplete or out of date",
-     ("Datum copies the state's published files from time to time, and each record shows the date it was fetched. "
+     ("Datum copies the published files from time to time, and each record shows the date it was fetched. "
       "A record may be missing, incomplete or out of date, and finding no record does not mean nothing is on file.",)),
     # The fetch date is on every Fact (src/datum/models.py, rule W1). The loads are run by hand (PROGRESS.md, "automated loads" is under Later).
+    ("What kind of business it is",
+     ("The kind of business comes mostly from a code in a public record, which Datum puts into everyday words. The code can be wrong or out of date.",)),
+    # src/datum/descriptions.py, and docs/access/tax-roll.md for how often a sentence did not fit what the web says.
     ("Check the official record",
      ("Before you rely on anything Datum shows, check it on the official record, using the link beside it.",)),
     # The disclaimer on every page, wording.DISCLAIMER, says the same.
+    ("If something about your business is wrong",
+     ("Write to the address below and we will check it.",)),
+    # Andres, Dec 26, 2026. The end of a report says the same (WRONG_ON_REPORT), so somebody has to read and answer that mail.
     ("A beta can change",
      ("Datum may change, be unavailable or stop at any time. The number of searches may be limited.",)),
     # The two caps of src/datum/web/limits.py, from the pull request that adds them.
@@ -120,7 +129,8 @@ MATCHING_SECTIONS = (
     # search.shortlist(): five at most, and a company known by a location can join them. The second: places.label_group(), places.only_fit() (decision d42), name_ranking.MEASURES and NOT_ACTIVE (decision d53). The third: search.companies_that_go_by() (decision d50).
     ("What the sources and dates are",
      ("Datum reads files that the state and the counties publish. The date is the day Datum fetched the file, and \"about\" means that the day is an estimate. "
-      "A change made after that day is not shown, so open the link to see the record as it is now.",
+      "A change made after that day is not shown, so check the official record before you rely on it. "
+      "Some links open the record itself. Others, such as those of federal tax liens, contractor licenses and most county tax records, open a page of the agency instead.",
       "When the link of a trade name registration opens the state's own page for it, Datum built that link from the registration's number and does not check what the page shows.")),
     # rule W1 (models.Fact), question Q79 and wording.TRADE_NAME_PAGE_ADDRESS.
 )
@@ -289,13 +299,15 @@ FAQ_EYEBROW = "Common questions"
 FAQ_HEADING = "Plain answers"
 FAQ = (
     ("Where do the records come from?",
-     "From the State of Florida's own published files: the Division of Corporations for registrations, trade names and federal tax liens, "
-     "and the Department of Business and Professional Regulation for contractor licenses."),
+     "From files that the State of Florida and its counties publish: the Division of Corporations for registrations, trade names and federal tax liens, "
+     "the Department of Business and Professional Regulation for contractor licenses, "
+     "and the counties' business property tax rolls and the state's food store permits for a company's locations. The tax rolls and the licenses also say what kind of business it is."),
     ("What does it cost?", "Looking up a company is free while Datum is in development."),
     # DRAFT: no decision sets a price, and docs/PROJECT_CONTEXT.md, section 5, says pricing is open (question Q119).
     ("What if Datum finds nothing?",
-     "It says so. Finding no record does not mean nothing is on file anywhere, and the report lists the sources it looked at and the ones it did not."),
-    # A report's summary reads "in the sources checked", and every report ends with its two lists, Checked and Not checked.
+     "When no company matches, Datum says so. A report also says when it shows no federal tax lien, and it lists the sources it checked and some it did not. "
+     "Where Datum has no license, location or kind of business on record, the report leaves that part out. Finding no record does not mean nothing is on file anywhere."),
+    # A report's summary reads "in the sources checked", and every report ends with its two lists, Checked and Not checked. No line says that a license is missing (wording.LICENSE_LABEL), nor a kind of business (decision d60).
 )
 
 # Help shape Datum: the two offers of decision d35, in the words of the old public page. Since decision d38, of Dec 23, 2026, both

@@ -100,8 +100,8 @@ from datum import wording
 from datum.models import Difference, Fact, Identification, LocationInFront, SiteOnPage, read_extracted
 from datum.last_step import Reordered, last_step
 from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, label_group, on_second_line, only_fit, place_compared, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
-from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, location_in_front, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_other_zip, with_reasons, zip_at_address
-from datum.search import AddressMatches, Company, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, name_or_zip_code, search_kind, search_pool, shortlist
+from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, about_company, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, location_in_front, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_other_zip, with_reasons, zip_at_address
+from datum.search import AddressMatches, Company, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, name_or_zip_code, search_kind, search_pool, shortlist, trade_name_evidence
 from datum.web import limits, site_text
 from datum.web.ahead import Connections, Helpers
 
@@ -569,6 +569,11 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                 except Exception as error:
                     log.warning("the license read failed: %s", type(error).__name__)
                     licenses = {}
+                # What each company on the list is, in one sentence (descriptions.py). A read that fails costs the cards that line and nothing else.
+                about = {number: or_else(lambda: about_company(
+                    places_backend, found.company, report_backend.trade_names(number, on), licenses.get(number, []), on,
+                    found.trade_name.trade_name if trade_name_evidence(found) else "",
+                ), {}) for found in short.candidates if (number := found.company.document_number)}
                 # A street can stand on the second address line, which the search doesn't read (decision d47). A failed read costs only this comparison.
                 second_lines = {} if not street else or_else(lambda: {number: full.principal_address_2 for found in short.candidates if (full := report_backend.company(number := found.company.document_number))}, {})
         except Exception as error:          # the database cannot be reached, or the search took too long
@@ -631,6 +636,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         by_label = sorted(zip(short.levels, listed), key=lambda pair: label_group(said[pair[1].company.document_number], pair[1], business_name))
         in_order = sorted(by_label, key=lambda pair: pair[1].company.document_number != alone)
         cards = [card(level, found) for level, found in in_order]
+        cards = [shown.model_copy(update=about[shown.document_number]) for shown in cards]
         labels = [said[shown.document_number] for shown in cards]
         any_sites = any(shown.sites for shown in cards) or bool(without_a_company)
         in_zip = any(shown.sites and shown.sites.in_zip for shown in cards) or bool(without_a_company) and any(has_zip(site, zip_code) for site in no_company)
@@ -684,6 +690,12 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             with open_backends() as (_, report_backend, places_backend):
                 report = ReportBuilder(report_backend, today).build(document_number, identification)
                 report = report.model_copy(update={"sites": or_else(lambda: sites_in_report(places_backend, report.document_number, identification), None)})
+
+                def about():
+                    on, trade_name = today(), report.head_trade_name
+                    return about_company(places_backend, report_backend.company(document_number), report_backend.trade_names(document_number, on),
+                                         report_backend.licenses(document_number, on), on, trade_name.text if trade_name else "")
+                report = report.model_copy(update=or_else(about, {}))
         except CompanyNotFound:             # not the shape of a document number, or no such company: a plain 404
             return page(request, "message.html", status=404, heading=wording.NOT_FOUND_HEADING, message=wording.NOT_FOUND, form=False)
         except Exception as error:          # the database cannot be reached, or no source may be shown

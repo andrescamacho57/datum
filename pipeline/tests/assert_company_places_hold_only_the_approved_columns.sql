@@ -19,7 +19,7 @@ with approved as (
         ('PLACE_ID'), ('SOURCE'), ('SOURCE_RECORD_ID'), ('PLACE_NAME'), ('NAME_KEY'),
         ('STREET'), ('UNIT'), ('HOUSE_NUMBER'), ('CITY'), ('ZIP5'), ('ZIP_FROM'), ('NEAR_ZIP5'), ('COUNTY'),
         ('LATITUDE'), ('LONGITUDE'), ('POSITION_FROM'),
-        ('DOCUMENT_NUMBER'), ('LINK_STATUS'), ('MATCHED_ON'),
+        ('DOCUMENT_NUMBER'), ('LINK_STATUS'), ('MATCHED_ON'), ('INDUSTRY_CODE'),
         ('SOURCE_URL'), ('CITATION'), ('SOURCE_FILE'), ('SECOND_SOURCE_FILE'), ('FETCHED_AT'), ('FETCHED_AT_IS_APPROXIMATE')
 ),
 

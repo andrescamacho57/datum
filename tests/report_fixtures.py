@@ -9,7 +9,8 @@ import csv                                  # reads the three fixture files
 from datetime import date, datetime, timezone   # turns the dates and fetch times in the files into Python values
 from pathlib import Path                    # file paths
 
-from datum.places import Place, Sign
+from datum import wording
+from datum.places import Place, Sign, TaxRecord
 from datum.report_builder import FakeReportBackend, FlagRow, ReportBuilder, SourceRow, TradeNameRow
 from datum.search import Company, TradeName
 
@@ -105,6 +106,12 @@ def backend(extra_flags: list[FlagRow] | None = None) -> FakeReportBackend:
 
 def builder(extra_flags: list[FlagRow] | None = None) -> ReportBuilder:
     return ReportBuilder(backend(extra_flags), today=lambda: BUILT_ON)
+
+
+def a_tax_record(name: str, code: str, number: str | None = None, street: str = "100 INVENTED PLAZA", city: str | None = "BOYNTON BEACH", place_id: str = "tax-1") -> TaxRecord:
+    """An invented account of the tax roll with the county's code for the kind of business."""
+    return TaxRecord(place_id, name, street, city, "Invented", code, number, wording.TAX_ROLL_PAGE, f"Invented County business property tax account {place_id}, 2026 roll",
+                     datetime(2026, 12, 24, 4, 3, tzinfo=timezone.utc), True)
 
 
 def a_location(place_id: str, name: str, number: str | None = None, street: str = "100 INVENTED PLAZA", unit: str | None = None, zip5: str | None = "33426",
