@@ -10,21 +10,24 @@ import pytest
 
 import report_fixtures as fx
 from datum import wording
-from datum.places import FakePlaces
-from datum.report_builder import MOST_CHOICES
+from datum.places import FakePlaces, Site
+from datum.report_builder import MOST_CHOICES, candidate_for_page, with_locations
+from datum.search import rank
 from test_web import client_for, make
 from test_web_sites import CHAIN, MIAMI, MIDDLES, STORE, cards, elsewhere, words
 
 ZIP = "33426"
 SECOND = fx.a_location("9003", "INVENTED AIR #3", CHAIN, "20 OTHER RD")
 THIRD = fx.a_location("9004", "INVENTED AIR #4", CHAIN, "30 OTHER RD", at=(26.54, -80.09))
+LANTANA = fx.a_location("9007", "INVENTED AIR #7", CHAIN, "30 OTHER RD", zip5="33462", city="LANTANA", at=(26.58, -80.05))
+NEXT_DOOR = fx.a_location("9008", "INVENTED AIR #8", CHAIN, "40 THIRD RD", zip5="33462", city="HYPOLUXO", at=(26.57, -80.05))
 QUESTION = "This name is on record at {} addresses in ZIP code 33426. Which one do you mean?"
 
 
 def search(*places, **fields):
     """The list a note gets, and the browser that can open what it links to."""
     note = {"business_name": "Invented Air", "city": "", "street": "", "zip_code": ZIP, "is_specific": True, **fields}
-    app, _ = make(extract=lambda typed: dict(note), companies=elsewhere(), places=FakePlaces(list(places), elsewhere(), MIDDLES))
+    app, _ = make(extract=lambda typed: dict(note), companies=elsewhere(), places=FakePlaces(list(places), elsewhere(), MIDDLES | {"BOYNTON BEACH": (26.53, -80.08)}))
     browser = client_for(app)
     return browser, cards(browser.post("/search", data={"note": "a note"}).text)[0]
 
@@ -48,6 +51,8 @@ def test_each_answer_opens_the_report_with_that_location_in_front():
         report = browser.get(link).text
         front = words(report[report.index('<p class="where-label">'):])
         assert front.startswith(f"In ZIP code {ZIP}") and said.split(" INVENTED")[0] in front[:120], front[:200]
+        behind = words(report).split("Location on record behind this match: ")[1]
+        assert said.split(" INVENTED")[0] in behind[:60], behind[:80]                       # and not the location that decided the card's label
     unpicked = re.search(r'<h2><a href="([^"]+)"', card).group(1)
     assert f"In ZIP code {ZIP}" not in words(browser.get(unpicked).text)                    # nobody said which, so the report puts none forward
 
@@ -68,6 +73,8 @@ def test_every_location_the_card_asks_about_has_its_source_on_the_card():
     ([STORE, SECOND], {"street": "25 Fourth Ave"}),                                        # and one on no record: the card compares it with one location, and says so
     ([STORE, SECOND], {"street": "Fourth Ave"}),
     ([SECOND, THIRD], {"street": "Other Rd", "zip_code": "33499", "city": "Boynton Beach"}),   # a ZIP code on no record, which the card compares too
+    ([SECOND, LANTANA], {"zip_code": "", "city": "Boynton Beach", "street": "Other Rd"}),   # one on the road in the typed city, and one on it in the next town
+    ([LANTANA, NEXT_DOOR], {"zip_code": "33462", "city": "Lantana"}),                      # one of the two in the ZIP code has the typed city
     ([STORE, SECOND], {"zip_code": "", "city": "Boynton Beach"}),                          # a city holds too many to ask about
     ([STORE, SECOND], {"zip_code": ""}),                                                   # no place at all
     ([STORE, fx.a_location("tax-1", "INVENTED AIR PHARMACY", CHAIN)], {}),                 # two records of one address are one place to go
@@ -90,6 +97,18 @@ def test_one_store_under_two_spellings_of_its_road_is_one_address():
     for typed in ({}, {"zip_code": "", "street": "Racetrack Road"}):
         assert choices(search(permit, account, **typed)[1]) == []
     assert QUESTION.format(2) in words(search(permit, account, SECOND)[1])
+
+
+def test_beside_a_zip_code_a_city_on_no_record_there_does_not_silence_the_question():
+    _, card = search(LANTANA, NEXT_DOOR, zip_code="33462", city="Jacksonville")
+    assert len(choices(card)) == 2
+
+
+def test_nothing_is_counted_or_asked_when_not_every_location_was_read():
+    card = candidate_for_page(rank(elsewhere(), "invented air", "", limit=None)[0], "Possible", False)
+    sites = (Site((STORE,)), Site((SECOND,)))
+    assert len(with_locations(card, sites, "invented air", ZIP, place_given=True).sites.choices) == 2
+    assert with_locations(card, sites, "invented air", ZIP, place_given=True, all_read=False).sites.choices == ()
 
 
 def test_two_towns_and_two_sides_of_a_city_are_two_addresses():
