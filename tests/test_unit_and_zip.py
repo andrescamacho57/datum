@@ -17,7 +17,7 @@ import report_fixtures as fx
 from datum import wording
 from datum.places import FakePlaces, holds_unit, unit_typed
 from test_web import client_for, make, nobody_by_name
-from test_web_sites import CHAIN, MIAMI, MIDDLES, STORE, cards, words
+from test_web_sites import CHAIN, MIAMI, MIDDLES, STORE, an_address, cards, words
 
 COMPANY = next(company for company in fx.load_companies() if company.document_number == CHAIN)          # INVENTED AIR CONDITIONING, LLC, in Boynton Beach
 UNIT, ZIP, NOTICE = wording.UNIT_MAY_BE_DIFFERENT, wording.ZIP_MAY_BE_DIFFERENT, "No address on this page has the ZIP code"
@@ -152,6 +152,23 @@ def test_an_address_page_says_that_no_address_on_it_shows_the_unit_and_the_repor
     assert f"{UNIT} You typed Suite 999. The state has 1016 Invented Blvd Suite 110." in words(report)
     page, report = pages(at(SUITE), **BY_ADDRESS, unit="suite 110")
     assert "on this page shows" not in page and UNIT not in report
+
+
+@pytest.mark.parametrize("unit_on_the_roll", ["", "8"])
+def test_a_right_unit_gets_no_line_when_only_the_principal_address_has_it(unit_on_the_roll):
+    """The tax roll often leaves the unit out, or has another one. The report shows the principal address too."""
+    home, there = at("100 INVENTED PLAZA UNIT 9"), replace(STORE, unit=unit_on_the_roll or None)
+    page, report = pages(home, [there], **{**BY_ADDRESS, "street": "100 invented plaza"}, unit="suite 9")
+    assert "on this page shows" not in page and UNIT not in report
+    page, report = pages(home, [there], **{**BY_ADDRESS, "street": "100 invented plaza"}, unit="suite 10")
+    assert "No address on record on this page shows Suite 10." in words(page) and UNIT in report
+
+
+def test_a_page_that_cannot_list_every_company_there_says_nothing_about_the_unit():
+    crowd = [COMPANY] + [replace(at("100 INVENTED PLAZA"), document_number=f"T2700000{number:04}") for number in range(60)]
+    page = words(an_address([STORE], street="100 invented plaza", companies=crowd, unit="suite 999").text)
+    assert wording.TOO_MANY_PRINCIPAL_HERE in page and "on this page shows" not in page
+    assert "on this page shows" in words(an_address([STORE], street="100 invented plaza", companies=crowd[:3], unit="suite 999").text)
 
 
 def test_a_location_opened_from_an_address_page_has_its_own_lines():

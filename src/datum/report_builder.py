@@ -653,6 +653,12 @@ def zip_difference(address: Fact, typed: str, recorded: str, text: str) -> Diffe
     return Difference(headline=wording.ZIP_MAY_BE_DIFFERENT, detail=address.model_copy(update={"text": detail}), says_the_place=False)
 
 
+def principal_on_street(company: Company | None, street: str) -> list[str]:
+    """The lines of a company's principal address when it is on the typed street, or none."""
+    lines = [f"1 {line}" if UNIT_LINE.match(line) else line for line in (company.principal_address_1, company.principal_address_2) if line] if company else []   # a line that is only a suite is read as the end of a street line
+    return lines if on_typed_street([split_unit(line)[0] for line in lines], street) else []
+
+
 def other_unit(company: Company | None, location: SiteOnPage | None, records: Iterable[Place], street: str, unit: str) -> Difference | None:
     """The line for a typed unit that no record at the typed street may hold. None when no unit is on record there, because a record can leave it out.
 
@@ -662,10 +668,7 @@ def other_unit(company: Company | None, location: SiteOnPage | None, records: It
     typed = unit_typed(street, unit)
     if not typed:
         return None
-    lines = [f"1 {line}" if UNIT_LINE.match(line) else line for line in (company.principal_address_1, company.principal_address_2) if line] if company else []   # a line that is only a suite is read as the end of a street line
-    if not on_typed_street([split_unit(line)[0] for line in lines], street):
-        lines = []
-    records = list(records)
+    lines, records = principal_on_street(company, street), list(records)
     here = on_typed_street({record.street for record in records}, street)
     at_sites = [f"{record.street} {record.unit or ''}" for record in records if record.street in here]
     if any(holds_unit(line, typed) for line in lines + at_sites):
@@ -699,7 +702,7 @@ def with_unit_and_zip(card: Candidate, search: Found, found: SearchCandidate, zi
 
 
 def differences_at_address(company: Company | None, site: Site | None, there: Iterable[Site], shown: SiteOnPage | None, zip_code: str, street: str, unit: str) -> tuple[Difference, ...]:
-    """The same two lines for a report opened from an address page: about the location that was picked, or about the principal address when `site` is None. `there` are the company's locations at that address."""
+    """The same two lines for a report opened from an address page: about the location that was picked, or about the principal address when `site` is None. The unit is compared with both, because the report shows both. `there` are the company's locations at that address."""
     records = [record for one in there for record in one.records]
     lines = [other_unit(company, shown, records, street, unit)]
     on_record = {record.zip5 for record in (site.records if site else records)} | ({(company.principal_zip or "")[:5]} if company and not site else set())
