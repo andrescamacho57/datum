@@ -53,7 +53,7 @@ FOOTER_PRIVACY = "Privacy"
 # Rule W4 holds: neither page uses a word of wording.BANNED_WORDS, so "credit" is not written even where the FCRA would name it.
 LEGAL_BETA = "Beta"
 TERMS_UPDATED = "Last updated December 26, 2026."
-PRIVACY_UPDATED = "Last updated December 26, 2026."   # the microphone in the search box
+PRIVACY_UPDATED = "Last updated December 26, 2026."   # the section on the microphone came and went that day (decision d59)
 LEGAL_CONTACT = "Questions go to"              # followed on the page by the contact address, as a link
 
 WRONG_ON_REPORT = "Is something about your business wrong? Write to"   # followed by the contact address, as a link, and the next line
@@ -150,13 +150,6 @@ PRIVACY_SECTIONS = (
     # src/datum/extract.py, ask_model(): one call to the Messages API. The client in create_app_from_environment keeps the Anthropic
     # library's default of two retries after a failed request. src/datum/web/app.py, rule W6: the note arrives by POST and is never
     # logged, stored or shown back; tests/test_web.py checks all three.
-    ("If you use the microphone",
-     ("The microphone in the search box is off until you tap it. "
-      "On an iPhone or iPad, tapping it opens your keyboard, and the keyboard's own microphone does the listening, under your device's settings. "
-      "Anywhere else, it works only if you allow it in your browser. "
-      "Your browser or device, not Datum, turns your speech into words. It may do that on your device or send the recording to a speech service, such as Google's or Apple's, whose own privacy terms apply. "
-      "Datum never receives the recording. The words appear in the search box, and nothing is sent to Datum until you tap Search. From then on they are handled like words you type.",)),
-    # src/datum/web/static/voice.js: the browser's own speech recognition, started by a tap only. It sends no request, and tests/test_web_design.py holds it to that.
     ("What Datum read from it",
      ("The business name, city, ZIP code, street and unit read from your search are kept in the app's memory, "
       "so that a report opened from the list can say how its company was found. They are not written to disk "
@@ -318,7 +311,7 @@ FAQ = (
     ("What if Datum finds nothing?",
      "When no company matches, Datum says so. A report also says when it shows no federal tax lien, and it lists the sources it checked and some it did not. "
      "Where Datum has no license, location or kind of business on record, the report leaves that part out. Finding no record does not mean nothing is on file anywhere."),
-    # A report's summary reads "in the sources checked", and every report ends with its two lists, Checked and Not checked. No line says that a license is missing (wording.LICENSE_LABEL), nor a kind of business (decision d59).
+    # A report's summary reads "in the sources checked", and every report ends with its two lists, Checked and Not checked. No line says that a license is missing (wording.LICENSE_LABEL), nor a kind of business (decision d60).
 )
 
 # Help shape Datum: the two offers of decision d35, in the words of the old public page. Since decision d38, of Dec 23, 2026, both

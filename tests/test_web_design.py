@@ -500,7 +500,7 @@ def test_the_new_interface_text_is_held_in_wording_and_says_nothing_about_a_comp
     for text in new_text:
         assert not banned.findall(text), text
     home = next(state for state in preview_pages.page_states() if state.name == "01_home").html
-    assert home.count(wording.SEARCH_EXAMPLE) == 1 and home.index(wording.SEARCH_HINT) < home.index(wording.SEARCH_EXAMPLE) < home.index('<button type="submit"')
+    assert home.count(wording.SEARCH_EXAMPLE) == 1 and home.index(wording.SEARCH_HINT) < home.index(wording.SEARCH_EXAMPLE) < home.index("<button")
 
 
 def test_every_search_form_says_right_after_its_button_that_a_search_agrees_to_the_terms():
@@ -530,9 +530,9 @@ def test_the_one_script_reads_nothing_that_was_typed_sends_nothing_and_holds_no_
     # the browser check in scripts/preview_pages.py taps Search twice and counts that the script let both taps through, and that check is run by hand.
     assert len(code.split()) < 120                                                                  # "a few lines", as the brief allows
     form = (WEB / "templates" / "_form.html").read_text()
-    assert 'data-busy="{{ w.SEARCH_BUSY }}"' in form and form.count("<script") == 2                 # the label comes from wording.py, through the page
+    assert 'data-busy="{{ w.SEARCH_BUSY }}"' in form and form.count("<script") == 1                 # the label comes from wording.py, through the page
     assert '<form method="post" action="/search">' in form and 'type="submit"' in form              # and the form is a plain one, which a browser sends with no script
-    assert [path.name for path in sorted((WEB / "static").glob("*.js"))] == ["back.js", "datum.js", "motion.js", "voice.js"]   # this script, the one that goes back to the results, the one that moves the home page and the microphone. The next three tests read those
+    assert [path.name for path in sorted((WEB / "static").glob("*.js"))] == ["back.js", "datum.js", "motion.js"]   # this script, the one that goes back to the results, and the one that moves the home page. The next two tests read those
 
 
 def test_the_way_back_is_the_browsers_own_and_the_script_reads_and_keeps_nothing():
@@ -541,38 +541,6 @@ def test_the_way_back_is_the_browsers_own_and_the_script_reads_and_keeps_nothing
     assert " ".join(code.split()) == ('(function () { "use strict"; var line = document.querySelector(".back"); if (!line || !window.navigation || !navigation.canGoBack) { return; } line.hidden = false; '
                                       'line.querySelector("button").addEventListener("click", function () { history.back(); }); }());')
     assert [path.name for path in TEMPLATES if "back.js" in path.read_text()] == ["report.html"]
-
-
-def test_the_microphone_writes_what_it_heard_and_never_reads_the_box_sends_anything_or_presses_search():
-    # Rule W6 for static/voice.js. It has to write into the box, so `.value` may stand in its code once, with something put into it, and
-    # nowhere else. A person checks the words before they are sent, so nothing in it may submit the form or click a button.
-    code = re.sub(r"/\*.*?\*/|//[^\n]*", " ", (WEB / "static" / "voice.js").read_text(), flags=re.DOTALL)
-    assert re.findall(r"\S*\.value\b[^;]*;", code) == ["box.value = tidy(words).slice(0, box.maxLength);"] and code.count("value") == 1
-    for forbidden in ("FormData", "fetch", "XMLHttpRequest", "sendBeacon", "WebSocket", "EventSource", "localStorage", "sessionStorage", "indexedDB", "cookie", "console",
-                      "innerHTML", "outerHTML", "insertAdjacent", "document.write", "eval", "Function(", "import", "location", "history", "postMessage",
-                      "MediaRecorder", "getUserMedia", "submit(", "requestSubmit", ".click(", "preventDefault", "stopPropagation", "returnValue", "return false", "disabled", "`", "'"):
-        assert forbidden not in code, forbidden
-    texts = re.findall(r"\"([^\"]*)\"", code)
-    pattern = [text for text in texts if "\\d" in text or text == ")[a-z].* "]                       # the two pieces of the pattern for a house number
-    assert len(pattern) == 2 and [text for text in texts if " " in text and text not in pattern] == ["use strict", " ", " ", " "]   # every other piece of text is a name, a street word or a digit: it holds no sentence
-    form = (WEB / "templates" / "_form.html").read_text()
-    said = set(re.findall(r'(data-[a-z]+)="\{\{ w\.VOICE_[A-Z]+ \}\}"', form))
-    assert said == {text for text in texts if text.startswith("data-")} and len(said) == 9         # each sentence it can ask for is on the button, and each on the button is used
-    assert '<button type="button" class="mic" hidden ' in form and code.count("button.hidden = false") == 2   # a page with no script never shows it
-    assert code.index("if (!button || !(APPLE || (Listener && window.isSecureContext))) { return; }") < code.index("addEventListener")   # and it stops there, before it changes anything
-    assert len(re.findall(r"\blisten\b", code)) == 2 and "if (current) { current.halt(); } else { listen(); }" in code   # its definition and one use: it starts from the tap and from nothing else
-    assert code.count("focus") == 1 and code.index("if (APPLE) {") < code.index("box.focus()") < code.index("return;", code.index("if (APPLE) {"))   # the keyboard's place moves on iPhones and iPads only, before anything is in the box to send
-    assert [path.name for path in TEMPLATES if "voice.js" in path.read_text()] == ["_form.html"]
-
-
-def test_the_words_of_the_microphone_are_typed_out_here_and_say_nothing_about_a_company():
-    words = (wording.VOICE_START, wording.VOICE_STOP, wording.VOICE_ASKING, wording.VOICE_LISTENING, wording.VOICE_CHECK, wording.VOICE_NOTHING, wording.VOICE_BLOCKED, wording.VOICE_UNABLE, wording.VOICE_KEYBOARD)
-    assert words == ("Speak your search", "Stop listening", "Starting the microphone. If your browser asks, allow it.", "Listening. Say the business's name and where it is.",
-                     "Check the words, then tap Search.", "Nothing was heard. Tap the microphone and try again, or type the name.",
-                     "Your browser couldn't use a microphone. Make sure one is connected and allowed for this page, or type the name.",
-                     "This browser can't listen right now. Type the name, or use the microphone key on your phone's keyboard.",
-                     "Tap the microphone on your keyboard and say the business's name and where it is, or type it.")
-    assert not re.search(r"\b(" + "|".join(W4_WORDS) + ")", " ".join(words), re.IGNORECASE)
 
 
 def test_the_motion_script_reads_nothing_typed_sends_nothing_holds_no_word_and_is_off_for_reduced_motion():
@@ -607,22 +575,20 @@ def test_the_motion_script_reads_nothing_typed_sends_nothing_holds_no_word_and_i
     assert wording.SEARCH_EXAMPLE.endswith(site_text.TYPING_EXAMPLES[0])
     css = without_comments(CSS)
     still = re.findall(r"@media \(prefers-reduced-motion: reduce\)\s*\{((?:[^{}]*\{[^{}]*\})+)\s*\}", css)
-    assert len(still) == 3                                                                          # the spinner's block of leg E1, the microphone's, and this leg's
+    assert len(still) == 2                                                                          # the spinner's block of leg E1, and this leg's
     moving = [selector for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css) if re.search(r"transition|animation|var\(--(p|sp|steps|d)\)", body)]
     moving = sorted({part.strip() for selector in moving for part in selector.split(",")})
     spinner = 'button[aria-busy="true"]::before'                                                    # leg E1's turning ring on the Search button, the one thing that moves on every page
     assert re.search(re.escape(spinner) + r"\s*\{[^}]*animation: turn ", css) and spinner + " { animation: none; }" in still[0]   # the ring really turns, and it is answered in its own block, the first one
     moving.remove(spinner)
-    assert ".mic.on { animation: none; " in still[1]                                               # the microphone's pulse while it listens is answered in the second block
-    moving.remove(".mic.on")
     assert len(moving) == 8 and ".motion .hero h1 span" in moving                                   # the pattern finds the rules that move by a transition, an animation or one of the script's four numbers
     assert [part for part in moving if not part.startswith((".motion", ".progress"))] == []         # each needs the class the script sets, or is the line the script makes
     for needed in (".progress, .motion .steps::before { display: none; }", ".motion .reveal { opacity: 1; transform: none; transition: none; }",
                    ".motion .land::before, .motion .land::after, .motion .land form, .motion .hero h1 { transform: none; }",
                    ".motion .hero h1 { opacity: 1; }", ".motion .hero h1 span { background-position: 0 0; }"):
-        assert needed in still[2], needed                                                           # if the setting is turned on later, these five rules answer it
+        assert needed in still[1], needed                                                           # if the setting is turned on later, these five rules answer it
     for part in moving:
-        assert re.search(re.escape(part) + r"\s*[,{]", still[2]), part                               # and every other rule the pattern finds, a later one included, has its selector in that block
+        assert re.search(re.escape(part) + r"\s*[,{]", still[1]), part                               # and every other rule the pattern finds, a later one included, has its selector in that block
     home_page = next(state for state in preview_pages.page_states() if state.name == "01_home").html
     assert not re.findall(r'class="[^"]*\b(reveal|motion)\b', home_page) and "progress" not in home_page and "placeholder" not in home_page   # the page as it is sent hides nothing: with scripts off it is whole
 
@@ -696,7 +662,7 @@ def test_what_the_home_page_claims_is_typed_out_here_so_a_change_to_a_claim_is_a
     assert site_text.WHO_CARDS[0] == ("What Datum is", "A lookup of public business records. Every record it shows links to its official source.")
     assert site_text.WHO_CARDS[1] == ("What Datum is not", "It is not advice, and it gives no rating of a business. Datum is not a lender or a collections agency, "
                                                            "and it looks up businesses only, never an owner's personal finances.")
-    # The sources of the locations and of the kind of business, and what a report does without a record of them (decision d59).
+    # The sources of the locations and of the kind of business, and what a report does without a record of them (decision d60).
     assert site_text.FAQ[0][1].endswith("and the counties' business property tax rolls and the state's food store permits for a company's locations. The tax rolls and the licenses also say what kind of business it is.")
     assert site_text.FAQ[2] == ("What if Datum finds nothing?", "When no company matches, Datum says so. A report also says when it shows no federal tax lien, and it lists the sources it checked and some it did not. "
                                 "Where Datum has no license, location or kind of business on record, the report leaves that part out. Finding no record does not mean nothing is on file anywhere.")
@@ -743,7 +709,7 @@ def test_each_card_of_what_datum_checks_has_its_line_icon_on_the_left_at_every_w
         assert card == (f'<div class="card kind"><span class="chip" aria-hidden="true"><svg {drawing} focusable="false">{paths}</svg></span>'
                         f'<div class="kind-text"><h3>{title}</h3><p>{text}</p></div></div>'), title   # the icon first, then the title and the sentence together
     assert not re.search(r'<span class="chip"[^>]*>\s*[A-Za-z]', checks)                             # no letter stands in a square any more
-    assert home.count("<svg") == 6 and checks.count("<svg") == 3                                     # the three icons, the microphone, the mark in the header and the one in "About": no other art
+    assert home.count("<svg") == 5 and checks.count("<svg") == 3                                     # the three icons, the mark in the header and the one in "About": no other art
     assert "<img" not in home and "<picture" not in home and "<canvas" not in home                  # and no picture of another kind
     sheet = without_comments(CSS)
     rules = [(match.start(), match.group(1).strip(), match.group(2).strip()) for match in re.finditer(r"([^{}]+)\{([^{}]*)\}", sheet)]

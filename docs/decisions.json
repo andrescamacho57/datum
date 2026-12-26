@@ -460,7 +460,7 @@
   "date": "Dec 26, 2026",
   "decision": "The search box has a microphone. A visitor taps it, speaks, checks the words in the box and taps Search. The browser's own speech recognition does the work, so it is free and Datum never gets a recording. Depending on the browser, the voice goes to a speech service such as Google's or Apple's, and the privacy page says so. The page never searches by itself after somebody spoke.",
   "why": "Andres asked for it on Dec 26, 2026, so that people don't have to type, and said yes the same day after reading how it works and what was tested. In a test with computer-made speech, 40 searches in a clear American voice gave the same first company as typing in 30 cases, and 20 of 40 with a Spanish accent, which is why the visitor checks the words first. On the same 120 recordings the free service wrote 65 exactly right, and an open model that paid services sell wrote 69. A paid service would also need a key and would send recordings through Datum.",
-  "status": "Approved",
+  "status": "Superseded",
   "revisit": "When real visitors report misheard names, or when many of them use a browser that can't listen."
  },
  {
@@ -473,6 +473,14 @@
  },
  {
   "id": "d59",
+  "date": "Dec 26, 2026",
+  "decision": "The microphone is taken off the search box, on phones and on computers. This replaces decision d57 of the same day. Nothing takes its place, and a phone's keyboard still has its own microphone. The code stays in the history of pull requests 217 and 220. Later, a small chat that finds a client from a description may bring speaking back (question Q168).",
+  "why": "Andres tried it on their iPhone, where it heard almost nothing because of an open fault in Apple's browser engine (https://bugs.webkit.org/show_bug.cgi?id=321436). After that the button only opened the keyboard there. They said the same day that it does more harm than good right now.",
+  "status": "Approved",
+  "revisit": "When question Q168 is taken up, or when contractors ask to speak a search."
+ },
+ {
+  "id": "d60",
   "date": "Dec 26, 2026",
   "decision": "A card and a report say in one sentence what a company is, read from the county's code for the kind of business, its contractor licenses, or the other stores of its brand, with a link to the record. For example: \"This company trades as Sinsations. The county tax record lists it as a bar or nightclub.\" A company without a clear record gets no line. The terms say that the kind of business can be wrong and how a business gets a mistake put right, and a report ends with the same offer and with links to the terms and the privacy page.",
   "why": "Andres asked for it so that a contractor sees at once that it is the right place, although the registered name hides what the business is. They asked for a source behind every line and no cost for each search, and saw a draft with its numbers first. Checked on the web by ChatGPT, about 95 in 100 sentences fit. A note on the cards without a sentence was dropped, because it stood on nearly every list. After a question about the legal risk, they said to add the three lines to the terms and the pages and go live.",
