@@ -1,10 +1,7 @@
 <form method="post" action="/search">
 <label for="note">{{ w.SEARCH_LABEL }}</label>
-<div class="ask"><input id="note" name="note" type="text" maxlength="500" required{% if words_read %} value="{{ words_read }}"{% endif %} autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-describedby="note-hint">
-<button type="button" class="mic" hidden data-start="{{ w.VOICE_START }}" data-stop="{{ w.VOICE_STOP }}" data-asking="{{ w.VOICE_ASKING }}" data-listening="{{ w.VOICE_LISTENING }}" data-check="{{ w.VOICE_CHECK }}" data-nothing="{{ w.VOICE_NOTHING }}" data-blocked="{{ w.VOICE_BLOCKED }}" data-unable="{{ w.VOICE_UNABLE }}" data-keyboard="{{ w.VOICE_KEYBOARD }}"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg><span class="unseen">{{ w.VOICE_START }}</span></button></div>
-<output class="heard" for="note"></output>
+<input id="note" name="note" type="text" maxlength="500" required{% if words_read %} value="{{ words_read }}"{% endif %} autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-describedby="note-hint">
 <small id="note-hint">{{ w.SEARCH_HINT }} <span class="example">{{ w.SEARCH_EXAMPLE }}</span></small>
 <button type="submit" data-busy="{{ w.SEARCH_BUSY }}">{{ w.SEARCH_BUTTON }}</button>
 </form>
 <script src="/static/datum.js" defer></script>
-<script src="/static/voice.js" defer></script>

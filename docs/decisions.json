@@ -460,7 +460,7 @@
   "date": "Dec 26, 2026",
   "decision": "The search box has a microphone. A visitor taps it, speaks, checks the words in the box and taps Search. The browser's own speech recognition does the work, so it is free and Datum never gets a recording. Depending on the browser, the voice goes to a speech service such as Google's or Apple's, and the privacy page says so. The page never searches by itself after somebody spoke.",
   "why": "Andres asked for it on Dec 26, 2026, so that people don't have to type, and said yes the same day after reading how it works and what was tested. In a test with computer-made speech, 40 searches in a clear American voice gave the same first company as typing in 30 cases, and 20 of 40 with a Spanish accent, which is why the visitor checks the words first. On the same 120 recordings the free service wrote 65 exactly right, and an open model that paid services sell wrote 69. A paid service would also need a key and would send recordings through Datum.",
-  "status": "Approved",
+  "status": "Superseded",
   "revisit": "When real visitors report misheard names, or when many of them use a browser that can't listen."
  },
  {
@@ -470,5 +470,13 @@
   "why": "A review of Dec 26, 2026 typed a wrong ZIP code whose warning was gone from the report, and an invented name with a real address led to a report that said nothing of the name. Andres said the same day to fix what the review found. The review also typed a wrong suite. Two ways to warn about it were built, one that said the suite may be different and one that asked the reader to check it, and six reviews each found right suites that got the line. Records leave a suite out, keep it on a second line, or hold a building or the end of a range of house numbers in its place, and people type ranges too. So it was dropped, as REVIEW.md asks.",
   "status": "Approved",
   "revisit": "When a reader says that the line appeared for the right ZIP code, or when a source says which part of its address is the suite."
+ },
+ {
+  "id": "d59",
+  "date": "Dec 26, 2026",
+  "decision": "The microphone is taken off the search box, on phones and on computers. This replaces decision d57 of the same day. Nothing takes its place, and a phone's keyboard still has its own microphone. The code stays in the history of pull requests 217 and 220. Later, a small chat that finds a client from a description may bring speaking back (question Q168).",
+  "why": "Andres tried it on their iPhone, where it heard almost nothing because of an open fault in Apple's browser engine (https://bugs.webkit.org/show_bug.cgi?id=321436). After that the button only opened the keyboard there. They said the same day that it does more harm than good right now.",
+  "status": "Approved",
+  "revisit": "When question Q168 is taken up, or when contractors ask to speak a search."
  }
 ]
