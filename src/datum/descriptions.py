@@ -16,11 +16,10 @@ A code can be wrong. So a sentence needs all of these, and without one of them t
   2. The name and the code don't disagree. SMITH ROOFING with the code of a restaurant gives no
      sentence (business_words.csv, told_by_names). When the name leaves it open, as SINSATIONS
      does, only a code that counties rarely get wrong is believed, for a business that customers
-     walk into (WALK_IN), or one that ten records of the same business give. How often a code is
-     right was measured on every account whose name states a trade: business_kinds.csv has, for
-     each code, how many of those names there are and how many fit.
-     The sentence then says less, too: "County tax records list it as a bar or nightclub"
-     (Description.name_agrees).
+     walk into (WALK_IN) or that has ten records with that code. How often a code is right was
+     measured on every account whose name states a trade: business_kinds.csv has, for each code,
+     how many of those names there are and in how many a word fits. The sentence then says less, too: "The county tax record lists it as a bar or
+     nightclub" (Description.name_agrees).
   3. Two thirds of all the company's records say the same. One that says something else, or too little, counts against it.
      After a search for one of its trade names, only the records under that name count.
 
@@ -42,7 +41,6 @@ from datum.places import TaxRecord, on_typed_street
 HERE = Path(__file__).resolve().parent
 MOST_AGREE = 2 / 3                          # the share of a company's records that have to say the same
 ENOUGH_NAMES, NAMES_FIT = 60, 0.94          # when a code is believed on its own: this many names that state a trade carry it, and this share of them states a trade that fits
-CONTRACTOR_CODES = ("236220", "238160", "238210", "238220")   # a name that disagrees with all of these is not a contractor's
 WALK_IN = ("4411", "62", "721", "722", "8111")   # ... and the code is of vehicle dealers, health and child care, lodging, food and drink, or auto repair. Of the others, 1 in 4 or so was wrong when checked on the web (docs/access/tax-roll.md)
 MANY_RECORDS, BRAND_AGREES = 10, 0.9        # how many records have to carry a brand's name, and the share of them that has to say the same
 NOT_THE_BRAND = {"PLAZA", "PROPERTIES", "REALTY", "HOLDINGS", "LEASING", "LAND", "BUILDING"}   # behind a brand's name these name something else: PLANET FITNESS PLAZA is a shopping center
@@ -50,13 +48,13 @@ BEHIND_A_BRAND = {"AT", "OF", "IN", "STORE", "NO", "RESTAURANT", "RESTAURANTS", 
 ENDS_OF_PLACES = {"PARK", "BEACH", "MALL", "AIRPORT", "BLVD", "ROAD", "RD", "HWY", "CROSSING", "WALK", "COMMONS", "SPRINGS", "HARBOR", "ISLAND", "VILLAGE", "VILLAGES"}   # ... as does a last word like the one of BARTRAM PARK
 RESTAURANT = "722511"                       # the code whose words stand for every kind of restaurant
 RESTAURANT_CODES = ("72251", "7222")        # 7222 is Florida's own list of franchises
-LICENSED_TRADES = (                         # DBPR's codes for a kind of contractor license (certified, registered), and the trade in everyday words
-    (("CGC", "RG"), "general"), (("CBC", "RB"), "building"), (("CRC", "RR"), "residential"), (("CCC", "RC"), "roofing"),
-    (("CFC", "RF"), "plumbing"), (("CAC", "RA"), "air conditioning"), (("CMC", "RM"), "mechanical"), (("CPC", "RP"), "pool and spa"),
-    (("CUC", "RU"), "underground utility"), (("CVC", "RV"), "solar"),
+LICENSED_TRADES = (                         # DBPR's codes for a kind of contractor license (certified, registered), the trade in everyday words, and the beginning of its code on the county's list
+    (("CGC", "RG"), "general", "236"), (("CBC", "RB"), "building", "236"), (("CRC", "RR"), "residential", "236"), (("CCC", "RC"), "roofing", "238160"),
+    (("CFC", "RF"), "plumbing", "238220"), (("CAC", "RA"), "air conditioning", "238220"), (("CMC", "RM"), "mechanical", "238220"), (("CPC", "RP"), "pool and spa", "238990"),
+    (("CUC", "RU"), "underground utility", "2371"), (("CVC", "RV"), "solar", "238220"),
 )
+FITS_A_CONTRACTOR = ("23", "42", "4441", "4491", "53", "5413", "5415", "5416", "5616", "5617", "5629", "8113", "8114", "33", "3219", "4599", "2211", "517", "4841", "4842", "5324")   # a business of these kinds can hold a contractor license. A restaurant with one is two businesses under one name
 WIDER_LICENSES = ("general", "building", "residential")   # each may do the work of the ones after it, so only the first is named
-FITS_A_CONTRACTOR = ("23", "42", "4441", "4491", "53", "5413", "5415", "5416", "5616", "5617", "5629", "8113", "8114", "33", "3219", "4599", "2211", "517", "4841", "4842", "5324")
 
 
 @dataclass(frozen=True)
@@ -66,7 +64,8 @@ class Kind:
     one: str                                # "a dental practice"
     many: str                               # "dental practices". "" for a firm, which is one business wherever it works
     official_title: str                     # the code's title in the official list, for the report
-    stands_alone: bool = False              # whether the code is believed when the name says nothing
+    often_right: bool = False               # whether counties rarely get the code wrong
+    stands_alone: bool = False              # whether it is believed when the name says nothing: it is often right, and of a business that customers walk into
 
 
 @dataclass(frozen=True)
@@ -98,8 +97,8 @@ class Description:
 def kinds() -> dict[str, Kind]:
     with open(HERE / "business_kinds.csv", newline="", encoding="utf-8") as file:
         return {
-            row["code"]: Kind(row["one"], row["many"], row["official_title"], row["code"].startswith(WALK_IN) and int(row["names_checked"]) >= ENOUGH_NAMES and int(row["names_that_fit"]) >= NAMES_FIT * int(row["names_checked"]))
-            for row in csv.DictReader(file)
+            row["code"]: Kind(row["one"], row["many"], row["official_title"], often_right, often_right and row["code"].startswith(WALK_IN))
+            for row in csv.DictReader(file) for often_right in [int(row["names_checked"]) >= ENOUGH_NAMES and int(row["names_that_fit"]) >= NAMES_FIT * int(row["names_checked"])]
         }
 
 
@@ -122,7 +121,8 @@ def said_by_name(name: str) -> tuple[NameWords, ...]:
 def told_by_names(names: Iterable[str], code: str) -> bool | None:
     """Do the names say the same business as the code? True and False, and None when they leave it open.
 
-    The first name that says anything decides, so the name on the record goes first. Words without any code mean that a
+    The first name that says anything decides, so the name on the record goes first. All its words count: ELECTRICAL
+    CONTRACTORS is no building finishing contractor, though a contractor could be one. Words without any code mean that a
     page says nothing, whichever of the names has them: those like BEHAVIORAL are about a person's health, and those like
     INSURANCE COMPANY are an insurer's, whose offices counties list as insurance agencies.
     """
@@ -131,28 +131,33 @@ def told_by_names(names: Iterable[str], code: str) -> bool | None:
         return False
     for name in names:
         if said := said_by_name(name):
-            if any(code.startswith(line.codes) for line in said):
-                return True
-            return None if any(code.startswith(line.also) for line in said) else False
+            if not all(code.startswith(line.codes + line.also) for line in said):
+                return False
+            return any(code.startswith(line.codes) for line in said) or None
     return None
 
 
-def kind_of(names: tuple[str, ...], code: str, many_records: bool = False) -> Kind | None:
-    """What the code and the names say together, or None when the code says too little or they disagree. `many_records` is True when MANY_RECORDS or more speak for one business, which a slip in one county can't make."""
+def kind_of(names: tuple[str, ...], code: str, believed: bool = False) -> Kind | None:
+    """What the code and the names say together, or None when the code says too little or they disagree. `believed` is True when more than this one record says it, so that a name that says nothing is enough."""
     kind = kinds().get(code)
     told = told_by_names(names, code)
-    if kind is None or told is False or told is None and not (kind.stands_alone or many_records):
+    if kind is None or told is False or told is None and not (kind.stands_alone or believed):
         return None
     for line in said_by_name(names[0]):     # of the record's own name alone: a restaurant of AL'S PIZZA PARTNERS under another sign may serve no pizza
         if line.one and code.startswith(line.only_for):
-            return Kind(line.one, line.many, kind.official_title, kind.stands_alone)
+            return replace(kind, one=line.one, many=line.many)
     return kind
+
+
+def often_right(code: str) -> bool:
+    """Whether counties rarely get this code wrong. One that they do is wrong ten times over: ten accounts of one manufacturer list it as an office equipment rental company."""
+    return code in kinds() and kinds()[code].often_right
 
 
 def licensed_trades(occupation_codes: Iterable[str]) -> list[str]:
     """The trades of a company's contractor licenses, of the three widest kinds only the first."""
     codes = set(occupation_codes)
-    trades = [trade for both, trade in LICENSED_TRADES if codes & set(both)]
+    trades = [trade for both, trade, _ in LICENSED_TRADES if codes & set(both)]
     return trades[:1] + [trade for trade in trades[1:] if trade not in WIDER_LICENSES]
 
 
@@ -203,12 +208,12 @@ def in_several_towns(records: list[TaxRecord]) -> bool:
     return len({record.city for record in records if record.city}) > 1 and len({record.street.split(" ")[0] for record in records}) > 1
 
 
-def contracts(names: tuple[str, ...], records: list[TaxRecord]) -> bool:
-    """Whether a contractor license may say what a company is. It says what a company may do: a chain of truck stops, or a college, can hold one too.
-    So no name may state another trade, and no tax record of the company may say anything else, even one that is too vague or too doubtful for a sentence."""
-    if any(all(told_by_names((name,), code) is False for code in CONTRACTOR_CODES) for name in names):
-        return False
-    return all(record.industry_code.startswith((*FITS_A_CONTRACTOR, "99")) for record in records)
+def contracts(occupation_codes: Iterable[str], names: Iterable[str], records: list[TaxRecord]) -> bool:
+    """Whether a contractor license may say what a company is. It says what a company may do: a chain of truck stops, a maker of electronics or a college can hold one too.
+    So every name that states a trade has to state the license's, and so does every tax record, except one whose code is too vague to say anything."""
+    trades = tuple(code for both, _, code in LICENSED_TRADES if set(occupation_codes) & set(both))
+    return (all(not said_by_name(name) or any(told_by_names((name,), f"{code:0<6}") for code in trades) for name in names)
+            and all(record.industry_code.startswith((*trades, "99")) or record.industry_code.startswith("23") and record.industry_code not in kinds() for record in records))
 
 
 def names_a_store(behind: str, records: list[TaxRecord]) -> bool:
@@ -227,12 +232,12 @@ def describe(entity_name: str, trade_names: Iterable[str], records: Iterable[Tax
     """What the company's own records and its contractor licenses say it is, or None. The records under the trade name that was searched for go before the others."""
     active = {core_key(name): name for name in trade_names if core_key(name) != core_key(entity_name)}
     trade = licensed_trade(occupation_codes)
-    records = list(records)
-    many = Counter(record.industry_code for record in records)
-    records = [record for record in records if matched_trade_name and core_key(record.place_name) == core_key(matched_trade_name)] or records
-    said = [(record, kind) for record in records if (kind := kind_of((record.place_name, entity_name), record.industry_code, many[record.industry_code] >= MANY_RECORDS))]
+    every = list(records)
+    many = Counter(record.industry_code for record in every)
+    records = [record for record in every if matched_trade_name and core_key(record.place_name) == core_key(matched_trade_name)] or every
+    said = [(record, kind) for record in records if (kind := kind_of((record.place_name, entity_name), record.industry_code, many[record.industry_code] >= MANY_RECORDS and often_right(record.industry_code)))]
     if not said:
-        return Description(trade, name_agrees=True) if trade and contracts((matched_trade_name, entity_name), records) else None
+        return Description(trade, name_agrees=True) if trade and contracts(occupation_codes, (entity_name, *active.values()), every) else None
     if trade and not any(record.industry_code.startswith(FITS_A_CONTRACTOR) for record, _ in said):
         return None                         # a restaurant with a roofing license: one of the two is not what the company does
     kind = most_say([kind for _, kind in said], len(records), MOST_AGREE)
@@ -273,9 +278,9 @@ def describe_brand(entity_name: str, trade_name: str, records: Iterable[TaxRecor
         found = by_name.get(key, [])
         if len(found) < MANY_RECORDS or len({record.document_number for record in found}) == 1 and found[0].document_number:
             continue                        # too few, or the places of one company, which are its own and no brand's
-        if not said_by_name(key) and not names_a_store(behind, found):
-            return None                     # HAMPTON INN says itself what it is, whatever follows. FIVE GUYS doesn't
-        said = [(record, kind) for record in found if (kind := kind_of((record.place_name,), record.industry_code, many_records=True))]
+        if not said_by_name(key) and (" " not in key or not names_a_store(behind, found)):
+            return None                     # HAMPTON INN says itself what it is, whatever follows. FIVE GUYS doesn't, and one word like REBEL can be anybody's
+        said = [(record, kind) for record in found if (kind := kind_of((record.place_name,), record.industry_code, believed=True))]
         kind = most_say([kind for _, kind in said], len(found), BRAND_AGREES)
         if kind is None or any(told_by_names((behind, entity_name), record.industry_code) is False for record, _ in said):
             return None

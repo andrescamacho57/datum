@@ -55,7 +55,7 @@ code,official_title,one,many,names_checked,names_that_fit
 336611,Ship Building and Repairing,a ship builder or ship repair company,,157,151
 336612,Boat Building,a boat builder,,108,101
 337110,Wood Kitchen Cabinet and Countertop Manufacturing,a kitchen cabinet or countertop maker,,362,324
-339112,Surgical and Medical Instrument Manufacturing,a medical or surgical instrument manufacturer,,48,36
+339112,Surgical and Medical Instrument Manufacturing,a medical or surgical instrument manufacturer,,48,34
 339116,Dental Laboratories,a dental laboratory,,235,228
 339950,Sign Manufacturing,a sign maker,,286,277
 423110,Automobile and Other Motor Vehicle Merchant Wholesalers,a vehicle wholesaler,,149,125
@@ -68,7 +68,7 @@ code,official_title,one,many,names_checked,names_that_fit
 423330,"Roofing, Siding, and Insulation Material Merchant Wholesalers","a roofing, siding or insulation materials supplier",,54,44
 423390,Other Construction Material Merchant Wholesalers,a construction materials supplier,,77,59
 423430,Computer and Computer Peripheral Equipment and Software Merchant Wholesalers,a computer equipment or software wholesaler,,38,30
-423450,"Medical, Dental, and Hospital Equipment and Supplies Merchant Wholesalers","a medical, dental or hospital equipment supplier",,248,216
+423450,"Medical, Dental, and Hospital Equipment and Supplies Merchant Wholesalers","a medical, dental or hospital equipment supplier",,248,215
 423510,Metal Service Centers and Other Metal Merchant Wholesalers,a metal supplier,,19,0
 423610,"Electrical Apparatus and Equipment, Wiring Supplies, and Related Equipment Merchant Wholesalers",an electrical equipment or supplies wholesaler,,73,63
 423620,"Household Appliances, Electric Housewares, and Consumer Electronics Merchant Wholesalers",an appliance or electronics wholesaler,,52,34
@@ -212,7 +212,7 @@ code,official_title,one,many,names_checked,names_that_fit
 541340,Drafting Services,a drafting service,,23,13
 541350,Building Inspection Services,a building inspection company,,243,239
 541370,Surveying and Mapping (except Geophysical) Services,a surveying or mapping company,,170,168
-541380,Testing Laboratories and Services,a testing laboratory,,75,48
+541380,Testing Laboratories and Services,a testing laboratory,,75,47
 541410,Interior Design Services,an interior design firm,,362,308
 541430,Graphic Design Services,a graphic design firm,,184,124
 541511,Custom Computer Programming Services,a software development company,,176,126
@@ -231,7 +231,7 @@ code,official_title,one,many,names_checked,names_that_fit
 561431,Private Mail Centers,a mailbox or shipping store,mailbox or shipping stores,115,103
 561439,Other Business Service Centers (including Copy Shops),a copy or business services shop,copy or business services shops,86,28
 561492,Court Reporting and Stenotype Services,a court reporting service,,7,0
-561510,Travel Agencies,a travel agency,,474,451
+561510,Travel Agencies,a travel or tour company,,474,451
 561611,Investigation and Personal Background Check Services,an investigation or background check company,,131,113
 561612,Security Guards and Patrol Services,a security guard or patrol company,,165,156
 561621,Security Systems Services (except Locksmiths),a security systems company,,260,219
@@ -251,7 +251,7 @@ code,official_title,one,many,names_checked,names_that_fit
 611620,Sports and Recreation Instruction,a sports or recreation instruction business,sports or recreation schools,490,462
 611691,Exam Preparation and Tutoring,a tutoring or exam prep center,tutoring or exam prep centers,78,67
 621111,Offices of Physicians (except Mental Health Specialists),a medical practice,medical practices,6430,6030
-621210,Offices of Dentists,a dental practice,dental practices,4310,4289
+621210,Offices of Dentists,a dental practice,dental practices,4310,4219
 621310,Offices of Chiropractors,a chiropractic practice,chiropractic practices,1454,1385
 621320,Offices of Optometrists,an eye care practice,eye care practices,558,520
 621340,"Offices of Physical, Occupational and Speech Therapists, and Audiologists","a physical, occupational, speech or hearing therapy practice","physical, occupational, speech or hearing therapy practices",1254,1151
@@ -260,11 +260,11 @@ code,official_title,one,many,names_checked,names_that_fit
 621492,Kidney Dialysis Centers,a kidney dialysis center,kidney dialysis centers,156,149
 621493,Freestanding Ambulatory Surgical and Emergency Centers,a surgery or emergency center,surgery or emergency centers,210,198
 621498,All Other Outpatient Care Centers,an outpatient care center,outpatient care centers,509,439
-621511,Medical Laboratories,a medical laboratory,medical laboratories,231,184
+621511,Medical Laboratories,a medical laboratory,medical laboratories,231,171
 621512,Diagnostic Imaging Centers,a medical imaging center,medical imaging centers,240,234
 621610,Home Health Care Services,a home health care company,,1024,948
 621991,Blood and Organ Banks,a blood or organ bank,blood or organ banks,5,2
-622110,General Medical and Surgical Hospitals,a hospital,hospitals,217,205
+622110,General Medical and Surgical Hospitals,a hospital,hospitals,217,111
 623110,Nursing Care Facilities (Skilled Nursing Facilities),a nursing home,nursing homes,277,255
 623311,Continuing Care Retirement Communities,a retirement community,retirement communities,53,44
 623312,Assisted Living Facilities for the Elderly,an assisted living facility,assisted living facilities,216,194

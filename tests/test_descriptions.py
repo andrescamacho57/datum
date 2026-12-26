@@ -48,7 +48,7 @@ def test_every_line_of_the_lists_can_be_used():
 
 def test_no_words_for_a_business_break_rule_w4_or_say_something_a_page_should_not():
     phrases = [phrase for kind in kinds().values() for phrase in (kind.one, kind.many)] + [phrase for line in name_words() for phrase in (line.one, line.many)]
-    phrases += [licensed_trade(codes).one for codes, _ in descriptions.LICENSED_TRADES]
+    phrases += [licensed_trade(codes).one for codes, _, _ in descriptions.LICENSED_TRADES]
     for phrase in phrases:
         assert not BANNED.findall(phrase), phrase
         assert not re.search(r"strip club|adult|escort|gentlemen|abortion|rehab|addiction|bail|gun", phrase, re.IGNORECASE), phrase
@@ -81,9 +81,21 @@ def test_a_sibling_of_the_trade_in_the_name_is_another_trade(name, code):
     assert code in kinds() and kind_of((name,), code) is None
 
 
+@pytest.mark.parametrize("name, code", [
+    ("QUILL ELECTRICAL CONTRACTORS", "238390"), ("QUILL DRYWALL CONTRACTORS", "238320"), ("QUILL BUILDERS", ROOFER), ("QUILL DENTAL LAB", DENTIST), ("QUILL DENTAL LABORATORY", "621511"),
+    ("QUILL CHIROPRACTIC CLINIC", "621111"), ("QUILL SCHOOL OF DANCE", "611519"), ("QUILL ATTORNEYS LIABILITY INSURANCE AGENCY", LAWYER),
+])
+def test_every_word_of_a_name_that_states_a_trade_has_to_agree(name, code):
+    assert code in kinds() and kind_of((name,), code) is None
+    assert kind_of(("QUILL CHIROPRACTIC AND ACUPUNCTURE",), "621310").one == "a chiropractic practice"          # what its record says, and not the other half of the name
+
+
 def test_many_records_of_one_business_are_believed_where_one_is_not():
-    assert kind_of(("QUILL",), RARE) is None and kind_of(("QUILL",), RARE, many_records=True) == kinds()[RARE]
-    assert kind_of(("QUILL ROOFING",), RESTAURANT, many_records=True) is None
+    def ten(code):
+        return said("QUILL LLC", [fx.a_tax_record("QUILL", code, "T1", place_id=f"tax-{n}") for n in range(MANY_RECORDS)])
+    assert said("QUILL LLC", [fx.a_tax_record("QUILL", "445110", "T1")]) is None and "a grocery store" in ten("445110")   # often right, and no walk-in kind
+    assert ten("532420") is None                                                                                # a code that counties get wrong is wrong ten times over
+    assert kind_of(("QUILL ROOFING",), RESTAURANT, believed=True) is None
 
 
 def test_the_sentence_says_is_only_when_the_name_says_so_too():
@@ -149,10 +161,10 @@ def test_a_license_speaks_when_no_tax_record_does_and_never_against_one():
 
 
 def test_a_license_does_not_say_what_a_company_is_when_a_record_or_a_name_says_another_thing():
-    for code in ("457110", "813110", "624410", "811210", "713990"):                                                # a truck stop, a church, a day care, a doubtful code, and one without words
+    for code in ("457110", "813110", "624410", "811210", "713990", "423620", "541310", "238320"):                                                # a truck stop, a church, a day care, a doubtful code, and one without words
         assert "contractor" not in (said("QUILL LLC", [fx.a_tax_record("QUILL", code, "T1")], licenses=["CGC"]) or "")
     assert "general contractor" in said("QUILL LLC", [fx.a_tax_record("QUILL", "999999", "T1")], licenses=["CGC"])   # a record that says nothing stops nobody
-    assert said("QUILL MEDICAL LLC", [], licenses=["CGC"]) is None and said("QUILL LLC", [], ["QUILL DENTAL"], matched="QUILL DENTAL", licenses=["CGC"]) is None
+    assert said("QUILL MEDICAL LLC", [], licenses=["CGC"]) is None and said("QUILL LLC", [], ["QUILL HOTEL"], licenses=["CGC"]) is said("QUILL ELECTRIC LLC", [], licenses=["CGC"]) is None
 
 
 def stores(name="ZENTRIQ GRILL", code=RESTAURANT, count=MANY_RECORDS, start=0):
@@ -177,6 +189,7 @@ def test_a_name_that_only_begins_like_a_brand_is_not_its_store():
         assert describe_brand("FERN LANE, INC.", store, brand).kind.one == "a restaurant", store
     for other in ("ZENTRIQ FERN PREMIER ROTTWEILERS", "ZENTRIQ FERN PEANUTS", "ZENTRIQ FERN STAGING DESIGN", "ZENTRIQ FERN AIR"):
         assert describe_brand("FERN LANE, INC.", other, brand) is None, other
+    assert describe_brand("FERN LANE, INC.", "ZENTRIQ", stores("ZENTRIQ")) is None                              # one word that states no trade can be anybody's name
 
 
 # --- What a page is given -----------------------------------------------------------------------
