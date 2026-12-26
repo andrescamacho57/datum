@@ -884,9 +884,9 @@ TOO_MANY_PRINCIPAL_ADD_A_NAME = "Add the business's name to find one."   # only 
 # Each sentence names the record that says so, because a county can have the kind of business wrong: about 1 in 14 do not fit what the web says
 # (docs/access/tax-roll.md). What the record says is then still told truly. The words for a kind are in business_kinds.csv.
 ABOUT_IS = "This company is {one}, according to {source}."
-ABOUT_RUNS = "This company runs {many}{where}, according to {source}."
+ABOUT_RUNS = "This company runs {many} in Florida, according to {source}."
 ABOUT_TRADES_AS = "This company trades as {trade_name}, {one}, according to {source}."
-ABOUT_TRADES_AS_AND_RUNS = "This company trades as {trade_name} and runs {many}{where}, according to {source}."
+ABOUT_TRADES_AS_AND_RUNS = "This company trades as {trade_name} and runs {many} in Florida, according to {source}."
 # When no name says what the business does, the county's record is the only one that does, so the sentence is about the record.
 ABOUT_LISTED = "The county tax record lists this company as {one}."
 ABOUT_LISTED_TRADES_AS = "This company trades as {trade_name}. The county tax record lists it as {one}."
@@ -895,8 +895,6 @@ ABOUT_TAX_RECORD = "its county tax record"
 ABOUT_TAX_RECORDS = "its county tax records"
 ABOUT_LICENSE = "its state contractor license"
 ABOUT_LICENSES = "its state contractor licenses"
-ABOUT_IN = " in {place}"
-ABOUT_STATE = "Florida"                                        # for locations in more than one city: the records are of Florida's counties alone
 ABOUT_DETAIL = "The record's code for the kind of business is {code}. The official list calls it \"{title}\"."
 ABOUT_BRAND_CITATION = "{count} business property tax accounts under the name {brand}"
 ABOUT_RECORDS_CITATION = "{count} business property tax accounts of this company, one of them {citation}"
@@ -905,14 +903,13 @@ FOLD_ABOUT = "The record that says so"
 NO_ABOUT = "Datum has no public record that says clearly what kind of business this is."
 
 
-def about_text(one: str, many: str, trade_name: str = "", towns: tuple[str, ...] = (), places: int = 0, brand: str = "", licenses: int = 0, name_agrees: bool = True) -> str:
-    """The sentence on what a company is. `towns` and `places` are where its records are and at how many addresses, `brand` is set when the records are of other stores by its trade name,
+def about_text(one: str, many: str, trade_name: str = "", several: bool = False, brand: str = "", licenses: int = 0, name_agrees: bool = True) -> str:
+    """The sentence on what a company is. `several` is True when its records are of places in more than one town, `brand` is set when the records are of other stores by its trade name,
     `licenses` is how many contractor licenses say it, when no tax record does, and `name_agrees` is False when the code alone says it."""
     trade_name = title_case(trade_name)
     if brand:
         return ABOUT_BRAND.format(trade_name=trade_name, brand=title_case(brand), one=one)
-    runs = bool(many) and places > 1        # a firm, such as a contractor, is one business wherever it works
-    where = ABOUT_IN.format(place=title_case(towns[0]) if len(towns) == 1 else ABOUT_STATE) if runs and towns else ""   # one place needs no town: the address stands right under the sentence, and a contractor's account can be in another town
+    runs = bool(many) and several           # a firm, such as a contractor, is one business wherever it works. The records are of Florida's counties alone
     if runs:
         sentence = ABOUT_TRADES_AS_AND_RUNS if trade_name else ABOUT_RUNS
     elif name_agrees:
@@ -920,7 +917,7 @@ def about_text(one: str, many: str, trade_name: str = "", towns: tuple[str, ...]
     else:
         sentence = ABOUT_LISTED_TRADES_AS if trade_name else ABOUT_LISTED
     source = ABOUT_TAX_RECORDS if runs else ABOUT_TAX_RECORD if not licenses else ABOUT_LICENSE if licenses == 1 else ABOUT_LICENSES
-    return sentence.format(one=one, many=many, trade_name=trade_name, where=where, source=source)
+    return sentence.format(one=one, many=many, trade_name=trade_name, source=source)
 
 
 def site_label(here: bool, in_zip: bool, near: bool, nearest: bool, zip_code: str, measured_from: str) -> str:

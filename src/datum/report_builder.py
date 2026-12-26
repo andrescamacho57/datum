@@ -377,12 +377,12 @@ def about_fact(found: Description, licenses: list[LicenseRow], registrations: di
     registration = registrations.get(core_key(found.trade_name)) if found.trade_name else None
     if brand:
         citation = wording.ABOUT_BRAND_CITATION.format(count=found.brand_records, brand=wording.title_case(brand))
-    elif found.places > 1:                  # "runs restaurants" rests on all of them
+    elif found.several and kind.many:       # "runs restaurants" rests on all of them
         citation = wording.ABOUT_RECORDS_CITATION.format(count=found.records, citation=record.citation)
     else:
         citation = record.citation
     return About(
-        text=wording.about_text(kind.one, kind.many, found.trade_name, found.towns, found.places, brand, name_agrees=found.name_agrees),
+        text=wording.about_text(kind.one, kind.many, found.trade_name, found.several, brand, name_agrees=found.name_agrees),
         source_url=wording.TAX_ROLL_PAGE if one_page else record.source_url, citation=citation,
         fetched_at=in_utc(record.fetched_at), fetched_at_is_approximate=record.fetched_at_is_approximate,
         detail=wording.ABOUT_DETAIL.format(code=record.industry_code, title=kind.official_title), opens=wording.TAX_ROLL_PAGE_LINK if one_page else "",

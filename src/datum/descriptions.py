@@ -15,12 +15,14 @@ A code can be wrong. So a sentence needs all of these, and without one of them t
      own principal address under its registered name or an active trade name (own_records).
   2. The name and the code don't disagree. SMITH ROOFING with the code of a restaurant gives no
      sentence (business_words.csv, told_by_names). When the name leaves it open, as SINSATIONS
-     does, only a code that counties rarely get wrong is believed, or one that ten records of the
-     same business give. That was measured on every account whose name states a trade:
-     business_kinds.csv has, for each code, how many of those names there are and how many fit.
+     does, only a code that counties rarely get wrong is believed, for a business that customers
+     walk into (WALK_IN), or one that ten records of the same business give. How often a code is
+     right was measured on every account whose name states a trade: business_kinds.csv has, for
+     each code, how many of those names there are and how many fit.
      The sentence then says less, too: "County tax records list it as a bar or nightclub"
      (Description.name_agrees).
   3. Two thirds of all the company's records say the same. One that says something else, or too little, counts against it.
+     After a search for one of its trade names, only the records under that name count.
 
 A company without such a record can still be registered to trade under a brand, as a franchise
 is. Then the records of the brand's other stores say what it is (describe_brand).
@@ -40,8 +42,8 @@ from datum.places import TaxRecord, on_typed_street
 HERE = Path(__file__).resolve().parent
 MOST_AGREE = 2 / 3                          # the share of a company's records that have to say the same
 ENOUGH_NAMES, NAMES_FIT = 60, 0.94          # when a code is believed on its own: this many names that state a trade carry it, and this share of them states a trade that fits
+WALK_IN = ("4411", "62", "721", "722", "8111")   # ... and the code is of vehicle dealers, health and child care, lodging, food and drink, or auto repair. Of the others, 1 in 4 or so was wrong when checked on the web (docs/access/tax-roll.md)
 MANY_RECORDS, BRAND_AGREES = 10, 0.9        # how many records have to carry a brand's name, and the share of them that has to say the same
-ONE_BLOCK = 100                             # house numbers of one road that are this close may be one place
 NOT_THE_BRAND = {"PLAZA", "PROPERTIES", "REALTY", "HOLDINGS", "LEASING", "LAND", "BUILDING"}   # behind a brand's name these name something else: PLANET FITNESS PLAZA is a shopping center
 RESTAURANT = "722511"                       # the code whose words stand for every kind of restaurant
 RESTAURANT_CODES = ("72251", "7222")        # 7222 is Florida's own list of franchises
@@ -82,8 +84,7 @@ class Description:
 
     kind: Kind
     record: TaxRecord | None = None         # None when it is read from the company's contractor licenses, which the page has already
-    towns: tuple[str, ...] = ()             # where the records that say it are: a city, or a county for a place outside every city
-    places: int = 0                         # how many addresses say it, counted by house number: 1 when in doubt
+    several: bool = False                   # whether they say it of places in more than one town
     records: int = 1                        # how many of the company's records say it
     trade_name: str = ""                    # the active trade name on the record, when it is not the registered name
     name_agrees: bool = False               # whether the record's name or the company's says the same as the code. The page says "is" only then
@@ -94,7 +95,7 @@ class Description:
 def kinds() -> dict[str, Kind]:
     with open(HERE / "business_kinds.csv", newline="", encoding="utf-8") as file:
         return {
-            row["code"]: Kind(row["one"], row["many"], row["official_title"], int(row["names_checked"]) >= ENOUGH_NAMES and int(row["names_that_fit"]) >= NAMES_FIT * int(row["names_checked"]))
+            row["code"]: Kind(row["one"], row["many"], row["official_title"], row["code"].startswith(WALK_IN) and int(row["names_checked"]) >= ENOUGH_NAMES and int(row["names_that_fit"]) >= NAMES_FIT * int(row["names_checked"]))
             for row in csv.DictReader(file)
         }
 
@@ -190,16 +191,10 @@ def food_titles() -> frozenset[str]:
     return frozenset(kind.official_title for code, kind in kinds().items() if code.startswith(RESTAURANT_CODES))
 
 
-def addresses(records: list[TaxRecord]) -> int:
-    """How many places these records are at, and too few when in doubt: 2520 N DIXIE FWY and 2520 N DIXIE FREEWAY are one, and so are 127 and 131 of one road, which can be two doors of one building."""
-    places: list[tuple[int, set[str], str]] = []
-    for record in records:
-        number, *road = re.findall("[A-Z0-9]+", record.street.upper()) or [""]
-        number, road = int("0" + re.sub("[^0-9]", "", number)), set(road)
-        city = record.city or ""
-        if not any(number == other or abs(number - other) <= ONE_BLOCK and any(len(word) > 2 for word in road & its_road) and (city == its_city or not (city and its_city)) for other, its_road, its_city in places):
-            places.append((number, road, city))
-    return len(places)
+def in_several_towns(records: list[TaxRecord]) -> bool:
+    """Whether the records stand at two addresses or more in two towns or more. Only then does the page say that a company runs several places:
+    in one town, 28 and 30 of a street can be two doors of one hotel, and one street can be written in two ways."""
+    return len({record.city for record in records if record.city}) > 1 and len({record.street.split(" ")[0] for record in records}) > 1
 
 
 def titled(kind: Kind, record: TaxRecord) -> Kind:
@@ -228,7 +223,7 @@ def describe(entity_name: str, trade_names: Iterable[str], records: Iterable[Tax
     if core_key(trade_name) != core_key(matched_trade_name) and len({core_key(one.place_name) for one in agreeing}) > 1:
         trade_name = ""                     # the name of one of its places is not the name it runs them all under
     return Description(
-        titled(kind, record), record, towns=tuple(sorted({one.city or f"{one.county} County" for one in agreeing})), places=addresses(agreeing), records=len(agreeing),
+        titled(kind, record), record, several=in_several_towns(agreeing), records=len(agreeing),
         trade_name=trade_name, name_agrees=bool(told_by_names((record.place_name, entity_name), record.industry_code)),
     )
 

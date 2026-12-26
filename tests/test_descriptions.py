@@ -26,7 +26,7 @@ RARE = next(code for code, kind in kinds().items() if not kind.stands_alone and 
 def said(entity_name, records, trade_names=(), matched="", licenses=()):
     """The sentence as a page prints it, or None."""
     found = describe(entity_name, trade_names, records, matched, licenses)
-    return found and wording.about_text(found.kind.one, found.kind.many, found.trade_name, found.towns, found.places, licenses=len(licenses) if found.record is None else 0, name_agrees=found.name_agrees)
+    return found and wording.about_text(found.kind.one, found.kind.many, found.trade_name, found.several, licenses=len(licenses) if found.record is None else 0, name_agrees=found.name_agrees)
 
 
 # --- The two lists of words ---------------------------------------------------------------------
@@ -87,7 +87,7 @@ def test_the_sentence_says_is_only_when_the_name_says_so_too():
 def test_several_places_are_told_as_several_and_a_firm_is_one_wherever_it_works():
     stores = [fx.a_tax_record(f"QUILL GRILL #{n}", RESTAURANT, "T1", f"{n} INVENTED WAY", city, f"tax-{n}") for n, city in ((1, "MIAMI"), (2, "TAMPA"))]
     assert said("QUILL GRILL LLC", stores) == "This company runs restaurants in Florida, according to its county tax records."
-    assert said("QUILL GRILL LLC", [stores[0], replace(stores[1], city="MIAMI", street="900 INVENTED WAY")]) == "This company runs restaurants in Miami, according to its county tax records."
+    assert said("QUILL GRILL LLC", [stores[0], replace(stores[1], city="MIAMI", street="900 INVENTED WAY")]) == "This company is a restaurant, according to its county tax record."
     offices = [replace(store, place_name="QUILL LAW", industry_code=LAWYER) for store in stores]
     assert said("QUILL LAW PA", offices) == "This company is a law firm, according to its county tax record."
 
@@ -99,7 +99,7 @@ def test_records_that_say_different_things_give_no_sentence():
     vague = [fx.a_tax_record("QUILL", "999999", "T1", place_id=f"tax-8{n}") for n in range(MANY_RECORDS)]
     assert said("QUILL LLC", [records[0], *vague]) is None                                                      # one that says something among many that don't
     assert said("QUILL LLC", [fx.a_tax_record("QUILL", RARE, "T1"), *vague]) is None                            # ... nor do ten others make a code that is often wrong believable
-    foods = [fx.a_tax_record(name, RESTAURANT, "T1", f"{n}00 INVENTED WAY", place_id=f"tax-{n}") for n, name in ((1, "QUILL PIZZA"), (9, "QUILL SUSHI"))]
+    foods = [fx.a_tax_record(name, RESTAURANT, "T1", f"{n} INVENTED WAY", city, f"tax-{n}") for n, name, city in ((1, "QUILL PIZZA", "MIAMI"), (9, "QUILL SUSHI", "TAMPA"))]
     assert said("QUILL LLC", foods).startswith("This company runs restaurants")                                  # different foods are restaurants together
 
 
@@ -202,7 +202,7 @@ def test_the_code_and_the_official_title_in_a_report_are_of_the_same_record():
 def test_one_address_written_in_two_ways_is_one_place_and_several_are_cited_as_several():
     def text(*places):
         return about([fx.a_tax_record("INVENTED GRILL", RESTAURANT, fx.LIEN_COMPANY, street, city, f"tax-{n}") for n, (street, city) in enumerate(places)], replace(COMPANY, entity_name="INVENTED GRILL LLC"))["about"]
-    for other in (("2520 N DIXIE FREEWAY", "MIAMI"), ("2520 N DIXIE FWY STE 4", "MIAMI"), ("2520 N DIXIE FWY", None), ("2528 N DIXIE FWY", "MIAMI")):
+    for other in (("2520 N DIXIE FREEWAY", "MIAMI"), ("2520 N DIXIE FWY STE 4", "MIAMI"), ("2520 N DIXIE FWY", None), ("2528 N DIXIE FWY", "MIAMI"), ("2520 N DIXIE FWY", "NORTH MIAMI")):
         assert text(("2520 N DIXIE FWY", "MIAMI"), other).text == "This company is a restaurant, according to its county tax record."
     several = text(("1 A ST", "MIAMI"), ("2 B ST", "TAMPA"))
     assert several.text == "This company runs restaurants in Florida, according to its county tax records." and several.citation.startswith("2 business property tax accounts of this company, one of them ")
