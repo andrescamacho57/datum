@@ -510,5 +510,13 @@
   "why": "Andres typed a grocery chain and Racetrack Road, and Datum found nobody, though it holds the store. On the live site, 70 notes with a name and a road put the right company first 37 times and found nobody 16 times. The model left the road in the name in about a third of them, and could read the same words both ways. On a small copy of the records, 55 of the 70 notes ended with a road that a record of the right company is on, and none of 3,800 saved notes changed, of which 11 end in something like a road. Andres answered yes on Dec 26, 2026 on the condition that the full test shows no search got worse.",
   "status": "Approved",
   "revisit": "When the full test or a contractor shows a name that lost its own words to a road."
+ },
+ {
+  "id": "d64",
+  "date": "Dec 26, 2026",
+  "decision": "When several locations by the typed name fit what was typed equally well, the card asks which one is meant, and doesn't put one of them in front. It does so for two or more addresses in the typed ZIP code, or on a road typed without a house number. Each answer opens the report with that location first. The list holds eight at most, says how many more there are, and stands beside the principal address, which stays. It asks nothing when a house number or a store's number says which one it is, when a city or no place was typed, or when a company has more locations than one search reads.",
+  "why": "Andres typed a grocery chain and their ZIP code, and the card put one of six stores there in front, which was not the one near them. In nine chains, 58 in 100 of the stores share a ZIP code with another store of the chain, so a ZIP code alone can't say which one is meant. They saw a drawing of the list and answered yes on Dec 26, 2026.",
+  "status": "Approved",
+  "revisit": "When contractors skip the question, or when most of them pick a location that is not on the short list."
  }
 ]

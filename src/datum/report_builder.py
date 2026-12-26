@@ -33,7 +33,7 @@ from datum import wording                   # every fixed sentence and label
 from datum.descriptions import Description, brand_keys, describe, describe_brand, licensed_trades, own_records
 from datum.models import About, AddressCandidate, Candidate, Difference, Fact, Flag, Glance, Identification, LocationInFront, Report, SiteOnPage, SitesInReport, SitesOnCard, TradeNameFact
 from datum.name_lookup import core_key
-from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, names_an_area, nearest_first, on_typed_street, place_that_fits, place_typed, principal_lines, split_unit, zip_on_no_record
+from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, names_an_area, nearest_first, on_typed_street, place_that_fits, place_typed, principal_lines, road_on_record, split_unit, zip_on_no_record
 from datum.search import COMPANY_COLUMNS, HOME_UNIT_WORDS, OFFICE_UNIT_WORDS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, may_still_be_registered, name_key, same_city, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, words_as_written, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
@@ -518,6 +518,34 @@ def names_another_store(trade_name: str, typed: str, site: Site | None, explaine
     return bool(site) and any(store_number(record.place_name) for record in site.records) or name.is_store_number and explained
 
 
+MOST_CHOICES = 8                            # how many locations a card asks about by itself. More is no question any more, and a chain has a dozen on one highway
+
+
+def equally_good(sites: tuple[Site, ...], sign: Sign, zip_code: str) -> list[Site]:
+    """The locations that fit what was typed as well as the first one, one for each address, or [] when the first is the only one (decision d64).
+
+    They have the typed name, with the number of the store when it was typed, and they are on
+    the typed road, or in the typed ZIP code. A location at the typed house number is the one
+    that was meant, and a city alone holds too many to ask about.
+    """
+    def fit(site: Site) -> int:
+        return min(map(sign.fit, site.records))
+
+    def in_the_zip(site: Site) -> bool:                    # by a ZIP code that the page prints, because the card says so
+        record = shown_zip(site, zip_code)
+        return bool(zip_code and record) and record.zip5 == zip_code
+
+    first = sites[0]
+    if first.here or fit(first) == 2 or not (first.on_road or in_the_zip(first)):
+        return []
+    at_address: dict[tuple, Site] = {}
+    for site in sites:
+        if fit(site) == fit(first) and (site.on_road if first.on_road else in_the_zip(site)):
+            street = road_on_record(site.records[0].street)
+            at_address.setdefault((street.number, street.whole.name) if street.number else (site.records[0].street,), site)
+    return list(at_address.values()) if len(at_address) > 1 else []
+
+
 def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name: str, zip_code: str = "", place_given: bool = False, measured_from: str = "", all_read: bool = True,
                    principal_in_zip: bool = False, compared: bool = False) -> Candidate:
     """The same card with the company's locations on record, in the order they come in (places.nearest_first). A company with none gets the card back as it was.
@@ -539,6 +567,7 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
 
     if not sites:
         return right_store(candidate)
+    choices = equally_good(sites, sign, zip_code) if all_read else []
     in_front = place_given or sites[0].here or sites[0].on_road or len(sites) == 1
     first, others = (sites[0], sites[1:]) if in_front else (None, sites)
 
@@ -558,6 +587,11 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
     candidate = right_store(candidate, first if leads else None, fits_own_name or bool(leads and trades_as))
     if compared and not leads and on_sign and store_number(on_sign.place_name):
         trades_as = None                    # the pill would give that store's number to the principal address under it. The location says its name itself
+    if choices:                             # no store's number may stand above a list of several
+        trades_as = trades_as if trades_as and not store_number(trades_as.text) else None
+        if candidate.trade_name and store_number(candidate.trade_name.text):
+            candidate = candidate.model_copy(update={"trade_name": None, "trade_source": None, "trade_source_opens": ""})
+        others = tuple(site for site in others if site not in choices[:MOST_CHOICES])
     if on_page and leads:                   # a location that does not lead stands under the principal address, and a name above that one would be read as the name there
         # A registered trade name stands in the pill before a location's name. "Trades as CINEMARK PALACE 20" is no name of the theater under it, so that one keeps its own.
         above = candidate.trade_name or trades_as or candidate.name
@@ -571,6 +605,9 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
         others_line=wording.count_text(len(others), one, many) if all_read else some,
         not_listed="" if not_listed <= 0 else wording.SITES_NOT_LISTED.format(count=not_listed) if all_read else wording.SITES_NOT_LISTED_SOME,
         nearest=nearest, in_zip=in_zip, trades_as=trades_as,
+        choices=tuple(site_for_page(site, typed_zip=zip_code) for site in choices[:MOST_CHOICES]),
+        choices_line="" if not choices else wording.WHICH_ONE_ROAD.format(count=len(choices)) if choices[0].on_road else wording.WHICH_ONE_ZIP.format(count=len(choices), zip_code=zip_code),
+        choices_more=wording.WHICH_ONE_MORE.format(count=len(choices) - MOST_CHOICES) if len(choices) > MOST_CHOICES else "",
     )
     return candidate.model_copy(update={"sites": on_card})
 
@@ -746,8 +783,13 @@ def difference_in_report(identification: Identification) -> Difference | None:
 
 
 def location_in_front(card: Candidate) -> LocationInFront | None:
-    """The location a card begins with, for its report. None when the card begins with the principal address."""
-    return LocationInFront(label=card.sites.label, site=card.sites.first, trades_as=card.sites.trades_as) if card.sites and card.sites.first and card.sites.leads else None
+    """The location a card begins with, for its report. None when the card begins with the principal address, or asks which of several locations is meant."""
+    return LocationInFront(label=card.sites.label, site=card.sites.first, trades_as=card.sites.trades_as) if card.sites and card.sites.first and card.sites.leads and not card.sites.choices else None
+
+
+def chosen_locations(card: Candidate) -> dict[str, LocationInFront]:
+    """The location a report begins with after one of a card's choices was picked, by the `at` of its link. {} for a card that asks nothing."""
+    return {str(at): LocationInFront(label=card.sites.label, site=site) for at, site in enumerate(card.sites.choices, start=1)} if card.sites else {}
 
 
 def under_its_pill(location: LocationInFront | None, trade_name: Fact | None) -> LocationInFront | None:
