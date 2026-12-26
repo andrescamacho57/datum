@@ -208,10 +208,10 @@ class Candidate(Frozen):
     why: tuple[Fact, ...] = ()              # why it is on the list, in one or two short sentences for the page's one fold (report_builder.with_reasons)
     reasons: tuple[Fact, ...] = ()          # the sentences on the card itself, when nothing else on it explains the label. Empty for most cards
     different: Difference | None = None     # the typed street or city, when no record of the company has it. None when one has, or when none was typed
+    different_zip: Difference | None = None   # the same for the typed ZIP code (report_builder.with_other_zip)
     licenses: tuple[Fact, ...] = ()         # leg K1: the DBPR contractor licenses that name the company and are current and active, each citing its license. () when none
     sites: SitesOnCard | None = None        # leg N2: its locations on record. None when Datum holds none
     about: About | None = None              # what the company is, in one sentence. None when no record says it clearly
-    no_about: str = ""                      # what the first card says in its place. It is about Datum and not about the company, so it is no Fact
     # The reasons are Facts too. "ACTIVE" and "principal city on record is TAMPA, ..." are
     # statements about the company, and "name is similar (93/100)" is worked out from its name,
     # so each carries the company record's source address and fetch time (rule W1, and CLAUDE.md
@@ -265,6 +265,8 @@ class Identification(Frozen):
     name_fits: bool | None = None           # places.Fit of the card this company was picked from, and None when the terminal picked it: does a name fit,
     place_fits: bool | Literal["apart", "city", "area"] | None = None   # and does a place (None too when no place was typed, "apart" when only a location with another name is there). They say what matched on the report, in place of the level
     different: Difference | None = None     # the line of the card that says the typed street or city is not the one on record
+    different_zip: Difference | None = None   # the line about the typed ZIP code. A report shows it also when the page said it once above its list
+    name_not_found: str = ""                # the business name the extraction step read, when the name search listed nobody and the address was tried instead
     matched_at: SiteOnPage | None = None    # the location on record that decided one of the two, with its sources, when no record of the company's own did
     matched_by: Fact | None = None          # what a trade name's registration says, with its source, when its place is the one that matched
     evidence: tuple[str, ...] = ()
@@ -357,6 +359,7 @@ class Report(Frozen):
     identification: Fact                    # the line that says how this company was picked (rules W6 and W7). It restates
                                             # the company's status and city as evidence, so it is a Fact with the company record's source
     different: Difference | None = None     # the typed address beside the one on record, from the card that led here
+    different_zip: Difference | None = None   # the line about the typed ZIP code
     caution: str                            # one of wording.MATCH_CAUTIONS, unless the name and the place both matched or the very name was typed with no place.
                                             # In the terminal wording.possible_caution(...) for a company picked at the level Possible. Otherwise empty
     # The page folds the end of some lines into a closed <details> element (Dec 17, 2026). These two fields name that end, and
@@ -370,8 +373,7 @@ class Report(Frozen):
     matched_at: SiteOnPage | None = None    # Identification.matched_at and matched_by, shown right under the identification line
     matched_by: Fact | None = None
     sites: SitesInReport | None = None      # the company's locations on record. The web app adds them, and the terminal's report has none
-    about: About | None = None              # what the company is, and the line in its place, as on a card. The web app adds them too
-    no_about: str = ""
+    about: About | None = None              # what the company is, as on a card. The web app adds it too
     trade_names: tuple[TradeNameFact, ...] = ()   # leg J1: the names the company is registered to trade under, each citing its registration
     licenses: tuple[Fact, ...] = ()         # leg K1: the DBPR contractor licenses that name the company and are current and active in DBPR's file. () when none
 

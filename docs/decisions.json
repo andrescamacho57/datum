@@ -462,5 +462,21 @@
   "why": "Andres asked for it on Dec 26, 2026, so that people don't have to type, and said yes the same day after reading how it works and what was tested. In a test with computer-made speech, 40 searches in a clear American voice gave the same first company as typing in 30 cases, and 20 of 40 with a Spanish accent, which is why the visitor checks the words first. On the same 120 recordings the free service wrote 65 exactly right, and an open model that paid services sell wrote 69. A paid service would also need a key and would send recordings through Datum.",
   "status": "Approved",
   "revisit": "When real visitors report misheard names, or when many of them use a browser that can't listen."
+ },
+ {
+  "id": "d58",
+  "date": "Dec 26, 2026",
+  "decision": "The card and the report say so when the typed ZIP code is on none of the records Datum compared: \"The ZIP code may be different. You typed ZIP code 33101. The state has ZIP code 33426.\" It is compared with every ZIP code on record for the company, and there is no line when a location is near it. After a search by address it is compared with the records at that address and with the principal address, and only the report has the line, because the page can't list every record there. The label and the order of the list stay as they were. A company whose label says that only the name matches gets no line, because the label says it. When nothing in a list of several companies has the typed ZIP code or is near it, the page says it once, above the cards, and each report has its own line. A report opened after a name found nobody says that no company with a close name was found, with that name as Datum read it. A typed suite that is not on record still gets no warning.",
+  "why": "A review of Dec 26, 2026 typed a wrong ZIP code whose warning was gone from the report, and an invented name with a real address led to a report that said nothing of the name. Andres said the same day to fix what the review found. The review also typed a wrong suite. Two ways to warn about it were built, one that said the suite may be different and one that asked the reader to check it, and six reviews each found right suites that got the line. Records leave a suite out, keep it on a second line, or hold a building or the end of a range of house numbers in its place, and people type ranges too. So it was dropped, as REVIEW.md asks.",
+  "status": "Approved",
+  "revisit": "When a reader says that the line appeared for the right ZIP code, or when a source says which part of its address is the suite."
+ },
+ {
+  "id": "d59",
+  "date": "Dec 26, 2026",
+  "decision": "A card and a report say in one sentence what a company is, read from the county's code for the kind of business, its contractor licenses, or the other stores of its brand, with a link to the record. For example: \"This company trades as Sinsations. The county tax record lists it as a bar or nightclub.\" A company without a clear record gets no line. The terms say that the kind of business can be wrong and how a business gets a mistake put right, and a report ends with the same offer and with links to the terms and the privacy page.",
+  "why": "Andres asked for it so that a contractor sees at once that it is the right place, although the registered name hides what the business is. They asked for a source behind every line and no cost for each search, and saw a draft with its numbers first. Checked on the web by ChatGPT, about 95 in 100 sentences fit. A note on the cards without a sentence was dropped, because it stood on nearly every list. After a question about the legal risk, they said to add the three lines to the terms and the pages and go live.",
+  "status": "Approved",
+  "revisit": "When a business says that its line is wrong, when a lawyer answers whether Florida's protection for reports of official records covers a site like Datum, or when another official source names more kinds of business."
  }
 ]

@@ -52,15 +52,18 @@ FOOTER_PRIVACY = "Privacy"
 # (heading, paragraphs). Every sentence is backed by the file named in the comment beside it, and by nothing else.
 # Rule W4 holds: neither page uses a word of wording.BANNED_WORDS, so "credit" is not written even where the FCRA would name it.
 LEGAL_BETA = "Beta"
-TERMS_UPDATED = "Last updated December 17, 2026."
+TERMS_UPDATED = "Last updated December 26, 2026."
 PRIVACY_UPDATED = "Last updated December 26, 2026."   # the microphone in the search box
 LEGAL_CONTACT = "Questions go to"              # followed on the page by the contact address, as a link
+
+WRONG_ON_REPORT = "Is something about your business wrong? Write to"   # followed by the contact address, as a link, and the next line
+WRONG_ON_REPORT_END = "and we will check it."
 
 TERMS_TITLE = "Terms of use"
 TERMS_INTRO = "Datum is in beta. By using it you agree to these terms."
 TERMS_SECTIONS = (
     ("What Datum shows",
-     ("Datum shows public business records published by the State of Florida, each with a link to its official source.",)),
+     ("Datum shows public business records published by the State of Florida and its counties, each with a link to its official source.",)),
     # docs/PROJECT_CONTEXT.md, "Version one sources", and rule 3 of CLAUDE.md: every fact carries its source's address.
     ("It is not advice",
      ("What Datum shows is information, not legal, financial or business advice. "
@@ -70,12 +73,18 @@ TERMS_SECTIONS = (
      ("What Datum shows is not a consumer report. Datum looks up businesses, never a person.",)),
     # Rule 2 of CLAUDE.md: business and public records only, never an owner or a guarantor. The FCRA question itself is for the lawyer (Q132).
     ("Records can be incomplete or out of date",
-     ("Datum copies the state's published files from time to time, and each record shows the date it was fetched. "
+     ("Datum copies the published files from time to time, and each record shows the date it was fetched. "
       "A record may be missing, incomplete or out of date, and finding no record does not mean nothing is on file.",)),
     # The fetch date is on every Fact (src/datum/models.py, rule W1). The loads are run by hand (PROGRESS.md, "automated loads" is under Later).
+    ("What kind of business it is",
+     ("The kind of business comes from a code in a public record, which Datum puts into everyday words. The code can be wrong or out of date.",)),
+    # src/datum/descriptions.py, and docs/access/tax-roll.md for how often a sentence did not fit what the web says.
     ("Check the official record",
      ("Before you rely on anything Datum shows, check it on the official record, using the link beside it.",)),
     # The disclaimer on every page, wording.DISCLAIMER, says the same.
+    ("If something about your business is wrong",
+     ("Write to the address below and we will check it.",)),
+    # Andres, Dec 26, 2026. The end of a report says the same (WRONG_ON_REPORT), so somebody has to read and answer that mail.
     ("A beta can change",
      ("Datum may change, be unavailable or stop at any time. The number of searches may be limited.",)),
     # The two caps of src/datum/web/limits.py, from the pull request that adds them.
@@ -132,7 +141,7 @@ PRIVACY_SECTIONS = (
      ("What you type in the search box is sent to Anthropic's Claude API, which reads the business name, city and street out of it. A ZIP code is read by Datum's own code. "
       "If that request fails, it is sent again, at most twice more. "
       "Datum does not save what you typed, does not write it to a log and does not show it back on a page. "
-      "The business name, street, city and ZIP code read from it can be shown to you, for example above the results and in the search box.",)),
+      "The business name, street, unit, city and ZIP code read from it can be shown to you, for example above the results and in the search box.",)),
     # src/datum/extract.py, ask_model(): one call to the Messages API. The client in create_app_from_environment keeps the Anthropic
     # library's default of two retries after a failed request. src/datum/web/app.py, rule W6: the note arrives by POST and is never
     # logged, stored or shown back; tests/test_web.py checks all three.
@@ -144,7 +153,7 @@ PRIVACY_SECTIONS = (
       "Datum never receives the recording. The words appear in the search box, and nothing is sent to Datum until you tap Search. From then on they are handled like words you type.",)),
     # src/datum/web/static/voice.js: the browser's own speech recognition, started by a tap only. It sends no request, and tests/test_web_design.py holds it to that.
     ("What Datum read from it",
-     ("The business name, city, ZIP code and street read from your search are kept in the app's memory, "
+     ("The business name, city, ZIP code, street and unit read from your search are kept in the app's memory, "
       "so that a report opened from the list can say how its company was found. They are not written to disk "
       "and at most the 200 most recent lists are kept. Lists older than an hour are dropped the next time anyone gets a list of companies, "
       "goes back to one or opens a report from one, "
@@ -296,8 +305,9 @@ FAQ_EYEBROW = "Common questions"
 FAQ_HEADING = "Plain answers"
 FAQ = (
     ("Where do the records come from?",
-     "From the State of Florida's own published files: the Division of Corporations for registrations, trade names and federal tax liens, "
-     "and the Department of Business and Professional Regulation for contractor licenses."),
+     "From files that the State of Florida and its counties publish: the Division of Corporations for registrations, trade names and federal tax liens, "
+     "the Department of Business and Professional Regulation for contractor licenses, "
+     "and the counties' business property tax rolls and the state's food store permits for a company's locations. The tax rolls and the licenses also say what kind of business it is."),
     ("What does it cost?", "Looking up a company is free while Datum is in development."),
     # DRAFT: no decision sets a price, and docs/PROJECT_CONTEXT.md, section 5, says pricing is open (question Q119).
     ("What if Datum finds nothing?",

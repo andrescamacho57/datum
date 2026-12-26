@@ -1173,7 +1173,8 @@ def test_a_name_that_finds_nobody_goes_on_to_the_address_in_the_note_and_the_pag
     assert text.count(S8_SENTENCE) == 1 and S16_SENTENCE not in text
     report = seen(browser.get(links[0][0]).text)
     assert ('How this company was identified: from the street "8586 palm pwwy" · found by its principal address on record') in report
-    assert "Claire Plaza" not in report and "match level" not in report    # the report says how it was found, and that was not by the name
+    assert "match level" not in report                                     # the report says how it was found, and that was not by the name
+    assert report.count("Claire Plaza") == 1 and 'No company with a name close to "Claire Plaza Center" was found. This company is here by its address alone.' in report   # (review of Dec 26, 2026)
 
 
 ZIP_NOT_COMPARED = "This search doesn't compare the ZIP code you typed with a company's principal address, so check the one in each address below."
@@ -2560,7 +2561,9 @@ def test_the_terms_say_what_andres_asked_for_with_beta_at_the_top(browser):
     answer = browser.get("/terms")
     text = seen(answer.text)
     assert answer.status_code == 200 and "New search Beta Terms of use Datum is in beta." in text   # "Beta" is the first word of the page's own content
-    for sentence in ("Datum shows public business records published by the State of Florida, each with a link to its official source.",
+    for sentence in ("Datum shows public business records published by the State of Florida and its counties, each with a link to its official source.",
+                     "The kind of business comes from a code in a public record, which Datum puts into everyday words. The code can be wrong or out of date.",
+                     "If something about your business is wrong Write to the address below and we will check it.",
                      "What Datum shows is information, not legal, financial or business advice.",
                      "What Datum shows is not a consumer report. Datum looks up businesses, never a person.",
                      "A record may be missing, incomplete or out of date",
@@ -2573,7 +2576,7 @@ def test_the_privacy_page_names_every_thing_the_app_keeps_and_for_how_long(brows
     text = seen(browser.get("/privacy").text)
     assert text.index("Beta Privacy") < text.index("What you type")
     for sentence in ("sent to Anthropic's Claude API", "A ZIP code is read by Datum's own code.",
-                     "The business name, city, ZIP code and street read from your search are kept in the app's memory", "If that request fails, it is sent again, at most twice more.",
+                     "The business name, city, ZIP code, street and unit read from your search are kept in the app's memory", "If that request fails, it is sent again, at most twice more.",
                      "Datum does not save what you typed, does not write it to a log and does not show it back on a page.",
                      "at most the 200 most recent lists are kept", "Lists older than an hour are dropped the next time anyone gets a list of companies, goes back to one or opens a report from one",
                      "The page with your list is kept with them, so that your browser's Back button can show it again.", "Anyone you give that address to can open the list until it is dropped.",
@@ -2588,8 +2591,8 @@ def test_the_privacy_page_names_every_thing_the_app_keeps_and_for_how_long(brows
     assert anthropic.DEFAULT_MAX_RETRIES == 2                             # the library's default; create_app_from_environment passes no max_retries
 
 
-def test_the_footer_of_every_page_but_a_report_links_to_the_terms_and_the_privacy_page(browser):
-    for path in ("/", "/terms", "/privacy", "/no-such-page"):
+def test_the_end_of_every_page_links_to_the_terms_and_the_privacy_page(browser):
+    for path in ("/", "/terms", "/privacy", "/no-such-page", "/company/" + fx.LIEN_COMPANY):
         page = browser.get(path).text
         assert '<a href="/terms">Terms</a> <a href="/privacy">Privacy</a></p>' in page, path
     assert client_for(make(local_only=False)[0], signed_in=False, address="203.0.113.9").get("/terms").status_code == 401   # still behind the code while the app is private
@@ -2598,7 +2601,7 @@ def test_the_footer_of_every_page_but_a_report_links_to_the_terms_and_the_privac
 def test_the_terms_and_privacy_words_hold_no_banned_word_and_no_address_outside_the_app():
     texts = [site_text.TERMS_INTRO, site_text.PRIVACY_INTRO] + [part for heading, paragraphs in site_text.TERMS_SECTIONS + site_text.PRIVACY_SECTIONS
                                                                 for part in (heading, *paragraphs)]
-    assert len(texts) == 29                                               # two introductions, a heading and a paragraph for each of 13 sections, and a second paragraph about a list of companies
+    assert len(texts) == 33                                               # two introductions, a heading and a paragraph for each of 15 sections, and a second paragraph about a list of companies
     for text in texts:
         assert not BANNED.findall(text) and "http" not in text, text
 
@@ -3136,7 +3139,7 @@ def test_a_number_that_belongs_to_a_name_is_read_back_as_a_part_of_it_and_no_pag
 def test_the_privacy_page_gives_the_day_its_words_last_changed_and_the_terms_page_its_own():
     browser = client_for(make()[0])
     assert "Last updated December 26, 2026." in seen(browser.get("/privacy").text)     # the day it began to speak of the microphone
-    assert "Last updated December 17, 2026." in seen(browser.get("/terms").text)
+    assert "Last updated December 26, 2026." in seen(browser.get("/terms").text)
 
 
 @pytest.mark.parametrize(("clock", "day"), [

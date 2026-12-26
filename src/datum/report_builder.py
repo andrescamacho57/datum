@@ -24,7 +24,7 @@ What the builder may and may not say:
 """
 
 import re                                   # the shape of a document number
-from collections.abc import Callable        # the type of "a function that returns today's date"
+from collections.abc import Callable, Iterable   # the type of "a function that returns today's date", and of anything to loop over
 from dataclasses import dataclass, replace  # writes __init__ and friends for a class of plain fields, and copies one with a field changed
 from datetime import date, datetime, timezone   # dates on the record, fetch times, and the UTC zone
 from typing import Protocol                 # a Protocol describes an interface: "anything with these methods"
@@ -33,7 +33,7 @@ from datum import wording                   # every fixed sentence and label
 from datum.descriptions import Description, brand_keys, describe, describe_brand, licensed_trades, own_records
 from datum.models import About, AddressCandidate, Candidate, Difference, Fact, Flag, Glance, Identification, LocationInFront, Report, SiteOnPage, SitesInReport, SitesOnCard, TradeNameFact
 from datum.name_lookup import core_key
-from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, names_an_area, nearest_first, on_typed_street, place_that_fits, place_typed, principal_lines, split_unit
+from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, names_an_area, nearest_first, on_typed_street, place_that_fits, place_typed, principal_lines, split_unit, zip_on_no_record
 from datum.search import COMPANY_COLUMNS, HOME_UNIT_WORDS, OFFICE_UNIT_WORDS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, may_still_be_registered, name_key, same_city, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, words_as_written, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
@@ -392,7 +392,7 @@ def about_fact(found: Description, licenses: list[LicenseRow], registrations: di
 
 
 def about_company(places: PlacesBackend, company: Company, trade_names: list[TradeNameRow], licenses: list[LicenseRow], on: date, matched_trade_name: str = "") -> dict[str, About | str]:
-    """What a card or a report says about what the company is, as the fields to set: `about`, or `no_about` when no record says it clearly.
+    """What a card or a report says about what the company is, as the field to set. Nothing when no record says it clearly.
 
     Nothing for a company that is not active, because a tax account says what stood at an address on the first of
     January. Nothing either from a database that was loaded before the stores table held the kinds of business.
@@ -410,7 +410,7 @@ def about_company(places: PlacesBackend, company: Company, trade_names: list[Tra
     if not found and not records:
         by_brand = [brand for name in ([matched.trade_name] if matched else names[:MOST_BRANDS]) if (brand := describe_brand(company.entity_name, name, places.tax_records_named(brand_keys(name))))]
         found = by_brand[0] if by_brand and len({brand.kind.one for brand in by_brand}) == 1 else None
-    return {"about": about_fact(found, held, registrations)} if found else {"no_about": wording.NO_ABOUT}
+    return {"about": about_fact(found, held, registrations)} if found else {}
 
 
 MOST_BRANDS = 5                             # how many of a company's trade names are looked up as brands. One company can have dozens
@@ -700,6 +700,42 @@ def with_difference(card: Candidate, search: Found, found: SearchCandidate, fit:
         says_the_place=another_city or not (city.strip() or zip_code))})
 
 
+def zip_difference(address: Fact, typed: str, recorded: str, text: str) -> Difference:
+    """The line for a typed ZIP code, beside the one on record."""
+    detail = text.format(typed=wording.A_ZIP_CODE.format(zip_code=typed), recorded=wording.A_ZIP_CODE.format(zip_code=recorded[:5]))
+    return Difference(headline=wording.ZIP_MAY_BE_DIFFERENT, detail=address.model_copy(update={"text": detail}), says_the_place=False)
+
+
+def other_zip(company: Company | None, site: Site | None, zip_code: str) -> Difference | None:
+    """The line for a typed ZIP code that is not the one on record: the location's when there is one, or else the principal address's."""
+    record = shown_zip(site, zip_code) if site else None
+    if record:
+        return zip_difference(place_fact(record, ""), zip_code, record.zip5, wording.DIFFERENT_LOCATION_ZIP)
+    return zip_difference(company_fact(company, ""), zip_code, company.principal_zip, wording.DIFFERENT_PRINCIPAL) if company and not site and re.fullmatch("(?!0{5}|9{5})[0-9]{5}(-?[0-9]{4})?", (company.principal_zip or "").strip()) else None      # a foreign postal code and a filler such as 00000 are no ZIP code
+
+
+def with_other_zip(card: Candidate, search: Found, found: SearchCandidate, zip_code: str = "") -> Candidate:
+    """The same card with a line for a typed ZIP code that is on no record of the company. A review of Dec 26, 2026 found it lost on the way to the report.
+
+    No line beside one that shows two cities: that one says already that the place differs.
+    """
+    if not zip_on_no_record(search, found, zip_code) or card.different and card.different.says_the_place:
+        return card
+    leads = bool(card.sites and card.sites.leads)
+    return card.model_copy(update={"different_zip": other_zip(found.company, search.sites[found.company.document_number][0] if leads else None, zip_code)})
+
+
+def zip_at_address(company: Company | None, site: Site | None, there: Iterable[Site], zip_code: str, measured_from: str) -> Difference | None:
+    """The ZIP code's line for a report opened from an address page: about the location that was picked, or about the principal address when `site` is None. `there` are the company's locations at that address.
+
+    It asks what places.zip_on_no_record() asks, of the records at this address alone.
+    """
+    there = list(there)
+    on_record = {record.zip5 for one in there for record in one.records} | {(company.principal_zip or "")[:5] if company else ""}
+    near = measured_from == zip_code and any(one.near for one in there)
+    return other_zip(company, site, zip_code) if zip_code and zip_code not in on_record and not near else None
+
+
 def difference_in_report(identification: Identification) -> Difference | None:
     """The line of with_difference() as the report shows it. A card points to the report for an address it can't print, and the report points to its own row."""
     different = identification.different
@@ -960,7 +996,7 @@ class ReportBuilder:
         elif identification is not None and identification.level == "Possible":
             caution = wording.possible_caution(identification.found_by_registered_name, zip_code_matches(identification.zip_code, company.principal_zip), identification.registration_zip_agrees)
         else:
-            caution = ""
+            caution = wording.NAME_NOT_FOUND.format(business_name=identification.name_not_found) if identification is not None and identification.name_not_found else ""
         return Report(
             document_number=company.document_number, built_on=built_on, name=company.entity_name,
             headline=headline, glance=glance_rows(registration, flags, license_rows, licenses, sources),
@@ -969,7 +1005,7 @@ class ReportBuilder:
             sources_checked_more=tuple(row.data_through_note.strip() for row in sources if row.is_shown), identification_more=identified_more,
             identification_groups=identified_groups, identification_matched=identified_matched, matched_at=identification.matched_at if identification else None,
             matched_by=identification.matched_by if identification else None, trade_names=trade_names, licenses=licenses,
-            caution=caution, different=difference_in_report(identification) if identification else None,
+            caution=caution, different=difference_in_report(identification) if identification else None, different_zip=identification.different_zip if identification else None,
             # The head of the page repeats the address for a reader telling namesakes apart, laid out as a card lays it out and
             # under a card's rule: a street line with a care-of mark or no digit is not repeated, and the city and state then
             # stand alone (question Q140). The row below still shows the record whole.

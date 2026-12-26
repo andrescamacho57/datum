@@ -228,7 +228,7 @@ def test_a_license_that_has_run_out_says_nothing_and_every_current_one_in_the_se
     assert (one.text, one.citation) == ("This company is a roofing contractor, according to its state contractor license.", "Florida DBPR license CCC1")
     two = about([], quill, licenses=[plumbing, roofing, cooling])["about"]
     assert (two.text, two.citation) == ("This company is a roofing and plumbing contractor, according to its state contractor licenses.", "Florida DBPR licenses CCC1 and CFC2")
-    assert about([], quill, licenses=[cooling]) == {"no_about": wording.NO_ABOUT}
+    assert about([], quill, licenses=[cooling]) == {}
 
 
 def test_the_code_and_the_official_title_in_a_report_are_of_the_same_record():
@@ -263,7 +263,7 @@ def test_a_trade_name_in_the_sentence_brings_its_registration_and_leaves_with_it
     ended = registered("ZENTRIQ", fx.BUILT_ON - timedelta(days=1))
     later = about([record], fern, [ended], matched="ZENTRIQ")["about"]
     assert later.text == "The county tax record lists this company as a bar or nightclub." and later.trade_source is None
-    assert about(stores(), fern, [registered("ZENTRIQ GRILL", fx.BUILT_ON - timedelta(days=1))]) == {"no_about": wording.NO_ABOUT}
+    assert about(stores(), fern, [registered("ZENTRIQ GRILL", fx.BUILT_ON - timedelta(days=1))]) == {}
 
 
 def test_the_card_links_the_registration_when_it_was_found_by_the_companys_own_name():
@@ -277,7 +277,7 @@ def test_the_card_links_the_registration_when_it_was_found_by_the_companys_own_n
 def test_nothing_is_said_about_an_inactive_company_or_by_a_database_without_the_codes():
     record = fx.a_tax_record("INVENTED AIR CONDITIONING", COOLING, fx.LIEN_COMPANY)
     assert about([record], replace(COMPANY, status_code="I")) == {} == about_company(FakePlaces(), COMPANY, [], [], fx.BUILT_ON)
-    assert about([]) == {"no_about": wording.NO_ABOUT} and not BANNED.findall(wording.NO_ABOUT)
+    assert about([]) == {}
 
 
 def pages(tax_records):
@@ -294,11 +294,10 @@ def test_the_card_and_the_report_say_it_with_its_source():
     assert sentence in words(report) and wording.FOLD_ABOUT in words(report) and kinds()[COOLING].official_title in words(report)
 
 
-def test_that_nothing_is_known_is_said_once_and_a_failed_read_costs_only_the_line():
-    listed, report = pages([])
-    assert len(cards(listed)) > 1 and words(listed).count(wording.NO_ABOUT) == 1 and wording.NO_ABOUT in words(cards(listed)[0]) and wording.NO_ABOUT in words(report)
-    listed, report = pages(None)
-    assert wording.NO_ABOUT not in listed + report and 'class="about' not in listed + report
+def test_nothing_is_said_when_no_record_says_it_and_a_failed_read_costs_only_the_line():
+    for records in ([], None):              # None is a database without the codes
+        listed, report = pages(records)
+        assert len(cards(listed)) > 1 and 'class="about' not in listed + report
 
     class Broken(FakePlaces):
         def tells_kinds(self):

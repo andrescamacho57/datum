@@ -259,7 +259,7 @@ def test_a_card_reads_top_to_bottom_in_the_order_andres_gave_and_its_fold_is_clo
     # license line, one sentence when nothing above it explains the match, and the sources in view, each with the day it was fetched. A license's source and a location's wait in one closed fold.
     # It fails if a part of the card is moved, if the company's own source goes behind a tap again, or if the reasons come back onto the card. The template is read, so the order holds for every card.
     card = (WEB / "templates" / "_candidate.html").read_text()
-    parts = ["<h2>", '<p class="trades-as">', '<p class="{{ "about" if candidate.about else "about none" }}">', '(("location", "principal") if leads else ("principal", "location"))', '<p class="where-label">{{ candidate.sites.label }}</p>', "links.address_row(candidate.street, candidate.place, ", '<details class="fold sites">', '<p class="tags">',
+    parts = ["<h2>", '<p class="trades-as">', '<p class="about">', '(("location", "principal") if leads else ("principal", "location"))', '<p class="where-label">{{ candidate.sites.label }}</p>', "links.address_row(candidate.street, candidate.place, ", '<details class="fold sites">', '<p class="tags">',
              '<p class="license">', '<p class="reason as-recorded">', '<div class="card-sources">', "links.record_link(candidate.source, candidate.document_number)", "{{ candidate.source.fetched_line }}", "links.trade_source(candidate.trade_source, ",
              '<details class="fold more-sources">', "links.about_source(about)", "links.trade_source(about_trade, ", "{{ candidate.licenses[0].fetched_line }}", "{{ links.record_source(record) }}"]
     places = [card.index(part) for part in parts]
@@ -486,7 +486,10 @@ def test_every_page_has_one_main_heading_headings_in_order_a_labelled_box_and_th
             assert state.html.count('<a href="mailto:hello@datumriskservices.com">hello@datumriskservices.com</a> <a href="/terms">Terms</a> <a href="/privacy">Privacy</a></p></div>\n</footer>') == 1, state.name   # the footer ends with Datum's own contact address and the two pages of Dec 17, 2026
             assert re.findall(r'<footer.*?</footer>', state.html, flags=re.DOTALL)[0].count("<a ") == 3, state.name
         else:
-            assert "<footer" not in state.html and "mailto:" not in state.html, state.name          # a report ends with its own disclaimer, and has no footer
+            # A report ends with its own disclaimer, how a business gets a mistake put right, and the two pages (Andres, Dec 26, 2026), and has no footer.
+            assert "<footer" not in state.html and state.html.count("mailto:") == 1, state.name
+            assert ('Is something about your business wrong? Write to <a href="mailto:hello@datumriskservices.com">hello@datumriskservices.com</a> and we will check it.</p>\n'
+                    '<p class="colophon"><a href="/terms">Terms</a> <a href="/privacy">Privacy</a></p>') in state.html, state.name
 
 
 def test_the_new_interface_text_is_held_in_wording_and_says_nothing_about_a_company():

@@ -29,9 +29,7 @@
 {% endif %}{{ links.about_source(report.about) }}
 {% if report.about.trade_source %}{{ links.trade_source(report.about.trade_source, report.about.trade_source_opens) }}
 {% endif %}</details>
-{% elif report.no_about %}<p class="about none">{{ report.no_about }}</p>
-{% endif %}{% if report.different %}<p class="different"><strong>{{ report.different.headline }}</strong><br>{{ report.different.detail.text }}</p>
-{% endif %}{% if report.caution %}<p class="caution"><strong>{{ report.caution }}</strong></p>
+{% endif %}{{ links.differences(report) }}{% if report.caution %}<p class="caution"><strong>{{ report.caution }}</strong></p>
 {% endif %}<section class="summary">
 <dl>
 {% for row in report.glance %}<div><dt><span>{{ row.label }}</span>{% if row.as_of %} <span>{{ w.GLANCE_AS_OF.format(day=long_day(row.as_of)) }}</span>{% endif %}</dt><dd>{{ row.fact.text }}{% if row.detail %} <small class="detail">{{ row.detail.text }}</small>{% endif %}</dd></div>
@@ -130,6 +128,8 @@
 {{ links.sunbiz_form(report.company_source, report.document_number) }}
 <p class="built"><small>{{ w.BUILT_ON.format(day=day(report.built_on)) }}</small></p>
 <p class="disclaimer"><em>{{ report.disclaimer }}</em></p>
+<p class="disclaimer">{{ s.WRONG_ON_REPORT }} <a href="{{ s.CONTACT_MAILTO }}">{{ s.CONTACT_EMAIL }}</a> {{ s.WRONG_ON_REPORT_END }}</p>
+<p class="colophon"><a href="/terms">{{ s.FOOTER_TERMS }}</a> <a href="/privacy">{{ s.FOOTER_PRIVACY }}</a></p>
 <p class="action"><a href="/">{{ w.SEARCH_AGAIN }}</a></p>
 {% endblock %}
 {% block footer %}{% endblock %}

@@ -6,7 +6,7 @@
 <h2>{% if token %}<a href="/company/{{ candidate.document_number }}?from={{ token }}">{{ candidate.name.text }}</a>{% else %}{{ candidate.name.text }}{% endif %}</h2>
 {% set trades_as = candidate.trade_name or (candidate.sites and candidate.sites.trades_as) %}{% if trades_as %}<p class="trades-as"><span class="trade-name"><span class="trade-label">{{ w.LABEL_TRADES_AS }}</span> <span class="as-recorded">{{ trades_as.text }}</span></span></p>
 {% if candidate.trade_name and candidate.trade_name.note %}<p class="note">{{ candidate.trade_name.note }}</p>
-{% endif %}{% endif %}{% if candidate.about or candidate.no_about %}<p class="{{ "about" if candidate.about else "about none" }}">{{ candidate.about.text if candidate.about else candidate.no_about }}</p>
+{% endif %}{% endif %}{% if candidate.about %}<p class="about">{{ candidate.about.text }}</p>
 {% endif %}{% set first = candidate.sites.first if candidate.sites else None %}{% set leads = first and candidate.sites.leads %}
 {% for part in (("location", "principal") if leads else ("principal", "location")) %}{% if part == "location" and first %}<div class="site">
 <p class="where-label">{{ candidate.sites.label }}</p>
@@ -21,8 +21,7 @@
 {% endif %}</details>
 {% endif %}
 <p class="tags">{% if candidate.status %}<span class="tag{% if candidate.status.text == w.ACTIVE_TAG %} soft{% endif %}">{{ candidate.status.text }}</span> <span class="dot">·</span> {% endif %}<span class="tag">{{ candidate.label }}</span></p>
-{% if candidate.different %}<p class="different"><strong>{{ candidate.different.headline }}</strong><br>{{ candidate.different.detail.text }}</p>
-{% endif %}{% if candidate.licenses %}{% with license = candidate.licenses[0] %}<p class="license"><strong>{{ w.LICENSE_LABEL }}:</strong> <span class="as-recorded">{{ license.text }}</span>{% if candidate.licenses|length > 1 %} {{ w.license_more_text(candidate.licenses|length - 1) }}{% endif %} <small>({{ w.LICENSE_CARD_NOTE }})</small></p>
+{{ links.differences(candidate) }}{% if candidate.licenses %}{% with license = candidate.licenses[0] %}<p class="license"><strong>{{ w.LICENSE_LABEL }}:</strong> <span class="as-recorded">{{ license.text }}</span>{% if candidate.licenses|length > 1 %} {{ w.license_more_text(candidate.licenses|length - 1) }}{% endif %} <small>({{ w.LICENSE_CARD_NOTE }})</small></p>
 {% endwith %}{% endif %}{% for reason in candidate.reasons %}<p class="reason as-recorded">{{ reason.text }}{{ links.other_source(reason, candidate) }}</p>
 {% endfor %}{% if token %}{{ links.open_report("/company/" ~ candidate.document_number ~ "?from=" ~ token, candidate.name.text) }}{% endif %}{% set shown = ((candidate.licenses[:1]|map(attribute="citation")|list) + (first.records|map(attribute="citation")|list if first else [])) %}{% set about = candidate.about if candidate.about and candidate.about.citation not in shown else None %}{% set about_trade = candidate.about.trade_source if candidate.about and candidate.about.trade_source and (not candidate.trade_source or candidate.trade_source.text != candidate.about.trade_source.text) else None %}{% set more = shown|length + (1 if about else 0) + (1 if about_trade else 0) %}<div class="card-sources">
 <p class="sources-label">{{ w.LABEL_SOURCES if more or candidate.trade_source else w.LABEL_SOURCE }}</p>

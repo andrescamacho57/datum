@@ -180,7 +180,7 @@ Not checked this way: sentences from a contractor license (the license itself st
 
 **A contractor license** speaks only when every name of the company that states a trade states the license's, and every tax record it has says that trade or too little to disagree, because a license says what a company may do and not what it does. **A brand** speaks for a company that is registered to trade under it, when the words behind the brand say which store it is, or when the brand states its own trade.
 
-**How many companies get a sentence.** 120,972 active companies from their own records or contractor licenses. In two sets of random registered companies that is about 3 to 8 in 100, and among companies with a store on record 26 in 100. The first card of a list says so when there is none.
+**How many companies get a sentence.** 120,972 active companies from their own records or contractor licenses. In two sets of random registered companies that is about 3 to 8 in 100, and among companies with a store on record 26 in 100. A company without one gets no line at all (decision d59).
 
 ## Limits that a page has to say or respect
 
