@@ -446,5 +446,13 @@
   "why": "Andres's answer of Dec 26, 2026, on the third day of the trial: \"I want you to keep merging without asking me. So let's move on past the free trial.\" They decided before the scorecard of the trial week.",
   "status": "Approved",
   "revisit": "Thursday, December 31, 2026, when Andres sees the scorecard of the first week. After that, whenever a merged change had to be taken back or a live check failed."
+ },
+ {
+  "id": "d56",
+  "date": "Dec 26, 2026",
+  "decision": "A card and its report name the store at the typed place. A chain registers the name of each store, and the search can match the name of any one of them. When that trade name carries another store's number than the location the card begins with, it leaves the \"Trades as\" line, and the location's own name on record stands there. A number that was typed stays. A trade name with no number stays, and so does one that alone says why the company is on the list, as with a franchise whose shop is on no list Datum reads. When no location leads the card and the company's own registered name holds the typed words, a trade name with a # or a word such as STORE in front of its number is left out too. The report begins with the location its card began with, and with its source, above the principal address. A location opened from an address page keeps that location and the way back to the results. A report shows five trade names, the matched one and those of the store above first, and the rest wait behind their count.",
+  "why": "A review of Dec 26, 2026 typed a chain and the address of one store. The card named another store right above that address, and the report began with the other store and the head office in another city. Andres said the same day to fix what the review found.",
+  "status": "Approved",
+  "revisit": "When a list of store openings and closings is loaded, or when somebody reports a store under a wrong number."
  }
 ]
