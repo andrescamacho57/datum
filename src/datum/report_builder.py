@@ -30,8 +30,9 @@ from datetime import date, datetime, timezone   # dates on the record, fetch tim
 from typing import Protocol                 # a Protocol describes an interface: "anything with these methods"
 
 from datum import wording                   # every fixed sentence and label
-from datum.descriptions import Description, brand_keys, describe, describe_brand, licensed_trade, own_records
+from datum.descriptions import Description, brand_keys, describe, describe_brand, licensed_trades, own_records
 from datum.models import About, AddressCandidate, Candidate, Difference, Fact, Flag, Glance, Identification, Report, SiteOnPage, SitesInReport, SitesOnCard, TradeNameFact
+from datum.name_lookup import core_key
 from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, names_an_area, nearest_first, on_typed_street, place_that_fits, place_typed, principal_lines, split_unit
 from datum.search import COMPANY_COLUMNS, HOME_UNIT_WORDS, OFFICE_UNIT_WORDS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, may_still_be_registered, same_city, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, words_as_written, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
@@ -253,6 +254,17 @@ def registration_fact(trade_name: TradeName | TradeNameRow, text: str, note: str
     )
 
 
+def trade_source_fact(trade_name: TradeName | TradeNameRow) -> TradeNameFact:
+    """The source line of a trade name on a card.
+
+    Question Q79: the link opens the registration's own page when its number has the register's shape, and the
+    state's search page otherwise. What the two are, and what the date beside them means, is on the page of matching rules.
+    """
+    searched = registration_fact(trade_name, wording.TRADE_NAME_SOURCE.format(registration_number=trade_name.registration_number))
+    page = registration_page(trade_name.registration_number)
+    return searched.model_copy(update={"source_url": page}) if page else searched
+
+
 def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool, with_street: bool = True, on: date | None = None) -> Candidate:
     """A search result as a page or the terminal shows it: the name, the place and every reason become Facts.
 
@@ -295,13 +307,6 @@ def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool,
     def from_the_registration(text: str) -> Fact:                  # a line with the fictitious-name registration's own address, citation and fetch time
         return registration_fact(candidate.trade_name, text)
 
-    def trade_source_fact() -> Fact:                               # the card's second source line
-        # Question Q79: the link opens the registration's own page when its number has the register's shape, and the
-        # state's search page otherwise. What the two are, and what the date beside them means, is on the page of matching rules.
-        searched = from_the_registration(wording.TRADE_NAME_SOURCE.format(registration_number=candidate.trade_name.registration_number))
-        page = registration_page(candidate.trade_name.registration_number)
-        return searched.model_copy(update={"source_url": page}) if page else searched
-
     place = place_for_card(company)
     street = street_for_card(company.principal_address_1)
     reasons = tuple(reason_fact(reason) for reason in evidence(candidate, city_given, status_marked=True, trade_name=True))
@@ -310,7 +315,7 @@ def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool,
         place=fact(place) if company.principal_city else None,   # no city on record: no place is shown, and none is made up
         street=fact(street) if street and with_street else None,   # the same for the street line: shown as the state has it, or not at all
         level=level, evidence=reasons,
-        trade_source=trade_source_fact() if trade_name_line else None,
+        trade_source=trade_source_fact(candidate.trade_name) if trade_name_line else None,
         trade_source_opens=wording.TRADE_NAME_SOURCE_LINK if trade_name_line and registration_page(candidate.trade_name.registration_number) is None else "",
         status=fact(wording.status_tag(company.status_code)),      # the card's tag: said for every company, a record with no status included
         trade_name=registration_fact(candidate.trade_name, candidate.trade_name.trade_name, wording.trade_name_note(candidate.trade_name.expiration_date, on or date.today())) if trade_name_line else None,   # the pill: the matched name alone, with the registration's source
@@ -357,41 +362,55 @@ def with_licenses(candidate: Candidate, rows: list[LicenseRow], on: date) -> Can
     return candidate.model_copy(update={"licenses": facts}) if facts else candidate
 
 
-def about_fact(found: Description, licenses: list[LicenseRow], on: date) -> About:
-    """A description as its sentence, with the source and fetch time of the record that says it."""
+def about_fact(found: Description, licenses: list[LicenseRow], registrations: dict[str, TradeNameRow]) -> About:
+    """A description as its sentence, with the source and fetch time of the record that says it, and of the registration when the sentence holds a trade name."""
     record, kind = found.record, found.kind
-    if record is None:                      # said by a contractor license
-        cited = license_facts([row for row in licenses if licensed_trade([row.occupation_code])], on)[0]
-        return About(text=wording.about_text(kind.one, kind.many, from_license=True), source_url=cited.source_url, citation=cited.citation,
-                     fetched_at=cited.fetched_at, fetched_at_is_approximate=cited.fetched_at_is_approximate, opens=wording.LICENSE_SEARCH_LINK)
+    if record is None:                      # said by its contractor licenses: one for each trade in the sentence
+        trades = licensed_trades(row.occupation_code for row in licenses)
+        cited = [next(row for row in licenses if licensed_trades([row.occupation_code]) == [trade]) for trade in trades]
+        oldest = min(cited, key=lambda row: row.fetched_at)
+        citation = wording.ABOUT_LICENSES_CITATION.format(numbers=wording.joined(tuple(row.license_number for row in cited))) if len(cited) > 1 else oldest.citation
+        return About(text=wording.about_text(kind.one, kind.many, licenses=len(cited)), source_url=oldest.source_url, citation=citation,
+                     fetched_at=in_utc(oldest.fetched_at), fetched_at_is_approximate=oldest.fetched_at_is_approximate, opens=wording.LICENSE_SEARCH_LINK)
     brand = record.place_name if found.brand_records else ""
     one_page = found.brand_records or record.source_url.startswith(wording.TAX_ROLL_PAGE)   # many accounts have no page together, and most have none of their own
+    registration = registrations.get(core_key(found.trade_name)) if found.trade_name else None
+    if brand:
+        citation = wording.ABOUT_BRAND_CITATION.format(count=found.brand_records, brand=wording.title_case(brand))
+    elif found.places > 1:                  # "runs restaurants" rests on all of them
+        citation = wording.ABOUT_RECORDS_CITATION.format(count=found.records, citation=record.citation)
+    else:
+        citation = record.citation
     return About(
         text=wording.about_text(kind.one, kind.many, found.trade_name, found.towns, found.places, brand, name_agrees=found.name_agrees),
-        source_url=wording.TAX_ROLL_PAGE if one_page else record.source_url,
-        citation=wording.ABOUT_BRAND_CITATION.format(count=found.brand_records, brand=wording.title_case(brand)) if brand else record.citation,
+        source_url=wording.TAX_ROLL_PAGE if one_page else record.source_url, citation=citation,
         fetched_at=in_utc(record.fetched_at), fetched_at_is_approximate=record.fetched_at_is_approximate,
         detail=wording.ABOUT_DETAIL.format(code=record.industry_code, title=kind.official_title), opens=wording.TAX_ROLL_PAGE_LINK if one_page else "",
+        trade_source=trade_source_fact(registration) if registration else None,
+        trade_source_opens=wording.TRADE_NAME_SOURCE_LINK if registration and registration_page(registration.registration_number) is None else "",
     )
 
 
-def about_company(places: PlacesBackend, company: Company, trade_names: list[str], licenses: list[LicenseRow], on: date, matched_trade_name: str = "") -> dict[str, About | str]:
+def about_company(places: PlacesBackend, company: Company, trade_names: list[TradeNameRow], licenses: list[LicenseRow], on: date, matched_trade_name: str = "") -> dict[str, About | str]:
     """What a card or a report says about what the company is, as the fields to set: `about`, or `no_about` when no record says it clearly.
 
     Nothing for a company that is not active, because a tax account says what stood at an address on the first of
     January. Nothing either from a database that was loaded before the stores table held the kinds of business.
+    A registration whose last day has passed is not used: the sentence says "trades as", and has no room for the note of decision d51.
     """
     if company.status_code != "A" or not places.tells_kinds():
         return {}
-    trade_names = list(dict.fromkeys(filter(None, (matched_trade_name, *trade_names))))
+    registrations = {core_key(row.trade_name): row for row in trade_names if row.expiration_date >= on}
+    matched = registrations.get(core_key(matched_trade_name)) if matched_trade_name else None
+    names = list(dict.fromkeys(row.trade_name for row in ([matched] if matched else []) + list(registrations.values())))
     street = company.principal_address_1 or ""
-    records = own_records(places.tax_records(company.document_number, street.split(" ")[0], (company.principal_zip or "")[:5]), company.entity_name, street, trade_names)
-    held = [row for row in licenses if license_facts([row], on)]          # current and active on this day, as the license line has it
-    found = describe(company.entity_name, trade_names, records, matched_trade_name, [row.occupation_code for row in held])
+    records = own_records(places.tax_records(company.document_number, street.split(" ")[0], (company.principal_zip or "")[:5]), company.entity_name, street, names)
+    held = [row for row in sorted(licenses, key=lambda row: row.license_number) if license_facts([row], on)]          # current and active on this day, as the license line has it
+    found = describe(company.entity_name, names, records, matched.trade_name if matched else "", [row.occupation_code for row in held])
     if not found and not records:
-        by_brand = [brand for name in ([matched_trade_name] if matched_trade_name else trade_names[:MOST_BRANDS]) if (brand := describe_brand(company.entity_name, name, places.tax_records_named(brand_keys(name))))]
-        found = by_brand[0] if by_brand and len({brand.kind for brand in by_brand}) == 1 else None
-    return {"about": about_fact(found, held, on)} if found else {"no_about": wording.NO_ABOUT}
+        by_brand = [brand for name in ([matched.trade_name] if matched else names[:MOST_BRANDS]) if (brand := describe_brand(company.entity_name, name, places.tax_records_named(brand_keys(name))))]
+        found = by_brand[0] if by_brand and len({brand.kind.one for brand in by_brand}) == 1 else None
+    return {"about": about_fact(found, held, registrations)} if found else {"no_about": wording.NO_ABOUT}
 
 
 MOST_BRANDS = 5                             # how many of a company's trade names are looked up as brands. One company can have dozens

@@ -6,7 +6,7 @@ Every company, brand and record is invented, except where a comment says so. Run
 import csv
 import re
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -14,7 +14,7 @@ import report_fixtures as fx
 from datum import descriptions, wording
 from datum.descriptions import MANY_RECORDS, brand_keys, describe, describe_brand, kind_of, kinds, licensed_trade, name_words, own_records
 from datum.places import FakePlaces
-from datum.report_builder import LicenseRow, about_company
+from datum.report_builder import LicenseRow, TradeNameRow, about_company
 from test_report_builder import BANNED
 from test_web import client_for, make
 from test_web_sites import cards, words
@@ -26,7 +26,7 @@ RARE = next(code for code, kind in kinds().items() if not kind.stands_alone and 
 def said(entity_name, records, trade_names=(), matched="", licenses=()):
     """The sentence as a page prints it, or None."""
     found = describe(entity_name, trade_names, records, matched, licenses)
-    return found and wording.about_text(found.kind.one, found.kind.many, found.trade_name, found.towns, found.places, from_license=found.record is None, name_agrees=found.name_agrees)
+    return found and wording.about_text(found.kind.one, found.kind.many, found.trade_name, found.towns, found.places, licenses=len(licenses) if found.record is None else 0, name_agrees=found.name_agrees)
 
 
 # --- The two lists of words ---------------------------------------------------------------------
@@ -87,7 +87,7 @@ def test_several_places_are_told_as_several_and_a_firm_is_one_wherever_it_works(
     assert said("QUILL GRILL LLC", stores) == "This company runs restaurants in Florida, according to its county tax records."
     assert said("QUILL GRILL LLC", [stores[0], replace(stores[1], city="MIAMI")]) == "This company runs restaurants in Miami, according to its county tax records."
     offices = [replace(store, place_name="QUILL LAW", industry_code=LAWYER) for store in stores]
-    assert said("QUILL LAW PA", offices) == "This company is a law firm, according to its county tax records."
+    assert said("QUILL LAW PA", offices) == "This company is a law firm, according to its county tax record."
 
 
 def test_records_that_say_different_things_give_no_sentence():
@@ -142,6 +142,7 @@ def test_a_franchise_is_told_by_the_other_stores_of_its_brand():
     for other in ("ZENTRIQ GRILL PAINTING", "ZENTRIQ GRILL PLAZA"):                                                         # a painter, and the shopping center it stands in
         assert describe_brand("FERN LANE, INC.", other, stores()) is None
     assert describe_brand("FERN PAINTING, INC.", "ZENTRIQ GRILL", stores()) is None
+    assert describe_brand("FERN LANE, INC.", "ZENTRIQ GRILL", [replace(store, document_number="T1") for store in stores()]) is None   # the places of one company are no brand's
 
 
 # --- What a page is given -----------------------------------------------------------------------
@@ -150,8 +151,16 @@ COMPANY = next(company for company in fx.load_companies() if company.document_nu
 COOLING = "238220"
 
 
+def registered(name, expires=date(2030, 12, 31), number="G00000000000"):
+    return TradeNameRow(number, name, "https://dos.fl.gov/sunbiz/search/", stores()[0].fetched_at, False, expires)
+
+
+def a_license(number, code, expires=date(2028, 8, 31)):
+    return LicenseRow(number, code, "certified contractor", "current, active", expires, "https://example.com/license", f"Florida DBPR license {number}", stores()[0].fetched_at, False)
+
+
 def about(records, company=COMPANY, trade_names=(), licenses=(), matched=""):
-    return about_company(FakePlaces(tax_records=records), company, list(trade_names), list(licenses), fx.BUILT_ON, matched)
+    return about_company(FakePlaces(tax_records=records), company, [registered(name) if isinstance(name, str) else name for name in trade_names], list(licenses), fx.BUILT_ON, matched)
 
 
 def test_every_sentence_cites_the_record_it_is_read_from():
@@ -166,12 +175,56 @@ def test_every_sentence_cites_the_record_it_is_read_from():
     assert brand.citation == "10 business property tax accounts under the name Zentriq Grill" and brand.source_url == wording.TAX_ROLL_PAGE
 
 
-def test_a_license_that_has_run_out_says_nothing_and_a_current_one_is_cited():
-    license = LicenseRow("CCC0000000", "CCC", "certified roofing contractor", "current, active", date(2028, 8, 31), "https://example.com/license", "DBPR license CCC0000000", stores()[0].fetched_at, False)
-    quill = replace(COMPANY, entity_name="QUILL LLC")
-    fact = about([], quill, licenses=[license])["about"]
-    assert fact.text == "This company is a roofing contractor, according to its state contractor license." and "CCC0000000" in fact.citation
-    assert about([], quill, licenses=[replace(license, expiration_date=date(2020, 1, 1))]) == {"no_about": wording.NO_ABOUT}
+def test_a_license_that_has_run_out_says_nothing_and_every_current_one_in_the_sentence_is_cited():
+    quill, roofing, plumbing, cooling = replace(COMPANY, entity_name="QUILL LLC"), a_license("CCC1", "CCC"), a_license("CFC2", "CFC"), a_license("CAC3", "CAC", date(2020, 1, 1))
+    one = about([], quill, licenses=[roofing, cooling])["about"]
+    assert (one.text, one.citation) == ("This company is a roofing contractor, according to its state contractor license.", "Florida DBPR license CCC1")
+    two = about([], quill, licenses=[plumbing, roofing, cooling])["about"]
+    assert (two.text, two.citation) == ("This company is a roofing and plumbing contractor, according to its state contractor licenses.", "Florida DBPR licenses CCC1 and CFC2")
+    assert about([], quill, licenses=[cooling]) == {"no_about": wording.NO_ABOUT}
+
+
+def test_the_code_and_the_official_title_in_a_report_are_of_the_same_record():
+    counter = "722513"                                                                                       # limited-service, where most of the other records are full-service
+    mixed = [fx.a_tax_record("INVENTED AIR", counter, fx.LIEN_COMPANY, "1 A ST", place_id="tax-0")] + [fx.a_tax_record("INVENTED AIR", RESTAURANT, fx.LIEN_COMPANY, f"{n} B ST", place_id=f"tax-{n}") for n in (2, 3)]
+    for records, company, names in ((mixed, replace(COMPANY, entity_name="INVENTED AIR, LLC"), []),
+                                    (stores("Z GRILL", DENTIST, 1, 90) + stores("ZENTRIQ GRILL", counter, 9) + stores(start=20), replace(COMPANY, entity_name="FERN LANE, INC."), ["ZENTRIQ GRILL"])):
+        fact = about(records, company, names)["about"]
+        code = re.search(r"\d{6}", fact.detail).group()
+        assert kinds()[code].official_title in fact.detail and code == counter, fact
+
+
+def test_one_address_written_in_two_ways_is_one_place_and_several_are_cited_as_several():
+    def text(*places):
+        return about([fx.a_tax_record("INVENTED GRILL", RESTAURANT, fx.LIEN_COMPANY, street, city, f"tax-{n}") for n, (street, city) in enumerate(places)], replace(COMPANY, entity_name="INVENTED GRILL LLC"))["about"]
+    for other in (("2520 N DIXIE FREEWAY", "MIAMI"), ("2520 N DIXIE FWY STE 4", "MIAMI"), ("2520 N DIXIE FWY", None)):
+        assert text(("2520 N DIXIE FWY", "MIAMI"), other).text == "This company is a restaurant, according to its county tax record."
+    several = text(("1 A ST", "MIAMI"), ("2 B ST", "TAMPA"))
+    assert several.text == "This company runs restaurants in Florida, according to its county tax records." and several.citation.startswith("2 business property tax accounts of this company, one of them ")
+
+
+def test_a_food_in_the_companys_name_is_not_said_of_another_sign():
+    fact = about([fx.a_tax_record("FLYING ZENTRIQ", RESTAURANT, fx.LIEN_COMPANY)], replace(COMPANY, entity_name="QUILL'S PIZZA PARTNERS, LLC"), ["FLYING ZENTRIQ"])["about"]
+    assert fact.text == "This company trades as Flying Zentriq, a restaurant, according to its county tax record."
+
+
+def test_a_trade_name_in_the_sentence_brings_its_registration_and_leaves_with_it():
+    record = fx.a_tax_record("ZENTRIQ", BAR, fx.LIEN_COMPANY)
+    fern = replace(COMPANY, entity_name="FERN LANE, INC.")
+    fact = about([record], fern, ["ZENTRIQ"])["about"]
+    assert "trades as Zentriq" in fact.text and fact.trade_source.text == "Trade name registration G00000000000" and "G00000000000" in fact.trade_source.source_url
+    ended = registered("ZENTRIQ", fx.BUILT_ON - timedelta(days=1))
+    later = about([record], fern, [ended], matched="ZENTRIQ")["about"]
+    assert later.text == "The county tax record lists this company as a bar or nightclub." and later.trade_source is None
+    assert about(stores(), fern, [registered("ZENTRIQ GRILL", fx.BUILT_ON - timedelta(days=1))]) == {"no_about": wording.NO_ABOUT}
+
+
+def test_the_card_links_the_registration_when_it_was_found_by_the_companys_own_name():
+    app, _ = make(places=FakePlaces(tax_records=[fx.a_tax_record("ZENTRIQ", COOLING, fx.LIEN_COMPANY)]), report_trade_names={"trade_names": {fx.LIEN_COMPANY: [registered("ZENTRIQ")]}})
+    browser = client_for(app)
+    card = next(card for card in cards(browser.post("/search", data={"note": "a note"}).text) if fx.LIEN_COMPANY in card)
+    assert "trades as Zentriq" in words(card) and words(card).count("Trade name registration G00000000000") == 1
+    assert "Trade name registration G00000000000" in words(browser.get("/company/" + fx.LIEN_COMPANY).text)
 
 
 def test_nothing_is_said_about_an_inactive_company_or_by_a_database_without_the_codes():

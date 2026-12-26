@@ -259,14 +259,15 @@ def test_a_card_reads_top_to_bottom_in_the_order_andres_gave_and_its_fold_is_clo
     # license line, one sentence when nothing above it explains the match, and the sources in view, each with the day it was fetched. A license's source and a location's wait in one closed fold.
     # It fails if a part of the card is moved, if the company's own source goes behind a tap again, or if the reasons come back onto the card. The template is read, so the order holds for every card.
     card = (WEB / "templates" / "_candidate.html").read_text()
-    parts = ["<h2>", '<p class="trades-as">', '(("location", "principal") if leads else ("principal", "location"))', '<p class="where-label">{{ candidate.sites.label }}</p>', "links.address_row(candidate.street, candidate.place, ", '<details class="fold sites">', '<p class="tags">',
-             '<p class="license">', '<p class="reason as-recorded">', '<div class="card-sources">', "links.record_link(candidate.source, candidate.document_number)", "{{ candidate.source.fetched_line }}", "{{ candidate.trade_source.fetched_line }}",
-             '<details class="fold more-sources">', "{{ candidate.licenses[0].fetched_line }}", "{{ links.record_source(record) }}"]
+    parts = ["<h2>", '<p class="trades-as">', '<p class="{{ "about" if candidate.about else "about none" }}">', '(("location", "principal") if leads else ("principal", "location"))', '<p class="where-label">{{ candidate.sites.label }}</p>', "links.address_row(candidate.street, candidate.place, ", '<details class="fold sites">', '<p class="tags">',
+             '<p class="license">', '<p class="reason as-recorded">', '<div class="card-sources">', "links.record_link(candidate.source, candidate.document_number)", "{{ candidate.source.fetched_line }}", "links.trade_source(candidate.trade_source, ",
+             '<details class="fold more-sources">', "links.about_source(about)", "links.trade_source(about_trade, ", "{{ candidate.licenses[0].fetched_line }}", "{{ links.record_source(record) }}"]
     places = [card.index(part) for part in parts]
     assert places == sorted(places) and all(card.count(part) == 1 for part in parts)
     in_view = card[card.index('<div class="card-sources">'):card.index('<details class="fold more-sources">')]
-    assert "<details" not in in_view and card.count("<details") == 2 and card.count("fetched_line") == 3   # the company's own record and its trade name's stand open, and every source has its day
-    assert "{{ record.fetched_line }}" in re.search(r"macro record_source\(.*?endmacro", (WEB / "templates" / "_links.html").read_text(), flags=re.DOTALL).group()
+    assert "<details" not in in_view and card.count("<details") == 2 and card.count("fetched_line") == 2   # the company's own record and its trade name's stand open, and every source has its day
+    for macro, fact in (("record_source", "record"), ("about_source", "about"), ("trade_source", "source")):
+        assert f"{{{{ {fact}.fetched_line }}}}" in re.search(rf"macro {macro}\(.*?endmacro", (WEB / "templates" / "_links.html").read_text(), flags=re.DOTALL).group()
     assert "candidate.why" not in card and "candidate.evidence" not in card and "candidate.mark" not in card   # the reasons are in the page's one fold, and the old bullets and the mark beside the name are gone
     # The head of a report lays the name, the pill and the address out in the same order, with the card's own classes, so one set of rules styles both (Dec 18, 2026).
     report = (WEB / "templates" / "report.html").read_text()

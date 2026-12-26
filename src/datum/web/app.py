@@ -554,7 +554,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                     licenses = {}
                 # What each company on the list is, in one sentence (descriptions.py). A read that fails costs the cards that line and nothing else.
                 about = {number: or_else(lambda: about_company(
-                    places_backend, found.company, [row.trade_name for row in report_backend.trade_names(number, on)], licenses.get(number, []), on,
+                    places_backend, found.company, report_backend.trade_names(number, on), licenses.get(number, []), on,
                     found.trade_name.trade_name if trade_name_evidence(found) else "",
                 ), {}) for found in short.candidates if (number := found.company.document_number)}
                 # A street can stand on the second address line, which the search doesn't read (decision d47). A failed read costs only this comparison.
@@ -665,7 +665,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
 
                 def about():
                     on, trade_name = today(), report.head_trade_name
-                    return about_company(places_backend, report_backend.company(document_number), [name.text for name in report.trade_names],
+                    return about_company(places_backend, report_backend.company(document_number), report_backend.trade_names(document_number, on),
                                          report_backend.licenses(document_number, on), on, trade_name.text if trade_name else "")
                 report = report.model_copy(update=or_else(about, {}))
         except CompanyNotFound:             # not the shape of a document number, or no such company: a plain 404

@@ -1,4 +1,4 @@
-"""descriptions.py: one plain sentence on what a company is, such as "This is a dental practice in Naples."
+"""descriptions.py: one plain sentence on what a company is, such as "This company is a dental practice, according to its county tax record."
 
     the company's tax records ─┐
     records at its own address ┼──▶ describe() ──▶ Description ──▶ the card and the report
@@ -30,7 +30,7 @@ import csv                                  # the two lists of words
 import re                                   # takes a name apart into words
 from collections import Counter
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 
@@ -82,7 +82,8 @@ class Description:
     kind: Kind
     record: TaxRecord | None = None         # None when it is read from the company's contractor licenses, which the page has already
     towns: tuple[str, ...] = ()             # where the records that say it are: a city, or a county for a place outside every city
-    places: int = 0                         # how many addresses say it
+    places: int = 0                         # how many addresses say it, counted by house number: 1 when in doubt
+    records: int = 1                        # how many of the company's records say it
     trade_name: str = ""                    # the active trade name on the record, when it is not the registered name
     name_agrees: bool = False               # whether the record's name or the company's says the same as the code. The page says "is" only then
     brand_records: int = 0                  # how many records of other stores with the same name say it. 0 when the record is the company's own
@@ -133,17 +134,22 @@ def kind_of(names: tuple[str, ...], code: str, many_records: bool = False) -> Ki
     told = told_by_names(names, code)
     if kind is None or told is False or told is None and not (kind.stands_alone or many_records):
         return None
-    for line in (line for name in names for line in said_by_name(name)):
+    for line in said_by_name(names[0]):     # of the record's own name alone: a restaurant of AL'S PIZZA PARTNERS under another sign may serve no pizza
         if line.one and code.startswith(line.only_for):
             return Kind(line.one, line.many, kind.official_title, kind.stands_alone)
     return kind
 
 
-def licensed_trade(occupation_codes: Iterable[str]) -> Kind | None:
-    """What a company's contractor licenses call it: "a roofing and plumbing contractor". None for no license, or for a kind DBPR's file gives no words for."""
+def licensed_trades(occupation_codes: Iterable[str]) -> list[str]:
+    """The trades of a company's contractor licenses, of the three widest kinds only the first."""
     codes = set(occupation_codes)
     trades = [trade for both, trade in LICENSED_TRADES if codes & set(both)]
-    trades = trades[:1] + [trade for trade in trades[1:] if trade not in WIDER_LICENSES]
+    return trades[:1] + [trade for trade in trades[1:] if trade not in WIDER_LICENSES]
+
+
+def licensed_trade(occupation_codes: Iterable[str]) -> Kind | None:
+    """What a company's contractor licenses call it: "a roofing and plumbing contractor". None for no license, or for a kind DBPR's file gives no words for."""
+    trades = licensed_trades(occupation_codes)
     if not trades:
         return None
     joined = " and ".join(filter(None, (", ".join(trades[:-1]), trades[-1])))
@@ -172,9 +178,19 @@ def most_say(kinds_said: list[Kind], share: float) -> Kind | None:
     return plain if sum(kind.official_title in food_titles() for kind in kinds_said) / len(kinds_said) >= share else None
 
 
+def says(said_kind: Kind, kind: Kind) -> bool:
+    """Whether a record's kind is a case of the one that most records say."""
+    return said_kind == kind or kind == kinds()[RESTAURANT] and said_kind.official_title in food_titles()
+
+
 @lru_cache
 def food_titles() -> frozenset[str]:
     return frozenset(kind.official_title for code, kind in kinds().items() if code.startswith(RESTAURANT_CODES))
+
+
+def titled(kind: Kind, record: TaxRecord) -> Kind:
+    """The kind with the official title of the cited record's own code: "a restaurant" can stand for records with several codes."""
+    return replace(kind, official_title=kinds()[record.industry_code].official_title)
 
 
 def describe(entity_name: str, trade_names: Iterable[str], records: Iterable[TaxRecord], matched_trade_name: str = "", occupation_codes: Iterable[str] = ()) -> Description | None:
@@ -191,13 +207,13 @@ def describe(entity_name: str, trade_names: Iterable[str], records: Iterable[Tax
     kind = most_say([kind for _, kind in said], MOST_AGREE)
     if kind is None:
         return None
-    agreeing = [record for record, said_kind in said if said_kind == kind or kind == kinds()[RESTAURANT] and said_kind.official_title in food_titles()]
+    agreeing = [record for record, said_kind in said if says(said_kind, kind)]
     record = min(agreeing, key=lambda one: (core_key(one.place_name) not in active, one.place_id))
     trade_name = active.get(core_key(record.place_name), "")
     if core_key(trade_name) != core_key(matched_trade_name) and len({core_key(one.place_name) for one in agreeing}) > 1:
         trade_name = ""                     # the name of one of its places is not the name it runs them all under
     return Description(
-        kind, record, towns=tuple(sorted({one.city or f"{one.county} County" for one in agreeing})), places=len({(one.street, one.city) for one in agreeing}),
+        titled(kind, record), record, towns=tuple(sorted({one.city or f"{one.county} County" for one in agreeing})), places=len({one.street.split(" ")[0] for one in agreeing}), records=len(agreeing),
         trade_name=trade_name, name_agrees=bool(told_by_names((record.place_name, entity_name), record.industry_code)),
     )
 
@@ -222,11 +238,13 @@ def describe_brand(entity_name: str, trade_name: str, records: Iterable[TaxRecor
         if NOT_THE_BRAND & set(behind.split()):
             return None
         found = by_name.get(key, [])
-        if len(found) < MANY_RECORDS:
-            continue
+        if len(found) < MANY_RECORDS or len({record.document_number for record in found}) == 1 and found[0].document_number:
+            continue                        # too few, or the places of one company, which are its own and no brand's
         said = [(record, kind) for record in found if (kind := kind_of((record.place_name,), record.industry_code, many_records=True))]
         kind = most_say([kind for _, kind in said], BRAND_AGREES)
         if kind is None or len(said) < BRAND_AGREES * len(found) or any(told_by_names((behind, entity_name), record.industry_code) is False for record, _ in said):
             return None
-        return Description(kind, min(found, key=lambda one: (len(one.place_name), one.place_id)), trade_name=trade_name, brand_records=len(found))
+        agreeing = [record for record, said_kind in said if says(said_kind, kind)]
+        record = min(agreeing, key=lambda one: (len(one.place_name), one.place_id))
+        return Description(titled(kind, record), record, trade_name=trade_name, brand_records=len(agreeing))
     return None
