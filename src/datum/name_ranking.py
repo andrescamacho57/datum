@@ -187,6 +187,7 @@ READINGS_ASKED = 6
 SURE = 0.97                                                 # a name this close (Jaro-Winkler) stands in the typed place or at the typed house number, so neither the places around it nor the rest of the state is asked for near names
 ON_THE_STREET = 0.7
 COMMON = 20_000                                             # names. SERVICES and GROUP stand in more
+LONG_NAME = 10                                              # letters. From here on a typed name may hold two slips and not one (but_for_a_slip)
 OWN_LETTERS = 6                                             # "TSS GROUP" has 3 of its own. Asking the whole state for something like it reads 100,000 names, takes seconds and finds other groups
 
 
@@ -200,12 +201,15 @@ def read_fields(lookup: NameLookup, business_name: str, city: str = "", zip_code
     return Typed(name, town, zip5, street, readings, middles.get(zip5) or middles.get(""))
 
 
-def find(lookup: NameLookup, typed: Typed) -> list[NameRow]:
+def find(lookup: NameLookup, typed: Typed, before: Iterable[NameRow] = ()) -> list[NameRow]:
     """The names worth weighing: loosely like the typed one in the typed place, exactly it anywhere, and whoever is at the typed house number.
 
-    When no close name stands in the typed place, the places around it are asked too (decision d54).
-    A chain's nearest store is often one ZIP code further on, and a misspelled name finds it only
-    by a loose comparison, which the whole state is too large for.
+    When no close name stands in the typed place and nobody found so far, here or on the list from
+    `before`, holds every typed word, the name may be misspelled, and the places around are asked
+    too (decision d54). A chain's nearest store is often one ZIP code further on, and only a loose
+    comparison finds it, which the whole state is too large for. Such a name has to hold the typed
+    one but for a slip, so that a neighbor with a somewhat similar name doesn't stand in front of
+    the company that is meant.
     """
     rows: dict[tuple, NameRow] = {}
     asked, in_place = set(), set()
@@ -232,10 +236,19 @@ def find(lookup: NameLookup, typed: Typed) -> list[NameRow]:
         if not (typed.zip5 or typed.town or number) or max((JaroWinkler.similarity(plainest, name_key) for name_key in in_place), default=0) < SURE:
             common = lookup.names_with(plainest.split())
             if len("".join(word for word in plainest.split() if common.get(word, 0) < COMMON)) >= OWN_LETTERS:
-                if typed.middle:
-                    take(("nearby",), lambda: lookup.nearby(typed.middle, plainest))
+                spelled_right = any(set(plainest.split()) <= set(row.name_key.split()) for row in (*rows.values(), *before))
+                if typed.middle and not spelled_right:
+                    take(("nearby",), lambda: [row for row in lookup.nearby(typed.middle, plainest) if but_for_a_slip(plainest, row.name_key)])
                 take(("anywhere",), lambda: lookup.anywhere(plainest, typed.zip5))
     return list(rows.values())
+
+
+def but_for_a_slip(typed: str, name_key: str) -> bool:
+    """True when the typed name stands in the name on record but for a slip: CULERS in CULVERS OF TALLAHASSEE. Spaces don't count, and the words around it are a store's number or town."""
+    letters, words = squeezed(typed), name_key.split()
+    slips = 1 if len(letters) < LONG_NAME else 2
+    ends = range(len(letters) - slips, len(letters) + slips + 1)                # a slip can make the name longer or shorter
+    return any(OSA.distance(letters, "".join(words[at:])[:end], score_cutoff=slips) <= slips for at in range(len(words)) for end in ends)
 
 
 def county_or_town(town: str) -> str:
@@ -470,7 +483,7 @@ def weigh(lookup: NameLookup, typed: Typed, before: list[NameRow] | None = None,
     lookup table holds active companies only.
     """
     order_before = (order_before or [])[:FROM_BEFORE]
-    rows = find(lookup, typed)
+    rows = find(lookup, typed, before or ())
     seen = set(rows)
     if order_before:
         rows += [row for row in lookup.of_companies(order_before) if row not in seen]

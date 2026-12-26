@@ -24,7 +24,7 @@ from datum.name_ranking import (
 )
 from datum.search import TRADE_NAME_COLUMNS, TradeName
 
-MIDDLES = {"32259": (30.08, -81.55), "32256": (30.22, -81.55), "33101": (25.77, -80.20)}
+MIDDLES = {"32259": (30.08, -81.55), "32256": (30.22, -81.55), "32110": (29.65, -81.55), "33101": (25.77, -80.20)}      # 32256 is 10 miles from 32259, and 32110 is 30
 
 
 def row(number, name, zip5="32259", town="SAINT JOHNS", street="1 MAIN ST", source="r", record_id=None, active=True):
@@ -114,8 +114,29 @@ def test_a_trade_name_registered_with_a_mailing_address_in_the_typed_zip_code_be
 def test_a_misspelled_chain_finds_its_store_in_a_neighboring_zip_code():
     """Decision d54: such a note listed look-alikes from other parts of the state, because no store of the chain is in the typed ZIP code."""
     store, far = row("T1", "QUILLFERN STORE #104947", "32256", "JACKSONVILLE", source="p", record_id="P1"), row("T2", "QUILTERN CARS LLC", "33101", "MIAMI")
-    assert first([store, far], "Quilern", "32259") == ["T1"]                    # the whole state is asked for closer names only, so without the places around nobody is found
-    assert first([store._replace(zip5="33101"), far], "Quilern", "32259") == []
+    assert first([store, far], "Quilfern", "32259") == ["T1"]                   # the whole state is asked for closer names only, so without the places around nobody is found
+    assert first([store._replace(zip5="32110"), far], "Quilfern", "32259") == []
+
+
+def test_a_name_that_is_spelled_right_never_brings_its_neighbors():
+    """A review of decision d54 found correct names of far companies in second place, behind one around the typed place that shares a word or most letters."""
+    meant = row("T1", "QUILLFERN BROOK LLC", "33101", "MIAMI")
+
+    def asked(name, before=()):
+        lookup = FakeNameLookup([meant])
+        weigh(lookup, read_fields(lookup, name, "", "32259"), list(before), [one.document_number for one in before])
+        return "nearby" in lookup.asked
+    assert not asked("Quillfern Brook")
+    assert asked("Quillfern") and not asked("Quillfern", [meant])               # a part of the name, which only the list from before finds
+    assert asked("Quilfern Brook", [meant])
+
+
+@pytest.mark.parametrize("typed, on_record, expected", [
+    ("QUILFERN", "QUILLFERN OF ORANGE PARK", True), ("QUILLFERN", "BROOK QUILL FERN 12", True), ("QUILL FRN", "QUILL FERN", True), ("QUILLFRENMARKT", "QUILL FERN MARKET", True),
+    ("QUILERN", "QUILL FERN", False), ("SKELDING", "ART WELDING", False), ("QUILLFERN", "QUILL", False),
+])
+def test_a_neighbors_name_joins_when_it_holds_the_typed_one_but_for_a_slip(typed, on_record, expected):
+    assert ranking.but_for_a_slip(typed, on_record) is expected
 
 
 def test_an_inactive_company_stands_behind_an_active_one_of_the_same_name_and_is_still_listed():
@@ -258,10 +279,11 @@ def test_the_places_around_are_asked_only_when_the_typed_place_gave_no_close_nam
         lookup = FakeNameLookup(rows)
         ranking.find(lookup, read_fields(lookup, name, city, zip_code))
         return "nearby" in lookup.asked
-    assert asked("Quill Fern", "32256") and asked("Quill Fern", city="Miami")
-    assert not asked("Quill Fern", "32259"), "it stands in the typed ZIP code"
-    assert not asked("Quill Fern"), "no place was typed"
-    assert not asked("Quill Fern", "99999"), "nobody knows where this ZIP code is"
+    assert asked("Quilt Farm", "32256") and asked("Quilt Farm", city="Miami")
+    assert not asked("Quil Fern", "32259"), "a close name stands in the typed ZIP code"
+    assert not asked("Quill Fern", "32256"), "a company has this very name, so it is not misspelled"
+    assert not asked("Quilt Farm"), "no place was typed"
+    assert not asked("Quilt Farm", "99999"), "nobody knows where this ZIP code is"
     assert not asked("TSS Group", "32259"), "a short word and a common one read too many names"
 
 
@@ -314,7 +336,7 @@ def test_the_places_around_are_the_zip_codes_within_the_miles_and_nothing_typed_
     middles, *questions = conn.asked
     assert [values[0] for _, values in questions] == [["32259", "32256"]] * 2   # Miami is 300 miles away
     assert [values[1] for _, values in questions] == ["ZQX'; DROP", "ZQX';DROP"]
-    assert all("ZQX" not in sql and sql.count("%s") == len(values) and " order by " in sql for sql, values in questions)
+    assert all("ZQX" not in sql and sql.count("%s") == len(values) and " desc, source <> 'p', " in sql for sql, values in questions)     # among equal names a store's own record comes before the limit
     assert not PostgresNameLookup(conn).nearby((0.0, 0.0), "QUILL FERN") and len(conn.asked) == 4       # with no ZIP code around, only the middles are read
 
 
