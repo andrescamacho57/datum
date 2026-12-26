@@ -320,7 +320,7 @@ button[aria-busy="true"]::before {              /* a small ring that turns, besi
 }
 @keyframes turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { button[aria-busy="true"]::before { animation: none; } }   /* someone who asked for less motion gets the label alone */
-/* The microphone at the end of the box (static/voice.js). It is hidden until the script finds that the browser can listen, so a
+/* The microphone at the end of the box (static/voice.js). It is hidden until the script finds a browser that can listen, an iPhone or an iPad, so a
    box with no microphone keeps its full width. While it listens it fills with the button's own dark ink: a state, and no signal color. */
 .ask { position: relative; }
 .beside-mic { padding-right: 3.75rem; }

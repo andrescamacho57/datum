@@ -2578,7 +2578,7 @@ def test_the_privacy_page_names_every_thing_the_app_keeps_and_for_how_long(brows
                      "at most the 200 most recent lists are kept", "Lists older than an hour are dropped the next time anyone gets a list of companies, goes back to one or opens a report from one",
                      "The page with your list is kept with them, so that your browser's Back button can show it again.", "Anyone you give that address to can open the list until it is dropped.",
                      "Once 10 minutes have passed since your last search, they are dropped the next time anyone searches", "The app sets no cookies",
-                     "The microphone in the search box is off until you tap it, and it works only if you allow it in your browser.", "Your browser, not Datum, turns your speech into words.", "send the recording to a speech service, such as Google's or Apple's",
+                     "The microphone in the search box is off until you tap it.", "the keyboard's own microphone does the listening, under your device's settings.", "Anywhere else, it works only if you allow it in your browser.", "Your browser or device, not Datum, turns your speech into words.", "send the recording to a speech service, such as Google's or Apple's",
                      "Datum never receives the recording.", "nothing is sent to Datum until you tap Search"):
         assert sentence in text, sentence
     # The numbers the page states are the ones the code holds.
