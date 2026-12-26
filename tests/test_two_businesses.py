@@ -56,7 +56,7 @@ def test_a_note_with_words_for_the_payer_and_for_the_job_site_is_read_in_two_par
 
 
 @pytest.mark.parametrize("note", [
-    "Bill to Quil Fern Company in Ocala FL.", "job site 5840 fern rd ocala", "bill's plumbing ocala", "Bill Reyes Roofing 12 Oak Ave", "Bill Reyes Roofing, job site 5840 Fern Rd Ocala", "site work solutions llc", "job site services inc ocala",
+    "Bill to Quil Fern Company in Ocala FL.", "job site 5840 fern rd ocala", "bill's plumbing ocala", "Bill Reyes Roofing 12 Oak Ave", "Bill Reyes Roofing, job site 5840 Fern Rd Ocala", "job site 5840 Fern Rd Ocala, Bill Reyes Roofing", "site work solutions llc", "job site services inc ocala",
     "quil fern invoice factoring", "jobsite supply 5840 fern rd", "la obra construction miami", "service at your door plumbing", "pay less plumbing", "general contractor quil fern ocala", "",
 ])
 def test_every_other_note_is_read_as_before(two, note):
@@ -77,6 +77,16 @@ def test_one_call_reads_both_parts_and_the_copy_of_the_note_goes_no_further(two)
     assert (both.payer.business_name, both.payer.street, both.payer.zip_code) == ("Quil Fern Company", "", "")
     assert (both.job_site.business_name, both.job_site.street, both.job_site.city, both.job_site.zip_code, both.job_site.unit) == ("Zentriq Plumbing", "5840 Fern Rd", "Ocala", "34470", "suite 4")
     assert names_two(both)
+
+
+@pytest.mark.parametrize("note, payer_street, site_street, units", [
+    ("Bill to Quil Fern, 12 Oak Ave Suite 400. Job site: Zentriq, 12 Oak Ave Suite 210", "12 Oak Ave", "12 Oak Ave", ("", "")), ("Job site: Zentriq, 12 Oak Avenue Suite 210. Bill to Quil Fern, 12 Oak Ave", "12 Oak Ave", "12 Oak Avenue", ("", "")),
+    ("Bill to Quil Fern, 12 Oak Ave Suite 400. Job site: Zentriq, 5840 Fern Rd #7", "12 Oak Ave", "5840 Fern Rd", ("Suite 400", "#7")), ("Bill to Quil Fern. Job site: Zentriq, 5840 Fern Rd #7", "", "5840 Fern Rd", ("", "#7")),
+])
+def test_no_business_gets_the_suite_of_the_other(two, note, payer_street, site_street, units):
+    """A landlord and a tenant share a street. Code finds the unit behind the street, so there it can't tell whose unit it is, and gives none."""
+    read = two.extract_note(Client(reply(part("Quil Fern", payer_street), part("Zentriq", site_street))), note)
+    assert (read["payer"]["unit"], read["job_site"]["unit"]) == units
 
 
 @pytest.mark.parametrize("made_up", ["32256", "5840", "FL 34470"])
@@ -117,7 +127,7 @@ def asked_for(payer, job_site):
 def test_the_page_asks_which_business_and_shows_no_company():
     browser, page = asked_for(part("Invented Air Conditioning", "", "Boynton Beach"), part("Quil Fern <Company>", "5840 Fern Rd", "Ocala", "34470"))
     text = words(page)
-    assert "Which business should Datum check? Your note names two businesses, and Datum checks one at a time." in text
+    assert "Which business should Datum check? Datum read one name for who pays and one for the job site, and it checks one at a time." in text
     assert text.index("Who pays Invented Air Conditioning Boynton Beach Check this business") < text.index("Job site Quil Fern &lt;Company&gt; 5840 Fern Rd, Ocala, 34470 Check this business")
     assert "/company/" not in page and "Document number" not in text and len(cards(page)) == 0
     sent = re.findall(r'<input type="hidden" name="note" value="([^"]*)">', page)
@@ -131,10 +141,10 @@ def test_the_back_button_returns_to_the_question():
     assert answer.status_code == 303 and re.fullmatch(r"/results/[\w-]+", answer.headers["location"]) and "Quil" not in answer.headers["location"]
 
 
-def test_a_payer_with_only_an_address_for_the_job_site_is_searched_without_it_and_the_page_says_so():
+def test_a_payer_with_only_an_address_for_the_job_site_is_searched_and_the_page_says_so():
     _, page = asked_for({**part("Invented Air Conditioning"), "city": "Boynton Beach"}, part(street="5840 Fern Rd", city="Ocala"))
     text = words(page)
-    assert "The job site you gave, 5840 Fern Rd, Ocala, is not part of this search." in text and "INVENTED AIR CONDITIONING, LLC" in text and "may be different" not in cards(page)[0]
+    assert "This search is for who pays. Datum read the job site as 5840 Fern Rd, Ocala." in text and "INVENTED AIR CONDITIONING, LLC" in text and "may be different" not in cards(page)[0]
 
 
 AT_HOME = {"street": "1 Invented Way", "city": "Boynton Beach"}
@@ -145,17 +155,16 @@ NOT_READ, SITE_SEARCHED = wording.PAYER_NOT_READ, wording.JOB_SITE_SEARCHED
     # the payer was not read: a person, "the owner", or the 1 reading of 120 in which the model lost it ("Project: Lanternfish Brewing, 610 Anvil St, Fort Myers. General contractor: Sable Creek Construction, Cape Coral")
     (part(), part("Lanternfish Brewing", "610 Anvil St", "Fort Myers"), f"{SITE_SEARCHED} {NOT_READ}"), (part(), part(**AT_HOME), f"{SITE_SEARCHED} {NOT_READ}"),
     (part(), part(city="Ocala"), NOT_READ), (part(), part(street="Invented Way", city="Ocala"), NOT_READ),          # nothing was searched, so the page doesn't say so
-    # one place in both parts was compared, and none was left out
-    (part("Invented Air Conditioning", **AT_HOME), part(**AT_HOME), ""), (part("Invented Air Conditioning", **AT_HOME), part(street="1 invented way.", city="boynton beach"), ""),
-    (part("Invented Air Conditioning", street="12 Oak Road"), part(street="12 oak rd"), ""),
-    # another place is said, whole or the part that differs
-    (part("Invented Air Conditioning"), part(street="5840 Fern Rd", city="Ocala"), "The job site you gave, 5840 Fern Rd, Ocala, is not part of this search."),
-    (part("Invented Air Conditioning"), part(city="Ocala", zip_code="34470"), "The job site you gave, Ocala, 34470, is not part of this search."),
-    (part("Invented Air Conditioning", **AT_HOME), part(street="1 Invented Way", city="Ocala"), "The job site you gave, Ocala, is not part of this search."),
-    (part("Invented Air Conditioning", "12 Oak Ave", "Miami"), part("Invented Air Conditioning", **AT_HOME), "The address you gave for who pays, 12 Oak Ave, Miami, is not part of this search."),
-    (part("Invented Air Conditioning"), part("Invented Air Conditioning", **AT_HOME), ""),
+    (part(street="Oak Ave"), part(city="Ocala"), f"{NOT_READ} Datum read the job site as Ocala."), (part(street="12 Oak Ave", city="Miami"), part("Lanternfish Brewing"), f"{SITE_SEARCHED} {NOT_READ}"),      # a person's address is not repeated
+    # the other part has nothing of its own
+    (part("Invented Air Conditioning", **AT_HOME), part(**AT_HOME), ""), (part("Invented Air Conditioning"), part("Invented Air Conditioning", **AT_HOME), ""), (part("Invented Air Conditioning"), part(), ""),
+    # it has an address, and no sentence judges whether it is another place
+    (part("Invented Air Conditioning"), part(street="5840 Fern Rd", city="Ocala"), "This search is for who pays. Datum read the job site as 5840 Fern Rd, Ocala."),
+    (part("Invented Air Conditioning"), part(city="Ocala", zip_code="34470"), "This search is for who pays. Datum read the job site as Ocala, 34470."),
+    (part("Invented Air Conditioning", "1 Invented Way", "St Petersburg"), part(street="1 Invented Way", city="Saint Petersburg"), "This search is for who pays. Datum read the job site as 1 Invented Way, Saint Petersburg."),
+    (part("Invented Air Conditioning", "12 Oak Ave", "Miami"), part("Invented Air Conditioning", **AT_HOME), f"{SITE_SEARCHED} Datum read the address of who pays as 12 Oak Ave, Miami."),
 ])
-def test_the_page_says_what_the_search_leaves_out_and_nothing_untrue(payer, job_site, said):
+def test_the_page_says_which_part_it_searched_and_what_it_read_for_the_other(payer, job_site, said):
     _, page = asked_for(payer, job_site)
     assert [words(line) for line in re.findall(r'<p class="note">[^<]*(?:job site|who pays)[^<]*</p>', page)] == ([said] if said else [])
     assert wording.WHICH_BUSINESS_HEADING not in page
@@ -163,6 +172,7 @@ def test_the_page_says_what_the_search_leaves_out_and_nothing_untrue(payer, job_
 
 @pytest.mark.parametrize("name, other, one", [
     ("Quil Fern LLC", "Quil Fern", True), ("The Quil Fern Company", "Quil Fern", True), ("Quil & Fern, L.L.C.", "Quil and Fern LLC", True), ("Quil Fern Inc.", "Quil Fern Incorporated", True),
+    ("Quil Fern Company LLC", "Quil Fern Company", True), ("Quil Fern, P.A.", "Quil Fern", True), ("Quil Fern, P.A.", "Quil Fern PA", True), ("Quil Fern Limited", "Quil Fern Ltd.", True), ("Quil Fern, P.L.L.C.", "Quil Fern PLLC", True),
     ("Quil Fern LLC", "Quil Fern Inc", False), ("Quil Fern", "Quil Fern Plumbing", False), ("Quil Fern", "Zentriq", False),
 ])
 def test_one_business_written_two_ways_gets_no_question(name, other, one):

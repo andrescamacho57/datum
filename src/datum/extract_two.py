@@ -24,7 +24,7 @@ SITE = re.compile(r"""\b(?:
     job\s?-?site | work\s?-?site | site\s+(?:is|address)\b | site\s*: | service\s+(?:at|address|location)\b | (?:job|work|project)\s+(?:is\s+)?at\b | (?:job|work|project)\s+(?:address|location)\b
     | (?:job|project)\s*: | lugar\s+de(?:l)?\s+trabajo | sitio\s+de(?:l)?\s+trabajo | direcci[oó]n\s+del?\s+trabajo | trabajo\s+(?:es\s+)?en\b | (?:la\s+)?obra\s*(?::|es\b|en\b|est[aá]\b)
     )""", re.IGNORECASE | re.VERBOSE)
-BILL_SOMEBODY = re.compile(r"(?:[.;,\n]\s*(?:please\s+)?bill|^please\s+bill|(?:^|[.;,\n]\s*)(?:please\s+)?invoice)\s+(?!to\b)\w", re.IGNORECASE)   # "Job site: 5840 Fern Rd. Bill Quil Fern Company". Never the first word of a note, where Bill is a name: "Bill Reyes Roofing, job site in Ocala"
+BILL_SOMEBODY = re.compile(r"(?:[.;\n]\s*(?:please\s+)?bill|^please\s+bill|(?:^|[.;,\n]\s*)(?:please\s+)?invoice)\s+(?!to\b)\w", re.IGNORECASE)   # "Job site: 5840 Fern Rd. Bill Quil Fern Company". Never the first word of a note or one behind a comma, where Bill is more often a name: "Bill Reyes Roofing, job site in Ocala"
 
 PROMPT = """A contractor's note names the business that pays for a job (payer) and the place of the job (job_site), in English or Spanish.
 Return ONLY what the note says. Never invent a legal company name, and never move a word from one part to the other.
@@ -54,6 +54,12 @@ FIELDS = ("street", "city", "zip_code", "business_name")
 PARTS = ("payer", "job_site")
 PART_SCHEMA = {"type": "object", "properties": {field: {"type": "string"} for field in FIELDS}, "required": list(FIELDS), "additionalProperties": False}
 SCHEMA = {"type": "object", "properties": {"typed": {"type": "string"}, **{part: PART_SCHEMA for part in PARTS}}, "required": ["typed", *PARTS], "additionalProperties": False}
+
+
+def same_street(one: str, other: str) -> bool:
+    """Whether two typed streets may be the same line, also when one is cut short or spelled another way."""
+    first, second = (" ".join(re.findall("[0-9A-Z]+", street.upper())) for street in (one, other))
+    return bool(first and second) and (first.startswith(second) or second.startswith(first) or first.split()[0] == second.split()[0])
 
 
 def names_payer_and_site(note: str) -> bool:
@@ -86,4 +92,7 @@ def extract_note(client, note: str) -> dict:
         zip_code = fields["zip_code"].strip() if fields["zip_code"].strip() in typed_codes else ""   # only a code that stands in the note
         read = {**{field: fields[field] for field in ("street", "city", "business_name")}, "is_specific": bool(fields["business_name"].strip())}
         both[part] = with_zip_and_unit(note, read, zip_code)
+    if same_street(*(both[part]["street"] for part in PARTS)):      # a landlord and a tenant: the unit is looked up behind the street, so code can't tell whose it is
+        for part in PARTS:
+            both[part]["unit"] = ""
     return both

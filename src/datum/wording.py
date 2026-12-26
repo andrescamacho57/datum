@@ -1164,12 +1164,13 @@ def address_tried_text(zip_given: bool) -> str:
 
 # A note that names the business that pays and another one at the job site (review of Dec 26, 2026). Until then the page showed the job site and said nothing of the other.
 WHICH_BUSINESS_HEADING = "Which business should Datum check?"
-WHICH_BUSINESS = "Your note names two businesses, and Datum checks one at a time."
+WHICH_BUSINESS = "Datum read one name for who pays and one for the job site, and it checks one at a time."
 LABEL_PAYER = "Who pays"
 LABEL_JOB_SITE = "Job site"
 CHECK_THIS_BUSINESS = "Check this business"
-JOB_SITE_LEFT_OUT = "The job site you gave, {address}, is not part of this search."
-PAYER_ADDRESS_LEFT_OUT = "The address you gave for who pays, {address}, is not part of this search."
+PAYER_SEARCHED = "This search is for who pays."
+JOB_SITE_READ = "Datum read the job site as {address}."
+PAYER_ADDRESS_READ = "Datum read the address of who pays as {address}."
 JOB_SITE_SEARCHED = "This search is for the job site."
 PAYER_NOT_READ = "Datum read no business name for who pays. If a business pays, search for its name to check it."
 

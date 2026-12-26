@@ -288,7 +288,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         """Render one template. Every template gets the wording module as `w` and the site's own words as `s`, and holds no sentence of its own."""
         canonical = SITE_ADDRESS + request.scope["path"] if listed(request) else ""   # a page with a canonical address carries no robots tag (templates/base.html)
         return templates.TemplateResponse(request, name, {"w": wording, "s": site_text, "robots": NO_INDEX, "canonical": canonical, "site": SITE_ADDRESS,
-                                                          "left_out_note": getattr(request.state, "left_out_note", ""),   # which part of a note with a payer and a job site this search is not about (search())
+                                                          "other_part": getattr(request.state, "other_part", ""),   # which part of a note with a payer and a job site this search is not about (search())
                                                           "sunbiz": SUNBIZ_DOCUMENT_SEARCH, "maps_url": maps_search_url, **context},
                                           status_code=status)
 
@@ -535,7 +535,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                 if two_businesses.names_two(parts):
                     return which_business(request, parts)
                 extracted = two_businesses.the_one_named(parts)
-                request.state.left_out_note = two_businesses.left_out_text(parts, extracted)
+                request.state.other_part = two_businesses.other_part_text(parts, extracted)
             else:
                 extracted = read_extracted(reply)
             business_name, city, street, zip_code = extracted.business_name, extracted.city, extracted.street, extracted.zip_code
