@@ -261,7 +261,7 @@ def test_a_card_reads_top_to_bottom_in_the_order_andres_gave_and_its_fold_is_clo
     card = (WEB / "templates" / "_candidate.html").read_text()
     parts = ["<h2>", '<p class="trades-as">', '<p class="about">', '(("location", "principal") if leads else ("principal", "location"))', '<p class="where-label">{{ candidate.sites.label }}</p>', "links.address_row(candidate.street, candidate.place, ", '<details class="fold sites">', '<p class="tags">',
              '<p class="license">', '<p class="reason as-recorded">', '<div class="card-sources">', "links.record_link(candidate.source, candidate.document_number)", "{{ candidate.source.fetched_line }}", "links.trade_source(candidate.trade_source, ",
-             '<details class="fold more-sources">', "links.about_source(about)", "links.trade_source(about_trade, ", "{{ candidate.licenses[0].fetched_line }}", "{{ links.record_source(record) }}"]
+             '<details class="fold more-sources">', "links.about_source(about)", "links.trade_source(about_trade, ", "{{ candidate.licenses[0].fetched_line }}", "{{ links.record_source(record, "]
     places = [card.index(part) for part in parts]
     assert places == sorted(places) and all(card.count(part) == 1 for part in parts)
     in_view = card[card.index('<div class="card-sources">'):card.index('<details class="fold more-sources">')]

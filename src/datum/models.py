@@ -156,6 +156,9 @@ class SitesOnCard(Frozen):
     nearest: bool = False                   # True when the first is nearer to the typed place than any other that could be placed (report_builder.is_nearest)
     in_zip: bool = False                    # True when a record puts a location on the card in the typed ZIP code
     trades_as: Fact | None = None           # the name on the record of the first location, for an active company: it holds every typed word and is not the company's own name
+    choices: tuple[SiteOnPage, ...] = ()    # the locations by the typed name that fit the typed ZIP code or road equally well, the first among them. The card then asks which one is meant. () when one fits best (decision d64)
+    choices_line: str = ""                  # that question, with how many there are
+    choices_more: str = ""                  # how many of them the list leaves out. "" when none
 
 
 class SitesInReport(Frozen):
