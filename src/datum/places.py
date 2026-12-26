@@ -443,6 +443,8 @@ class Typed:
         zip5 = (company.principal_zip or "")[:5]
         if not self.is_given or (zip5 == self.zip_code if self.zip_code else same_city(self.city, company.principal_city)):
             return True
+        if not zip5:                                       # "" is the key of the typed city, and an address with no ZIP code is nowhere
+            return False
         miles = miles_between(self.middles.get(self.zip_code) or self.middles.get(""), self.middles.get(zip5))
         return miles is not None and miles <= NEAR_MILES
 

@@ -835,7 +835,7 @@ ORDINAL_ENDINGS = frozenset({"ST", "ND", "RD", "TH"})          # 1ST, 2ND, 3RD, 
 # page says which one is nearest, and a number of miles would look measured from the reader's door.
 LABEL_COMPANY = "Company"
 SITE_HERE = "On record at the house number and street you typed"
-SITE_ON_ROAD = "On record on the street you typed"
+SITE_ON_ROAD = "On record on a street with the name you typed"
 SITE_IN_ZIP = "In ZIP code {zip_code}"
 SITE_NEAREST = "Nearest location on record to {place}"
 SITE_NEAR = "In or near {place}"
