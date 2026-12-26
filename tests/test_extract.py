@@ -1,6 +1,6 @@
 """test_extract.py: offline tests for the command-line side of src/datum/extract.py.
 
-What is under test: the lines of prompt v6 that a rule depends on, the place that code takes off the end of a
+What is under test: the lines of the prompt that a rule depends on, the place that code takes off the end of a
 business name when the reply gives it twice (Dec 16, 2026), and the option that extracts ONLY the case ids
 it is given and appends their rows (Phase D, leg D1). A row that is already in the output
 file is what the evaluation scores, so the tests prove that it is neither rewritten nor paid
@@ -61,20 +61,29 @@ def stand_in(handed):
     return extract_one
 
 
-PROMPT_V6_RULES = [
+PROMPT_RULES = [
     # Each is a sentence, or the part of one, that a rule or a checked case depends on, copied from the prompt. Deleting or
     # reversing one in the prompt fails the test below with the rule's own words. The fingerprint in that test catches every
     # other edit, so the prompt cannot change without this list being looked at.
     "You extract search fields from a contractor's note about a commercial client in Florida.",
     "Return ONLY what the note says or clearly implies. Never invent a legal company name.",
-    "Work in this order, because each field is what the fields before it left over.",
+    "First write the note again in typed, word for word. Then work in this order, because each field is what the fields before it left over.",
     # the city, decided before the name (question Q55 as leg G3 reworked it)
     "city: ONLY if the note contains a city name or a common nickname for one (jax -> Jacksonville).",
     "Take a place for a city only when you recognise it as a Florida city, town or community that a mailing address would name",
     "and only when it was typed after the name",
     '("zentriq plumbing ocala" -> city Ocala)',
     "Never take a city from a word that begins the business name or sits inside it",   # prompt v2's fix for the city invented from "surfside luxery homes"
-    '("ocala breeze roofing" -> city is empty). Otherwise empty.',                     # the city's default: no guess
+    '("ocala breeze roofing" -> city is empty). When the note BEGINS with a place, that place is a part of the name, also when it is a well-known city, and city is empty. Otherwise empty.',   # the city's default: no guess
+    # what prompt v7 adds, because less thought goes before the reply (Dec 25, 2026)
+    # Code decides whether such a number is a ZIP code or a part of the name, and it can only ask about one the model left in the name (question Q105).
+    'A five-digit number that stands alone right after the name ("zentriq plumbing 32259") is no street: it stays in business_name.',
+    "Otherwise add no word that was not typed: ponte vedra stays Ponte Vedra.",
+    "A number of one to four digits with no street word after it is a part of the name",
+    "Words that stand before a house number are the name",
+    'But a person in a sentence about their work ("dana reyes, she does drywall") is still left out.',   # question Q40 again: "keep every word" must not undo it
+    "Last, see that every typed word stands in street, city or business_name. Only these may be missing:",
+    "a person in a sentence about their work, a joining word before a place",
     # a county is a place (prompt v6, Dec 16, 2026: until then a county stayed in the name, and the search found no company)
     "A Florida county typed after the name is a place too, with the word county or without it, and so is St Johns or Saint Johns.",
     "It goes in city as it was typed",
@@ -98,14 +107,14 @@ PROMPT_V6_RULES = [
     'A business that is named after a person ("reyes drywall") is a business name, and stays whole.',
     "For a note that is only an address, leave business_name empty.",
     # is_specific
-    'is_specific: true if the note names a specific business; false if it only describes one (e.g. "the pool guy") and more details are needed to identify it.',
-    "A short, plain or odd name is still a name: when the words could be a business name, answer true.",
+    'is_specific: true if the note names a specific business; false if it only describes one (e.g. "the pool guy", "somebody who does floors") and more details are needed to identify it.',
+    "A short, plain or odd name is still a name, and so is a phrase or a slogan: when the words could be a business name, answer true and keep every one of them.",
 ]
 
 
-def test_prompt_v6_holds_every_rule_a_search_depends_on(extract):
+def test_the_prompt_holds_every_rule_a_search_depends_on(extract):
     prompt = " ".join(extract.SYSTEM_PROMPT.split())                      # the prompt as one line, so a sentence that wraps is still found
-    for rule in PROMPT_V6_RULES:
+    for rule in PROMPT_RULES:
         assert rule in prompt, rule
     # The street sentence is word for word what leg D1's brief gave, and it is a line of its own: nothing may follow it on that line.
     # The search by address reads the house number from the start of this field.
@@ -116,10 +125,10 @@ def test_prompt_v6_holds_every_rule_a_search_depends_on(extract):
     # The order the fields are worked out in is part of the prompt: the city is decided before the name.
     assert prompt.index("1. street:") < prompt.index("2. city:") < prompt.index("3. business_name:") < prompt.index("4. is_specific:")
     assert "shopping center or a county" not in prompt                    # prompt v5 kept a county in the business name
-    # The whole text, to the letter. Prompt v6 is the text that was measured on Dec 16, 2026 against the gate of decision d31, and a
+    # The whole text, to the letter. Prompt v7 is the text that was measured on Dec 25, 2026 against the gate of decision d31, and a
     # prompt that is edited is a prompt no gate has seen. Any edit changes this fingerprint: the change that makes one runs the gate,
     # and then writes the new number here. tests/fixtures/extract/note_place_replies.json records the same number.
-    assert hashlib.sha256(extract.SYSTEM_PROMPT.encode()).hexdigest() == "7647f17dd01f489c9540e5da3fcec1fd3cd2697208bf6a2194650bea0b766b64"
+    assert hashlib.sha256(extract.SYSTEM_PROMPT.encode()).hexdigest() == "65f2156b28f35f9e0651b553cdb7d3969337d155694e2e62abda0bd05d6323cb"
 
 
 def test_the_apps_model_is_the_one_that_read_the_committed_seed(extract):
@@ -217,10 +226,13 @@ class Client:
 
     def create(self, **request):
         self.asked.append(request)
+        block = self.reply.content[-1] if self.reply.content else None
+        if block and block.text.startswith('{"business_name"'):           # a test writes the four fields it is about. The model begins its reply with the note
+            block.text = json.dumps({"typed": request["messages"][0]["content"], **json.loads(block.text)})
         return self.reply
 
 
-GOOD = '{"business_name": "Zebra Glass", "city": "Ocala", "street": "", "is_specific": true}'
+GOOD = '{"typed": "zebra glass ocala", "street": "", "city": "Ocala", "business_name": "Zebra Glass", "is_specific": true}'
 
 
 def test_the_call_forces_no_tool_and_asks_for_a_reply_held_to_the_schema(extract):
@@ -232,9 +244,19 @@ def test_the_call_forces_no_tool_and_asks_for_a_reply_held_to_the_schema(extract
     assert request["output_config"]["format"] == {"type": "json_schema", "schema": extract.REPLY_SCHEMA}
     assert request["model"] == extract.MODEL and request["system"] == extract.SYSTEM_PROMPT
     assert request["max_tokens"] == extract.MAX_TOKENS >= 1000            # the model thinks before it answers, and a low cap would cut the reply short
-    assert request["output_config"]["effort"] == extract.EFFORT == "medium"
+    assert request["output_config"]["effort"] == extract.EFFORT == "low"
+    # The order is part of what was measured: the note comes first, and then the fields in the order the prompt works them out.
+    assert list(extract.REPLY_SCHEMA["properties"]) == ["typed", "street", "city", "business_name", "is_specific"]
     assert request["messages"] == [{"role": "user", "content": "zebra glass ocala"}]
     assert extract.REPLY_SCHEMA["additionalProperties"] is False and sorted(extract.REPLY_SCHEMA["required"]) == sorted(extract.FIELD_TYPES)
+
+
+def test_the_models_copy_of_the_note_goes_no_further_than_the_reply(extract):
+    # Rule W6: the note is used for one extraction call and then dropped. The copy the model writes first is the note, so it is dropped too.
+    reply = json.dumps({"typed": "a copy that must not travel", "street": "", "city": "Ocala", "business_name": "Zebra Glass", "is_specific": True})
+    assert extract.read_reply(Reply(reply)) == fields("Zebra Glass", "Ocala", is_specific=True)
+    out = extract.extract_fields(Client(Reply(reply)), "zebra glass ocala")
+    assert "typed" not in out and "travel" not in str(out)
 
 
 def test_a_thinking_block_before_the_text_is_passed_over(extract):
@@ -249,10 +271,12 @@ def test_a_thinking_block_before_the_text_is_passed_over(extract):
     (Reply(GOOD, stop_reason="zebra glass ocala"), "stopped before it returned the fields"),   # and the stop reason itself is never quoted
     (Reply(blocks=[Block("thinking")]), "holds no text"),
     (Reply("zebra glass in ocala"), "is not JSON"),
-    (Reply('["Zebra Glass", "Ocala"]'), "exactly the four fields"),                    # JSON, and not an object
-    (Reply("null"), "exactly the four fields"),                                        # JSON's null is JSON, and not the four fields
-    (Reply('{"business_name": "Zebra Glass", "city": "Ocala", "street": ""}'), "exactly the four fields"),   # a field missing
-    (Reply(GOOD[:-1] + ', "owner": "x"}'), "exactly the four fields"),                 # a fifth field
+    (Reply('["Zebra Glass", "Ocala"]'), "exactly the five fields"),                    # JSON, and not an object
+    (Reply("null"), "exactly the five fields"),                                        # JSON's null is JSON, and not the five fields
+    (Reply('{"business_name": "Zebra Glass", "city": "Ocala", "street": ""}'), "exactly the five fields"),   # a field missing
+    (Reply(GOOD.replace('"typed": "zebra glass ocala", ', "")), "exactly the five fields"),   # the four fields of prompt v6, without the note in front
+    (Reply(GOOD.replace('"typed": "zebra glass ocala"', '"typed": ["zebra", "glass"]')), "wrong kind of value in typed"),
+    (Reply(GOOD[:-1] + ', "owner": "x"}'), "exactly the five fields"),                 # a sixth field
     (Reply(GOOD.replace("true", '"true"')), "wrong kind of value in is_specific"),     # a text where True or False belongs
     (Reply(GOOD.replace("true", "1")), "wrong kind of value in is_specific"),          # a number is not a yes or a no
     (Reply(GOOD.replace('"Ocala"', "null")), "wrong kind of value in city"),
@@ -381,6 +405,17 @@ def test_only_the_last_words_of_a_long_name_are_compared(extract, monkeypatch):
     assert len(calls) <= 5                                                # the city once, and at most three endings of the name
 
 
+def test_no_checked_case_stands_in_the_prompt_with_its_answer(extract):
+    # The 14 checked cases are part 1 of the gate of decision d31, and a case whose answer the prompt gives away tests nothing.
+    import csv
+    from pathlib import Path
+    with (Path(__file__).parents[1] / "pipeline" / "seeds" / "test_set.csv").open(newline="") as seed:
+        checked = {row["input_text"].lower() for row in csv.DictReader(seed)}
+    assert len(checked) >= 14
+    given_away = {text for text in checked if f'"{text}"' in extract.SYSTEM_PROMPT.lower()}
+    assert given_away == {"8586 palm pwwy"}                                 # there since prompt v3, as an address to copy with its spelling
+
+
 def test_the_extraction_step_takes_a_repeated_place_off_the_name(extract):
     client = Client(Reply('{"business_name": "Brightnook Super Markets Lakeland", "city": "Lakeland", "street": "", "is_specific": true}'))
     assert extract.extract_fields(client, "brightnook super markets lakeland") == {**fields("Brightnook Super Markets", "Lakeland", is_specific=True), "zip_code": "", "name_with_zip": "", "unit": ""}
@@ -388,21 +423,41 @@ def test_the_extraction_step_takes_a_repeated_place_off_the_name(extract):
 
 
 def note_place_replies():
-    """The six real replies of tests/fixtures/extract/note_place_replies.json, each with the fields the step must hand on and the company the search then lists first."""
+    """The first six real replies of tests/fixtures/extract/note_place_replies.json, each with the fields the step must hand on and the company the search then lists first."""
     from pathlib import Path
     saved = json.loads((Path(__file__).parent / "fixtures" / "extract" / "note_place_replies.json").read_text())
     expected = {
         "zentriq roofing duval county": ("Zentriq Roofing", "Duval County", "ZENTRIQ ROOFING LLC"),
         "zentriq roofing in duval county": ("Zentriq Roofing", "Duval County", "ZENTRIQ ROOFING LLC"),
         "zentriq roofing duval": ("Zentriq Roofing", "Duval", "ZENTRIQ ROOFING LLC"),
-        "harbor 9 plumbing llc st johns": ("Harbor 9 Plumbing LLC", "st johns", "HARBOR 9 PLUMBING LLC"),
-        "brightnook super markets lakeland": ("Brightnook Super Markets", "Lakeland", "BRIGHTNOOK SUPER MARKETS, INC."),
+        "harbor 9 plumbing llc st johns": ("Harbor 9 Plumbing LLC", "St Johns", "HARBOR 9 PLUMBING LLC"),
+        "brightnook super markets lakeland": ("Brightnook Supermarkets", "Lakeland", "BRIGHTNOOK SUPER MARKETS, INC."),   # two typed words as one, which the prompt asks not to do. The search finds the company all the same,
         # The sixth is NOT fixed, and this pins it: the reading is right, and the company meant, whose registered word is one
         # letter longer than the typed one, stands below a namesake that holds the typed word exactly (question Q114).
         "veskel jacksonvile": ("Veskel", "Jacksonville", "VESKEL SOLUTIONS LLC"),
     }
-    assert [row["note"] for row in saved["replies"]] == list(expected)
-    return saved, [(row, *expected[row["note"]]) for row in saved["replies"]]
+    assert [row["note"] for row in saved["replies"][:6]] == list(expected)
+    return saved, [(row, *expected[row["note"]]) for row in saved["replies"][:6]]
+
+
+def test_a_person_at_work_stays_out_of_the_name_and_a_number_after_the_name_stays_in_reach_of_the_register(extract):
+    # Five more real replies of the same capture, to notes whose words are no example in the prompt (questions Q40 and Q105).
+    # The second one is NOT read as the prompt asks, and this pins it: "zentriq" is a company's name all over the prompt. The
+    # reply names no specific business, so the app asks for more details. Of 60 notes with ordinary surnames none kept the person.
+    expected = {
+        "pat quilfern, he does roofing": {**fields("Roofing"), "zip_code": "", "name_with_zip": "", "unit": ""},
+        "my buddy sam zentriq does concrete in tampa": {**fields("Sam Zentriq Concrete", "Tampa"), "zip_code": "", "name_with_zip": "", "unit": ""},
+        "kim quilfern roofing llc": {**fields("Kim Quilfern Roofing LLC", is_specific=True), "zip_code": "", "name_with_zip": "", "unit": ""},
+        "zentriq 33109": {**fields("Zentriq", is_specific=True), "zip_code": "33109", "name_with_zip": "Zentriq 33109", "unit": ""},
+        "quil 54321": {**fields("Quil 54321", is_specific=True), "zip_code": "", "name_with_zip": "", "unit": ""},   # no Florida ZIP code, so it stays in the name
+    }
+    saved, _ = note_place_replies()
+    replies = saved["replies"][6:]
+    assert [row["note"] for row in replies] == list(expected)
+    for row in replies:
+        assert f'"{row["note"]}"' not in extract.SYSTEM_PROMPT, row["note"]
+        out = extract.extract_fields(Client(Reply(row["reply_text"], stop_reason=row["stop_reason"])), row["note"])
+        assert out == expected[row["note"]], row["note"]
 
 
 def test_five_dead_ends_of_dec_16_are_read_with_the_place_out_of_the_name_and_the_sixth_is_pinned_as_it_is(extract):
@@ -432,7 +487,8 @@ def test_five_dead_ends_of_dec_16_are_read_with_the_place_out_of_the_name_and_th
         assert not place_words & set(name_key(out["business_name"]).split()), row["note"]      # no word of the place, and no joining word, is left in the name
         assert search_kind(out["business_name"], out["street"], out["is_specific"]) == "name"
         pool = search_pool(backend, out["business_name"], out["city"])
-        assert pool[0].company.entity_name == company_name and pool[0].every_word, row["note"]
+        assert pool[0].company.entity_name == company_name, row["note"]
+        assert pool[0].every_word == (row["note"] != "brightnook super markets lakeland"), row["note"]   # SUPERMARKETS is not SUPER and MARKETS, so that one leads by its likeness
         if row["note"] == "harbor 9 plumbing llc st johns":
             assert pool[0].company.document_number == "T00000000022"      # the one in SAINT JOHNS, above its namesake in MIAMI: the place decided the order
     meant = [found for found in pool if found.company.entity_name == "THE VESKELL COMPANY"]   # the pool of the sixth note, the last of the loop

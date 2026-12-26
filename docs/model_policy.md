@@ -9,7 +9,7 @@
 | Helper agents (the other subagents) | Opus 5.6 | No smaller model for judgment work. A subagent that names no model runs on the model of the session that calls it |
 | Scheduled tasks (roadmap refresh, outreach) | Opus 5.6 | Judgment-heavy and unattended |
 | Chats and threads in the Claude app | Opus 5.6 | The best model reviews, teaches and writes the documents |
-| Field extraction inside the app (`src/datum/extract.py`) | Haiku 5.5 | Paid per token through the API, not the plan. The smallest model that passes the eval |
+| Field extraction inside the app (`src/datum/extract.py`) | Haiku 5.5 at `low` effort | Paid per token through the API, not the plan. The smallest model that passes the eval |
 
 **The rule behind the table.** Andres set it on Dec 23, 2026: always use the best model, and when it is not clear which one that is, let artificial intelligence benchmarks decide. Opus 5.6 took over from Fable 5.2 because it is better and also cheaper, but the rule asks for the best model and not for the cheapest. The one job in the table that does not follow it is the app's extraction call. The smallest model that passes the eval does it, and Andres kept it there on Dec 19, 2026, because most of the misses start in the search and not in the reading of the note.
 
@@ -47,8 +47,30 @@ Each row is one stretch of time in which the choice for a job stayed the same. W
 | Scheduled tasks | Opus 5.6 | Dec 22, 2026 | now | The newest Opus | For the date, the project's notes 🟡. The task list on Dec 23, 2026 shows it for six of eight Datum tasks. The outreach scorecard and the gift card replies show no model 🟡 |
 | Chats and threads | Fable 5.2 at `medium` effort, with the project's main chat on Opus 5.5 | Dec 17, 2026 | Dec 23, 2026 | To use the plan's weekly Fable allowance on the work that gains most from it, and Opus 5.5 for the steady work | Andres in the project chat, Dec 17, 2026 |
 | Chats and threads | Opus 5.6 at `max` effort until the plan's reset on Dec 24, then `high` | Dec 23, 2026 | now | The best model | Andres in the project chat, Dec 23, 2026 |
-| Field extraction | Haiku 5.5 | Oct 26, 2026 | now | Extraction is a simple task. Sonnet 5.5 was tested twice in December, and the second time the rule was that it had to beat Haiku on two measures. It led on one and tied on the other, and so Haiku stayed. On Dec 19, 2026 Andres kept Haiku again, because most of the misses start in the search and not in the reading of the note 🟡 | Commit `8371321`, `PROGRESS.md`, Day 5, questions Q94 and Q100 in `docs/open_questions.md`, and Andres in a project thread, Dec 19, 2026 |
+| Field extraction | Haiku 5.5 at `low` effort, with a longer prompt | Dec 25, 2026 | now | Andres asked for an average search under 2 seconds without losing accuracy. The numbers are below, under "The quick reading" | Andres in the project chat, Dec 25, 2026 |
+| Field extraction | Haiku 5.5 at `medium` effort | Oct 26, 2026 | Dec 25, 2026 | Extraction is a simple task. Sonnet 5.5 was tested twice in December, and the second time the rule was that it had to beat Haiku on two measures. It led on one and tied on the other, and so Haiku stayed. On Dec 19, 2026 Andres kept Haiku again, because most of the misses start in the search and not in the reading of the note 🟡 | Commit `8371321`, `PROGRESS.md`, Day 5, questions Q94 and Q100 in `docs/open_questions.md`, and Andres in a project thread, Dec 19, 2026 |
 | Writing synthetic test notes | Sonnet 5.5 🟡 | Dec 10, 2026 | Dec 13, 2026 | A note should not be written by the model that reads it, which is Haiku | The reports of legs G1, G3 and F3. They say "sonnet", and no log confirms the version |
+
+### The quick reading (Dec 25, 2026)
+
+Prompt v7 of `src/datum/extract.py` asks for less thought than prompt v6 did. In exchange, the model first copies the note and then sorts its words, and the prompt holds more rules and twenty-one examples. Each note was read both ways from Andres's Mac on the same evening, and both answers went through the real results page on a copy of the register. "First" counts the notes whose right company stands first, "five" those where it is among the first five, and "wrong first" those where another company stands first.
+
+| Set of notes | Notes | Before: first, five, wrong first, searched | Now: first, five, wrong first, searched |
+|---|---|---|---|
+| Hidden set 1 | 1,000 | 944, 964, 31, 991 | 956, 976, 27, 991 |
+| Hidden set 2 | 1,000 | 946, 971, 31, 991 | 948, 970, 34, 992 |
+| Practice notes | 1,000 | 937, 970, 41, 999 | 941, 976, 39, 994 |
+| Synthetic notes, panel | 500 | 404, 436, 54, 492 | 413, 446, 52, 496 |
+| Synthetic notes, half of the cases | 500 | 376, 429, 84, 488 | 384, 432, 78, 493 |
+| All | 4,000 | 3,607, 3,770, 241, 3,961 | 3,642, 3,800, 230, 3,966 |
+
+- **The gate of decision d31** passes on the two hidden sets together: 1,946 notes with the right company in the first five, from 1,935, and 61 of 1,983 searched notes with a wrong company first, from 62 of 1,982. Hidden set 2 alone does not pass, by one note in the first five and three with a wrong company first. A difference that small also appears when the same note is read twice.
+- **The 14 checked cases.** None gets worse. "The pool guy off race track rd" now comes back with the street and without the name "Pool", and the page asks for more details either way.
+- **A person's name (question Q40).** Sixty invented notes mention a person and their work, such as "olga vantreight, he does painting". The person's name came back as the business for none of them, the old way or the new. When the surname is one that the prompt uses for companies, such as Zentriq, it still can. A note that is nothing but a person's name is still searched, as before.
+- **Time.** A note took 0.88 seconds on average, and 1.85 before. The new way was timed with prompt caching on, which the app does not use. The finished code read 36 newly typed notes without it in 0.78 seconds on average.
+- **Cost.** About $0.0003 a search, and $0.0002 before, because the prompt is twice as long. At the cap of 2,000 model calls a day that is about 23 cents a day more at most.
+- **What the numbers can't show.** The prompt was tuned on the practice and the synthetic notes, so only the two hidden sets are a fair test, and earlier versions of the search and of this prompt had been scored on those too.
+- **What did not help.** Nearly the same prompt with `medium` effort was slower, `low` effort without the copied note scored a little below prompt v6, and prompt caching saved no time.
 
 ### What the commits show
 
