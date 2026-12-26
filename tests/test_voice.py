@@ -46,11 +46,22 @@ const steps = {
 """
 
 
-def play(*steps):
+PHONES = {   # what each device says it is. The last two are the traps: an iPad that calls itself a Mac, and a Mac
+    "": {"userAgent": "Mozilla/5.0 (Linux; Android 16) Chrome/159.0 Mobile Safari/537.36", "platform": "Linux armv81", "maxTouchPoints": 5},
+    "chrome on iphone": {"userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) CriOS/159.0 Mobile/15E148 Safari/604.1", "platform": "iPhone", "maxTouchPoints": 5},
+    "safari on iphone": {"userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) Version/27.2 Mobile/15E148 Safari/604.1", "platform": "iPhone", "maxTouchPoints": 5},
+    "ipad": {"userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/27.2 Safari/605.1.15", "platform": "MacIntel", "maxTouchPoints": 5},
+    "mac": {"userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Version/27.2 Safari/605.1.15", "platform": "MacIntel", "maxTouchPoints": 0},
+}
+
+
+def play(*steps, phone="", listens=True):
     """Run the script, do these steps in order, and say what the page then holds."""
     script = (ROOT / "src" / "datum" / "web" / "static" / "voice.js").read_text()
     report = 'console.log(JSON.stringify({box: box.value, says: says.textContent, name: name.textContent, ears: ears.length, calls: ears.length ? ears.at(-1).calls : [], sent, focused, shown: !mic.hidden}));'
-    code = f"{PAGE}\n{script}\nfor (const [step, ...given] of {json.dumps(steps)}) {{ steps[step](...given); }}\n{report}"
+    device = json.dumps(PHONES[phone])
+    there = f"Object.defineProperty(globalThis, 'navigator', {{value: {device}}});" + ("" if listens else "delete window.SpeechRecognition;")
+    code = f"{PAGE}\n{there}\n{script}\nfor (const [step, ...given] of {json.dumps(steps)}) {{ steps[step](...given); }}\n{report}"
     done = subprocess.run([NODE or "node", "-e", code], capture_output=True, text=True, timeout=30, check=False)
     assert done.returncode == 0, done.stderr
     return json.loads(done.stdout)
@@ -99,3 +110,19 @@ def test_a_browser_that_never_stops_is_cut_off_even_when_it_keeps_on_hearing():
 def test_each_failure_has_its_own_sentence_and_leaves_what_was_typed(error, says):
     failed = play(["type", "Publix"], ["tap"], ["fail", error])
     assert (failed["says"], failed["box"], failed["name"]) == (says, "Publix", "data-start")
+
+
+@pytest.mark.parametrize("listens", [True, False])
+@pytest.mark.parametrize("phone", ["chrome on iphone", "safari on iphone", "ipad"])
+def test_an_iphone_and_an_ipad_open_the_keyboard_and_never_say_that_they_listen(phone, listens):
+    # WebKit bug 321436, seen on Andres's iPhone on Dec 26, 2026: the page said "Listening" and no word came.
+    tapped = play(["tap"], ["wait", 60000], phone=phone, listens=listens)
+    assert tapped["shown"] and tapped["ears"] == 0 and tapped["focused"] == 1 and (tapped["says"], tapped["name"]) == ("data-keyboard", "")
+    dictated = play(["tap"], ["type", "Culvers 32223"], phone=phone, listens=listens)
+    assert (dictated["box"], dictated["says"], dictated["sent"]) == ("Culvers 32223", "data-check", 0)
+    assert play(["type", "Culvers"], phone=phone)["says"] == ""          # whoever only types is told nothing
+
+
+def test_a_mac_listens_and_a_browser_that_cannot_shows_no_button():
+    assert play(["tap"], ["hear", "Publix"], phone="mac")["box"] == "Publix"
+    assert not play(phone="mac", listens=False)["shown"] and not play(listens=False)["shown"]

@@ -12,6 +12,9 @@
         words first and taps Search.
      3. New words take the place of what the box held, and only once something was heard. When a person types, it
         stops at once. It never moves the keyboard's place on the page.
+     4. On an iPhone or an iPad it doesn't listen at all. There the browser says that it listens and then often hears nothing, in
+        Safari and in Chrome alike, and no page can repair that (https://bugs.webkit.org/show_bug.cgi?id=321436, open in December
+        2026). So the tap opens the keyboard, and a line says to use the keyboard's own microphone, which works.
 
    What it may never do: read what the box holds, send a request, keep anything, or stop the form. It holds no
    sentence: each one stands on the button in the page, which took it from wording.py. */
@@ -20,7 +23,8 @@
 
   var Listener = window.SpeechRecognition || window.webkitSpeechRecognition;
   var button = document.querySelector(".mic");
-  if (!Listener || !button || !window.isSecureContext) { return; }
+  var APPLE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);   // an iPad calls itself a Mac, and no Mac has a touch screen
+  if (!button || !(APPLE || (Listener && window.isSecureContext))) { return; }
 
   var PAUSE = 2200;                                         // milliseconds without a new word before it stops: long enough for the breath between a name and its city, where a browser left alone stops and loses the city
   var LONGEST = 20000;                                      // it never listens longer than this, whatever it hears, and never waits longer for the browser to start
@@ -125,6 +129,21 @@
     show(true);
     says.textContent = button.getAttribute("data-asking");
     try { ear.start(); } catch (error) { finish("data-unable"); }
+  }
+
+  if (APPLE) {
+    var opened = false;
+    button.addEventListener("click", function () {
+      opened = true;
+      says.textContent = button.getAttribute("data-keyboard");
+      box.focus();                                          // this is what opens the keyboard
+    });
+    box.addEventListener("input", function () {             // the first words are there, spoken or typed
+      if (opened) { says.textContent = button.getAttribute("data-check"); }
+    });
+    button.hidden = false;
+    box.classList.add("beside-mic");
+    return;
   }
 
   button.addEventListener("click", function () {
