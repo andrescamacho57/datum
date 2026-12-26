@@ -131,6 +131,13 @@ def test_a_name_that_is_spelled_right_never_brings_its_neighbors():
     assert asked("Quilfern Brook", [meant])
 
 
+def test_a_misspelled_chain_with_a_store_in_the_typed_zip_code_shows_that_store():
+    """The second review of decision d54: the store one ZIP code further on stood on the card, because a store's number makes its name look less like the typed one."""
+    here, around = row("T1", "QUILLFERN #6486", source="p", record_id="P1"), row("T1", "QUILLFERN #6568", "32256", "JACKSONVILLE", source="p", record_id="P2")
+    lookup = FakeNameLookup([here, around])
+    assert in_order(weigh(lookup, read_fields(lookup, "Quilfern", "", "32259")))[0].row == here and "nearby" not in lookup.asked
+
+
 @pytest.mark.parametrize("typed, on_record, expected", [
     ("QUILFERN", "QUILLFERN OF ORANGE PARK", True), ("QUILLFERN", "BROOK QUILL FERN 12", True), ("QUILL FRN", "QUILL FERN", True), ("QUILLFRENMARKT", "QUILL FERN MARKET", True),
     ("QUILERN", "QUILL FERN", False), ("SKELDING", "ART WELDING", False), ("QUILLFERN", "QUILL", False),

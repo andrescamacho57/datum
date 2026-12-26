@@ -204,9 +204,9 @@ def read_fields(lookup: NameLookup, business_name: str, city: str = "", zip_code
 def find(lookup: NameLookup, typed: Typed, before: Iterable[NameRow] = ()) -> list[NameRow]:
     """The names worth weighing: loosely like the typed one in the typed place, exactly it anywhere, and whoever is at the typed house number.
 
-    When no close name stands in the typed place and nobody found so far, here or on the list from
-    `before`, holds every typed word, the name may be misspelled, and the places around are asked
-    too (decision d54). A chain's nearest store is often one ZIP code further on, and only a loose
+    When nobody in the typed place holds the typed name, not even but for a slip, and nobody found
+    so far, here or on the list from `before`, holds every typed word, the name may be misspelled,
+    and the places around are asked too (decision d54). A chain's nearest store is often one ZIP code further on, and only a loose
     comparison finds it, which the whole state is too large for. Such a name has to hold the typed
     one but for a slip, so that a neighbor with a somewhat similar name doesn't stand in front of
     the company that is meant.
@@ -237,7 +237,7 @@ def find(lookup: NameLookup, typed: Typed, before: Iterable[NameRow] = ()) -> li
             common = lookup.names_with(plainest.split())
             if len("".join(word for word in plainest.split() if common.get(word, 0) < COMMON)) >= OWN_LETTERS:
                 spelled_right = any(set(plainest.split()) <= set(row.name_key.split()) for row in (*rows.values(), *before))
-                if typed.middle and not spelled_right:
+                if typed.middle and not spelled_right and not any(but_for_a_slip(plainest, name_key) for name_key in in_place):
                     take(("nearby",), lambda: [row for row in lookup.nearby(typed.middle, plainest) if but_for_a_slip(plainest, row.name_key)])
                 take(("anywhere",), lambda: lookup.anywhere(plainest, typed.zip5))
     return list(rows.values())
