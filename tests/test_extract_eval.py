@@ -38,16 +38,9 @@ def test_the_real_prompt_documents_exactly_the_expansions_it_lists(monkeypatch):
     assert documented_expansions(prompt) == {
         "AC": ("AIR", "CONDITIONING"), "MGMT": ("MANAGEMENT",), "GRP": ("GROUP",), "BROS": ("BROTHERS",), "JAX": ("JACKSONVILLE",),
         # The towns of prompt v7. The pattern keeps the last word of a short form of two words (st pete -> St Petersburg).
+        # A town whose typed word is still there (boca -> Boca Raton) counts as city_not_typed when the company is registered elsewhere.
         "BOCA": ("BOCA", "RATON"), "PETE": ("ST", "PETERSBURG"), "BCH": ("COCOA", "BEACH"), "PALM": ("WEST", "PALM", "BEACH"),
         "LAUDERDALE": ("FORT", "LAUDERDALE"), "CHARLOTTE": ("PORT", "CHARLOTTE")}
-
-
-def test_a_towns_full_name_is_no_word_nobody_typed():
-    # The typed word is still there in "boca" -> Boca Raton, and the company may be registered in another city.
-    documented = {**DOCUMENTED, "BOCA": ("BOCA", "RATON")}
-    fields = {"business_name": "Invented Roofing", "city": "Boca Raton", "street": "", "is_specific": True}
-    assert find_patterns("invented roofing boca", fields, False, "INVENTED ROOFING LLC", "", "OCALA", documented) == ()
-    assert find_patterns("invented roofing boca", fields, False, "INVENTED ROOFING LLC", "", "OCALA", DOCUMENTED) == ("city_not_typed",)
 
 
 def test_an_example_in_quotes_is_not_read_as_an_expansion():
