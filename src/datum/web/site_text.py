@@ -62,6 +62,10 @@ WRONG_ON_REPORT_END = "and we will check it."
 TERMS_TITLE = "Terms of use"
 TERMS_INTRO = "Datum is in beta. By using it you agree to these terms."
 TERMS_SECTIONS = (
+    ("When you use Datum",
+     ("By searching, you agree to these terms. Datum repeats public records, and those can hold mistakes. "
+      "You check the official record before you decide anything, and you don't hold Datum responsible for a mistake in it.",)),
+    # Decision d61, and the line at the Search button, wording.SEARCH_AGREE. No lawyer has read it yet (question Q132).
     ("What Datum shows",
      ("Datum shows public business records published by the State of Florida and its counties, each with a link to its official source.",)),
     # docs/PROJECT_CONTEXT.md, "Version one sources", and rule 3 of CLAUDE.md: every fact carries its source's address.
