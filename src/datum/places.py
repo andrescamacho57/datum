@@ -324,9 +324,9 @@ def unit_behind(address: str) -> str | None:
 
 
 def may_be_one_unit(one: str, other: str) -> bool:
-    """Whether two plain units may be the same: people leave out a letter of 110A, of PH-7 and of A1-B."""
+    """Whether two plain units may be the same: people leave out a letter of 110A, of PH-7 and of A1-B, or type only the letter of B-16."""
     digits, others = (re.sub("[^0-9]", "", key) for key in (one, other))
-    return one == other or bool(digits) and digits == others and (one in other or other in one)
+    return (digits == others or not digits or not others) and (one in other or other in one)
 
 
 # --- Sites and distances -------------------------------------------------------------------------
