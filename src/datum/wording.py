@@ -835,6 +835,7 @@ ORDINAL_ENDINGS = frozenset({"ST", "ND", "RD", "TH"})          # 1ST, 2ND, 3RD, 
 # page says which one is nearest, and a number of miles would look measured from the reader's door.
 LABEL_COMPANY = "Company"
 SITE_HERE = "On record at the house number and street you typed"
+SITE_ON_ROAD = "On record on the street you typed"
 SITE_IN_ZIP = "In ZIP code {zip_code}"
 SITE_NEAREST = "Nearest location on record to {place}"
 SITE_NEAR = "In or near {place}"
@@ -929,11 +930,13 @@ def about_text(one: str, many: str, trade_name: str = "", several: bool = False,
     return sentence.format(one=one, many=many, trade_name=trade_name, source=source)
 
 
-def site_label(here: bool, in_zip: bool, near: bool, nearest: bool, zip_code: str, measured_from: str) -> str:
-    """What a card says about the first of a company's locations. `nearest` is True when no other one is nearer and every one could be placed, and `measured_from` is the typed place that distances were measured from, "" when there was none."""
+def site_label(here: bool, in_zip: bool, near: bool, nearest: bool, zip_code: str, measured_from: str, on_road: bool = False) -> str:
+    """What a card says about the first of a company's locations. `on_road` is True when it is on the typed street, and no house number was typed. `nearest` is True when no other one is nearer and every one could be placed, and `measured_from` is the typed place that distances were measured from, "" when there was none."""
     place = (f"ZIP code {measured_from}" if measured_from == zip_code else title_case(measured_from)) if measured_from else ""
     if here:
         return SITE_HERE
+    if on_road:
+        return SITE_ON_ROAD
     if in_zip:
         return SITE_IN_ZIP.format(zip_code=zip_code)
     if place and nearest and (zip_code or not near):       # in a typed city the first is one of several, so it is not called the nearest

@@ -539,7 +539,7 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
 
     if not sites:
         return right_store(candidate)
-    in_front = place_given or sites[0].here or len(sites) == 1
+    in_front = place_given or sites[0].here or sites[0].on_road or len(sites) == 1
     first, others = (sites[0], sites[1:]) if in_front else (None, sites)
 
     def by_typed_name(site: Site) -> Place | None:
@@ -554,7 +554,7 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
 
     trades_as = place_fact(on_sign, on_sign.place_name) if on_sign else None
     on_page = site_for_page(first, typed_zip=zip_code) if first else None
-    leads = bool(first and (first.here or prints_zip or first.near and not principal_in_zip))
+    leads = bool(first and (first.here or first.on_road or prints_zip or first.near and not principal_in_zip))
     candidate = right_store(candidate, first if leads else None, fits_own_name or bool(leads and trades_as))
     if compared and not leads and on_sign and store_number(on_sign.place_name):
         trades_as = None                    # the pill would give that store's number to the principal address under it. The location says its name itself
@@ -565,7 +565,7 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
     one, many, some = (wording.OTHER_SITES_ONE, wording.OTHER_SITES_MANY, wording.OTHER_SITES_SOME) if in_front else (wording.SITES_ONE, wording.SITES_MANY, wording.SITES_SOME)
     not_listed = len(others) - MOST_IN_FOLD
     on_card = SitesOnCard(
-        label=wording.site_label(first.here, prints_zip, first.near, nearest and all(site.miles is not None for site in sites), zip_code, measured_from) if first else "",
+        label=wording.site_label(first.here, prints_zip, first.near, nearest and all(site.miles is not None for site in sites), zip_code, measured_from, first.on_road) if first else "",
         first=on_page, leads=leads,
         others=tuple(site_for_page(site, typed_zip=zip_code) for site in others[:MOST_IN_FOLD]),
         others_line=wording.count_text(len(others), one, many) if all_read else some,
