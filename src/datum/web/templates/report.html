@@ -19,10 +19,10 @@
 <p class="site-records"><small>{{ links.site_records(site, start=1) }}</small></p>
 </details>
 {% endif %}{% endwith %}</div>
-<div class="site">
+{% if report.head_street or report.head_place %}<div class="site">
 <p class="where-label">{{ w.LABEL_ADDRESS }}</p>
 {{ links.address_row(report.head_street, report.head_place, "") }}</div>
-{% else %}{{ links.address_row(report.head_street, report.head_place) }}
+{% endif %}{% else %}{{ links.address_row(report.head_street, report.head_place) }}
 {% endif %}{% if report.different %}<p class="different"><strong>{{ report.different.headline }}</strong><br>{{ report.different.detail.text }}</p>
 {% endif %}{% if report.caution %}<p class="caution"><strong>{{ report.caution }}</strong></p>
 {% endif %}<section class="summary">

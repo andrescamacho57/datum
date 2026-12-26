@@ -474,7 +474,8 @@ NAMES_COUNTY = "with {county} as its county"
 CARD_PLACE_BY_TRADE = "The place matches through its trade name, which was registered {registered}."
 CARD_PLACE_BY_SITE = "The place matches through another location on record."
 CARD_NAME_BY_SITE = "The name matches through {name}, a location on record."
-CARD_NAME_BY_TRADE = "The name matches through {name}, another registered trade name."
+CARD_NAME_BY_TRADE = "The name matches through {name}, a registered trade name."
+CARD_SIMILAR_BY_TRADE = "The similar name is {name}, a registered trade name."
 CARD_SIMILAR_BY_SITE = "The similar name is {name}, a location on record."
 MATCHING_RULES_LINK = "Read the matching rules"
 YOU_TYPED = "You typed {fields}."
@@ -783,7 +784,7 @@ IDENTIFIED_BY_ADDRESS = "from {fields} · found by its principal address on reco
 # and never have to be typed, and round 3 of leg D4's review had replaced every other restatement.
 # So the line says only how the company was found and picked, and identified_by_address_text()
 # follows it with ADDRESS_COMPARED itself, the one description.
-IDENTIFIED_BY_LOCATION = "from {fields} · found by a location on record that matches the address · chosen by the user from the locations listed."
+IDENTIFIED_BY_LOCATION = "from {fields} · chosen by the user from the locations on record listed for that address."
 ADDRESS_OTHERS_ONE = "1 other active company was listed with it."
 ADDRESS_OTHERS_MANY = "{count} other active companies were listed with it."
 # Rule W7 for an address: every company on the list matched equally, so the report of whichever
@@ -1169,6 +1170,11 @@ def only_inactive_text(active: int, inactive: int) -> str:
 def address_not_found_text(house_number: str, city_given: bool) -> str:
     """The sentences for an address search that matched nobody: "No company matches.", the one description of the comparison, and what to check."""
     return (ADDRESS_NOT_FOUND_IN_CITY if city_given else ADDRESS_NOT_FOUND).format(compared=address_compared_text(house_number, city_given))
+
+
+def naming_the_trade_name(text: str, name: str) -> str:
+    """A sentence about "its trade name" with that name in it, for a card whose pill doesn't say it."""
+    return re.sub("([Ii]ts trade name)", lambda found: f"{found[1]} {name}", text, count=1)
 
 
 def identified_by_location_text(street: str, city: str, zip_code: str) -> str:
