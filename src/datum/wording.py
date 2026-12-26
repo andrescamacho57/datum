@@ -232,6 +232,8 @@ def license_more_text(count: int) -> str:
 
 # --- The names a company is registered to trade under (leg J1) ---------------------------
 TRADE_NAMES_LABEL = "Also registered to trade under"
+MORE_TRADE_NAMES_ONE = "1 more registered trade name"            # the fold under the first few: Walmart's company has 279
+MORE_TRADE_NAMES_MANY = "{count} more registered trade names"
 # Andres's words of Dec 17, 2026. A report shows the trade names whose registration is active, had not passed its
 # expiration date when Datum read the state's list (decision d51), and names its company by the company's own document number, each
 # linked to the state's search page with its registration number (ruling R9). It says what the register says and
@@ -472,6 +474,8 @@ NAMES_COUNTY = "with {county} as its county"
 CARD_PLACE_BY_TRADE = "The place matches through its trade name, which was registered {registered}."
 CARD_PLACE_BY_SITE = "The place matches through another location on record."
 CARD_NAME_BY_SITE = "The name matches through {name}, a location on record."
+CARD_NAME_BY_TRADE = "The name matches through {name}, a registered trade name."
+CARD_SIMILAR_BY_TRADE = "The similar name is {name}, a registered trade name."
 CARD_SIMILAR_BY_SITE = "The similar name is {name}, a location on record."
 MATCHING_RULES_LINK = "Read the matching rules"
 YOU_TYPED = "You typed {fields}."
@@ -780,6 +784,7 @@ IDENTIFIED_BY_ADDRESS = "from {fields} · found by its principal address on reco
 # and never have to be typed, and round 3 of leg D4's review had replaced every other restatement.
 # So the line says only how the company was found and picked, and identified_by_address_text()
 # follows it with ADDRESS_COMPARED itself, the one description.
+IDENTIFIED_BY_LOCATION = "from {fields} · chosen by the user from the locations on record listed for that address."
 ADDRESS_OTHERS_ONE = "1 other active company was listed with it."
 ADDRESS_OTHERS_MANY = "{count} other active companies were listed with it."
 # Rule W7 for an address: every company on the list matched equally, so the report of whichever
@@ -881,7 +886,7 @@ TOO_MANY_PRINCIPAL_ADD_A_NAME = "Add the business's name to find one."   # only 
 
 
 # --- What a company is ("This company trades as Sinsations. The county tax record lists it as a bar or nightclub.") ---
-# Each sentence names the record that says so, because a county can have the kind of business wrong: about 1 in 14 do not fit what the web says
+# Each sentence names the record that says so, because a county can have the kind of business wrong: about 1 in 20 do not fit what the web says
 # (docs/access/tax-roll.md). What the record says is then still told truly. The words for a kind are in business_kinds.csv.
 ABOUT_IS = "This company is {one}, according to {source}."
 ABOUT_RUNS = "This company runs {many} in Florida, according to {source}."
@@ -1205,6 +1210,16 @@ def only_inactive_text(active: int, inactive: int) -> str:
 def address_not_found_text(house_number: str, city_given: bool) -> str:
     """The sentences for an address search that matched nobody: "No company matches.", the one description of the comparison, and what to check."""
     return (ADDRESS_NOT_FOUND_IN_CITY if city_given else ADDRESS_NOT_FOUND).format(compared=address_compared_text(house_number, city_given))
+
+
+def naming_the_trade_name(text: str, name: str) -> str:
+    """A sentence about "its trade name" with that name in it, for a card whose pill doesn't say it."""
+    return re.sub("([Ii]ts trade name)", lambda found: f"{found[1]} {name}", text, count=1)
+
+
+def identified_by_location_text(street: str, city: str, zip_code: str) -> str:
+    """The identification line of a company opened from a location on an address page. It never says that the principal address matched, because that is not what led there."""
+    return IDENTIFIED_BY_LOCATION.format(fields=", ".join(name_typed("", city, street, zip_code)[1:]))   # [1:]: no business name was typed
 
 
 def identified_by_address_text(street: str, city: str, others_listed: int, house_number: str) -> str:

@@ -120,6 +120,9 @@ class Flag(Frozen):
         return self.kind == "linked_record" and self.flag_type == "federal_tax_lien" and self.status == "closed"
 
 
+MOST_TRADE_NAMES = 5                        # how many trade names a report shows before the fold
+
+
 class SiteOnPage(Frozen):
     """One location of a business, as a page shows it: what two public records say about one address (leg N2)."""
 
@@ -163,6 +166,14 @@ class SitesInReport(Frozen):
     others: tuple[SiteOnPage, ...] = ()     # the ones in the fold
     others_line: str = ""                   # the fold's summary
     not_listed: str = ""                    # how many the fold leaves out. "" when none
+
+
+class LocationInFront(Frozen):
+    """The location that stood first where a report was opened, so that the report can begin with it too."""
+
+    label: str                              # what it is to the typed place, as its card said (wording.site_label)
+    site: SiteOnPage
+    trades_as: Fact | None = None           # SitesOnCard.trades_as
 
 
 class Difference(Frozen):
@@ -260,6 +271,7 @@ class Identification(Frozen):
     tied_others: int = 0                    # how many OTHER companies matched equally well (rule W7)
     tied_on_list: bool = False              # True when tied_others counts only companies on the list, whatever the level (search.listed_only)
     found_by_registered_name: bool = True   # False when only the trade-name step brought the company back and its registered name lacks a typed word (leg F2). It picks the caution a report shows at the level Possible
+    location: LocationInFront | None = None   # the location the card began with, or the one that was picked on an address page. None when the principal address came first
     trade_registration: str = ""            # the registration number of the trade name the search matched for this company, the one in its card's pill. "" when
                                             # none. A number of the state's register, never typed text: the report looks the name up among its own trade names
 
@@ -335,6 +347,7 @@ class Report(Frozen):
     # The pill of a shortlist card, at the head of the page too (Dec 18, 2026). It is one of `trade_names` below, the one the
     # search matched, so its source stands on the same page; None when the report was not opened from such a card or its own list does not hold that registration.
     head_trade_name: TradeNameFact | None = None
+    location: LocationInFront | None = None   # Identification.location. It stands above the principal address, as on the card, and its name is the pill when there is no trade name
     glance: tuple[Glance, ...] = ()         # the page's first rows. The terminal prints `headline` and `summary` in their place
     glance_not_checked: str = ""            # the row under them. It is about Datum and not about the company, so it is no Fact
     company_source: Fact                    # the line that cites the company record as a whole
@@ -389,6 +402,14 @@ class Report(Frozen):
             (fact, fact.text.rstrip()[len(fact.citation):len(fact.text.rstrip()) - len(more)].rstrip(), more)
             for fact, more in zip(self.sources_checked, self.sources_checked_more)
         )
+
+    @property
+    def trade_names_in_view(self) -> tuple[TradeNameFact, ...]:
+        return self.trade_names[:MOST_TRADE_NAMES]
+
+    @property
+    def trade_names_in_fold(self) -> tuple[TradeNameFact, ...]:
+        return self.trade_names[MOST_TRADE_NAMES:]
 
     @property
     def identification_line(self) -> str:

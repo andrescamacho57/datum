@@ -162,19 +162,23 @@ Since the draft of December 26, 2026, a card and a report can say in one sentenc
 
 1. **Everyday words that are never narrower than the code's official title** (`src/datum/business_kinds.csv`, 323 codes). A code that says little has no words, and neither has one about mental health or addiction.
 2. **The name must not disagree.** `src/datum/business_words.csv` holds words that state a trade, such as ROOFING, and the codes that fit them.
-3. **A name that says nothing** is believed only with a code that counties rarely get wrong. `names_checked` and `names_that_fit` in `business_kinds.csv` count, for each code, the accounts whose name states a trade and those where it fits (from the 461,474 accounts with a code, December 26, 2026). At least 60 names and 94 in 100 are asked for. The sentence then only says how the county lists the company.
-4. **Two thirds of all the company's records have to agree.** One that says something else, or too little, counts against the sentence.
+3. **A name that says nothing** gets a sentence only for a business that customers walk into: vehicle dealers, health and child care, lodging, food and drink, and auto repair. Among the other kinds, such as contractors and shops, 9 of 37 did not fit in the checks below. The code also has to be one that counties rarely get wrong. `names_checked` and `names_that_fit` in `business_kinds.csv` count, for each code, the accounts whose name states a trade and those where it fits (from the 461,474 accounts with a code, December 26, 2026). At least 60 names and 94 in 100 are asked for. The sentence then only says how the county lists the company.
+4. **Two thirds of all the company's records have to agree.** One that says something else, or too little, counts against the sentence. After a search for one of its trade names, only the records under that name count.
 
 **How often it is right.** ChatGPT (Plus, effort High, with web search, in temporary chats) was given names and addresses and asked what each business is, without seeing Datum's words. The rules were changed after each check, and every check used new companies.
 
 | Check | Companies | Found on the web | Fit | Did not fit |
 |---|---|---|---|---|
 | Third | 100 | 95 | 89 | 6 |
-| Fourth, with the rules of the draft | 100 | 96 | 89 | 7 |
+| Fourth | 100 | 96 | 89 | 7 |
+| Fifth | 100 | 91 | 83 | 8 |
+| Sixth, only names that say nothing, in the walk-in kinds | 60 | 53 | 50 | 3 |
 
-In the fourth, 4 of the 7 were names that say nothing, where the page says only how the county lists the company. Two of the others were builders whose code says finish carpentry, and since then the page calls such a company a construction company. That change, and the ones from the review of the pull request, were not checked again.
+What the fourth and the fifth say together, by what a sentence rests on: where the name says the same as the code it fit 92 of 97, from the other stores of a brand 30 of 30, and from the code alone 50 of 60. That last number is why rule 3 now asks for a walk-in kind. The sixth check tried this rule on companies that no check had seen before, and 50 of 53 fit (94 in 100). So of the sentences that are left, about 95 in 100 fit. The rest is mostly the county's own record saying something else than the web does, and every sentence names that record.
 
-**How many companies get a sentence.** 159,946 active companies from their own records or contractor licenses. In two sets of random registered companies that is about 4 to 11 in 100, and among companies with a store on record 39 in 100. The first card of a list says so when there is none.
+Not checked this way: sentences from a contractor license (the license itself states the trade), and some everyday words that were made wider after the review of the pull request.
+
+**How many companies get a sentence.** 134,115 active companies from their own records or contractor licenses. In two sets of random registered companies that is about 3 to 9 in 100, and among companies with a store on record 30 in 100. The first card of a list says so when there is none.
 
 ## Limits that a page has to say or respect
 
