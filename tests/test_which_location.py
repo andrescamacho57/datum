@@ -15,14 +15,14 @@ from datum.places import FakePlaces, Site
 from datum.report_builder import MOST_CHOICES, candidate_for_page, with_locations
 from datum.search import rank
 from test_web import client_for, make
-from test_web_sites import CHAIN, MIAMI, MIDDLES, STORE, cards, elsewhere, words
+from test_web_sites import CHAIN, MIAMI, MIDDLES, STORE, cards, elsewhere, page_for, words
 
 ZIP = "33426"
 SECOND = fx.a_location("9003", "INVENTED AIR #3", CHAIN, "20 OTHER RD")
 THIRD = fx.a_location("9004", "INVENTED AIR #4", CHAIN, "30 OTHER RD", at=(26.54, -80.09))
 LANTANA = fx.a_location("9007", "INVENTED AIR #7", CHAIN, "30 OTHER RD", zip5="33462", city="LANTANA", at=(26.58, -80.05))
 NEXT_DOOR = fx.a_location("9008", "INVENTED AIR #8", CHAIN, "40 THIRD RD", zip5="33462", city="HYPOLUXO", at=(26.57, -80.05))
-QUESTION = "This name is on record at {} addresses in ZIP code 33426. Which one do you mean?"
+QUESTION = "This company has locations by the name you typed at {} addresses in ZIP code 33426. Which one do you mean?"
 
 
 def search(*places, **fields):
@@ -44,6 +44,15 @@ def test_a_card_asks_which_of_several_locations_in_the_typed_zip_code_is_meant()
     assert sorted(said.split(" INVENTED")[0] for _, said in choices(card)) == ["100 Invented Plaza Unit 8", "20 Other Rd", "30 Other Rd"]
     assert wording.OTHER_SITES_ONE in words(card)                                        # Miami's waits in the fold, and none is listed twice
     assert wording.LABEL_ADDRESS in words(card)                                          # the principal address stays
+
+
+def test_the_count_is_the_company_s_own_when_two_companies_run_stores_by_one_name():
+    one, two = (replace(elsewhere()[0], document_number=number, entity_name=name, name_key=name) for number, name in (("T26000000801", "FERN HOLDINGS LLC"), ("T26000000802", "FIR FOODS LLC")))
+    stores = [fx.a_location(str(9400 + n), f"INVENTED AIR #{n}", owner.document_number, f"{n} OAK RD") for n, owner in enumerate((one, one, two, two, two), start=1)]
+    page = cards(page_for(stores, companies=[one, two], zip_code=ZIP).text)
+    asked = {re.search(r"<h2>.*?>([A-Z ]+)<", card).group(1): words(card) for card in page}
+    assert QUESTION.format(2) in asked["FERN HOLDINGS LLC"] and QUESTION.format(3) in asked["FIR FOODS LLC"]
+    assert "name is on record" not in " ".join(asked.values())                              # each count is of one company, and not of the name
 
 
 def test_each_answer_opens_the_report_with_that_location_in_front():
@@ -89,7 +98,7 @@ def test_a_card_asks_nothing_when_one_location_fits_best(places, typed):
 
 def test_a_road_with_several_locations_on_it_is_asked_about_too():
     _, card = search(STORE, SECOND, THIRD, zip_code="", street="Other Rd")
-    assert "This name is on record at 2 addresses on the street you typed. Which one do you mean?" in words(card)
+    assert "This company has locations by the name you typed at 2 addresses on that street. Which one do you mean?" in words(card)
     assert len(choices(card)) == 2
 
 
