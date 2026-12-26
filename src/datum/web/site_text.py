@@ -130,7 +130,7 @@ MATCHING_SECTIONS = (
     ("What the sources and dates are",
      ("Datum reads files that the state and the counties publish. The date is the day Datum fetched the file, and \"about\" means that the day is an estimate. "
       "A change made after that day is not shown, so check the official record before you rely on it. "
-      "Most links open the record itself. The link of a county tax record can open the page of the state agency that publishes the tax rolls.",
+      "Some links open the record itself. Others, such as those of federal tax liens, contractor licenses and most county tax records, open a page of the agency instead.",
       "When the link of a trade name registration opens the state's own page for it, Datum built that link from the registration's number and does not check what the page shows.")),
     # rule W1 (models.Fact), question Q79 and wording.TRADE_NAME_PAGE_ADDRESS.
 )

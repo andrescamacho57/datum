@@ -691,7 +691,8 @@ def test_what_the_home_page_claims_is_typed_out_here_so_a_change_to_a_claim_is_a
     assert site_text.FAQ[2] == ("What if Datum finds nothing?", "When no company matches, Datum says so. A report also says when it shows no federal tax lien, and it lists the sources it checked and some it did not. "
                                 "Where Datum has no license, location or kind of business on record, the report leaves that part out. Finding no record does not mean nothing is on file anywhere.")
     (dates,) = [lines for heading, lines in site_text.MATCHING_SECTIONS if heading == "What the sources and dates are"]
-    assert "The link of a county tax record can open the page of the state agency that publishes the tax rolls." in dates[0]   # wording.TAX_ROLL_PAGE: 439,000 of the 461,000 accounts have no page of their own
+    assert "Some links open the record itself. Others, such as those of federal tax liens, contractor licenses and most county tax records, open a page of the agency instead." in dates[0]   # wording.TAX_ROLL_PAGE: 439,000 of the 461,000 accounts have no page of their own
+    assert wording.LICENSE_SEARCH_LINK == "DBPR's license search page"   # the report's own words for what the link of a license opens
     assert site_text.FAQ[1] == ("What does it cost?", "Looking up a company is free while Datum is in development.")   # a draft: question Q119
     assert site_text.ABOUT_PARAGRAPHS[1].endswith("Datum is built in Florida by Andres, an engineer who spent five years in small-business risk at American Express.")   # a draft: question Q118
     # The two offers are decision d35. Decision d38, of Dec 23, 2026, made both cards Home Depot cards and took away the survey card's limit of 50 responses.
