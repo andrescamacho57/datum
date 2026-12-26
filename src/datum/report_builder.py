@@ -496,7 +496,9 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
     trades_as = place_fact(on_sign, on_sign.place_name) if on_sign else None
     on_page = site_for_page(first, typed_zip=zip_code) if first else None
     leads = bool(first and (first.here or prints_zip or first.near and not principal_in_zip))
-    candidate = right_store(candidate, first if leads else None, fits_own_name or bool(leads and trades_as))
+    before, candidate = candidate, right_store(candidate, first if leads else None, fits_own_name or bool(leads and trades_as))
+    if candidate is not before and not leads:
+        trades_as = None                    # the pill would name a store right above the principal address. The location says its name itself
     if on_page and leads:                   # a location that does not lead stands under the principal address, and a name above that one would be read as the name there
         # A registered trade name stands in the pill before a location's name. "Trades as CINEMARK PALACE 20" is no name of the theater under it, so that one keeps its own.
         above = candidate.trade_name or trades_as or candidate.name
@@ -554,18 +556,23 @@ def with_reasons(card: Candidate, found: SearchCandidate, fit: Fit, business_nam
         name = "similar" if found.found_by_registered_name or trade is None else "trade similar"
     of_trade, of_site = name.startswith("trade"), name.startswith("site")
 
+    pill_gone = trade is not None and card.trade_name is None      # with_locations() took it away, because it names another store: then each sentence about it says its name
+
+    def of_registration(text: str) -> Fact:
+        return registration_fact(trade, wording.naming_the_trade_name(text, trade.trade_name) if pill_gone else text)
+
     def about_the_name() -> Fact:
         text = wording.WHY_NAME[name]
-        return place_fact(by_name, text.format(name=by_name.place_name)) if of_site else registration_fact(trade, text) if of_trade else own(text)
+        return place_fact(by_name, text.format(name=by_name.place_name)) if of_site else of_registration(text) if of_trade else own(text)
 
     if not compared:
         why = (about_the_name(),)
     elif fit.agrees is None:
         why = (about_the_name(), place_fact(by_place, wording.WHY_PLACE_APART.format(place=place_there) if place_there else wording.WHY_PLACE_APART_NEAR))
     elif fit.registered_with and of_trade:
-        why = (registration_fact(trade, wording.WHY_TRADE_NAME_AND_PLACE[name].format(registered=fit.registered_with)),)
+        why = (of_registration(wording.WHY_TRADE_NAME_AND_PLACE[name].format(registered=fit.registered_with)),)
     elif fit.registered_with:
-        why = (about_the_name(), registration_fact(trade, wording.WHY_PLACE_TRADE.format(registered=fit.registered_with)))
+        why = (about_the_name(), of_registration(wording.WHY_PLACE_TRADE.format(registered=fit.registered_with)))
     elif by_place:
         text = wording.WHY_PLACE_SITE_STREET if fit.site.here else wording.WHY_PLACE_SITE if place_there else wording.WHY_PLACE_SITE_NEAR
         why = (about_the_name(), place_fact(by_place, text.format(place=place_there, in_place=in_place(place_there))))
@@ -583,10 +590,10 @@ def with_reasons(card: Candidate, found: SearchCandidate, fit: Fit, business_nam
     reasons = ()
     if of_site and by_name.place_name not in names_shown:
         reasons += (place_fact(by_name, (wording.CARD_NAME_BY_SITE if fit.name else wording.CARD_SIMILAR_BY_SITE).format(name=by_name.place_name)),)
-    if name in ("trade typed", "trade holds", "trade matches") and trade_name_evidence(found) and not (card.trade_name or card.sites and card.sites.trades_as):   # with_locations() took the pill away, and no location's name took its place
-        reasons += (registration_fact(trade, wording.CARD_NAME_BY_TRADE.format(name=trade.trade_name)),)
+    if of_trade and pill_gone and not (card.sites and card.sites.trades_as):   # no location's name took its place
+        reasons += (registration_fact(trade, (wording.CARD_NAME_BY_TRADE if fit.name else wording.CARD_SIMILAR_BY_TRADE).format(name=trade.trade_name)),)
     if compared and fit.registered_with:
-        reasons += (registration_fact(trade, wording.CARD_PLACE_BY_TRADE.format(registered=fit.registered_with)),)
+        reasons += (of_registration(wording.CARD_PLACE_BY_TRADE.format(registered=fit.registered_with)),)
     elif compared and by_place and by_place.citation not in [record.citation for record in (in_view.records if in_view else ())]:
         reasons += (place_fact(by_place, wording.CARD_PLACE_BY_SITE),)
     return card.model_copy(update={"why": why, "reasons": reasons})

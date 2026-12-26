@@ -91,7 +91,34 @@ def test_a_card_whose_location_has_another_name_and_number_says_which_name_match
     market = replace(MIAMI, place_name="FERN MARKET #12", name_key="FERN MARKET")
     card, _ = searched(registered("QUILL BURGERS #1017"), places=(market,), company=HOLDING, business_name="quill burgers", zip_code="33101")
     assert "Trades as" not in card and "FERN MARKET #12 7 Invented Ave" in card
-    assert "The name matches through QUILL BURGERS #1017, another registered trade name. (Source: Florida Division of Corporations fictitious name registration X26000900001" in card
+    assert "The name matches through QUILL BURGERS #1017, a registered trade name. (Source: Florida Division of Corporations fictitious name registration X26000900001" in card
+
+
+def test_a_misspelled_name_beside_a_store_of_another_name_is_said_too():
+    market = replace(MIAMI, place_name="FERN MARKET #12", name_key="FERN MARKET")
+    card, _ = searched(registered("QUILL BURGERS #1017"), places=(market,), company=HOLDING, business_name="quil burgers", zip_code="33101")
+    assert "Similar name" in card and "The similar name is QUILL BURGERS #1017, a registered trade name." in card
+
+
+@pytest.mark.parametrize("registration, typed, said", [
+    ({"mailing_zip": "33101"}, {"zip_code": "33101"}, "with a mailing address in ZIP code 33101"), ({"mailing_city": "MIAMI"}, {"city": "miami"}, "with a mailing address in Miami")])
+def test_a_sentence_about_a_trade_name_that_left_the_pill_says_which_one(registration, typed, said):
+    """ "Its trade name" under "Trades as INVENTED AIR #2" would be read as #2's."""
+    card, _ = searched(replace(registered("INVENTED AIR #1017"), **registration), **typed)
+    assert "Trades as INVENTED AIR #2" in card
+    assert f"The place matches through its trade name INVENTED AIR #1017, which was registered {said}." in card
+    stays, _ = searched(replace(registered("INVENTED AIR EXPRESS"), **registration), **typed)
+    assert f"The place matches through its trade name, which was registered {said}." in stays
+
+
+def test_no_store_stands_in_the_pill_above_the_principal_address():
+    card, report = searched(replace(registered("INVENTED AIR #1017"), mailing_zip="33426"), places=(MIAMI,), zip_code="33426", company=replace(OWNER, principal_zip="33426"))
+    assert "Trades as" not in card and "Trades as" not in head(report) and "INVENTED AIR #2 7 Invented Ave" in card
+
+
+def test_a_company_with_no_principal_address_gets_no_empty_label():
+    _, report = searched(registered("INVENTED AIR #1017"), company=replace(OWNER, principal_address_1=None, principal_address_2=None, principal_city=None), zip_code="33101")
+    assert "7 Invented Ave" in head(report) and wording.LABEL_ADDRESS not in head(report)
 
 
 @pytest.mark.parametrize("trade, typed, on_record, explained, another", [
@@ -115,7 +142,7 @@ def test_a_location_opened_from_an_address_page_leads_its_report_and_the_way_bac
     report = browser.get(re.search(rf'href="(/company/{CHAIN}[^"]+)"', page).group(1).replace("&amp;", "&")).text
     assert "Location on record INVENTED AIR #2 7 Invented Ave Miami, FL 33101 Source: Florida food store permit 9002" in head(report) and wording.BACK_TO_RESULTS in report
     line = words(report[report.index(wording.LABEL_IDENTIFIED):])
-    assert 'from the city "Miami", the street "7 invented ave" · found by a location on record that matches the address' in line and "found by its principal address" not in line
+    assert 'from the city "Miami", the street "7 invented ave" · chosen by the user from the locations on record listed for that address.' in line and "found by its principal address" not in line
 
 
 def test_each_location_of_one_company_opens_its_own():
