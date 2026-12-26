@@ -291,7 +291,7 @@ input {
 input:focus-visible { border-color: var(--ink); outline-offset: 2px; }
 form small { color: var(--muted); }
 .example { display: block; }
-.agree a { padding-block: var(--space-2); color: inherit; }   /* the terms, under the Search button: the text's own color, because teal is too faint on the landscape, and more room for a thumb */
+.agree-terms a { padding-block: var(--space-2) var(--space-5); color: inherit; }   /* the terms, under the Search button: the text's own color, because teal is too faint on the landscape, and more room for a thumb */
 button {
   min-height: 3.5rem;
   margin-top: var(--space-2);

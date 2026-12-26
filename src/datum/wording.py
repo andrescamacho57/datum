@@ -643,7 +643,7 @@ SEARCH_HINT = "A business name with its city or ZIP code works best. No name? Ty
 # since the day before (question Q105), the search box did not say so, and Andres asked to tell people "very simply" that a place helps.
 SEARCH_BUTTON = "Search"
 SEARCH_AGREE = ("By searching, you agree to our ", "terms", ". Check the official record before you rely on it.")
-# Decision d60: beside every Search button, because a link at the bottom of a page alone may bind nobody. The middle part is the link to /terms.
+# Decision d61: beside every Search button, because a link at the bottom of a page alone may bind nobody. The middle part is the link to /terms.
 SEARCH_AGAIN = "Search again"
 SHORTLIST_HEADING = "Which company do you mean?"
 ONE_COMPANY_HEADING = "Is this the company you mean?"

@@ -504,8 +504,8 @@ def test_the_new_interface_text_is_held_in_wording_and_says_nothing_about_a_comp
 
 
 def test_every_search_form_says_right_after_its_button_that_a_search_agrees_to_the_terms():
-    # Decision d60. No checkbox: the form still sends the note alone, so nobody has to tap more and a program can still search.
-    line = '</button>\n<small class="agree">By searching, you agree to our <a href="/terms">terms</a>. Check the official record before you rely on it.</small>\n</form>'
+    # Decision d61. No checkbox: the form still sends the note alone, so nobody has to tap more and a program can still search.
+    line = '</button>\n<small class="agree-terms" id="agree-terms">By searching, you agree to our <a href="/terms">terms</a>. Check the official record before you rely on it.</small>\n</form>'
     forms = 0
     for state in preview_pages.page_states():
         assert state.html.count('action="/search"') == state.html.count(line), state.name
