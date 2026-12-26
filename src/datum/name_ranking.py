@@ -11,8 +11,8 @@ spelling at the other end of the state stands in front of it.
 
 This step does three things about that.
   1. It looks for names IN the typed ZIP code, town and street, where a loose comparison is
-     enough (name_lookup.py), and around them when no close name stands there. The list that search_pool() made joins them, so nothing that
-     was found before is lost.
+     enough (name_lookup.py), and around them when the name seems misspelled. The list that
+     search_pool() made joins them, so nothing that was found before is lost.
   2. It measures every name against what was typed: how much of it agrees, by how rare the
      words are, and how close the place is. Each measure is a number from 0 to 1. The measures
      are added up, each with its own weight. The weights were fitted on 4,200 test notes whose
@@ -206,10 +206,10 @@ def find(lookup: NameLookup, typed: Typed, before: Iterable[NameRow] = ()) -> li
 
     When nobody in the typed place holds the typed name, not even but for a slip, and nobody found
     so far, here or on the list from `before`, holds every typed word, the name may be misspelled,
-    and the places around are asked too (decision d54). A chain's nearest store is often one ZIP code further on, and only a loose
-    comparison finds it, which the whole state is too large for. Such a name has to hold the typed
-    one but for a slip, so that a neighbor with a somewhat similar name doesn't stand in front of
-    the company that is meant.
+    and the places around are asked too (decision d54). A chain's nearest store is often one ZIP
+    code further on, and only a loose comparison finds it, which the whole state is too large for.
+    Such a name has to hold the typed one but for a slip, so that a neighbor with a somewhat
+    similar name doesn't stand in front of the company that is meant.
     """
     rows: dict[tuple, NameRow] = {}
     asked, in_place = set(), set()
