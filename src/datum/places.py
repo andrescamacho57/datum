@@ -1035,7 +1035,7 @@ def spellings_of(city: str) -> list[str]:
 
 
 def fitting_first(backend: PlacesBackend, found: Found, business_name: str, city: str, zip_code: str, street: str) -> list[Candidate]:
-    """The list with the companies in front that fit the typed name and place (label_group). Inside a group the order stays, but for a typed road (on_the_road_first).
+    """The list with the companies in front that fit the typed name and place (label_group). Inside a group the order stays, but for a typed road (on_the_road_first) and for companies that share a registration (nearest_of_one_registration).
 
     This decides who is among the few a page shows. The page then asks label_group() once more
     with the labels it prints, so its order and its labels can't tell two stories.
@@ -1052,7 +1052,8 @@ def fitting_first(backend: PlacesBackend, found: Found, business_name: str, city
     def group(candidate: Candidate) -> int:
         fit = fits[candidate.company.document_number]
         return label_group((fit.name, place_that_fits(read, candidate, fit, city, zip_code, street)), candidate, business_name)
-    return on_the_road_first(backend, sorted(found.pool, key=group), group, read, typed, business_name)
+    in_front = on_the_road_first(backend, sorted(found.pool, key=group), group, read, typed, business_name)
+    return nearest_of_one_registration(in_front, group, read, typed, business_name) if len(places) < MOST_SITES else in_front      # with some of the sites unread, nobody can say which is the nearest
 
 
 def letters_of(name: str) -> str:
@@ -1095,6 +1096,50 @@ def on_the_road_first(backend: PlacesBackend, ordered: list[Candidate], group: C
     for places in alike.values():
         for at, best in zip(places, sorted(places, key=lambda at: not is_on_it(at)) if len(places) > 1 else places):      # sorted() keeps equals in order
             again[at] = ordered[best]
+    return again
+
+
+STEP_MILES = 5                                             # distances are compared in steps this long, because a ZIP code's middle says no more than that
+
+
+def nearest_of_one_registration(ordered: list[Candidate], group: Callable[[Candidate], int], found: Found, typed: Typed, business_name: str) -> list[Candidate]:
+    """The list with the nearest location first among active companies that share one registration of the typed name (decision d65). They trade places inside their group, and nobody else moves.
+
+    Five companies can own one registration of V PIZZA. It has one mailing address, so the score
+    saw all five equally near to the typed place, and a shop 15 miles away stood above one 7
+    miles away. Their locations by that name tell them apart: those with one in the typed place
+    come first, then the others in steps of STEP_MILES.
+
+    Nothing else moves a company. An owner's gas station or head office doesn't say where the
+    pizza is, so a company with no location by the name stays where the score put it. So does
+    one whose registered name is the typed name, because it has more than the shared
+    registration to stand on. A road typed without a house number says more than a distance,
+    and leaves the list alone here.
+    """
+    letters = letters_of(business_name)
+    if not typed.is_given or not letters or whole_road(typed.street):
+        return ordered
+
+    by_zip = bool(typed.zip_code) and typed.zip_code in typed.middles      # with a city typed too, the ZIP code decides, unless Datum has no position for it
+
+    def step(candidate: Candidate) -> int | None:
+        sign = Sign.read(candidate.trade_name.trade_name)  # the typed name with the spaces of the registration
+        sites = [site for site in found.sites.get(candidate.company.document_number, ())
+                 if any(sign.fit(record) < 2 or record.name_key.replace(" ", "") == letters for record in site.records)]
+        if any(typed.step(site) == 0 if by_zip else typed.holds(site) for site in sites):
+            return 0
+        miles = min((site.miles for site in sites if site.miles is not None), default=None)
+        return None if miles is None else 1 + int(miles // STEP_MILES)
+
+    owners: dict[tuple[int, str], dict[int, int]] = {}     # for each group and registration, the step of each owner that has one, by its place on the list
+    for at, candidate in enumerate(ordered):
+        company, trade = candidate.company, candidate.trade_name
+        if company.status_code == "A" and trade and letters_of(trade.trade_name) == letters != letters_of(company.entity_name) and (near := step(candidate)) is not None:
+            owners.setdefault((group(candidate), trade.registration_number), {})[at] = near
+    again = list(ordered)
+    for steps in owners.values():
+        for at, nearest in zip(steps, sorted(steps, key=steps.__getitem__)):       # sorted() keeps equals in order
+            again[at] = ordered[nearest]
     return again
 
 
