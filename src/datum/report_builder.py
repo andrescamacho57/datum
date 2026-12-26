@@ -521,23 +521,32 @@ def names_another_store(trade_name: str, typed: str, site: Site | None, explaine
 MOST_CHOICES = 8                            # how many locations a card asks about by itself. More is no question any more, and a chain has a dozen on one highway
 
 
-def equally_good(sites: tuple[Site, ...], sign: Sign, zip_code: str, street: str) -> list[Site]:
+def equally_good(sites: tuple[Site, ...], sign: Sign, city: str, zip_code: str, street: str) -> list[Site]:
     """The locations that fit everything that was typed, one for each address, or [] when there is only one (decision d64).
 
     They have the typed name, with the number of the store when it was typed, and they are in
     the typed ZIP code, on the typed road, or both when both were typed. When the first of
     them lacks one of these, the card says what differs, about that one location, and asks
     nothing. A location at the typed house number is the one that was meant, and a city alone
-    holds too many to ask about.
+    holds too many to ask about. A city typed with a road has to agree. Beside a ZIP code it
+    only chooses among the locations there, because one ZIP code has several towns' names.
     """
+    def in_the_city(site: Site) -> bool:
+        return any(same_city(city, record.city) for record in site.records)
+
     def fits(site: Site) -> bool:
         record = shown_zip(site, zip_code)                 # by a ZIP code that the page prints, because the card says so
         return min(map(sign.fit, site.records)) == 0 and (site.on_road or not street.strip()) and (bool(record) and record.zip5 == zip_code or not zip_code)
 
-    if not (zip_code or street.strip()) or sites[0].here or not fits(sites[0]):
+    if not (zip_code or street.strip()) or sites[0].here:
+        return []
+    fitting = [site for site in sites if fits(site)]
+    if city.strip() and (not zip_code or any(map(in_the_city, fitting))):
+        fitting = [site for site in fitting if in_the_city(site)]
+    if sites[0] not in fitting:
         return []
     addresses: list[Site] = []
-    for site in filter(fits, sites):
+    for site in fitting:
         if not any(one_address(site.records[0], other.records[0]) for other in addresses):
             addresses.append(site)
     return addresses if len(addresses) > 1 else []
@@ -552,7 +561,7 @@ def one_address(one: Place, other: Place) -> bool:
 
 
 def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name: str, zip_code: str = "", place_given: bool = False, measured_from: str = "", all_read: bool = True,
-                   principal_in_zip: bool = False, compared: bool = False, street: str = "") -> Candidate:
+                   principal_in_zip: bool = False, compared: bool = False, city: str = "", street: str = "") -> Candidate:
     """The same card with the company's locations on record, in the order they come in (places.nearest_first). A company with none gets the card back as it was.
 
     With a place typed, the first location stands beside the principal address and the others in a fold.
@@ -560,7 +569,7 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
     `principal_in_zip` is True when the principal address itself is in the typed ZIP code. A location that is only near it then stands second.
     `compared` is True when a city, a ZIP code or a street with its house number was typed (places.place_compared). It moves no location: with it, no store's number stands over the principal address.
     `all_read` is False when the company has more locations than were read: then nothing is counted and none is called the nearest.
-    When several locations fit all that was typed, `street` included, the card asks which one is meant (equally_good).
+    When several locations fit all that was typed, `city` and `street` included, the card asks which one is meant (equally_good).
     A trade name that names another store than the first location leaves the card, with its source (names_another_store).
     """
     sign, own_name = Sign.read(business_name), Sign.read(candidate.name.text).words
@@ -573,7 +582,7 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
 
     if not sites:
         return right_store(candidate)
-    choices = equally_good(sites, sign, zip_code, street) if all_read else []
+    choices = equally_good(sites, sign, city, zip_code, street) if all_read else []
     in_front = place_given or sites[0].here or sites[0].on_road or len(sites) == 1
     first, others = (sites[0], sites[1:]) if in_front else (None, sites)
 
