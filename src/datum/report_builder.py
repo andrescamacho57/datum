@@ -31,7 +31,7 @@ from typing import Protocol                 # a Protocol describes an interface:
 
 from datum import wording                   # every fixed sentence and label
 from datum.models import AddressCandidate, Candidate, Difference, Fact, Flag, Glance, Identification, LocationInFront, Report, SiteOnPage, SitesInReport, SitesOnCard, TradeNameFact
-from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, names_an_area, nearest_first, on_typed_street, one_unit, place_that_fits, place_typed, principal_lines, split_unit, unit_behind, unit_typed, zip_on_no_record
+from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, may_be_one_unit, names_an_area, nearest_first, on_typed_street, one_unit, place_that_fits, place_typed, principal_lines, split_unit, unit_behind, unit_typed, zip_on_no_record
 from datum.search import COMPANY_COLUMNS, HOME_UNIT_WORDS, OFFICE_UNIT_WORDS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, may_still_be_registered, name_key, same_city, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, words_as_written, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
@@ -675,7 +675,7 @@ def other_unit(company: Company | None, location: SiteOnPage | None, addresses: 
     typed, addresses = unit_typed(street, unit), list(addresses)
     here = on_typed_street({split_unit(address)[0] for address in addresses}, street)
     on_record = {principal_unit(company, street), *(unit_behind(address) for address in addresses if split_unit(address)[0] in here)}
-    if not one_unit(typed) or None in on_record or one_unit(typed) in on_record:
+    if not (key := one_unit(typed)) or None in on_record or any(may_be_one_unit(key, recorded) for recorded in on_record if recorded):
         return None
     if location and unit_behind(location.street.text) and on_typed_street([split_unit(location.street.text)[0]], street):
         return unit_difference(location.street, typed, wording.DIFFERENT_LOCATION)

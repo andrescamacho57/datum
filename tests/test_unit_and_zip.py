@@ -61,6 +61,7 @@ def test_another_unit_at_the_right_street_is_said_on_the_card_and_on_the_report(
     ("1016 INVENTED BLVD", "110", "suite 110"), ("1016 INVENTED BLVD", "200B", "suite 200B"), ("1016 INVENTED BLVD", "110 BLDG 4", "suite 110"), ("1016 INVENTED BLVD STE 200", "110", "suite 110"),
     ("1016 INVENTED BLVD STE A1-A5", None, "suite A3"), ("1016 INVENTED BLVD STE 101A-101D", None, "suite 101B"), ("1016 INVENTED BLVD STE 110A-C", None, "suite 110B"), ("1016 INVENTED BLVD STE 110 A&B", None, "suite 110B"),
     ("1016 INVENTED BLVD STE #101-#105", None, "suite 103"), ("1016 INVENTED BLVD STE 5 BLDG D", None, "suite D-5"), ("1016 INVENTED BLVD STE 110", None, "suite 110-112"), ("1016 INVENTED BLVD BLDG 4 STE 5", None, "suite 5 bldg 4"),
+    ("1016 INVENTED BLVD STE 110A", None, "suite 110"), ("1016 INVENTED BLVD #PH-7", None, "unit 7"), ("1016 INVENTED BLVD STE A1-B", None, "suite A1"), ("1016 INVENTED BLVD STE 110", None, "suite 110A"), ("1016 INVENTED BLVD D4", "SUITE 344", "suite D4"),   # a letter that somebody left out, and two units
     ("1016 INVENTED BLVD BLDG 4", None, "suite 200"), ("1016-1020 INVENTED BLVD", None, "suite 5"), ("1016 INVENTED BLVD STE 200", None, "building 4"),       # a building and a range of house numbers are no unit
     ("1016 INVENTED BLVD", "TOWER B SUITE 110", "suite 999"),     # the card can't show that second line, so there is nothing to put beside the typed one
     ("1016 INVENTED BLVD", None, "suite 110"),                    # a record with no unit says nothing about one
@@ -74,7 +75,7 @@ def test_a_typed_range_of_house_numbers_is_no_unit():
     assert not any(line.startswith(UNIT) for line in both(at("1016 INVENTED BLVD STE 5"), street="1016-1020 invented blvd"))
 
 
-@pytest.mark.parametrize("line, typed", [("1016 INVENTED BLVD STE 110A", "suite 110"), ("1016 INVENTED BLVD STE A1", "suite B1"), ("1016 INVENTED BLVD STE110", "suite 11"), ("1016 INVENTED BLVD APT B", "#C")])
+@pytest.mark.parametrize("line, typed", [("1016 INVENTED BLVD STE 110A", "suite 110B"), ("1016 INVENTED BLVD STE A1", "suite B1"), ("1016 INVENTED BLVD STE110", "suite 11"), ("1016 INVENTED BLVD APT B", "#C")])
 def test_another_plain_unit_gets_the_line(line, typed):
     assert [said.startswith(UNIT) for said in both(at(line), street="1016 invented blvd", unit=typed)] == [True]
 

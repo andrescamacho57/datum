@@ -319,8 +319,14 @@ def unit_behind(address: str) -> str | None:
     """one_unit() of what an address line has behind its street, and "" when it has nothing there."""
     line = address.upper().strip(" ,.")
     street = split_unit(line)[0]
-    behind = line[len(street):].strip(" ,.") if line.startswith(street) else line
+    behind = line[len(street):].strip(" ,.") if line.startswith(street) and not split_unit(street)[1] else line      # PKWY D4 SUITE 344 has two
     return one_unit(behind) if behind else ""
+
+
+def may_be_one_unit(one: str, other: str) -> bool:
+    """Whether two plain units may be the same: people leave out a letter of 110A, of PH-7 and of A1-B."""
+    digits, others = (re.sub("[^0-9]", "", key) for key in (one, other))
+    return one == other or bool(digits) and digits == others and (one in other or other in one)
 
 
 # --- Sites and distances -------------------------------------------------------------------------
