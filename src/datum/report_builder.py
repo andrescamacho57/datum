@@ -30,9 +30,9 @@ from datetime import date, datetime, timezone   # dates on the record, fetch tim
 from typing import Protocol                 # a Protocol describes an interface: "anything with these methods"
 
 from datum import wording                   # every fixed sentence and label
-from datum.models import AddressCandidate, Candidate, Difference, Fact, Flag, Glance, Identification, Report, SiteOnPage, SitesInReport, SitesOnCard
+from datum.models import AddressCandidate, Candidate, Difference, Fact, Flag, Glance, Identification, Report, SiteOnPage, SitesInReport, SitesOnCard, TradeNameFact
 from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, names_an_area, nearest_first, on_typed_street, place_that_fits, place_typed, principal_lines, split_unit
-from datum.search import COMPANY_COLUMNS, HOME_UNIT_WORDS, OFFICE_UNIT_WORDS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, same_city, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, words_as_written, zip_code_matches
+from datum.search import COMPANY_COLUMNS, HOME_UNIT_WORDS, OFFICE_UNIT_WORDS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, may_still_be_registered, same_city, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, words_as_written, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
 DOCUMENT_NUMBER = re.compile(r"[A-Z0-9]{5,12}")
@@ -84,6 +84,7 @@ class TradeNameRow:
     source_url: str                         # the state's search page, where the registration number is looked up (ruling R9)
     fetched_at: datetime
     fetched_at_is_approximate: bool
+    expiration_date: date                   # the registration's last day
 
 
 @dataclass(frozen=True)
@@ -242,20 +243,22 @@ def place_for_card(company: Company) -> str:
 
 
 
-def registration_fact(trade_name: TradeName, text: str) -> Fact:
+def registration_fact(trade_name: TradeName | TradeNameRow, text: str, note: str = "") -> TradeNameFact:
     """A statement of a trade name's registration, with that registration as its source."""
-    return Fact(
-        text=text, source_url=trade_name.source_url,
+    return TradeNameFact(
+        text=text, note=note, source_url=trade_name.source_url,
         citation=wording.TRADE_NAME_CITATION.format(registration_number=trade_name.registration_number),
         fetched_at=in_utc(trade_name.fetched_at), fetched_at_is_approximate=trade_name.fetched_at_is_approximate,
     )
 
 
-def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool, with_street: bool = True) -> Candidate:
+def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool, with_street: bool = True, on: date | None = None) -> Candidate:
     """A search result as a page or the terminal shows it: the name, the place and every reason become Facts.
 
     Nothing about the company is handed on as bare text, so a shortlist cannot state a
     company's status or city without the address to check it on and the date it was fetched.
+
+    `on` is the day the page is built, and the machine's own day when it is not given.
 
     with_street is False for the companies listed UNDER a shortlist, the Strong matches that
     did not fit on it. There can be as many of those as the rest of the search pool, which
@@ -309,7 +312,7 @@ def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool,
         trade_source=trade_source_fact() if trade_name_line else None,
         trade_source_opens=wording.TRADE_NAME_SOURCE_LINK if trade_name_line and registration_page(candidate.trade_name.registration_number) is None else "",
         status=fact(wording.status_tag(company.status_code)),      # the card's tag: said for every company, a record with no status included
-        trade_name=from_the_registration(candidate.trade_name.trade_name) if trade_name_line else None,   # the pill: the matched name alone, with the registration's source
+        trade_name=registration_fact(candidate.trade_name, candidate.trade_name.trade_name, wording.trade_name_note(candidate.trade_name.expiration_date, on or date.today())) if trade_name_line else None,   # the pill: the matched name alone, with the registration's source
         mark=fact(wording.INACTIVE_MARK) if company.status_code == "I" else None,   # rule S10: said beside the name, as a Fact with the company record's source,
                                                                                     # and so left out of the reasons above (status_marked)
     )
@@ -793,11 +796,7 @@ class ReportBuilder:
             for row in sources if row.is_shown   # rule W5: a source is "checked" only when its flags may be shown
         )
         trade_names = tuple(
-            Fact(
-                text=row.trade_name, source_url=row.source_url,
-                citation=wording.TRADE_NAME_CITATION.format(registration_number=row.registration_number),
-                fetched_at=in_utc(row.fetched_at), fetched_at_is_approximate=row.fetched_at_is_approximate,
-            )
+            registration_fact(row, row.trade_name, wording.trade_name_note(row.expiration_date, built_on))
             for row in sorted(self.backend.trade_names(company.document_number, built_on), key=lambda row: (row.trade_name, row.registration_number))
         )
         license_rows = self.backend.licenses(company.document_number, built_on)
@@ -826,7 +825,7 @@ class ReportBuilder:
         else:
             identified = fact(wording.identified_text(
                 identification.business_name, identification.city, identification.street,
-                identification.level, identification.evidence, identification.tied_others, identification.zip_code, label,
+                identification.level, identification.evidence, identification.tied_others, identification.zip_code, label, identification.tied_on_list,
             ))
         if label:                           # a page led here: it says what matched, and the terminal says it by the level
             the_very_name = matched == (True, None) and identification.level != "Possible"
@@ -855,7 +854,7 @@ class ReportBuilder:
             head_place=fact(place_for_card(company)) if place_for_card(company) else None,
             # The pill is taken from the report's own list of trade names, by the registration number the search matched, and never from
             # the search itself: a registration that list does not hold gets no pill (the list keeps only registrations linked to the company
-            # by its document number, and the search also reads the few linked by name and ZIP code; or it expired in the hour a pick lasts), so the
+            # by its document number, and the search also reads the few linked by name and ZIP code), so the
             # pill never says a name whose registration and source are not on this page.
             head_trade_name=next((name for name in trade_names if identification is not None and identification.trade_registration
                                   and name.citation == wording.TRADE_NAME_CITATION.format(registration_number=identification.trade_registration)), None),
@@ -924,7 +923,7 @@ def render_markdown(report: Report) -> str:
     ]
     if report.trade_names:                  # leg J1: near the top, the names the company is registered to trade under, each with its registration
         lines += [f"**{wording.TRADE_NAMES_LABEL}:**", ""]
-        lines += [f"- {fact.text} ({wording.LABEL_SOURCE}: {cited(fact)})" for fact in report.trade_names]
+        lines += [f"- {fact.text} ({wording.LABEL_SOURCE}: {cited(fact)})" + (f" {fact.note}" if fact.note else "") for fact in report.trade_names]
         lines.append("")
     if report.flags:
         lines += [f"## {wording.HEADING_FLAGS}", ""]
@@ -967,14 +966,13 @@ class PostgresReportBackend:
     # that column existed then gives NULL, where naming the column would be an error and no report would open.
     FLAGS_SQL = f"select {', '.join(FLAG_COLUMNS)} from company_flags where document_number = %(document_number)s and is_shown"
     SOURCES_SQL = f"select {', '.join(SOURCE_COLUMNS)} from source_coverage order by list_order"
-    TRADE_NAME_COLUMNS = "registration_number, trade_name, source_url, fetched_at, fetched_at_is_approximate"
+    TRADE_NAME_COLUMNS = "registration_number, trade_name, source_url, fetched_at, fetched_at_is_approximate, expiration_date"
     TRADE_NAMES_SQL = (
         f"select {TRADE_NAME_COLUMNS} from company_trade_names where document_number = %(document_number)s "
-        "and status = 'active' and expiration_date >= %(on)s and linked_by_document_number"
+        "and status = 'active' and (expiration_date >= %(on)s or fetched_at < expiration_date + 1) and linked_by_document_number"
     )
-    # Leg J1. Active; not expired on the day the report is built, the search's rule too, whose day still ends in UTC (search.py: the state's
-    # letter can still say active for a registration whose date has passed, and a page must not say a company "is
-    # registered" under a name that ran out), and which a NULL date fails too; and a registration that names the company
+    # Leg J1. Active; not run out when Datum read the state's list, or still in force on the day the report is built, which is the
+    # search's rule too (search.may_still_be_registered, decision d51) and which a NULL date fails; and a registration that names the company
     # by its document number. The primary key's index finds a company's rows.
     LICENSES_SQL = (
         f"select {', '.join(LICENSE_COLUMNS)} from company_licenses where document_number = %(document_number)s "
@@ -1028,12 +1026,12 @@ class FakeReportBackend:
     """
 
     def __init__(self, companies: list[Company], flags: list[FlagRow], sources: list[SourceRow],
-                 trade_names: dict[str, list[tuple[TradeNameRow, date]]] | None = None,
+                 trade_names: dict[str, list[TradeNameRow]] | None = None,
                  licenses: dict[str, list[LicenseRow]] | None = None):
         self.companies = {company.document_number: company for company in companies}
         self.flag_rows = list(flags)
         self.source_rows = list(sources)
-        self.trade_name_rows = dict(trade_names or {})   # leg J1: document number → (row, expiration date), each already active and linked by number
+        self.trade_name_rows = dict(trade_names or {})   # leg J1: document number → rows, each already active and linked by number
         self.license_rows = dict(licenses or {})   # leg K1: document number → rows. Like the flags, EVERY row is handed over, whatever its status or date: license_facts() decides
 
     def company(self, document_number: str) -> Company | None:
@@ -1046,7 +1044,7 @@ class FakeReportBackend:
         return list(self.source_rows)
 
     def trade_names(self, document_number: str, on: date) -> list[TradeNameRow]:
-        return [row for row, expires in self.trade_name_rows.get(document_number, []) if expires >= on]   # the date test of TRADE_NAMES_SQL
+        return [row for row in self.trade_name_rows.get(document_number, []) if may_still_be_registered(row.expiration_date, row.fetched_at, on)]   # the date test of TRADE_NAMES_SQL
 
     def licenses(self, document_number: str, on: date) -> list[LicenseRow]:
         return list(self.license_rows.get(document_number, []))

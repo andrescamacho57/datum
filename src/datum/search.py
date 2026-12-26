@@ -79,7 +79,7 @@ No names of people are involved: every name here is a registered business name.
 
 import re                                   # regular expressions, for the simplified name and the legal suffixes
 from collections.abc import Callable        # the type of "a function that gives a candidate its sort key"
-from dataclasses import dataclass           # dataclass writes __init__ and friends for a class of plain fields
+from dataclasses import dataclass, replace  # dataclass writes __init__ and friends for a class of plain fields
 from datetime import date, datetime, timezone   # the types of a company's dates and fetch time, and the UTC zone
 from fractions import Fraction              # exact fractions, so a score never depends on rounding error
 from typing import Protocol                 # a Protocol describes an interface: "anything with these methods"
@@ -1097,7 +1097,8 @@ def best_trade_names(business_name: str, trade_names: list[tuple[Company, TradeN
     that holds every typed word, then among those a name whose registration's mailing ZIP
     code is the one typed (question Q105), then (leg F3, rule P7) one whose
     registration's county or mailing city is the place given, then the higher similarity,
-    then the registration number, a fixed order, so a rerun can never pick another. A trade name that is not
+    then the registration that runs longest, so that a name registered again is not shown by
+    the one that ran out, then the registration number, a fixed order, so a rerun can never pick another. A trade name that is not
     active is skipped here, whatever the backend handed over: the database's query already
     leaves those out, and this is the second lock on the same door.
 
@@ -1120,7 +1121,7 @@ def best_trade_names(business_name: str, trade_names: list[tuple[Company, TradeN
         similarity = name_similarity(business_name, trade_name.trade_name)
         place_agrees = every_word and trade_place_agreement(city, trade_name) is not None   # rule P7: False for every name when no city was given, and for a name that lacks a typed word
         zip_agrees = zip_code_matches(zip_code, trade_name.mailing_zip) and name_fits(business_name, trade_name.trade_name)
-        sort_key = (not every_word, not zip_agrees, not place_agrees, -similarity, trade_name.registration_number)
+        sort_key = (not every_word, not zip_agrees, not place_agrees, -similarity, -(trade_name.expiration_date or date.min).toordinal(), trade_name.registration_number)
         held = best.get(company.document_number)
         if held is None or sort_key < held[0]:                     # tuples compare left to right, so the smaller key is the better fit
             best[company.document_number] = (sort_key, trade_name, every_word, similarity)
@@ -1654,6 +1655,16 @@ COMPANY_COLUMNS = (                         # the columns of company_search, in 
 )
 
 
+def may_still_be_registered(expires: date, fetched_at: datetime, on: date) -> bool:
+    """Whether a page of the day `on` may show an active trade name registration that runs to `expires` (decision d51).
+
+    Up to its last day it may. After it, only while the state's list it was read from is from
+    that day or before, because a renewal is on a later list. Each load of a new list brings a
+    new fetch time, so a name that was not renewed leaves the pages with that load.
+    """
+    return expires >= on or fetched_at.astimezone(timezone.utc).date() <= expires
+
+
 TRADE_NAME_COLUMNS = (                      # the columns of company_trade_names, in the order TradeName's fields are declared
     "document_number", "trade_name", "registration_number", "status", "filed_date", "expiration_date",
     "source_url", "fetched_at", "fetched_at_is_approximate",
@@ -1761,8 +1772,9 @@ class PostgresBackend:
     #   3. document_number
     #      It settles a tie the same way on every run.
 
-    def __init__(self, conn):
+    def __init__(self, conn, name_lookup=None):
         self.conn = conn                    # an open psycopg connection
+        self.name_lookup = name_lookup      # the questions of the search's last step (name_ranking.PostgresNameLookup), or None to leave that step out
         conn.execute("select set_config('pg_trgm.word_similarity_threshold', %s, false)", (str(self.WORD_SIMILARITY_THRESHOLD),))
         conn.execute("select set_config('work_mem', %s, false)", (self.WORK_MEMORY,))
         conn.execute("select set_config('TimeZone', %s, false)", ("UTC",))
@@ -1784,11 +1796,18 @@ class PostgresBackend:
         }).fetchall()
         return [company_from_row(row) for row in rows]
 
+    MAY_STILL_BE_REGISTERED = (
+        "(expiration_date >= current_date or (select own.fetched_at < own.expiration_date + 1 from company_trade_names as own "
+        "where own.document_number = narrow.document_number and own.registration_number = narrow.registration_number))"
+    )
+    # may_still_be_registered() above, for the two queries on the narrow table of trade names. The narrow table has no
+    # fetch time, so a name whose last day has passed is looked up in the full table by its key. The connection's time
+    # zone is UTC (see __init__), and both dates are read in it.
     TRADE_NAMES_SQL = (
         f"select {', '.join('c.' + column for column in COMPANY_COLUMNS)}, "
         f"{', '.join('t.' + column for column in TRADE_NAME_COLUMNS)} "
-        "from (select document_number, registration_number from company_search_trade_names "
-        "where %(key)s <%% name_key and expiration_date >= current_date "
+        "from (select document_number, registration_number from company_search_trade_names as narrow "
+        f"where %(key)s <%% name_key and {MAY_STILL_BE_REGISTERED} "
         "order by not (case when string_to_array(name_key, ' ') @> %(words)s::text[] "
         "then string_to_array(regexp_replace(name_key, %(suffixes)s, ''), ' ') @> %(words)s::text[] "
         "else false end), "
@@ -1811,13 +1830,10 @@ class PostgresBackend:
     # WHERE has two conditions.
     #   %(key)s <%% name_key              the same word-similarity test as NEAREST_SQL: the typed
     #                                     name is close to some stretch of the trade name
-    #   expiration_date >= current_date   a registration whose expiration date has passed is
-    #                                     left out, on the day of the search and not on the day
-    #                                     of the load. The state's letter can still say active
-    #                                     for it, and a page must not say a company "is
-    #                                     registered" under a name whose registration ran out.
-    #                                     The connection's time zone is UTC (see __init__), so
-    #                                     current_date is the date in UTC
+    #   MAY_STILL_BE_REGISTERED           a registration whose expiration date had passed when
+    #                                     Datum read the state's list is left out: the state's
+    #                                     letter can still say active for it. One that ran out
+    #                                     since stays, with a note under it (decision d51)
     # ORDER BY is NEAREST_SQL's, term for term: the trade names that hold every typed word
     # first (rule S11's term), then the nearest as a whole, then the two numbers of the key,
     # which settle a tie the same way on every run.
@@ -1843,8 +1859,8 @@ class PostgresBackend:
     TRADING_WITH_SQL = (
         f"select {', '.join('c.' + column for column in COMPANY_COLUMNS)}, "
         f"{', '.join('t.' + column for column in TRADE_NAME_COLUMNS)} "
-        "from (select document_number, registration_number from company_search_trade_names "
-        "where {holds_the_words} and expiration_date >= current_date limit %(limit)s) as held "
+        "from (select document_number, registration_number from company_search_trade_names as narrow "
+        f"where {{holds_the_words}} and {MAY_STILL_BE_REGISTERED} limit %(limit)s) as held "
         "join company_trade_names as t using (document_number, registration_number) "
         "join company_search as c using (document_number)"
     )
@@ -2063,12 +2079,59 @@ def search_kind(business_name: str, street: str, is_specific: bool) -> str:
                  a direction) or an office unit ("12 ste 100").
                  "the pool guy off race track rd" stays here: a street alone matches thousands of
                  companies. So does "4th st south", whose first word is a street and not a house.
+                 The question can still have companies under it: companies_that_go_by().
     The note itself is never read here, only the extracted fields (working rule W6).
     """
     if is_specific and business_name.strip():
         return "name"
     house_number, typed_words = street_parts(street)
     return "address" if house_number and typed_words else "ask"   # with no word to compare, a search would look nothing up, and a page could only say "none found" about nothing
+
+
+LONG_ENOUGH_FOR_A_SLIP = 6    # letters and spaces: in a shorter name one other letter makes another name, such as ACE and ACT
+
+
+def one_letter_apart(first: str, second: str) -> bool:
+    """True when two names are equal, or differ by one letter that was added, left out or changed: REALY GOOD BEER and REALLY GOOD BEER."""
+    if first == second:
+        return True
+    shorter, longer = sorted((first, second), key=len)
+    if len(shorter) < LONG_ENOUGH_FOR_A_SLIP or len(longer) - len(shorter) > 1 or re.sub(r"\D", "", first) != re.sub(r"\D", "", second):   # another number is another store
+        return False
+    at = next((at for at, (a, b) in enumerate(zip(shorter, longer)) if a != b), len(shorter))   # where they first differ
+    return shorter[at + (len(shorter) == len(longer)):] == longer[at + 1:]
+
+
+def goes_by(typed_name: str, candidate: Candidate) -> bool:
+    """True for an ACTIVE company whose registered name, or active trade name, is the typed name but for one letter, by one of their readings(). The legal ending and a THE in front are left out of both."""
+    def without_the(name: str) -> str:
+        return re.sub(r"^\s*the\s+", "", name, flags=re.IGNORECASE)
+    names = [candidate.company.entity_name, *([candidate.trade_name.trade_name] if candidate.trade_name else [])]
+    return candidate.company.status_code == "A" and any(
+        one_letter_apart(without_suffixes(typed), without_suffixes(known)) for name in names for typed, known in readings(without_the(typed_name), without_the(name)))
+
+
+def companies_that_go_by(backend: SearchBackend, business_name: str, city: str, street: str, zip_code: str = "") -> list[Candidate]:
+    """For a note that search_kind() answers with "ask": the active companies that go by the very words the model read as a name, in rank order (decision d50).
+
+    The model takes some real names for a description: of 2,952 names picked at random from
+    the register on Dec 25, 2026, it did so with 55, such as "really good beer". The register
+    can tell that a company has that name. It can't tell that the company is the one meant,
+    because THE PAINTER is a registered name too. So a page shows these UNDER its question
+    and never in place of it.
+
+    With a street, or with no name in the reply, there is nobody to show: "the pool guy off
+    race track rd" describes somebody. The note itself is never looked up (rule W6, question Q99).
+    """
+    name = business_name.strip()
+    if street.strip() or not name or name.startswith("<") and name.endswith(">"):    # "<UNKNOWN>" is the model saying that it read none
+        return []
+    return [found for found in search_pool(backend, business_name, city, zip_code=zip_code) if goes_by(business_name, found)]
+
+
+def listed_only(short: Shortlist) -> Shortlist:
+    """The same list, with nothing counted beyond it. For the companies under a question: companies_that_go_by() leaves the inactive ones out, so a count of everyone with that name can't be made from them."""
+    return replace(short, not_shown=(), tied_at_top=short.levels.count(short.top_level))
 
 
 def names_an_address(street: str) -> bool:

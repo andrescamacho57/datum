@@ -82,6 +82,30 @@ def test_a_card_shows_the_principal_address_and_the_nearest_location_with_every_
     assert " mile" not in text and not re.search(r"\bopen\b", text)            # no distance, and no word on whether the store is open
 
 
+def test_a_company_listed_under_the_question_is_compared_with_its_locations_and_nobody_joins_through_one():
+    # Decision d50. The first version read no location there, so a card said that the town may be different for a company with a location in it.
+    asked = page_for([MIAMI, STORE], business_name="Invented Air Conditioning", is_specific=False, city="Miami")
+    text = words(asked.text)
+    assert wording.MAYBE_ITS_NAME_HEADING in text and "7 Invented Ave Miami, FL 33101" in text and "may be different" not in text
+    assert "/company/" not in page_for([STORE], business_name="Invented Air #1", is_specific=False).text   # only a location has that name, so it is asked about
+    base = next(c for c in fx.load_companies() if c.document_number == CHAIN)
+    painter, other = (replace(base, document_number=number, entity_name=name, name_key=name_key(name)) for number, name in (("T26000000501", "ZENTRIQ PAINTER LLC"), ("T26000000502", "QUILL HOLDINGS LLC")))
+    signs = [fx.a_location("9101", "ZENTRIQ PAINTER #1", "T26000000502"), fx.a_location("9102", "ZENTRIQ PAINTER", None)]   # one location of another company, and one of no company
+    def listed(is_specific):
+        return page_for(signs, companies=[painter, other], by_name=[painter], business_name="Zentriq painter", is_specific=is_specific).text
+    assert "T26000000502" in listed(True) and wording.SITE_WITHOUT_A_COMPANY in words(listed(True))      # an ordinary search shows both
+    assert "T26000000501" in listed(False) and "T26000000502" not in listed(False) and wording.SITE_WITHOUT_A_COMPANY not in words(listed(False))
+
+
+def test_a_question_never_puts_one_company_forward_as_the_one_that_was_meant():
+    # Decision d42 shows the one company that fits name and place alone. Under the question of decision d50 nobody is that sure, so everybody is in view.
+    base = next(c for c in fx.load_companies() if c.document_number == CHAIN)
+    two = [replace(base, document_number=f"T2600000060{n}", entity_name="ZENTRIQ PAINTER LLC", name_key="ZENTRIQ PAINTER LLC", principal_city=city, principal_zip=zip_code) for n, city, zip_code in ((1, "MIAMI", "33101"), (2, "TAMPA", "33602"))]
+    def folded(is_specific):
+        return '<details class="fold more">' in page_for([], companies=two, by_name=two, business_name="Zentriq painter", city="Miami", is_specific=is_specific).text
+    assert folded(True) and not folded(False)
+
+
 def test_an_address_is_labelled_once_for_the_eye_or_for_the_ear():
     with_sites, without = page_for([STORE], zip_code="33426").text, page_for([], zip_code="33426").text
     assert '<span class="unseen">Principal address: </span>' in without and '<p class="where-label">Principal address</p>' not in without
@@ -216,7 +240,7 @@ def test_a_card_says_what_the_registration_says_when_its_name_is_only_similar():
     note = {"business_name": "Zentriq Plumbng", "city": "Palm Beach", "street": "", "is_specific": True}
     page = client_for(make(extract=lambda typed: dict(note), companies=[owner], by_name=[], trade_names=[(owner, trade)], places=FakePlaces([], [owner], MIDDLES))[0]).post("/search", data={"note": "a note"}).text
     card = words(cards(page)[0])
-    assert "Similar name, place matches" in card and "The place matches through its trade name, which is registered with Palm Beach as its county." in card
+    assert "Similar name, place matches" in card and "The place matches through its trade name, which was registered with Palm Beach as its county." in card
 
 
 def test_a_company_whose_store_in_the_typed_place_has_another_name_says_so_and_is_not_called_similar():
@@ -1099,10 +1123,24 @@ def test_an_address_where_no_company_has_its_principal_address_still_lists_the_b
     assert "No company matches." in nothing and "location" not in nothing
 
 
-def test_an_address_says_when_nothing_is_on_record_in_the_typed_unit():
-    text = words(an_address([STORE], street="100 invented plaza #9").text)
-    assert "No location that matches is on record in unit 9." in text and "INVENTED AIR #1" in text and "Matches in unit" not in text
-    assert "in unit" not in words(an_address([STORE], street="100 invented plaza").text) and "in unit" not in words(an_address([], street="100 invented plaza #9").text)
+def test_an_address_says_nothing_of_a_typed_unit_it_did_not_find():
+    # Three reviews showed that no sentence here is safe: a record can lack its unit ("BLDG 4 STE 200"), and a principal address is not compared by unit (question Q62).
+    companies = [replace(c, principal_address_1="100 INVENTED PLAZA #9") if c.document_number == fx.NO_FLAG_COMPANY else c for c in fx.load_companies()]
+    for fields in ({"street": "100 invented plaza #9"}, {"street": "100 invented plaza", "unit": "#9"}):
+        text = words(an_address([STORE], companies=companies, **fields).text)
+        assert "INVENTED AIR #1" in text and "in unit 9" not in text.lower() and "Read as: 100 invented plaza #9" in text
+
+
+def test_a_unit_read_from_the_note_leads_the_address_page_and_is_no_word_of_the_street():
+    # The model leaves the unit out of the street, so it arrives beside it. As a word of the street it made a company on SW 8 ST match (question Q62).
+    companies = [replace(c, principal_address_1="100 SW 8 ST") if c.document_number == fx.NO_FLAG_COMPANY else c for c in fx.load_companies()]
+    nails = fx.a_location("9100", "INVENTED NAILS", unit="2")
+    for name, specific in (("", False), ("Qwxzv Center", True)):                        # a note without a name, and a name that finds nobody
+        page = page_for([nails, STORE], companies=companies, by_name=[] if specific else None, business_name=name, street="100 invented plaza", unit="#8", is_specific=specific)
+        text = words(page.text)
+        assert text.index("Matches in unit 8 INVENTED AIR #1") < text.index("INVENTED NAILS") and "SW 8 ST" not in text.upper()
+        assert f"{'Qwxzv Center, ' if name else ''}100 invented plaza #8" in text        # read back, so the same search can be typed again
+    assert "in unit" not in words(an_address([nails, STORE], street="100 invented plaza").text)
 
 
 def test_an_address_counts_the_locations_of_a_company_that_is_not_active_and_names_none():
@@ -1114,7 +1152,7 @@ def test_an_address_counts_the_locations_of_a_company_that_is_not_active_and_nam
     assert "INVENTED NAILS" in text and "INVENTED AIR" not in text and "INVENTED ANNEX" not in text
     assert "so they are not listed. Source: Florida Division of Corporations (Sunbiz) company records" in text
     unit = words(an_address([STORE, nails], companies=companies).text)
-    assert "What is on record in unit 8 is not listed, because Datum found no active company that runs it." in unit and "No location that matches" not in unit
+    assert "in unit 8" not in unit and "1 location that matches belongs to a company that is not active" in unit
     app, _ = make(extract=lambda typed: {"business_name": "Zzqx", "city": "", "street": "100 Invented Plaza", "is_specific": True}, by_name=[], companies=companies, places=FakePlaces([STORE], companies, MIDDLES))
     assert "1 location that matches belongs to a company that is not active" in words(client_for(app).post("/search", data={"note": "a note"}).text)   # after a name that found nobody too
     alone = words(an_address([STORE], companies=companies, street="100 invented plaza").text)
@@ -1296,9 +1334,9 @@ def test_without_the_stores_table_every_page_is_what_it_was_and_the_log_names_on
 
 
 def test_the_new_sentences_hold_no_banned_word_and_never_say_that_a_business_is_open():
-    names = ("SITE", "OTHER_SITES", "NOTHING_LISTED", "EVERY_WORD", "HEADING_SITES", "HEADING_SITE_", "HEADING_AT", "HEADING_IN", "HEADING_PRINCIPAL", "HEADING_OTHER", "NOTHING_IN_UNIT", "NEAREST_IS", "NO_ACTIVE_PRINCIPAL", "TOO_MANY_PRINCIPAL", "NO_ZIP_BUT", "NO_COMPANY_FOUND_BUT", "MATCH_", "ONE_COMPANY", "PAGE_SEARCH", "MORE_NAMESAKES", "TIED_SAME", "LABEL_NAME", "TIE_BY", "ON_RECORD")
+    names = ("SITE", "OTHER_SITES", "EVERY_WORD", "HEADING_SITES", "HEADING_SITE_", "HEADING_AT", "HEADING_IN", "HEADING_PRINCIPAL", "HEADING_OTHER", "NEAREST_IS", "NO_ACTIVE_PRINCIPAL", "TOO_MANY_PRINCIPAL", "NO_ZIP_BUT", "NO_COMPANY_FOUND_BUT", "MATCH_", "ONE_COMPANY", "PAGE_SEARCH", "MORE_NAMESAKES", "TIED_SAME", "LABEL_NAME", "TIE_BY", "ON_RECORD")
     texts = {name: value for name, value in vars(wording).items() if name.startswith(names) and isinstance(value, str)}
-    assert len(texts) >= 40
+    assert len(texts) >= 38
     for name, text in texts.items():
         assert not [word for word in wording.BANNED_WORDS if re.search(rf"\b{word}", text, flags=re.I)], name
         assert name == "SITES_NOTE" or not re.search(r"\b(open|miles?|operates)\b", text, flags=re.I), name

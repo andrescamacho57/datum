@@ -82,9 +82,9 @@ Done on Dec 17, 2026: the spending caps, the terms and privacy pages, the Railwa
 1. Create a project, then add **PostgreSQL** to it ✅.
 2. Look at the region in the service's settings before anything is loaded, and choose **US East**. ✅ Railway had chosen Amsterdam, for the database and later for the `refresh` service too. Moving an empty database is quick.
 3. Open **Settings** > **Networking**, and add **Public Access** ✅. That creates `DATABASE_PUBLIC_URL`, an address your Mac can reach (https://docs.railway.com/databases/postgresql). It comes off again at the end of step 3.
-4. Grow the volume to **16 GB** in the service's settings 🟡. A reload needs room for two copies of the 6.4 GB database (`docs/hosting_options.md`).
+4. Read the size of the volume, the disk that the database lives on: select the volume under the Postgres service, then **Settings** > **Size**. ✅ On Dec 25 it was 50 GB, the Pro plan's own size, so nothing had to grow. Grow a volume of less than 20 GB before a load. A reload with the stores needs about 16 GB for a few minutes ✅ (measured on the Mac that day, because the loader writes a second copy of every table before it swaps them), and since the search's lookup tables came in it needs about 4.5 GB more. ✅ Railway charges for the space used and not for the size, and a volume can grow but never shrink (https://docs.railway.com/volumes/reference).
 
-**Done when** the Postgres service's **Variables** tab shows `DATABASE_URL` and `DATABASE_PUBLIC_URL`.
+**Done when** the Postgres service's Variables page (step 3 says how to open it) shows `DATABASE_URL` and `DATABASE_PUBLIC_URL`.
 
 ## Step 3. Load the data from the Mac 🧑
 
@@ -99,9 +99,11 @@ ALTER ROLE CURRENT_USER SET max_parallel_maintenance_workers = 0;
 
 They belong in the script because it is the one place that handles the database's address safely. Do not paste the address into a plain `psql` command, where other programs on the Mac can read it. The live database has had both settings since Dec 19, and they stay in force, so a reload needs nothing. Railway also has a variable that raises the 64 MB. Leave it alone: Railway warns that a database whose variables are changed by hand loses its support.
 
-`scripts/load_railway.sh` takes the target database's address as its one argument. Given `-` in its place, it asks for the address and reads it without showing it, which keeps it out of the shell's history and out of the list of running programs that any program on the Mac can read. It requires encryption and channel binding, which ties the login to the connection this Mac made, and refuses an address whose options could weaken either, turns on the `pg_trgm` extension the name search needs, then runs the existing loader, `src/datum/load_postgres.py`, against that address. The loader checks every exported file, loads into new tables, compares every row count with Snowflake's and swaps the tables in one step. The script never prints the address. If the loader cannot connect, its own error may name the host and the user, never the password.
+`scripts/load_railway.sh` takes the target database's address as its first argument. Given `-` in its place, it asks for the address and reads it without showing it, which keeps it out of the shell's history and out of the list of running programs that any program on the Mac can read. It requires encryption and channel binding, which ties the login to the connection this Mac made, and refuses an address whose options could weaken either, turns on the `pg_trgm` extension the name search needs, then runs the existing loader, `src/datum/load_postgres.py`, against that address. The loader checks every exported file, loads into new tables, compares every row count with Snowflake's and swaps the tables in one step. The script never prints the address. If the loader cannot connect, its own error may name the host and the user, never the password.
 
-In the VS Code terminal. First copy the value of `DATABASE_PUBLIC_URL` from Railway's **Variables** tab.
+**On a reload, three things come first, in this order.** Run the Snowflake scripts 23, 28, 29 and 31 and download their files, because the loader can't tell that an export is old. When the export holds a kind of link between a record and a company that is new, changed or was never sampled, have a sample of the links checked (question Q157 in `docs/open_questions.md`), and don't go on before that is settled. Then add **Public Access** again (step 2, point 3) and select **Deploy**, because the last load ended by removing it. Do that right before you copy the address, so that the database is open no longer than the load needs.
+
+In the VS Code terminal. First copy the value of `DATABASE_PUBLIC_URL` in Railway. ✅ On Dec 25 the Postgres service showed no **Variables** tab, but its page still opened: take the address of the service's **Settings** page and write `variables` in place of `settings`. The values are hidden, and **Copy value** appears when the mouse is over the line.
 
 ```bash
 cd ~/datum
@@ -116,11 +118,16 @@ bash scripts/load_railway.sh -
 | `bash scripts/load_railway.sh` | Runs the script with bash |
 | `-` | Tells the script to ask for the address. Paste it when it says "Paste the target database's address", then press Enter. Nothing shows while you paste, and that is how it should be |
 
-Then, in Railway, remove **Public Access** from the Postgres service again. The app reaches the database over Railway's private network.
+**To build only the search's lookup tables**, add `--only-name-lookup` behind the dash: `bash scripts/load_railway.sh - --only-name-lookup`. They hold every name of an active company beside the place it stands in (`src/datum/name_lookup.py`), and they are made from the tables that are in the database already, so no exported file is read and no other table changes. A full load builds them too. They need about 2.2 GB of the database's disk, and 4.5 GB for a few minutes when older ones are replaced.
+
+Then close the database again, also when the load failed. The app reaches it over Railway's private network and needs no public address.
+
+1. In the Postgres service, open **Settings** > **Networking**, select the trash icon beside the public address, then **Remove**. ✅ The address stops answering at once, before any deploy (tested on Dec 25).
+2. Select **Staged** at the bottom of the page. It lists one change, the variable `DATABASE_PUBLIC_URL` being removed. Select **Deploy**, and reload the page first if the button is grey. ✅ Postgres restarts, and was back within 30 seconds.
 
 ✅ On Dec 19 `pg_trgm` could be turned on, and the login accepted channel binding. If the script ever says "pg_trgm could not be turned on", stop, because the search cannot work without it. The word in brackets says why. If it is `OperationalError`, the script could not connect or log in, so ask Claude Code why before loosening anything.
 
-**Done when** the loader's table shows every "Postgres loaded" count equal to its "Snowflake exported" count, and Public Access is removed again. On Dec 19 `company_search` held 12,988,435 companies.
+**Done when** the loader's table shows every "Postgres loaded" count equal to its "Snowflake exported" count, and Public Access is removed again. On Dec 19 `company_search` held 12,988,435 companies. The load of Dec 25 was the first with the stores, 500,535 records in `company_places` (a store on two lists has two), and it took about 45 minutes from the Mac. The site stayed up during it and showed the old data until the tables were swapped.
 
 ## Step 4. Add the app service 🧑
 

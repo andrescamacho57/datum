@@ -8,7 +8,6 @@
 {% set level = 3 if locations else 2 %}{% if in_unit %}<h2 class="section">{{ w.HEADING_IN_UNIT.format(unit=unit) }}</h2>
 {% for site in in_unit %}{% set form_key = "unit-" ~ loop.index %}{% include "_address_site.html" %}
 {% endfor %}{% if more_in_unit %}<p class="note">{{ more_in_unit }}</p>{% endif %}
-{% elif unit and locations %}<p class="callout">{{ nothing_in_unit }}</p>
 {% endif %}{% if locations %}<h2 class="section">{{ w.HEADING_PRINCIPAL_HERE }}</h2>
 {% endif %}<details class="fold"><summary>{{ w.FOLD_HOW_MATCHED }}</summary>
 {{ links.groups(groups, 3 if locations else 2) }}

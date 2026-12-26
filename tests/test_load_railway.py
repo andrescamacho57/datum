@@ -66,7 +66,7 @@ def test_an_address_that_allows_no_encryption_loads_nothing_and_a_strong_one_is_
 
 
 @pytest.mark.parametrize("args, typed", [((), None), ((TARGET, "extra"), None), (("dbname=datum_dev",), None),
-                                         (("https://example.invalid",), None), (("",), None), (("-",), "dbname=datum_dev\n"), (("-",), "")])
+                                         ((TARGET, "--only-places"), None), (("--only-name-lookup",), None), (("https://example.invalid",), None), (("",), None), (("-",), "dbname=datum_dev\n"), (("-",), "")])
 def test_anything_but_one_postgres_address_loads_nothing(stand_ins, args, typed):
     env, record = stand_ins
     done = run(env, *args, typed=typed)
@@ -98,3 +98,10 @@ def test_no_exported_files_loads_nothing(stand_ins, tmp_path):
     env, record = stand_ins
     done = run({**env, "DATUM_LOAD_EXPORT_DIR": str(tmp_path / "nowhere")}, "-", typed=TARGET)
     assert done.returncode == 1 and "No exported files" in done.stderr and not record.exists()
+
+
+def test_the_lookup_tables_alone_need_no_exported_files(stand_ins, tmp_path):
+    env, record = stand_ins
+    done = run({**env, "DATUM_LOAD_EXPORT_DIR": str(tmp_path / "nowhere")}, "-", "--only-name-lookup", typed=TARGET + "\n")
+    assert done.returncode == 0 and "should be the same" in done.stdout
+    assert " --only-name-lookup  DSN=" in calls_of(record)[1] and "--only-name-lookup" not in calls_of(record)[0]

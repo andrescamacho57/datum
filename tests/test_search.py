@@ -21,14 +21,20 @@ from datum.search import (
     ADDRESS_FETCH, CANDIDATE_POOL, COMPANY_COLUMNS, DIRECTIONS, HOME_UNIT_WORDS, IGNORED_STREET_WORDS, MOST_AT_AN_ADDRESS, OFFICE_UNIT_PATTERN, OFFICE_UNIT_WORDS, STREET_TYPES, SUFFIX_PATTERN,
     TRADE_NAME_COLUMNS, Company, FakeBackend, fits_but_for_the_apostrophe, PostgresBackend, signs_restored, TradeName,
     RANK_ORDER, address_search, best_trade_names, by_city_then_words, by_similarity_then_city, by_words_then_city, city_in_name, city_key, city_matches, company_from_row, evidence, fits_but_for_the_and, fits_the_typed_name, has_zip_code, holds_every_word, jaro_winkler_similarity, match_level, name_key, name_or_zip_code, name_similarity, rank, readings, same_name, search,
-    search_kind, search_pool, shortlist, similarity_for_order, street_matches, street_parts, through_a_trade_name_alone, trade_name_evidence, trade_name_from_row, typed_words, without_office_units, city_agrees_for_order, place_for_order, place_key, trade_place_agreement, trade_place_evidence, trade_zip_evidence, words_as_written,
-    ACTIVE_FIRST_WITHIN, active_before_inactive,
+    search_kind, search_pool, shortlist, similarity_for_order, street_matches, street_parts, through_a_trade_name_alone, trade_name_evidence, trade_name_from_row, may_still_be_registered, typed_words, without_office_units, city_agrees_for_order, place_for_order, place_key, trade_place_agreement, trade_place_evidence, trade_zip_evidence, words_as_written,
+    ACTIVE_FIRST_WITHIN, active_before_inactive, one_letter_apart, companies_that_go_by,
     TRADE_NAME_FIRST_WITHIN, typed_trade_names_first,
 )
 from datum import wording
 
 PAIRS = Path(__file__).parent / "fixtures" / "search" / "jarowinkler_pairs.csv"
 FETCHED = datetime(2026, 10, 22, 19, 31, 31, tzinfo=timezone.utc)
+
+
+STILL_LISTED = (                            # the date test of the two trade-name queries, word for word (decision d51)
+    "(expiration_date >= current_date or (select own.fetched_at < own.expiration_date + 1 from company_trade_names as own "
+    "where own.document_number = narrow.document_number and own.registration_number = narrow.registration_number))"
+)
 
 
 def company(document_number, entity_name, city="JACKSONVILLE", status="A", address="1 INVENTED WAY"):
@@ -720,7 +726,7 @@ def test_the_register_is_asked_for_the_typed_words_as_values_inside_a_savepoint(
 
 
 def test_a_trade_name_whose_registration_ran_out_is_not_among_everyone():
-    assert "expiration_date >= current_date" in PostgresBackend.TRADING_WITH_SQL
+    assert f" and {STILL_LISTED} limit %(limit)s)" in PostgresBackend.TRADING_WITH_SQL
 
 
 def test_the_postgres_backend_passes_the_key_and_limit_as_parameters():
@@ -1722,14 +1728,35 @@ def test_a_company_found_by_both_spellings_is_listed_once():
     assert (short.top_level, short.tied_at_top) == ("Strong", 2)          # so the page says that two companies match equally well
 
 
+@pytest.mark.parametrize("expires, fetched, on, shown", [
+    (date(2026, 12, 31), datetime(2026, 12, 3, tzinfo=timezone.utc), date(2026, 12, 31), True),               # its last day
+    (date(2026, 12, 31), datetime(2026, 12, 3, tzinfo=timezone.utc), date(2027, 1, 1), True),                 # it ran out after the state's list was read
+    (date(2026, 12, 31), datetime(2026, 12, 31, 23, 59, tzinfo=timezone.utc), date(2027, 1, 1), True),
+    (date(2026, 12, 31), datetime(2027, 1, 1, tzinfo=timezone.utc), date(2027, 1, 1), False),                 # the list was read later, and still gives the old date
+    (date(2024, 12, 31), datetime(2026, 12, 3, tzinfo=timezone.utc), date(2026, 12, 25), False),              # it had run out long before
+    (date(2031, 12, 31), datetime(2027, 1, 4, tzinfo=timezone.utc), date(2027, 1, 5), True),
+])
+def test_a_trade_name_leaves_once_a_list_read_after_its_last_day_still_gives_that_day(expires, fetched, on, shown):
+    # Decision d51. STILL_LISTED is the same rule in the two queries.
+    assert may_still_be_registered(expires, fetched, on) is shown
+
+
+def test_of_two_registrations_of_one_name_the_one_that_runs_longest_is_carried():
+    # A name registered again after its first registration ran out: the card shows the one in force, whatever their numbers.
+    old, new = (trade_name(OPERATOR, "SUNNY SUBS BARTRAM PARK", number, expires=date(year, 12, 31)) for number, year in (("X21000900001", 2026), ("X26000900001", 2031)))
+    for pair in ((old, new), (new, old)):
+        [found] = rank([], "sunny subs bartram park", trade_names=list(pair))
+        assert found.trade_name is new[1]
+
+
 def test_the_trade_name_query_is_pinned_word_for_word():
     # Like rule S11's term, this rule lives in the query, and no offline test can RUN a query, so its text is pinned.
     # What it does is measured on the real data in the leg report.
     sql = PostgresBackend.TRADE_NAMES_SQL
     assert sql == (
         "select " + ", ".join("c." + column for column in COMPANY_COLUMNS) + ", " + ", ".join("t." + column for column in TRADE_NAME_COLUMNS) + " "
-        "from (select document_number, registration_number from company_search_trade_names "
-        "where %(key)s <%% name_key and expiration_date >= current_date "   # a registration whose expiration date has passed is never offered
+        "from (select document_number, registration_number from company_search_trade_names as narrow "
+        f"where %(key)s <%% name_key and {STILL_LISTED} "
         "order by not (case when string_to_array(name_key, ' ') @> %(words)s::text[] "
         "then string_to_array(regexp_replace(name_key, %(suffixes)s, ''), ' ') @> %(words)s::text[] "
         "else false end), "
@@ -2913,3 +2940,33 @@ def test_a_card_has_the_zip_code_when_either_of_its_two_records_does_however_clo
 def test_what_a_page_says_of_a_name_rests_on_its_words_as_written(name, words):
     # It fails if a sign is read away, as the matching does: A ROOFING is not "the name you typed" for A+ Roofing.
     assert words_as_written(name) == words
+
+
+def test_one_letter_apart_takes_one_letter_and_no_more_and_leaves_short_names_alone():
+    for first, second, expected in (("REALY GOOD BEER", "REALLY GOOD BEER", True), ("GOOD BEERS", "GOOD BEER", True), ("ZENTRIQ", "ZENTRIX", True), ("ZENTRIQ", "ZENTRIQ", True),
+                                    ("ACE", "ACT", False), ("GOOD BEER", "GOOD BEER CO", False), ("ZENTRIQ", "ZANTRIX", False), ("GOODBEER", "GOOBDEER", False)):
+        assert one_letter_apart(first, second) is expected and one_letter_apart(second, first) is expected, (first, second)
+
+
+@pytest.mark.parametrize("typed, name, trade_name, status, expected", [
+    ("really good beer", "REALLY GOOD BEER LLC", None, "A", True),
+    ("realy good beer", "REALLY GOOD BEER LLC", None, "A", True),
+    ("really good beer", "REALLY GOOD BEER LLC", None, "I", False),              # only active companies
+    ("really good beer", "REALLY GOOD BEER STORES LLC", None, "A", False),       # a longer name is not that name
+    ("the painter", "INVENTED HOLDINGS LLC", "PAINTER", "A", True),              # by its trade name
+    ("the paint and body shop", "PAINT & BODY SHOP LLC", None, "A", True),       # a THE and an "&" together
+    ("paint and body shop", "THE PAINT & BODY SHOP LLC", None, "A", True),
+    ("joes good beer", "JOE'S GOOD BEER INC", None, "A", True),
+    ("painter 1", "PAINTER 2 LLC", None, "A", False),                            # another number is another store
+    ("painter 1", "PAINTER 1 LLC", None, "A", True),
+    ("<UNKNOWN>", "UNKNOWN LLC", None, "A", False),                              # the model's way to say that it read no name
+])
+def test_who_goes_by_the_words_that_were_read_as_a_description(typed, name, trade_name, status, expected):
+    # Decision d50. Each row is one thing that search.goes_by() may or may not leave out of a name.
+    base = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
+    company = replace(base, entity_name=name, name_key=name_key(name), status_code=status)
+    trades = [(company, TradeName(document_number=company.document_number, trade_name=trade_name, registration_number="X26000900001", status="active", filed_date=date(2020, 1, 1), expiration_date=date(2029, 12, 31),
+                                  source_url="https://dos.fl.gov/sunbiz/search/", fetched_at=datetime(2026, 12, 3, tzinfo=timezone.utc), fetched_at_is_approximate=False))] if trade_name else []
+    backend = FakeBackend([company], trade_names=trades)
+    assert bool(companies_that_go_by(backend, typed, "", "")) is expected
+    assert companies_that_go_by(backend, typed, "", "Race Track Rd") == []       # a street describes a place, so nobody is looked up

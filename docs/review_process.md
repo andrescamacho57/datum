@@ -1,6 +1,6 @@
 # How a change travels in Datum
 
-`REVIEW.md` says who merges, what goes to Andres and what a reviewer looks for. This page holds the practical limits: size, stacks, titles and descriptions. It was cut from 6,186 words on Dec 24, 2026, and Git keeps the older rules and their reasons. Briefs under `docs/prompts/` that were written before that date still speak of risk tiers, of three reviewers, of a fix-only check and of a row in the review log for each pull request. Where any other file and these two pages differ on how a change is reviewed or merged, these two pages win. What a brief says about privacy, cost and when to stop still holds.
+`REVIEW.md` says who merges, what goes to Andres and what a reviewer looks for. This page holds the practical limits: size, stacks, titles and descriptions. It was cut from 6,186 words on Dec 24, 2026, and Git keeps the older rules and their reasons. Briefs under `docs/prompts/` that were written before that date still speak of risk tiers, of three reviewers, of a fix-only check and of a row in the review log for each pull request. Where any other file and these two pages differ on how a change is reviewed or merged, these two pages win. What a brief says about privacy, cost and when to stop still holds. The one exception is a stop because of review rounds or a fix-only check: there `REVIEW.md` decides, and that stop alone doesn't send the change to Andres.
 
 ## The steps
 
@@ -25,7 +25,7 @@ A stack is a row of pull requests in which each one is built on the branch of th
 - A new source is a stack, one layer each, from the bottom: the download, the raw load, the staging models, the link models, the mart. Tests travel with what they test.
 - Every pull request of a stack targets `main`, and they merge from the bottom up. When a lower one changes, rebase the ones above it, push them with `git push --force-with-lease`, and have only the changed lines read again. Never force a push to `main`.
 - A leg (one planned piece of work, built as one stack) ends with a closing pull request that holds its report, `docs/legs/<leg-name>.md`, and nothing else. The report's section 4 is headed "Not verified".
-- When a pull request stops, the ones above it stop too.
+- When a pull request stops, the ones above it stop too. When it is dropped, close the ones that need it and rebase the others.
 - A brief, which is a file under `docs/prompts/` that an agent builds from without supervision, travels alone.
 
 ## The title

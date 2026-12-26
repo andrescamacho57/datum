@@ -32,6 +32,7 @@ uvicorn==0.54.0                 # the program that serves a FastAPI app: `uvicor
 Jinja2==3.1.6                   # the template library that renders the HTML pages, with auto-escaping. Added in leg C4
 python-multipart==0.0.34        # reads a submitted form, which FastAPI needs for the search box. Added in leg C4
 httpx==0.28.1                   # the HTTP client FastAPI's test client is built on (tests/test_web.py). It makes no network call in the tests. Added in leg C4
+rapidfuzz==4.0.1                # compares two spellings, letter by letter (name_ranking.py). MIT license, and it needs no other package. Added on Dec 25, 2026
 
 # --- Tools run from the terminal --------------------------------------------------------
 pytest==9.2.0                   # the test runner: `pytest`

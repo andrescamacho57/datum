@@ -20,6 +20,7 @@ import hashlib                              # the fingerprint of the prompt's te
 import importlib                            # imports the module under test by name, inside the fixture
 import json                                 # reads a model's reply the way the step does, to compare
 import sys                                  # the table of imported modules
+import time                                 # how long an odd note takes
 
 import pytest                               # the test runner
 
@@ -329,7 +330,7 @@ def test_the_extraction_step_is_the_call_alone_and_the_notes_words_never_become_
     from datum.search import search_kind
     client = Client(Reply(reply))
     out = extract.extract_fields(client, note)
-    assert out == {**json.loads(reply), "zip_code": "", "name_with_zip": ""}                   # the model's reply as it came: no word of the note was added
+    assert out == {**json.loads(reply), "zip_code": "", "name_with_zip": "", "unit": ""}                   # the model's reply as it came: no word of the note was added
     assert extract.with_note_fallback(note, out) != out                   # and the fallback would have changed it, so the line above can fail
     assert search_kind(out["business_name"], out["street"], out["is_specific"]) == "ask"   # the app asks for more details, as it does on main
     assert len(client.asked) == 1
@@ -382,7 +383,7 @@ def test_only_the_last_words_of_a_long_name_are_compared(extract, monkeypatch):
 
 def test_the_extraction_step_takes_a_repeated_place_off_the_name(extract):
     client = Client(Reply('{"business_name": "Brightnook Super Markets Lakeland", "city": "Lakeland", "street": "", "is_specific": true}'))
-    assert extract.extract_fields(client, "brightnook super markets lakeland") == {**fields("Brightnook Super Markets", "Lakeland", is_specific=True), "zip_code": "", "name_with_zip": ""}
+    assert extract.extract_fields(client, "brightnook super markets lakeland") == {**fields("Brightnook Super Markets", "Lakeland", is_specific=True), "zip_code": "", "name_with_zip": "", "unit": ""}
     assert len(client.asked) == 1
 
 
@@ -426,7 +427,7 @@ def test_five_dead_ends_of_dec_16_are_read_with_the_place_out_of_the_name_and_th
     assert saved["prompt_sha256"] == hashlib.sha256(extract.SYSTEM_PROMPT.encode()).hexdigest()   # the replies are this prompt's: a prompt change captures them again
     for row, name, place, company_name in replies:
         out = extract.extract_fields(Client(Reply(row["reply_text"], stop_reason=row["stop_reason"])), row["note"])
-        assert out == {**fields(name, place, is_specific=True), "zip_code": "", "name_with_zip": ""}, row["note"]
+        assert out == {**fields(name, place, is_specific=True), "zip_code": "", "name_with_zip": "", "unit": ""}, row["note"]
         place_words = set(name_key(place).split()) | {"COUNTY", "IN"}
         assert not place_words & set(name_key(out["business_name"]).split()), row["note"]      # no word of the place, and no joining word, is left in the name
         assert search_kind(out["business_name"], out["street"], out["is_specific"]) == "name"
@@ -488,7 +489,7 @@ def test_the_extraction_step_hands_on_the_zip_code_and_takes_it_out_of_the_other
     from datum.models import read_extracted
     client = Client(Reply('{"business_name": "Zentriq Roofing Ocala 34470", "city": "Ocala 34470", "street": "", "is_specific": true}'))
     out = extract.extract_fields(client, "zentriq roofing ocala 34470")
-    assert out == {**fields("Zentriq Roofing", "Ocala", is_specific=True), "zip_code": "34470", "name_with_zip": "Zentriq Roofing Ocala 34470"}   # the ZIP code goes first, so the place behind it is found too
+    assert out == {**fields("Zentriq Roofing", "Ocala", is_specific=True), "zip_code": "34470", "name_with_zip": "Zentriq Roofing Ocala 34470", "unit": ""}   # the ZIP code goes first, so the place behind it is found too
     assert (read_extracted(out).zip_code, read_extracted(out).name_with_zip) == ("34470", "Zentriq Roofing Ocala 34470") and len(client.asked) == 1
 
 
@@ -498,6 +499,45 @@ def test_the_extraction_step_passes_over_the_house_number_of_the_street_and_clea
     client = Client(Reply('{"business_name": "Zentriq Roofing", "city": "", "street": "12 Invented Rd 33101", "is_specific": true}'))
     out = extract.extract_fields(client, "zentriq roofing 12 invented rd 33101")
     assert (out["street"], out["zip_code"], out["name_with_zip"]) == ("12 Invented Rd", "33101", "")   # the number was not in the name
+
+
+@pytest.mark.parametrize("note, street, name, unit", [
+    ("Claire Lane Center, 11112 San Jose Blvd #8, Jacksonville, FL 32223", "11112 San Jose Blvd", "Claire Lane Center", "#8"),   # Andres's note of Dec 23, 2026
+    ("11112 san jose blvd, suite 8 jacksonville", "11112 San Jose Blvd", "", "suite 8"), ("12 invented rd # 8", "12 invented rd", "", "# 8"),
+    ("12 invented rd ste. #200-b miami", "12 invented rd", "", "ste. #200-b"), ("12 invented  rd\nunit b miami", "12 invented rd", "", "unit b"), ("12 invented rd unit a, miami", "12 invented rd", "", "unit a"),
+    ("12 invented rd bldg 4, miami", "12 invented rd", "", ""), ("12 invented rd, building 4, suite 200, miami", "12 invented rd", "", "suite 200"), ("12 invented rd building b #7", "12 invented rd", "", "#7"),
+    ("12 invented rd #1, miami", "12 invented rd", "", "#1"), ("12 invented rd suite 1 miami", "12 invented rd", "", "suite 1"), ("12 invented rd #12 miami", "12 invented rd", "", "#12"),
+    # What the street holds already, and a bare number, which says nothing of what it counts.
+    ("12 invented rd #8 miami", "12 invented rd #8", "", ""), ("12 invented rd miami 33101", "12 invented rd", "", ""), ("12 invented rd 8 miami", "12 invented rd", "", ""),
+    # Ordinary words.
+    ("12 invented rd building 3 decks", "12 invented rd", "", ""), ("12 invented rd building a deck", "12 invented rd", "", ""), ("12 invented rd unit is empty", "12 invented rd", "", ""),
+    ("12 invented rd unit i think", "12 invented rd", "", ""), ("12 invented rd apt a few doors down", "12 invented rd", "", ""), ("12 invented rd #1 roofer in town", "12 invented rd", "", ""),
+    ("12 invented rd building #4 miami", "12 invented rd", "", ""), ("12 invented rd building #3 decks", "12 invented rd", "", ""), ("12 invented rd suite 2nd floor", "12 invented rd", "", ""),
+    ("12 invented rd # 904 555 0100", "12 invented rd", "", ""), ("12 invented rd #904-555-0100", "12 invented rd", "", ""), ("12 invented rd #8 33101", "12 invented rd", "", "#8"), ("12 invented rd #8 904-555-0100", "12 invented rd", "", "#8"),
+    ("12 invented rd bay harbor islands", "12 invented rd", "", ""), ("12 invented rd suites 4", "12 invented rd", "", ""), ("12 invented rd #123456789", "12 invented rd", "", ""),
+    # Not right behind the street, a part of the name, or not the street that the note holds.
+    ("12 invented rd, miami, zentriq unit 8", "12 invented rd", "Zentriq", ""), ("12 invented rd unit 8 storage", "12 invented rd", "Unit 8 Storage", ""), ("12 invented rd #8 choice pools", "12 invented rd", "8 Choice Pools", ""),
+    ("112 invented rd #8", "12 invented rd", "", ""), ("12 inventd rd #8", "12 invented rd", "", ""), ("zentriq #8", "", "Zentriq", ""), ("", "", "", ""),
+])
+def test_a_unit_typed_right_behind_the_street_is_read_by_plain_code(extract, note, street, name, unit):
+    assert extract.typed_unit(note, street, name) == unit
+
+
+@pytest.mark.parametrize("filler", [" ", ".", ",", " .", "#", "# ", "bldg ", "a "])
+def test_no_note_makes_the_unit_pattern_slow(extract, filler):
+    # Found by the second review: open repeats side by side took minutes on 500 characters, and the app waits meanwhile.
+    started = time.perf_counter()
+    for note in (f"12 invented rd bldg{filler * 240}suite{filler * 240}!"[:500], f"12 invented rd suite{filler * 480}!"[:500], f"12 invented rd{filler * 480}!"[:500]):
+        extract.typed_unit(note, "12 invented rd", "")
+    assert time.perf_counter() - started < 0.5
+
+
+def test_the_extraction_step_hands_on_the_unit_apart_from_the_street(extract):
+    # Among the street's words the number would make a company on SW 8 ST match (question Q62).
+    from datum.models import read_extracted
+    client = Client(Reply('{"business_name": "Claire Lane Center", "city": "Jacksonville", "street": "11112 San Jose Blvd", "is_specific": true}'))
+    out = read_extracted(extract.extract_fields(client, "Claire Lane Center, 11112 San Jose Blvd #8, Jacksonville, FL 32223"))
+    assert (out.business_name, out.street, out.unit, out.zip_code) == ("Claire Lane Center", "11112 San Jose Blvd", "#8", "32223")
 
 
 @pytest.mark.parametrize("name, city, searched, with_the_number", [

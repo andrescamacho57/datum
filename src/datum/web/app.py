@@ -83,7 +83,7 @@ import time                                 # a clock for forgetting old shortli
 from dataclasses import replace                # a copy of a company with its second address line
 from collections import OrderedDict         # a dict that remembers the order things were added in, to drop the oldest first
 from collections.abc import Callable        # the types of the functions passed in
-from contextlib import AbstractContextManager   # the type of "something you open with `with`"
+from contextlib import AbstractContextManager, contextmanager   # the type of "something you open with `with`", and what turns a function with one `yield` into one
 from datetime import UTC, date, datetime   # the day a report is built
 from pathlib import Path                    # where the templates and the style sheets are
 from urllib.parse import quote_plus         # writes an address into a link: a space as +, a comma as %2C
@@ -98,9 +98,11 @@ from starlette.exceptions import HTTPException as StarletteHTTPException   # wha
 
 from datum import wording
 from datum.models import Fact, Identification, SiteOnPage, read_extracted
-from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, on_second_line, only_fit, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
+from datum.name_ranking import PostgresNameLookup
+from datum.last_step import LAST_STEP_SECONDS, Reordered, last_step
+from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, label_group, on_second_line, only_fit, place_compared, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
 from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_reasons
-from datum.search import AddressMatches, SearchBackend, address_after_no_name, address_search, everyone_by_that_name, evidence, has_zip_code, name_or_zip_code, search_kind, search_pool, shortlist, street_parts, trade_name_evidence
+from datum.search import AddressMatches, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, name_or_zip_code, search_kind, search_pool, shortlist, trade_name_evidence
 from datum.web import limits, site_text
 
 HERE = Path(__file__).resolve().parent                     # src/datum/web/
@@ -299,6 +301,15 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         code = picks.keep_page(token, page(request, name, token=token, **context).body)
         return RedirectResponse(f"/results/{code}", status_code=303)
 
+    @contextmanager
+    def timed(request: Request, step: str):
+        """Note how long one step of a search took, whether or not it worked. The number holds nothing about what was typed or found."""
+        began = time.monotonic()
+        try:
+            yield
+        finally:
+            request.state.steps = getattr(request.state, "steps", {}) | {step: time.monotonic() - began}
+
     async def answered(request: Request, call_next) -> Response:
         """Let the request through to its page, and turn anything that goes wrong there into an empty 500.
 
@@ -332,6 +343,8 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                 answer = await answered(request, call_next)
         for name, value in SECURITY_HEADERS.items():
             answer.headers[name] = value
+        if steps := getattr(request.state, "steps", None):         # a search. Whoever measures the site's speed reads here where the time went
+            answer.headers["Server-Timing"] = ", ".join(f"{name};dur={seconds * 1000:.0f}" for name, seconds in steps.items())
         if listed(request) and answer.status_code == 200:          # the page itself. An error in its place still says noindex
             del answer.headers["X-Robots-Tag"]
         return answer
@@ -386,10 +399,10 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             log.warning("a read the page can do without failed: %s", type(error).__name__)
             return otherwise
 
-    def locations_at(places_backend: PlacesBackend, street: str, city: str, zip_code: str) -> tuple[AtAddress, dict[Site, SiteOnPage], list[Fact]]:
+    def locations_at(places_backend: PlacesBackend, street: str, city: str, zip_code: str, unit: str) -> tuple[AtAddress, dict[Site, SiteOnPage], list[Fact]]:
         """The locations on record that match an address, each one as a page shows it, and the sentences that count those of a company that is not active (rule S6)."""
         def read():
-            at = sites_at(places_backend, street, city, zip_code)
+            at = sites_at(places_backend, street, city, zip_code, unit)
             companies = companies_of(places_backend, at.in_unit + at.others)
             at = without_inactive(at, companies)
             return at, {site: site_for_page(site, companies.get(site.document_number), zip_code) for site in at.in_unit + at.others}, left_out_counts(at, companies)
@@ -399,7 +412,9 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                      name_found_nobody: str = "", typed: tuple[str, ...] = ()) -> Response:
         """The page that lists the active companies an address search found and the locations on record there, and counts the others. `name_found_nobody` is the sentence for a note whose name was searched first, and `typed` is all that the note gave.
 
-        The typed unit's locations stand first, then the companies with that principal
+        The typed unit's locations stand first. When none is found the page says nothing of the
+        unit, because a record can lack it or write it another way, and the search by principal
+        address does not compare it (question Q62). Then come the companies with that principal
         address, then the other locations. A location whose company is on the page already
         is said on that company's card. That order put the right company first most often on
         the saved test notes (docs/legs/n2-stores-to-companies.md).
@@ -426,7 +441,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             heading=wording.address_heading(locations), locations=locations, unit=at.unit,
             in_unit=[shown[site] for site in at.in_unit[:MOST_AT_ADDRESS]], more_in_unit=not_listed_text(len(at.in_unit) - MOST_AT_ADDRESS),
             elsewhere=elsewhere[:MOST_AT_ADDRESS], more_elsewhere=not_listed_text(len(elsewhere) - MOST_AT_ADDRESS),
-            nothing_in_unit=(wording.NOTHING_LISTED_IN_UNIT if at.left_out_in_unit else wording.NOTHING_IN_UNIT).format(unit=at.unit), left_out=left_out,
+            left_out=left_out,
             zip_note=wording.ADDRESS_ZIP_NOT_COMPARED if zip_code and found.active and not name_found_nobody else "",   # after a name search, name_found_nobody says it
             groups=wording.address_rule_groups(street, city, found.house_number, typed),
             active_line=wording.count_text(len(found.active), wording.ADDRESS_ACTIVE_ONE, wording.ADDRESS_ACTIVE_MANY)
@@ -436,7 +451,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             only_inactive=wording.only_inactive_text(len(found.active), len(found.inactive)),   # rule S16: no active company and at least one inactive one
         )
 
-    def by_address(request: Request, street: str, city: str, zip_code: str) -> Response:
+    def by_address(request: Request, street: str, city: str, zip_code: str, unit: str) -> Response:
         """The page for a note that names no business and gives a street with a house number (working rules S5, S6 and S8).
 
         It lists the ACTIVE companies whose principal address matches, says how many inactive
@@ -446,11 +461,11 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         (rule S16). Whatever the extraction step put in the business name is not shown: the
         note named no business.
         """
-        words = wording.words_read("", city, street, zip_code)
+        words = wording.words_read("", city, f"{street} {unit}".strip(), zip_code)
         try:
-            with open_backends() as (search_backend, _, places_backend):
+            with timed(request, "companies"), open_backends() as (search_backend, _, places_backend):
                 found = address_search(search_backend, street, city)
-                at, shown, left_out = locations_at(places_backend, street, city, zip_code)
+                at, shown, left_out = locations_at(places_backend, street, city, zip_code, unit)
         except Exception as error:          # the database cannot be reached
             log.warning("the search failed: %s", type(error).__name__)
             return page(request, "message.html", status=503, heading=wording.SEARCH_HEADING, message=wording.SEARCH_UNAVAILABLE, words_read=words, form=True)
@@ -486,28 +501,46 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         if not caps.model_calls.take():         # the day's allowance is spent: no call is made, so nothing more is billed
             return page(request, "message.html", status=429, heading=wording.SEARCH_HEADING, message=site_text.LIMIT_TODAY, form=False)
         try:
-            extracted = read_extracted(extract(note))   # the ONLY use of the note. The reply is checked here, inside the try
+            with timed(request, "model"):
+                extracted = read_extracted(extract(note))   # the ONLY use of the note. The reply is checked here, inside the try
             business_name, city, street, zip_code = extracted.business_name, extracted.city, extracted.street, extracted.zip_code
+            street_line = f"{street} {extracted.unit}".strip()   # for the words the page repeats. The searches compare the street alone
             kind = search_kind(business_name, street, extracted.is_specific)   # "name", "address" or "ask" (working rules S5 and S7)
         except Exception as error:          # the API is down, the key is wrong, the reply is malformed
             log.warning("the extraction step failed: %s", type(error).__name__)   # the class name only. The message could quote the note
             return page(request, "message.html", status=503, heading=wording.SEARCH_HEADING, message=wording.SEARCH_UNAVAILABLE, form=True)
-        if kind == "ask":                   # no business, and no street that begins with a house number: ask, and show no company at all (acceptance test A2)
+        def ask():
             return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.ASK_FOR_A_BUSINESS_ON_A_PAGE, form=True)
+
+        asked = kind == "ask"               # no business, and no street that begins with a house number: ask (acceptance test A2)
+        if asked and (street or not business_name):
+            return ask()                    # nothing to look up, so no company at all
         if kind == "address":               # no business, and a street with a house number: the companies whose principal address that is
-            return by_address(request, street, city, zip_code)
+            return by_address(request, street, city, zip_code, extracted.unit)
         try:
-            with open_backends() as (search_backend, report_backend, places_backend):
+            with timed(request, "companies"), open_backends() as (search_backend, report_backend, places_backend):
                 business_name, zip_code = name_or_zip_code(search_backend, business_name, zip_code, extracted.name_with_zip)
-                pool = search_pool(search_backend, business_name, city, zip_code=zip_code)
-                found_sites = or_else(lambda: with_sites(places_backend, pool, business_name, city, zip_code, street), Found(pool))   # leg N2
+                if asked:                   # the question stays, and the active companies that go by those very words stand under it (decision d50)
+                    pool = companies_that_go_by(search_backend, business_name, city, street, zip_code)
+                    if not pool:
+                        return ask()
+                    # Their locations are read, so that a card compares the typed place with them as every card does. A company that only a location's name brings in stays out.
+                    found_sites = or_else(lambda: with_sites(places_backend, pool, business_name, city, zip_code, street, add_companies=False), Found(pool))
+                else:
+                    pool = search_pool(search_backend, business_name, city, zip_code=zip_code)
+                    order = last_step(search_backend, places_backend, extracted, business_name, city, zip_code)
+                    # Without the lookup tables, or when the step takes too long, the list stays as the steps before it made it.
+                    again = order and (lambda ordered: or_else(lambda: order(ordered), Reordered(ordered)))
+                    found_sites = or_else(lambda: with_sites(places_backend, pool, business_name, city, zip_code, street, reorder=again), Found(pool))   # leg N2
                 short = shortlist(found_sites.pool, city_given=bool(city))
+                if asked:
+                    short = listed_only(short)
                 fits = what_fits(found_sites, business_name, city, zip_code, street)
-                alone = only_fit(found_sites.pool, fits)
+                alone = "" if asked else only_fit(found_sites.pool, fits)
                 if alone and not or_else(lambda: stands_alone(alone, found_sites, fits, everyone_by_that_name(search_backend, business_name), places_backend.middles, business_name, city, zip_code, street), False):
                     alone = ""                                     # when the register cannot be asked, the page shows the list, which claims less
                 at_address = None if short.candidates else address_after_no_name(search_backend, street, city)   # question Q153: the name found nobody, so the address in the note is tried
-                at, shown, left_out = locations_at(places_backend, street, city, zip_code) if at_address is not None else (AtAddress(), {}, [])
+                at, shown, left_out = locations_at(places_backend, street, city, zip_code, extracted.unit) if at_address is not None else (AtAddress(), {}, [])
                 # Leg K1: the licenses of the companies ON the list, five at most. The companies named under it get none read.
                 # A read that fails costs the cards their license line and nothing else: a missing line is never a finding,
                 # and a search that worked must not turn into "unavailable" for it. Only the kind of error is logged.
@@ -521,10 +554,12 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                 second_lines = {} if not street else or_else(lambda: {number: full.principal_address_2 for found in short.candidates if (full := report_backend.company(number := found.company.document_number))}, {})
         except Exception as error:          # the database cannot be reached, or the search took too long
             log.warning("the search failed: %s", type(error).__name__)
+            if asked:                       # the question needs no database
+                return ask()
             message = site_text.LIMIT_TIME if isinstance(error, limits.SearchTookTooLong) else wording.SEARCH_UNAVAILABLE
-            return page(request, "message.html", status=503, heading=wording.SEARCH_HEADING, message=message, words_read=wording.words_read(business_name, city, street, zip_code), form=True)
+            return page(request, "message.html", status=503, heading=wording.SEARCH_HEADING, message=message, words_read=wording.words_read(business_name, city, street_line, zip_code), form=True)
         typed = wording.name_typed(business_name, city, street, zip_code)
-        words = wording.words_read(business_name, city, street, zip_code)
+        words = wording.words_read(business_name, city, street_line, zip_code)
         read_as = wording.READ_AS.format(fields=", ".join(typed))
         no_company = found_sites.without_a_company[:MOST_WITHOUT_A_COMPANY]
         without_a_company = or_else(lambda: [site_for_page(site, typed_zip=zip_code) for site in no_company], [])
@@ -551,7 +586,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
 
         def card(level, found):
             number = found.company.document_number
-            made = labelled(with_licenses(candidate_for_page(found, level, short.city_given), licenses.get(number, []), on))
+            made = labelled(with_licenses(candidate_for_page(found, level, short.city_given, on=on), licenses.get(number, []), on))
             made = or_else(lambda: with_locations(made, sites[number], business_name, zip_code, place_given, found_sites.measured_from, found_sites.all_read, found.zip_match), made)
             if compared:                    # a street with no house number, and no city or ZIP code beside it, is no place to compare
                 made = or_else(lambda: with_difference(made, found_sites, found, fits[number], city, zip_code, street), made)
@@ -565,12 +600,14 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             return registration_fact(found.trade_name, sentence) if sentence else None
 
         # The label says that a place agrees only when one was typed: a street with its house number, a city or a ZIP code.
-        compared = place_given or bool(street_parts(street)[0])
+        compared = place_compared(city, zip_code, street)
         said = {}
         for found in (*listed, *short.not_shown):
             fit = fits[found.company.document_number]
             said[found.company.document_number] = (fit.name, place_that_fits(found_sites, found, fit, city, zip_code, street) if compared else None)
-        in_order = sorted(zip(short.levels, listed), key=lambda pair: pair[1].company.document_number != alone)   # that company first, the others as they were
+        # The labels are final here, so here the companies are grouped by them (decision d53), and the one that fits best goes first (decision d42).
+        by_label = sorted(zip(short.levels, listed), key=lambda pair: label_group(said[pair[1].company.document_number], pair[1], business_name))
+        in_order = sorted(by_label, key=lambda pair: pair[1].company.document_number != alone)
         cards = [card(level, found) for level, found in in_order]
         labels = [said[shown.document_number] for shown in cards]
         any_sites = any(shown.sites for shown in cards) or bool(without_a_company)
@@ -590,14 +627,15 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             request, "shortlist.html", identifications,
             words_read=words,
             alone=bool(alone), candidates=cards, any_sites=any_sites, without_a_company=without_a_company, more_without_a_company=more_without_a_company,
-            place_hint=wording.SITES_HINT if not place_given and any(shown.sites and shown.sites.others for shown in cards) else wording.PLACE_HINT if not (compared or alone) and len(cards) > 1 else "",
-            tie="" if alone else wording.label_tie_text(labels),   # rule W7
+            place_hint=more if asked and (more := wording.maybe_more_text(len(found_sites.pool) > len(cards), place_given)) else wording.SITES_HINT if not place_given and any(shown.sites and shown.sites.others for shown in cards) else wording.PLACE_HINT if not (compared or alone or asked) and len(cards) > 1 else "",
+            question=wording.count_text(len(cards), wording.MAYBE_ITS_NAME_ONE, wording.MAYBE_ITS_NAME_MANY) if asked else "",
+            tie="" if alone or asked else wording.label_tie_text(labels),   # rule W7. The question already asks which one is meant
             no_zip=wording.no_zip_text(zip_code, in_zip or near_by or any(has_zip_code(found, zip_code) for found in short.candidates), any_sites,
                                        any(shown.sites for shown in cards) and all(shown.sites.nearest for shown in cards if shown.sites)),   # question Q105: a typed ZIP code that nobody on the list has
-            search_order=wording.page_order_text(labels, moved_up=in_order[0][1] is not listed[0]),   # rule S12: said once, in the fold, when a company that agrees with less stands above one that agrees with more
+            search_order=wording.page_order_text(labels, moved_up=bool(alone) and in_order[0][1] is not listed[0]),   # rule S12: said once, in the fold, when a company that agrees with less stands above one that agrees with more
             you_typed=wording.YOU_TYPED.format(fields=wording.joined(typed)),
             not_shown_line=wording.more_namesakes_text(short.tied_not_shown, short.city_given),
-            not_shown=[explained(labelled(candidate_for_page(found, "Strong", short.city_given, with_street=False)), found) for found in short.not_shown],   # only a Strong candidate is ever in not_shown. No street: these cannot be picked (Q140)
+            not_shown=[explained(labelled(candidate_for_page(found, "Strong", short.city_given, with_street=False, on=on)), found) for found in short.not_shown],   # only a Strong candidate is ever in not_shown. No street: these cannot be picked (Q140)
         )
 
     @app.get("/results/{code}")
@@ -647,7 +685,6 @@ def create_app_from_environment() -> FastAPI:
     acceptable for a few minutes of testing and is not a way to host the app.
     """
     import os                               # reads APP_ACCESS_CODE and the optional DATUM_PG_DSN
-    from contextlib import contextmanager   # turns a function with one `yield` into something to open with `with`
 
     import anthropic                        # the Claude API client
     import psycopg                          # the Postgres driver
@@ -665,7 +702,7 @@ def create_app_from_environment() -> FastAPI:
     def open_backends():
         with psycopg.connect(dsn) as conn:  # one connection per request, closed when the request is answered
             conn = limits.TimeLimited(conn)
-            yield PostgresBackend(conn), PostgresReportBackend(conn), PostgresPlaces(conn)
+            yield PostgresBackend(conn, PostgresNameLookup(conn.stopping_after(LAST_STEP_SECONDS))), PostgresReportBackend(conn), PostgresPlaces(conn)
 
     local_only = not other_machines_allowed(os.environ.get("APP_ALLOW_OTHER_MACHINES"))
     caps = limits.caps_from(limits.settings_from_environment(os.environ))   # read before the app is built, so a bad setting stops the start

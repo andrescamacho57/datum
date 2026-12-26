@@ -54,12 +54,12 @@ class NobodyByName(FakeBackend):
         return []
 
 
-def run(talk, tmp_path, note=NOTE, fields=FIELDS, companies=None, extract=None, trade_names=None, by_name=None, licenses=None, backend=FakeBackend):
+def run(talk, tmp_path, note=NOTE, fields=FIELDS, companies=None, extract=None, trade_names=None, by_name=None, licenses=None, backend=FakeBackend, on=fx.BUILT_ON):
     companies = fx.load_companies() if companies is None else companies
     found_by_name = companies if by_name is None else by_name           # what the registered-name step brings back: every company, unless a test wants fewer
     return report.run(
         note, extract or (lambda text: dict(fields)), backend(found_by_name, trade_names), FakeReportBackend(companies, fx.load_flags(), fx.load_sources(), licenses=licenses),
-        ask=talk.ask, say=talk.say, today=lambda: fx.BUILT_ON, reports_dir=tmp_path,
+        ask=talk.ask, say=talk.say, today=lambda: on, reports_dir=tmp_path,
     )
 
 
@@ -222,6 +222,12 @@ def test_the_terminal_gives_a_trade_name_line_its_own_source_and_keeps_it_out_of
     assert "trade under" not in question and "not found by its registered name" in question
     assert "trade under" not in saved and "X26000900001" not in saved     # the saved report states nothing of the registration
     assert f"**{wording.POSSIBLE_CAUTION_NOT_BY_NAME}**" in saved and wording.POSSIBLE_CAUTION not in saved   # and its caution does not call the name similar
+    # Decision d51: the day after the registration's last day the list says so, with the same source beside it.
+    note = "Registered through Dec 31, 2026. Datum has not seen a newer state list, so a renewal may be missing."
+    for day, times in ((date(2026, 12, 31), 0), (date(2027, 1, 1), 1)):
+        talk = Talk(["1", "y"])
+        run(talk, tmp_path, fields=fields, trade_names=[(owner, replace(registered, expiration_date=date(2026, 12, 31)))], by_name=[c for c in companies if c is not owner], on=day)
+        assert talk.everything.count(note + own_source) == times == talk.everything.count("Registered through"), day
 
 
 def test_a_wrong_pick_is_asked_again_and_zero_asks_for_more(tmp_path):
@@ -400,7 +406,7 @@ def test_no_error_raised_by_the_extraction_step_is_built_from_the_note():
     # here, because they take a note whoever calls them.
     # Since Dec 16, 2026 there is a sixth, place_out_of_name(), which is handed the fields of the reply. It raises nothing.
     # Since Dec 24 there are two more, which read a ZIP code from the note and take it off the reply's fields. They raise nothing either.
-    assert set(note_holders(source)) == {"extract_fields", "ask_model", "with_note_fallback", "usable", "read_reply", "place_out_of_name", "typed_zip_code", "zip_code_off_the_end", "name_without_zip_code"}
+    assert set(note_holders(source)) == {"extract_fields", "ask_model", "with_note_fallback", "usable", "read_reply", "place_out_of_name", "typed_zip_code", "zip_code_off_the_end", "name_without_zip_code", "typed_unit"}
     for body in ('raise ValueError(f"x {note!r}")', 'raise ValueError("x " + note)', 'raise ValueError("x {}".format(note))',
                  'text = note\n    raise ValueError(f"x {text!r}")', 'text = note\n    copy = text[:80]\n    raise ValueError(copy)',
                  'for word in note.split():\n        raise ValueError(word)',                          # a name bound by a loop
@@ -474,7 +480,7 @@ def test_main_hands_the_command_line_to_read_note_and_uses_it_nowhere_else():
 
 def test_a_vague_note_shows_no_company_until_a_second_extraction_names_one(tmp_path):
     # Acceptance test A2. Without the jump back to the top of the loop, the first, vague extraction would be searched and a shortlist shown.
-    vague = {"business_name": "Invented Air Conditioning", "city": "", "street": "", "is_specific": False}   # a name the search WOULD find
+    vague = {"business_name": "Air Conditioning", "city": "", "street": "", "is_specific": False}   # a search by name would list companies for it, and none of them goes by those words
     seen_before_second_call = []
     calls = []
 
@@ -490,6 +496,28 @@ def test_a_vague_note_shows_no_company_until_a_second_extraction_names_one(tmp_p
     assert calls == ["the ac guy", "the ac guy invented air conditioning in boynton beach"]   # the answer is added to the note and extracted again
     assert seen_before_second_call == []                                  # nothing at all was printed about any company before that
     assert path is not None and "INVENTED AIR CONDITIONING, LLC" in talk.everything
+
+
+def test_a_description_that_is_a_registered_name_is_asked_about_and_the_company_is_listed_under_the_question(tmp_path):
+    # Decision d50, as on the page (rule S18). It fails if the question is not said first, or if picking no company stops the conversation without asking again.
+    maybe = {"business_name": "Invented Air Conditioning", "city": "", "street": "", "is_specific": False}
+    talk = Talk(["1"])
+    assert run(talk, tmp_path, fields=maybe) is not None
+    question = next(at for at, line in enumerate(talk.said) if wording.MAYBE_ITS_NAME_ONE in line)
+    assert question < next(at for at, line in enumerate(talk.said) if "INVENTED AIR CONDITIONING, LLC" in line)
+    refused = Talk(["0", ""])
+    assert run(refused, tmp_path, fields=maybe) is None and len(refused.asked) == 2
+
+
+def test_the_terminal_counts_nobody_beyond_the_list_under_the_question(tmp_path):
+    # As on the page: an inactive company is not listed there, so a count of everyone with the name would leave it out and be wrong.
+    base = next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY)
+    people = [replace(base, document_number=f"T2600000070{n}", entity_name="ZENTRIQ PAINTER LLC", name_key="ZENTRIQ PAINTER LLC", status_code="I" if n > 6 else "A") for n in range(10)]
+    maybe = {"business_name": "Zentriq painter", "city": "", "street": "", "is_specific": False}
+    talk = Talk(["1"])
+    saved = run(talk, tmp_path, fields=maybe, companies=people).read_text()
+    assert f"{wording.MAYBE_ITS_NAME_MORE} {wording.PLACE_HINT}" in talk.everything and "match at the level" not in talk.everything and "matches at the level" not in talk.everything
+    assert "4 other companies on the shortlist matched equally well." in saved
 
 
 def test_a_reply_that_calls_the_note_specific_and_gives_no_name_is_treated_as_naming_no_business(tmp_path):
@@ -920,6 +948,9 @@ def test_the_terminal_ranks_by_a_typed_zip_code_and_says_when_nobody_listed_has_
     in_name = Talk(["1"])                   # the number is a part of a registered name (search.name_or_zip_code), as on the page
     saved = run(in_name, tmp_path, fields={**fields, "name_with_zip": "Zentriq Plumbing 32259"}, companies=[first, second, named]).read_text()
     assert "T26000000203" in saved and 'the business name "Zentriq Plumbing 32259"' in saved and "ZIP code" not in in_name.everything.replace(wording.CONFIRMED_ONLY, "")   # that sentence is on every report
+    maybe = Talk(["1"])                     # and the same when the note was read as a description (decision d50): the number is settled before the lookup
+    saved = run(maybe, tmp_path, fields={**fields, "is_specific": False, "name_with_zip": "Zentriq Plumbing 32259"}, companies=[first, second, named]).read_text()
+    assert "T26000000203" in saved and wording.MAYBE_ITS_NAME_ONE in maybe.everything and "T26000000202" not in maybe.everything
     behind = Talk(["1"])                    # the same companies, and the number typed somewhere else than in the name
     assert "T26000000202" in run(behind, tmp_path, fields=fields, companies=[first, second, named]).read_text() and 'the ZIP code "32259"' in behind.everything
     alone = Talk(["1"])

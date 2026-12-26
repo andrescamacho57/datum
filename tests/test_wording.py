@@ -350,16 +350,16 @@ def test_the_words_of_the_redesigned_card_are_held_here_as_literal_text_and_hold
         "site holds": "The name {name}, on record for one of its locations, holds every word you typed.", "site similar": "The name {name}, on record for one of its locations, is similar.",
     }
     assert wording.WHY_TRADE_NAME_AND_PLACE == {
-        "trade typed": "Its trade name is the name you typed, and is registered {registered}.",
-        "trade holds": "Its trade name holds every word you typed, and is registered {registered}.",
-        "trade matches": "Its trade name matches the one you typed, and is registered {registered}.",
-        "trade similar": "Its trade name is similar, and is registered {registered}.",
+        "trade typed": "Its trade name is the name you typed, and was registered {registered}.",
+        "trade holds": "Its trade name holds every word you typed, and was registered {registered}.",
+        "trade matches": "Its trade name matches the one you typed, and was registered {registered}.",
+        "trade similar": "Its trade name is similar, and was registered {registered}.",
     }
     sentences = {
         "WHY_NAME_AND_PLACE": "The name you typed, and its principal address is in {place}.",
         "WHY_PLACE": "Its principal address is in {place}.",
         "WHY_PLACE_STREET": "Its principal address is at the house number and street you typed{in_place}.",
-        "WHY_PLACE_TRADE": "Its trade name is registered {registered}.",
+        "WHY_PLACE_TRADE": "Its trade name was registered {registered}.",
         "WHY_PLACE_SITE": "It has a location on record in {place}.",
         "WHY_PLACE_SITE_NEAR": "It has a location on record near the place you typed.",
         "WHY_PLACE_SITE_STREET": "It has a location on record at the house number and street you typed{in_place}.",
@@ -370,7 +370,7 @@ def test_the_words_of_the_redesigned_card_are_held_here_as_literal_text_and_hold
     }
     assert {name: text for name, text in vars(wording).items() if name.startswith("WHY_") and isinstance(text, str)} == sentences   # these, and no other
     assert wording.REASONS_LEAVE_OUT == 'The reasons below leave out "the", "and" and legal endings such as LLC, INC and COMPANY.'
-    on_the_card = {"CARD_PLACE_BY_TRADE": "The place matches through its trade name, which is registered {registered}.", "CARD_PLACE_BY_SITE": "The place matches through another location on record.",
+    on_the_card = {"CARD_PLACE_BY_TRADE": "The place matches through its trade name, which was registered {registered}.", "CARD_PLACE_BY_SITE": "The place matches through another location on record.",
                    "CARD_NAME_BY_SITE": "The name matches through {name}, a location on record.", "CARD_SIMILAR_BY_SITE": "The similar name is {name}, a location on record."}
     assert {name: text for name, text in vars(wording).items() if name.startswith("CARD_")} == on_the_card
     assert (wording.MAILS_TO_ZIP, wording.MAILS_TO_CITY, wording.NAMES_COUNTY) == ("with a mailing address in ZIP code {zip_code}", "with a mailing address in {city}", "with {county} as its county")
