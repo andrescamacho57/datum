@@ -22,8 +22,8 @@ COMPANY = next(company for company in fx.load_companies() if company.document_nu
 ZIP, NOTICE = wording.ZIP_MAY_BE_DIFFERENT, "No address on this page has the ZIP code"
 
 
-def at(line="1016 INVENTED BLVD UNIT 110", second=None, **changes):
-    return replace(COMPANY, principal_address_1=line, principal_address_2=second, principal_zip="33426", **changes)
+def at(line="1016 INVENTED BLVD UNIT 110"):
+    return replace(COMPANY, principal_address_1=line, principal_zip="33426")
 
 
 def pages(company, places=(), app=make, **typed):
@@ -115,6 +115,16 @@ def test_a_picked_location_gets_no_zip_line_when_the_company_has_the_typed_one_o
     for zip_code, middle in middles.items():
         monkeypatch.setitem(MIDDLES, zip_code, middle)
     assert ZIP not in address_report(at("100 INVENTED PLAZA UNIT 8"), [replace(STORE, zip5=zip5)], link=-1, street="100 invented plaza", unit="#8", zip_code=typed)
+
+
+def test_a_company_opened_from_an_address_page_has_the_line_for_its_principal_address():
+    assert f"{ZIP} You typed ZIP code 33101. The state has ZIP code 33426." in address_report(at(SUITE), [], zip_code="33101")
+    assert ZIP not in address_report(at(SUITE), [], zip_code="33426")
+
+
+def test_no_line_beside_one_that_shows_two_cities():
+    said, = both(at(), street="1016 invented blvd", city="tampa", zip_code="33601")
+    assert said.startswith("The city may be different")
 
 
 def test_a_location_opened_from_an_address_page_has_its_own_line():
