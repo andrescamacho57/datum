@@ -301,32 +301,12 @@ def unit_typed(street: str, unit: str = "") -> str:
     return unit.strip() or (whole[len(line):].strip(" ,.") if whole.upper().startswith(line) else key)
 
 
-ONE_UNIT = re.compile(r"(?:(?:STE|SUITE|UNIT|APT|APARTMENT|RM|ROOM)(?:[ .#:]+|(?=[0-9]))|#\s*)([A-Z]{0,2}-?[0-9]{1,5}(?:-?[A-Z])?|[A-Z])")
-
-
-def one_unit(text: str) -> str | None:
-    """The key of the unit behind a street, when it is one plain unit such as "Suite 110", "#8" or "Unit A-1". None for anything else.
-
-    110-112, A1-A5, 110 A&B, BLDG 4-200 and SUITE 5 BLDG D can each be written in more ways
-    than a pattern knows. Two reviews of Dec 26, 2026 found a right unit doubted that way, so
-    a unit is compared only when both sides are this plain.
-    """
-    found = ONE_UNIT.fullmatch(text.upper().strip(" ,."))
-    return re.sub("(?<![0-9])0+(?=[0-9])", "", found[1].replace("-", "")) if found else None
-
-
-def unit_behind(address: str) -> str | None:
-    """one_unit() of what an address line has behind its street, and "" when it has nothing there."""
-    line = address.upper().strip(" ,.")
-    street = split_unit(line)[0]
-    behind = line[len(street):].strip(" ,.") if line.startswith(street) and not split_unit(street)[1] else line      # PKWY D4 SUITE 344 has two
-    return one_unit(behind) if behind else ""
-
-
-def may_be_one_unit(one: str, other: str) -> bool:
-    """Whether two plain units may be the same: people leave out a letter of 110A, of PH-7 and of A1-B, or type only the letter of B-16."""
-    digits, others = (re.sub("[^0-9]", "", key) for key in (one, other))
-    return (digits == others or not digits or not others) and (one in other or other in one)
+def shows_unit(text: str, unit: str) -> bool:
+    """Whether an address shows the numbers of a typed unit, or its letter when it has none: STE110, BLDG 4-110 and 110/112 all show Suite 110. The house number is no unit."""
+    words = re.sub(r"\b(?:STE|SUITE|UNIT|BLDG|BUILDING|APT|APARTMENT|RM|ROOM|BAY|LOT|SPACE|SP|STORE|NO)\b", " ", unit.upper())
+    typed = re.findall("[0-9]+", words) or re.findall("[A-Z]+", words)
+    behind = {part.lstrip("0") for part in re.findall("[0-9]+|[A-Z]+", re.sub(r"^\s*[0-9]+", "", text.upper()))}
+    return all(part.lstrip("0") in behind for part in typed)
 
 
 # --- Sites and distances -------------------------------------------------------------------------

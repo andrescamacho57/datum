@@ -15,12 +15,12 @@ import pytest
 
 import report_fixtures as fx
 from datum import wording
-from datum.places import FakePlaces, one_unit, unit_behind, unit_typed
+from datum.places import FakePlaces, shows_unit, unit_typed
 from test_web import client_for, make, nobody_by_name
 from test_web_sites import CHAIN, MIAMI, MIDDLES, STORE, cards, words
 
 COMPANY = next(company for company in fx.load_companies() if company.document_number == CHAIN)          # INVENTED AIR CONDITIONING, LLC, in Boynton Beach
-UNIT, ZIP, NOTICE = wording.UNIT_MAY_BE_DIFFERENT, wording.ZIP_MAY_BE_DIFFERENT, "No address on this page has the ZIP code"
+UNIT, ZIP, NOTICE = wording.CHECK_THE_UNIT, wording.ZIP_MAY_BE_DIFFERENT, "No address on this page has the ZIP code"
 
 
 def at(line="1016 INVENTED BLVD UNIT 110", second=None, **changes):
@@ -47,71 +47,41 @@ def both(*arguments, **typed):
 # --- The unit ------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("typed", [{"street": "1016 invented blvd", "unit": "suite 999"}, {"street": "1016 Invented Boulevard Suite 999"}])
-def test_another_unit_at_the_right_street_is_said_on_the_card_and_on_the_report(typed):
+def test_a_unit_that_no_address_shows_is_put_beside_the_one_on_record_on_the_card_and_on_the_report(typed):
     assert both(at(), **typed) == [f"{UNIT} You typed Suite 999. The state has 1016 Invented Blvd Unit 110."]
 
 
-@pytest.mark.parametrize("line, second, typed", [
-    ("1016 INVENTED BLVD UNIT 110", None, "suite 110"), ("1016 INVENTED BLVD #110", None, "ste 110"), ("1016 INVENTED BLVD", "SUITE 110", "#110"),
-    ("1016 INVENTED BLVD BLDG 4 STE 200", None, "suite 200"), ("1016 INVENTED BLVD BLDG 4-200", None, "suite 200"), ("1016 INVENTED BLVD STE A-1", None, "suite A1"),
-    ("1016 INVENTED BLVD STE 100-120", None, "suite 110"), ("1016 INVENTED BLVD STE 110 & 112", None, "suite 112"), ("1016 INVENTED BLVD", "SUITE 0110", "suite 110"),
-    ("1016 INVENTED BLVD", "STE110", "suite 110"), ("1016 INVENTED BLVD UNIT110", None, "suite 110"), ("1016 INVENTED BLVD STE.110", None, "suite 110"), ("1016 INVENTED BLVD", "STE 110/112", "suite 112"),
-    ("1016 INVENTED BLVD STE 110,112", None, "suite 112"), ("1016 INVENTED BLVD STE 100 THRU 120", None, "suite 110"), ("1016 INVENTED BLVD STE 110-12", None, "suite 111"), ("1016 INVENTED BLVD STE A-D", None, "suite B"),
-    ("1016 INVENTED BLVD STE 110 A", None, "suite 110A"), ("1016 INVENTED BLVD STE A-01", None, "suite A1"), ("1016 INVENTED BLVD BLDG 4 STE 200", None, "suite 4-200"), ("1016 INVENTED BLVD STE 200", None, "building 4 suite 200"),
-    ("1016 INVENTED BLVD", "110", "suite 110"), ("1016 INVENTED BLVD", "200B", "suite 200B"), ("1016 INVENTED BLVD", "110 BLDG 4", "suite 110"), ("1016 INVENTED BLVD STE 200", "110", "suite 110"),
-    ("1016 INVENTED BLVD STE A1-A5", None, "suite A3"), ("1016 INVENTED BLVD STE 101A-101D", None, "suite 101B"), ("1016 INVENTED BLVD STE 110A-C", None, "suite 110B"), ("1016 INVENTED BLVD STE 110 A&B", None, "suite 110B"),
-    ("1016 INVENTED BLVD STE #101-#105", None, "suite 103"), ("1016 INVENTED BLVD STE 5 BLDG D", None, "suite D-5"), ("1016 INVENTED BLVD STE 110", None, "suite 110-112"), ("1016 INVENTED BLVD BLDG 4 STE 5", None, "suite 5 bldg 4"),
-    ("1016 INVENTED BLVD STE 110A", None, "suite 110"), ("1016 INVENTED BLVD #PH-7", None, "unit 7"), ("1016 INVENTED BLVD STE B-16", None, "suite B"), ("1016 INVENTED BLVD STE A1-B", None, "suite A1"), ("1016 INVENTED BLVD STE 110", None, "suite 110A"), ("1016 INVENTED BLVD D4", "SUITE 344", "suite D4"),   # a letter that somebody left out, and two units
-    ("1016 INVENTED BLVD BLDG 4", None, "suite 200"), ("1016-1020 INVENTED BLVD", None, "suite 5"), ("1016 INVENTED BLVD STE 200", None, "building 4"),       # a building and a range of house numbers are no unit
-    ("1016 INVENTED BLVD", "TOWER B SUITE 110", "suite 999"),     # the card can't show that second line, so there is nothing to put beside the typed one
-    ("1016 INVENTED BLVD", None, "suite 110"),                    # a record with no unit says nothing about one
-    ("1016 INVENTED BLVD UNIT 110", None, ""),                    # and nobody typed one
-])
-def test_no_line_when_a_record_may_have_the_unit_or_gives_none(line, second, typed):
-    assert both(at(line, second), street="1016 invented blvd", unit=typed) == []
+def test_the_line_asks_the_reader_to_check_and_calls_no_unit_another_one():
+    """Four reviews of Dec 26, 2026 found a right unit doubted by every rule that judged, because records leave it out, write it in words or give a range (decision d58)."""
+    assert UNIT == "Check the suite or unit."
+    said, = both(at(), street="1016 invented blvd", unit="suite 999")
+    assert "different" not in said and " not " not in said
+
+
+@pytest.mark.parametrize("line, second", [("1016 INVENTED BLVD", None), ("1016 INVENTED BLVD", "SUITE TWO"), ("1016 INVENTED BLVD", "INVENTED PLAZA")])
+def test_no_line_when_the_record_has_no_unit_to_compare(line, second):
+    """A record that leaves the unit out says nothing about the typed one, right or wrong."""
+    assert not [said for said in both(at(line, second), street="1016 invented blvd", unit="suite 2") if said.startswith(UNIT)]
 
 
 THERE = replace(STORE, street="1016 INVENTED BLVD", unit="8")          # another record of the company at the same street
 
 
 @pytest.mark.parametrize("line, second, typed", [
-    ("1016 INVENTED BLVD INVENTED PLAZA", "SUITE 110", "suite 110"), ("1016 INVENTED BLVD OFFICE 110", None, "suite 110"), ("1016 INVENTED BLVD NO 110", None, "suite 110"), ("1016 INVENTED BLVD S-110", None, "suite 110"),
-    ("1016 INVENTED BLVD SUITES 110-112", None, "suite 111"), ("1016 INVENTED BLVD SUTE 110", None, "suite 110"), ("INVENTED PLAZA, 1016 INVENTED BLVD", "SUITE 110", "suite 110"), ("1016 INVENTED RD", "SUITE 110", "suite 110"),
-    ("1016 INVENTED BLVD., 110", None, "suite 110"), ("1016 INVENTED BLVD PH 2", None, "#2"), ("1016 INVENTED BLVD SUITE TWO", None, "suite 2"), ("1016 INVENTED BLVD", "SUITE TWO", "suite 2"), ("1016 INVENTED BLVD", "SUITE A & B", "suite B"),
-    ("1016 INVENTED BLVD", "110", "suite 110"), ("1016 INVENTED BLVD", "SUITE 110", "suite 110"), ("1016 INVENTED BLVD STE A1-A5", None, "suite A3"),
+    ("1016 INVENTED BLVD UNIT 110", None, "suite 110"), ("1016 INVENTED BLVD #110", None, "ste 110"), ("1016 INVENTED BLVD", "SUITE 110", "#110"), ("1016 INVENTED BLVD", "STE110", "suite 110"),
+    ("1016 INVENTED BLVD BLDG 4 STE 200", None, "suite 200"), ("1016 INVENTED BLVD BLDG 4-200", None, "suite 200"), ("1016 INVENTED BLVD STE A-1", None, "suite A1"), ("1016 INVENTED BLVD", "SUITE 0110", "suite 110"),
+    ("1016 INVENTED BLVD", "110", "suite 110"), ("1016 INVENTED BLVD STE.110", None, "suite 110"), ("1016 INVENTED BLVD", "STE 110/112", "suite 112"), ("1016 INVENTED BLVD STE 101A-101D", None, "suite 101B"),
+    ("1016 INVENTED BLVD INVENTED PLAZA", "SUITE 110", "suite 110"), ("1016 INVENTED BLVD OFFICE 110", None, "suite 110"), ("INVENTED PLAZA, 1016 INVENTED BLVD", "SUITE 110", "suite 110"), ("1016 INVENTED RD", "SUITE 110", "suite 110"),
+    ("1016 INVENTED BLVD PH 2", None, "#2"), ("1016 INVENTED BLVD", "SUITE A & B", "suite B"), ("1016 INVENTED BLVD UNIT 110", None, ""),
 ])
-def test_a_right_unit_is_not_doubted_beside_another_record_at_the_same_street(line, second, typed):
-    """The third review of Dec 26, 2026 found these: the principal address could not be read, and the line then quoted the location's unit 8."""
-    assert both(at(line, second), [THERE], street="1016 invented blvd", unit=typed) == []
+@pytest.mark.parametrize("places", [(), (THERE,)])
+def test_no_line_when_an_address_of_the_company_shows_the_unit_or_none_was_typed(line, second, typed, places):
+    assert not [said for said in both(at(line, second), places, street="1016 invented blvd", unit=typed) if said.startswith(UNIT)]      # a line about the street may stand there
 
 
-def test_a_wrong_unit_gets_the_line_beside_another_record_at_the_same_street():
-    assert both(at("1016 INVENTED BLVD", "SUITE 110"), [THERE], street="1016 invented blvd", unit="suite 999") == [f"{UNIT} You typed Suite 999. Its location on record is at 1016 Invented Blvd Unit 8."]
-
-
-def test_a_foreign_postal_code_is_no_zip_code_to_quote():
-    assert ZIP not in pages(replace(at(), principal_zip="M5V 2T6"), city="Boynton Beach", zip_code="33101")[1]
-
-
-def test_a_typed_range_of_house_numbers_is_no_unit():
-    assert not any(line.startswith(UNIT) for line in both(at("1016 INVENTED BLVD STE 5"), street="1016-1020 invented blvd"))
-
-
-@pytest.mark.parametrize("line, typed", [("1016 INVENTED BLVD STE 110A", "suite 110B"), ("1016 INVENTED BLVD STE A1", "suite B1"), ("1016 INVENTED BLVD STE110", "suite 11"), ("1016 INVENTED BLVD APT B", "#C")])
-def test_another_plain_unit_gets_the_line(line, typed):
-    assert [said.startswith(UNIT) for said in both(at(line), street="1016 invented blvd", unit=typed)] == [True]
-
-
-def test_a_unit_on_the_second_address_line_is_the_one_that_is_compared():
-    assert both(at("1016 INVENTED BLVD", "SUITE 110"), street="1016 invented blvd", unit="#999") == [f"{UNIT} You typed #999. The state has 1016 Invented Blvd, Suite 110."]
-
-
-def test_a_unit_is_compared_with_the_location_the_card_begins_with():
+def test_the_line_has_the_location_the_card_begins_with():
     assert both(at("1 INVENTED WAY"), [STORE], street="100 invented plaza", unit="#9") == [f"{UNIT} You typed #9. Its location on record is at 100 Invented Plaza Unit 8."]
     assert both(at("1 INVENTED WAY"), [STORE], street="100 invented plaza", unit="#8") == []
-
-
-def test_no_line_when_another_location_of_the_company_there_has_the_unit():
     second = replace(STORE, place_id="9009", place_name="INVENTED AIR SUPPLY", name_key="INVENTED AIR SUPPLY", unit="9", citation="Florida food store permit 9009")
     assert both(at("100 INVENTED PLAZA UNIT 4"), [STORE, second], street="100 invented plaza", unit="#9") == []
 
@@ -125,17 +95,11 @@ def test_a_care_of_line_is_never_printed_for_its_unit():
     assert UNIT not in page and UNIT not in report
 
 
-@pytest.mark.parametrize("text, key", [
-    ("Suite 110", "110"), ("STE.110", "110"), ("ste110", "110"), ("#0110", "110"), ("Unit A-01", "A1"), ("apt b", "B"), ("STE 110A", "110A"),
-    ("STE 110-112", None), ("STE A1-A5", None), ("STE 110A&B", None), ("BLDG 4", None), ("SUITE 5 BLDG D", None), ("suite no. 5", None), ("110", None), ("2ND FLOOR", None), ("TOWER B SUITE 110", None),
+@pytest.mark.parametrize("text, unit, shown", [
+    ("1016 A BLVD UNIT 110", "suite 999", False), ("110 A BLVD UNIT 5", "suite 110", False), ("8 A BLVD UNIT 110", "#1", False), ("6001-24 A BLVD", "unit 24", True), ("1016 A BLVD STE B", "suite b", True), ("1016 A BLVD STE 8", "suite 08", True),
 ])
-def test_only_a_plain_unit_is_compared(text, key):
-    assert one_unit(text) == key
-
-
-@pytest.mark.parametrize("address, key", [("1016 A Blvd", ""), ("1016 A Blvd, Suite 110", "110"), ("1016 A Blvd BLDG 4 STE 200", None), ("6001-24 A BLVD", None), ("1016 A BLVD 110", None), ("9 STATE RD 13", "")])
-def test_what_an_address_has_behind_its_street(address, key):
-    assert unit_behind(address) == key
+def test_what_shows_a_unit(text, unit, shown):
+    assert shows_unit(text, unit) is shown
 
 
 @pytest.mark.parametrize("street, unit, typed", [("1 A St", "Suite 9", "Suite 9"), ("1 A St, Suite 9", "", "Suite 9"), ("1 A St #9", "", "#9"), ("6001-24 Argyle", "", "24"), ("1 A St", "", "")])
@@ -149,7 +113,7 @@ def test_a_zip_code_on_no_record_is_said_on_the_card_and_on_the_report_and_no_lo
     page, report = pages(at(), city="Boynton Beach", zip_code="33101")
     line = f"{ZIP} You typed ZIP code 33101. The state has ZIP code 33426."
     assert line in words(cards(page)[0]) and line in words(report) and NOTICE not in words(page)
-    assert "Name and place match" in words(cards(page)[0])        # the label and the order of the list are what they were (decision d57)
+    assert "Name and place match" in words(cards(page)[0])        # the label and the order of the list are what they were (decision d58)
 
 
 def test_a_wrong_zip_code_moves_no_company_behind_one_with_no_zip_code_on_record():
@@ -209,12 +173,19 @@ def test_after_an_address_search_the_report_shows_both_units_and_the_page_judges
     assert UNIT not in report
 
 
-@pytest.mark.parametrize("unit_on_the_roll", ["", "8"])
-def test_a_right_unit_gets_no_line_when_only_the_principal_address_has_it(unit_on_the_roll):
+def test_no_line_when_only_the_principal_address_shows_the_unit():
     """The tax roll often leaves the unit out, or has another one. The report shows the principal address too."""
-    home, there = at("100 INVENTED PLAZA UNIT 9"), replace(STORE, unit=unit_on_the_roll or None)
-    assert UNIT not in pages(home, [there], **{**BY_ADDRESS, "street": "100 invented plaza"}, unit="suite 9")[1]
-    assert (UNIT in pages(home, [there], **{**BY_ADDRESS, "street": "100 invented plaza"}, unit="suite 10")[1]) is bool(unit_on_the_roll)      # the line is about the location that was opened, so without a unit of its own there is none
+    home = at("100 INVENTED PLAZA UNIT 9")
+    for unit_on_the_roll in (None, "8"):
+        assert UNIT not in pages(home, [replace(STORE, unit=unit_on_the_roll)], **{**BY_ADDRESS, "street": "100 invented plaza"}, unit="suite 9")[1]
+        assert UNIT in pages(home, [replace(STORE, unit=unit_on_the_roll)], **{**BY_ADDRESS, "street": "100 invented plaza"}, unit="suite 10")[1]
+
+
+def test_no_line_when_another_location_on_the_same_report_shows_the_unit():
+    """The search by address keeps the lines written as the typed one, and the report lists the others too."""
+    pair = replace(STORE, place_id="9009", street="100 INVENTED PLAZA 110 & 112", unit=None, citation="Florida food store permit 9009")
+    assert UNIT not in address_report(at("1 INVENTED WAY"), [STORE, pair], street="100 invented plaza", unit="suite 112")
+    assert UNIT in address_report(at("1 INVENTED WAY"), [STORE, pair], street="100 invented plaza", unit="suite 113")
 
 
 def address_report(company, places, link=0, **typed):

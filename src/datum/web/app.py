@@ -99,8 +99,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException   # wha
 from datum import wording
 from datum.models import Fact, Identification, LocationInFront, SiteOnPage, read_extracted
 from datum.last_step import Reordered, last_step
-from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, label_group, on_second_line, only_fit, place_compared, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
-from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, location_in_front, registration_fact, site_for_page, sites_in_report, with_difference, with_its_unit, with_licenses, with_locations, with_reasons, with_unit_and_zip, zip_at_address
+from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, label_group, on_second_line, only_fit, place_compared, place_that_fits, sites_at, stands_alone, unit_typed, what_fits, with_sites, without_inactive
+from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, location_in_front, registration_fact, site_for_page, sites_in_report, with_difference, with_its_unit, with_licenses, with_locations, with_reasons, with_unit_and_zip, without_a_unit_it_shows, zip_at_address
 from datum.search import AddressMatches, Company, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, name_or_zip_code, search_kind, search_pool, shortlist
 from datum.web import limits, site_text
 from datum.web.ahead import Connections, Helpers
@@ -436,7 +436,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             """What the report of a company, or of one of the locations, compares with the typed unit and ZIP code."""
             number = site.document_number if site else company.document_number
             there = by_company.get(number, [])
-            return {"unit": unit, "addresses_there": tuple(with_its_unit(record) for one in there for record in one.records),
+            return {"unit": unit_typed(street, unit), "addresses_there": tuple(with_its_unit(record) for one in there for record in one.records),
                     "also_different": or_else(lambda: zip_at_address(company, site, there, zip_code, at.measured_from), ())}
 
         def here(document_number: str) -> tuple[tuple[SiteOnPage, ...], str]:
@@ -687,6 +687,8 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             with open_backends() as (_, report_backend, places_backend):
                 report = ReportBuilder(report_backend, today).build(document_number, identification)
                 report = report.model_copy(update={"sites": or_else(lambda: sites_in_report(places_backend, report.document_number, identification), None)})
+                if identification is not None and identification.unit:
+                    report = without_a_unit_it_shows(report, identification.unit)
         except CompanyNotFound:             # not the shape of a document number, or no such company: a plain 404
             return page(request, "message.html", status=404, heading=wording.NOT_FOUND_HEADING, message=wording.NOT_FOUND, form=False)
         except Exception as error:          # the database cannot be reached, or no source may be shown
