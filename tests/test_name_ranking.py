@@ -50,6 +50,10 @@ class FakeNameLookup:
         self.asked.append(column)
         return self.like([one for one in self.table if getattr(one, column) == place], name_key, 45)
 
+    def nearby(self, middle, name_key):
+        self.asked.append("nearby")
+        return self.like([one for one in self.table if one.zip5 in MIDDLES and ranking.miles_between(middle, MIDDLES[one.zip5]) <= ranking.MILES], name_key, 45)
+
     def anywhere(self, name_key, zip5):
         self.asked.append("anywhere")
         return self.like(self.table, name_key, 75)
@@ -105,6 +109,13 @@ def test_a_trade_name_registered_with_a_mailing_address_in_the_typed_zip_code_be
     others = [row(f"T{at}", "QUIK-FERN-A", "33101", "MIAMI", source="t", record_id=f"G{at}") for at in range(1, 5)]
     local = row("T9", "QUIK-FERN-A ORANGE PARK", source="m", record_id="G9")
     assert first([*others, local], "Quic Fern A", "32259", before=("T1", "T2", "T3", "T4", "T9"))[0] == "T9"
+
+
+def test_a_misspelled_chain_finds_its_store_in_a_neighboring_zip_code():
+    """Decision d54: such a note listed look-alikes from other parts of the state, because no store of the chain is in the typed ZIP code."""
+    store, far = row("T1", "QUILLFERN STORE #104947", "32256", "JACKSONVILLE", source="p", record_id="P1"), row("T2", "QUILTERN CARS LLC", "33101", "MIAMI")
+    assert first([store, far], "Quilern", "32259") == ["T1"]                    # the whole state is asked for closer names only, so without the places around nobody is found
+    assert first([store._replace(zip5="33101"), far], "Quilern", "32259") == []
 
 
 def test_an_inactive_company_stands_behind_an_active_one_of_the_same_name_and_is_still_listed():
@@ -240,6 +251,20 @@ def test_the_whole_state_is_asked_only_when_the_typed_place_gave_no_close_name_a
     assert not asked("TSS Group"), "a question about one short word and a common one reads 100,000 names"
 
 
+def test_the_places_around_are_asked_only_when_the_typed_place_gave_no_close_name():
+    rows = [row("T1", "QUILL & FERN LLC")]
+
+    def asked(name, zip_code="", city=""):
+        lookup = FakeNameLookup(rows)
+        ranking.find(lookup, read_fields(lookup, name, city, zip_code))
+        return "nearby" in lookup.asked
+    assert asked("Quill Fern", "32256") and asked("Quill Fern", city="Miami")
+    assert not asked("Quill Fern", "32259"), "it stands in the typed ZIP code"
+    assert not asked("Quill Fern"), "no place was typed"
+    assert not asked("Quill Fern", "99999"), "nobody knows where this ZIP code is"
+    assert not asked("TSS Group", "32259"), "a short word and a common one read too many names"
+
+
 def test_the_weights_file_holds_one_weight_for_each_measure():
     kept = json.loads(ranking.WEIGHTS_FILE.read_text(encoding="utf-8"))["weights"]
     assert list(kept) == [*ranking.MEASURES, *("*".join(pair) for pair in ranking.TOGETHER)]
@@ -278,6 +303,19 @@ def test_nothing_typed_is_ever_part_of_a_question_and_every_column_is_one_the_lo
     assert conn.asked and all("ZQX" not in sql and (sql.count("%s") or len(set(re.findall(r"%\((\w+)\)s", sql)))) == len(values) for sql, values in conn.asked)
     assert set(ranking.ROW_COLUMNS) <= {column for column, *_ in NAME_PLACES_COLUMNS}
     assert set(TRADE_NAME_COLUMNS) <= set(TradeName.__dataclass_fields__)
+
+
+def test_the_places_around_are_the_zip_codes_within_the_miles_and_nothing_typed_is_part_of_the_question():
+    class Middles(Connection):
+        def fetchall(self):
+            return [(zip5, *position) for zip5, position in MIDDLES.items()] if "company_zip_middles" in self.asked[-1][0] else []
+    conn = Middles()
+    assert PostgresNameLookup(conn).nearby(MIDDLES["32259"], "ZQX'; DROP") == []
+    middles, *questions = conn.asked
+    assert [values[0] for _, values in questions] == [["32259", "32256"]] * 2   # Miami is 300 miles away
+    assert [values[1] for _, values in questions] == ["ZQX'; DROP", "ZQX';DROP"]
+    assert all("ZQX" not in sql and sql.count("%s") == len(values) and " order by " in sql for sql, values in questions)
+    assert not PostgresNameLookup(conn).nearby((0.0, 0.0), "QUILL FERN") and len(conn.asked) == 4       # with no ZIP code around, only the middles are read
 
 
 def test_the_loose_comparison_of_the_whole_state_is_put_back_for_the_questions_after_it():
