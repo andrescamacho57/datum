@@ -421,7 +421,9 @@ def place_typed(backend: PlacesBackend, places: list[Place], city: str, zip_code
     if not (zip_code or city.strip()):
         return Typed(street=street)
     zip_codes = sorted({place.zip5 or place.near_zip5 for place in places if (place.zip5 or place.near_zip5) and place.latitude is None} | ({zip_code} if zip_code else set()))
-    return Typed(city, zip_code, street, backend.middles(zip_codes, city))
+    # Asked apart, because a search needs the middle of its one city several times, each time beside other ZIP codes, and web/ahead.py asks no question twice.
+    middles = (backend.middles(zip_codes, "") if zip_codes else {}) | (backend.middles([], city) if city.strip() else {})
+    return Typed(city, zip_code, street, middles)
 
 
 def streets_as_typed(places: list[Place], typed: Typed, typed_road: Road) -> set[str]:

@@ -2435,6 +2435,12 @@ class SlowConnection:
     def transaction(self):
         return "a savepoint"
 
+    def rollback(self):
+        raise ConnectionError("not kept for another search, so that every test counts its own questions")
+
+    def close(self):
+        pass
+
 
 def test_every_question_of_a_search_gets_only_the_time_the_ones_before_it_left():
     # Fails if each question gets the full time again: a search of many slow questions would then have no limit at all.
@@ -2462,22 +2468,31 @@ def test_a_step_the_search_can_do_without_stops_before_the_search_does():
         limited.stopping_after(12).execute("too late")
 
 
+def always(conn):
+    """Stands in for psycopg.connect: everybody gets this one connection."""
+    return lambda dsn, **settings: conn
+
+
 def test_the_real_start_gives_the_last_step_less_time_than_the_search(monkeypatch):
     # Fails if the step gets the whole search's time: a slow one would then leave nothing for the steps behind it, and the page would fail.
     import sys
     import types
-    from contextlib import nullcontext
 
     import anthropic
     import psycopg
 
+    from datum.last_step import LAST_STEP_SECONDS
+
     monkeypatch.setitem(sys.modules, "datum.extract", types.SimpleNamespace(extract_fields=None))
     monkeypatch.setattr(anthropic, "Anthropic", lambda **options: object())
-    monkeypatch.setattr(psycopg, "connect", lambda dsn: nullcontext(types.SimpleNamespace(execute=lambda *question: None)))
+    asked_for = []
+    monkeypatch.setattr(psycopg, "connect", lambda dsn, **settings: asked_for.append(settings) or types.SimpleNamespace(execute=lambda *question: None, rollback=lambda: None))
     monkeypatch.setattr(web, "create_app", lambda code, extract, open_backends, **settings: open_backends)
     with web.create_app_from_environment()() as (search_backend, *_):
+        # Fails if a database that is gone without a word can hold a page for minutes, or if a plan is kept from one name to the next.
+        assert asked_for == [{"prepare_threshold": None, "connect_timeout": 5, "tcp_user_timeout": 5000}]
         whole, step = search_backend.conn, search_backend.name_lookup.conn
-        assert step.conn is whole.conn and step.ends == whole.began + web.LAST_STEP_SECONDS < whole.ends
+        assert step.conn is whole.conn and step.ends == whole.began + LAST_STEP_SECONDS < whole.ends
 
 
 def test_less_than_a_millisecond_left_is_no_time_left():
@@ -2507,8 +2522,11 @@ def test_the_real_app_stops_a_search_that_takes_too_long_and_limits_the_report_p
     import anthropic
     import psycopg
 
+    from datum.web import ahead
+
     conn = SlowConnection(Clock(), error=StoppedByPostgres(PRIVATE[0]))
-    monkeypatch.setattr(psycopg, "connect", lambda dsn: conn)
+    monkeypatch.setattr(psycopg, "connect", always(conn))
+    monkeypatch.setattr(ahead, "questions_ahead", lambda read: [])         # the search's own questions are counted here. tests/test_ahead.py has the helpers' ones
     monkeypatch.setitem(sys.modules, "datum.extract", types.SimpleNamespace(extract_fields=lambda client, note: dict(FIELDS)))
     monkeypatch.setattr(anthropic, "Anthropic", lambda **options: object())
     monkeypatch.setenv("APP_ACCESS_CODE", CODE)

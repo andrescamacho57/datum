@@ -23,7 +23,7 @@ from datum.places import AT_THE_ADDRESS, IN_THE_PLACE, FakePlaces, Found, Postgr
 from datum.report_builder import MOST_IN_FOLD, ZIP_REACH, FakeReportBackend, candidate_for_page, is_nearest, shown_zip, site_for_page, with_difference, with_locations
 from datum.search import MOST_BY_ONE_NAME, FakeBackend, TradeName, evidence, everyone_by_that_name, name_key, rank, same_city
 from datum.web.limits import TimeLimited
-from test_web import client_for, make, nobody_by_name
+from test_web import client_for, make, nobody_by_name, always
 
 CHAIN = fx.LIEN_COMPANY                     # INVENTED AIR CONDITIONING, LLC, active, principal address in Boynton Beach
 MIDDLES = {"33426": (26.53, -80.08), "33101": (25.77, -80.20), "MIAMI": (25.77, -80.20)}
@@ -114,23 +114,20 @@ def test_an_address_is_labelled_once_for_the_eye_or_for_the_ear():
 
 def test_the_real_app_reads_the_locations_from_postgres(monkeypatch):
     class Connection:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *error):
-            return False
-
         def execute(self, *asked):
             return self
+
+        def rollback(self):
+            pass
 
     opened = []
     monkeypatch.setitem(sys.modules, "datum.extract", types.SimpleNamespace(extract_fields=None))   # the real one reads the local secrets file
     monkeypatch.setattr("anthropic.Anthropic", lambda **options: object())
-    monkeypatch.setattr("psycopg.connect", lambda *asked, **options: Connection())
+    monkeypatch.setattr("psycopg.connect", always(Connection()))
     monkeypatch.setattr(web, "create_app", lambda code, extract, open_backends, **settings: opened.append(open_backends))
     web.create_app_from_environment()
     with opened[0]() as (_, _, places_backend):
-        assert isinstance(places_backend, PostgresPlaces) and isinstance(places_backend.conn, TimeLimited)   # the locations share the search's 20 seconds
+        assert isinstance(places_backend._backend, PostgresPlaces) and isinstance(places_backend.conn, TimeLimited)   # the locations share the search's 20 seconds
 
 
 def test_with_no_place_typed_the_locations_stand_in_a_closed_fold_and_the_page_says_how_to_find_the_nearest():

@@ -98,12 +98,12 @@ from starlette.exceptions import HTTPException as StarletteHTTPException   # wha
 
 from datum import wording
 from datum.models import Fact, Identification, SiteOnPage, read_extracted
-from datum.name_ranking import PostgresNameLookup
-from datum.last_step import LAST_STEP_SECONDS, Reordered, last_step
+from datum.last_step import Reordered, last_step
 from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, label_group, on_second_line, only_fit, place_compared, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
 from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_reasons
 from datum.search import AddressMatches, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, name_or_zip_code, search_kind, search_pool, shortlist, trade_name_evidence
 from datum.web import limits, site_text
+from datum.web.ahead import Connections, Helpers
 
 HERE = Path(__file__).resolve().parent                     # src/datum/web/
 EASTERN = ZoneInfo("America/New_York")                      # python:3.12-slim carries the time zone files, so the image needs no package for this
@@ -519,6 +519,8 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             return by_address(request, street, city, zip_code, extracted.unit)
         try:
             with timed(request, "companies"), open_backends() as (search_backend, report_backend, places_backend):
+                if ask_ahead := getattr(search_backend, "ask_ahead", None):
+                    ask_ahead(extracted)    # the slow questions, side by side (web/ahead.py). The steps below ask as if nobody had
                 business_name, zip_code = name_or_zip_code(search_backend, business_name, zip_code, extracted.name_with_zip)
                 if asked:                   # the question stays, and the active companies that go by those very words stand under it (decision d50)
                     pool = companies_that_go_by(search_backend, business_name, city, street, zip_code)
@@ -690,19 +692,14 @@ def create_app_from_environment() -> FastAPI:
     import psycopg                          # the Postgres driver
 
     from datum.extract import extract_fields   # importing it loads the local secrets file into the environment, so it comes BEFORE the code is read
-    from datum.places import PostgresPlaces
-    from datum.report_builder import PostgresReportBackend
-    from datum.search import PostgresBackend
 
     access_code = os.environ.get("APP_ACCESS_CODE", "")
     dsn = os.environ.get("DATUM_PG_DSN", "dbname=datum_dev")
     claude = anthropic.Anthropic()          # reads ANTHROPIC_API_KEY
 
-    @contextmanager
-    def open_backends():
-        with psycopg.connect(dsn) as conn:  # one connection per request, closed when the request is answered
-            conn = limits.TimeLimited(conn)
-            yield PostgresBackend(conn, PostgresNameLookup(conn.stopping_after(LAST_STEP_SECONDS))), PostgresReportBackend(conn), PostgresPlaces(conn)
+    # prepare_threshold: a question is planned for its own values each time. A plan kept for "any name" can be a slow one for this name.
+    # tcp_user_timeout: when the database's machine is gone without a word, a kept connection says so after 5 seconds and not after 15 minutes.
+    open_backends = Helpers(Connections(lambda: psycopg.connect(dsn, prepare_threshold=None, connect_timeout=5, tcp_user_timeout=5000))).open_backends
 
     local_only = not other_machines_allowed(os.environ.get("APP_ALLOW_OTHER_MACHINES"))
     caps = limits.caps_from(limits.settings_from_environment(os.environ))   # read before the app is built, so a bad setting stops the start
