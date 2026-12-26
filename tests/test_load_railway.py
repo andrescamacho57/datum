@@ -66,7 +66,7 @@ def test_an_address_that_allows_no_encryption_loads_nothing_and_a_strong_one_is_
 
 
 @pytest.mark.parametrize("args, typed", [((), None), ((TARGET, "extra"), None), (("dbname=datum_dev",), None),
-                                         ((TARGET, "--only-places"), None), (("--only-name-lookup",), None), (("https://example.invalid",), None), (("",), None), (("-",), "dbname=datum_dev\n"), (("-",), "")])
+                                         ((TARGET, "--only-licenses"), None), (("--only-name-lookup",), None), (("https://example.invalid",), None), (("",), None), (("-",), "dbname=datum_dev\n"), (("-",), "")])
 def test_anything_but_one_postgres_address_loads_nothing(stand_ins, args, typed):
     env, record = stand_ins
     done = run(env, *args, typed=typed)
@@ -105,3 +105,15 @@ def test_the_lookup_tables_alone_need_no_exported_files(stand_ins, tmp_path):
     done = run({**env, "DATUM_LOAD_EXPORT_DIR": str(tmp_path / "nowhere")}, "-", "--only-name-lookup", typed=TARGET + "\n")
     assert done.returncode == 0 and "should be the same" in done.stdout
     assert " --only-name-lookup  DSN=" in calls_of(record)[1] and "--only-name-lookup" not in calls_of(record)[0]
+
+
+def test_the_stores_alone_need_their_exported_files_and_a_failure_does_not_promise_that_nothing_changed(stand_ins, tmp_path):
+    env, record = stand_ins
+    missing = run({**env, "DATUM_LOAD_EXPORT_DIR": str(tmp_path / "nowhere")}, "-", "--only-places", typed=TARGET + "\n")
+    assert missing.returncode == 1 and "31_export_places.sql" in missing.stderr and not record.exists()
+    done = run(env, "-", "--only-places", typed=TARGET + "\n")
+    assert done.returncode == 0 and "'Snowflake exported' count" in done.stdout and "lookup tables" in done.stdout
+    assert " --only-places  DSN=" in calls_of(record)[1] and "--only-places" not in calls_of(record)[0]
+    # The loader swaps the stores in before it builds the lookup tables, so a stop can leave them live.
+    stopped = run({**env, "FAIL_LOADER": "1"}, "-", "--only-places", typed=TARGET + "\n")
+    assert stopped.returncode == 1 and "Unless it says that company_places is loaded and live" in stopped.stderr
