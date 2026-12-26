@@ -310,7 +310,8 @@ SPOKEN = {                                  # what a browser hears, and what the
     "Culvers 3 2 2 2 3": "Culvers 32223", "Culvers three two two two three": "Culvers 32223", "Firehouse Subs 3 2256": "Firehouse Subs 32256",
     "85 86 Palm Parkway": "8586 Palm Parkway", "3 300 Publix corporate Parkway Lakeland": "3300 Publix corporate Parkway Lakeland", "85 86 Palm Parkway 3 2836": "8586 Palm Parkway 32836",
     "24 7 Towing Ocala": "24 7 Towing Ocala", "84 Lumber 32224": "84 Lumber 32224", "Studio 54 3 2 2 5 6": "Studio 54 32256", "Pier 1 Tampa": "Pier 1 Tampa", "Five Guys 32256": "Five Guys 32256",
-    "Lowe's 3224": "Lowe's 3224", "V Pizza, 32259.": "V Pizza, 32259",
+    "Lowe's 3224": "Lowe's 3224", "24 7 Towing St Augustine": "24 7 Towing St Augustine", "1 2 3 Movers St Cloud 32256": "1 2 3 Movers St Cloud 32256", "100 40 Street Miami": "100 40 Street Miami",
+    "Motel 6 1200": "Motel 6 1200", "Pier 1 2256": "Pier 1 2256", "24 7 Towing Main Street": "24 7 Towing Main Street", "1 800 Flooring Kings Road": "1 800 Flooring Kings Road", "V Pizza, 32259.": "V Pizza, 32259",
 }
 
 

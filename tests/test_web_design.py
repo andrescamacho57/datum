@@ -539,22 +539,23 @@ def test_the_microphone_writes_what_it_heard_and_never_reads_the_box_sends_anyth
                       "MediaRecorder", "getUserMedia", "submit(", "requestSubmit", ".click(", "preventDefault", "stopPropagation", "returnValue", "return false", "disabled", "`", "'"):
         assert forbidden not in code, forbidden
     texts = re.findall(r"\"([^\"]*)\"", code)
-    assert [text for text in texts if " " in text] == ["use strict", " ", " "]                      # every other piece of text is a name, a number or a word for a digit: it holds no sentence
+    pattern = [text for text in texts if "\\d" in text or text == ")[a-z].* "]                       # the two pieces of the pattern for a house number
+    assert len(pattern) == 2 and [text for text in texts if " " in text and text not in pattern] == ["use strict", " ", " "]   # every other piece of text is a name, a street word or a digit: it holds no sentence
     form = (WEB / "templates" / "_form.html").read_text()
     said = set(re.findall(r'(data-[a-z]+)="\{\{ w\.VOICE_[A-Z]+ \}\}"', form))
-    assert said == {text for text in texts if text.startswith("data-")} and len(said) == 8         # each sentence it can ask for is on the button, and each on the button is used
+    assert said == {text for text in texts if text.startswith("data-")} and len(said) == 9         # each sentence it can ask for is on the button, and each on the button is used
     assert '<button type="button" class="mic" hidden ' in form and code.count("button.hidden = false") == 1   # a browser that can't listen, or runs no script, never shows it
     assert code.index("if (!Listener || !button || !window.isSecureContext) { return; }") < code.index("addEventListener")   # and it stops there, before it changes anything
-    listed = [line for line in code.splitlines() if "listen()" in line and "function" not in line.split("listen()")[0].split("{")[-1]]
-    assert len(listed) == 1 and "else { listen(); }" in listed[0]                                   # it starts from one place only, the tap
+    assert len(re.findall(r"\blisten\b", code)) == 2 and "if (current) { current.halt(); } else { listen(); }" in code   # its definition and one use: it starts from the tap and from nothing else
+    assert "focus" not in code                                                                      # the keyboard's place never moves, so the next key can't send words that nobody has read
     assert [path.name for path in TEMPLATES if "voice.js" in path.read_text()] == ["_form.html"]
 
 
 def test_the_words_of_the_microphone_are_typed_out_here_and_say_nothing_about_a_company():
-    words = (wording.VOICE_START, wording.VOICE_STOP, wording.VOICE_ASKING, wording.VOICE_LISTENING, wording.VOICE_CHECK, wording.VOICE_NOTHING, wording.VOICE_BLOCKED, wording.VOICE_UNABLE)
+    words = (wording.VOICE_START, wording.VOICE_STOP, wording.VOICE_ASKING, wording.VOICE_LISTENING, wording.VOICE_CHECK, wording.VOICE_NOTHING, wording.VOICE_BLOCKED, wording.VOICE_MISSING, wording.VOICE_UNABLE)
     assert words == ("Speak your search", "Stop listening", "Starting the microphone. If your browser asks, allow it.", "Listening. Say the business's name and where it is.",
                      "Check the words, then tap Search.", "Nothing was heard. Tap the microphone and try again, or type the name.",
-                     "The microphone is off for this page. Allow it in your browser's settings, or type the name.",
+                     "The microphone is off for this page. Allow it in your browser's settings, or type the name.", "No microphone was found. Type the name instead.",
                      "This browser can't listen right now. Type the name, or use the microphone key on your phone's keyboard.")
     assert not re.search(r"\b(" + "|".join(W4_WORDS) + ")", " ".join(words), re.IGNORECASE)
 
