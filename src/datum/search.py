@@ -474,7 +474,10 @@ def city_key(city: str) -> str:
     an accent stays a letter, where name_key() would cut the word at it: "Miamí" must not
     become "MIAM", which is the start of another city's name.
     """
-    return " ".join(one_saint("".join(letter if letter.isalnum() else " " for letter in city.upper()).split()))
+    key = city.upper()
+    if not key.replace(" ", "").isalnum():                         # most towns on record are letters and spaces, and one search compares thousands of them
+        key = "".join(letter if letter.isalnum() else " " for letter in key)
+    return " ".join(one_saint(key.split()))
 
 
 def city_matches(given_city: str, company_city: str | None) -> bool:
@@ -502,6 +505,8 @@ def long_form(city: str | None) -> str:
 
 def same_city(typed: str, on_record: str | None) -> bool:
     """city_matches(), and "Fort Pierce" is FT PIERCE."""
+    if not typed.strip():                                          # with no city typed none agrees. A chain's stores ask this 28,000 times
+        return False
     return city_matches(typed, on_record) or city_matches(long_form(typed), long_form(on_record))
 
 

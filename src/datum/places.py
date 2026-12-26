@@ -560,6 +560,8 @@ def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = 
     in_city = NEAR_THE_PLACE if zip_code else IN_THE_PLACE     # the ZIP code is the more exact of the two
     from_the_zip = found.measured_from == zip_code             # with nothing on record in the typed ZIP code, distances run from the city, and "near" then says nothing about the ZIP code
 
+    in_typed_city = lru_cache(None)(lambda town: same_city(city, town))     # for this one call, so nothing that was typed stays in the app's memory. A chain has hundreds of stores in one town
+
     without_apostrophes = typed_words(name_key(re.sub("['\u2019]", "", business_name)))
     closed_up = set(without_apostrophes)                       # as the mart writes a site's name: OREILLY for O'REILLY
     twice = {word: without_apostrophes.count(word) for word in closed_up if without_apostrophes.count(word) > 1}    # a typed "L & L" is not L C G
@@ -581,7 +583,7 @@ def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = 
         return AT_THE_ADDRESS if agrees or not typed.is_given or near and not city.strip() else NEAR_THE_PLACE if near else ELSEWHERE
 
     def holds(site: Site) -> bool:
-        return typed.holds(site) or any(same_city(city, record.city) for record in site.records)
+        return typed.holds(site) or any(in_typed_city(record.city) for record in site.records)
 
     def of_site(site: Site) -> int:
         if any(zip_code and record.zip5 == zip_code for record in site.records):
@@ -608,7 +610,7 @@ def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = 
 
     def fit(candidate: Candidate) -> Fit:
         company, number = candidate.company, candidate.company.document_number
-        in_the_city = same_city(city, company.principal_city)
+        in_the_city = in_typed_city(company.principal_city)
         by_own_name = holds_it(company.entity_name)
         named = by_own_name or candidate.trade_name is not None and holds_it(candidate.trade_name.trade_name)
         by_name = tuple(site for site in found.by_name.get(number, ()) + found.sites.get(number, ()) if site_holds_it(site))

@@ -162,6 +162,17 @@ def test_a_typed_street_is_never_kept():
     assert kept == road_on_record.cache_info().currsize == 2
 
 
+def test_a_town_is_compared_once_however_many_stores_a_chain_has_there(monkeypatch):
+    # Publix has about 900 locations. Comparing the town of each one again and again took half of its search.
+    asked, real = [], places_module.same_city
+    monkeypatch.setattr(places_module, "same_city", lambda typed, on_record: asked.append(on_record) or real(typed, on_record))
+    owner = company("P1", "QUILL FERN INC")
+    found = found_for("quill fern", [owner], [place(f"p{n}", "QUILL FERN", "P1", street=f"{n} INVENTED BLVD", city="OCALA") for n in range(1, 40)], city="Miami")
+    asked.clear()
+    assert not what_fits(found, "quill fern", "Miami")["P1"].agrees
+    assert sorted(asked) == ["BOSTON", "OCALA"]
+
+
 def test_the_app_takes_streets_and_store_numbers_apart_with_the_lists_of_the_mart():
     macros = (REPO_ROOT / "pipeline" / "macros" / "place_matching.sql").read_text(encoding="utf-8")
     listed = {short: re.findall("[A-Z]+", spellings) for short, spellings in re.findall(r"'([A-Z]+)': \[([^\]]*)\]", macros)}
