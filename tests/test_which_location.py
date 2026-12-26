@@ -98,7 +98,7 @@ def test_a_card_asks_nothing_when_one_location_fits_best(places, typed):
 
 def test_a_road_with_several_locations_on_it_is_asked_about_too():
     _, card = search(STORE, SECOND, THIRD, zip_code="", street="Other Rd")
-    assert "This company has locations by the name you typed at 2 addresses on that street. Which one do you mean?" in words(card)
+    assert "This company has locations by the name you typed at 2 addresses on a street with the name you typed. Which one do you mean?" in words(card)
     assert len(choices(card)) == 2
 
 
@@ -144,6 +144,7 @@ def test_two_towns_and_two_sides_of_a_city_are_two_addresses():
     towns = [fx.a_location(str(9300 + n), f"INVENTED AIR #{n}", CHAIN, street, zip5=zip5, city=city)
              for n, (street, zip5, city) in enumerate((("100 MAIN ST", ZIP, "BOYNTON BEACH"), ("100 MAIN ST", "33101", "MIAMI"), ("200 MAIN ST", "33601", "TAMPA")), start=1)]
     assert len(choices(search(*towns, zip_code="", street="Main St")[1])) == 3 and len(choices(search(*towns[:2], zip_code="", street="Main St")[1])) == 2
+    assert "at 2 addresses on a street with the name you typed." in words(search(*towns[:2], zip_code="", street="Main St")[1])      # two towns have two streets of that name
     sides = [fx.a_location("9310", "INVENTED AIR #7", CHAIN, "100 NW 7TH AVE"), fx.a_location("9311", "INVENTED AIR #8", CHAIN, "100 SW 7TH ST")]
     assert len(choices(search(*sides)[1])) == 2
 
