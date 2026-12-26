@@ -15,8 +15,8 @@ code,official_title,one,many,names_checked,names_that_fit
 236118,Residential Remodelers,a home remodeling contractor,,1072,921
 236210,Industrial Building Construction,an industrial building contractor,,327,304
 236220,Commercial and Institutional Building Construction,a commercial building contractor,,640,587
-237110,Water and Sewer Line and Related Structures Construction,a water and sewer line contractor,,128,104
-237130,Power and Communication Line and Related Structures Construction,a power and communication line contractor,,26,25
+237110,Water and Sewer Line and Related Structures Construction,a water or sewer line contractor,,128,104
+237130,Power and Communication Line and Related Structures Construction,a power or communication line contractor,,26,25
 237210,Land Subdivision,a land development company,,278,258
 237310,"Highway, Street, and Bridge Construction",a road or paving contractor,,212,209
 238110,Poured Concrete Foundation and Structure Contractors,a concrete contractor,,584,583
@@ -28,10 +28,10 @@ code,official_title,one,many,names_checked,names_that_fit
 238170,Siding Contractors,a siding or gutter contractor,,91,90
 238210,Electrical Contractors and Other Wiring Installation Contractors,an electrical or wiring contractor,,2189,2159
 238220,"Plumbing, Heating, and Air-Conditioning Contractors","a plumbing, heating or air conditioning contractor",,3047,2996
-238310,Drywall and Insulation Contractors,a drywall and insulation contractor,,594,591
+238310,Drywall and Insulation Contractors,a drywall or insulation contractor,,594,591
 238320,Painting and Wall Covering Contractors,a painting contractor,,1340,1330
 238330,Flooring Contractors,a flooring contractor,,786,784
-238340,Tile and Terrazzo Contractors,a tile and stone contractor,,561,556
+238340,Tile and Terrazzo Contractors,a tile or stone contractor,,561,556
 238350,Finish Carpentry Contractors,a finish carpentry contractor,,855,829
 238390,Other Building Finishing Contractors,a building finishing contractor,,295,282
 238910,Site Preparation Contractors,a site preparation contractor,,440,419
@@ -44,17 +44,17 @@ code,official_title,one,many,names_checked,names_that_fit
 325412,Pharmaceutical Preparation Manufacturing,a drug manufacturer,,24,13
 327310,Cement Manufacturing,a cement manufacturer,,22,15
 327320,Ready-Mix Concrete Manufacturing,a ready-mix concrete company,,30,27
-327331,Concrete Block and Brick Manufacturing,a concrete block and brick manufacturer,,26,21
+327331,Concrete Block and Brick Manufacturing,a concrete block or brick manufacturer,,26,21
 327390,Other Concrete Product Manufacturing,a concrete products manufacturer,,34,24
-327991,Cut Stone and Stone Product Manufacturing,a stone countertop and stone products maker,,81,75
+327991,Cut Stone and Stone Product Manufacturing,a cut stone or stone products maker,,81,75
 332312,Fabricated Structural Metal Manufacturing,a structural metal fabricator,,39,34
-332321,Metal Window and Door Manufacturing,a metal window and door manufacturer,,62,59
+332321,Metal Window and Door Manufacturing,a metal window or door manufacturer,,62,59
 332322,Sheet Metal Work Manufacturing,a sheet metal shop,,17,12
 332710,Machine Shops,a machine shop,,96,73
 336413,Other Aircraft Parts and Auxiliary Equipment Manufacturing,an aircraft parts manufacturer,,35,26
 336611,Ship Building and Repairing,a ship builder or ship repair company,,156,151
 336612,Boat Building,a boat builder,,108,101
-337110,Wood Kitchen Cabinet and Countertop Manufacturing,a kitchen cabinet and countertop maker,,362,324
+337110,Wood Kitchen Cabinet and Countertop Manufacturing,a kitchen cabinet or countertop maker,,362,324
 339112,Surgical and Medical Instrument Manufacturing,a medical instrument manufacturer,,46,37
 339116,Dental Laboratories,a dental laboratory,,235,228
 339950,Sign Manufacturing,a sign maker,,286,277
@@ -63,43 +63,43 @@ code,official_title,one,many,names_checked,names_that_fit
 423130,Tire and Tube Merchant Wholesalers,a tire wholesaler,,89,87
 423210,Furniture Merchant Wholesalers,a furniture wholesaler,,56,49
 423220,Home Furnishing Merchant Wholesalers,a home furnishings wholesaler,,44,27
-423310,"Lumber, Plywood, Millwork, and Wood Panel Merchant Wholesalers",a lumber and wood products wholesaler,,104,90
-423320,"Brick, Stone, and Related Construction Material Merchant Wholesalers",a brick and stone supplier,,72,66
+423310,"Lumber, Plywood, Millwork, and Wood Panel Merchant Wholesalers",a lumber or wood products wholesaler,,104,90
+423320,"Brick, Stone, and Related Construction Material Merchant Wholesalers",a brick or stone supplier,,72,66
 423330,"Roofing, Siding, and Insulation Material Merchant Wholesalers",a roofing materials supplier,,54,44
 423390,Other Construction Material Merchant Wholesalers,a construction materials supplier,,77,59
 423430,Computer and Computer Peripheral Equipment and Software Merchant Wholesalers,a computer equipment wholesaler,,36,30
 423450,"Medical, Dental, and Hospital Equipment and Supplies Merchant Wholesalers",a medical equipment supplier,,243,219
 423510,Metal Service Centers and Other Metal Merchant Wholesalers,a metal supplier,,19,0
 423610,"Electrical Apparatus and Equipment, Wiring Supplies, and Related Equipment Merchant Wholesalers",an electrical supplies wholesaler,,72,63
-423620,"Household Appliances, Electric Housewares, and Consumer Electronics Merchant Wholesalers",an appliance and electronics wholesaler,,52,34
+423620,"Household Appliances, Electric Housewares, and Consumer Electronics Merchant Wholesalers",an appliance or electronics wholesaler,,52,34
 423690,Other Electronic Parts and Equipment Merchant Wholesalers,an electronic parts wholesaler,,49,12
 423710,Hardware Merchant Wholesalers,a hardware wholesaler,,30,17
 423720,Plumbing and Heating Equipment and Supplies (Hydronics) Merchant Wholesalers,a plumbing supplies wholesaler,,51,40
 423730,Warm Air Heating and Air-Conditioning Equipment and Supplies Merchant Wholesalers,an air conditioning supplies wholesaler,,36,30
 423810,Construction and Mining (except Oil Well) Machinery and Equipment Merchant Wholesalers,a construction equipment dealer,,41,22
-423820,Farm and Garden Machinery and Equipment Merchant Wholesalers,a farm and garden equipment dealer,,27,17
+423820,Farm and Garden Machinery and Equipment Merchant Wholesalers,a farm or garden equipment dealer,,27,17
 423830,Industrial Machinery and Equipment Merchant Wholesalers,an industrial equipment supplier,,73,44
 423840,Industrial Supplies Merchant Wholesalers,an industrial supplies company,,21,8
 423860,Transportation Equipment and Supplies (except Motor Vehicle) Merchant Wholesalers,a transportation equipment supplier,,61,35
 423910,Sporting and Recreational Goods and Supplies Merchant Wholesalers,a sporting goods wholesaler,,145,43
-423930,Recyclable Material Merchant Wholesalers,a recycling and scrap materials company,,91,73
+423930,Recyclable Material Merchant Wholesalers,a recycling or scrap materials company,,91,73
 423940,"Jewelry, Watch, Precious Stone, and Precious Metal Merchant Wholesalers",a jewelry wholesaler,,49,40
 424210,Drugs and Druggists' Sundries Merchant Wholesalers,a drug wholesaler,,54,31
 424350,Clothing and Clothing Accessories Merchant Wholesalers,a clothing wholesaler,,37,33
 424410,General Line Grocery Merchant Wholesalers,a grocery wholesaler,,83,65
 424460,Fish and Seafood Merchant Wholesalers,a seafood wholesaler,,77,70
-424480,Fresh Fruit and Vegetable Merchant Wholesalers,a fruit and vegetable wholesaler,,23,21
+424480,Fresh Fruit and Vegetable Merchant Wholesalers,a fruit or vegetable wholesaler,,23,21
 424490,Other Grocery and Related Products Merchant Wholesalers,a food wholesaler,,92,64
 424690,Other Chemical and Allied Products Merchant Wholesalers,a chemical supplier,,19,0
 424710,Petroleum Bulk Stations and Terminals,a fuel terminal company,,45,39
 424720,Petroleum and Petroleum Products Merchant Wholesalers (except Bulk Stations and Terminals),a fuel distributor,,75,69
-424930,"Flower, Nursery Stock, and Florists' Supplies Merchant Wholesalers",a plant and flower wholesaler,,201,180
-424940,Tobacco Product and Electronic Cigarette Merchant Wholesalers,a tobacco and e-cigarette wholesaler,,79,76
+424930,"Flower, Nursery Stock, and Florists' Supplies Merchant Wholesalers",a plant or flower wholesaler,,201,180
+424940,Tobacco Product and Electronic Cigarette Merchant Wholesalers,a tobacco or e-cigarette wholesaler,,79,76
 441110,New Car Dealers,a new car dealership,new car dealerships,449,439
 441120,Used Car Dealers,a used car dealership,used car dealerships,2096,2061
 441210,Recreational Vehicle Dealers,an RV dealership,RV dealerships,50,13
 441222,Boat Dealers,a boat dealership,boat dealerships,384,371
-441227,"Motorcycle, ATV, and All Other Motor Vehicle Dealers",a motorcycle and powersports dealership,motorcycle and powersports dealerships,182,89
+441227,"Motorcycle, ATV, and All Other Motor Vehicle Dealers",a motorcycle or other motor vehicle dealer,motorcycle or other motor vehicle dealerships,182,89
 441330,Automotive Parts and Accessories Retailers,an auto parts store,auto parts stores,794,749
 441340,Tire Dealers,a tire shop,tire shops,624,622
 444110,Home Centers,a home improvement store,home improvement stores,92,47
@@ -118,7 +118,7 @@ code,official_title,one,many,names_checked,names_that_fit
 445291,Baked Goods Retailers,a baked goods shop,baked goods shops,222,215
 445292,Confectionery and Nut Retailers,a candy or nut shop,candy or nut shops,12,10
 445298,All Other Specialty Food Retailers,a specialty food shop,specialty food shops,341,301
-445320,"Beer, Wine, and Liquor Retailers","a beer, wine and liquor store","beer, wine and liquor stores",813,782
+445320,"Beer, Wine, and Liquor Retailers","a beer, wine or liquor store","beer, wine or liquor stores",813,782
 449110,Furniture Retailers,a furniture store,furniture stores,404,376
 449121,Floor Covering Retailers,a flooring store,flooring stores,414,393
 449122,Window Treatment Retailers,a window treatment store,window treatment stores,60,38
@@ -129,17 +129,17 @@ code,official_title,one,many,names_checked,names_that_fit
 456110,Pharmacies and Drug Retailers,a pharmacy or drugstore,pharmacies or drugstores,1109,1096
 456120,"Cosmetics, Beauty Supplies, and Perfume Retailers",a beauty supply or cosmetics store,beauty supply or cosmetics stores,411,389
 456130,Optical Goods Retailers,an eyewear store,eyewear stores,181,174
-456191,Food (Health) Supplement Retailers,a vitamin and supplement store,vitamin and supplement stores,195,182
+456191,Food (Health) Supplement Retailers,a vitamin or supplement store,vitamin or supplement stores,195,182
 457110,Gasoline Stations with Convenience Stores,a gas station with a convenience store,gas stations with convenience stores,1376,1291
 457120,Other Gasoline Stations,a gas station,gas stations,237,217
-457210,Fuel Dealers,a home and commercial fuel dealer,,53,43
+457210,Fuel Dealers,a home or commercial fuel dealer,,53,43
 458110,Clothing and Clothing Accessories Retailers,a clothing store,clothing stores,701,575
 458210,Shoe Retailers,a shoe store,shoe stores,168,161
 458310,Jewelry Retailers,a jewelry store,jewelry stores,755,742
-458320,Luggage and Leather Goods Retailers,a luggage and leather goods store,luggage and leather goods stores,2,0
+458320,Luggage and Leather Goods Retailers,a luggage or leather goods store,luggage or leather goods stores,2,0
 459110,Sporting Goods Retailers,a sporting goods store,sporting goods stores,409,322
 459120,"Hobby, Toy, and Game Retailers","a hobby, toy or game store","hobby, toy or game stores",46,3
-459130,"Sewing, Needlework, and Piece Goods Retailers",a sewing and fabric store,sewing and fabric stores,25,1
+459130,"Sewing, Needlework, and Piece Goods Retailers",a sewing or fabric store,sewing or fabric stores,25,1
 459140,Musical Instrument and Supplies Retailers,a musical instrument store,musical instrument stores,71,68
 459210,Book Retailers and News Dealers,a bookstore or newsstand,bookstores or newsstands,93,74
 459310,Florists,a flower shop,flower shops,310,301
@@ -159,11 +159,11 @@ code,official_title,one,many,names_checked,names_that_fit
 485310,Taxi and Ridesharing Services,a taxi or ride service,,65,56
 487210,"Scenic and Sightseeing Transportation, Water",a boat tour or fishing charter company,,357,345
 488410,Motor Vehicle Towing,a towing company,,437,406
-488510,Freight Transportation Arrangement,a freight and shipping logistics company,,310,288
-492110,Couriers and Express Delivery Services,a courier and package delivery company,,96,84
+488510,Freight Transportation Arrangement,a freight or shipping logistics company,,310,288
+492110,Couriers and Express Delivery Services,a courier or package delivery company,,96,84
 492210,Local Messengers and Local Delivery,a local delivery company,,37,25
-493110,General Warehousing and Storage,a warehouse and storage company,,398,326
-512110,Motion Picture and Video Production,a film and video production company,,51,40
+493110,General Warehousing and Storage,a warehouse or storage company,,398,326
+512110,Motion Picture and Video Production,a film or video production company,,51,40
 512131,Motion Picture Theaters (except Drive-Ins),a movie theater,movie theaters,11,3
 512240,Sound Recording Studios,a recording studio,recording studios,22,18
 513110,Newspaper Publishers,a newspaper publisher,,48,38
@@ -172,10 +172,10 @@ code,official_title,one,many,names_checked,names_that_fit
 516120,Television Broadcasting Stations,a television broadcaster,,18,16
 517111,Wired Telecommunications Carriers,"a phone, cable or internet provider",,22,21
 517112,Wireless Telecommunications Carriers (except Satellite),a wireless phone company,,107,96
-517121,Telecommunications Resellers,a phone and telecom services reseller,,70,67
+517121,Telecommunications Resellers,a phone or telecom services reseller,,70,67
 517122,Agents for Wireless Telecommunications Services,a cell phone store,cell phone stores,38,38
 517810,All Other Telecommunications,a telecommunications company,,65,43
-518210,"Computing Infrastructure Providers, Data Processing, Web Hosting, and Related Services",a data processing and web hosting company,,66,31
+518210,"Computing Infrastructure Providers, Data Processing, Web Hosting, and Related Services",a data processing or web hosting company,,66,31
 522110,Commercial Banking,a bank,bank branches,225,222
 522291,Consumer Lending,a consumer lending company,,66,51
 522310,Mortgage and Nonmortgage Loan Brokers,a mortgage or loan broker,,514,472
@@ -192,8 +192,8 @@ code,official_title,one,many,names_checked,names_that_fit
 531320,Offices of Real Estate Appraisers,a real estate appraisal firm,,317,316
 531390,Other Activities Related to Real Estate,a real estate services company,,749,677
 532111,Passenger Car Rental,a car rental business,car rental locations,227,214
-532120,"Truck, Utility Trailer, and RV (Recreational Vehicle) Rental and Leasing","a truck, trailer and RV rental company",,26,7
-532210,Consumer Electronics and Appliances Rental,an electronics and appliance rental company,,33,6
+532120,"Truck, Utility Trailer, and RV (Recreational Vehicle) Rental and Leasing","a truck, trailer or RV rental company",,26,7
+532210,Consumer Electronics and Appliances Rental,an electronics or appliance rental company,,33,6
 532283,Home Health Equipment Rental,a home medical equipment rental company,,47,37
 532284,Recreational Goods Rental,a recreational equipment rental business,,154,121
 532310,General Rental Centers,an equipment rental center,equipment rental centers,46,28
@@ -201,11 +201,11 @@ code,official_title,one,many,names_checked,names_that_fit
 532420,Office Machinery and Equipment Rental and Leasing,an office equipment leasing company,,149,38
 532490,Other Commercial and Industrial Machinery and Equipment Rental and Leasing,an equipment rental or leasing company,,327,136
 541110,Offices of Lawyers,a law firm,,3119,3058
-541191,Title Abstract and Settlement Offices,a real estate title and closing company,,52,36
+541191,Title Abstract and Settlement Offices,a real estate title or closing company,,52,36
 541211,Offices of Certified Public Accountants,an accounting firm,,1020,1007
 541213,Tax Preparation Services,a tax preparation service,,924,898
 541214,Payroll Services,a payroll services company,,11,3
-541219,Other Accounting Services,an accounting and bookkeeping service,,680,604
+541219,Other Accounting Services,an accounting or bookkeeping service,,680,604
 541310,Architectural Services,an architecture firm,,477,439
 541320,Landscape Architectural Services,a landscape design firm,,253,226
 541330,Engineering Services,an engineering firm,,225,109
@@ -228,18 +228,18 @@ code,official_title,one,many,names_checked,names_that_fit
 541940,Veterinary Services,a veterinary practice,veterinary practices,1198,1178
 561311,Employment Placement Agencies,an employment agency,,157,96
 561320,Temporary Help Services,a temporary staffing agency,,87,62
-561431,Private Mail Centers,a mailbox and shipping store,mailbox and shipping stores,115,103
-561439,Other Business Service Centers (including Copy Shops),a copy and business services shop,copy and business services shops,82,28
+561431,Private Mail Centers,a mailbox or shipping store,mailbox or shipping stores,115,103
+561439,Other Business Service Centers (including Copy Shops),a copy or business services shop,copy or business services shops,82,28
 561492,Court Reporting and Stenotype Services,a court reporting service,,6,0
 561510,Travel Agencies,a travel agency,,471,451
-561611,Investigation and Personal Background Check Services,an investigation and background check company,,128,112
+561611,Investigation and Personal Background Check Services,an investigation or background check company,,128,112
 561612,Security Guards and Patrol Services,a security guard company,,163,156
 561621,Security Systems Services (except Locksmiths),a security systems company,,259,219
 561622,Locksmiths,a locksmith company,,129,124
 561710,Exterminating and Pest Control Services,a pest control company,,738,730
 561720,Janitorial Services,a janitorial service,,1427,1344
 561730,Landscaping Services,a landscaping or lawn care company,,3971,3842
-561740,Carpet and Upholstery Cleaning Services,a carpet and upholstery care company,,214,194
+561740,Carpet and Upholstery Cleaning Services,a carpet or upholstery care company,,214,194
 562111,Solid Waste Collection,a trash collection company,,82,62
 562910,Remediation Services,an environmental remediation company,,17,7
 562991,Septic Tank and Related Services,a septic service company,,112,105
@@ -248,7 +248,7 @@ code,official_title,one,many,names_checked,names_that_fit
 611512,Flight Training,a flight school,,55,54
 611519,Other Technical and Trade Schools,a trade school,trade schools,146,99
 611610,Fine Arts Schools,"a dance, music or art school","dance, music or art schools",279,267
-611620,Sports and Recreation Instruction,a sports and recreation instruction business,sports and recreation schools,472,446
+611620,Sports and Recreation Instruction,a sports or recreation instruction business,sports or recreation schools,472,446
 611691,Exam Preparation and Tutoring,a tutoring center,tutoring centers,78,68
 621111,Offices of Physicians (except Mental Health Specialists),a medical practice,medical practices,6309,6006
 621210,Offices of Dentists,a dental practice,dental practices,4309,4289
@@ -263,7 +263,7 @@ code,official_title,one,many,names_checked,names_that_fit
 621511,Medical Laboratories,a medical laboratory,medical laboratories,228,185
 621512,Diagnostic Imaging Centers,a medical imaging center,medical imaging centers,236,229
 621610,Home Health Care Services,a home health care company,,1019,948
-621991,Blood and Organ Banks,a blood and plasma center,blood and plasma centers,5,2
+621991,Blood and Organ Banks,a blood or plasma center,blood or plasma centers,5,2
 622110,General Medical and Surgical Hospitals,a hospital,hospitals,163,149
 623110,Nursing Care Facilities (Skilled Nursing Facilities),a nursing home,nursing homes,277,246
 623311,Continuing Care Retirement Communities,a retirement community,retirement communities,52,43
@@ -297,23 +297,23 @@ code,official_title,one,many,names_checked,names_that_fit
 722515,Snack and Nonalcoholic Beverage Bars,a café or snack shop,cafés or snack shops,938,908
 811111,General Automotive Repair,an auto repair shop,auto repair shops,3389,3268
 811114,Specialized Automotive Repair,an auto repair shop,auto repair shops,280,246
-811121,"Automotive Body, Paint, and Interior Repair and Maintenance",an auto body and paint shop,auto body and paint shops,1011,978
+811121,"Automotive Body, Paint, and Interior Repair and Maintenance","an auto body, paint or interior shop","auto body, paint or interior shops",1011,978
 811122,Automotive Glass Replacement Shops,an auto glass shop,auto glass shops,204,202
 811191,Automotive Oil Change and Lubrication Shops,an oil change shop,oil change shops,180,177
 811192,Car Washes,a car wash,car washes,597,570
 811198,All Other Automotive Repair and Maintenance,an auto service business,auto service shops,434,395
 811210,Electronic and Precision Equipment Repair and Maintenance,an electronics repair business,,271,174
 811310,Commercial and Industrial Machinery and Equipment (except Automotive and Electronic) Repair and Maintenance,a commercial equipment repair company,,392,289
-811411,Home and Garden Equipment Repair and Maintenance,a home and garden equipment repair business,,63,17
+811411,Home and Garden Equipment Repair and Maintenance,a home or garden equipment repair business,,63,17
 811412,Appliance Repair and Maintenance,an appliance repair business,,210,184
-811420,Reupholstery and Furniture Repair,an upholstery and furniture repair business,,172,147
+811420,Reupholstery and Furniture Repair,an upholstery or furniture repair business,,172,147
 812111,Barber Shops,a barber shop,barber shops,1357,1330
 812112,Beauty Salons,a hair or beauty salon,hair or beauty salons,4769,4707
 812113,Nail Salons,a nail salon,nail salons,2089,2086
 812210,Funeral Homes and Funeral Services,a funeral home,funeral homes,275,256
 812220,Cemeteries and Crematories,a cemetery or crematory,cemeteries or crematories,45,35
 812310,Coin-Operated Laundries and Drycleaners,a laundromat,laundromats,544,536
-812320,Drycleaning and Laundry Services (except Coin-Operated),a laundry service,laundry services,402,400
+812320,Drycleaning and Laundry Services (except Coin-Operated),a laundry or garment care service,laundry or garment care services,402,400
 812332,Industrial Launderers,an industrial laundry company,,68,68
 812910,Pet Care (except Veterinary) Services,a pet care business,,625,533
 812930,Parking Lots and Garages,a parking company,,26,2
