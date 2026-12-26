@@ -63,12 +63,12 @@ def test_companies_about_as_near_and_one_nobody_can_place_stay_where_they_were()
     assert listed([trades_as(FAR), unplaced, trades_as(NEAR)], shops) == ["NEAR", "FAR", "LOST"]      # LOST stands last by its label, and between the two it would not have moved
 
 
-def test_a_mailing_address_counts_only_for_the_one_company_that_holds_the_registration():
-    alone, other = trades_as(company("ALONE", "FERN LLC", zip_code=MIAMI), number="X2", mailing_zip=TYPED), company("OTHER", "QUILL PIZZA LLC", zip_code=TYPED)
-    near_it = trades_as(company("THIRD", "FIR LLC", zip_code=NEXT), number="X3", mailing_zip=TYPED)
-    assert listed([near_it, alone, other]) == ["THIRD", "ALONE", "OTHER"]                             # all in the typed ZIP code
-    shared = [trades_as(company("ONE", "FERN LLC", zip_code=MIAMI), mailing_zip=TYPED), trades_as(company("TWO", "FIR LLC", zip_code=NEXT), mailing_zip=TYPED)]
-    assert listed(shared) == ["TWO", "ONE"]
+def test_a_mailing_address_moves_nobody():
+    mailed = trades_as(company("MAILED", "FERN LLC", zip_code=MIAMI), number="X2", mailing_zip=TYPED)
+    shop, near = place("n", "QUILL PIZZA", "NEAR", "1 JOSE BLVD", zip5=NEXT), company("NEAR", "QUILL PIZZA LLC")
+    assert listed([near, mailed], [shop]) == ["NEAR", "MAILED"]                                        # a real shop next door does not go behind it
+    assert listed([mailed, near], [shop]) == ["MAILED", "NEAR"]                                        # and its office in Miami does not put it behind the shop
+    assert listed([mailed, near], [shop, place("m", "QUILL PIZZA", "MAILED", "2 JOSE BLVD", zip5=MIAMI)]) == ["NEAR", "MAILED"]      # its own shop does
 
 
 def test_a_shop_says_more_than_the_head_office():

@@ -1044,11 +1044,10 @@ def nearest_of_one_name(backend: PlacesBackend, ordered: list[Candidate], group:
     ZIP code decides, unless Datum has no position for it.
 
     A company is in the typed place when a location by the typed name is there, or its
-    principal address, as its label says too. Outside of it, a company is as far as its
-    nearest location by that name, and its principal address stands in when there is none. So
-    does the mailing address of its trade name, but only when no other company on the list
-    holds the same registration: owners who share one share its mailing address, which would
-    put all of them equally near.
+    principal address. Outside of it, a company is as far as its nearest location by that
+    name, and its principal address stands in when there is none. When its name or the
+    mailing address of its trade name points to the typed place, and no record says where
+    its shop is, an office elsewhere says little, so it keeps its place too.
     """
     letters, sign = letters_of(business_name), Sign.read(business_name)
 
@@ -1068,24 +1067,11 @@ def nearest_of_one_name(backend: PlacesBackend, ordered: list[Candidate], group:
     if not tied:
         return ordered
 
-    holders: dict[str, set[str]] = {}
-    for candidate in ordered:
-        if candidate.trade_name:
-            holders.setdefault(candidate.trade_name.registration_number, set()).add(number(candidate))
-
     def by_the_name(candidate: Candidate) -> list[Site]:
         return [site for site in found.sites.get(number(candidate), ()) if by_that_name(site, letters) or any(sign.fit(record) < 2 for record in site.records)]
 
-    def registered_at(candidate: Candidate) -> list[tuple[str, str]]:
-        """The town and the ZIP code of the principal address, and of a mailing address that is this company's alone."""
-        company, trade = candidate.company, candidate.trade_name
-        own = [(company.principal_city or "", (company.principal_zip or "")[:5])]
-        alone = trade and len(holders[trade.registration_number]) == 1
-        return own + ([(trade.mailing_city or "", (trade.mailing_zip or "")[:5])] if alone else [])
-
-    without_a_site = [ordered[at] for at in tied if not by_the_name(ordered[at])]
-    zip_codes = sorted({zip_code for candidate in without_a_site for _, zip_code in registered_at(candidate)} - set(typed.middles) - {""})
-    middles = typed.middles | (backend.middles(zip_codes, "") if zip_codes else {})
+    offices = {ordered[at].company.principal_zip[:5] for at in tied if ordered[at].company.principal_zip and not by_the_name(ordered[at])}
+    middles = typed.middles | (backend.middles(missing, "") if (missing := sorted(offices - set(typed.middles))) else {})
     start = middles.get(typed.zip_code) if typed.zip_code in middles else middles.get("")    # as Typed.miles() measures a location
 
     by_zip = bool(typed.zip_code) and (typed.zip_code in middles or not typed.city.strip())
@@ -1096,13 +1082,18 @@ def nearest_of_one_name(backend: PlacesBackend, ordered: list[Candidate], group:
     def in_the_typed_place(site: Site) -> bool:
         return not by_zip and typed.holds(site) or any(is_there(record.city, record.zip5) for record in site.records)
 
+    def points_there(candidate: Candidate) -> bool:        # BH STORAGE RUSKIN, LLC for "cubesmart ruskin", or a registration mailed to the typed place
+        trade = candidate.trade_name
+        return not by_zip and city_in_name(typed.city, candidate.company.name_key) or bool(trade) and is_there(trade.mailing_city, trade.mailing_zip)
+
     def step(candidate: Candidate) -> int | None:
-        sites, registered = by_the_name(candidate), registered_at(candidate)
-        if any(map(in_the_typed_place, sites)) or any(is_there(*place) for place in registered):
+        company, sites = candidate.company, by_the_name(candidate)
+        office_zip = (company.principal_zip or "")[:5]
+        if any(map(in_the_typed_place, sites)) or is_there(company.principal_city, office_zip):
             return 0
-        if not sites and not by_zip and city_in_name(typed.city, candidate.company.name_key):
-            return None                                    # BH STORAGE RUSKIN, LLC for "cubesmart ruskin": an office elsewhere says little about its shop, so it keeps its place
-        miles = [site.miles for site in sites] or [miles_between(start, middles.get(zip_code)) for _, zip_code in registered]
+        if not sites and points_there(candidate):
+            return None
+        miles = [site.miles for site in sites] or [miles_between(start, middles.get(office_zip))]
         known = [distance for distance in miles if distance is not None]
         return 1 + int(min(known) // STEP_MILES) if known else None
 
