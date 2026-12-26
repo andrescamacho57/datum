@@ -27,8 +27,8 @@
 {%- endif -%}
 {%- endmacro %}
 {# Every record that lists a location (leg N2). An account of the tax roll outside Jacksonville has no page of its own, so there the citation is text and the link says what it opens. #}
-{% macro site_records(site) -%}
-{% for record in site.records %}<span class="record-line">{% if loop.first %}{{ w.LABEL_SOURCE }}: {% endif %}{% if record.text != record.citation %}{{ record.citation }}, {% endif %}{{ record_link(record, text=record.text) }} · {{ record.fetched_text }}</span> {% endfor %}
+{% macro site_records(site, start=0, stop=none) -%}
+{% for record in site.records[start:stop] %}<span class="record-line">{% if loop.first %}{{ w.LABEL_SOURCE }}: {% endif %}{% if record.text != record.citation %}{{ record.citation }}, {% endif %}{{ record_link(record, text=record.text) }} · {{ record.fetched_text }}</span> {% endfor %}
 {%- endmacro %}
 {# A record as a source line under a card: its link, and the day it was fetched right below. When the link opens a page where many records can be looked up, the line above it says which one. `of` names the location, on a card with more than one. #}
 {% macro record_source(record, of="") -%}

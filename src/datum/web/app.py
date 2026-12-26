@@ -98,11 +98,11 @@ from fastapi.templating import Jinja2Templates                 # renders the HTM
 from starlette.exceptions import HTTPException as StarletteHTTPException   # what the framework raises for an unknown address
 
 from datum import wording
-from datum.models import Fact, Identification, SiteOnPage, read_extracted
+from datum.models import Fact, Identification, LocationInFront, SiteOnPage, read_extracted
 from datum.last_step import Reordered, last_step
 from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, label_group, on_second_line, only_fit, place_compared, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
-from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_reasons
-from datum.search import AddressMatches, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, name_or_zip_code, search_kind, search_pool, shortlist, trade_name_evidence
+from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, address_candidate_for_page, address_counts, candidate_for_page, has_zip, left_out_counts, location_in_front, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_reasons
+from datum.search import AddressMatches, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, name_or_zip_code, search_kind, search_pool, shortlist
 from datum.web import limits, site_text
 from datum.web.ahead import Connections, Helpers
 
@@ -421,6 +421,9 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         the saved test notes (docs/legs/n2-stores-to-companies.md).
         """
         listed = {company.document_number for company in found.active}
+        # A location's link says which one it is by its place on the page, so that its report begins with it and leads back here.
+        locations_listed = {f"{site.document_number}@{spot}": shown[site] for spot, site in enumerate(at.in_unit + at.others) if site.document_number}
+        opens = {site: key.replace("@", "?at=") for key, site in locations_listed.items()}
         elsewhere = [shown[site] for site in at.others if site.document_number not in listed]
 
         def not_listed_text(count: int) -> str:
@@ -435,10 +438,13 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         identifications = {
             company.document_number: Identification(found_by="address", street=street, city=city, zip_code=zip_code, tied_others=len(found.active) - 1)
             for company in found.active     # only a listed company can be opened from this page
+        } | {
+            key: Identification(found_by="address", street=street, city=city, zip_code=zip_code, location=LocationInFront(label=wording.SITE_ANYWHERE, site=site))
+            for key, site in locations_listed.items()
         }
         not_listed = address_counts(found)  # each count is a Fact, so it cites the records it was made from. The terminal takes its counts from the same function
         return list_page(
-            request, "address.html", identifications, words_read=words, name_found_nobody=name_found_nobody,
+            request, "address.html", identifications, opens=opens, words_read=words, name_found_nobody=name_found_nobody,
             heading=wording.address_heading(locations), locations=locations, unit=at.unit,
             in_unit=[shown[site] for site in at.in_unit[:MOST_AT_ADDRESS]], more_in_unit=not_listed_text(len(at.in_unit) - MOST_AT_ADDRESS),
             elsewhere=elsewhere[:MOST_AT_ADDRESS], more_elsewhere=not_listed_text(len(elsewhere) - MOST_AT_ADDRESS),
@@ -590,7 +596,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         def card(level, found):
             number = found.company.document_number
             made = labelled(with_licenses(candidate_for_page(found, level, short.city_given, on=on), licenses.get(number, []), on))
-            made = or_else(lambda: with_locations(made, sites[number], business_name, zip_code, place_given, found_sites.measured_from, found_sites.all_read, found.zip_match), made)
+            made = or_else(lambda: with_locations(made, sites[number], business_name, zip_code, place_given, found_sites.measured_from, found_sites.all_read, found.zip_match, place_compared(city, zip_code, street)), made)
             if compared:                    # a street with no house number, and no city or ZIP code beside it, is no place to compare
                 made = or_else(lambda: with_difference(made, found_sites, found, fits[number], city, zip_code, street), made)
             return explained(made, found)
@@ -624,7 +630,8 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                 matched_at=or_else(lambda: site_for_page(site, typed_zip=zip_code), None) if (site := fits[found.company.document_number].site) else None,
                 evidence=tuple(evidence(found, short.city_given)), tied_others=labels.count(label) - 1,
                 found_by_registered_name=found.found_by_registered_name,
-                trade_registration=found.trade_name.registration_number if trade_name_evidence(found) else "",   # the same test that gives a card its pill
+                location=location_in_front(shown),
+                trade_registration=found.trade_name.registration_number if shown.trade_name else "",   # the report has the pill of the card
             )
         return list_page(
             request, "shortlist.html", identifications,
@@ -652,7 +659,8 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
     @app.get("/company/{document_number}")
     def company(request: Request, document_number: str):
         """The report for one company. The `from` part of the address is a random token from a shortlist, or absent."""
-        identification = picks.get(request.query_params.get("from"), document_number)
+        at = request.query_params.get("at")   # which location of an address page. Without one, the company itself was picked
+        identification = picks.get(request.query_params.get("from"), f"{document_number}@{at}" if at else document_number)
         try:
             with open_backends() as (_, report_backend, places_backend):
                 report = ReportBuilder(report_backend, today).build(document_number, identification)
