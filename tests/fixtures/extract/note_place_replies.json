@@ -1,38 +1,63 @@
 {
- "captured_on": "2026-12-16",
+ "captured_on": "2026-12-25",
  "model": "claude-haiku-5-5",
- "effort": "medium",
- "prompt_sha256": "7647f17dd01f489c9540e5da3fcec1fd3cd2697208bf6a2194650bea0b766b64",
+ "effort": "low",
+ "prompt_sha256": "65f2156b28f35f9e0651b553cdb7d3969337d155694e2e62abda0bd05d6323cb",
  "replies": [
   {
    "note": "zentriq roofing duval county",
    "stop_reason": "end_turn",
-   "reply_text": "{\"business_name\":\"Zentriq Roofing\",\"city\":\"Duval County\",\"street\":\"\",\"is_specific\":true}"
+   "reply_text": "{\"typed\":\"zentriq roofing duval county\",\"street\":\"\",\"city\":\"Duval County\",\"business_name\":\"Zentriq Roofing\",\"is_specific\":true}"
   },
   {
    "note": "zentriq roofing in duval county",
    "stop_reason": "end_turn",
-   "reply_text": "{\"business_name\":\"Zentriq Roofing\",\"city\":\"Duval County\",\"street\":\"\",\"is_specific\":true}"
+   "reply_text": "{\"typed\":\"zentriq roofing in duval county\",\"street\":\"\",\"city\":\"Duval County\",\"business_name\":\"Zentriq Roofing\",\"is_specific\":true}"
   },
   {
    "note": "zentriq roofing duval",
    "stop_reason": "end_turn",
-   "reply_text": "{\"business_name\": \"Zentriq Roofing\", \"city\": \"Duval\", \"street\": \"\", \"is_specific\": true}"
+   "reply_text": "{\"typed\":\"zentriq roofing duval\",\"street\":\"\",\"city\":\"Duval\",\"business_name\":\"Zentriq Roofing\",\"is_specific\":true}"
   },
   {
    "note": "harbor 9 plumbing llc st johns",
    "stop_reason": "end_turn",
-   "reply_text": "{\"business_name\": \"Harbor 9 Plumbing LLC\", \"city\": \"st johns\", \"street\": \"\", \"is_specific\": true}"
+   "reply_text": "{\"typed\":\"harbor 9 plumbing llc st johns\",\"street\":\"\",\"city\":\"St Johns\",\"business_name\":\"Harbor 9 Plumbing LLC\",\"is_specific\":true}"
   },
   {
    "note": "brightnook super markets lakeland",
    "stop_reason": "end_turn",
-   "reply_text": "{\"business_name\":\"Brightnook Super Markets\",\"city\":\"Lakeland\",\"street\":\"\",\"is_specific\":true}"
+   "reply_text": "{\"typed\":\"brightnook super markets lakeland\",\"street\":\"\",\"city\":\"Lakeland\",\"business_name\":\"Brightnook Supermarkets\",\"is_specific\":true}"
   },
   {
    "note": "veskel jacksonvile",
    "stop_reason": "end_turn",
-   "reply_text": "{\"business_name\":\"Veskel\",\"city\":\"Jacksonville\",\"street\":\"\",\"is_specific\":true}"
+   "reply_text": "{\"typed\":\"veskel jacksonvile\",\"street\":\"\",\"city\":\"Jacksonville\",\"business_name\":\"Veskel\",\"is_specific\":true}"
+  },
+  {
+   "note": "pat quilfern, he does roofing",
+   "stop_reason": "end_turn",
+   "reply_text": "{\"typed\":\"pat quilfern, he does roofing\",\"street\":\"\",\"city\":\"\",\"business_name\":\"Roofing\",\"is_specific\":false}"
+  },
+  {
+   "note": "my buddy sam zentriq does concrete in tampa",
+   "stop_reason": "end_turn",
+   "reply_text": "{\"typed\":\"my buddy sam zentriq does concrete in tampa\",\"street\":\"\",\"city\":\"Tampa\",\"business_name\":\"Sam Zentriq Concrete\",\"is_specific\":false}"
+  },
+  {
+   "note": "kim quilfern roofing llc",
+   "stop_reason": "end_turn",
+   "reply_text": "{\"typed\":\"kim quilfern roofing llc\",\"street\":\"\",\"city\":\"\",\"business_name\":\"Kim Quilfern Roofing LLC\",\"is_specific\":true}"
+  },
+  {
+   "note": "zentriq 33109",
+   "stop_reason": "end_turn",
+   "reply_text": "{\"typed\":\"zentriq 33109\",\"street\":\"\",\"city\":\"\",\"business_name\":\"Zentriq 33109\",\"is_specific\":true}"
+  },
+  {
+   "note": "quil 54321",
+   "stop_reason": "end_turn",
+   "reply_text": "{\"typed\":\"quil 54321\",\"street\":\"\",\"city\":\"\",\"business_name\":\"Quil 54321\",\"is_specific\":true}"
   }
  ]
 }
