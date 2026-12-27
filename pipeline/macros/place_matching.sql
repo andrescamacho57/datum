@@ -534,6 +534,21 @@
 {%- endmacro %}
 
 
+{% macro words_of_name(name_key) -%}
+    {#- The words of a simplified name, each with a space before and after it, for asking
+        whether one name begins with another. THE at the start and every AND are left out,
+        and a possessive S joins its word: JOE S PANTRY and JOES PANTRY are one name. -#}
+    regexp_replace(replace(replace(' ' || {{ name_key }} || ' ', ' S ', 'S '), ' AND ', ' '), '^ THE ', ' ')
+{%- endmacro %}
+
+
+{% macro spelled_words(name_key) -%}
+    {#- words_of_name() with the abbreviations of spell_out() written out and one space
+        between two words. -#}
+    trim(regexp_replace({{ spell_out(words_of_name(name_key)) }}, ' +', ' '))
+{%- endmacro %}
+
+
 {% macro link_by_legal_name(records_relation) %}
     {#-
       Ruling R31, as the middle of a query: which company does a record that
@@ -565,7 +580,10 @@
           address                 the company's principal ZIP code or city is also
                                   the record's, site or mail. The house number does
                                   not count alone: many towns have a 10 MAIN ST
-          only_company_ever       no other company, active or not, had the name
+          only_company_ever       no other company, active or not, had the name.
+                                  Not for a Florida company whose bill leaves the
+                                  state while an active company from elsewhere has a
+                                  name that begins with the same words (ruling R42)
           both_outside_florida    the company and the mailing address are
 
       A shorter name has the last two only when what was taken off is a number.
@@ -675,6 +693,10 @@
             c.is_active,
             coalesce(c.zip5 in (a.site_zip5, a.mail_zip5), false)
                 or coalesce(c.city in (a.site_city, a.mail_city), false)            as address_agrees,
+            -- Ruling R42. The state gives a company formed elsewhere a number that begins
+            -- with one of four letters, and for such a company a bill from afar is normal.
+            coalesce(a.is_mailed_outside_florida and not c.is_outside_florida
+                and not regexp_like(c.document_number, '[FMBQ].*'), false)          as is_billed_far_from_home,
             -- x IN (y, NULL) is NULL and not false when x is not y.
             coalesce(c.is_active and c.is_outside_florida and a.is_mailed_outside_florida, false) as both_outside_florida
         from name_fits as f
@@ -693,14 +715,38 @@
         from candidates
     ),
 
+    names_from_elsewhere as (
+        -- Every start of the names of active companies outside Florida, up to ten words,
+        -- without spaces. ADP TOTALSOURCE gives ADP and ADPTOTALSOURCE.
+        select distinct o.start_of_name
+        from (
+            {% for n in range(1, 11) -%}
+            select replace(regexp_substr(name_words, {{ "'^([^ ]+ ){" ~ n ~ "}'" }}), ' ', '') as start_of_name
+            from (select {{ spelled_words('name_key') }} || ' ' as name_words from companies where is_active and is_outside_florida)
+            {% if not loop.last %}union all{% endif %}
+            {% endfor -%}
+        ) as o
+        where o.start_of_name is not null
+    ),
+
+    namesakes_elsewhere as (
+        -- Ruling R42: the companies that such a name can be mistaken for.
+        select distinct f.document_number
+        from (select distinct document_number from counted where is_billed_far_from_home and active_count = 1 and company_count = 1) as f
+        inner join company_names as c on c.document_number = f.document_number
+        inner join names_from_elsewhere as o on o.start_of_name = c.name_body
+    ),
+
     judged as (
         -- The first branch that fits wins. "ruled_out" is a namesake of a company
         -- that a second fact singled out.
         select
-            *,
+            n.*,
             case
                 when active_agreeing_count = 1                         then iff(is_active and address_agrees, 'address', 'ruled_out')
                 when active_agreeing_count > 1                         then 'several_companies'
+                when is_billed_far_from_home and active_count = 1 and company_count = 1 and e.document_number is not null
+                    then 'several_companies'
                 when active_count = 1 and company_count = 1 and not is_shorter_by_words and not may_end_in_initials then 'only_company_ever'
                 when active_count = 1 and outside_count = 1 and fit <> 2 and not is_shorter_by_words and not may_end_in_initials
                     then iff(is_active, 'both_outside_florida', 'ruled_out')
@@ -709,7 +755,8 @@
                 -- a company can be dissolved after the day the record describes.
                 else 'address_differs'
             end                                          as outcome
-        from counted
+        from counted as n
+        left join namesakes_elsewhere as e on e.document_number = n.document_number
     ),
 
     undisputed as (
