@@ -12,9 +12,9 @@ What was typed is compared and never kept (rule W6): nothing here is cached.
 
 import time
 
-from datum.places import LEADS_TO_IT, Place, PlacesBackend, Sign, letters_of, names_nobody, spelled_out, the_one_namesake
+from datum.places import LEADS_TO_IT, PlacesBackend, Sign, goes_by_both, names_nobody, the_one_namesake
 from datum.roads import ROAD_SECONDS
-from datum.search import FILLER_WORDS, Company, TradeName, everyone_by_that_name, long_form, name_key, typed_words
+from datum.search import FILLER_WORDS, everyone_by_that_name, long_form, name_key, typed_words
 
 MOST_TOWN_WORDS = 4                                         # LAUDERDALE BY THE SEA
 
@@ -34,26 +34,15 @@ def ways_to_split(text: str) -> list[tuple[str, str]]:
     return ways
 
 
-def goes_by_the_whole(places: list[Place], everyone: list[tuple[Company, TradeName | None]], name: str, town: str) -> bool:
-    """True when the name of a location or a company begins with the name and the city, or has just their words. Both hold the ones that have the words of the name."""
-    whole = spelled_out(f"{name} {town}")
-
-    def goes_by_it(text: str) -> bool:
-        text = spelled_out(text)
-        return letters_of(text).startswith(letters_of(whole)) or sorted(typed_words(text)) == sorted(typed_words(whole))
-
-    return any(goes_by_it(text) for place in places for text in (place.place_name, place.name_key)) or any(goes_by_it(trade.trade_name if trade else company.entity_name) for company, trade in everyone)
-
-
 def town_out_of_name(search_backend, places_backend: PlacesBackend, business_name: str, street: str = "", city: str = "", zip_code: str = "") -> tuple[str, str]:
     """The business name and the city to search with, once the records have settled where the name ends. Unchanged when they settle nothing, and when a city or a street was read.
 
     All of this has to hold for the city to be taken off:
       - a location by exactly the rest of the name is in exactly that city, and names nobody;
       - one active company alone is registered under exactly that name, and its office is not in that city;
-      - nobody goes by the whole.
-    Then the page can put that company first (places.namesake_of_a_location), and that is what
-    the city is taken off for. In every other case the search finds the company by the whole.
+      - nobody goes by the name and the city together.
+    The page then looks whether that company really stands in front (places.namesake_of_a_location),
+    and keeps the name as it was read when it doesn't.
     """
     if city.strip() or street.strip():
         return business_name, city
@@ -65,8 +54,14 @@ def town_out_of_name(search_backend, places_backend: PlacesBackend, business_nam
         places = places_backend.named(list(sign.words), town, zip_code) if sign.words else []      # the ones in the city come first
         if not any(names_nobody(place, name, town) for place in places):
             continue
-        everyone = everyone_by_that_name(search_backend, name)      # asked last, because it is the slow question. None when too many hold the words
-        namesake = everyone and the_one_namesake((company for company, _ in everyone), name)
-        if namesake and long_form(namesake.principal_city) != long_form(town) and not goes_by_the_whole(places, everyone, name, town):
+        companies, names = {}, [text for place in places for text in (place.place_name, place.name_key)]
+        for spelling in dict.fromkeys((name, "".join(name.split()))):      # asked last, because it is the slow question. QUIL LIX can be QUILLIX in another name
+            everyone = everyone_by_that_name(search_backend, spelling)
+            if everyone is None:                            # too many hold the words
+                return business_name, city
+            companies |= {company.document_number: company for company, _ in everyone}
+            names += [trade.trade_name if trade else company.entity_name for company, trade in everyone]
+        namesake = the_one_namesake(companies.values(), name)
+        if namesake and long_form(namesake.principal_city) != long_form(town) and not any(goes_by_both(text, name, town) for text in names):
             return name, town
     return business_name, city

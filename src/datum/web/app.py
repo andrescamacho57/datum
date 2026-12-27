@@ -570,15 +570,21 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                         business_name, street = split
                         street_line = f"{street} {extracted.unit}".strip()
                         extracted = extracted.model_copy(update={"business_name": business_name, "street": street, "name_with_zip": ""})
-                    split = or_else(lambda: town_out_of_name(search_backend, places_backend, business_name, street, city, zip_code), (business_name, city))
-                    if split != (business_name, city):             # a city stood in the name (decision d68)
-                        business_name, city = split
-                        extracted = extracted.model_copy(update={"business_name": business_name, "city": city, "name_with_zip": ""})
-                    pool = search_pool(search_backend, business_name, city, zip_code=zip_code)
-                    order = last_step(search_backend, places_backend, extracted, business_name, city, zip_code)
-                    # Without the lookup tables, or when the step takes too long, the list stays as the steps before it made it.
-                    again = order and (lambda ordered: or_else(lambda: order(ordered), Reordered(ordered)))
-                    found_sites = or_else(lambda: with_sites(places_backend, pool, business_name, city, zip_code, street, reorder=again), Found(pool))   # leg N2
+
+                    def look_up(read, name, town):
+                        pool = search_pool(search_backend, name, town, zip_code=zip_code)
+                        order = last_step(search_backend, places_backend, read, name, town, zip_code)
+                        # Without the lookup tables, or when the step takes too long, the list stays as the steps before it made it.
+                        again = order and (lambda ordered: or_else(lambda: order(ordered), Reordered(ordered)))
+                        return or_else(lambda: with_sites(places_backend, pool, name, town, zip_code, street, reorder=again), Found(pool))   # leg N2
+
+                    found_sites, split = None, or_else(lambda: town_out_of_name(search_backend, places_backend, business_name, street, city, zip_code), (business_name, city))
+                    if split != (business_name, city):             # a city seems to stand in the name (decision d68)
+                        without_city = extracted.model_copy(update={"business_name": split[0], "city": split[1], "name_with_zip": ""})
+                        there = look_up(without_city, *split)
+                        if or_else(lambda: namesake_of_a_location(there, *split, street), ""):      # it is taken off only when the chain then stands in front
+                            (business_name, city), extracted, found_sites = split, without_city, there
+                    found_sites = found_sites or look_up(extracted, business_name, city)
                 short = shortlist(found_sites.pool, city_given=bool(city))
                 if asked:
                     short = listed_only(short)

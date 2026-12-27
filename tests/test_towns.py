@@ -11,7 +11,7 @@ import pytest
 
 from datum import towns
 from datum.last_step import Reordered
-from datum.places import FakePlaces, group_with_namesake, namesake_of_a_location, passed_by_a_namesake, with_sites
+from datum.places import FakePlaces, goes_by_exactly, group_with_namesake, merge, namesake_of_a_location, passed_by_a_namesake, with_sites
 from datum.search import MOST_BY_ONE_NAME, FakeBackend, TradeName, rank
 from datum.towns import town_out_of_name, ways_to_split
 from datum.web import site_text
@@ -80,7 +80,7 @@ def test_a_name_stays_whole_when_its_company_is_in_that_city(typed, on_record, o
 
 
 @pytest.mark.parametrize("typed, whole, city", [
-    ("Quillix Ocala", "QUILLIX OCALA LLC", "OCALA"), ("Quillix Ocala", "QUILLIX OF OCALA, INC.", "OCALA"), ("Quillix of Ocala", "QUILLIX OCALA LLC", "OCALA"), ("Quillix Ocala", "OCALA QUILLIX", "OCALA"), ("Quillix Ocala", "QUILLIX OCALA SUPPLY LLC", "OCALA"),
+    ("Quillix Ocala", "QUILLIX OCALA LLC", "OCALA"), ("Quillix Ocala", "QUILLIX DOWNTOWN OCALA LLC", "OCALA"), ("Quillix Ocala", "QUILLIX SOUTH OCALA", "OCALA"), ("Quillix Ocala", "QUILLIX OF OCALA, INC.", "OCALA"), ("Quillix of Ocala", "QUILLIX OCALA LLC", "OCALA"), ("Quillix Ocala", "OCALA QUILLIX", "OCALA"), ("Quillix Ocala", "QUILLIX OCALA SUPPLY LLC", "OCALA"),
     ("Quillix St. Augustine", "QUILLIX SAINT AUGUSTINE LLC", "SAINT AUGUSTINE"), ("Quillix Saint Augustine", "QUILLIX ST. AUGUSTINE LLC", "ST AUGUSTINE"), ("Quillix Ft Pierce", "QUILLIX FORT PIERCE LLC", "FORT PIERCE"),
     ("Quillix Fort Pierce", "QUILLIX OF FT. PIERCE LLC", "FT PIERCE"), ("Quillix Cocoa Beach", "QUILLIX COCOA BCH LLC", "COCOA BEACH"), ("Quillix N Miami", "QUILLIX NORTH MIAMI INC", "N MIAMI"), ("Quillix North Port", "QUILLIX NORTH PORT LLC", "NORTH PORT"),
 ])
@@ -89,6 +89,13 @@ def test_a_name_that_somebody_goes_by_as_a_whole_is_not_taken_apart(typed, whole
     assert split(typed, companies=[CHAIN], places=[shop])[0] == "Quillix"
     assert split(typed, companies=[CHAIN, company("T2", whole, city="TAMPA")], places=[shop]) == (typed, "")
     assert split(typed, companies=[CHAIN], places=[shop, place("6", whole, None, city="TAMPA")]) == (typed, "")
+
+
+def test_a_name_typed_with_a_space_is_looked_up_without_it_too():
+    shop, chain = replace(SHOP, place_name="QUIL LIX", name_key="QUIL LIX"), company("T1", "QUIL LIX INC")
+    assert split("Quil Lix Ocala", companies=[chain], places=[shop]) == ("Quil Lix", "Ocala")
+    assert split("Quil Lix Ocala", companies=[chain, company("T2", "QUILLIX OCALA LLC")], places=[shop]) == ("Quil Lix Ocala", "")
+    assert split("Quil Lix Ocala", companies=[chain, company("T2", "QUILLIX LLC")], places=[shop]) == ("Quil Lix Ocala", "")
 
 
 def test_another_name_that_holds_the_words_is_no_reason_to_keep_them_together():
@@ -175,6 +182,22 @@ def test_nobody_moves_without_one_active_company_registered_under_the_typed_name
     assert namesake_of_a_location(found([SMALL, CHAIN], [SHOP], city="", zip_code="34471"), "Quillix", "", "") == ""      # the rule is for a typed city
 
 
+def test_the_chain_stands_behind_an_owner_in_the_city_and_before_everybody_elsewhere():
+    owner, away = company("S2", "FERN HOLDINGS LLC", city="OCALA", zip_code="34470"), company("S3", "FERN SUPPLY LLC")
+    shops = [SHOP, replace(SHOP, place_id="5", document_number="S2", street="8 OTHER AVE"), replace(SHOP, place_id="6", document_number="S3", street="9 OTHER AVE", city="MIAMI", zip5="33101")]
+    for pool in ([CHAIN, away, SMALL, owner], [owner, SMALL, away, CHAIN]):
+        there = with_sites(FakePlaces(shops, pool, MIDDLES), rank(pool, "Quillix", "Ocala", limit=None), "Quillix", "Ocala", "", reorder=lambda ordered: Reordered(sorted(ordered, key=lambda one: pool.index(one.company))))
+        assert order(there)[:2] == ["S2", "T1"]
+
+
+def test_only_a_location_by_the_typed_name_keeps_its_company_in_front():
+    """The last step can bring in a company with a location by another name, after the five are picked."""
+    there = found([SMALL, CHAIN], [SHOP])
+    small = next(one for one in there.pool if one.company.document_number == "S1")
+    other = replace(there, by_name={"S1": tuple(merge([replace(SHOP, place_id="7", place_name="QUIL LIX", name_key="QUIL LIX", document_number="S1")]))})
+    assert goes_by_exactly(other, small, "Quillix", "Ocala") is False
+
+
 def test_the_groups_of_the_labels_stay_in_their_order_behind_the_chain():
     there = found([SMALL, CHAIN], [SHOP])
     small, chain = (next(one for one in there.pool if one.company.document_number == number) for number in ("S1", "T1"))
@@ -190,6 +213,25 @@ def test_the_page_reads_the_city_and_puts_the_chain_first():
         assert "Read as: Quillix, Ocala" in text and text.index("THE QUILLIX CORPORATION") < text.index("TEAM QUILLIX FERN")
         assert "Which company do you mean?" in text and "7 Invented Ave" in text
     assert "Read as: Quillix Tampa" in words(page_for([shop], companies=companies, business_name="Quillix Tampa").text)
+
+
+@pytest.mark.parametrize("typed, shop, more", [
+    ({"business_name": "Quillix Ocala", "zip_code": "32259"}, SHOP, []),                    # the shop is far from the typed ZIP code
+    ({"business_name": "Quillix Ocala"}, SHOP, [company("T2", "QUIL LIX INC")]),              # two companies by those letters
+])
+def test_the_name_is_searched_as_it_was_read_when_the_chain_would_not_stand_in_front(typed, shop, more):
+    """Without the city in the name, the small company in it would fit alone."""
+    small = replace(SMALL, principal_zip="32259")
+    text = words(page_for([shop], companies=[CHAIN, small, *more], **typed).text)
+    assert "Read as: Quillix Ocala" in text and "Is this the company you mean?" not in text
+
+
+@pytest.mark.parametrize("typed, on_record", [("Fort Pierce", "FT PIERCE"), ("Ft Pierce", "FORT PIERCE")])
+def test_a_shop_whose_record_shortens_the_city_counts(typed, on_record):
+    small = replace(SMALL, principal_city=typed.upper())
+    for fields in ({"business_name": f"Quillix {typed}"}, {"business_name": "Quillix", "city": typed}):
+        text = words(page_for([replace(SHOP, city=on_record)], companies=[CHAIN, small], **fields).text)
+        assert f"Read as: Quillix, {typed}" in text and "7 Invented Ave" in text and text.index("THE QUILLIX CORPORATION") < text.index("TEAM QUILLIX FERN")
 
 
 def test_the_last_step_gets_the_name_without_the_city_too(monkeypatch):
