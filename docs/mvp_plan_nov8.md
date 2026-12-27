@@ -570,7 +570,7 @@ You can't stand at supply-house counters until Nov 10, so this week books the in
 
 | System | Rate | Expected sprint spend | Cap |
 |---|---|---|---|
-| Snowflake | X-Small = 1 credit/hour, 60-second minimum per wake, ≈ $2/credit ✅ / 🟡 | ≈ 1–3 credits 🔴 (estimate) from $362 of trial credit ✅ | Resource monitor, 10 credits/month |
+| Snowflake | X-Small = 1 credit/hour, 60-second minimum per wake, ≈ $3/credit 🟡 (list price of the Enterprise edition, [Snowflake's price table](https://www.snowflake.com/content/dam/snowflake-site/legal/legal-files/CreditConsumptionTable.pdf), corrected Dec 27, 2026) | ≈ 1–3 credits 🔴 (estimate) from $362 of trial credit ✅ | Resource monitor, 10 credits/month |
 | Railway | $5/month Hobby incl. $5 usage; usage-based beyond ✅ | ≈ $5–20/month 🟡 | Railway usage limit |
 | Claude API (runtime) | Haiku 5.5 $0.10 / $0.50 per million tokens in/out ✅ (roadmap chat) | < $1 for evals and demos | Console spend limit |
 | Claude Code headless | API key billing | ≤ $5 per night, 1–2 nights | Turn cap + budget cap |
