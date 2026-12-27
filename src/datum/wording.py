@@ -657,6 +657,7 @@ BRAND_IN_ZIP = "{name} in or near ZIP code {place}"          # the box of a bran
 BRAND_IN_CITY = "{name} in or near {place}"
 BRAND_COMPANY = "Company on its record:"
 BRAND_NO_COMPANY = "Its record does not settle which company runs it"
+BRAND_LEADER = "The first company on the list below"
 BRAND_NOTE = "Tap a location to open the report of the company on its record. There can be locations that these records do not have."
 BRAND_MORE_ONE = "1 more location"
 BRAND_MORE_MANY = "{count} more locations"

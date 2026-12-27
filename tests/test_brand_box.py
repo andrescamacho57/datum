@@ -25,6 +25,7 @@ AT_NORTH = place("1", "FERNIX #1", "L26000000001", "10 INVENTED AVE", at=(30.16,
 AT_SOUTH = place("2", "FERNIX", "L26000000002", "20 INVENTED AVE", zip5="32259", city="ST JOHNS", at=(30.08, -81.58))
 NOBODY = place("3", "FERNIX", None, "30 INVENTED AVE", at=(30.16, -81.63))
 FAR = place("4", "FERNIX", "L26000000001", "40 INVENTED AVE", zip5="33101", city="MIAMI", at=(25.77, -80.20))
+SECOND = replace(AT_NORTH, place_id="6", street="60 INVENTED AVE")
 ALL = (NORTH, SOUTH, OTHER)
 
 
@@ -51,7 +52,7 @@ def test_there_is_no_box_without_a_place_to_measure_from_or_with_a_street_a_stor
 
 def test_only_the_very_name_counts():
     longer = replace(AT_NORTH, place_name="FERNIX GARDEN SUPPLY", name_key="FERNIX GARDEN SUPPLY")
-    assert "1" not in ids(box(places=[longer, AT_SOUTH, NOBODY]))
+    assert ids(box(places=[longer, AT_SOUTH, NOBODY, SECOND])) == ["2", "6", "3"]
 
 
 def test_a_company_is_named_only_by_a_record_of_that_location():
@@ -68,6 +69,23 @@ def test_there_is_no_box_when_the_list_begins_with_the_one_that_was_meant():
     named = company("P26000000004", "FERNIX, INC.")
     assert box(companies=(*ALL, named), first=named, first_fits=True) is None                                        # registered under the very name
     assert box(first=NORTH, first_fits=True)                                                                         # one of several
+
+
+def test_one_location_with_a_company_is_no_choice():
+    assert box(places=[AT_NORTH, NOBODY]) is None and box(places=[AT_NORTH, SECOND, NOBODY])
+
+
+def test_a_row_that_opens_a_report_comes_before_one_that_does_not_but_never_before_the_typed_zip_code():
+    here = replace(NOBODY, place_id="7", street="70 INVENTED AVE", zip5="32259", city="ST JOHNS", latitude=30.08, longitude=-81.58)
+    assert ids(box(places=[AT_NORTH, SECOND, here, replace(NOBODY, latitude=30.10, longitude=-81.60)])) == ["7", "1", "6", "3"]
+
+
+def test_the_first_company_on_the_list_has_a_row_when_no_open_row_names_it():
+    """In 18 of 4,927 saved searches the right company was first on the list and had no location in the box above it (Dec 27, 2026)."""
+    part = page().text.split('<section class="chain-box">')[1].split("</section>")[0]
+    assert wording.BRAND_LEADER in part and re.search(r'href="/company/L26000000003\?from=[^"&]+"', part)
+    first = page(places=[AT_NORTH, AT_SOUTH, NOBODY], companies=[NORTH, SOUTH], zip_code="", city="Jacksonville").text
+    assert wording.BRAND_NOTE in first and wording.BRAND_LEADER not in first
 
 
 def test_a_company_the_search_did_not_read_costs_the_box():
