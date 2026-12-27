@@ -275,6 +275,21 @@
 {%- endmacro %}
 
 
+{% macro is_a_store_name(owner_name, written_key, may_be_cut, given_names) -%}
+    {#- TRUE when the owner's name on a tax account can be the name on a store: it has
+        no legal word of its own, because ACME FOODS LLC is another company than ACME
+        INC, and it is no person's. Some counties cut a name at 30 letters, and the
+        legal word with it. written_key is the name_key() of the owner's name, and
+        given_names is the seed as one array. -#}
+    (not regexp_like({{ written_key }}, '.+ ({{ clear_legal_words() }})( .*)?')
+     and not regexp_like({{ written_key }}, '.+ (PA|P A|PC|P C|PL|P L|LC|L C|L P)')
+     and not ({{ may_be_cut }} and regexp_like({{ written_key }},
+         '.+ (L|LL|L L|LI|LIM|LIMI|LIMIT|LIMITE|LT|P|PL|PLL|P L|P L L|I|IN|INCO.*|C|CO|COM|COMP|COMPA|COMPAN|COR|CORPO.*)'))
+     and not {{ may_be_a_person(owner_name, given_names) }}
+     and not {{ may_be_a_surname_with_initials(owner_name) }})
+{%- endmacro %}
+
+
 {% macro house_number(column) -%}
     {#- The number an address line begins with, NULL when it begins with none.
         PO BOX 7 and SUITE 5 are no house numbers, and neither is the 1 of
