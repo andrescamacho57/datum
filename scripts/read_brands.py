@@ -22,7 +22,7 @@ NOTES = ROOT / "tests" / "fixtures" / "one_word_brands" / "notes.csv"
 
 
 def fault(row: dict, read: dict) -> str:
-    """What is wrong with a reading, or "" when it is right. Capitals and punctuation don't count."""
+    """What is wrong with a reading, or "" when it is right. Capitals and punctuation don't count, but for a quotation mark that code put around the note."""
     def plain(text):
         return "".join(letter for letter in text.lower() if letter.isalnum())
     named = bool(read["is_specific"] and read["business_name"].strip())
@@ -31,7 +31,8 @@ def fault(row: dict, read: dict) -> str:
     if not named:
         return "asked for a name"
     fields = ("business_name", "city", "zip_code")
-    return "" if all(plain(read[field]) == plain(row[field]) for field in fields) else "read as " + ", ".join(repr(read[field]) for field in fields)
+    right = all(plain(read[field]) == plain(row[field]) for field in fields) and not read["street"] and '"' not in read["business_name"]
+    return "" if right else "read as " + ", ".join(repr(read[field]) for field in (*fields, "street"))
 
 
 def main(times: int = 5) -> int:

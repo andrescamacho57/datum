@@ -91,7 +91,7 @@ A note such as "Bill to Quil Fern Company. Job site is Zentriq Plumbing, Ocala" 
 
 ### One-word brands (Dec 26, 2026)
 
-"Target 32259" often got the answer "That describes a business but doesn't name one". The model took Target for a label and 32259 for what it labels: its own copy of the note was "32259", and the word was gone. Goal, Focus and Guess were lost the same way now and then. Since that evening code puts a note of one word, or of one word and a ZIP code, in quotation marks, as the notes in the prompt stand. The prompt did not change, and every longer note goes to the model as before. All readings below were made from Andres's Mac.
+"Target 32259" often got the answer "That describes a business but doesn't name one". The model took Target for a label and 32259 for what it labels: its own copy of the note was "32259", and the word was gone. Goal, Focus and Guess were lost the same way now and then. Since that evening code puts a note of one word, or of one word and a ZIP code after it, in quotation marks, as the notes in the prompt stand. The prompt did not change, and every other note goes to the model as before. All readings below were made from Andres's Mac.
 
 | Notes of one word, most with a ZIP code | Readings | Right before | Right now |
 |---|---|---|---|
@@ -99,12 +99,13 @@ A note such as "Bill to Quil Fern Company. Job site is Zentriq Plumbing, Ocala" 
 | Saved test notes: right company first | 273 | 224 | 226 |
 | Saved test notes: right company in the first five | 273 | 239 | 240 |
 
-- **The gate of decision d31** passes on the saved notes: none got worse, two got better, and the app asked about none of them. The 14 checked cases are longer notes, so nothing changes for them.
-- **The one miss** is "Office", which the model takes for a description.
+- **The finished code** read ten brands with a ZIP code, "Target 32259" among them, right in 50 of 50 readings. Everyday words that sound like a label came back right in 68 of 70: "Guess 34470" was still lost twice.
+- **The saved notes.** None got worse, two got better, and the app asked about none of them. They come from sets that earlier versions of the search had been scored on. The 14 checked cases are longer notes, so nothing changes for them.
+- **Still missed:** "Office", which the model now and then takes for a description, as before.
 - **A trade and a ZIP code** ("bakery 32259") is still read both ways: as a description in 15 of 32 readings, and in 16 of 32 before.
 - **What did not work.** Quotation marks around every note, with one more example in the prompt, read brands just as well. But of 2,514 saved notes 15 got worse and 12 better, because names that begin with a number, such as "411 zentriq", became streets. New rules in the prompt fixed Target and made other notes worse.
-- **Still open.** A one-word brand with a city can keep the city in its name. Of 50 readings of ten such notes 39 were right, and "Hertz Ocala" was wrong all five times. This change does not touch those notes.
-- **To read them again:** `python scripts/read_brands.py`, about $0.08. The notes are in `tests/fixtures/one_word_brands/notes.csv`.
+- **Still open.** A short brand with a city can keep the city in its name. Of 50 readings of ten such notes 38 were right, and "Hertz Ocala" was wrong all five times. This change does not touch those notes.
+- **To check again:** `python scripts/read_brands.py`, about $0.08, reads the 49 notes of `tests/fixtures/one_word_brands/notes.csv` five times each.
 
 ### What the commits show
 

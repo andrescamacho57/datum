@@ -1,6 +1,6 @@
 """extract.py: step 1 of Datum search.
 
-Since Dec 26, 2026 a note of one word, or of one word and a ZIP code, goes to the model in
+Since Dec 26, 2026 a note of one word, or of one word and a ZIP code after it, goes to the model in
 quotation marks: as_the_model_gets_it() says why. The prompt is still v7.
 
 Prompt v7 (2026-12-25): the same reading in half the time. The model now thinks at low effort,
@@ -389,16 +389,14 @@ def typed_zip_code(note: str, street: str) -> str:
 
 
 def is_one_word(note: str) -> bool:
-    """True for a note of one word, or of one word and a Florida ZIP code: "Target" and "Target 32259".
+    """True for a note of one word, or of one word with a Florida ZIP code after it: "Target" and "Target 32259".
 
-    Plain code, no model (CLAUDE.md rule 1). False when that word could not be searched, and when
-    the number counts something else ("suite 33101") or is the name itself ("33139, Inc.").
+    Plain code, no model (CLAUDE.md rule 1). A comma or a slash parts two words, as a space does.
+    False when the word could not be searched, when the number stands first, and when it counts
+    something else ("suite 33101").
     """
-    codes = [found for found in FLORIDA_ZIP.finditer(note) if not found["label"]]
-    rest = f"{note[:codes[0].start()]} {note[codes[0].end():]}" if len(codes) == 1 else note
-    words = [word for word in rest.split() if name_key(word)]
-    number = codes[0]["code"] if codes else ""
-    return len(words) == 1 and usable([without_suffixes(f"{number} {name_key(words[0])}")])
+    words = [word for word in re.split(r"[\s,;/]+", note) if name_key(word)]
+    return usable(words[:1]) and (len(words) == 1 or len(words) == 2 and typed_zip_code(note, "") != "")
 
 
 def as_the_model_gets_it(note: str) -> str:
@@ -406,9 +404,9 @@ def as_the_model_gets_it(note: str) -> str:
 
     Alone, an everyday word can sound like words to the model itself. "Target 32259" was read as a
     label and its number: the model's own copy of the note was "32259", the word was lost, and the
-    app asked for a name. The notes in the prompt stand in quotation marks, and with them no brand
-    was lost. Longer notes go without: quotation marks around every note made the model take
-    names such as "411 zentriq" for a street (docs/model_policy.md, "One-word brands").
+    app asked for a name. The notes in the prompt stand in quotation marks, and with them that
+    happens far less. Any other note goes without: quotation marks around every note made the model
+    take names such as "411 zentriq" for a street (docs/model_policy.md, "One-word brands").
     """
     return f'"{note}"' if is_one_word(note) else note
 
