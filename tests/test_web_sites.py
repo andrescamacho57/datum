@@ -152,7 +152,7 @@ def test_a_card_lists_twenty_five_other_locations_and_counts_the_rest():
 def test_a_zip_code_nothing_is_on_record_in_is_said_above_the_list():
     text = words(page_for([MIAMI], zip_code="33409", middles={"33409": (26.70, -80.09)}).text)
     assert "No address on this page has the ZIP code 33409 on record. A company with locations on record is shown with the nearest one Datum could place." in text
-    assert "Principal address 1 Invented Way Boynton Beach, FL Nearest location on record to ZIP code 33409 INVENTED AIR #2 7 Invented Ave" in text   # it stands second, so its name is said again: the pill is above another address
+    assert "Principal address 1 Invented Way Boynton Beach, FL Location on record INVENTED AIR #2 7 Invented Ave" in text   # it stands second, so its name is said again: the pill is above another address
     without = words(page_for([], zip_code="33999").text)
     assert "No company on this list has the ZIP code 33999 in its principal address" in without and wording.SITES_NOTE not in without
 
@@ -784,13 +784,13 @@ def test_a_report_without_locations_is_the_report_it_was():
 @pytest.mark.parametrize("here, in_zip, near, placed, zip_code, measured_from, label", [
     (True, True, True, True, "33426", "33426", "On record at the house number and street you typed"),
     (False, True, True, True, "33426", "33426", "In ZIP code 33426"),
-    (False, False, True, True, "33426", "33426", "Nearest location on record to ZIP code 33426"),
-    (False, False, False, True, "33426", "33426", "Nearest location on record to ZIP code 33426"),
+    (False, False, True, True, "33426", "33426", "This company's nearest location on record to ZIP code 33426"),
+    (False, False, False, True, "33426", "33426", "This company's nearest location on record to ZIP code 33426"),
     (False, False, True, False, "33426", "33426", "In or near ZIP code 33426"),      # one location could not be placed, so no "nearest"
     (False, False, False, False, "33426", "33426", "Location on record"),
-    (False, False, False, True, "33999", "saint johns", "Nearest location on record to Saint Johns"),    # measured from the city, so the city is named
+    (False, False, False, True, "33999", "saint johns", "This company's nearest location on record to Saint Johns"),    # measured from the city, so the city is named
     (False, False, True, True, "", "miami", "In or near Miami"),                      # one of several there
-    (False, False, False, True, "", "miami", "Nearest location on record to Miami"),
+    (False, False, False, True, "", "miami", "This company's nearest location on record to Miami"),
     (False, False, True, True, "33426", "", "Location on record"),
 ])
 def test_a_location_is_called_the_nearest_only_when_it_is(here, in_zip, near, placed, zip_code, measured_from, label):
@@ -799,26 +799,28 @@ def test_a_location_is_called_the_nearest_only_when_it_is(here, in_zip, near, pl
 
 def test_a_card_says_nearest_only_when_every_location_could_be_placed():
     nowhere = fx.a_location("9009", "INVENTED AIR #9", CHAIN, "9 INVENTED AVE", zip5=None, city="ELSEWHERE", at=(None, None))
-    assert "Nearest location on record to ZIP code 33426" in words(page_for([MIAMI], zip_code="33426").text)
+    farther = replace(MIAMI, place_id="9003", place_name="INVENTED AIR #3", street="9 INVENTED AVE", latitude=25.60)
+    assert "This company's nearest location on record to ZIP code 33426 INVENTED AIR #2" in words(page_for([MIAMI, farther], companies=elsewhere(), zip_code="33426").text)
     text = words(page_for([MIAMI, nowhere], companies=elsewhere(), zip_code="33426").text)
-    assert "Nearest" not in text and "Location on record INVENTED AIR #2 7 Invented Ave" in text and "No address on this page has the ZIP code 33426 on record. A company with locations on record is shown with the nearest one Datum could place." in text
+    assert "nearest location" not in text and "Location on record INVENTED AIR #2 7 Invented Ave" in text and "No address on this page has the ZIP code 33426 on record. A company with locations on record is shown with the nearest one Datum could place." in text
 
 
 def test_nothing_is_the_nearest_when_another_location_could_be_as_near():
     def says_nearest(*places):
         text = words(page_for(list(places), companies=elsewhere(), zip_code="33426").text)
         assert "shown with the nearest one" not in text                                                                  # the label says it, and a location near the typed place needs no sentence about the ZIP code
-        return "Nearest location on record" in text
+        return "This company's nearest location on record" in text
     near = fx.a_location("1", "INVENTED AIR #1", CHAIN, "1 INVENTED AVE", zip5="33427", at=(26.60, -80.08))                # 4.8 miles from the middle of 33426
     another_name = {"place_name": "SUNNY SUBS", "name_key": "SUNNY SUBS"}                                                # two nearby by the typed name would be listed, and neither called the nearest (decision d66)
     farther = replace(near, place_id="2", street="2 INVENTED AVE", latitude=26.62, **another_name)                       # 6.2 miles
     by_zip = replace(MIAMI, latitude=None, longitude=None)                                                               # 53 miles, less the ten that a ZIP code can hide
     close_by_zip = replace(by_zip, zip5="33428", **another_name)                                                         # in the middle of 33428, 14 miles away
     middles = {**MIDDLES, "33428": (26.33, -80.08)}
-    assert says_nearest(near, farther) and says_nearest(near, by_zip) and says_nearest(near)
+    assert says_nearest(near, farther) and says_nearest(near, by_zip)
+    assert not says_nearest(near) and "In or near ZIP code 33426 1 Invented Ave" in words(page_for([near], companies=elsewhere(), zip_code="33426").text)      # the only one is the nearest of nothing
     assert not says_nearest(near, replace(near, place_id="3", street="3 INVENTED AVE", **another_name))                  # two in one plaza
     text = words(page_for([near, close_by_zip], companies=elsewhere(), zip_code="33426", middles=middles).text)
-    assert "Nearest" not in text and "In or near ZIP code 33426 1 Invented Ave" in text
+    assert "nearest" not in text and "In or near ZIP code 33426 1 Invented Ave" in text
 
 
 def test_a_location_outside_the_typed_place_is_not_the_nearest_while_another_is_in_it():
@@ -844,7 +846,7 @@ def test_a_location_placed_by_its_zip_code_can_be_ten_miles_from_there():
 def test_a_location_placed_by_a_neighbor_is_near_and_its_zip_code_is_never_printed():
     lent = replace(MIAMI, zip5=None, zip_from=None, latitude=None, longitude=None, near_zip5="33101", document_number=CHAIN)
     text = words(page_for([lent], zip_code="33101").text)
-    assert "7 Invented Ave Miami, FL" in text and "Miami, FL 33101" not in text and "In ZIP code" not in text and "Nearest location on record to ZIP code 33101" in text
+    assert "7 Invented Ave Miami, FL" in text and "Miami, FL 33101" not in text and "In ZIP code" not in text and "In or near ZIP code 33101" in text
     # Dec 24, 2026: "Cinemark 32259" showed the right theater under a sentence that no address on the page has the ZIP code. The label says where it is, and the sentence is for a page with nothing near.
     assert "No address on this page" not in text and "No address on this page has the ZIP code 33426 on record." in words(page_for([lent], companies=elsewhere(), zip_code="33426").text)
     assert "No address on this page" not in words(page_for([replace(lent, document_number=None, place_name="INVENTED AIR #9", name_key="INVENTED AIR")], zip_code="33101").text)      # apart, with no company
@@ -853,11 +855,17 @@ def test_a_location_placed_by_a_neighbor_is_near_and_its_zip_code_is_never_print
     assert nearest(2 * ZIP_REACH + 0.1) and not nearest(2 * ZIP_REACH)
 
 
+def test_the_only_location_far_from_the_typed_place_is_not_called_the_nearest_there():
+    # Dec 27, 2026: "Nearest location on record to Jacksonville" stood over a Miami address, and "to Orlando" over a shop in Gainesville while another company on the page had a closer one.
+    far = words(page_for([MIAMI], companies=elsewhere(), zip_code="33426").text)
+    assert "Location on record INVENTED AIR #2 7 Invented Ave Miami, FL 33101" in far and "nearest location" not in far.lower()
+
+
 def test_the_sentence_about_the_nearest_needs_every_cards_first_location_to_be_that():
     other = replace(elsewhere()[0], document_number="T26000000098", entity_name="INVENTED AIR OF OCALA LLC", name_key="INVENTED AIR OF OCALA LLC")
     two = [fx.a_location(str(n), f"INVENTED AIR #{n}", other.document_number, f"{n} ELM ST", zip5="33101", city="MIAMI", at=(25.77, -80.20)) for n in (3, 4)]
     text = words(page_for([MIAMI, *two], companies=[*elsewhere(), other], zip_code="33426").text)
-    assert "Nearest location on record to ZIP code 33426 INVENTED AIR #2 7 Invented Ave" in text and "No address on this page has the ZIP code 33426 on record." in text and wording.NEAREST_IS_SHOWN not in text
+    assert "Location on record INVENTED AIR #2 7 Invented Ave" in text and "earest location" not in text and "No address on this page has the ZIP code 33426 on record." in text and wording.NEAREST_IS_SHOWN not in text
 
 
 def test_a_location_in_the_fold_is_printed_with_the_typed_zip_code_too():
@@ -957,7 +965,7 @@ def test_a_zip_code_from_another_record_says_which_one(zip_from):
 def test_a_zip_code_read_from_another_businesss_record_finds_a_location_and_is_not_shown():
     borrowed = replace(STORE, zip_from="same_address", latitude=None, longitude=None)
     text = words(page_for([borrowed], companies=elsewhere(), zip_code="33426").text)
-    assert "to ZIP code 33426 100 Invented Plaza Unit 8 Boynton Beach, FL " in text
+    assert "In or near ZIP code 33426 100 Invented Plaza Unit 8 Boynton Beach, FL " in text
     assert "Boynton Beach, FL 33426" not in text and "in ZIP code 33426" not in text and "No address on this page" not in text       # nor may the page deny it: that record is official too
     alone = words(page_for([replace(borrowed, document_number=None)], companies=elsewhere(), zip_code="33426").text)
     assert "A location under this name with no company named" in alone and "No address on this page" not in alone

@@ -837,10 +837,11 @@ LABEL_COMPANY = "Company"
 SITE_HERE = "On record at the house number and street you typed"
 SITE_ON_ROAD = "On record on a street with the name you typed"
 SITE_IN_ZIP = "In ZIP code {zip_code}"
-SITE_NEAREST = "Nearest location on record to {place}"
+SITE_NEAREST = "This company's nearest location on record to {place}"
 SITE_NEAR = "In or near {place}"
 SITE_ANYWHERE = "Location on record"
-# Which one a card says is wording.site_label()'s to decide. "Nearest" is said only when Datum could place every location of the company.
+# Which one a card says is wording.site_label()'s to decide. "Nearest" is said only of one of several, when Datum could place every location of the company.
+# It says whose nearest it is, because cards stand beside each other: "Nearest location on record to Orlando" stood over a shop in Gainesville while another company had one closer.
 SITE_ZIP_FROM = {
     "mailing_address": "The ZIP code is from the mailing address of the tax account, which is this same address.",
     "company_address": "The ZIP code is from the company's principal address, which is this same address.",
@@ -912,8 +913,8 @@ ABOUT_LISTED_TRADES_AS = "This company trades as {trade_name}. The county tax re
 ABOUT_BRAND = "This company trades as {trade_name}. County tax records list {brand} as {one}."
 ABOUT_TAX_RECORD = "its county tax record"
 ABOUT_TAX_RECORDS = "its county tax records"
-ABOUT_LICENSE = "its state contractor license"
-ABOUT_LICENSES = "its state contractor licenses"
+ABOUT_LICENSE = "a state contractor license that names it"
+ABOUT_LICENSES = "state contractor licenses that name it"         # never "its": a person holds the license, and it names the business (ruling R11)
 ABOUT_DETAIL = "The record's code for the kind of business is {code}. The official list calls it \"{title}\". A code can be wrong or out of date."
 ABOUT_BRAND_CITATION = "{count} business property tax accounts under the name {brand}"
 ABOUT_RECORDS_CITATION = "{count} business property tax accounts of this company, one of them {citation}"
@@ -944,7 +945,7 @@ def nearby_text(zip_code: str, measured_from: str) -> str:
 
 
 def site_label(here: bool, in_zip: bool, near: bool, nearest: bool, zip_code: str, measured_from: str, on_road: bool = False) -> str:
-    """What a card says about the first of a company's locations. `on_road` is True when it is on the typed street, and no house number was typed. `nearest` is True when no other one is nearer and every one could be placed, and `measured_from` is the typed place that distances were measured from, "" when there was none."""
+    """What a card says about the first of a company's locations. `on_road` is True when it is on the typed street, and no house number was typed. `nearest` is True when it is one of several, no other one is nearer and every one could be placed, and `measured_from` is the typed place that distances were measured from, "" when there was none."""
     place = (f"ZIP code {measured_from}" if measured_from == zip_code else title_case(measured_from)) if measured_from else ""
     if here:
         return SITE_HERE

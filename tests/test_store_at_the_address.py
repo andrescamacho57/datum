@@ -16,7 +16,8 @@ import pytest
 import report_fixtures as fx
 from datum import wording
 from datum.places import FakePlaces, Site
-from datum.report_builder import TradeNameRow, names_another_store
+from datum.models import About
+from datum.report_builder import TradeNameRow, about_beside, names_another_store
 from datum.search import TradeName
 from test_web import client_for, make
 from test_web_sites import CHAIN, MIAMI, MIDDLES, STORE, an_address, cards, words
@@ -34,11 +35,11 @@ def row(trade):
     return TradeNameRow(**{field: getattr(trade, field) for field in TradeNameRow.__dataclass_fields__})
 
 
-def searched(trade, places=(STORE, MIAMI), company=OWNER, others=(), **typed):
+def searched(trade, places=(STORE, MIAMI), company=OWNER, others=(), tax_records=None, **typed):
     """The one card and the report it opens, for a search that matched this registered trade name, or the company's own name when it is None."""
     note = {"business_name": "Invented Air", "city": "", "street": "", "is_specific": True, **typed}
     app, _ = make(extract=lambda text: dict(note), companies=[company], by_name=[] if trade else [company], trade_names=[(company, trade)] if trade else [],
-                  places=FakePlaces(list(places), [company], MIDDLES), report_trade_names={"trade_names": {CHAIN: [row(name) for name in (trade, *others) if name]}})
+                  places=FakePlaces(list(places), [company], MIDDLES, tax_records=tax_records), report_trade_names={"trade_names": {CHAIN: [row(name) for name in (trade, *others) if name]}})
     browser = client_for(app)
     card = cards(browser.post("/search", data={"note": "a note"}).text)[0]
     return words(card), browser.get(re.search(r'href="(/company/[^"]+)"', card).group(1).replace("&amp;", "&")).text
@@ -173,3 +174,74 @@ def test_a_long_list_of_trade_names_waits_behind_its_count_with_the_stores_own_f
     in_view, fold = section[:section.index("<details")], section[section.index("<details"):section.index("</section>")]
     assert in_view.count("<li>") == 5 and words(in_view).startswith(f"{wording.TRADE_NAMES_LABEL}: INVENTED AIR #2 ")
     assert fold.count("<li>") == 3 and "3 more registered trade names" in fold
+
+
+# --- The number in the sentence on what the company is (decision d60) -----------------------------
+
+GRILL, GRILL_MIAMI = (replace(place, place_name=place.place_name.replace("AIR", "GRILL"), name_key="INVENTED GRILL") for place in (STORE, MIAMI))
+TAMPA_ACCOUNT, MIAMI_ACCOUNT = (fx.a_tax_record(name, "722511", CHAIN, street, city, f"tax-{city}") for name, street, city in (("INVENTED GRILL #1017", "9 FAR RD", "TAMPA"), ("INVENTED GRILL #2", "7 INVENTED AVE", "MIAMI")))
+NEARBY = [fx.a_location(f"n{number}", f"INVENTED GRILL #{number}", CHAIN, street, None, "33102", "MIAMI", (25.78 + number / 100, -80.2)) for number, street in ((3, "9 FERN ST"), (4, "77 PALM CT"))]
+
+
+def grill(trade, accounts, **typed):
+    return searched(registered(trade), company=replace(HOLDING, entity_name="FERN HOLDINGS LLC", name_key="FERN HOLDINGS LLC"), tax_records=accounts, **{"places": (GRILL, GRILL_MIAMI), "business_name": "Invented Grill", **typed})
+
+
+@pytest.mark.parametrize("typed", [
+    {"street": "7 invented ave", "city": "miami"}, {"zip_code": "33101"},                         # the pill names store #2
+    {"zip_code": "33102", "places": NEARBY},                                                      # "Which one do you mean?" (decision d64)
+    {"zip_code": "33101", "places": NEARBY},                                                      # "Some nearby:" (decision d66)
+])
+@pytest.mark.parametrize("accounts, sentence", [
+    ([TAMPA_ACCOUNT, MIAMI_ACCOUNT], "This company runs restaurants in Florida, according to its county tax records."),
+    ([TAMPA_ACCOUNT], "This company is a restaurant, according to its county tax record."),
+])
+def test_the_sentence_names_no_other_store_than_the_card(typed, accounts, sentence):
+    card, report = grill("INVENTED GRILL #1017", accounts, **typed)
+    for page in (card.split("Active with the state")[0], head(report)):
+        assert sentence in page and "1017" not in page
+
+
+def test_the_sentence_keeps_the_number_of_the_store_that_the_page_shows():
+    says_it = "This company trades as Invented Grill #2, a restaurant, according to its county tax record."
+    for typed in ({"zip_code": "33101"}, {"business_name": "Invented Grill #2", "city": "miami"}):
+        card, report = grill("INVENTED GRILL #2", [TAMPA_ACCOUNT, MIAMI_ACCOUNT], **typed)
+        assert says_it in card and says_it in head(report)
+
+
+def test_a_brands_sentence_that_needs_another_stores_number_is_not_said():
+    brand = [fx.a_tax_record("INVENTED GRILL", "722511", f"T2600000{at:04}", f"{at} ELM ST", place_id=f"tax-{at}") for at in range(100, 112)]
+    alone, report = grill("INVENTED GRILL #2", brand, zip_code="33101")
+    assert "County tax records list Invented Grill as a restaurant." in alone and "County tax records list" in head(report)
+    card, report = grill("INVENTED GRILL #1017", brand, zip_code="33101")
+    assert "County tax records list" not in card + head(report) and "1017" not in head(report)
+
+
+def test_a_name_with_a_stores_number_is_said_where_no_other_store_stands_in_front():
+    brand = [fx.a_tax_record("INVENTED GRILL", "722511", f"T2600000{at:04}", f"{at} ELM ST", place_id=f"tax-{at}") for at in range(100, 112)]
+    says_it = "This company trades as Invented Grill #1017. County tax records list Invented Grill as a restaurant."
+    for places in ((), [replace(GRILL_MIAMI, place_name="INVENTED GRILL")]):                       # a franchise whose own store is on no record, or is without its number
+        card, report = grill("INVENTED GRILL #1017", brand, places=places, zip_code="33101")
+        assert says_it in card and says_it in head(report)
+
+
+def test_a_number_that_belongs_to_the_name_too_does_not_hide_another_stores():
+    fellows = [replace(place, place_name=place.place_name.replace("INVENTED GRILL", "5 FELLOWS"), name_key="5 FELLOWS") for place in NEARBY]
+    card, report = grill("5 FELLOWS #5", [fx.a_tax_record("5 FELLOWS #5", "722511", CHAIN, "9 FAR RD", "TAMPA", "tax-5")], business_name="5 Fellows", places=fellows, zip_code="33102")
+    assert "The county tax record lists this company as a restaurant." in card and "trades as 5" not in card + head(report)
+
+
+def test_the_number_of_a_store_further_down_is_not_said_above_one_without_a_number():
+    card, report = grill("INVENTED GRILL #1017", [TAMPA_ACCOUNT], places=(replace(GRILL_MIAMI, place_name="INVENTED GRILL"), replace(GRILL, place_name="INVENTED GRILL #1017")), zip_code="33101")
+    for page in (card, head(report)):
+        assert "This company is a restaurant, according to its county tax record." in page
+
+
+def test_a_number_that_belongs_to_the_name_is_said_beside_a_numbered_store_of_that_name():
+    def number_said(name, *front, others=()):
+        about = About(text="with the name", source_url="https://example.com/1", citation="a record", fetched_at=OWNER.fetched_at, fetched_at_is_approximate=False, trade_name=name)
+        about = about.model_copy(update={"without_a_store": about.model_copy(update={"text": "without it", "trade_name": ""})})
+        return about_beside(about, None, *([about.model_copy(update={"text": place}) for place in places] for places in (front, others))).trade_name == name
+    assert number_said("FOREVER 21", "FOREVER 21 #455") and number_said("FOREVER 21", others=("FOREVER 21 #455", "FOREVER 21 #456"))
+    assert not number_said("5 FELLOWS #5", "5 FELLOWS #8") and not number_said("ZENTRIQ #1017", "ZENTRIQ", others=("ZENTRIQ #1017",))
+    assert number_said("ZENTRIQ #1017", "ZENTRIQ") and number_said("ZENTRIQ #1017", "ZENTRIQ #1017", others=("ZENTRIQ #2",))
