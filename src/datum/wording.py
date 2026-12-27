@@ -925,11 +925,10 @@ SHOP_LISTED_AS = "Listed as {name}"
 SHOP_PICK_COMPANY = "Your contract shows which one is your client."
 SHOP_NO_COMPANY = "Datum did not find which company runs this {shop}. Search for the legal name on your contract to see its report."
 SHOP_SEARCH_LEGAL_NAME = "Search for that name"
-WITHOUT_SHOP_HEADING = "Companies with no {shop} on record"
-WITHOUT_SHOP_NOTE = "We only have the address the company gave the state. It can be an office or a home. A {shop} that opened after January 1, 2026 may not be on our lists yet."   # the county rolls of 2026 say what was there on January 1
-WITHOUT_SHOP_OTHER_HEADING = "Other companies with this name"
-WITHOUT_SHOP_OTHER_NOTE = "None of the {shops} above is matched to them. The address here is the one the company gave the state. It can be an office or a home."
-# The second pair when a record hints at a location of one of them all the same: farther away, under another name, or under its own name without a settled match.
+WITHOUT_SHOP_HEADING = "Other companies with this name"
+WITHOUT_SHOP_NOTE = ("None of the {shops} above is matched to them. The address here is the one the company gave the state. It can be an office or a home. "
+                     "A {shop} that opened after January 1, 2026 may not be on our lists yet.")   # the county rolls of 2026 say what was there on January 1
+# The page never says that a company has no shop on record. An unsettled record, one under another name or one past the end of the list can be its shop.
 WITHOUT_SHOP_MORE_ONE = "1 more company uses this name"
 WITHOUT_SHOP_MORE_MANY = "{count} more companies use this name"
 WITHOUT_SHOP_MORE_SOME = "More companies use this name"

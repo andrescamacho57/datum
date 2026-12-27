@@ -73,7 +73,7 @@ def test_the_page_asks_which_shop_and_names_the_company_behind_each_one():
         "40 Palm Rd West Palm Beach 33401 · Pizza restaurant Listed as ZENTRIQ PIZZA #0042 " + wording.shop_words(wording.SHOP_NO_COMPANY, True) + " " + wording.SHOP_SEARCH_LEGAL_NAME,
         "ZENTRIQ PIZZA WEST LLC 77 Quiet Ct, Lantana 33462 On record with the state since 2025",
     ]
-    assert "Companies with no shop on record We only have the address the company gave the state." in text
+    assert "Other companies with this name None of the shops above is matched to them. The address here is the one the company gave the state." in text
     assert wording.shop_words(wording.SHOPS_NOTE, True) in text
 
 
@@ -187,8 +187,25 @@ def test_the_restaurant_in_another_unit_of_the_tower_is_no_shop_of_the_brand():
 
 def test_two_restaurants_at_a_company_s_address_leave_its_shop_open():
     there = [shop(n, name, "77 QUIET CT", "33462") for n, name in ((39, "HARBOR NOODLES"), (40, "OAK GRILL"))]
-    text = words(search([*SHOPS, *there])[1])
-    assert "77 Quiet Ct Lantana 33462 · " not in text and "Companies with no shop on record" not in text
+    assert "77 Quiet Ct Lantana 33462 · " not in words(search([*SHOPS, *there])[1])
+    # With one, the row says under which name the record is.
+    assert "77 Quiet Ct Lantana 33462 · Restaurant Listed as HARBOR NOODLES. Company at this address: ZENTRIQ PIZZA WEST LLC" in rows(search([*SHOPS, there[0]])[1])
+
+
+def test_the_page_never_says_that_a_company_has_no_shop_on_record():
+    """Whether one of the records is its shop is often not settled: its row can be cut, its name can be on an unlinked record, or two restaurants can be at its address."""
+    many, palm = [shop(100 + n, "ZENTRIQ PIZZA", f"{n} LONG RD", "33462") for n in range(1, 31)], company(705, "ZENTRIQ PIZZA PALM LLC", "40 PALM RD", "33401")
+    for places, companies in ((SHOPS, (NORTH, SOUTH, WEST)), ([*SHOPS, *many], (NORTH, SOUTH, palm)), ([*SHOPS, shop(34, "ZENTRIQ PIZZA WEST LLC", "99 ELM ST", "33462")], (NORTH, SOUTH, WEST))):
+        text = words(search(places, companies)[1])
+        assert "Other companies with this name None of the shops above is matched to them." in text and "no shop on record" not in text.lower()
+
+
+def test_one_clear_match_keeps_its_page_when_its_own_row_would_be_cut():
+    many = [shop(100 + n, "ZENTRIQ PIZZA", f"{n} LONG RD", "33462") for n in range(1, 36)]
+    home = replace(company(705, "ZENTRIQ PIZZA PALM LLC", "40 PALM RD", "33401"), principal_city="BOYNTON BEACH")
+    own = replace(shop(3, "ZENTRIQ PIZZA #0042", "40 PALM RD", "33401"), city="BOYNTON BEACH")
+    _, page = search([*many, own], (NORTH, SOUTH, home), zip_code="", city="Boynton Beach")
+    assert not is_shop_page(page) and wording.ONE_COMPANY_HEADING in words(page)
 
 
 def test_a_company_whose_row_is_cut_stands_below():
@@ -219,7 +236,6 @@ def test_a_shop_too_far_away_is_never_called_near(on_record, place):
     near = [shop(n, "ZENTRIQ PIZZA", f"{n} HOME RD", ZIP) for n in (31, 32)]
     _, page = search([*near, *SHOPS, far], (NORTH, SOUTH, WEST, miami, owner), **place)
     assert is_shop_page(page) and "Z BAY LLC" not in page and any(row.startswith("ZENTRIQ PIZZA MIAMI LLC 60 Bay Rd, Miami 33101") for row in rows(page))
-    assert "Other companies with this name" in words(page)                          # there is a record at its address, so it is not called one without a shop
 
 
 def test_a_company_with_a_shop_stands_in_the_row_of_its_own_address_too():
@@ -231,20 +247,6 @@ def test_a_company_with_a_shop_stands_in_the_row_of_its_own_address_too():
 def test_the_office_of_a_company_with_a_shop_is_not_searched_for_another():
     north, neighbor = replace(NORTH, principal_address_1="5 ELM ST"), shop(33, "HARBOR NOODLES", "5 ELM ST", "33462")
     assert "5 Elm St" not in search([*SHOPS, neighbor], (north, SOUTH, WEST))[1]
-
-
-@pytest.mark.parametrize("name", ["ZENTRIQ PIZZA WEST LLC", "ZENTRIQ PIZZA WEST #12"])
-def test_a_company_whose_own_name_is_on_an_unsettled_record_is_not_called_one_without_a_shop(name):
-    text = words(search([*SHOPS, shop(34, name, "99 ELM ST", "33462")])[1])
-    assert f"Listed as {name}" in text
-    assert "Companies with no shop on record" not in text and "None of the shops above is matched to them." in text
-
-
-def test_companies_whose_address_was_not_looked_up_are_not_called_ones_without_a_shop():
-    many = [company(720 + n, f"ZENTRIQ PIZZA NUMBER {name} LLC", f"{n + 1} QUIET CT") for n, name in enumerate("ABCDEFGHIJK")]
-    places = [*SHOPS, shop(36, "HARBOR NOODLES", "1 QUIET CT", "33462")]             # the first one asked has a shop, so ten are left below, and one of them was not asked
-    assert "Companies with no shop on record" in words(search(places, (NORTH, SOUTH, *many[:10]))[1])
-    assert "Companies with no shop on record" not in words(search(places, (NORTH, SOUTH, *many))[1])
 
 
 def test_a_city_search_does_not_claim_the_order_of_a_shop_without_a_zip_code():
@@ -321,12 +323,12 @@ def test_a_business_that_is_no_store_and_no_restaurant_has_locations_and_no_shop
     assert "Pick your location to see the company behind it. Locations near 33426" in text and "shop" not in text.lower()
 
 
-def test_a_company_with_a_shop_far_away_is_not_called_one_without_a_shop():
+def test_a_company_with_shops_far_away_stands_below():
     chain = company(708, "ZENTRIQ PIZZA USA LLC")
     far = [shop(n, "ZENTRIQ PIZZA", f"{n} FAR RD", "33101", chain) for n in range(41, 53)]
     _, page = search([*SHOPS, *far], (NORTH, SOUTH, WEST, chain))
     text = words(page)
-    assert is_shop_page(page) and "Companies with no shop on record" not in text and "Other companies with this name None of the shops above is matched to them." in text
+    assert is_shop_page(page) and "Other companies with this name None of the shops above is matched to them." in text
 
 
 def test_a_company_known_by_its_trade_name_says_which_name_it_registered():
