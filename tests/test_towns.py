@@ -77,6 +77,19 @@ def test_a_name_of_common_words_that_ends_in_a_city_stays_whole():
         assert split("Cafe Venice", companies=[], places=[roma, place("6", name, None, city="TAMPA")]) == ("Cafe Venice", "")
 
 
+@pytest.mark.parametrize("typed, registered, city", [
+    ("Cafe St. Augustine", "CAFE SAINT AUGUSTINE LLC", "SAINT AUGUSTINE"), ("Cafe Saint Augustine", "CAFE ST. AUGUSTINE LLC", "ST AUGUSTINE"), ("Cafe Ft Pierce", "CAFE FORT PIERCE LLC", "FORT PIERCE"),
+    ("Cafe Fort Pierce", "CAFE OF FT. PIERCE LLC", "FT PIERCE"), ("Cafe Cocoa Beach", "CAFE COCOA BCH LLC", "COCOA BEACH"), ("Joe's Cafe N Miami", "JOES CAFE NORTH MIAMI INC", "N MIAMI"), ("Cafe North Port", "CAFE NORTH PORT LLC", "NORTH PORT"),
+])
+def test_a_city_with_two_spellings_is_one_city_in_a_name(typed, registered, city):
+    front = typed.split(" Cafe")[0].replace("'", "").upper() + " CAFE" if " Cafe" in typed else "CAFE"
+    roma = place("5", f"{front} ROMA", None, city=city)
+    left, town = split(typed, companies=[], places=[roma])
+    assert left != typed and town                                                            # without the company the city is taken off
+    assert split(typed, companies=[company("C1", registered)], places=[roma]) == (typed, "")
+    assert split(typed, companies=[], places=[roma, place("6", registered, None, city="TAMPA")]) == (typed, "")
+
+
 def test_after_a_while_no_other_way_to_split_is_tried(monkeypatch):
     clock = iter([0.0, towns.ROAD_SECONDS + 1])
     monkeypatch.setattr(towns.time, "monotonic", lambda: next(clock))
@@ -96,7 +109,7 @@ def found(companies, places, name="Quillix", city="Ocala", zip_code=""):
 
 def test_the_chain_stands_in_front_when_no_record_says_whose_the_shop_in_the_city_is():
     there = found([SMALL, CHAIN], [SHOP])
-    assert order(there) == ["T1", "S1"] and passed_by_a_namesake("S1", there, "Quillix", "Ocala")
+    assert order(there) == ["T1", "S1"] and passed_by_a_namesake("S1", there, "Quillix", "Ocala", "")
     assert order(found([SMALL, CHAIN], [AWAY])) == ["S1", "T1"]                              # its shop is in another city
     assert order(found([SMALL, CHAIN], [replace(SHOP, place_name="QUILLIX SUPPLY", name_key="QUILLIX SUPPLY")])) == ["S1", "T1"]     # or goes by a longer name
 
@@ -104,7 +117,7 @@ def test_the_chain_stands_in_front_when_no_record_says_whose_the_shop_in_the_cit
 def test_a_company_with_the_very_name_in_the_city_keeps_its_place_before_the_chain():
     owner = company("S2", "FERN HOLDINGS LLC")
     both = found([SMALL, CHAIN, owner], [SHOP, replace(SHOP, place_id="5", document_number="S2", street="8 OTHER AVE")])
-    assert order(both) == ["S2", "T1", "S1"] and not passed_by_a_namesake("S2", both, "Quillix", "Ocala")
+    assert order(both) == ["S2", "T1", "S1"] and not passed_by_a_namesake("S2", both, "Quillix", "Ocala", "")
 
 
 def test_a_trade_name_by_the_very_name_in_the_city_keeps_its_place_too():
@@ -113,31 +126,37 @@ def test_a_trade_name_by_the_very_name_in_the_city_keeps_its_place_too():
                       source_url="https://dos.sunbiz.org/ficinam.html", fetched_at=owner.fetched_at, fetched_at_is_approximate=False)
     pool = rank([SMALL, CHAIN], "Quillix", "Ocala", limit=None, trade_names=[(owner, trade)])
     there = with_sites(FakePlaces([SHOP], [owner, SMALL, CHAIN], MIDDLES), pool, "Quillix", "Ocala", "", reorder=Reordered)
-    assert order(there) == ["S2", "T1", "S1"] and not passed_by_a_namesake("S2", there, "Quillix", "Ocala")
+    assert order(there) == ["S2", "T1", "S1"] and not passed_by_a_namesake("S2", there, "Quillix", "Ocala", "")
 
 
-@pytest.mark.parametrize("shop, city, zip_code, street", [
-    (replace(SHOP, city="OAKLAND PARK", zip5="33334"), "Oakland", "", ""),                   # a longer name of a city, 200 miles away
-    (replace(SHOP, city="BELLEVIEW", near_zip5="34470"), "Ocala", "34470", ""),
-    (replace(SHOP, city="ORLANDO", zip5="32801"), "Ocala", "", "7 Invented Ave"),            # the same street line in another city
+@pytest.mark.parametrize("shop, city, zip_code", [
+    (replace(SHOP, city="OAKLAND PARK", zip5="33334"), "Oakland", ""),                   # a longer name of a city, 200 miles away
+    (replace(SHOP, city="BELLEVIEW", near_zip5="34470"), "Ocala", "34470"),
 ])
-def test_a_shop_outside_the_typed_city_moves_nobody(shop, city, zip_code, street):
+def test_a_shop_outside_the_typed_city_moves_nobody(shop, city, zip_code):
     small = company("S1", "TEAM QUILLIX FERN, L.L.C.", city=city.upper(), zip_code="34470")
     middles = MIDDLES | {"34470": (29.20, -82.09), "34471": (29.16, -82.13), "OCALA": (29.19, -82.13)}
     for there_is, first in ((shop, "S1"), (replace(shop, city=city.upper()), "T1")):
         pool = rank([small, CHAIN], "Quillix", city, limit=None, zip_code=zip_code)
-        there = with_sites(FakePlaces([there_is], [small, CHAIN], middles), pool, "Quillix", city, zip_code, street, reorder=Reordered)
+        there = with_sites(FakePlaces([there_is], [small, CHAIN], middles), pool, "Quillix", city, zip_code, reorder=Reordered)
         assert there.without_a_company and order(there)[0] == first
-        assert (namesake_of_a_location(there, "Quillix", city) == "T1") is (first == "T1")
+        assert (namesake_of_a_location(there, "Quillix", city, "") == "T1") is (first == "T1")
+
+
+def test_a_company_at_the_typed_address_is_not_passed():
+    small = replace(SMALL, principal_address_1="123 MAIN ST")
+    for fields in ({}, {"zip_code": "34470"}):
+        page = page_for([SHOP], companies=[CHAIN, small], business_name="Quillix", city="Ocala", street="123 Main St", **fields)
+        assert "Is this the company you mean?" in words(page.text) and "TEAM QUILLIX FERN" in words(page.text)
 
 
 def test_nobody_moves_without_one_active_company_registered_under_the_typed_name():
     twin, closed = company("T2", "QUILLIX INC"), replace(CHAIN, status_code="I")
     for companies in ([SMALL, CHAIN, twin], [SMALL, closed], [SMALL]):
         there = found(companies, [SHOP])
-        assert namesake_of_a_location(there, "Quillix", "Ocala") == "" and not passed_by_a_namesake("S1", there, "Quillix", "Ocala")
+        assert namesake_of_a_location(there, "Quillix", "Ocala", "") == "" and not passed_by_a_namesake("S1", there, "Quillix", "Ocala", "")
         assert order(there)[0] == "S1"
-    assert namesake_of_a_location(found([SMALL, CHAIN], [SHOP], city="", zip_code="34471"), "Quillix", "") == ""      # the rule is for a typed city
+    assert namesake_of_a_location(found([SMALL, CHAIN], [SHOP], city="", zip_code="34471"), "Quillix", "", "") == ""      # the rule is for a typed city
 
 
 def test_the_groups_of_the_labels_stay_in_their_order_behind_the_chain():
