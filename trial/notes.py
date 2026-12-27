@@ -12,4 +12,7 @@ MORE = [("two words", n, b, c, z) for n, b, c, z in [("V Pizza Jacksonville", "V
 # These only describe somebody. The app must go on asking: is_specific false.
 ASK = ["plumber 32259", "Plumber 32259", "Roofer Jacksonville", "painter 33133", "Electrician Tampa", "a restaurant in Ocala", "the pool guy", "handyman 32210", "Locksmith 33602", "the fence guy 32801",
        "somebody who does floors", "Dentist Ocala", "Landscaper 34470", "nail salon 33133", "the guy with the truck", "olga vantreight, he does painting", "pat quilfern, he does roofing", "Contractor 32801", "general contractor tampa", "gas station 32259"]
-NOTES = [*brands("seen", SEEN), *brands("new", NEW), *MORE, *[("describes", n, None, "", "") for n in ASK]]
+# Names that can also be read as a label for the number after them, as "Target 32259" is (name "32259", and Target lost).
+LABEL = {"seen": "Target Focus Destination Zone Objective Prospect".split(), "new": "Access Mission Post Station Scope Goal Central Direct".split()}
+LABELS = [(f"{half} label ZIP", f"{shape(w)} {z}", w, "", z) for half, words in LABEL.items() for i, w in enumerate(words) for z in (ZIPS[i % 6], ZIPS[(i + 3) % 6]) for shape in (str, str.upper)]
+NOTES = [*LABELS, *brands("seen", SEEN), *brands("new", NEW), *MORE, *[("describes", n, None, "", "") for n in ASK]]

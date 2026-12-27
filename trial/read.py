@@ -1,5 +1,5 @@
-"""python trial/read.py OUT.csv TIMES VARIANT,VARIANT [group prefix]   Reads the trial notes with the real model and scores them. Stops at $LIMIT (default 0.60)."""
-import collections, concurrent.futures as cf, csv, json, os, random, sys, threading
+"""python trial/read.py OUT.csv TIMES VARIANT,VARIANT [group pattern]   Reads the trial notes with the real model and scores them. Stops at $LIMIT (default 0.60)."""
+import re, collections, concurrent.futures as cf, csv, json, os, random, sys, threading
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]; sys.path[:0] = [str(ROOT / "src"), str(ROOT / "trial")]
 import anthropic
@@ -28,10 +28,10 @@ def go(job):
     try: got = x.extract_fields(app, note); verdict = judge(want, city, z, got)
     except Exception as e: verdict = "error " + type(e).__name__ + " " + str(e)[:60]
     return dict(variant=v, group=group, note=note, n=n, verdict=verdict, raw=app.raw)
-jobs = [(v, note, n) for v in names for note in NOTES if note[0].startswith(only) for n in range(times)]; random.Random(5).shuffle(jobs)
+jobs = [(v, note, n) for v in names for note in NOTES if re.match(only, note[0]) for n in range(times)]; random.Random(5).shuffle(jobs)
 with cf.ThreadPoolExecutor(8) as pool: rows = [r for r in pool.map(go, jobs) if r]
 w = csv.DictWriter(open(out, "w", newline=""), rows[0]); w.writeheader(); w.writerows(rows)
-groups = list(dict.fromkeys(note[0] for note in NOTES if note[0].startswith(only)))
+groups = list(dict.fromkeys(note[0] for note in NOTES if re.match(only, note[0])))
 for v in names:
     print(f"\n## {v}")
     for g in groups:
