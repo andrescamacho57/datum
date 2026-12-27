@@ -548,6 +548,28 @@
 {%- endmacro %}
 
 
+{% macro core_words(name_key) -%}
+    {#- What tells two companies of one brand apart: spelled_words() without OF and
+        without any legal word, wherever it stands, and with one spelling for the
+        country. WADER WASTE INC OF FLORIDA, WADER WASTE COMPANY FLORIDA LLC and the
+        store WADER WASTE OF FLA are all WADER WASTE FLORIDA. For asking whether a name
+        can be ANOTHER company's, never for giving it one. -#}
+    {%- set ns = namespace(sql="(' ' || " ~ spelled_words(name_key) ~ " || ' ')") -%}
+    {%- for short, long in [('U S A', 'USA'), ('U S', 'USA'), ('US', 'USA'), ('NORTH AMERICA', 'AMERICA'), ('N AMERICA', 'AMERICA')] -%}
+        {%- set ns.sql = "replace(" ~ ns.sql ~ ", ' " ~ short ~ " ', ' " ~ long ~ " ')" -%}
+    {%- endfor -%}
+    trim(regexp_replace({{ ns.sql }}, '( (OF|{{ legal_suffixes() }}))+ ', ' '))
+{%- endmacro %}
+
+
+{% macro begins_with_legal_name(words, whole_name) -%}
+    {#- ACME FOODS INC MANDARIN is a store of ACME FOODS INC. ACME FOODS INC OF OHIO and
+        ACME FOODS INC OCALA LLC are two other companies. -#}
+    (startswith({{ words }}, {{ whole_name }})
+        and not regexp_like(' ' || substr({{ words }}, length({{ whole_name }}) + 1), '( OF|.* ({{ clear_legal_words() }}|PA|P A|PC|P C|PL|P L|LC|L C|L P|CO)) .*'))
+{%- endmacro %}
+
+
 {% macro mail_place(column) -%}
     {#- Where a mailing line WITHOUT a street sends the mail (ruling R41):
           P.O. BOX 460189, POST OFFICE BOX 460189, POB 460189   BOX|460189

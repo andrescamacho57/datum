@@ -64,9 +64,8 @@ head_offices as (
             '( ((OF )?(USA|U S A|US|U S|NORTH AMERICA|AMERICA|FLORIDA|FLA|FL)|{{ legal_suffixes() }}))+$', '') as brand,
         {{ words_of_name('brand') }}                 as brand_words,
         replace({{ spelled_words('brand') }}, ' ', '') as brand_squashed,
-        -- The same with the country kept: TANAGER FLORIDA LLC is a TANAGERFLORIDA.
-        {{ words_of_name("regexp_replace(regexp_replace(name_key, '^THE ', ''), '( (" ~ legal_suffixes() ~ "))+$', '')") }} as trunk_words,
-        replace({{ spelled_words('trunk_words') }}, ' ', '') as trunk_squashed,
+        replace({{ core_words('brand') }}, ' ', '')  as brand_core,
+        replace({{ core_words('name_key') }}, ' ', '') as name_core,
         count(*) over (partition by brand)           as companies_of_the_brand
     from {{ ref('entity_lookup') }}
     where status_code = 'A'
@@ -156,7 +155,7 @@ settled as (
     select record_id, document_number from by_tax_mail where is_confirmed
 ),
 
-settled_bills as (
+bills_with_a_company as (
     select
         s.record_id,
         s.document_number,
@@ -184,9 +183,10 @@ bills_of_a_brand as (
         h.document_number,
         h.brand_words,
         h.brand_squashed,
+        h.brand_core,
         h.whole_name,
         h.file_date
-    from settled_bills as b
+    from bills_with_a_company as b
     inner join head_offices as h on h.document_number = b.document_number
     where b.bill_goes_to is not null
       and startswith(b.account_words, h.brand_words)
@@ -197,7 +197,7 @@ bills_of_a_brand as (
 
 offices_of_a_brand as (
     select
-        bill_goes_to, mail_zip5, document_number, brand_words, brand_squashed, whole_name, file_date,
+        bill_goes_to, mail_zip5, document_number, brand_words, brand_squashed, brand_core, whole_name, file_date,
         count(*)                                     as stores,
         count_if(mail_unit is null)                  as stores_without_a_unit
     from bills_of_a_brand
@@ -212,6 +212,21 @@ units_of_an_office as (
     group by all
 ),
 
+bills_by_their_name as (
+    -- And those that no rule settled, but whose name is an active company's: WADER WASTE
+    -- INC OF FLORIDA. For seeing that a sister gets her bills there too.
+    select record_id, document_number, true as is_settled, account_words, starts, mail_zip5 from bills_with_a_company
+    union all
+    select a.record_id, h.document_number, false, a.account_words, {{ starts_of_name(spelled_words('a.account_words')) }}, a.mail_zip5
+    from accounts as a
+    inner join head_offices as h
+        on h.name_core = regexp_replace(replace({{ core_words('a.account_words') }}, ' ', ''), '(STORE|UNIT|NO)?[0-9]+$', '')
+    left join settled as s on s.record_id = a.record_id
+    where s.record_id is null
+      and a.mail_zip5 is not null
+      and regexp_like(a.written_key, '.+ ({{ clear_legal_words() }})( .*)?')
+),
+
 tax_offices as (
     -- Not when the same office gets the bills of a sister company whose name begins
     -- with the brand too: IBIS KITCHEN, INC. and IBIS KITCHEN OF OHIO, LLC. A store's
@@ -223,14 +238,15 @@ tax_offices as (
     -- against it with the same ZIP code alone. One office has too many spellings to
     -- compare: PO DRAWER 14, MS 0555 PO BOX 14 and C/O WILDE & FRANKO can be one place.
     select
-        o.bill_goes_to, o.mail_zip5, o.document_number, o.brand_words, o.brand_squashed, o.whole_name, o.file_date, o.stores, o.stores_without_a_unit
+        o.bill_goes_to, o.mail_zip5, o.document_number, o.brand_words, o.brand_squashed, o.brand_core, o.whole_name, o.file_date, o.stores, o.stores_without_a_unit
     from offices_of_a_brand as o
-    left join settled_bills as b
+    left join bills_by_their_name as b
         on  b.mail_zip5 = o.mail_zip5
-        and b.document_number <> o.document_number
         and contains(b.starts, '|' || o.brand_squashed || '|')
+        and b.document_number <> o.document_number
+        and (b.is_settled or not {{ begins_with_legal_name('b.account_words', 'o.whole_name') }})
     group by all
-    having count(b.record_id) * 50 <= o.stores
+    having count(distinct b.record_id) * 50 <= o.stores
 ),
 
 at_a_tax_office as (
@@ -241,10 +257,11 @@ at_a_tax_office as (
         n.record_id is null                          as is_by_whole_name,
         o.document_number,
         o.brand_words,
-        o.brand_squashed,
-        {{ spelled_words('a.account_words') }}       as account_spelled,
-        {{ starts_of_name('account_spelled') }}      as starts,
-        replace(account_spelled, ' ', '')            as account_squashed
+        o.brand_core,
+        replace({{ spelled_words('o.whole_name') }}, ' ', '') as whole_squashed,
+        {{ core_words('a.account_words') }}          as account_core,
+        {{ starts_of_name('account_core') }}         as core_starts,
+        replace({{ spelled_words('a.account_words') }}, ' ', '') as account_squashed
     from accounts as a
     inner join tax_offices as o
         on  o.bill_goes_to = a.bill_goes_to
@@ -268,8 +285,7 @@ at_a_tax_office as (
       -- such a word, so it has to be a store's.
       and (
           n.record_id is not null and (not endswith(a.account_words, ' CO ') or a.account_words = o.brand_words || 'CO ')
-          or not a.name_may_be_cut and startswith(a.account_words, o.whole_name)
-              and not regexp_like(' ' || substr(a.account_words, length(o.whole_name) + 1), '( OF|.* ({{ clear_legal_words() }}|PA|P A|PC|P C|PL|P L|LC|L C|L P|CO)) .*')
+          or not a.name_may_be_cut and {{ begins_with_legal_name('a.account_words', 'o.whole_name') }}
       )
     -- The longest brand speaks for the account, as in ruling R37.
     qualify rank() over (partition by a.record_id order by length(o.brand_words) desc) = 1
@@ -277,22 +293,26 @@ at_a_tax_office as (
 
 names_of_others as (
     -- The account's name is the whole name of another company, active or not, without
-    -- counting spaces, abbreviations or a store number behind a legal name.
+    -- counting spaces, abbreviations or a store number behind a legal name. An inactive
+    -- namesake of this very company is no other company to choose.
     select distinct t.record_id
     from (
-        select record_id, document_number, account_squashed as name from at_a_tax_office
+        select record_id, document_number, whole_squashed, account_squashed as name from at_a_tax_office
         union
-        select record_id, document_number, regexp_replace(account_squashed, '(STORE|UNIT|NO)?[0-9]+$', '') from at_a_tax_office where is_by_whole_name
+        select record_id, document_number, whole_squashed, regexp_replace(account_squashed, '(STORE|UNIT|NO)?[0-9]+$', '') from at_a_tax_office where is_by_whole_name
     ) as t
     inner join {{ ref('entity_lookup') }} as c
         on  replace({{ spelled_words('c.name_key') }}, ' ', '') = t.name
         and c.document_number <> t.document_number
+        and (c.status_code = 'A' or t.name <> t.whole_squashed)
 ),
 
 names_of_the_active as (
-    select document_number, brand_squashed as name from head_offices
+    -- Without the country too: HAZEL GRILL EXPRESS OCALA can be HAZEL GRILL EXPRESS OF
+    -- FLORIDA LLC.
+    select document_number, brand_core as name from head_offices
     union
-    select document_number, trunk_squashed from head_offices
+    select document_number, name_core from head_offices
 ),
 
 by_tax_office as (
@@ -309,10 +329,10 @@ by_tax_office as (
         select record_id from by_tax_mail where link_reason = 'several_companies'
     ) as m on m.record_id = t.record_id
     left join names_of_the_active as h
-        on  left(h.name, 4) = left(t.account_squashed, 4)
-        and length(h.name) > length(t.brand_squashed)
+        on  left(h.name, 4) = left(replace(t.account_core, ' ', ''), 4)
+        and length(h.name) > length(t.brand_core)
         and h.document_number <> t.document_number
-        and (contains(t.starts, '|' || h.name || '|') or t.name_may_be_cut and startswith(h.name, t.account_squashed))
+        and (contains(t.core_starts, '|' || h.name || '|') or t.name_may_be_cut and startswith(h.name, replace(t.account_core, ' ', '')))
     where x.record_id is null and m.record_id is null
     group by t.record_id
     having count(distinct t.document_number) = 1 and count(h.name) = 0
