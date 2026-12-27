@@ -74,8 +74,7 @@ models:
           Which rule tied the record to its company, as the two link models name it.
           NULL without a company. With brand_tax_office (ruling R41) the bill goes
           where the company's other bills go, and that does not say who runs the
-          store. No page reads this column yet, so a list with such links is not
-          loaded into the live site before a page says so in words.
+          store, so every page that shows such a location says how it was matched.
       - name: industry_code
         description: >
           The county's code for the kind of business (NAICS), as the tax roll has it.

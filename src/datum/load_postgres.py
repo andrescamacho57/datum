@@ -287,7 +287,7 @@ TABLES = (
             ("fetched_at", "timestamptz not null"),     # ... and when the file was fetched
             ("fetched_at_is_approximate", "boolean not null"),
             ("industry_code", "text"),                  # the county's code for the kind of business, which descriptions.py puts into words. NULL for a permit
-            ("matched_on", "text"),                     # which rule tied the record to its company, such as 'brand_tax_office' (ruling R41). NULL without a company. No page reads it yet
+            ("matched_on", "text"),                     # which rule tied the record to its company, such as 'brand_tax_office' (ruling R41). NULL without a company. places.py reads it
         ),
         primary_key="place_id",
         indexes=(

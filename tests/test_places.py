@@ -19,7 +19,7 @@ import report_fixtures as fx
 from datum import places as places_module
 from datum.load_postgres import REPO_ROOT, TABLES
 from datum.places import (
-    AT_THE_ADDRESS, DIRECTIONS, ELSEWHERE, IN_THE_PLACE, NEAR_THE_PLACE, UNDER_ANOTHER_NAME, PLACE_COLUMNS, STREET_KINDS, AtAddress,
+    AT_THE_ADDRESS, BRAND_TAX_OFFICE, DIRECTIONS, ELSEWHERE, IN_THE_PLACE, NEAR_THE_PLACE, UNDER_ANOTHER_NAME, PLACE_COLUMNS, STREET_KINDS, AtAddress,
     TAX_RECORD_COLUMNS, FakePlaces, Found, Place, PostgresPlaces, Sign, Site, Typed, address_order, at_typed_address, companies_of, merge,
     nearest_first, only_fit, place_from_row, place_typed, road, road_on_record, sites_at, split_unit, what_fits,
     with_sites, without_inactive,
@@ -339,6 +339,20 @@ def test_a_company_with_a_store_passes_the_ones_whose_name_lacks_a_typed_word_an
     assert order(found_for("quill and fern", [BRAND, local], stores(3, city="TAMPA"), city="Jacksonville", more=[RUNNER])) == ["T5", "T2", "T1"]
 
 
+def test_a_store_that_only_its_tax_bill_ties_to_a_company_never_makes_that_company_the_chain():
+    listed = [BRAND, company("T5", "QUILL FERN GARDENS LLC")]
+    proved, by_bill = stores(6), [replace(store, matched_on=BRAND_TAX_OFFICE) for store in stores(6)]
+    assert order(found_for("quill and fern", listed, proved, more=[RUNNER]))[0] == "T2"
+    assert order(found_for("quill and fern", listed, by_bill, more=[RUNNER]))[0] == "T1"
+    assert order(found_for("quill and fern", listed, proved[:3] + by_bill[3:], more=[RUNNER]))[0] == "T1"      # three of six is not more than half, and the other three stay in the total
+    assert order(found_for("quill and fern", listed, proved[:4] + by_bill[4:], more=[RUNNER]))[0] == "T2"
+
+
+def test_one_record_with_better_proof_is_enough_for_the_store():
+    permit, account = place("p1", "QUILL", "D1"), replace(place("tax1", "QUILL", "D1"), matched_on=BRAND_TAX_OFFICE)
+    assert Site((account,)).by_tax_bill and not Site((permit, account)).by_tax_bill and not Site((permit,)).by_tax_bill
+
+
 def test_a_company_that_a_site_brings_in_keeps_the_match_of_its_own_name():
     missed = company("T9", "QUILL FERN SOUTH LLC")                        # its name holds every word, and the name search's own list did not reach it
     candidate, = found_for("quill and fern", [], stores(1, "T9"), more=[missed]).pool
@@ -593,6 +607,8 @@ def test_every_question_reads_rows_into_places_and_sends_what_was_typed_as_a_par
     for (sql, _), where in zip(conn.asked, ("where string_to_array(name_key, ' ') @> %(words)s", "where document_number = any(%(numbers)s) order by coalesce(zip5 = %(zip_code)s, false) desc, coalesce(city = any(%(cities)s), false) desc, place_id",
                                             "from company_places where house_number = %(house_number)s and ", "from company_search where document_number = any(")):
         assert where in sql
+    for sql, _ in conn.asked[:3]:                                         # the column stands for NULL while the table that is live has none by that name. Outside the brackets it would be an error
+        assert sql.startswith("select place.* from (select null::text as matched_on) as not_loaded_yet cross join lateral (select ") and sql.endswith(") as place")
     assert all("where position_from = 'record' and" in sql for sql in (PostgresPlaces.ZIP_MIDDLES_SQL, PostgresPlaces.CITY_MIDDLE_SQL))   # a position that was itself read elsewhere moves no middle
     assert not [sql for sql, _ in conn.asked if "QUILL" in sql or "T1" in sql or "11112" in sql]
 

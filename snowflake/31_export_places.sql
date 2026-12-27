@@ -63,7 +63,7 @@ FROM (
          TO_CHAR(fetched_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS fetched_at,   -- UTC, written with its Z. The T and the Z are literal characters, so they sit in double quotes
          fetched_at_is_approximate,
          industry_code,                                    -- the county's code for the kind of business, or NULL. Descriptions are read from it
-         matched_on                                        -- how the record was tied to its company, or NULL without one. No page reads it yet: don't load a list with brand_tax_office before one explains it (ruling R41)
+         matched_on                                        -- how the record was tied to its company, or NULL without one. A page says so when it is brand_tax_office (ruling R41)
   FROM datum.dev_marts.company_places
 )
 HEADER = TRUE                                              -- first line of each file = the column names

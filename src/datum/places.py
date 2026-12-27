@@ -46,6 +46,7 @@ NEAR_MILES = 25                                            # a site this close t
 MOST_SITES = 5000                                          # how many records one question may bring back. The largest chains have about 1,600 permits and as many tax accounts
 MOST_ADDED = 50                                            # how many companies the names of sites may add to the list
 CHAIN_SITES = 3                                            # from this many sites by the typed name on, one company can be the chain behind it (chain_first)
+BRAND_TAX_OFFICE = "brand_tax_office"                      # Place.matched_on of a tax account tied to a chain's company by where its bill is sent (ruling R41)
 MILES_IN_A_DEGREE = 69.0                                   # of latitude. A degree of longitude is shorter, by the cosine of the latitude
 
 
@@ -71,6 +72,7 @@ class Place:
     fetched_at: datetime
     fetched_at_is_approximate: bool
     near_zip5: str | None = None            # without a ZIP code: that of the nearest house number on its street (ruling R36). It measures a distance, and no page shows it
+    matched_on: str | None = None           # which rule tied the record to its company. None without a company, and from a stores table loaded before Dec 27, 2026
 
     def __post_init__(self) -> None:        # refuse a place that breaks rule 3 of CLAUDE.md, as search.Company does
         if "://" not in (self.source_url or ""):
@@ -121,6 +123,11 @@ class Site:
     @property
     def document_number(self) -> str:
         return self.first("document_number")
+
+    @property
+    def by_tax_bill(self) -> bool:
+        """True when nothing but the address its tax bill is sent to ties the site to its company (ruling R41). That is the chain's office, and another company may run the site."""
+        return all(record.matched_on == BRAND_TAX_OFFICE for record in self.records)
 
 
 @dataclass(frozen=True)
@@ -921,10 +928,12 @@ def chain_first(ordered: list[Candidate], by_company: dict[str, list[Site]], typ
     A chain's stores often belong to a company with a longer name than the brand's, while an
     old or idle company still has the brand's name to itself. Where many companies run a
     brand's stores, none has half of them, and this moves nobody. The sites whose company
-    nobody could settle are in the total too, because they may be another company's.
+    nobody could settle are in the total too, because they may be another company's. So are
+    the ones that only a tax bill ties to the company (ruling R41), and they never count for it:
+    where a chain's bills go says little about who runs its stores.
     """
     for place, candidate in enumerate(ordered):
-        sites = len(by_company.get(candidate.company.document_number, ()))
+        sites = sum(not site.by_tax_bill for site in by_company.get(candidate.company.document_number, ()))
         if candidate.company.status_code == "A" and sites >= CHAIN_SITES and sites * 2 > total:
             group = group_of(candidate, by_company, typed)
             top = next(at for at, other in enumerate(ordered) if group_of(other, by_company, typed) == group)
@@ -1146,11 +1155,13 @@ def nearest_of_one_registration(ordered: list[Candidate], group: Callable[[Candi
 class PostgresPlaces:
     """The questions, asked of the app's database. Every value travels as a parameter."""
 
-    SELECT = f"select {', '.join(PLACE_COLUMNS)} from company_places "
+    # A merge reaches the live app before the table is loaded again, and the table it reads until then has no column matched_on.
+    # A name inside the brackets is looked up in company_places first, and then in what stands before them, so it is NULL there until the load.
+    SELECT = f"select place.* from (select null::text as matched_on) as not_loaded_yet cross join lateral (select {', '.join(PLACE_COLUMNS)} from company_places "
     TYPED_PLACE_FIRST = "order by coalesce(zip5 = %(zip_code)s, false) desc, coalesce(city = any(%(cities)s), false) desc, place_id limit %(limit)s"
-    NAMED_SQL = SELECT + f"where string_to_array(name_key, ' ') @> %(words)s::text[] {TYPED_PLACE_FIRST}"   # the expression of the loader's index name_words
-    OF_COMPANIES_SQL = SELECT + f"where document_number = any(%(numbers)s) {TYPED_PLACE_FIRST}"
-    AT_HOUSE_NUMBER_SQL = SELECT + "where house_number = %(house_number)s and regexp_split_to_array(upper(street), '[^A-Z0-9]+') && %(words)s::text[] order by place_id limit %(limit)s"
+    NAMED_SQL = SELECT + f"where string_to_array(name_key, ' ') @> %(words)s::text[] {TYPED_PLACE_FIRST}) as place"   # the expression of the loader's index name_words
+    OF_COMPANIES_SQL = SELECT + f"where document_number = any(%(numbers)s) {TYPED_PLACE_FIRST}) as place"
+    AT_HOUSE_NUMBER_SQL = SELECT + "where house_number = %(house_number)s and regexp_split_to_array(upper(street), '[^A-Z0-9]+') && %(words)s::text[] order by place_id limit %(limit)s) as place"
     COMPANIES_SQL = f"select {', '.join(COMPANY_COLUMNS)} from company_search where document_number = any(%(numbers)s) order by document_number"
     TAX_RECORD = f"select {', '.join(TAX_RECORD_COLUMNS)} from company_places where industry_code is not null and "
     TAX_RECORDS_SQL = TAX_RECORD + ("(document_number = %(number)s or document_number is null and house_number = %(house_number)s and zip5 = %(zip_code)s) "

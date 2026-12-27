@@ -42,6 +42,11 @@
 {% macro trade_source(source, opens) -%}
 <p class="source">{% if opens %}<span class="which-record">{{ source.text }}</span> {{ record_link(source, text=opens) }}{% else %}{{ record_link(source, text=source.text) }}{% endif %}<span class="fetched">{{ source.fetched_line }}</span></p>
 {%- endmacro %}
+{# What a list of locations says once when a tax bill alone ties one of them to the company (ruling R41). #}
+{% macro by_tax_bill(sites, sentence) -%}
+{% if sites|selectattr("by_tax_bill")|list %}<p class="note">{{ sentence }} {{ w.MAY_BE_RUN_BY_ANOTHER }}</p>
+{% endif %}
+{%- endmacro %}
 {# The sources of a card about one location: the first record that lists it and its company's own stand in view, and more records wait behind one tap (decision d45). #}
 {% macro site_sources(site, form="") -%}
 {% set more = site.records|length - 1 %}<div class="card-sources">

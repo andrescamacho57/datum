@@ -11,7 +11,7 @@
 {% set other_sites %}{% if candidate.sites and candidate.sites.others %}<details class="fold sites"><summary>{{ candidate.sites.others_line }}</summary>
 {% for site in candidate.sites.others %}<div class="site">
 {% include "_site.html" %}</div>
-{% endfor %}{% if candidate.sites.not_listed %}<p class="note">{{ candidate.sites.not_listed }}</p>
+{% endfor %}{{ links.by_tax_bill(candidate.sites.others, w.BY_TAX_BILL_MARKED) }}{% if candidate.sites.not_listed %}<p class="note">{{ candidate.sites.not_listed }}</p>
 {% endif %}</details>
 {% endif %}{% endset %}
 {% for part in (("location", "principal") if leads else ("principal", "location")) %}{% if part == "location" and first and candidate.sites.choices %}<div class="site which-one">
@@ -21,7 +21,7 @@
 <ul class="choices" aria-labelledby="which-{{ candidate.document_number }}">
 {% for site in candidate.sites.choices %}<li>{% if token %}<a href="/company/{{ candidate.document_number }}?from={{ token }}&amp;at={{ loop.index }}">{% endif %}<span class="choice-street as-recorded">{{ w.title_case(site.street.text) if site.street else site.name.text }}</span>{% if site.street %}{% if site.place or not site.name_above %}<span class="unseen">, </span><span class="choice-place as-recorded">{% if site.place %}{{ w.place_title_case(site.place.text) }}{% endif %}{% if site.place and not site.name_above %} · {% endif %}{% if not site.name_above %}{{ site.name.text }}{% endif %}</span>{% endif %}{% endif %}{% if token %}</a>{% endif %}</li>
 {% endfor %}</ul>
-{% if candidate.sites.choices_more %}<p class="note">{{ candidate.sites.choices_more }}</p>
+{{ links.by_tax_bill(candidate.sites.choices, w.BY_TAX_BILL_SOME) }}{% if candidate.sites.choices_more %}<p class="note">{{ candidate.sites.choices_more }}</p>
 {% endif %}</div>
 {{ other_sites }}{% elif part == "location" and first %}<div class="site">
 <p class="where-label">{{ candidate.sites.label }}</p>

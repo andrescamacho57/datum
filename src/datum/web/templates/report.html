@@ -85,7 +85,7 @@
 {% include "_site.html" %}</div>
 {% endfor %}{% if report.sites.not_listed %}<p class="note">{{ report.sites.not_listed }}</p>
 {% endif %}</details>
-{% endif %}<p><small>{{ w.SITES_NOTE }}</small></p>
+{% endif %}{{ links.by_tax_bill(report.sites.first + report.sites.others, w.BY_TAX_BILL_MARKED) }}<p><small>{{ w.SITES_NOTE }}</small></p>
 </section>
 {% endif %}<section class="records">
 <h2>{{ w.HEADING_RECORDS }}</h2>

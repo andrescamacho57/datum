@@ -19,7 +19,7 @@ import pytest
 import datum.web.app as web
 import report_fixtures as fx
 from datum import wording
-from datum.places import AT_THE_ADDRESS, IN_THE_PLACE, FakePlaces, Found, PostgresPlaces, Site, has_typed_street, on_second_line, only_fit, stands_alone, what_fits
+from datum.places import AT_THE_ADDRESS, BRAND_TAX_OFFICE, IN_THE_PLACE, FakePlaces, Found, PostgresPlaces, Site, has_typed_street, on_second_line, only_fit, stands_alone, what_fits
 from datum.report_builder import MOST_IN_FOLD, ZIP_REACH, FakeReportBackend, candidate_for_page, is_nearest, shown_zip, site_for_page, with_difference, with_locations
 from datum.search import MOST_BY_ONE_NAME, FakeBackend, TradeName, evidence, everyone_by_that_name, name_key, rank, same_city
 from datum.web.limits import TimeLimited
@@ -60,6 +60,48 @@ MORE_SOURCES = r'<details class="fold more-sources">.*?</details>'      # the cl
 STORE = fx.a_location("9001", "INVENTED AIR #1", CHAIN, unit="8")
 ACCOUNT = fx.a_location("tax-1", "INVENTED AIR CONDITIONING INC", CHAIN, unit="8")
 MIAMI = fx.a_location("9002", "INVENTED AIR #2", CHAIN, "7 INVENTED AVE", zip5="33101", city="MIAMI", at=(25.77, -80.20))
+
+
+# --- A location that only its tax bill ties to the company (ruling R41) ---
+
+BY_BILL = {"matched_on": BRAND_TAX_OFFICE}
+MARK = '<p class="note">' + wording.BY_TAX_BILL_MARK
+
+
+@pytest.mark.parametrize("records, says_so", [
+    ([replace(ACCOUNT, **BY_BILL)], True),
+    ([STORE, replace(ACCOUNT, **BY_BILL)], False),               # its food permit proves the company in another way
+    ([ACCOUNT], False),
+])
+def test_the_card_the_report_and_the_address_page_say_when_only_a_tax_bill_ties_a_location_to_the_company(records, says_so):
+    card = words(cards(page_for(records, zip_code="33426").text)[0])
+    report = words(report_for(records, zip_code="33426"))
+    address = words(an_address(records).text)
+    for text in (card, report, address):
+        assert (wording.BY_TAX_BILL in text) == (wording.MAY_BE_RUN_BY_ANOTHER in text) == says_so
+
+
+def test_a_list_marks_each_such_location_and_explains_the_mark_once():
+    others = [replace(MIAMI, place_id=f"tax-{n}", source="tax_roll", street=f"{n} INVENTED AVE", house_number=str(n), latitude=25.77 - n / 1000, **(BY_BILL if n > 101 else {})) for n in range(100, 106)]
+    card = cards(page_for([STORE, *others], zip_code="33426").text)[0]
+    report = section(report_for([STORE, *others], zip_code="33426"))
+    for page in (card, report):
+        assert page.count(MARK) == 4 and words(page).count(wording.BY_TAX_BILL_MARKED) == words(page).count(wording.MAY_BE_RUN_BY_ANOTHER) == 1
+    plain = [replace(other, matched_on="name_address") for other in others]
+    assert "tax bill" not in page_for([STORE, *plain], zip_code="33426").text + section(report_for([STORE, *plain], zip_code="33426"))
+
+
+def test_a_question_which_location_is_meant_says_that_one_of_them_is_matched_by_its_tax_bill():
+    second = fx.a_location("tax-2", "INVENTED AIR #2", CHAIN, "9 INVENTED RD")
+    card = page_for([STORE, replace(second, **BY_BILL)], zip_code="33426").text
+    assert 'class="choices"' in card and words(card).count(wording.BY_TAX_BILL_SOME) == words(card).count(wording.MAY_BE_RUN_BY_ANOTHER) == 1
+    assert wording.BY_TAX_BILL_SOME not in words(page_for([STORE, second], zip_code="33426").text)
+
+
+def test_a_company_s_card_at_an_address_says_it_of_a_location_there():
+    companies = [replace(company, principal_address_1="100 INVENTED PLAZA") if company.document_number == CHAIN else company for company in fx.load_companies()]
+    text = words(an_address([replace(ACCOUNT, **BY_BILL)], companies=companies, street="100 invented plaza").text)
+    assert text.count(wording.BY_TAX_BILL) == text.count(wording.MAY_BE_RUN_BY_ANOTHER) == 1
 
 
 # --- A company's card ---------------------------------------------------------------------------
@@ -1334,7 +1376,7 @@ def test_without_the_stores_table_every_page_is_what_it_was_and_the_log_names_on
 
 
 def test_the_new_sentences_hold_no_banned_word_and_never_say_that_a_business_is_open():
-    names = ("SITE", "OTHER_SITES", "EVERY_WORD", "HEADING_SITES", "HEADING_SITE_", "HEADING_AT", "HEADING_IN", "HEADING_PRINCIPAL", "HEADING_OTHER", "NEAREST_IS", "NO_ACTIVE_PRINCIPAL", "TOO_MANY_PRINCIPAL", "NO_ZIP_BUT", "NO_COMPANY_FOUND_BUT", "MATCH_", "ONE_COMPANY", "PAGE_SEARCH", "MORE_NAMESAKES", "TIED_SAME", "LABEL_NAME", "TIE_BY", "ON_RECORD")
+    names = ("SITE", "OTHER_SITES", "EVERY_WORD", "HEADING_SITES", "HEADING_SITE_", "HEADING_AT", "HEADING_IN", "HEADING_PRINCIPAL", "HEADING_OTHER", "NEAREST_IS", "NO_ACTIVE_PRINCIPAL", "TOO_MANY_PRINCIPAL", "NO_ZIP_BUT", "NO_COMPANY_FOUND_BUT", "MATCH_", "ONE_COMPANY", "PAGE_SEARCH", "MORE_NAMESAKES", "TIED_SAME", "LABEL_NAME", "TIE_BY", "ON_RECORD", "BY_TAX_BILL", "MAY_BE_RUN")
     texts = {name: value for name, value in vars(wording).items() if name.startswith(names) and isinstance(value, str)}
     assert len(texts) >= 38
     for name, text in texts.items():

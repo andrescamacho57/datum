@@ -4,7 +4,8 @@
 <h{{ level }} class="as-recorded">{{ site.name.text }}</h{{ level }}>
 {{ links.address_row(site.street, site.place, w.SITE_ANYWHERE) }}
 {% if site.company %}<p class="site-company"><span class="label">{{ w.LABEL_COMPANY }}:</span> <a href="{{ address }}">{{ site.company.text }}</a> <span class="tag soft">{{ site.status.text }}</span></p>
-{{ links.open_report(address, site.company.text) }}{% else %}<p class="note">{{ w.SITE_WITHOUT_A_COMPANY }}</p>
+{% if site.by_tax_bill %}<p class="note">{{ w.BY_TAX_BILL }} {{ w.MAY_BE_RUN_BY_ANOTHER }}</p>
+{% endif %}{{ links.open_report(address, site.company.text) }}{% else %}<p class="note">{{ w.SITE_WITHOUT_A_COMPANY }}</p>
 {% endif %}{{ links.site_sources(site, form_key) }}
 {% if site.company %}{{ links.sunbiz_form(site.company, site.document_number, form_key) }}{% endif %}
 </article>

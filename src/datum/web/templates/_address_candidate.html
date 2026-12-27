@@ -2,7 +2,7 @@
 <h{{ level }}><a href="/company/{{ candidate.document_number }}?from={{ token }}">{{ candidate.name.text }}</a></h{{ level }}>
 <p class="meta"><span class="part">{{ w.LABEL_DOCUMENT_NUMBER }} {{ candidate.document_number }}</span> <span class="part"><span class="sep">· </span>{{ w.LABEL_ADDRESS }} <span class="as-recorded">{{ candidate.address.text }}</span></span></p>
 {% for site in candidate.here %}<p class="site-company"><span class="label">{{ w.ON_RECORD_HERE_AS }}:</span> <span class="as-recorded">{{ site.name.text }}</span>, <span class="as-recorded">{{ w.title_case(site.street.text) }}{% if site.place %}, {{ w.place_title_case(site.place.text) }}{% endif %}</span></p>
-{% endfor %}{% if candidate.here_not_listed %}<p class="note">{{ candidate.here_not_listed }}</p>
+{% endfor %}{{ links.by_tax_bill(candidate.here, w.BY_TAX_BILL if candidate.here|length == 1 else w.BY_TAX_BILL_SOME) }}{% if candidate.here_not_listed %}<p class="note">{{ candidate.here_not_listed }}</p>
 {% endif %}{{ links.open_report("/company/" ~ candidate.document_number ~ "?from=" ~ token, candidate.name.text) }}{% set more = candidate.here|sum(attribute="records", start=())|length %}<div class="card-sources">
 <p class="sources-label">{{ w.LABEL_SOURCES if more else w.LABEL_SOURCE }}</p>
 <p class="source">{{ links.record_link(candidate.source, candidate.document_number) }}<span class="fetched">{{ candidate.source.fetched_line }}</span></p>

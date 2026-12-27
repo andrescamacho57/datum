@@ -2,5 +2,6 @@
    that lists it. A card's first location has its records in the card's last fold (`sources_below`). #}
 {% if not site.name_above %}<p class="site-name as-recorded">{{ site.name.text }}</p>
 {% endif %}{{ links.address_row(site.street, site.place, "") }}
-{% if not sources_below %}{% if site.zip_note %}<p class="note">{{ site.zip_note }}</p>
+{% if site.by_tax_bill %}<p class="note">{% if sources_below %}{{ w.BY_TAX_BILL }} {{ w.MAY_BE_RUN_BY_ANOTHER }}{% else %}{{ w.BY_TAX_BILL_MARK }}{% endif %}</p>
+{% endif %}{% if not sources_below %}{% if site.zip_note %}<p class="note">{{ site.zip_note }}</p>
 {% endif %}<p class="site-records"><small>{{ links.site_records(site) }}</small></p>{% endif %}

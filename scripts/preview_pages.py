@@ -45,7 +45,7 @@ for folder in (ROOT / "src", ROOT / "tests"):   # the app lives in src/, and the
 from fastapi.testclient import TestClient   # noqa: E402  calls the app in this process: no server, no port
 
 import report_fixtures as fx                # noqa: E402  tests/report_fixtures.py: the invented companies, flags and sources
-from datum.places import FakePlaces   # noqa: E402
+from datum.places import BRAND_TAX_OFFICE, FakePlaces   # noqa: E402
 from datum.report_builder import FakeReportBackend   # noqa: E402
 from datum.search import FakeBackend        # noqa: E402
 from datum.web.app import create_app        # noqa: E402
@@ -189,6 +189,10 @@ def page_states() -> list[State]:
     far_away = [replace(place, latitude=25.77) for place in locations(fx.LIEN_COMPANY) if place.zip5 == "33101"]
     nearby = FakePlaces(around + far_away, companies, {"33435": (26.53, -80.06)})
     add("21d_shortlist_some_nearby", "A company with no location in the typed ZIP code: the card lists three nearby", search(client(fields={**in_a_zip, "zip_code": "33435"}, places=nearby)))
+    by_bill = [replace(place, source="tax_roll", matched_on=BRAND_TAX_OFFICE) for place in around]
+    browser = client(fields={**in_a_zip, "zip_code": "33462"}, places=FakePlaces(by_bill + far_away, companies, {"33462": (26.58, -80.05)}))
+    add("21e_shortlist_by_tax_bill", "A location that only its tax bill ties to the company: the card says so", search(browser))
+    add("21f_report_by_tax_bill", "The report opened from that card, with the same note and a mark in the list", report_from_shortlist(browser, fx.LIEN_COMPANY))
     add("22_shortlist_no_place", "A company's locations on record, all in a fold, when no place was typed", search(client(fields={**in_a_zip, "zip_code": ""}, places=stores)))
     plaza = {"business_name": "", "city": "", "street": "100 invented plaza #8", "is_specific": False}
     add("23_address_with_a_unit", "The businesses on record at a typed address, the typed unit first",

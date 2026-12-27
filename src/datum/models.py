@@ -134,6 +134,7 @@ class SiteOnPage(Frozen):
     company: Fact | None = None             # the legal name of the company that runs it, with the company record's source. None when no record settles which one
     document_number: str = ""
     status: Fact | None = None              # that company's status, as a card's tag says it
+    by_tax_bill: bool = False               # True when only the address its tax bill is sent to ties it to the company (ruling R41). The page then says so, because another company may run it
     name_above: bool = False                # True for a card's first location when the name right above it is its own: the "Trades as" pill, or the heading of a card without one
 
     @field_validator("records")

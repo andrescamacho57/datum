@@ -872,6 +872,13 @@ PLACE_HINT = "To find the right one faster, add its city or ZIP code to your sea
 # Above a list of two or more companies, when the search gave no place to compare. SITES_HINT asks for the same thing, so the page shows one of the two. maybe_more_text() ends with it too.
 SITES_NOTE = ("A location is on record when a state food store permit or a county's business property tax roll lists it. "
               "The record does not say whether the business is open there today.")
+BY_TAX_BILL = "The county sends this location's tax bill to the same address as the bills of other locations listed under this company."
+BY_TAX_BILL_MARK = "Matched by its tax bill."
+BY_TAX_BILL_MARKED = "\"Matched by its tax bill\" means that the county sends the bill to the same address as the bills of other locations listed under this company."
+BY_TAX_BILL_SOME = "At least one of these is listed because the county sends its tax bill to the same address as the bills of other locations listed under this company."
+MAY_BE_RUN_BY_ANOTHER = "Some chains have a separate company run each location, and that company may be your client."
+# Ruling R41: where a chain's tax bills go is proof of whose brand it is, and not of who runs the store. So a location with no better proof says how it was matched and who else may be the client.
+# One location on its own has the first sentence. In a list each has the short mark, and the list explains it once.
 SITE_WITHOUT_A_COMPANY = "The record does not settle which company runs this location, so Datum names none."
 SITES_WITHOUT_A_COMPANY = "The records do not settle which company runs these locations, so Datum names none."
 HEADING_SITES_WITHOUT_A_COMPANY = "Locations under this name with no company named"

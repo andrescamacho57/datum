@@ -457,7 +457,7 @@ def site_for_page(site: Site, company: Company | None = None, typed_zip: str = "
         place=place_fact(city if city.city else zip_record, place) if place else None, zip_note=wording.SITE_ZIP_FROM.get(zip_record.zip_from, "") if zip_record else "",
         records=tuple(place_fact(record, wording.TAX_ROLL_PAGE_LINK if record.source_url.startswith(wording.TAX_ROLL_PAGE) else record.citation) for record in site.records),
         company=company_fact(company, company.entity_name) if company else None, document_number=company.document_number if company else "",
-        status=company_fact(company, wording.status_tag(company.status_code)) if company else None,
+        status=company_fact(company, wording.status_tag(company.status_code)) if company else None, by_tax_bill=site.by_tax_bill,
     )
 
 
