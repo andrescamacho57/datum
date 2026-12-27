@@ -39,9 +39,11 @@ with accounts as (
         not {{ is_florida('mail_state') }}           as is_mailed_outside_florida,
         {{ exact_street('mail_street') }}            as mail_street_key,
         {{ unit_of_street('mail_street') }}          as mail_unit,
-        -- Where the bill goes, for ruling R41 only: a street, a post office box, who
-        -- receives it, as in C/O WILDE & FRANKO, or any other line with a number.
+        -- Where the bill goes, for ruling R41 only: a street, a post office box or who
+        -- receives it, as in C/O WILDE & FRANKO. And the first number of that line,
+        -- however the rest of it is written.
         coalesce(mail_street_key, {{ mail_place('mail_street') }}) as bill_goes_to,
+        regexp_substr(mail_street, '[0-9]+')         as mail_first_number,
         {{ words_of_name(name_key('owner_name')) }}  as account_words,
         owner_name
     from {{ ref('stg_tax_roll__accounts') }}
@@ -163,14 +165,14 @@ settled_bills as (
         {{ spelled_words('registered_words') }}      as registered_spelled,
         {{ starts_of_name('account_spelled') }} || {{ starts_of_name('registered_spelled') }} as starts,
         a.bill_goes_to,
+        a.mail_first_number,
         a.mail_zip5,
         a.mail_unit,
         a.is_mailed_outside_florida
     from settled as s
     inner join accounts as a on a.record_id = s.record_id
     inner join {{ ref('entity_lookup') }} as c on c.document_number = s.document_number
-    where a.bill_goes_to is not null
-      and a.mail_zip5 is not null
+    where a.mail_zip5 is not null
 ),
 
 bills_of_a_brand as (
@@ -186,7 +188,8 @@ bills_of_a_brand as (
         h.file_date
     from settled_bills as b
     inner join head_offices as h on h.document_number = b.document_number
-    where startswith(b.account_words, h.brand_words)
+    where b.bill_goes_to is not null
+      and startswith(b.account_words, h.brand_words)
       -- As in ruling R37: one word can be a surname, and the address a home.
       and length(replace(h.brand, ' ', '')) >= 4
       and (contains(h.brand, ' ') or b.is_mailed_outside_florida)
@@ -216,12 +219,18 @@ tax_offices as (
     -- sister's name differently, so both are read, and spaces and abbreviations do not
     -- count: CRANE-MART STORES EAST is a sister of CRANEMART. One stray bill in fifty
     -- is let pass.
+    -- Two bills have to agree in full to speak FOR a company, and a sister's bill speaks
+    -- against it as soon as it could go to the same office: the same ZIP code with the
+    -- same first number, such as PO DRAWER 14 beside PO BOX 14, or the same ZIP code
+    -- alone when the office is known by its receiver only.
     select
         o.bill_goes_to, o.mail_zip5, o.document_number, o.brand_words, o.brand_squashed, o.whole_name, o.file_date, o.stores, o.stores_without_a_unit
     from offices_of_a_brand as o
     left join settled_bills as b
-        on  b.bill_goes_to = o.bill_goes_to
-        and b.mail_zip5 = o.mail_zip5
+        on  b.mail_zip5 = o.mail_zip5
+        and (b.bill_goes_to = o.bill_goes_to
+             or b.mail_first_number = regexp_substr(o.bill_goes_to, '[0-9]+')
+             or startswith(o.bill_goes_to, 'NAME|'))
         and b.document_number <> o.document_number
         and contains(b.starts, '|' || o.brand_squashed || '|')
     group by all
@@ -277,7 +286,7 @@ names_of_others as (
     from (
         select record_id, document_number, account_squashed as name from at_a_tax_office
         union
-        select record_id, document_number, regexp_replace(account_squashed, '[0-9]+$', '') from at_a_tax_office where is_by_whole_name
+        select record_id, document_number, regexp_replace(account_squashed, '(STORE|UNIT|NO)?[0-9]+$', '') from at_a_tax_office where is_by_whole_name
     ) as t
     inner join {{ ref('entity_lookup') }} as c
         on  replace({{ spelled_words('c.name_key') }}, ' ', '') = t.name

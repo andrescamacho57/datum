@@ -553,19 +553,17 @@
           P.O. BOX 460189, POST OFFICE BOX 460189, POB 460189   BOX|460189
           PO BOX 460189 DEPT 5   BOX|460189DEPT5, because a big office sorts by it
           C/O WILDE & FRANKO     NAME|WILDE FRANKO, who receives it
-          any other line with a number   LINE| and the whole of it, number included:
-                                 PO DRAWER 12, MAILSTOP 12, RURAL ROUTE 3 BOX 10
-        NULL for a line that has no number and names no receiver, as ATTN: PROPERTY TAX
-        DEPT, and for C/O with a department behind it: every company has one. -#}
+        NULL for every other line, as PO DRAWER 12 and ATTN: PROPERTY TAX DEPT, and for
+        C/O with a department behind it: every company has one. A line that is NULL
+        can still speak against a link (int_tax_account_links, tax_offices). -#}
     {%- set key = name_key(column) -%}
-    {%- set box = "(([A-Z ]* )?(P ?O ?B|(P ?O|POST OFFICE) BOX)|BOX)( NO| NUMBER)? ?([0-9].*)" -%}
+    {%- set box = "(([A-Z ]* )?(P ?O ?(BOX|BX|B)|POST OFFICE BOX)|BOX)( NO| NUMBER)? ?([0-9].*)" -%}
     {%- set receiver = "trim(regexp_substr(regexp_replace(" ~ key ~ ", '^C O ', ''), '^[A-Z][A-Z ]{7,}'))" -%}
     case
         when regexp_like({{ key }}, '{{ box }}')
             then 'BOX|' || replace(regexp_replace({{ key }}, '^{{ box }}$', '\\6'), ' ', '')
-        when startswith({{ key }}, 'C O ') and not regexp_like({{ key }}, '(.* )?(DEPT|DEPARTMENT|DIVISION|OFFICE|ACCOUNTS?|ACCOUNTING|ACCTS?|PAYABLE|PROPERTY|PROP|TAX|TAXES|AD VALOREM)( .*)?')
+        when startswith({{ key }}, 'C O ') and not regexp_like({{ key }}, '(.* )?(DEPT|DEPARTMENT|DIVISION|OFFICE|ACCOUNTS?|ACCOUNTING|ACCTS?|PAYABLE|PROPERTY|PROP|TAX|TAXES|TAXATION|AD VALOREM|REAL ESTATE|LEASE|LEASES|LEASING|ADMINISTRATION|HEADQUARTERS)( .*)?')
             then 'NAME|' || nullif({{ receiver }}, '')
-        when regexp_like({{ key }}, '.*[0-9].*') then 'LINE|' || {{ key }}
     end
 {%- endmacro %}
 
