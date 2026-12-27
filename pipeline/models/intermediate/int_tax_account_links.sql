@@ -40,10 +40,8 @@ with accounts as (
         {{ exact_street('mail_street') }}            as mail_street_key,
         {{ unit_of_street('mail_street') }}          as mail_unit,
         -- Where the bill goes, for ruling R41 only: a street, a post office box or who
-        -- receives it, as in C/O WILDE & FRANKO. And the first number of that line,
-        -- however the rest of it is written.
+        -- receives it, as in C/O WILDE & FRANKO.
         coalesce(mail_street_key, {{ mail_place('mail_street') }}) as bill_goes_to,
-        regexp_substr(mail_street, '[0-9]+')         as mail_first_number,
         {{ words_of_name(name_key('owner_name')) }}  as account_words,
         owner_name
     from {{ ref('stg_tax_roll__accounts') }}
@@ -66,6 +64,9 @@ head_offices as (
             '( ((OF )?(USA|U S A|US|U S|NORTH AMERICA|AMERICA|FLORIDA|FLA|FL)|{{ legal_suffixes() }}))+$', '') as brand,
         {{ words_of_name('brand') }}                 as brand_words,
         replace({{ spelled_words('brand') }}, ' ', '') as brand_squashed,
+        -- The same with the country kept: TANAGER FLORIDA LLC is a TANAGERFLORIDA.
+        {{ words_of_name("regexp_replace(regexp_replace(name_key, '^THE ', ''), '( (" ~ legal_suffixes() ~ "))+$', '')") }} as trunk_words,
+        replace({{ spelled_words('trunk_words') }}, ' ', '') as trunk_squashed,
         count(*) over (partition by brand)           as companies_of_the_brand
     from {{ ref('entity_lookup') }}
     where status_code = 'A'
@@ -165,7 +166,6 @@ settled_bills as (
         {{ spelled_words('registered_words') }}      as registered_spelled,
         {{ starts_of_name('account_spelled') }} || {{ starts_of_name('registered_spelled') }} as starts,
         a.bill_goes_to,
-        a.mail_first_number,
         a.mail_zip5,
         a.mail_unit,
         a.is_mailed_outside_florida
@@ -219,18 +219,14 @@ tax_offices as (
     -- sister's name differently, so both are read, and spaces and abbreviations do not
     -- count: CRANE-MART STORES EAST is a sister of CRANEMART. One stray bill in fifty
     -- is let pass.
-    -- Two bills have to agree in full to speak FOR a company, and a sister's bill speaks
-    -- against it as soon as it could go to the same office: the same ZIP code with the
-    -- same first number, such as PO DRAWER 14 beside PO BOX 14, or the same ZIP code
-    -- alone when the office is known by its receiver only.
+    -- Two bills have to agree in full to speak FOR a company, but a sister's bill speaks
+    -- against it with the same ZIP code alone. One office has too many spellings to
+    -- compare: PO DRAWER 14, MS 0555 PO BOX 14 and C/O WILDE & FRANKO can be one place.
     select
         o.bill_goes_to, o.mail_zip5, o.document_number, o.brand_words, o.brand_squashed, o.whole_name, o.file_date, o.stores, o.stores_without_a_unit
     from offices_of_a_brand as o
     left join settled_bills as b
         on  b.mail_zip5 = o.mail_zip5
-        and (b.bill_goes_to = o.bill_goes_to
-             or b.mail_first_number = regexp_substr(o.bill_goes_to, '[0-9]+')
-             or startswith(o.bill_goes_to, 'NAME|'))
         and b.document_number <> o.document_number
         and contains(b.starts, '|' || o.brand_squashed || '|')
     group by all
@@ -293,19 +289,33 @@ names_of_others as (
         and c.document_number <> t.document_number
 ),
 
+names_of_the_active as (
+    select document_number, brand_squashed as name from head_offices
+    union
+    select document_number, trunk_squashed from head_offices
+),
+
 by_tax_office as (
     -- Two companies of the brand that share the office leave the account as it was,
-    -- and so does a longer brand somewhere else.
+    -- and so does an active company somewhere else that has more of the account's name:
+    -- TANAGER FLORIDA #12 is not TANAGER INC beside a TANAGER FLORIDA LLC. And where
+    -- R31 or R37 found several companies at the address, this rule doesn't choose one.
     select t.record_id, min(t.document_number)       as document_number
     from at_a_tax_office as t
     left join names_of_others as x on x.record_id = t.record_id
-    left join head_offices as h
-        on  left(h.brand_squashed, 4) = left(t.account_squashed, 4)
-        and length(h.brand_squashed) > length(t.brand_squashed)
-        and (contains(t.starts, '|' || h.brand_squashed || '|') or t.name_may_be_cut and startswith(h.brand_squashed, t.account_squashed))
-    where x.record_id is null
+    left join (
+        select record_id from by_legal_name where link_reason = 'several_companies'
+        union
+        select record_id from by_tax_mail where link_reason = 'several_companies'
+    ) as m on m.record_id = t.record_id
+    left join names_of_the_active as h
+        on  left(h.name, 4) = left(t.account_squashed, 4)
+        and length(h.name) > length(t.brand_squashed)
+        and h.document_number <> t.document_number
+        and (contains(t.starts, '|' || h.name || '|') or t.name_may_be_cut and startswith(h.name, t.account_squashed))
+    where x.record_id is null and m.record_id is null
     group by t.record_id
-    having count(distinct t.document_number) = 1 and count(h.brand_words) = 0
+    having count(distinct t.document_number) = 1 and count(h.name) = 0
 ),
 
 linked as (
