@@ -27,3 +27,7 @@ VARIANTS = {
 C1 = ('"window point" -> street "", city "", business_name "Window Point", true\n', '"window point" -> street "", city "", business_name "Window Point", true\n"Compass Ocala" -> street "", city "Ocala", business_name "Compass", true\n')
 C3 = ('when it is a small one ("zentriq group margate" -> city Margate).', 'when it is a small one ("zentriq group margate" -> city Margate)\n   and when only one word stands before it ("Compass Ocala" -> city Ocala).')
 VARIANTS |= {"strip": (V7, SAME), "strip_c1": (swap(V7, C1), SAME), "strip_c3": (swap(V7, C3), SAME)}   # strip: the ZIP code at the end is taken off the note by code
+
+QUOTED, ARROW = (lambda note: f'"{note}"'), (lambda note: f'"{note}" ->')          # the prompt's own examples look like this
+LABELLED = lambda note: f"The contractor's note: {note}"
+for name, shape in (("quoted", QUOTED), ("arrow", ARROW), ("labelled", LABELLED)): VARIANTS |= {name: (V7, shape), f"strip_{name}": (V7, shape)}

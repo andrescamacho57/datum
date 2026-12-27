@@ -32,7 +32,7 @@ def go(job):
     except Exception as e: verdict = "error " + type(e).__name__ + " " + str(e)[:60]
     return dict(variant=v, group=group, note=note, n=n, verdict=verdict, raw=app.raw)
 jobs = [(v, note, n) for v in names for note in NOTES if re.match(only, note[0]) for n in range(times)]; random.Random(5).shuffle(jobs)
-with cf.ThreadPoolExecutor(8) as pool: rows = [r for r in pool.map(go, jobs) if r]
+with cf.ThreadPoolExecutor(6) as pool: rows = [r for r in pool.map(go, jobs) if r]
 w = csv.DictWriter(open(out, "w", newline=""), rows[0]); w.writeheader(); w.writerows(rows)
 groups = list(dict.fromkeys(note[0] for note in NOTES if re.match(only, note[0])))
 for v in names:

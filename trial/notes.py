@@ -17,4 +17,5 @@ ASK = ["plumber 32259", "Plumber 32259", "Roofer Jacksonville", "painter 33133",
 # Names that can also be read as a label for the number after them, as "Target 32259" is (name "32259", and Target lost).
 LABEL = {"seen": "Target Focus Destination Zone Objective Prospect".split(), "new": "Access Mission Post Station Scope Goal Central Direct".split()}
 LABELS = [(f"{half} label ZIP", f"{shape(w)} {z}", w, "", z) for half, words in LABEL.items() for i, w in enumerate(words) for z in (ZIPS[i % 6], ZIPS[(i + 3) % 6]) for shape in (str, str.upper)]
+LABELS += [(f"{half} label alone", w, w, "", "") for half, words in LABEL.items() for w in words]
 NOTES = [*LABELS, *brands("seen", SEEN), *brands("new", NEW), *MORE, *[("describes", n, None, "", "") for n in ASK]]
