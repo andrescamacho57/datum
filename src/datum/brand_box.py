@@ -5,7 +5,8 @@
 A contractor who types a brand and a ZIP code knows the shop and not the company behind it.
 When several companies run the brand's shops, or when a company that only registered the name
 stands first, the list alone doesn't show which row is the shop. The box shows the shops, and
-each one opens the report of its company. The list under it keeps its order.
+each one opens the report of its company. The list under it keeps its order, and the company it
+begins with has a row in the box too, because it can be the right one without a location on record.
 
 Two larger forms, a page of shops in place of the list, were dropped on Dec 27, 2026: they
 guessed a shop's company from equal addresses, and hid companies that the list had found. So a
@@ -27,6 +28,7 @@ class BrandBox:
     name: str                                               # the brand as it was typed
     shops: tuple[Site, ...]                                 # in or near the typed place, by exactly that name
     companies: dict[str, Candidate]                         # the company of each location that has one, by document number
+    first: Candidate                                        # the company the list begins with, which the page never hides behind the box
 
 
 def brand_box(found: Found, business_name: str, zip_code: str, street: str, first: Candidate, first_fits: bool, alone: bool) -> BrandBox | None:
@@ -45,7 +47,7 @@ def brand_box(found: Found, business_name: str, zip_code: str, street: str, firs
     shops = [site for site in named if site.document_number or not any(at_one_address(one, other) for near in settled for one in site.records for other in near.records)]
     owners = {site.document_number for site in settled}
     companies = {candidate.company.document_number: candidate for candidate in found.pool if candidate.company.document_number in owners}
-    if not owners or owners - companies.keys():              # a company that the search didn't read can't be named, and a row may not say that there is none
+    if len(settled) < 2 or owners - companies.keys():        # one location is no choice, and a company that the search didn't read can't be named, while a row may not say that there is none
         return None
     number = first.company.document_number
     of_first = sum(site.document_number == number for site in shops)
@@ -53,5 +55,6 @@ def brand_box(found: Found, business_name: str, zip_code: str, street: str, firs
         return None                                         # the list begins with the one that was meant
     if owners == {number} or of_first * 2 > len(shops):      # a chain that one company runs: its card lists its locations (decision d66)
         return None
-    shops.sort(key=lambda site: (not any(zip_code and record.zip5 == zip_code for record in site.records), site.miles is None, site.miles or 0, site.records[0].street, site.records[0].place_id))
-    return BrandBox(business_name, tuple(shops), companies)
+    # The typed ZIP code first. Then the rows that open a report, because a row that names no company answers nothing.
+    shops.sort(key=lambda site: (not any(zip_code and record.zip5 == zip_code for record in site.records), not site.document_number, site.miles is None, site.miles or 0, site.records[0].street, site.records[0].place_id))
+    return BrandBox(business_name, tuple(shops), companies, first)

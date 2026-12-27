@@ -263,10 +263,14 @@ def brand_box_for_page(box: BrandBox, zip_code: str, measured_from: str) -> dict
             for at, site in enumerate(box.shops[:MOST_BRAND_SHOPS], start=1)
             for company in [box.companies[site.document_number].company if site.document_number else None]]
     shown = {row["site"].document_number for row in rows}
+    leader = box.first.company.document_number
+    leads = leader not in {row["site"].document_number for row in rows[:BRAND_SHOPS_OPEN]}     # the list's first company has a row of its own when no open row names it
+    named = {number: found for number, found in box.companies.items() if number in shown} | ({leader: box.first} if leads else {})
     return {"name": box.name, "heading": wording.brand_heading(box.name, zip_code, measured_from),
             "shops": rows[:BRAND_SHOPS_OPEN], "more": rows[BRAND_SHOPS_OPEN:], "more_line": wording.count_text(len(box.shops) - BRAND_SHOPS_OPEN, wording.BRAND_MORE_ONE, wording.BRAND_MORE_MANY),
             "not_listed": wording.count_text(len(box.shops) - len(rows), wording.BRAND_NOT_LISTED_ONE, wording.BRAND_NOT_LISTED_MANY),
-            "companies": [candidate_for_page(found, "Strong", False, with_street=False) for number, found in box.companies.items() if number in shown]}
+            "companies": (companies := {number: candidate_for_page(found, "Strong", False, with_street=False) for number, found in named.items()}).values(),
+            "leader": companies[leader] if leads else None}
 
 
 def code_given(header: str | None) -> str | None:
