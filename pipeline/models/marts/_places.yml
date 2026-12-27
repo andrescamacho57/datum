@@ -69,6 +69,12 @@ models:
           - not_null
           - accepted_values:
               arguments: {values: ['CONFIRMED', 'AMBIGUOUS', 'NO_MATCH']}
+      - name: matched_on
+        description: >
+          Which rule tied the record to its company, as the two link models name it.
+          NULL without a company. The app says it in words: with brand_tax_office
+          (ruling R41) the bill goes where the company's other bills go, and that
+          does not say who runs the store.
       - name: industry_code
         description: >
           The county's code for the kind of business (NAICS), as the tax roll has it.

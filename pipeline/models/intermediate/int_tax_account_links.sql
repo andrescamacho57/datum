@@ -12,6 +12,10 @@
 -- ruling R37: CINEMARK DURBIN PARK AND XD begins with the name of CINEMARK USA,
 -- INC., and its tax mail goes to that company's head office.
 --
+-- And by ruling R41 it can belong to the company whose other stores of the brand
+-- have their tax bills sent to the same place. A chain often pays a tax agent, so
+-- the mail goes to neither the store nor the head office.
+--
 -- No names (ruling R4). Columns are those of every link model. party_seq is
 -- always 1, and source_date is the day the owner's name stands for.
 --
@@ -35,6 +39,9 @@ with accounts as (
         not {{ is_florida('mail_state') }}           as is_mailed_outside_florida,
         {{ exact_street('mail_street') }}            as mail_street_key,
         {{ unit_of_street('mail_street') }}          as mail_unit,
+        -- Where the bill goes, a post office box included. For ruling R41 only: a
+        -- box is nobody's principal address.
+        coalesce(mail_street_key, 'BOX|' || regexp_substr(regexp_substr({{ name_key('mail_street') }}, 'P ?O BOX [0-9]+$'), '[0-9]+$')) as bill_goes_to,
         owner_name
     from {{ ref('stg_tax_roll__accounts') }}
 ),
@@ -48,6 +55,7 @@ head_offices as (
     select
         document_number,
         file_date,
+        regexp_replace(name_key, '^THE ', '')        as whole_name,
         {{ exact_street('principal_address_1') }}    as street_key,
         {{ unit_of_street('principal_address_1') }}  as unit,
         left(trim(principal_zip), 5)                 as zip5,
@@ -58,7 +66,9 @@ head_offices as (
     where status_code = 'A'
 ),
 
-without_a_company as (
+store_names as (
+    -- The accounts whose name can be the name on a store: no legal word of its own,
+    -- and no person.
     select
         a.record_id,
         a.record_date,
@@ -69,8 +79,7 @@ without_a_company as (
         a.is_mailed_outside_florida
     from accounts as a
     cross join (select array_agg(given_name) as given_names from {{ ref('given_names') }}) as g
-    left join by_legal_name as n on n.record_id = a.record_id
-    where n.record_id is null
+    where true
       -- A legal word of its own makes it another company: ACME FOODS LLC is not ACME INC.
       and not regexp_like(a.written_key, '.+ ({{ clear_legal_words() }})( .*)?')
       and not regexp_like(a.written_key, '.+ (PA|P A|PC|P C|PL|P L|LC|L C|L P)')
@@ -79,6 +88,13 @@ without_a_company as (
           '.+ (L|LL|L L|LI|LIM|LIMI|LIMIT|LIMITE|LT|P|PL|PLL|P L|P L L|I|IN|INCO.*|C|CO|COM|COMP|COMPA|COMPAN|COR|CORPO.*)'))
       and not {{ may_be_a_person('a.owner_name', 'g.given_names') }}
       and not {{ may_be_a_surname_with_initials('a.owner_name') }}
+),
+
+without_a_company as (
+    select s.*
+    from store_names as s
+    left join by_legal_name as n on n.record_id = s.record_id
+    where n.record_id is null
 ),
 
 at_the_head_office as (
@@ -128,10 +144,87 @@ by_tax_mail as (
     left join longer_brands as l on l.record_id = a.record_id
 ),
 
-linked as (
-    select record_id, document_number, is_confirmed, link_reason from by_legal_name
+settled as (
+    select record_id, document_number from by_legal_name where is_confirmed
     union all
-    select record_id, document_number, is_confirmed, link_reason from by_tax_mail
+    select record_id, document_number from by_tax_mail where is_confirmed
+),
+
+tax_offices as (
+    -- Ruling R41. Where the bills of a company's stores go, when at least three
+    -- accounts by its brand are settled as its own and share one mailing address.
+    select
+        a.bill_goes_to,
+        a.mail_zip5,
+        coalesce(a.mail_unit, '')                    as mail_unit,
+        h.document_number,
+        h.brand,
+        h.whole_name,
+        h.file_date
+    from settled as s
+    inner join accounts as a on a.record_id = s.record_id
+    inner join head_offices as h on h.document_number = s.document_number
+    where startswith(regexp_replace(a.written_key, '^THE ', '') || ' ', h.brand || ' ')
+      and a.bill_goes_to is not null
+      and a.mail_zip5 is not null
+      -- As in ruling R37: one word can be a surname, and the address a home.
+      and length(replace(h.brand, ' ', '')) >= 4
+      and (contains(h.brand, ' ') or a.is_mailed_outside_florida)
+    group by all
+    having count(*) >= 3
+),
+
+at_a_tax_office as (
+    select
+        a.record_id,
+        o.document_number,
+        o.brand,
+        regexp_replace(a.written_key, '^THE ', '') || ' ' as account_words
+    from accounts as a
+    inner join tax_offices as o
+        on  o.bill_goes_to = a.bill_goes_to
+        and o.mail_zip5 = a.mail_zip5
+        and o.mail_unit = coalesce(a.mail_unit, '')
+        and startswith(regexp_replace(a.written_key, '^THE ', '') || ' ', o.brand || ' ')
+    left join settled as s on s.record_id = a.record_id
+    left join store_names as n on n.record_id = a.record_id
+    where s.record_id is null
+      and o.file_date <= a.record_date
+      -- The name is a store's, or it begins with this company's whole legal name:
+      -- ACME FOODS INC MANDARIN. A second legal word makes it another company.
+      and (
+          n.record_id is not null and (not endswith(account_words, ' CO ') or account_words = o.brand || ' CO ')
+          or startswith(account_words, o.whole_name || ' ')
+              and not regexp_like(substr(account_words, length(o.whole_name) + 1), '.* ({{ clear_legal_words() }}|PA|P A|PC|P C|PL|P L|LC|L C|L P|CO) .*')
+      )
+    -- The longest brand speaks for the account, as in ruling R37.
+    qualify rank() over (partition by a.record_id order by length(o.brand) desc) = 1
+),
+
+by_tax_office as (
+    -- Two companies of the brand that share the office leave the account as it was,
+    -- and so does a longer brand somewhere else.
+    select t.record_id, min(t.document_number)       as document_number
+    from at_a_tax_office as t
+    left join head_offices as h
+        on  split_part(h.brand, ' ', 1) = split_part(t.account_words, ' ', 1)
+        and startswith(t.account_words, h.brand || ' ')
+        and length(h.brand) > length(t.brand)
+    group by t.record_id
+    having count(distinct t.document_number) = 1 and count(h.brand) = 0
+),
+
+linked as (
+    select n.record_id, n.document_number, n.is_confirmed, n.link_reason
+    from (
+        select record_id, document_number, is_confirmed, link_reason from by_legal_name
+        union all
+        select record_id, document_number, is_confirmed, link_reason from by_tax_mail
+    ) as n
+    left join by_tax_office as t on t.record_id = n.record_id
+    where t.record_id is null
+    union all
+    select record_id, document_number, true, 'brand_tax_office' from by_tax_office
 )
 
 select

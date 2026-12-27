@@ -75,8 +75,8 @@ linked_accounts as (
     inner join {{ ref('florida_counties') }} as n on n.county_number = a.county_number
     inner join {{ ref('entity_lookup') }} as c on c.document_number = l.document_number
     where l.link_status = 'CONFIRMED'
-      -- Ruling R37 is the weakest link of an account, and it settles no permit.
-      and coalesce(l.matched_on, '') <> 'brand_tax_mail'
+      -- Rulings R37 and R41 are the weakest links of an account, and they settle no permit.
+      and coalesce(l.matched_on, '') not in ('brand_tax_mail', 'brand_tax_office')
 ),
 
 names_at_address as (

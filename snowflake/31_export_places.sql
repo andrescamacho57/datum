@@ -5,9 +5,8 @@
 --
 -- What leaves Snowflake:
 --   company_places     every row: one per food store permit or business property tax account that lists a business at an
---                      address. The twenty-four columns are written out below, and no others. Every name in it is a
---                      business's (ruling R33). matched_on and second_source_file stay behind, because no page
---                      reads them.
+--                      address. The twenty-five columns are written out below, and no others. Every name in it is a
+--                      business's (ruling R33). second_source_file stays behind, because no page reads it.
 --   export_counts      the small file of row counts, written again with SEVEN rows: the six tables of script 29 and this one.
 --
 -- Scripts 01 to 30 are left as they are. The counts are counted from the marts NOW. So if one of the other six has changed
@@ -63,7 +62,8 @@ FROM (
          source_file,
          TO_CHAR(fetched_at, 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS fetched_at,   -- UTC, written with its Z. The T and the Z are literal characters, so they sit in double quotes
          fetched_at_is_approximate,
-         industry_code                                     -- the county's code for the kind of business, or NULL. Descriptions are read from it
+         industry_code,                                    -- the county's code for the kind of business, or NULL. Descriptions are read from it
+         matched_on                                        -- how the record was tied to its company, or NULL without one. A page says it in words
   FROM datum.dev_marts.company_places
 )
 HEADER = TRUE                                              -- first line of each file = the column names
