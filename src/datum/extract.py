@@ -391,11 +391,11 @@ def typed_zip_code(note: str, street: str) -> str:
 def is_one_word(note: str) -> bool:
     """True for a note of one word, or of one word with a Florida ZIP code after it: "Target" and "Target 32259".
 
-    Plain code, no model (CLAUDE.md rule 1). A comma or a slash parts two words, as a space does.
+    Plain code, no model (CLAUDE.md rule 1). A comma, a slash, a colon or a parenthesis parts two words, as a space does.
     False when the word could not be searched, when the number stands first, and when it counts
     something else ("suite 33101").
     """
-    words = [word for word in re.split(r"[\s,;/]+", note) if name_key(word)]
+    words = [word for word in re.split(r"[\s,;:/()]+", note) if name_key(word)]
     return usable(words[:1]) and (len(words) == 1 or len(words) == 2 and typed_zip_code(note, "") != "")
 
 

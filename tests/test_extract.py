@@ -620,7 +620,7 @@ def test_a_number_that_is_all_the_name_there_is_is_no_zip_code(extract, name):
 
 # --- Dec 26, 2026: a brand that is one everyday word ----------------------------------------------------------------
 
-@pytest.mark.parametrize("note", ["Target", "Target 32259", "target, 32259.", "Target (32259)", "TARGET\n32259-1234", "7-eleven 32256", "Target - 32259"])
+@pytest.mark.parametrize("note", ["Target", "Target 32259", "target, 32259.", "Target (32259)", "Target(32259)", "TARGET\n32259-1234", "7-eleven 32256", "Target - 32259"])
 def test_a_note_of_one_word_goes_to_the_model_in_quotation_marks(extract, note):
     # The live app's own copy of "Target 32259" was "32259", and it asked for a name. The notes in the prompt stand in quotation marks.
     client = Client(Reply('{"business_name": "Target", "city": "", "street": "", "is_specific": true}'))
@@ -628,7 +628,7 @@ def test_a_note_of_one_word_goes_to_the_model_in_quotation_marks(extract, note):
     assert client.asked[0]["messages"] == [{"role": "user", "content": f'"{note}"'}] and len(client.asked) == 1
 
 
-@pytest.mark.parametrize("note", ["zentriq ocala", "zentriq,ocala", "zentriq/ocala 34470", "411 zentriq", "33109 zentriq", "zentriq suite 33101", "zentriq roofing 32259", "zentriq 33101 33139", "suite 33101", "33139", "33139, Inc.", "the 33139", "", "zentriq fl 32259", "a  b"])
+@pytest.mark.parametrize("note", ["zentriq ocala", "zentriq,ocala", "zentriq/ocala 34470", "zentriq roofing(32259)", "zentriq(34470) ocala", "zentriq ocala:34470", "411 zentriq", "33109 zentriq", "zentriq suite 33101", "zentriq roofing 32259", "zentriq 33101 33139", "suite 33101", "33139", "33139, Inc.", "the 33139", "", "zentriq fl 32259", "a  b"])
 def test_any_other_note_goes_to_the_model_as_it_was_typed(extract, note):
     # Quotation marks around every note made the model take a name such as "411 zentriq" for a street.
     client = Client(Reply('{"business_name": "Zentriq", "city": "", "street": "", "is_specific": true}'))
