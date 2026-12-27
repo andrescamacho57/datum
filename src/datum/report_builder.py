@@ -626,7 +626,9 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
         typed_too = {word.lstrip("0") for word in name_key(business_name).split()} | {""}
         if trades_as and (store_number(trades_as.text) not in typed_too or any(bare(site.records[0].place_name) != bare(trades_as.text) for site in choices)):
             trades_as = None
-        if candidate.trade_name and store_number(candidate.trade_name.text) not in typed_too:
+        registered = candidate.trade_name.text if candidate.trade_name else ""
+        of_one_store = Sign.read(registered).is_store_number and any(store_number(site.records[0].place_name) != store_number(registered) for site in choices)   # 5 FELLOWS #5 above #8 and #9
+        if store_number(registered) not in typed_too or of_one_store:
             candidate = candidate.model_copy(update={"trade_name": None, "trade_source": None, "trade_source_opens": ""})
     said_above = {bare(shown.text) for shown in (candidate.name, candidate.trade_name or trades_as) if shown}
     if on_page and leads:                   # a location that does not lead stands under the principal address, and a name above that one would be read as the name there

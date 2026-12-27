@@ -282,6 +282,16 @@ def test_a_name_with_a_number_stands_above_the_list_only_when_the_number_was_typ
     sites = tuple(Site((place,), miles=2.0, near=True) for place in stores)
     shown = with_locations(registered, sites, typed, EMPTY_ZIP, place_given=True, measured_from=EMPTY_ZIP)
     assert len(shown.sites.choices) == 2 and bool(shown.trade_name) is kept
+    without = with_locations(card, sites, typed, EMPTY_ZIP, place_given=True, measured_from=EMPTY_ZIP)
+    assert bool(without.sites.trades_as) is kept                                           # and so it is with the name on the locations alone
+
+
+def test_the_registered_name_of_one_store_does_not_stand_above_others_when_the_chain_has_that_number_in_its_name():
+    card = candidate_for_page(rank(elsewhere(), "invented air", "", limit=None)[0], "Possible", False)
+    registered = card.model_copy(update={"trade_name": card.name.model_copy(update={"text": "5 FELLOWS #5"})})
+    sites = tuple(Site((fx.a_location(str(9350 + n), f"5 FELLOWS #{n}", CHAIN, f"{n} OTHER RD"),), miles=2.0, near=True) for n in (8, 9))
+    shown = with_locations(registered, sites, "5 Fellows", EMPTY_ZIP, place_given=True, measured_from=EMPTY_ZIP)
+    assert len(shown.sites.choices) == 2 and shown.trade_name is None
 
 
 def test_nothing_nearby_is_listed_when_not_every_location_was_read():
