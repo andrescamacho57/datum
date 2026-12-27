@@ -363,6 +363,7 @@ def test_the_words_of_the_redesigned_card_are_held_here_as_literal_text_and_hold
         "WHY_PLACE_SITE": "It has a location on record in {place}.",
         "WHY_PLACE_SITE_NEAR": "It has a location on record near the place you typed.",
         "WHY_PLACE_SITE_STREET": "It has a location on record at the house number and street you typed{in_place}.",
+        "WHY_BY_TAX_BILL": "That location was matched by its tax bill, so another company may run it.",
         "WHY_PLACE_APART": "It has a location on record in {place}, under another name.",
         "WHY_PLACE_APART_NEAR": "It has a location on record near the place you typed, under another name.",
         "WHY_NO_PLACE": "No principal city is on record.",

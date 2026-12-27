@@ -100,6 +100,7 @@ class TaxRecord:
     citation: str
     fetched_at: datetime
     fetched_at_is_approximate: bool
+    matched_on: str | None = None           # as in Place
 
 
 TAX_RECORD_COLUMNS = tuple(TaxRecord.__dataclass_fields__)
@@ -1033,8 +1034,8 @@ def place_from_row(row) -> Place:
 
 
 def tax_record_from_row(row) -> TaxRecord:
-    *values, fetched_at, is_approximate = row
-    return TaxRecord(*values, fetched_at.astimezone(timezone.utc), is_approximate)
+    values = dict(zip(TAX_RECORD_COLUMNS, row))
+    return TaxRecord(**values | {"fetched_at": values["fetched_at"].astimezone(timezone.utc)})
 
 
 def spellings_of(city: str) -> list[str]:
@@ -1157,17 +1158,18 @@ class PostgresPlaces:
 
     # A merge reaches the live app before the table is loaded again, and the table it reads until then has no column matched_on.
     # A name inside the brackets is looked up in company_places first, and then in what stands before them, so it is NULL there until the load.
-    SELECT = f"select place.* from (select null::text as matched_on) as not_loaded_yet cross join lateral (select {', '.join(PLACE_COLUMNS)} from company_places "
+    IN_ANY_TABLE = "select place.* from (select null::text as matched_on) as not_loaded_yet cross join lateral ("
+    SELECT = f"{IN_ANY_TABLE}select {', '.join(PLACE_COLUMNS)} from company_places "
     TYPED_PLACE_FIRST = "order by coalesce(zip5 = %(zip_code)s, false) desc, coalesce(city = any(%(cities)s), false) desc, place_id limit %(limit)s"
     NAMED_SQL = SELECT + f"where string_to_array(name_key, ' ') @> %(words)s::text[] {TYPED_PLACE_FIRST}) as place"   # the expression of the loader's index name_words
     OF_COMPANIES_SQL = SELECT + f"where document_number = any(%(numbers)s) {TYPED_PLACE_FIRST}) as place"
     AT_HOUSE_NUMBER_SQL = SELECT + "where house_number = %(house_number)s and regexp_split_to_array(upper(street), '[^A-Z0-9]+') && %(words)s::text[] order by place_id limit %(limit)s) as place"
     COMPANIES_SQL = f"select {', '.join(COMPANY_COLUMNS)} from company_search where document_number = any(%(numbers)s) order by document_number"
-    TAX_RECORD = f"select {', '.join(TAX_RECORD_COLUMNS)} from company_places where industry_code is not null and "
+    TAX_RECORD = f"{IN_ANY_TABLE}select {', '.join(TAX_RECORD_COLUMNS)} from company_places where industry_code is not null and "
     TAX_RECORDS_SQL = TAX_RECORD + ("(document_number = %(number)s or document_number is null and house_number = %(house_number)s and zip5 = %(zip_code)s) "
-                                    "order by place_id limit %(limit)s")
+                                    "order by place_id limit %(limit)s) as place")
     # The first words are the shortest of the names, which each longer one holds as well, so the index name_words finds them all.
-    TAX_RECORDS_NAMED_SQL = TAX_RECORD + "string_to_array(name_key, ' ') @> string_to_array(%(shortest)s, ' ') and name_key = any(%(name_keys)s) order by place_id limit %(limit)s"
+    TAX_RECORDS_NAMED_SQL = TAX_RECORD + "string_to_array(name_key, ' ') @> string_to_array(%(shortest)s, ' ') and name_key = any(%(name_keys)s) order by place_id limit %(limit)s) as place"
     HAS_KINDS_SQL = "select exists (select from information_schema.columns where table_name = 'company_places' and column_name = 'industry_code')"
     MIDDLE = ("percentile_cont(0.5) within group (order by latitude), percentile_cont(0.5) within group (order by longitude) "
               "from company_places where position_from = 'record' and ")

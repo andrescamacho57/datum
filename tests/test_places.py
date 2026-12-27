@@ -607,7 +607,7 @@ def test_every_question_reads_rows_into_places_and_sends_what_was_typed_as_a_par
     for (sql, _), where in zip(conn.asked, ("where string_to_array(name_key, ' ') @> %(words)s", "where document_number = any(%(numbers)s) order by coalesce(zip5 = %(zip_code)s, false) desc, coalesce(city = any(%(cities)s), false) desc, place_id",
                                             "from company_places where house_number = %(house_number)s and ", "from company_search where document_number = any(")):
         assert where in sql
-    for sql, _ in conn.asked[:3]:                                         # the column stands for NULL while the table that is live has none by that name. Outside the brackets it would be an error
+    for sql in (*(sql for sql, _ in conn.asked[:3]), PostgresPlaces.TAX_RECORDS_SQL, PostgresPlaces.TAX_RECORDS_NAMED_SQL):   # the column stands for NULL while the table that is live has none by that name. Outside the brackets it would be an error
         assert sql.startswith("select place.* from (select null::text as matched_on) as not_loaded_yet cross join lateral (select ") and sql.endswith(") as place")
     assert all("where position_from = 'record' and" in sql for sql in (PostgresPlaces.ZIP_MIDDLES_SQL, PostgresPlaces.CITY_MIDDLE_SQL))   # a position that was itself read elsewhere moves no middle
     assert not [sql for sql, _ in conn.asked if "QUILL" in sql or "T1" in sql or "11112" in sql]

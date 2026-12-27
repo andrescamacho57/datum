@@ -36,7 +36,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from datum.name_lookup import core_key
-from datum.places import TaxRecord, on_typed_street
+from datum.places import BRAND_TAX_OFFICE, TaxRecord, on_typed_street
 
 HERE = Path(__file__).resolve().parent
 MOST_AGREE = 2 / 3                          # the share of a company's records that have to say the same
@@ -176,9 +176,12 @@ def own_records(records: Iterable[TaxRecord], entity_name: str, street: str | No
     The second kind is how SINSATIONS is found. The county writes its owner's name in a way
     that no rule links to the register, but the sign, the house number, the street and the ZIP
     code are the company's own. It describes the company here and links nothing anywhere else.
+
+    A link that rests on the address of the tax bill alone is left out (ruling R41): "this
+    company runs restaurants" may not be said of restaurants that another company may run.
     """
     own_names = {core_key(entity_name), *map(core_key, trade_names)}
-    return [record for record in records if record.document_number or (core_key(record.place_name) in own_names and street and on_typed_street([record.street], street))]
+    return [record for record in records if record.document_number and record.matched_on != BRAND_TAX_OFFICE or (core_key(record.place_name) in own_names and street and on_typed_street([record.street], street))]
 
 
 def most_say(kinds_said: list[Kind], records: int, share: float) -> Kind | None:

@@ -98,10 +98,30 @@ def test_a_question_which_location_is_meant_says_that_one_of_them_is_matched_by_
     assert wording.BY_TAX_BILL_SOME not in words(page_for([STORE, second], zip_code="33426").text)
 
 
+def test_a_report_explains_the_mark_when_only_a_location_in_view_has_it():
+    report = section(report_for([replace(ACCOUNT, **BY_BILL), *(replace(MIAMI, place_id=str(n), street=f"{n} INVENTED AVE", house_number=str(n)) for n in range(4))], zip_code="33426"))
+    assert report.count(MARK) == 1 and words(report).count(wording.BY_TAX_BILL_MARKED) == 1
+
+
+def test_the_name_of_such_a_location_is_no_trade_name_of_the_company():
+    named = replace(ACCOUNT, place_name="INVENTED AIR BOYNTON", name_key="INVENTED AIR BOYNTON")
+    assert "Trades as INVENTED AIR BOYNTON" in words(cards(page_for([named], zip_code="33426").text)[0])
+    card = words(cards(page_for([replace(named, **BY_BILL)], zip_code="33426").text)[0])
+    report = words(report_for([replace(named, **BY_BILL)], zip_code="33426"))
+    assert "Trades as" not in card + report and "INVENTED AIR BOYNTON 100 Invented Plaza" in card and "INVENTED AIR BOYNTON 100 Invented Plaza" in report
+
+
+def test_the_reason_that_names_such_a_location_says_how_it_was_matched():
+    assert wording.WHY_BY_TAX_BILL in words(page_for([replace(ACCOUNT, **BY_BILL)], elsewhere(), zip_code="33426").text)
+    assert wording.WHY_BY_TAX_BILL not in words(page_for([ACCOUNT], elsewhere(), zip_code="33426").text)
+
+
 def test_a_company_s_card_at_an_address_says_it_of_a_location_there():
     companies = [replace(company, principal_address_1="100 INVENTED PLAZA") if company.document_number == CHAIN else company for company in fx.load_companies()]
     text = words(an_address([replace(ACCOUNT, **BY_BILL)], companies=companies, street="100 invented plaza").text)
     assert text.count(wording.BY_TAX_BILL) == text.count(wording.MAY_BE_RUN_BY_ANOTHER) == 1
+    several = words(an_address([replace(ACCOUNT, **BY_BILL), replace(ACCOUNT, place_id="tax-9", unit="9")], companies=companies, street="100 invented plaza").text)
+    assert several.count(wording.BY_TAX_BILL_SOME) == several.count(wording.MAY_BE_RUN_BY_ANOTHER) == 1 and wording.BY_TAX_BILL not in several
 
 
 # --- A company's card ---------------------------------------------------------------------------

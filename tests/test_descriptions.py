@@ -13,7 +13,7 @@ import pytest
 import report_fixtures as fx
 from datum import descriptions, wording
 from datum.descriptions import MANY_RECORDS, brand_keys, describe, describe_brand, kind_of, kinds, licensed_trade, name_words, own_records
-from datum.places import FakePlaces
+from datum.places import BRAND_TAX_OFFICE, FakePlaces
 from datum.report_builder import LicenseRow, TradeNameRow, about_company
 from test_report_builder import BANNED
 from test_web import client_for, make
@@ -103,6 +103,13 @@ def test_the_sentence_says_is_only_when_the_name_says_so_too():
     assert said("QUILL HOLDINGS LLC", [fx.a_tax_record("QUILL HOLDINGS LLC", BAR, "T1")]) == "The county tax record lists this company as a bar or nightclub."
     assert said("FERN CORPORATION, INC.", [fx.a_tax_record("ZENTRIQ", BAR)], ["ZENTRIQ"]) == "This company trades as Zentriq. The county tax record lists it as a bar or nightclub."
     assert said("FERN CORPORATION, INC.", [fx.a_tax_record("ZENTRIQ DENTAL", DENTIST)], ["ZENTRIQ DENTAL"]) == "This company trades as Zentriq Dental, a dental practice, according to its county tax record."
+
+
+def test_a_store_that_only_its_tax_bill_ties_to_the_company_is_no_record_of_what_it_runs():
+    stores = [fx.a_tax_record(f"QUILL GRILL #{n}", RESTAURANT, "T1", f"{n} INVENTED WAY", city, f"tax-{n}") for n, city in ((1, "MIAMI"), (2, "TAMPA"), (3, "OCALA"))]
+    by_bill = [replace(store, matched_on=BRAND_TAX_OFFICE) for store in stores]
+    assert own_records(stores, "QUILL GRILL LLC", None, []) == stores
+    assert own_records(by_bill, "QUILL GRILL LLC", None, []) == [] and own_records([stores[0], *by_bill[1:]], "QUILL GRILL LLC", None, []) == stores[:1]   # ruling R41: another company may run them
 
 
 def test_several_places_are_told_as_several_and_a_firm_is_one_wherever_it_works():

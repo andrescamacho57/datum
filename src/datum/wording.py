@@ -463,6 +463,7 @@ WHY_PLACE_TRADE = "Its trade name was registered {registered}."
 WHY_PLACE_SITE = "It has a location on record in {place}."
 WHY_PLACE_SITE_NEAR = "It has a location on record near the place you typed."           # a record with a position and neither a city nor a ZIP code of its own
 WHY_PLACE_SITE_STREET = "It has a location on record at the house number and street you typed{in_place}."
+WHY_BY_TAX_BILL = "That location was matched by its tax bill, so another company may run it."   # ruling R41, behind the sentence that names the location
 WHY_PLACE_APART = "It has a location on record in {place}, under another name."
 WHY_PLACE_APART_NEAR = "It has a location on record near the place you typed, under another name."
 IN_PLACE = ", in {place}"
@@ -872,10 +873,10 @@ PLACE_HINT = "To find the right one faster, add its city or ZIP code to your sea
 # Above a list of two or more companies, when the search gave no place to compare. SITES_HINT asks for the same thing, so the page shows one of the two. maybe_more_text() ends with it too.
 SITES_NOTE = ("A location is on record when a state food store permit or a county's business property tax roll lists it. "
               "The record does not say whether the business is open there today.")
-BY_TAX_BILL = "The county sends this location's tax bill to the same address as the bills of other locations listed under this company."
+BY_TAX_BILL = "The county sends this location's tax bill to the same office as the bills of other locations listed under this company."
 BY_TAX_BILL_MARK = "Matched by its tax bill."
-BY_TAX_BILL_MARKED = "\"Matched by its tax bill\" means that the county sends the bill to the same address as the bills of other locations listed under this company."
-BY_TAX_BILL_SOME = "At least one of these is listed because the county sends its tax bill to the same address as the bills of other locations listed under this company."
+BY_TAX_BILL_MARKED = "\"Matched by its tax bill\" means that the county sends the bill to the same office as the bills of other locations listed under this company."
+BY_TAX_BILL_SOME = "At least one of these is listed because the county sends its tax bill to the same office as the bills of other locations listed under this company."
 MAY_BE_RUN_BY_ANOTHER = "Some chains have a separate company run each location, and that company may be your client."
 # Ruling R41: where a chain's tax bills go is proof of whose brand it is, and not of who runs the store. So a location with no better proof says how it was matched and who else may be the client.
 # One location on its own has the first sentence. In a list each has the short mark, and the list explains it once.

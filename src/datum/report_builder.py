@@ -610,13 +610,13 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
         """The record whose name holds every typed word (wording.EVERY_WORD_BUT). The company's own legal name, read as the mart reads a location's name, is left out: on a tax account it is only the same name once more, and confirms nothing."""
         return next((record for record in site.records if sign.fit(record) < 2 and tuple(typed_words(record.name_key)) != own_name), None)
 
-    on_sign = by_typed_name(first) if first and candidate.status and candidate.status.text == wording.ACTIVE_TAG else None
+    on_sign = by_typed_name(first) if first and not first.by_tax_bill and candidate.status and candidate.status.text == wording.ACTIVE_TAG else None
     nearest = bool(first and all_read and is_nearest(first, others, zip_code, measured_from))
     listed = [site for site in (first, *others[:MOST_IN_FOLD]) if site]
     in_zip = any(has_zip(site, zip_code) for site in listed)
     prints_zip = bool(first and zip_code and (record := shown_zip(first, zip_code)) and record.zip5 == zip_code)
 
-    trades_as = place_fact(on_sign, on_sign.place_name) if on_sign else None
+    trades_as = place_fact(on_sign, on_sign.place_name) if on_sign else None   # never the name of a store that another company may run (ruling R41)
     on_page = site_for_page(first, typed_zip=zip_code) if first else None
     leads = bool(first and (first.here or first.on_road or prints_zip or first.near and not principal_in_zip))
     candidate = right_store(candidate, first if leads else None, fits_own_name or bool(leads and trades_as))
@@ -719,6 +719,8 @@ def with_reasons(card: Candidate, found: SearchCandidate, fit: Fit, business_nam
         why = (about_the_name(), own(wording.WHY_PLACE.format(place=place) if place else wording.WHY_NO_PLACE))
     if city.strip() and found.city_in_name and not fit.agrees and set(words_as_written(city)) <= set(words_as_written(company.entity_name)):   # the S of LUIGI'S is not the S of S. Miami
         why += (own(wording.WHY_CITY_IN_NAME),)
+    if fit.site and fit.site.by_tax_bill:
+        why += (place_fact(fit.site.records[0], wording.WHY_BY_TAX_BILL),)
 
     in_view = card.sites.first if card.sites else None
     names_shown = [shown.text for shown in (card.trade_name or (card.sites and card.sites.trades_as), in_view and in_view.name) if shown]   # the pill holds one name, the registered trade name before a location's
