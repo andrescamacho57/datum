@@ -89,6 +89,23 @@ A note such as "Bill to Quil Fern Company. Job site is Zentriq Plumbing, Ocala" 
 - **Ordinary searches are untouched.** None of 3,800 saved notes, and none of 2.6 million company names, has the words that lead here.
 - **Cost.** About $0.0003 a note, as for the ordinary reading.
 
+### One-word brands (Dec 26, 2026)
+
+"Target 32259" often got the answer "That describes a business but doesn't name one". The model took Target for a label and 32259 for what it labels: its own copy of the note was "32259", and the word was gone. Goal, Focus and Guess were lost the same way now and then. Since that evening code puts a note of one word, or of one word and a ZIP code, in quotation marks, as the notes in the prompt stand. The prompt did not change, and every longer note goes to the model as before. All readings below were made from Andres's Mac.
+
+| Notes of one word, most with a ZIP code | Readings | Right before | Right now |
+|---|---|---|---|
+| Brands and everyday words, read once | 206 | 199 | 205 |
+| Saved test notes: right company first | 273 | 224 | 226 |
+| Saved test notes: right company in the first five | 273 | 239 | 240 |
+
+- **The gate of decision d31** passes on the saved notes: none got worse, two got better, and the app asked about none of them. The 14 checked cases are longer notes, so nothing changes for them.
+- **The one miss** is "Office", which the model takes for a description.
+- **A trade and a ZIP code** ("bakery 32259") is still read both ways: as a description in 15 of 32 readings, and in 16 of 32 before.
+- **What did not work.** Quotation marks around every note, with one more example in the prompt, read brands just as well. But of 2,514 saved notes 15 got worse and 12 better, because names that begin with a number, such as "411 zentriq", became streets. New rules in the prompt fixed Target and made other notes worse.
+- **Still open.** A one-word brand with a city can keep the city in its name. Of 50 readings of ten such notes 39 were right, and "Hertz Ocala" was wrong all five times. This change does not touch those notes.
+- **To read them again:** `python scripts/read_brands.py`, about $0.08. The notes are in `tests/fixtures/one_word_brands/notes.csv`.
+
 ### What the commits show
 
 The table above says what was decided. The commits show what ran, because Claude ends a commit message with a `Co-Authored-By` line that names its model. This command counts those lines:
