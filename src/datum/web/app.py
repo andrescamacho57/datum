@@ -97,12 +97,13 @@ from fastapi.templating import Jinja2Templates                 # renders the HTM
 from starlette.exceptions import HTTPException as StarletteHTTPException   # what the framework raises for an unknown address
 
 from datum import two_businesses, wording
+from datum.chain_box import ChainBox, chain_box
 from datum.models import Difference, Fact, Identification, LocationInFront, PayerAndSite, SiteOnPage, read_extracted, read_payer_and_site
 from datum.last_step import Reordered, last_step
 from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, label_group, on_second_line, only_fit, place_compared, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
 from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, about_beside, about_company, address_candidate_for_page, address_counts, candidate_for_page, chosen_locations, has_zip, left_out_counts, location_in_front, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_other_zip, with_reasons, zip_at_address
 from datum.roads import road_out_of_name
-from datum.search import AddressMatches, Company, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, name_or_zip_code, search_kind, search_pool, shortlist, trade_name_evidence
+from datum.search import AddressMatches, Candidate as SearchCandidate, Company, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, name_or_zip_code, search_kind, search_pool, shortlist, trade_name_evidence
 from datum.web import limits, site_text
 from datum.web.ahead import Connections, Helpers
 
@@ -239,6 +240,18 @@ class Picks:
         now = self.clock()
         for token in [token for token, (kept_at, *_) in self.entries.items() if now - kept_at > self.seconds]:
             del self.entries[token]
+
+
+def more_locations_text(count: int, all_named: bool) -> str:
+    """How many locations a page leaves out. "" for none, and no number when not all of them were read."""
+    return "" if count <= 0 else wording.SITES_NOT_LISTED.format(count=count) if all_named else wording.SITES_NOT_LISTED_SOME
+
+
+def box_for_page(chain: ChainBox, on: date) -> dict:
+    """What the box above the list shows (decision d67): the locations and the one company of that name, each with its sources."""
+    return {"name": chain.name, "city": chain.city, "shops": [site_for_page(site) for site in chain.shops[:MOST_WITHOUT_A_COMPANY]],
+            "more": more_locations_text(len(chain.shops) - MOST_WITHOUT_A_COMPANY, True),
+            "company": candidate_for_page(SearchCandidate(chain.company, 100, False, True, True), "Strong", False, on=on)}
 
 
 def code_given(header: str | None) -> str | None:
@@ -598,6 +611,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                     found.trade_name.trade_name if trade_name_evidence(found) else "",
                 ), {}) for found in short.candidates if (number := found.company.document_number)}
                 # A street can stand on the second address line, which the search doesn't read (decision d47). A failed read costs only this comparison.
+                chain = None if asked or not short.candidates else or_else(lambda: chain_box(search_backend, places_backend, business_name, city, street), None)   # decision d67. Asked last, so that a slow answer costs the page this box alone
                 second_lines = {} if not street else or_else(lambda: {number: full.principal_address_2 for found in short.candidates if (full := report_backend.company(number := found.company.document_number))}, {})
         except Exception as error:          # the database cannot be reached, or the search took too long
             log.warning("the search failed: %s", type(error).__name__)
@@ -610,8 +624,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         read_as = wording.READ_AS.format(fields=", ".join(typed))
         no_company = found_sites.without_a_company[:MOST_WITHOUT_A_COMPANY]
         without_a_company = or_else(lambda: [site_for_page(site, typed_zip=zip_code) for site in no_company], [])
-        more_without = len(found_sites.without_a_company) - len(no_company)
-        more_without_a_company = "" if not more_without else wording.SITES_NOT_LISTED.format(count=more_without) if found_sites.all_named else wording.SITES_NOT_LISTED_SOME
+        more_without_a_company = more_locations_text(len(found_sites.without_a_company) - len(no_company), found_sites.all_named)
         if not short.candidates:
             if at_address is not None and (at_address.active or at.in_unit or at.others):
                 return address_page(request, at_address, at, shown, left_out, companies, street, city, zip_code, words, name_found_nobody=wording.address_tried_text(bool(zip_code)), typed=typed,
@@ -691,11 +704,20 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             no_zip = ""
         elif no_zip:
             cards = [shown.model_copy(update={"different_zip": None}) for shown in cards]
+        # A chain whose shops in the typed city name no company stands in a box above the list, and the list keeps its order (decision d67).
+        # When the list begins with a company that goes by the typed name, there is nothing to add.
+        box = None if not chain or in_order[0][1].company.document_number in chain.by_that_name else or_else(lambda: box_for_page(chain, on), None)
+        if box:                             # its locations are in the box, so the section under the list leaves them out
+            in_box = {record.place_id for site in chain.shops for record in site.records}
+            apart = [site for site in found_sites.without_a_company if site.records[0].place_id not in in_box]
+            without_a_company = or_else(lambda: [site_for_page(site, typed_zip=zip_code) for site in apart[:MOST_WITHOUT_A_COMPANY]], [])
+            more_without_a_company = more_locations_text(len(apart) - len(without_a_company), found_sites.all_named)
+            any_sites = True
         return list_page(
-            request, "shortlist.html", identifications,
+            request, "shortlist.html", identifications, box=box,
             words_read=words,
-            alone=bool(alone), candidates=cards, any_sites=any_sites, without_a_company=without_a_company, more_without_a_company=more_without_a_company,
-            place_hint=more if asked and (more := wording.maybe_more_text(len(found_sites.pool) > len(cards), place_given)) else wording.SITES_HINT if not place_given and any(shown.sites and shown.sites.others for shown in cards) else wording.PLACE_HINT if not (compared or alone or asked) and len(cards) > 1 else "",
+            alone=bool(alone) and not box, candidates=cards, any_sites=any_sites, without_a_company=without_a_company, more_without_a_company=more_without_a_company,
+            place_hint=more if asked and (more := wording.maybe_more_text(len(found_sites.pool) > len(cards), place_given)) else wording.SITES_HINT if not (place_given or box) and any(shown.sites and shown.sites.others for shown in cards) else wording.PLACE_HINT if not (compared or alone or asked or box) and len(cards) > 1 else "",
             question=wording.count_text(len(cards), wording.MAYBE_ITS_NAME_ONE, wording.MAYBE_ITS_NAME_MANY) if asked else "",
             tie="" if alone or asked else wording.label_tie_text(labels),   # rule W7. The question already asks which one is meant
             no_zip=no_zip,

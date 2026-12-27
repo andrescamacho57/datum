@@ -449,6 +449,12 @@ article h2 a, article h3 a, .site-company > a { display: inline-block; padding-b
 .choice-street { display: block; font-weight: 500; text-decoration: underline; text-decoration-color: var(--rule); text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
 .choices a:hover .choice-street { text-decoration-color: var(--edge); }
 .choice-place { display: block; color: var(--muted); font-size: var(--text-sm); }
+.choices .row { padding: var(--space-2) var(--space-3); }     /* a row that opens nothing: a location whose record names no company (decision d67) */
+.row-name { display: block; font-weight: 500; }
+.row-open { display: block; font-size: var(--text-sm); font-weight: 500; }
+.chain-box { margin-bottom: var(--space-5); }
+.chain-box h2, .list-heading { margin: var(--space-4) 0 var(--space-2); font-size: var(--text-lg); }
+.chain-box .note { margin-top: var(--space-2); }
 .site-name { margin-bottom: var(--space-1); font-weight: 600; }
 .site-records { margin: 0; color: var(--muted); }
 .record-line { display: block; padding-block: var(--space-2); }                 /* each record that lists a location, on a line of its own */

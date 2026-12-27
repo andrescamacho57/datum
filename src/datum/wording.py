@@ -646,6 +646,13 @@ SEARCH_AGREE = ("By searching, you agree to our ", "terms", ". Check the officia
 # Decision d61: beside every Search button, because a link at the bottom of a page alone may bind nobody. The middle part is the link to /terms.
 SEARCH_AGAIN = "Search again"
 SHORTLIST_HEADING = "Which company do you mean?"
+BOX_HEADING = "Which {name} do you mean?"
+BOX_SHOPS_ONE = "A {name} location in {city}"
+BOX_SHOPS_MANY = "{name} locations in {city}"
+BOX_COMPANY = "Company registered under this name"
+BOX_COMPANY_NOTE = "An active company in the state's register. Datum found no record that says it runs the {locations} above."
+BOX_LIST = "All companies on the list"
+# Decision d67: the box above the list for a chain whose locations in the typed city name no company.
 ONE_COMPANY_HEADING = "Is this the company you mean?"
 ONE_COMPANY_MORE_ONE = "No, show 1 other company"
 ONE_COMPANY_MORE_MANY = "No, show {count} other companies"

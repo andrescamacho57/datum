@@ -195,6 +195,11 @@ def page_states() -> list[State]:
         search(client(fields=plaza, places=FakePlaces(locations(fx.LIEN_COMPANY) + [fx.a_location("9100", "INVENTED NAILS", unit="2")], companies))))
     add("24_locations_without_a_company", "A name that no company has and a location on record does",
         search(client(companies=[], fields={**in_a_zip, "business_name": "Invented Nails"}, places=FakePlaces([fx.a_location("9100", "INVENTED NAILS")], [], MIDDLES))))
+    chain = [replace(companies[0], document_number="F26000000001", entity_name="QUILLIX CORPORATION", name_key="QUILLIX CORPORATION", status_code="A", principal_city="BOSTON", principal_state="MA", principal_address_1="1 INVENTED SQ"),
+             replace(companies[0], document_number="L26000000002", entity_name="TEAM QUILLIX FERN LLC", name_key="TEAM QUILLIX FERN LLC", status_code="A", principal_city="OCALA")]
+    shops = [fx.a_location("9401", "THE QUILLIX CORPORATION", None, "970 INVENTED AVE", city="OCALA", zip5="34471"), fx.a_location("9402", "QUILLIX", None, "1770 INVENTED RD", city="OCALA", zip5="34474")]
+    add("26_chain_box", "A chain whose locations in the typed city name no company: a box above the list",
+        search(client(companies=chain, fields={"business_name": "Quillix", "city": "Ocala", "street": "", "is_specific": True}, places=FakePlaces(shops, chain, MIDDLES))))
     add("25_matching", "How Datum matches companies, the page behind the link in a list's fold", client().get("/matching"))
     return made
 
