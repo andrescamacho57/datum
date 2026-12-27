@@ -24,7 +24,7 @@ USE WAREHOUSE datum_wh;                                    -- the cost-capped X-
 WITH tie AS (
     -- every confirmed link, with the number of links of its kind to draw
     SELECT 'tax_roll' AS source, source_record_id, document_number, matched_on,
-           DECODE(matched_on, 'brand_tax_mail', 3, 'name_without_ending_address', 2, 'cut_name_address', 2,
+           DECODE(matched_on, 'brand_tax_mail', 3, 'brand_tax_office', 3, 'name_without_ending_address', 2, 'cut_name_address', 2,
                   'name_only_company_ever', 1, 'name_both_outside_florida', 1, 'name_address', 1,
                   'cut_name_only_company_ever', 2, 'name_before_tail_address', 2, 'name_before_tail_only_company_ever', 2,
                   'name_before_tail_both_outside_florida', 2, 'name_before_number_address', 2, 1) AS links_to_draw

@@ -519,6 +519,37 @@
 {%- endmacro %}
 
 
+{% macro words_of_name(name_key) -%}
+    {#- The words of a simplified name, each with a space before and after it, for asking
+        whether one name begins with another. THE at the start and every AND are left out,
+        and a possessive S joins its word: JOE S PANTRY and JOES PANTRY are one name. -#}
+    regexp_replace(replace(replace(' ' || {{ name_key }} || ' ', ' S ', 'S '), ' AND ', ' '), '^ THE ', ' ')
+{%- endmacro %}
+
+
+{% macro box_or_receiver(column) -%}
+    {#- Where a mailing line WITHOUT a street sends the mail (ruling R41):
+          P.O. BOX 460189, POST OFFICE BOX 460189, POB 460189   BOX|460189
+          PO BOX 460189 DEPT 5   BOX|460189DEPT5, because a big office sorts by it
+          PO DRAWER 12           DRAWER|12
+          C/O WILDE & FRANKO     NAME|WILDE FRANKO, who receives it. So does ATTN
+        NULL for all that tells no place: ATTN: PROPERTY TAX DEPT names a department and
+        nobody's office, RURAL ROUTE 3 BOX 10 needs its route, COUNTY ROAD 5 its number. -#}
+    {%- set key = name_key(column) -%}
+    {%- set box = "(P ?O ?B(OX)?|((P ?O|POST OFFICE|POSTAL) )?(BOX|BX|LOCK ?BOX|DRAWER|DRWR))" -%}
+    {%- set receiver = "trim(regexp_substr(regexp_replace(" ~ key ~ ", '^((C O|CO|ATTN|ATTENTION) )+', ''), '^[A-Z][A-Z ]{7,}'))" -%}
+    {%- set department = "PROPERTY|PERSONAL|TANGIBLE|BUSINESS|REAL|ESTATE|TAX|TAXES|TAXATION|STATE|LOCAL|DEPT|DEPARTMENT|DIVISION|OFFICE|OFFICES|ACCOUNT|ACCOUNTS|ACCOUNTING|PAYABLE|BILLING|BILL|BILLS|INVOICE|INVOICES|PROCESSING|PAYROLL|FINANCE|FINANCIAL|TREASURY|LEGAL|COMPLIANCE|LEASE|LEASING|LICENSE|LICENSES|LICENSING|FACILITIES|STORE|STORES|RETAIL|CORPORATE|CORPORATION|CORP|HEADQUARTERS|HQ|GENERAL|SHARED|SERVICE|SERVICES|CENTER|ADMIN|ADMINISTRATION|ADMINISTRATIVE|MANAGEMENT|MANAGER|DIRECTOR|CONTROLLER|COMPTROLLER|PRESIDENT|OWNER|CFO|VP|MAIL|STOP|CODE|MS|SUITE|STE|FLOOR|FL|UNIT|BUILDING|BLDG|ROOM|RM|ATTN|ATTENTION|C O|CO|THE|OF|AND|OR|FOR|TO" -%}
+    case
+        when regexp_like({{ key }}, '([A-Z ]* )?{{ box }} ?((NO|NUMBER) )?[A-Z]{0,2} ?[0-9].*')
+            then iff(regexp_like({{ key }}, '([A-Z ]* )?((P ?O|POST OFFICE|POSTAL) )?(DRAWER|DRWR) ?[^ ].*'), 'DRAWER|', 'BOX|')
+                || replace(regexp_replace({{ key }}, '^([A-Z ]* )?{{ box }} ?((NO|NUMBER) )?([A-Z]{0,2} ?[0-9].*)$', '\\9'), ' ', '')
+        when regexp_like({{ key }}, '(.* )?{{ box }}( .*)?') then null
+        when regexp_like({{ receiver }}, '((({{ department }}) )*({{ department }}))|(.* )?(ROAD|RD|ROUTE|RTE|HIGHWAY|HWY|INTERSTATE|STREET|ST|AVENUE|AVE|BOULEVARD|BLVD|PARKWAY|PKWY|FREEWAY|FWY|TURNPIKE|PIKE|LOOP)') then null
+        else 'NAME|' || nullif({{ receiver }}, '')
+    end
+{%- endmacro %}
+
+
 {% macro unit_of_street(column) -%}
     {#- What street_without_unit() takes off, without the word before it: 8, 24
         and 8 in its three examples. NULL when there is no unit, and when it does
