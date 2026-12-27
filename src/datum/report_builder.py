@@ -548,11 +548,11 @@ def some_nearby(sites: tuple[Site, ...], sign: Sign, city: str, zip_code: str, s
 
     The place is a ZIP code that no location of the company is in, or a city. The order is
     nearest_first()'s and the card doesn't speak of it: distances run from the middle of the
-    typed place, and the reader may stand at its edge. A record whose ZIP code is only a
-    neighbor's (ruling R36) can be in the typed one, so the card then claims nothing about it.
+    typed place, and the reader may stand at its edge. A location near the ZIP code whose
+    records have none may be in it, and then it fits best, so the card stays as it was.
     """
     if street.strip() or not measured_from or zip_code and (
-            measured_from != zip_code or principal_in_zip or any(zip_code in (record.zip5, record.near_zip5) for site in sites for record in site.records)):
+            measured_from != zip_code or principal_in_zip or any(has_zip(site, zip_code) or site.near and not site.first("zip5") for site in sites)):
         return []
     sign = sign.for_order()
     addresses = by_address(site for site in sites if site.near and min(map(sign.fit, site.records)) == 0)
@@ -825,7 +825,8 @@ def location_in_front(card: Candidate) -> LocationInFront | None:
 
 def chosen_locations(card: Candidate) -> dict[str, LocationInFront]:
     """The location a report begins with after one of a card's choices was picked, by the `at` of its link. {} for a card that asks nothing."""
-    return {str(at): LocationInFront(label=card.sites.label, site=site) for at, site in enumerate(card.sites.choices, start=1)} if card.sites else {}
+    # Each with its name: the card can leave it out because its heading says it, and the report has rows without that heading.
+    return {str(at): LocationInFront(label=card.sites.label, site=site.model_copy(update={"name_above": False})) for at, site in enumerate(card.sites.choices, start=1)} if card.sites else {}
 
 
 def under_its_pill(location: LocationInFront | None, trade_name: Fact | None) -> LocationInFront | None:

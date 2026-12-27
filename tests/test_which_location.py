@@ -172,7 +172,7 @@ def test_a_long_list_is_cut_and_the_card_says_how_many_are_left():
 
 EMPTY_ZIP = "33435"                                                                        # a ZIP code with a middle, and with no location in it
 AROUND = MIDDLES | {EMPTY_ZIP: (26.53, -80.06), "BOYNTON BEACH": (26.53, -80.08)}
-NONE_THERE = f"No location of this company found on record in ZIP code {EMPTY_ZIP}. Some nearby:"
+NONE_THERE = f"No location of this company found with ZIP code {EMPTY_ZIP} on record. Some nearby:"
 
 
 def nearby(*places, companies=None, **typed):
@@ -226,6 +226,8 @@ HEAD_OFFICE_THERE = [replace(elsewhere()[0], principal_zip=EMPTY_ZIP, principal_
     ([STORE, SECOND, fx.a_location("9010", "INVENTED AIR #10", CHAIN, "9 OAK RD", zip5=EMPTY_ZIP)], {}),              # one is in the ZIP code
     ([STORE, SECOND, fx.a_location("9011", "SOMETHING ELSE", CHAIN, "9 OAK RD", zip5=EMPTY_ZIP)], {}),                # and one there by another name: "no location" would be false
     ([STORE, SECOND, replace(fx.a_location("9012", "INVENTED AIR #12", CHAIN, "9 OAK RD", zip5=None), near_zip5=EMPTY_ZIP)], {}),   # and one that may be there
+    ([STORE, SECOND, fx.a_location("9013", "INVENTED AIR #13", CHAIN, "9 OAK RD", zip5=None)], {}),                   # on the map near it, and with no ZIP code
+    ([STORE, SECOND, fx.a_location("9014", "INVENTED AIR #14", CHAIN, "9 OAK RD", zip5=None, at=(None, None))], {"city": "Boynton Beach"}),   # in the typed town, and nowhere on the map
     ([STORE, SECOND], {"companies": HEAD_OFFICE_THERE}),                                                              # the principal address is there
     ([STORE, SECOND], {"business_name": "Invented Air #3"}),                                                          # a store's number was typed
     ([STORE, SECOND], {"business_name": "Invented Air #99"}),
@@ -238,6 +240,38 @@ HEAD_OFFICE_THERE = [replace(elsewhere()[0], principal_zip=EMPTY_ZIP, principal_
 def test_a_card_lists_no_nearby_locations_when_one_fits_best_or_the_sentence_would_be_false(places, typed):
     card = nearby(*places, **typed)
     assert choices(card) == [] and "Some nearby" not in card and "Some locations" not in card
+
+
+def test_with_a_location_that_could_not_be_placed_the_card_still_speaks_only_of_the_zip_codes_on_record():
+    nowhere = fx.a_location("9015", "INVENTED AIR #15", CHAIN, "9 OAK RD", zip5=None, city="LANTANA", at=(None, None))
+    assert NONE_THERE in words(nearby(STORE, SECOND, nowhere)) and "on record" in NONE_THERE   # never that none is there: this one may be
+
+
+def test_a_store_word_at_the_end_of_the_name_is_no_other_name_nearby_either():
+    assert len(choices(nearby(STORE, SECOND, business_name="Invented Air Store"))) == 2
+
+
+def test_a_row_keeps_a_name_that_nothing_above_it_says():
+    card = candidate_for_page(rank(elsewhere(), "invented air", "", limit=None)[0], "Possible", False)
+    registered = card.model_copy(update={"trade_name": card.name.model_copy(update={"text": "INVENTED AIR OF FLORIDA"})})
+    sites = tuple(Site((replace(place, place_name="INVENTED AIR EXPRESS"),), miles=2.0, near=True) for place in (STORE, SECOND))
+    def said_above(card):
+        return {site.name_above for site in with_locations(card, sites, "invented air", EMPTY_ZIP, place_given=True, measured_from=EMPTY_ZIP).sites.choices}
+    assert said_above(card) == {True} and said_above(registered) == {False}                 # the pill says it, or another name
+
+
+def test_the_report_of_a_row_keeps_the_location_s_name_where_nothing_above_says_it():
+    same = [fx.a_location(str(9330 + n), "INVENTED AIR EXPRESS", CHAIN, f"{n} OTHER RD") for n in (1, 2)]
+    browser, card = search(*same)
+    assert "INVENTED AIR EXPRESS" not in choices(card)[0][1]
+    assert words(browser.get(choices(card)[0][0]).text).split("Location on record behind this match: ")[1].startswith("INVENTED AIR EXPRESS")
+
+
+def test_a_typed_city_is_text_on_the_page_and_never_markup():
+    town = "<B>MIAMI"
+    stores = [replace(MIAMI, place_id=f"94{n}", street=f"{n} INVENTED AVE", city=town) for n in (1, 2)]
+    page = page_for(stores, companies=elsewhere(), middles={town: (25.77, -80.20)}, city=town).text
+    assert "Some locations on record in or near &lt;" in page and "<b>miami" not in page.lower()
 
 
 def test_nothing_nearby_is_listed_when_not_every_location_was_read():
