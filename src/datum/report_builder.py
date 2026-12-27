@@ -427,16 +427,23 @@ def about_company(places: PlacesBackend, company: Company, trade_names: list[Tra
     return {"about": about}
 
 
-def about_beside(about: About | None, pill: Fact | None, places: Iterable[Fact]) -> About | None:
+def about_beside(about: About | None, pill: Fact | None, in_front: Iterable[Fact], others: Iterable[Fact] = ()) -> About | None:
     """The sentence on what a company is, on a page that is otherwise finished: it names no other store than the page does (decisions d56 and d66).
 
-    `pill` is the trade name on the page. `places` are the names of the locations in front, or of all of them when
-    none is. "This company trades as Publix #1017" above store #1397 reads as that store's name. So a trade name with
-    a store's number gives way when one of these locations has another number, unless the pill says that name too.
+    `pill` is the trade name on the page, `in_front` the names of the locations it begins with, and `others` those of
+    the rest it lists. "This company trades as Publix #1017" above store #1397 reads as that store's name. So a trade
+    name with a store's number gives way when a location in front has another number, or when the number is that of a
+    location further down. It stays when the pill says that name too.
     """
     if not about or not (number := store_number(about.trade_name)) or pill and bare(pill.text) == bare(about.trade_name):
         return about
-    return about.without_a_store if any(store_number(place.text) not in ("", number) for place in places) else about
+    is_a_stores, front, rest = Sign.read(about.trade_name).is_store_number, [place.text for place in in_front], [place.text for place in others]
+
+    def has_another(place: str) -> bool:    # FOREVER 21 #455 is no other store than FOREVER 21, whose number belongs to the name
+        return store_number(place) not in ("", number) and (is_a_stores or number not in name_key(place).split())
+
+    further_down = bool(front) and number in map(store_number, rest) and number not in map(store_number, front)
+    return about.without_a_store if any(map(has_another, front or rest)) or further_down else about
 
 
 MOST_BRANDS = 5                             # how many of a company's trade names are looked up as brands. One company can have dozens

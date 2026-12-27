@@ -16,7 +16,8 @@ import pytest
 import report_fixtures as fx
 from datum import wording
 from datum.places import FakePlaces, Site
-from datum.report_builder import TradeNameRow, names_another_store
+from datum.models import About
+from datum.report_builder import TradeNameRow, about_beside, names_another_store
 from datum.search import TradeName
 from test_web import client_for, make
 from test_web_sites import CHAIN, MIAMI, MIDDLES, STORE, an_address, cards, words
@@ -228,3 +229,19 @@ def test_a_number_that_belongs_to_the_name_too_does_not_hide_another_stores():
     fellows = [replace(place, place_name=place.place_name.replace("INVENTED GRILL", "5 FELLOWS"), name_key="5 FELLOWS") for place in NEARBY]
     card, report = grill("5 FELLOWS #5", [fx.a_tax_record("5 FELLOWS #5", "722511", CHAIN, "9 FAR RD", "TAMPA", "tax-5")], business_name="5 Fellows", places=fellows, zip_code="33102")
     assert "The county tax record lists this company as a restaurant." in card and "trades as 5" not in card + head(report)
+
+
+def test_the_number_of_a_store_further_down_is_not_said_above_one_without_a_number():
+    card, report = grill("INVENTED GRILL #1017", [TAMPA_ACCOUNT], places=(replace(GRILL_MIAMI, place_name="INVENTED GRILL"), replace(GRILL, place_name="INVENTED GRILL #1017")), zip_code="33101")
+    for page in (card, head(report)):
+        assert "This company is a restaurant, according to its county tax record." in page
+
+
+def test_a_number_that_belongs_to_the_name_is_said_beside_a_numbered_store_of_that_name():
+    def number_said(name, *front, others=()):
+        about = About(text="with the name", source_url="https://example.com/1", citation="a record", fetched_at=OWNER.fetched_at, fetched_at_is_approximate=False, trade_name=name)
+        about = about.model_copy(update={"without_a_store": about.model_copy(update={"text": "without it", "trade_name": ""})})
+        return about_beside(about, None, *([about.model_copy(update={"text": place}) for place in places] for places in (front, others))).trade_name == name
+    assert number_said("FOREVER 21", "FOREVER 21 #455") and number_said("FOREVER 21", others=("FOREVER 21 #455", "FOREVER 21 #456"))
+    assert not number_said("5 FELLOWS #5", "5 FELLOWS #8") and not number_said("ZENTRIQ #1017", "ZENTRIQ", others=("ZENTRIQ #1017",))
+    assert number_said("ZENTRIQ #1017", "ZENTRIQ") and number_said("ZENTRIQ #1017", "ZENTRIQ #1017", others=("ZENTRIQ #2",))
