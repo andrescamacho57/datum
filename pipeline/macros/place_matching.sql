@@ -581,9 +581,10 @@
                                   the record's, site or mail. The house number does
                                   not count alone: many towns have a 10 MAIN ST
           only_company_ever       no other company, active or not, had the name.
-                                  Not for a Florida company whose bill leaves the
-                                  state while an active company from elsewhere has a
-                                  name that begins with the same words (ruling R42)
+                                  Ruling R42 takes this one back for a Florida company
+                                  whose bill leaves the state while an active company
+                                  from elsewhere has a name that begins with the same
+                                  words: the link_reason is then bigger_namesake
           both_outside_florida    the company and the mailing address are
 
       A shorter name has the last two only when what was taken off is a number.
@@ -611,7 +612,8 @@
             {{ house_number('principal_address_1') }}    as house_number,
             case when regexp_like(left(trim(principal_zip), 5), '[0-9]{5}') then left(trim(principal_zip), 5) end as zip5,
             nullif(upper(trim(principal_city)), '')      as city,
-            not {{ is_florida('principal_state') }}      as is_outside_florida
+            not {{ is_florida('principal_state') }}      as is_outside_florida,
+            coalesce(filing_type in ('FORP', 'FORL', 'FORNP', 'FORLP'), false) as is_formed_elsewhere
         from {{ ref('entity_lookup') }}
     ),
 
@@ -693,10 +695,6 @@
             c.is_active,
             coalesce(c.zip5 in (a.site_zip5, a.mail_zip5), false)
                 or coalesce(c.city in (a.site_city, a.mail_city), false)            as address_agrees,
-            -- Ruling R42. The state gives a company formed elsewhere a number that begins
-            -- with one of four letters, and for such a company a bill from afar is normal.
-            coalesce(a.is_mailed_outside_florida and not c.is_outside_florida
-                and not regexp_like(c.document_number, '[FMBQ].*'), false)          as is_billed_far_from_home,
             -- x IN (y, NULL) is NULL and not false when x is not y.
             coalesce(c.is_active and c.is_outside_florida and a.is_mailed_outside_florida, false) as both_outside_florida
         from name_fits as f
@@ -715,38 +713,14 @@
         from candidates
     ),
 
-    names_from_elsewhere as (
-        -- Every start of the names of active companies outside Florida, up to ten words,
-        -- without spaces. ADP TOTALSOURCE gives ADP and ADPTOTALSOURCE.
-        select distinct o.start_of_name
-        from (
-            {% for n in range(1, 11) -%}
-            select replace(regexp_substr(name_words, {{ "'^([^ ]+ ){" ~ n ~ "}'" }}), ' ', '') as start_of_name
-            from (select {{ spelled_words('name_key') }} || ' ' as name_words from companies where is_active and is_outside_florida)
-            {% if not loop.last %}union all{% endif %}
-            {% endfor -%}
-        ) as o
-        where o.start_of_name is not null
-    ),
-
-    namesakes_elsewhere as (
-        -- Ruling R42: the companies that such a name can be mistaken for.
-        select distinct f.document_number
-        from (select distinct document_number from counted where is_billed_far_from_home and active_count = 1 and company_count = 1) as f
-        inner join company_names as c on c.document_number = f.document_number
-        inner join names_from_elsewhere as o on o.start_of_name = c.name_body
-    ),
-
     judged as (
         -- The first branch that fits wins. "ruled_out" is a namesake of a company
         -- that a second fact singled out.
         select
-            n.*,
+            *,
             case
                 when active_agreeing_count = 1                         then iff(is_active and address_agrees, 'address', 'ruled_out')
                 when active_agreeing_count > 1                         then 'several_companies'
-                when is_billed_far_from_home and active_count = 1 and company_count = 1 and e.document_number is not null
-                    then 'several_companies'
                 when active_count = 1 and company_count = 1 and not is_shorter_by_words and not may_end_in_initials then 'only_company_ever'
                 when active_count = 1 and outside_count = 1 and fit <> 2 and not is_shorter_by_words and not may_end_in_initials
                     then iff(is_active, 'both_outside_florida', 'ruled_out')
@@ -755,8 +729,7 @@
                 -- a company can be dissolved after the day the record describes.
                 else 'address_differs'
             end                                          as outcome
-        from counted as n
-        left join namesakes_elsewhere as e on e.document_number = n.document_number
+        from counted
     ),
 
     undisputed as (
@@ -797,10 +770,51 @@
         from undisputed
     ),
 
-    by_legal_name as (
+    best_fits as (
         -- One way of fitting speaks for the record: the best one that confirms,
         -- and when none does, the best one that found anybody.
         select * from dated
         qualify dense_rank() over (partition by record_id order by is_confirmed desc, fit) = 1
+    ),
+
+    names_from_elsewhere as (
+        -- Every start of the names of active companies outside Florida, up to ten words,
+        -- without spaces. ADP TOTALSOURCE gives ADP and ADPTOTALSOURCE.
+        {% for n in range(1, 11) -%}
+        select replace(regexp_substr(name_words, {{ "'^([^ ]+ ){" ~ n ~ "}'" }}), ' ', '') as start_of_name
+        from (select {{ spelled_words('name_key') }} || ' ' as name_words from companies where is_active and is_outside_florida)
+        {% if not loop.last %}union{% endif %}
+        {% endfor %}
+    ),
+
+    billed_far_from_home as (
+        -- Ruling R42: a name alone, a company in Florida that was not formed elsewhere, and
+        -- a bill that leaves the state.
+        select f.record_id, c.name_body
+        from best_fits as f
+        inner join {{ records_relation }} as a on a.record_id = f.record_id
+        inner join company_names as c on c.document_number = f.document_number
+        where endswith(f.link_reason, 'only_company_ever')
+          and a.is_mailed_outside_florida
+          and not c.is_outside_florida
+          and not c.is_formed_elsewhere
+    ),
+
+    bigger_namesakes as (
+        select distinct b.record_id
+        from billed_far_from_home as b
+        inner join names_from_elsewhere as o on o.start_of_name = b.name_body
+    ),
+
+    by_legal_name as (
+        -- Such a match is taken back at the very end, so that no weaker way of fitting
+        -- gets the record instead.
+        select
+            f.record_id,
+            f.document_number,
+            f.is_confirmed and n.record_id is null           as is_confirmed,
+            iff(n.record_id is null, f.link_reason, 'bigger_namesake') as link_reason
+        from best_fits as f
+        left join bigger_namesakes as n on n.record_id = f.record_id
     )
 {% endmacro %}
