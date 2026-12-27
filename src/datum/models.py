@@ -195,6 +195,7 @@ class LocationPicked(Frozen):
     site: SiteOnPage
     settled: bool                           # True when a record ties the companies to this address, and False when they are those of the brand's other locations
     companies: tuple[CompanyAtLocation, ...]
+    several: bool = False                   # True when several companies by the typed name gave the state this address, so the page names none of them for it
 
 
 class Difference(Frozen):

@@ -28,7 +28,7 @@ def shown(place_id, companies=ALL, places=PLACES, names=()):
     found = replace(found, pool=[replace(one, trade_name=dict(names).get(one.company.document_number)) for one in found.pool])
     made = box(companies=companies, places=places)
     site = next(site for site in made.shops if site.records[0].place_id == place_id)
-    return [(one.candidate.company.document_number, one.tie) for one in companies_for(site, made, found)]
+    return [(one.candidate.company.document_number, one.tie) for one in companies_for(site, made, found)[0]]
 
 
 def test_the_company_of_the_locations_own_record_is_shown():
@@ -47,6 +47,16 @@ def test_the_company_of_the_record_stands_there_once_also_when_the_address_is_it
 def test_a_location_without_a_company_shows_the_local_one_and_only_without_it_the_brands_others():
     assert shown("3", companies=(*ALL, LOCAL)) == [("L26000000005", "address")]
     assert shown("3") == [("L26000000002", "brand"), ("L26000000001", "brand")]
+
+
+def test_an_address_that_several_companies_of_the_brand_gave_says_nothing_about_any_of_them():
+    """It is often an office: one on record holds over a hundred companies of its brand, most of them named for another town."""
+    crowd = (LOCAL, replace(LOCAL, document_number="L26000000007", entity_name="FERNIX OF MIAMI LLC"))
+    assert shown("3", companies=(*ALL, *crowd)) == [("L26000000002", "brand"), ("L26000000001", "brand")]
+    here = tuple(replace(one, principal_address_1="10 INVENTED AVE") for one in crowd)
+    assert shown("1", companies=(*ALL, *here)) == [("L26000000001", "record")]
+    south, _, nobody = (words(answer.text) for answer in pages(companies=(*ALL, *crowd))[2])
+    assert wording.LOCATION_SEVERAL in nobody and wording.LOCATION_OPEN in nobody and wording.LOCATION_SEVERAL not in south
 
 
 @pytest.mark.parametrize("change", [{"entity_name": "THE FERNIX LANDLORD LLC"}, {"status_code": "I"}, {"principal_address_1": "31 INVENTED AVE"}, {"principal_zip": "33101", "principal_city": "MIAMI"}])

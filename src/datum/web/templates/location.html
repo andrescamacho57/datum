@@ -14,7 +14,8 @@
 </div>
 <h2 class="list-heading">{{ w.LOCATION_OPEN if not picked.settled else w.LOCATION_ONE if companies|length == 1 else w.LOCATION_MANY }}</h2>
 <p>{{ w.LOCATION_CHECK if picked.settled else w.LOCATION_OPEN_NOTE }}</p>
-{% for one, report in companies %}<article>
+{% if picked.several %}<p>{{ w.LOCATION_SEVERAL }}</p>
+{% endif %}{% for one, report in companies %}<article>
 <h3 class="as-recorded">{{ report.name }}</h3>
 {% if report.head_place %}<p class="note">{{ w.place_title_case(report.head_place.text) }}</p>
 {% endif %}{% for fact in one.why %}<p>{{ fact.text }} <small>{{ w.LABEL_SOURCE }}: {{ links.record_link(fact, report.document_number) }} · {{ fact.fetched_text }}</small></p>
