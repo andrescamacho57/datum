@@ -105,9 +105,16 @@ def test_a_company_that_uses_the_name_at_the_shop_s_address_stands_in_its_row():
     at_the_unsettled = company(705, "ZENTRIQ PIZZA PALM LLC", "40 PALM RD", "33401")
     _, page = search(companies=(NORTH, SOUTH, WEST, at_the_unsettled))
     assert rows(page)[2].endswith("Company at this address: ZENTRIQ PIZZA PALM LLC")
-    closed = replace(neighbor, status_code="I")
+
+
+def test_a_closed_company_at_a_listed_shop_s_address_stands_in_its_row_with_its_mark():
+    closed = company(704, "ZENTRIQ PIZZA LANTANA LLC", "20 MAIN STREET", "33462", status="I")
     _, page = search(companies=(NORTH, SOUTH, WEST, closed))
-    assert "LANTANA LLC" not in rows(page)[0] and "Inactive with the state" in rows(page)[-1]   # it stands below, last
+    assert "Two companies here: ZENTRIQ PIZZA NORTH LLC, ZENTRIQ PIZZA LANTANA LLC (Inactive with the state)" in rows(page)[0]
+    assert [row for row in rows(page) if "LANTANA LLC" in row] == rows(page)[:1]   # and not below as well, as one with no shop on record
+    elsewhere = replace(closed, principal_address_1="9 GONE ST")
+    _, page = search(companies=(NORTH, SOUTH, WEST, elsewhere))
+    assert "LANTANA LLC" not in rows(page)[0] and "Inactive with the state" in rows(page)[-1]   # without a listed shop at its address it stands below, last
 
 
 def test_a_shop_listed_under_another_name_is_found_at_the_address_of_a_company_that_uses_the_brand():

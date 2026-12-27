@@ -234,6 +234,11 @@ def shop_list(backend: PlacesBackend, found: Found, fits: dict[str, Fit], busine
     others = [] if rest or not found.all_named else shops_of(site for site in by_brand if not site.near and site.records[0].place_id not in listed_near)
     farther = in_order(backend, others, city, zip_code) if len(others) <= MOST_FARTHER else []
     rows = [with_kind(shop, codes | (codes_of(backend, farther) if farther else {})) for shop in ordered + farther]
+    # A closed company, or one whose shop is farther away, stands in the row of its address too, with its mark. Below it would be called a company without a shop.
+    for candidate in sorted(users, key=lambda candidate: candidate.company.status_code != "A"):
+        number = candidate.company.document_number
+        if not any(number in shop.companies for shop in rows) and (at := next((at for at, shop in enumerate(rows) if any(is_at(candidate, record) for record in records_of(shop))), None)) is not None:
+            rows[at] = replace(rows[at], at_its_address=(*rows[at].at_its_address, number))
     in_a_row = {number for shop in rows for number in shop.companies}
 
     without = [candidate for candidate in users if candidate.company.document_number not in in_a_row]

@@ -138,7 +138,7 @@ MATCHING_SECTIONS = (
      ("Several companies can run shops under one name. When you type such a name with a city or a ZIP code, Datum can list the shops instead of the companies. "
       "It does so when at least two addresses in or near that place are on record under a name that begins with the words you typed, and most of them either have just that name or are one kind of business. It does not when one company is on record for all of them, or for three or more and over half: that company's own card lists its stores.",
       "When one company fits the name and the place best, Datum shows that company and not the list. The exception is a company with no shop on record there whose registered name is not just the name you typed, while stores or restaurants with that name are near. Then the shops come first and that company stands below them.",
-      "A row names a company for one of two reasons. A record of the shop is matched to it, or it uses the name you typed and gave the state the shop's address as its principal address. "
+      "A row names a company for one of two reasons. A record of the shop is matched to it, or it uses the name you typed and gave the state the shop's address as its principal address. A company that is not active is marked there. "
       "When a company that uses the name gave the state an address with one business of the same kind, that address is listed too, also under another name. "
       "A row without a company means that Datum did not find which one runs the shop.",
       "The rows go by ZIP code: the straight line from the middle of the one you typed, or of the city, to the middle of the shop's. Active companies that use the name and have no shop in a row stand below them.")),
