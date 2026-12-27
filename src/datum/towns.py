@@ -1,4 +1,4 @@
-"""towns.py: a city typed behind a chain's name, when the model left it in the name (decision d68).
+"""towns.py: a city typed behind a chain's name, when the model left it in the name (decision d67).
 
     "Hertz Ocala" ──▶ ways_to_split() ──▶ the records: does a HERTZ in Ocala name no company? ──▶ "Hertz" and "Ocala"
 

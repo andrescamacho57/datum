@@ -155,7 +155,7 @@ def test_a_contractor_is_called_what_its_licenses_say(codes, one):
 
 def test_a_license_speaks_when_no_tax_record_does_and_never_against_one():
     assert licensed_trade([]) is licensed_trade(["XX"]) is None
-    assert said("QUILL LLC", [], licenses=["CCC"]) == "This company is a roofing contractor, according to its state contractor license."
+    assert said("QUILL LLC", [], licenses=["CCC"]) == "This company is a roofing contractor, according to a state contractor license that names it."
     assert said("QUILL GRILL LLC", [fx.a_tax_record("QUILL GRILL", RESTAURANT, "T1")], licenses=["CCC"]) is None
     assert "roofing contractor, according to its county tax record" in said("QUILL ROOFING LLC", [fx.a_tax_record("QUILL ROOFING", ROOFER, "T1")], licenses=["CCC"])
 
@@ -226,9 +226,9 @@ def test_every_sentence_cites_the_record_it_is_read_from():
 def test_a_license_that_has_run_out_says_nothing_and_every_current_one_in_the_sentence_is_cited():
     quill, roofing, plumbing, cooling = replace(COMPANY, entity_name="QUILL LLC"), a_license("CCC1", "CCC"), a_license("CFC2", "CFC"), a_license("CAC3", "CAC", date(2020, 1, 1))
     one = about([], quill, licenses=[roofing, cooling])["about"]
-    assert (one.text, one.citation) == ("This company is a roofing contractor, according to its state contractor license.", "Florida DBPR license CCC1")
+    assert (one.text, one.citation) == ("This company is a roofing contractor, according to a state contractor license that names it.", "Florida DBPR license CCC1")
     two = about([], quill, licenses=[plumbing, roofing, cooling])["about"]
-    assert (two.text, two.citation) == ("This company is a roofing and plumbing contractor, according to its state contractor licenses.", "Florida DBPR licenses CCC1 and CFC2")
+    assert (two.text, two.citation) == ("This company is a roofing and plumbing contractor, according to state contractor licenses that name it.", "Florida DBPR licenses CCC1 and CFC2")
     assert about([], quill, licenses=[cooling]) == {}
 
 

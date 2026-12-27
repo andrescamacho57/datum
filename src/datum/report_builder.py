@@ -386,7 +386,7 @@ def about_fact(found: Description, licenses: list[LicenseRow], registrations: di
         source_url=wording.TAX_ROLL_PAGE if one_page else record.source_url, citation=citation,
         fetched_at=in_utc(record.fetched_at), fetched_at_is_approximate=record.fetched_at_is_approximate,
         detail=wording.ABOUT_DETAIL.format(code=record.industry_code, title=kind.official_title), opens=wording.TAX_ROLL_PAGE_LINK if one_page else "",
-        trade_source=trade_source_fact(registration) if registration else None,
+        trade_name=found.trade_name, trade_source=trade_source_fact(registration) if registration else None,
         trade_source_opens=wording.TRADE_NAME_SOURCE_LINK if registration and registration_page(registration.registration_number) is None else "",
     )
 
@@ -401,16 +401,49 @@ def about_company(places: PlacesBackend, company: Company, trade_names: list[Tra
     if company.status_code != "A" or not places.tells_kinds():
         return {}
     registrations = {core_key(row.trade_name): row for row in trade_names if row.expiration_date >= on}
-    matched = registrations.get(core_key(matched_trade_name)) if matched_trade_name else None
-    names = list(dict.fromkeys(row.trade_name for row in ([matched] if matched else []) + list(registrations.values())))
+    names = [row.trade_name for row in registrations.values()]
     street = company.principal_address_1 or ""
     records = own_records(places.tax_records(company.document_number, street.split(" ")[0], (company.principal_zip or "")[:5]), company.entity_name, street, names)
     held = [row for row in sorted(licenses, key=lambda row: row.license_number) if license_facts([row], on)]          # current and active on this day, as the license line has it
-    found = describe(company.entity_name, names, records, matched.trade_name if matched else "", [row.occupation_code for row in held])
-    if not found and not records:
-        by_brand = [brand for name in ([matched.trade_name] if matched else names[:MOST_BRANDS]) if (brand := describe_brand(company.entity_name, name, places.tax_records_named(brand_keys(name))))]
-        found = by_brand[0] if by_brand and len({brand.kind.one for brand in by_brand}) == 1 else None
-    return {"about": about_fact(found, held, registrations)} if found else {}
+
+    def sentence(matched: str) -> Description | None:
+        in_order = list(dict.fromkeys(filter(None, (matched, *names))))
+        found = describe(company.entity_name, in_order, records, matched, [row.occupation_code for row in held])
+        if not found and not records:
+            by_brand = [brand for name in ([matched] if matched else in_order[:MOST_BRANDS]) if (brand := describe_brand(company.entity_name, name, places.tax_records_named(brand_keys(name))))]
+            found = by_brand[0] if by_brand and len({brand.kind.one for brand in by_brand}) == 1 else None
+        return found
+
+    matched = registrations.get(core_key(matched_trade_name)) if matched_trade_name else None
+    found = sentence(matched.trade_name if matched else "")
+    if not found:
+        return {}
+    about = about_fact(found, held, registrations)
+    if store_number(found.trade_name):      # the same without a store's number, for a page that shows another store (about_beside)
+        plain = None if found.brand_records else sentence("")     # what a brand's stores are says nothing about the company without the name it shares with them
+        if plain and store_number(plain.trade_name):
+            plain = replace(plain, trade_name="")
+        about = about.model_copy(update={"without_a_store": plain and about_fact(plain, held, registrations)})
+    return {"about": about}
+
+
+def about_beside(about: About | None, pill: Fact | None, in_front: Iterable[Fact], others: Iterable[Fact] = ()) -> About | None:
+    """The sentence on what a company is, on a page that is otherwise finished: it names no other store than the page does (decisions d56 and d66).
+
+    `pill` is the trade name on the page, `in_front` the names of the locations it begins with, and `others` those of
+    the rest it lists. "This company trades as Publix #1017" above store #1397 reads as that store's name. So a trade
+    name with a store's number gives way when a location in front has another number, or when the number is that of a
+    location further down. It stays when the pill says that name too.
+    """
+    if not about or not (number := store_number(about.trade_name)) or pill and bare(pill.text) == bare(about.trade_name):
+        return about
+    is_a_stores, front, rest = Sign.read(about.trade_name).is_store_number, [place.text for place in in_front], [place.text for place in others]
+
+    def has_another(place: str) -> bool:    # FOREVER 21 #455 is no other store than FOREVER 21, whose number belongs to the name
+        return store_number(place) not in ("", number) and (is_a_stores or number not in name_key(place).split())
+
+    further_down = bool(front) and number in map(store_number, rest) and number not in map(store_number, front)
+    return about.without_a_store if any(map(has_another, front or rest)) or further_down else about
 
 
 MOST_BRANDS = 5                             # how many of a company's trade names are looked up as brands. One company can have dozens
@@ -638,7 +671,7 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
     one, many, some = (wording.OTHER_SITES_ONE, wording.OTHER_SITES_MANY, wording.OTHER_SITES_SOME) if in_front else (wording.SITES_ONE, wording.SITES_MANY, wording.SITES_SOME)
     not_listed = len(others) - MOST_IN_FOLD
     on_card = SitesOnCard(
-        label=wording.site_label(first.here, prints_zip, first.near, nearest and not nearby and all(site.miles is not None for site in sites), zip_code, measured_from, first.on_road) if first else "",   # the report of each listed location has this label, so it may not say "nearest"
+        label=wording.site_label(first.here, prints_zip, first.near, nearest and len(sites) > 1 and not nearby and all(site.miles is not None for site in sites), zip_code, measured_from, first.on_road) if first else "",   # the report of each listed location has this label, so it may not say "nearest"
         first=on_page, leads=leads,
         others=tuple(site_for_page(site, typed_zip=zip_code) for site in others[:MOST_IN_FOLD]),
         others_line=wording.count_text(len(others), one, many) if all_read else some,

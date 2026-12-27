@@ -1104,7 +1104,7 @@ def the_one_namesake(companies: Iterable[Company], business_name: str) -> Compan
 
 
 def namesake_of_a_location(found: Found, business_name: str, city: str, street: str) -> str:
-    """The document number of the_one_namesake(), when a location in the typed city names nobody (decision d68), or "".
+    """The document number of the_one_namesake(), when a location in the typed city names nobody (decision d67), or "".
 
     Two shops in Ocala go by HERTZ, and their records name no company. TEAM HERTZ KARENZ has its
     office in Ocala, so by name and place it stood in front of THE HERTZ CORPORATION. A typed

@@ -1,4 +1,4 @@
-"""test_towns.py: a city typed behind a chain's name, and a chain whose local shops name no company (decision d68).
+"""test_towns.py: a city typed behind a chain's name, and a chain whose local shops name no company (decision d67).
 
 Every business and address is invented, but for the kind of mistake: "Hertz Ocala" was read as one
 name, and a small company in Ocala with a longer name stood in front of the chain.

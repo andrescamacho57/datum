@@ -90,6 +90,8 @@ class About(Fact):
 
     detail: str = ""                        # for the report: the record's code and what the official list calls it. "" when a license says it
     opens: str = ""                         # what the source's link opens, when it is not the record's own page (wording.TAX_ROLL_PAGE_LINK)
+    trade_name: str = ""                    # the registered trade name in the sentence, as recorded. "" when it holds none
+    without_a_store: "About | None" = None  # what to say in its place where that name's store number is not the one on the page (report_builder.about_beside)
     trade_source: Fact | None = None        # the registration of the trade name in the sentence, as Candidate.trade_source has it. None when the sentence has none
     trade_source_opens: str = ""            # as Candidate.trade_source_opens
 
