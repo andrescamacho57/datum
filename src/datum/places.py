@@ -33,7 +33,7 @@ from math import cos, hypot, radians                       # the distance betwee
 from typing import TYPE_CHECKING, Protocol
 
 from datum import wording
-from datum.name_lookup import core_key
+from datum.name_lookup import core_key, town_key
 from datum.search import (
     COMPANY_COLUMNS, ORDINAL, SHORTLIST_SIZE, TYPING_SLIP, Candidate, Company, TradeName, city_key, city_matches, company_from_row,
     holds_every_word_for_order, jaro_winkler_similarity, long_form, name_holds_every_word, name_key, place_for_order, rank, same_city, street_parts, trade_place_agreement, typed_words, zip_code_matches,
@@ -1067,7 +1067,8 @@ def letters_of(name: str) -> str:
 def goes_by_exactly(found: Found, candidate: Candidate, business_name: str) -> bool:
     """True when the typed name is a company's registered name, the trade name the search found, or the name of a location of its own, but for a legal ending."""
     names = [candidate.company.entity_name, *([candidate.trade_name.trade_name] if candidate.trade_name else [])]
-    names += [name for site in found.by_name.get(candidate.company.document_number, ()) for record in site.records for name in (record.place_name, record.name_key)]     # name_key has no store number
+    sign = Sign.read(business_name)                        # with_sites() adds sites to by_name after the order is made, some by another name. Only those by the typed name count, so the page and the order ask about the same ones
+    names += [name for site in found.by_name.get(candidate.company.document_number, ()) for record in site.records if sign.fit(record) < 2 for name in (record.place_name, record.name_key)]     # name_key has no store number
     return letters_of(business_name) in map(letters_of, names)
 
 
@@ -1075,10 +1076,12 @@ def namesake_of_a_location(found: Found, business_name: str, city: str) -> str:
     """The document number of the one active company registered under exactly the typed name, when a location by exactly that name is in the typed city and no record says whose it is (decision d68). "" when there is none, or more than one.
 
     Two shops in Ocala go by HERTZ, and their records name no company. TEAM HERTZ KARENZ has its
-    office in Ocala, so by name and place it stood in front of THE HERTZ CORPORATION.
+    office in Ocala, so by name and place it stood in front of THE HERTZ CORPORATION. The city has
+    to be the whole one on the location's record: a location nearby, or in OAKLAND PARK for a typed
+    Oakland, says nothing about a shop in the typed city.
     """
-    letters = letters_of(business_name)
-    if not city.strip() or not letters or not any(letters in map(letters_of, (record.place_name, record.name_key)) for site in found.without_a_company for record in site.records):
+    letters, town = letters_of(business_name), town_key(city)
+    if not town or not letters or not any(letters in map(letters_of, (record.place_name, record.name_key)) and town_key(record.city or "") == town for site in found.without_a_company for record in site.records):
         return ""
     namesakes = [candidate.company.document_number for candidate in found.pool if candidate.company.status_code == "A" and letters_of(candidate.company.entity_name) == letters]
     return namesakes[0] if len(namesakes) == 1 else ""
