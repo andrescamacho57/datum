@@ -541,7 +541,8 @@ def with_sites(backend: PlacesBackend, pool: list[Candidate], business_name: str
         again = reorder(ordered)
         ordered, by_location = again.pool, again.by_location
         if place_compared(city, zip_code, street) or whole_road(street):
-            ordered = fitting_first(backend, Found(ordered, {}, by_name={number: tuple(found) for number, found in by_company.items()}, measured_from=typed.measured_from), business_name, city, zip_code, street)
+            nobodys = tuple(site for site in by_typed_name if not site.document_number and (typed.step_of_company(site) < 2 or site.here)) if typed.is_given else ()
+            ordered = fitting_first(backend, Found(ordered, {}, without_a_company=nobodys, by_name={number: tuple(found) for number, found in by_company.items()}, measured_from=typed.measured_from), business_name, city, zip_code, street)
     shown = [candidate.company.document_number for candidate in ordered[:SHORTLIST_SIZE]]
     of_shown = backend.of_companies(shown, city, zip_code) if shown else []
     together = {place.place_id: place for place in of_shown + [place for place in named if place.document_number in shown]}
@@ -1051,7 +1052,8 @@ def fitting_first(backend: PlacesBackend, found: Found, business_name: str, city
 
     def group(candidate: Candidate) -> int:
         fit = fits[candidate.company.document_number]
-        return label_group((fit.name, place_that_fits(read, candidate, fit, city, zip_code, street)), candidate, business_name)
+        return group_with_namesakes(label_group((fit.name, place_that_fits(read, candidate, fit, city, zip_code, street)), candidate, business_name), candidate, namesakes, business_name)
+    namesakes = namesakes_first(found, business_name)
     in_front = on_the_road_first(backend, sorted(found.pool, key=group), group, read, typed, business_name)
     return nearest_of_one_registration(in_front, group, read, typed, business_name) if len(places) < MOST_SITES else in_front      # with some of the sites unread, nobody can say which is the nearest
 
@@ -1059,6 +1061,34 @@ def fitting_first(backend: PlacesBackend, found: Found, business_name: str, city
 def letters_of(name: str) -> str:
     """A name without its legal ending and its spaces: V PIZZA, LLC and "vpizza" are one."""
     return core_key(name).replace(" ", "")
+
+
+def goes_by_exactly(candidate: Candidate, letters: str) -> bool:
+    return letters in map(letters_of, [candidate.company.entity_name, *([candidate.trade_name.trade_name] if candidate.trade_name else [])])
+
+
+def by_exactly_the_name(site: Site, letters: str) -> bool:
+    return any(record.name_key.replace(" ", "") == letters or letters_of(record.place_name) == letters or letters_of(STORE_NUMBER.sub("", record.place_name.upper())) == letters for record in site.records)
+
+
+def namesakes_first(found: Found, business_name: str) -> frozenset[str]:
+    """The active companies registered under exactly the typed name, when a location by exactly that name is in the typed place and its record names no company."""
+    letters = letters_of(business_name)
+    if not letters or not any(by_exactly_the_name(site, letters) for site in found.without_a_company):
+        return frozenset()
+    return frozenset(candidate.company.document_number for candidate in found.pool if candidate.company.status_code == "A" and letters_of(candidate.company.entity_name) == letters)
+
+
+def group_with_namesakes(group: int, candidate: Candidate, namesakes: frozenset[str], business_name: str) -> float:
+    if not namesakes or group < 2 and goes_by_exactly(candidate, letters_of(business_name)):
+        return group
+    return 1.5 if candidate.company.document_number in namesakes else group + 2
+
+
+def a_namesake_is_meant(alone: str, found: Found, business_name: str) -> bool:
+    letters = letters_of(business_name)
+    lone = next(candidate for candidate in found.pool if candidate.company.document_number == alone)
+    return bool(letters) and not goes_by_exactly(lone, letters) and any(by_exactly_the_name(site, letters) for site in found.without_a_company)
 
 
 def on_the_road_first(backend: PlacesBackend, ordered: list[Candidate], group: Callable[[Candidate], int], found: Found, typed: Typed, business_name: str) -> list[Candidate]:
