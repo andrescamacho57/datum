@@ -534,5 +534,13 @@
   "why": "Andres typed Target and their ZIP code, which has no Target. The card put one store in front, and theirs waited in the fold. On Dec 26, 2026 they saw a drawing with three stores on the card and said to build it for such chains. On all the store records, 1,500 made-up searches took a chain, a ZIP code without one of its stores, and a person at the address of a random business there who means the store closest to them. That store stood on the card without a tap in 78 of 100 searches before, and in 92 of 100 with the list. For 1,500 searches with a city it was 59 before and 71 with the list.",
   "status": "Approved",
   "revisit": "When contractors still open the fold to find their store, or when Andres decides how a page shows a brand whose every store is a company of its own."
+ },
+ {
+  "id": "d68",
+  "date": "Dec 27, 2026",
+  "decision": "Datum tries building permits as a new record, with one city only: Orlando, from the list the city publishes every day. The build starts after the nightly refresh works, and its target is Jan 12, 2027. A report may then show which permits name a company as the contractor, and what was permitted at an address. Five limits hold. A permit never decides which company runs a shop. No person's name is saved: a name that is not a business is dropped before the file is stored. Every line links to the city's own record. The permits load by themselves, so a failed permit check holds back the permits and nothing else. The city's terms of use are read and quoted in docs/access before a program downloads the list. Andres sees pictures of the report before it goes live. The pilot is kept when at least half of Orlando's licensed general contractors get a line, none of 50 links checked one by one is wrong, and two of five contractors call it useful. The estimate is about $5 a month. Another city, a bought list and a records request to a county each need their own yes.",
+  "why": "On a test copy of Dec 27, 2026, permits since 2023 named 54 of the 95 general contractors with an open Orlando business license, but only 537 of 5,375 businesses of every kind (10 in 100). So the record is strong for one trade and thin for most. The owner on a permit is rarely the company in the shop, and most likely its landlord: at shops whose company Datum knows, a permit named that company as owner in 256 of 3,493 cases. No free list of the whole state was found, and the six local lists that name companies cover at most a fifth of Datum's shop records. One city tests the value for little money. Andres chose it on Dec 27, 2026.",
+  "status": "Approved",
+  "revisit": "When the pilot has been live long enough to count the three tests, or when the city's terms turn out to forbid this use."
  }
 ]
