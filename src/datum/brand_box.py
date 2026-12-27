@@ -26,7 +26,7 @@ class BrandBox:
     """What the box shows."""
 
     name: str                                               # the brand as it was typed
-    shops: tuple[Site, ...]                                 # in or near the typed place, by exactly that name
+    shops: tuple[Site, ...]                                 # in or near the typed place, by exactly that name or by a longer one of a company that is registered to trade under it
     companies: dict[str, Candidate]                         # the company of each location that has one, by document number
     first: Candidate                                        # the company the list begins with, which the page never hides behind the box
 
@@ -39,9 +39,13 @@ def brand_box(found: Found, business_name: str, zip_code: str, street: str, firs
     sign = Sign.read(business_name)
     if street.strip() or sign.number or not found.measured_from or zip_code and found.measured_from != zip_code or not found.all_named:
         return None
+    typed = spelled(business_name)
+    # A location of V PIZZA MANDARIN LLC is a V Pizza when that company is registered to trade as V PIZZA. Its gas station is none, because its name begins otherwise.
+    brand = {candidate.company.document_number for candidate in found.pool if candidate.trade_name and spelled(candidate.trade_name.trade_name) == typed}
     named = [site for site in together(*found.by_name.values(), found.without_a_company)
              if (site.near or site.miles is not None and site.miles <= NEAR_MILES)
-             and any(spelled(business_name) in (spelled(record.place_name), spelled(record.name_key)) for record in site.records)]
+             and (site.document_number in brand and any(record.name_key.split()[:len(sign.words)] == [*sign.words] for record in site.records)
+                  or any(typed in (spelled(record.place_name), spelled(record.name_key)) for record in site.records))]
     settled = [site for site in named if site.document_number]
     # A record without a company may be of a shop that another record names one for.
     shops = [site for site in named if site.document_number or not any(at_one_address(one, other) for near in settled for one in site.records for other in near.records)]
@@ -51,7 +55,7 @@ def brand_box(found: Found, business_name: str, zip_code: str, street: str, firs
         return None
     number = first.company.document_number
     of_first = sum(site.document_number == number for site in shops)
-    if first_fits and (alone and of_first or spelled(first.company.entity_name) == spelled(business_name)):
+    if first_fits and (alone and of_first or spelled(first.company.entity_name) == typed):
         return None                                         # the list begins with the one that was meant
     if owners == {number} or of_first * 2 > len(shops):      # a chain that one company runs: its card lists its locations (decision d66)
         return None

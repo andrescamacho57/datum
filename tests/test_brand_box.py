@@ -14,7 +14,7 @@ from datum.brand_box import brand_box
 from datum.places import FakePlaces
 from datum.search import rank
 from datum.web import app as web
-from test_chain_box import order
+from test_chain_box import order, trade_name
 from test_places import MIDDLES, company, found_for, place
 from test_web_sites import page_for, words
 
@@ -53,6 +53,17 @@ def test_there_is_no_box_without_a_place_to_measure_from_or_with_a_street_a_stor
 def test_only_the_very_name_counts():
     longer = replace(AT_NORTH, place_name="FERNIX GARDEN SUPPLY", name_key="FERNIX GARDEN SUPPLY")
     assert ids(box(places=[longer, AT_SOUTH, NOBODY, SECOND])) == ["2", "6", "3"]
+
+
+def test_a_longer_name_counts_for_a_company_that_is_registered_to_trade_as_the_brand():
+    """The closest V Pizza stands on its record as V PIZZA MANDARIN LLC. An owner's other business is no location of the brand."""
+    longer = replace(AT_NORTH, place_name="FERNIX NORTH LLC", name_key="FERNIX NORTH")
+    station = replace(AT_NORTH, place_id="8", street="80 INVENTED AVE", place_name="GAS BY FERNIX", name_key="GAS BY FERNIX")
+    given = [longer, station, AT_SOUTH, SECOND]
+    found = found_for("Fernix", list(ALL), given, zip_code="32259")
+    assert ids(brand_box(found, "Fernix", "32259", "", found.pool[0], False, False)) == ["2", "6"]
+    registered = replace(found, pool=[replace(one, trade_name=trade_name("FERNIX", NORTH)) if one.company == NORTH else one for one in found.pool])
+    assert ids(brand_box(registered, "Fernix", "32259", "", found.pool[0], False, False)) == ["2", "1", "6"]
 
 
 def test_a_company_is_named_only_by_a_record_of_that_location():
