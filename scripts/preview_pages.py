@@ -206,6 +206,10 @@ def page_states() -> list[State]:
              fx.a_location("9503", "FERNIX", None, "30 INVENTED RD", city="JACKSONVILLE", zip5="32223", at=(30.16, -81.63))]
     add("27_brand_box", "A brand that several companies run: its locations near the typed ZIP code in a box above the list",
         search(client(companies=several, fields={"business_name": "Fernix", "city": "", "zip_code": "32259", "street": "", "is_specific": True}, places=FakePlaces(shops, several, {"32259": (30.08, -81.58)}))))
+    boxed = client(companies=several, fields={"business_name": "Fernix", "city": "", "zip_code": "32259", "street": "", "is_specific": True}, places=FakePlaces(shops, several, {"32259": (30.08, -81.58)}))
+    rows = re.findall(r'href="(/location[^"]+)"', search(boxed).text)
+    for name, what, link in (("28_location", "The page of one location of that box, with the company on record for it", rows[0]), ("29_location_open", "The same page when the record does not settle the company", rows[-1])):
+        add(name, what, boxed.get(link.replace("&amp;", "&")))
     add("25_matching", "How Datum matches companies, the page behind the link in a list's fold", client().get("/matching"))
     return made
 

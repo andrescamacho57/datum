@@ -76,7 +76,7 @@ def without_comments(css: str) -> str:
 def test_no_template_and_no_style_rule_names_an_address_outside_the_app():
     # A page may LINK to a source's own site, and that address comes from the data, inside {{ }}. What a page LOADS, and every
     # address typed into a template or a style rule, has to be the app's own: it starts with one slash, or with # for a place on the page.
-    assert len(TEMPLATES) == 17
+    assert len(TEMPLATES) == 18
     survey = sunbiz = 0
     for path in TEMPLATES:
         text = path.read_text()
@@ -541,7 +541,7 @@ def test_the_way_back_is_the_browsers_own_and_the_script_reads_and_keeps_nothing
     code = re.sub(r"/\*.*?\*/|//[^\n]*", " ", (WEB / "static" / "back.js").read_text(), flags=re.DOTALL)
     assert " ".join(code.split()) == ('(function () { "use strict"; var line = document.querySelector(".back"); if (!line || !window.navigation || !navigation.canGoBack) { return; } line.hidden = false; '
                                       'line.querySelector("button").addEventListener("click", function () { history.back(); }); }());')
-    assert [path.name for path in TEMPLATES if "back.js" in path.read_text()] == ["report.html"]
+    assert [path.name for path in TEMPLATES if "back.js" in path.read_text()] == ["location.html", "report.html"]
 
 
 def test_the_motion_script_reads_nothing_typed_sends_nothing_holds_no_word_and_is_off_for_reduced_motion():

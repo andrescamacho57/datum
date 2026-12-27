@@ -274,7 +274,7 @@ def test_a_start_with_no_access_code_in_the_environment_fails(monkeypatch):
         web.app
 
 
-EVERY_ADDRESS = [("GET", "/"), ("GET", "/terms"), ("GET", "/privacy"), ("GET", "/matching"), ("POST", "/search"), ("GET", "/search"), ("GET", "/company/T26000000001"), ("GET", "/company/nonsense"), ("GET", "/results/a-code"),
+EVERY_ADDRESS = [("GET", "/"), ("GET", "/terms"), ("GET", "/privacy"), ("GET", "/matching"), ("POST", "/search"), ("GET", "/search"), ("GET", "/company/T26000000001"), ("GET", "/company/nonsense"), ("GET", "/results/a-code"), ("GET", "/location"),
                  ("GET", "/robots.txt"), ("GET", "/static/pico.min.css"), ("GET", "/static/datum.css"), ("GET", "/static/README.md"),
                  ("GET", "/no-such-page"), ("GET", "/docs"), ("GET", "/openapi.json"), ("GET", "/healthz/extra"),
                  ("POST", "/healthz"), ("PUT", "/healthz"), ("OPTIONS", "/healthz"), ("DELETE", "/healthz"), ("HEAD", "/healthz"),   # only a plain GET of /healthz is open
@@ -1803,7 +1803,7 @@ def test_every_page_has_a_viewport_tag_and_loads_only_the_apps_own_style_sheets(
 def test_nothing_of_datums_own_sets_a_width_wider_than_a_phone():
     # Acceptance test A11: usable at 390 pixels. tests/test_web_design.py reads the same files for a width hidden behind a variable.
     own = [WEB / "static" / "datum.css"] + sorted((WEB / "templates").glob("*.html"))
-    assert len(own) == 18                                                 # the style sheet and seventeen templates, two for the boxes above the list (decisions d67 and d69), three for the locations on record (leg N2), two of them for the address results (leg D1), one for record links and one for the terms and privacy pages (Dec 17, 2026)
+    assert len(own) == 19                                                 # the style sheet and eighteen templates, one for the page of a location (decision d70), two for the boxes above the list (decisions d67 and d69), three for the locations on record (leg N2), two of them for the address results (leg D1), one for record links and one for the terms and privacy pages (Dec 17, 2026)
     for path in own:
         text = path.read_text()
         widths = [int(number) for number in re.findall(r"width\s*[:=]\s*[\"']?(\d+)\s*px", text)]

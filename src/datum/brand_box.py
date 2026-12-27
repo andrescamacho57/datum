@@ -43,11 +43,11 @@ def brand_box(found: Found, business_name: str, zip_code: str, street: str, firs
     # A location of V PIZZA MANDARIN LLC is a V Pizza when that company is registered to trade as V PIZZA. Its gas station is none, because its name begins otherwise.
     brand = {candidate.company.document_number for candidate in found.pool if candidate.trade_name and spelled(candidate.trade_name.trade_name) == typed}
     named = [site for site in together(*found.by_name.values(), found.without_a_company)
-             if site.near                           # in the typed ZIP code or within 25 miles of it, or in the typed city: what a report calls a place that matches
+             if site.near                           # in the typed ZIP code or within 25 miles of it, or in the typed city when no ZIP code was typed
              and (site.document_number in brand and any(record.name_key.split()[:len(sign.words)] == [*sign.words] for record in site.records)
                   or any(typed in (spelled(record.place_name), spelled(record.name_key)) for record in site.records))]
     settled = [site for site in named if site.document_number]
-    # A record without a company may be of a shop that another record names one for, also under another name.
+    # A record without a company may be of a shop that another record names one for, also under another name. Only the records that the search read can tell.
     known = [site for site in together(*found.by_name.values(), *found.sites.values(), *found.unlisted.values()) if site.document_number]
     shops = [site for site in named if site.document_number or not any(at_one_address(one, other) for near in known for one in site.records for other in near.records)]
     owners = {site.document_number for site in settled}

@@ -51,6 +51,13 @@ def test_there_is_no_box_without_a_place_to_measure_from_or_with_a_street_a_stor
     assert box(**typed) is None
 
 
+def test_beside_a_zip_code_the_city_brings_no_location_into_the_box():
+    """Jacksonville is wide: a location there can be over 25 miles from the typed ZIP code. The ZIP code decides, as in the order of the list."""
+    airport = [replace(AT_NORTH, place_id=at, street=f"{at} AIRPORT RD", zip5="32218", document_number=owner, latitude=30.48, longitude=-81.63) for at, owner in (("31", "L26000000001"), ("32", "L26000000002"))]
+    assert box(city="Jacksonville", places=airport) is None and ids(box(city="Jacksonville", zip_code="", places=airport)) == ["31", "32"]
+    assert ids(box(city="Jacksonville", places=[AT_NORTH, AT_SOUTH, *airport])) == ["2", "1"]
+
+
 def test_only_the_very_name_counts():
     longer = replace(AT_NORTH, place_name="FERNIX GARDEN SUPPLY", name_key="FERNIX GARDEN SUPPLY")
     assert ids(box(places=[longer, AT_SOUTH, NOBODY, SECOND])) == ["2", "6", "3"]
@@ -109,6 +116,12 @@ def page(places=(AT_NORTH, AT_SOUTH, NOBODY, FAR), companies=ALL, **fields):
     return page_for(list(places), list(companies), MIDDLES, business_name="Fernix", **{"zip_code": "32259", **fields})
 
 
+def report_links(client, html):
+    """The report of each row's own company, through the page of its location (decision d70)."""
+    pages = [client.get(link.replace("&amp;", "&")).text for link in re.findall(r'href="(/location\?from=[^"]*at=b\d+)"', html)]
+    return [link for page in pages for link in re.findall(r'href="(/company/\w+\?from=[^"]*at=b\d+)"', page)]
+
+
 def test_the_page_shows_the_box_above_the_list_and_the_list_keeps_its_order(monkeypatch):
     shown = page()
     text = words(shown.text)
@@ -127,7 +140,7 @@ def test_a_row_opens_the_report_of_its_own_company_with_that_location_first():
     app, _ = make(extract=lambda typed: dict(note), companies=list(ALL), places=FakePlaces([AT_NORTH, AT_SOUTH, NOBODY], list(ALL), MIDDLES))
     client = client_for(app)
     html = client.post("/search", data={"note": "a note"}).text
-    links = re.findall(r'href="(/company/(\w+)\?from=[^"]*at=b\d+)"', html)
+    links = [(link, link.split("/")[2].split("?")[0]) for link in report_links(client, html)]
     assert [number for _, number in links] == ["L26000000002", "L26000000001"]
     for (link, _), (mine, name) in zip(links, (("20 Invented Ave", "FERNIX SOUTH LLC"), ("10 Invented Ave", "FERNIX NORTH LLC"))):
         report = client.get(link.replace("&amp;", "&"))
@@ -173,7 +186,7 @@ def reports(places, companies, **note):
     from test_web import client_for, make
     note = {"business_name": "Fernix", "city": "", "street": "", "zip_code": "", "is_specific": True} | note
     client = client_for(make(extract=lambda typed: dict(note), companies=companies, places=FakePlaces(places, companies, MIDDLES))[0])
-    links = re.findall(r'href="(/company/\w+\?from=[^"]*at=b\d+)"', client.post("/search", data={"note": "a note"}).text)
+    links = report_links(client, client.post("/search", data={"note": "a note"}).text)
     return [words(client.get(link.replace("&amp;", "&")).text) for link in links]
 
 
@@ -188,24 +201,22 @@ def test_a_row_and_its_report_agree_that_the_place_matches():
     assert len(in_city) == len(by_zip) == 2
 
 
-def test_no_report_puts_the_number_of_one_store_above_another():
-    """Each company registered the name of its first store. The report of the other one has no trade name (decision d56)."""
+@pytest.mark.parametrize("registered, pills", [(("FERNIX #202", "FERNIX #303"), 0), (("FERNIX 1 INVENTED", "FERNIX #303"), 0), (("FERNIX", "FERNIX"), 4)])
+def test_no_report_puts_the_number_of_one_store_above_another(registered, pills):
+    """Each company registered the name of its first store. So a report opened from the box has a trade name only when it is the brand itself (decision d56)."""
     from test_web import TradeNameRow, client_for, make
     owners = [replace(NORTH, entity_name="SUNNY FOODS LLC"), replace(SOUTH, entity_name="MOON EATS LLC")]
     typed_zip, next_zip = AT_SOUTH, AT_NORTH
     shops = [replace(where, place_id=str(number), place_name=f"FERNIX #{number}", document_number=owner.document_number, street=f"{at} INVENTED AVE")
              for at, (where, number, owner) in enumerate(((typed_zip, 202, owners[0]), (next_zip, 101, owners[0]), (typed_zip, 303, owners[1]), (next_zip, 404, owners[1])), start=1)]
-    names = [(owner, trade_name(name, owner, number)) for owner, name, number in zip(owners, ("FERNIX #202", "FERNIX #303"), ("X26000900001", "X26000900002"))]
+    names = [(owner, trade_name(name, owner, number)) for owner, name, number in zip(owners, registered, ("X26000900001", "X26000900002"))]
     rows = {owner.document_number: [TradeNameRow(name.registration_number, name.trade_name, name.source_url, name.fetched_at, False, name.expiration_date)] for owner, name in names}
     note = {"business_name": "Fernix", "city": "", "street": "", "zip_code": "32259", "is_specific": True}
     client = client_for(make(extract=lambda typed: dict(note), companies=owners, trade_names=names, report_trade_names={"trade_names": rows}, places=FakePlaces(shops, owners, MIDDLES))[0])
-    links = re.findall(r'href="(/company/\w+\?from=[^"]*at=b\d+)"', client.post("/search", data={"note": "a note"}).text)
+    links = report_links(client, client.post("/search", data={"note": "a note"}).text)
     said = [words(client.get(link.replace("&amp;", "&")).text) for link in links]
     assert len(said) == 4
-    for text in said:
-        own = re.search(r"FERNIX #(\d+) \d Invented Ave", text).group(1)
-        assert all(number == own for number in re.findall(r"Trades as FERNIX #(\d+)", text))
-    assert sum("Trades as FERNIX #" in text for text in said) == 2                                  # the two stores that the names are of keep them
+    assert sum("Trades as" in text for text in said) == pills
 
 
 def test_markup_in_a_record_is_escaped_in_every_part_of_a_row():
