@@ -200,6 +200,12 @@ def page_states() -> list[State]:
     shops = [fx.a_location("9401", "THE QUILLIX CORPORATION", None, "970 INVENTED AVE", city="OCALA", zip5="34471"), fx.a_location("9402", "QUILLIX", None, "1770 INVENTED RD", city="OCALA", zip5="34474")]
     add("26_chain_box", "A chain whose locations in the typed city name no company: a box above the list",
         search(client(companies=chain, fields={"business_name": "Quillix", "city": "Ocala", "street": "", "is_specific": True}, places=FakePlaces(shops, chain, MIDDLES))))
+    several = [replace(chain[0], document_number=number, entity_name=name, name_key=name, principal_city=town, principal_state="FL")
+               for number, name, town in (("L26000000011", "TEAM FERNIX PAPER LLC", "ST JOHNS"), ("L26000000012", "FERNIX NORTH LLC", "JACKSONVILLE"), ("L26000000013", "FERNIX BEACH LLC", "JACKSONVILLE"))]
+    shops = [fx.a_location("9501", "FERNIX #2", "L26000000013", "20 INVENTED AVE", city="PONTE VEDRA BEACH", zip5="32082", at=(30.11, -81.41)), fx.a_location("9502", "FERNIX", "L26000000012", "10 INVENTED RD", city="JACKSONVILLE", zip5="32223", at=(30.16, -81.63)),
+             fx.a_location("9503", "FERNIX", None, "30 INVENTED RD", city="JACKSONVILLE", zip5="32223", at=(30.16, -81.63))]
+    add("27_brand_box", "A brand that several companies run: its locations near the typed ZIP code in a box above the list",
+        search(client(companies=several, fields={"business_name": "Fernix", "city": "", "zip_code": "32259", "street": "", "is_specific": True}, places=FakePlaces(shops, several, {"32259": (30.08, -81.58)}))))
     add("25_matching", "How Datum matches companies, the page behind the link in a list's fold", client().get("/matching"))
     return made
 
