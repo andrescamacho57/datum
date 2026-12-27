@@ -13,10 +13,11 @@ What was typed is compared and never kept (rule W6): nothing here is cached.
 """
 
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from datum.name_lookup import core_key, town_key
-from datum.places import Place, PlacesBackend, Sign, Site, letters_of, merge, road_on_record, same_town
+from datum.places import Place, PlacesBackend, Sign, Site, letters_of, merge, road_on_record
 from datum.roads import LEADS_TO_IT, ROAD_SECONDS
 from datum.search import FILLER_WORDS, Company, everyone_by_that_name, name_key, typed_words
 
@@ -55,13 +56,20 @@ def spelled(text: str) -> str:
 
 
 def at_one_address(one: Place, other: Place) -> bool:
-    """Whether two records can be of one address: the house number and the road agree, and no town or ZIP code tells them apart."""
-    roads = [road_on_record(place.street) for place in (one, other)]
-    return roads[0].number == roads[1].number and roads[0].whole.fits(roads[1].whole) and (same_town(one, other) or not (one.city or one.zip5) or not (other.city or other.zip5))
+    """Whether two records can be of one address: the house number and the road agree, and no ZIP code or town tells them apart."""
+    here, there = road_on_record(one.street), road_on_record(other.street)
+    if not (here.number == there.number and here.whole.agrees(there.whole) if here.number else one.street == other.street):
+        return False
+    if one.zip5 and one.zip5 == other.zip5:
+        return True
+    return town_key(one.city) == town_key(other.city) if one.city and other.city else not (one.zip5 and other.zip5)
 
 
-def chain_box(search_backend, places_backend: PlacesBackend, business_name: str, city: str = "", street: str = "") -> ChainBox | None:
-    """The box for these typed words, or None when the records don't bear one out. A typed street says more than a name, so then there is none."""
+def chain_box(search_backend, places_backend: PlacesBackend, business_name: str, city: str = "", street: str = "", listed: Iterable[Company] = ()) -> ChainBox | None:
+    """The box for these typed words, or None when the records don't bear one out. A typed street says more than a name, so then there is none.
+
+    `listed` is every company the search found. AUTO ZONE LLC is among them for a typed AutoZone, and the question by words doesn't bring it back.
+    """
     if street.strip():
         return None
     began = time.monotonic()
@@ -77,17 +85,23 @@ def chain_box(search_backend, places_backend: PlacesBackend, business_name: str,
         shops = [site for site in merge(by_the_name) if not site.document_number]
         if not shops or time.monotonic() - began > ROAD_SECONDS:
             continue
-        everyone = everyone_by_that_name(search_backend, name)      # asked after the shops, because it is the slow question. None when too many hold the words
-        namesakes = {company.document_number: company for company, _ in everyone or () if company.status_code == "A" and spelled(company.entity_name) == spelled(name)}
+        everyone = []
+        for spelling in dict.fromkeys((name, letters_of(name))):    # asked after the shops, because it is the slow question. AUTO ZONE can be AUTOZONE in another name
+            found = everyone_by_that_name(search_backend, spelling)
+            if found is None:                               # too many hold the words
+                return None
+            everyone += found
+        namesakes = {company.document_number: company for company in (*(company for company, _ in everyone), *listed) if company.status_code == "A" and spelled(company.entity_name) == spelled(name)}
         if len(namesakes) != 1:
             return None
         (number, company), = namesakes.items()
-        # Another record can name the company at the same address, under another name or without a city. The box may not say then that no record does.
-        settled = [place for place in (*named, *places_backend.of_companies([number], town, "")) if place.document_number]
+        # Another record of the chain, or another one by the name, can say whose the shop at that address is.
+        numbers = {road_on_record(record.street).number for site in shops for record in site.records}      # a chain can have thousands of records, and only those with one of these house numbers are compared
+        settled = [place for place in (*named, *places_backend.of_companies([number], town, "")) if place.document_number and road_on_record(place.street).number in numbers]
         shops = tuple(site for site in shops if not any(at_one_address(record, place) for record in site.records for place in settled))
         if not shops:
             return None
-        same = set(map(spelled, (name, f"{name} {town}", f"{name} of {town}", f"{town} {name}")))
+        same = set(map(spelled, (business_name, name, f"{name} {town}", f"{name} of {town}", f"{town} {name}")))
         by_that_name = {company.document_number for company, trade in everyone if {spelled(company.entity_name), spelled(trade.trade_name) if trade else ""} & same}
         located = {place.document_number for place in in_town if place.document_number and {spelled(place.place_name), spelled(place.name_key)} & same}
         return ChainBox(name, town, shops, company, frozenset(by_that_name | located))

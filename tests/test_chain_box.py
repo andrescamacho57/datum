@@ -29,8 +29,8 @@ def trade_name(name, owner, number="X26000900009"):
                      source_url="https://dos.sunbiz.org/ficinam.html", fetched_at=owner.fetched_at, fetched_at_is_approximate=False)
 
 
-def box(name="Quillix Ocala", city="", street="", companies=(CHAIN, SMALL), places=(SHOP, AWAY), trades=()):
-    return chain_box(FakeBackend(list(companies), trade_names=list(trades)), FakePlaces(list(places), list(companies), MIDDLES), name, city, street)
+def box(name="Quillix Ocala", city="", street="", companies=(CHAIN, SMALL), places=(SHOP, AWAY), trades=(), listed=()):
+    return chain_box(FakeBackend(list(companies), trade_names=list(trades)), FakePlaces(list(places), list(companies), MIDDLES), name, city, street, listed)
 
 
 @pytest.mark.parametrize("name, ways", [
@@ -88,8 +88,8 @@ def test_it_knows_every_company_that_goes_by_the_name_or_by_the_name_and_the_cit
     assert box(companies=[CHAIN, SMALL, owner], places=[SHOP, linked]).by_that_name == {"T1", "S2"}
 
 
-@pytest.mark.parametrize("name, whole, city", [("Quillix Ft Pierce", "QUILLIX FORT PIERCE LLC", "FORT PIERCE"), ("Quillix Fort Pierce", "QUILLIX FT. PIERCE LLC", "FT PIERCE"), ("Quillix St Cloud", "QUILLIX OF SAINT CLOUD LLC", "ST CLOUD")])
-def test_two_spellings_of_a_city_are_one_name(name, whole, city):
+@pytest.mark.parametrize("name, whole, city", [("Quillix Ft Pierce", "QUILLIX FORT PIERCE LLC", "FORT PIERCE"), ("Quillix Fort Pierce", "QUILLIX FT. PIERCE LLC", "FT PIERCE"), ("Quillix St Cloud", "QUILLIX OF SAINT CLOUD LLC", "ST CLOUD"), ("Quillix in Ocala", "QUILLIX IN OCALA LLC", "OCALA")])
+def test_two_ways_to_write_the_name_and_the_city_are_one(name, whole, city):
     assert box(name, companies=[CHAIN, company("S4", whole)], places=[replace(SHOP, city=city)]).by_that_name == {"T1", "S4"}
 
 
@@ -104,7 +104,18 @@ def test_no_shop_stands_in_the_box_when_the_chain_has_that_address_on_another_re
     other = replace(SHOP, place_id="6", document_number="T1")
     for same_place in (replace(other, city=None, zip5=None), replace(other, city="OCALA PARK"), replace(other, place_name="QLX RENTALS", name_key="QLX RENTALS")):
         assert box(places=[SHOP, same_place]) is None
-    assert box(places=[SHOP, replace(other, city="MIAMI", zip5="33101")])                       # the same street in another town is another place
+    port = replace(SHOP, city="FORT PIERCE", zip5="34950")
+    assert box("Quillix Fort Pierce", places=[port]) and box("Quillix Fort Pierce", places=[port, replace(other, place_name="QLX RENTALS", name_key="QLX RENTALS", city="FT PIERCE", zip5=None)]) is None
+    for another_place in (replace(other, city="MIAMI", zip5="33101"), replace(other, street="7 OTHER AVE"), replace(other, city=None, zip5="33101"), replace(other, street="OTHER PLAZA")):
+        assert box(places=[SHOP, another_place])
+    assert box(places=[replace(SHOP, street="INVENTED PLAZA"), replace(other, street="OTHER PLAZA")]) and box(places=[replace(SHOP, street="INVENTED PLAZA"), replace(other, street="INVENTED PLAZA")]) is None
+
+
+def test_a_second_company_of_that_name_counts_however_it_is_spaced():
+    apart = company("T2", "QUIL LIX LLC")
+    assert box(listed=[CHAIN, SMALL]) and box(listed=[CHAIN, SMALL, replace(apart, status_code="I")]) and box(listed=[CHAIN, SMALL, apart]) is None
+    shop, chain = replace(SHOP, place_name="QUIL LIX", name_key="QUIL LIX"), replace(CHAIN, entity_name="QUIL LIX INC")
+    assert box("Quil Lix Ocala", companies=[chain], places=[shop]) and box("Quil Lix Ocala", companies=[chain, company("T2", "QUILLIX LLC")], places=[shop]) is None
 
 
 def test_it_stops_when_the_time_is_up(monkeypatch):
@@ -167,6 +178,17 @@ def test_a_typed_zip_code_that_a_shop_in_the_box_has_is_not_said_to_be_missing()
     line = "has the ZIP code"
     assert line not in words(page(zip_code="34471", places=[SHOP, away])).split("All companies")[0] and "34471 on record." not in words(page(zip_code="34471", places=[SHOP, away]))
     assert "34499" in words(page(zip_code="34499", places=[SHOP, away])).split("All companies")[1]
+
+
+def test_the_shops_in_the_typed_zip_code_are_never_left_out():
+    shops = [replace(SHOP, place_id=str(at), street=f"{at} INVENTED AVE", zip5="34471" if at == 7 else "34474") for at in range(1, 8)]
+    for typed in (("Quillix Ocala", ""), ("Quillix", "Ocala")):
+        assert "7 Invented Ave Ocala, FL 34471" in words(page(*typed, places=shops, zip_code="34471"))
+
+
+def test_a_company_the_search_found_and_the_words_did_not_counts_on_the_page():
+    apart = company("T2", "QUIL LIX LLC", city="TAMPA")
+    assert "chain-box" in page("Quillix", "Ocala") and "chain-box" not in page("Quillix", "Ocala", companies=(CHAIN, SMALL, CLOSE, apart))
 
 
 def test_the_box_says_where_a_zip_code_comes_from():

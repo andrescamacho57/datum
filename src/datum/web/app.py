@@ -249,7 +249,8 @@ def more_locations_text(count: int, all_named: bool) -> str:
 
 def box_for_page(chain: ChainBox, zip_code: str, on: date) -> dict:
     """What the box above the list shows (decision d67): the locations and the one company of that name, each with its sources."""
-    return {"name": chain.name, "city": chain.city, "shops": [site_for_page(site, typed_zip=zip_code) for site in chain.shops[:MOST_WITHOUT_A_COMPANY]],
+    shops = sorted(chain.shops, key=lambda site: not has_zip(site, zip_code))      # the ones in the typed ZIP code are never among those left out
+    return {"name": chain.name, "city": chain.city, "shops": [site_for_page(site, typed_zip=zip_code) for site in shops[:MOST_WITHOUT_A_COMPANY]],
             "more": more_locations_text(len(chain.shops) - MOST_WITHOUT_A_COMPANY, True),
             "company": candidate_for_page(SearchCandidate(chain.company, 100, False, True, True), "Strong", False, on=on)}
 
@@ -611,7 +612,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                     found.trade_name.trade_name if trade_name_evidence(found) else "",
                 ), {}) for found in short.candidates if (number := found.company.document_number)}
                 # A street can stand on the second address line, which the search doesn't read (decision d47). A failed read costs only this comparison.
-                chain = None if asked or not short.candidates else or_else(lambda: chain_box(search_backend, places_backend, business_name, city, street), None)   # decision d67. Asked behind the others, so that a failure costs the page this box alone
+                chain = None if asked or not short.candidates else or_else(lambda: chain_box(search_backend, places_backend, business_name, city, street, [found.company for found in found_sites.pool]), None)   # decision d67. Asked behind the others, so that a failure costs the page this box alone
                 second_lines = {} if not street else or_else(lambda: {number: full.principal_address_2 for found in short.candidates if (full := report_backend.company(number := found.company.document_number))}, {})
         except Exception as error:          # the database cannot be reached, or the search took too long
             log.warning("the search failed: %s", type(error).__name__)
@@ -690,7 +691,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             apart = [site for site in found_sites.without_a_company if not in_box & {record.place_id for record in site.records}]
             without_a_company = or_else(lambda: [site_for_page(site, typed_zip=zip_code) for site in apart[:MOST_WITHOUT_A_COMPANY]], [])
             more_without_a_company = more_locations_text(len(apart) - len(without_a_company), found_sites.all_named)
-            any_sites, in_zip = True, in_zip or any(has_zip(site, zip_code) for site in chain.shops[:MOST_WITHOUT_A_COMPANY])
+            any_sites, in_zip = True, in_zip or any(has_zip(site, zip_code) for site in chain.shops)
         near_by = found_sites.measured_from == zip_code and any(site.near for site in (*(found[0] for found in sites.values() if found), *no_company))   # near the ZIP code itself, not near a city typed with it
         identifications = {}
         for (level, found), shown, label in zip(in_order, cards, labels):
