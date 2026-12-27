@@ -10,7 +10,7 @@ def lone(note): return x.lone_word(note)[0]
 def notes(folder):
     from notes import NOTES
     for g, note, want, city, z in NOTES:
-        if lone(note) and g != "describes": yield "brands: " + g, note, note, want, "", 2
+        if lone(note) and g != "describes": yield "brands: " + g, note, note, want, "", 1
     for i, t in enumerate(TRADES): z = ("32259", "33133", "33602")[i % 3]; yield "trade and ZIP", t, f"{t} {z}", "", "", 2
     seen = set()
     for f in sorted(glob.glob(folder + "/*.csv")):
