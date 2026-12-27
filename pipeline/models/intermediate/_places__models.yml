@@ -721,6 +721,17 @@ unit_tests:
           - {account_key: H30, owner_name: 'HERON YARD INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: '77 AGENT ST STE 200', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # an agent with a suite
           - {account_key: H31, owner_name: 'HERON YARD OCALA', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: '77 AGENT STREET, SUITE 200', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the same suite
           - {account_key: H32, owner_name: 'HERON YARD OCALA', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: '77 AGENT ST STE 900', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # another suite
+          - {account_key: H33, owner_name: 'PLOVER INN INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'C/O WILDE & FRANKO', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the bill names only the agent
+          - {account_key: H34, owner_name: 'PLOVER INN INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'C/O WILDE & FRANKO', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the same
+          - {account_key: H35, owner_name: 'PLOVER INN INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'C/O WILDE & FRANKO 11000 RICH', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the same, with a street that was cut
+          - {account_key: H36, owner_name: 'PLOVER INN #0042', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'C/O WILDE & FRANKO 11000 RICH', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the brand, and the same agent
+          - {account_key: H37, owner_name: 'PLOVER INN OCALA', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'C/O OTHER AGENTS', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # another agent
+          - {account_key: H43, owner_name: 'HERON YARD MIAMI', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: '77 AGENT ST', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the same street, and the suite was left out
+          - {account_key: H38, owner_name: 'IBIS KITCHEN INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 460189', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # three stores of one company
+          - {account_key: H39, owner_name: 'IBIS KITCHEN INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 460189', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the same
+          - {account_key: H40, owner_name: 'IBIS KITCHEN INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 460189', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the same
+          - {account_key: H41, owner_name: 'IBIS KITCHEN OF OHIO LLC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 460189', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # and one of its sister company, at the same office
+          - {account_key: H42, owner_name: 'IBIS KITCHEN #1701', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 460189', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # so the sign does not say whose store it is
       - input: ref('given_names')
         rows:
           - {given_name: MARIA}
@@ -733,6 +744,9 @@ unit_tests:
           - {document_number: K05, name_key: 'FINCH HOUSE INC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Atlanta, principal_state: GA, principal_zip: '30349'}
           - {document_number: K06, name_key: 'FINCH HOUSE LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Atlanta, principal_state: GA, principal_zip: '30349'}
           - {document_number: K07, name_key: 'HERON YARD INC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Atlanta, principal_state: GA, principal_zip: '30349'}
+          - {document_number: K08, name_key: 'PLOVER INN INC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Atlanta, principal_state: GA, principal_zip: '30349'}
+          - {document_number: K09, name_key: 'IBIS KITCHEN INC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Atlanta, principal_state: GA, principal_zip: '30349'}
+          - {document_number: K10, name_key: 'IBIS KITCHEN OF OHIO LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Atlanta, principal_state: GA, principal_zip: '30349'}
     expect:
       rows:
           - {source_record_id: H01, document_number: K01, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
@@ -767,6 +781,17 @@ unit_tests:
           - {source_record_id: H30, document_number: K07, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
           - {source_record_id: H31, document_number: K07, link_status: CONFIRMED, matched_on: brand_tax_office, link_reason: brand_tax_office}
           - {source_record_id: H32, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: H33, document_number: K08, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H34, document_number: K08, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H35, document_number: K08, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H36, document_number: K08, link_status: CONFIRMED, matched_on: brand_tax_office, link_reason: brand_tax_office}
+          - {source_record_id: H37, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: H43, document_number: K07, link_status: CONFIRMED, matched_on: brand_tax_office, link_reason: brand_tax_office}
+          - {source_record_id: H38, document_number: K09, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H39, document_number: K09, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H40, document_number: K09, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H41, document_number: K10, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H42, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
 
   - name: food_permit_links_follow_ruling_r32
     description: >

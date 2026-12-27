@@ -39,9 +39,13 @@ with accounts as (
         not {{ is_florida('mail_state') }}           as is_mailed_outside_florida,
         {{ exact_street('mail_street') }}            as mail_street_key,
         {{ unit_of_street('mail_street') }}          as mail_unit,
-        -- Where the bill goes, a post office box included. For ruling R41 only: a
-        -- box is nobody's principal address.
-        coalesce(mail_street_key, 'BOX|' || regexp_substr(regexp_substr({{ name_key('mail_street') }}, 'P ?O BOX [0-9]+$'), '[0-9]+$')) as bill_goes_to,
+        -- Where the bill goes, for ruling R41 only: a street, a post office box, or
+        -- a line that names only who receives it, as C/O WILDE & FRANKO does.
+        coalesce(
+            mail_street_key,
+            'BOX|' || regexp_substr(regexp_substr({{ name_key('mail_street') }}, 'P ?O BOX [0-9]+$'), '[0-9]+$'),
+            'NAME|' || nullif(trim(regexp_substr(regexp_replace({{ name_key('mail_street') }}, '^(C O|CO|ATTN|ATTENTION) ', ''), '^[A-Z][A-Z ]{7,}')), '')
+        )                                            as bill_goes_to,
         owner_name
     from {{ ref('stg_tax_roll__accounts') }}
 ),
@@ -150,28 +154,60 @@ settled as (
     select record_id, document_number from by_tax_mail where is_confirmed
 ),
 
-tax_offices as (
-    -- Ruling R41. Where the bills of a company's stores go, when at least three
-    -- accounts by its brand are settled as its own and share one mailing address.
+settled_bills as (
     select
+        s.record_id,
+        s.document_number,
+        regexp_replace(a.written_key, '^THE ', '') || ' ' as account_words,
         a.bill_goes_to,
         a.mail_zip5,
-        coalesce(a.mail_unit, '')                    as mail_unit,
+        a.mail_unit,
+        a.is_mailed_outside_florida
+    from settled as s
+    inner join accounts as a on a.record_id = s.record_id
+    where a.bill_goes_to is not null
+      and a.mail_zip5 is not null
+),
+
+offices_of_a_brand as (
+    -- Ruling R41. Where the bills of a company's stores go, when at least three
+    -- accounts by its brand are settled as its own and share one mailing address.
+    -- The unit is compared further down: one line has it and the next does not.
+    select
+        b.bill_goes_to,
+        b.mail_zip5,
         h.document_number,
         h.brand,
         h.whole_name,
-        h.file_date
-    from settled as s
-    inner join accounts as a on a.record_id = s.record_id
-    inner join head_offices as h on h.document_number = s.document_number
-    where startswith(regexp_replace(a.written_key, '^THE ', '') || ' ', h.brand || ' ')
-      and a.bill_goes_to is not null
-      and a.mail_zip5 is not null
+        h.file_date,
+        count(*)                                     as stores
+    from settled_bills as b
+    inner join head_offices as h on h.document_number = b.document_number
+    where startswith(b.account_words, h.brand || ' ')
       -- As in ruling R37: one word can be a surname, and the address a home.
       and length(replace(h.brand, ' ', '')) >= 4
-      and (contains(h.brand, ' ') or a.is_mailed_outside_florida)
+      and (contains(h.brand, ' ') or b.is_mailed_outside_florida)
     group by all
     having count(*) >= 3
+),
+
+tax_offices as (
+    -- Not when the same office gets the bills of a sister company whose name begins
+    -- with the brand too: IBIS KITCHEN, INC. and IBIS KITCHEN OF OHIO, LLC. A store's
+    -- sign does not say which of them runs it. One stray bill in fifty is let pass.
+    select o.bill_goes_to, o.mail_zip5, o.document_number, o.brand, o.whole_name, o.file_date
+    from offices_of_a_brand as o
+    left join settled_bills as b
+        on  b.bill_goes_to = o.bill_goes_to
+        and b.mail_zip5 = o.mail_zip5
+        and b.document_number <> o.document_number
+        and startswith(b.account_words, o.brand || ' ')
+    group by o.bill_goes_to, o.mail_zip5, o.document_number, o.brand, o.whole_name, o.file_date, o.stores
+    having count(b.record_id) * 50 <= o.stores
+),
+
+units_of_an_office as (
+    select distinct bill_goes_to, mail_zip5, document_number, mail_unit from settled_bills
 ),
 
 at_a_tax_office as (
@@ -184,8 +220,13 @@ at_a_tax_office as (
     inner join tax_offices as o
         on  o.bill_goes_to = a.bill_goes_to
         and o.mail_zip5 = a.mail_zip5
-        and o.mail_unit = coalesce(a.mail_unit, '')
         and startswith(regexp_replace(a.written_key, '^THE ', '') || ' ', o.brand || ' ')
+    -- Two suites of one office tower are two addresses, as in ruling R37.
+    inner join units_of_an_office as u
+        on  u.bill_goes_to = o.bill_goes_to
+        and u.mail_zip5 = o.mail_zip5
+        and u.document_number = o.document_number
+        and coalesce(u.mail_unit = a.mail_unit, true)
     left join settled as s on s.record_id = a.record_id
     left join store_names as n on n.record_id = a.record_id
     where s.record_id is null
