@@ -188,24 +188,22 @@ def test_a_row_and_its_report_agree_that_the_place_matches():
     assert len(in_city) == len(by_zip) == 2
 
 
-def test_no_report_puts_the_number_of_one_store_above_another():
-    """Each company registered the name of its first store. The report of the other one has no trade name (decision d56)."""
+@pytest.mark.parametrize("registered, pills", [(("FERNIX #202", "FERNIX #303"), 0), (("FERNIX 1 INVENTED", "FERNIX #303"), 0), (("FERNIX", "FERNIX"), 4)])
+def test_no_report_puts_the_number_of_one_store_above_another(registered, pills):
+    """Each company registered the name of its first store. So a report opened from the box has a trade name only when it is the brand itself (decision d56)."""
     from test_web import TradeNameRow, client_for, make
     owners = [replace(NORTH, entity_name="SUNNY FOODS LLC"), replace(SOUTH, entity_name="MOON EATS LLC")]
     typed_zip, next_zip = AT_SOUTH, AT_NORTH
     shops = [replace(where, place_id=str(number), place_name=f"FERNIX #{number}", document_number=owner.document_number, street=f"{at} INVENTED AVE")
              for at, (where, number, owner) in enumerate(((typed_zip, 202, owners[0]), (next_zip, 101, owners[0]), (typed_zip, 303, owners[1]), (next_zip, 404, owners[1])), start=1)]
-    names = [(owner, trade_name(name, owner, number)) for owner, name, number in zip(owners, ("FERNIX #202", "FERNIX #303"), ("X26000900001", "X26000900002"))]
+    names = [(owner, trade_name(name, owner, number)) for owner, name, number in zip(owners, registered, ("X26000900001", "X26000900002"))]
     rows = {owner.document_number: [TradeNameRow(name.registration_number, name.trade_name, name.source_url, name.fetched_at, False, name.expiration_date)] for owner, name in names}
     note = {"business_name": "Fernix", "city": "", "street": "", "zip_code": "32259", "is_specific": True}
     client = client_for(make(extract=lambda typed: dict(note), companies=owners, trade_names=names, report_trade_names={"trade_names": rows}, places=FakePlaces(shops, owners, MIDDLES))[0])
     links = re.findall(r'href="(/company/\w+\?from=[^"]*at=b\d+)"', client.post("/search", data={"note": "a note"}).text)
     said = [words(client.get(link.replace("&amp;", "&")).text) for link in links]
     assert len(said) == 4
-    for text in said:
-        own = re.search(r"FERNIX #(\d+) \d Invented Ave", text).group(1)
-        assert all(number == own for number in re.findall(r"Trades as FERNIX #(\d+)", text))
-    assert sum("Trades as FERNIX #" in text for text in said) == 2                                  # the two stores that the names are of keep them
+    assert sum("Trades as" in text for text in said) == pills
 
 
 def test_markup_in_a_record_is_escaped_in_every_part_of_a_row():
