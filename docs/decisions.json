@@ -558,5 +558,13 @@
   "why": "Andres typed V Pizza and Chick-fil-A with their ZIP code. The first gave a company with no location by that name in these records, and the second a company that only registered the trade name. Both times the shops were hard to find. Two larger forms, a page of shops in place of the list, were dropped after three reviews each, because they guessed a shop's company from equal addresses and could hide a company the list had found. On Dec 27, 2026 Andres said yes to a simpler one that names a company only when the shop's own record does, on the condition that no search gets worse. On all the records, 5,433 searches gave the box 149 times. The list was the same with and without it in each of the 161 searches compared one at a time, and no box left out a right company that the list had first.",
   "status": "Approved",
   "revisit": "When contractors skip the box, or when a shop without a known company gets a page of its own."
+ },
+ {
+  "id": "d70",
+  "date": "Dec 27, 2026",
+  "decision": "A location in the box of decision d69 opens a page of its own. The page shows the address, the name on the record and its source, and then the companies, each with what ties it there, its state registration, its federal tax liens and a button to its full report. First comes an active company whose registered or trade name begins with the typed name and whose principal address is this address, and then the company that Datum matched to the location's record. The street has to agree, and the ZIP code or the town, in Florida. When the search read more than one such company, not counting the one matched to the record, the page says so and names none of them for it, because such an address is often an office. When no company is left to show, the page says that the record does not settle which company runs the location, and shows the companies matched to the brand's other locations in the box. The page always says that the contract shows which company is the client. It opens only from a list, for as long as the list is kept, which is an hour.",
+  "why": "On Dec 26, 2026 Andres tapped a shop, read that there was no report, and said that a tap should always show the shop and the company. The head company of a brand is often not the one that runs the shop, so a local company with the same address stands first. On Dec 27, 2026, at 12:31 AM Eastern, Andres said yes to pictures of this page.",
+  "status": "Approved",
+  "revisit": "When the state's restaurant licenses are loaded, because they name the company that runs a restaurant."
  }
 ]

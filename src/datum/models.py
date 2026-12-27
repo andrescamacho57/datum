@@ -181,6 +181,23 @@ class LocationInFront(Frozen):
     trades_as: Fact | None = None           # SitesOnCard.trades_as
 
 
+class CompanyAtLocation(Frozen):
+    """One company on the page of a location (decision d70): its number, and what ties it to the page."""
+
+    document_number: str
+    at: str = ""                            # which location its report begins with. "" for its principal address
+    why: tuple[Fact, ...]                   # each with the record that says so
+
+
+class LocationPicked(Frozen):
+    """What a list keeps of one location, so that a tap on it can open a page of its own (decision d70)."""
+
+    site: SiteOnPage
+    tie: Literal["record", "address", "brand"]   # the strongest tie of a company to it: its own record names one, one gave the state this address, or these are the companies of the brand's other locations
+    companies: tuple[CompanyAtLocation, ...]
+    several: bool = False                   # True when several companies by the typed name gave the state this address, so the page names none of them for it
+
+
 class Difference(Frozen):
     """The typed address beside the one on record, when the two are not the same (decision d47)."""
 

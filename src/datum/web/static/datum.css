@@ -454,6 +454,10 @@ article h2 a, article h3 a, .site-company > a { display: inline-block; padding-b
 .list-leader { margin-top: var(--space-2); }
 .choice-company { display: block; font-size: var(--text-sm); }
 .row-open { display: block; font-size: var(--text-sm); font-weight: 500; }
+.at-a-glance { margin: var(--space-3) 0 0; border-top: 1px solid var(--rule); }     /* what a report opens with, on the card of a company on the page of a location (decision d70) */
+.at-a-glance > div { padding-block: var(--space-2); border-bottom: 1px solid var(--rule); }
+.at-a-glance dt { color: var(--muted); font-size: var(--text-sm); }
+.at-a-glance dd { margin: 0; font-weight: 500; }
 .chain-box { margin-bottom: var(--space-5); }
 .chain-box h2, .list-heading { margin: var(--space-4) 0 var(--space-2); font-size: var(--text-lg); }
 .chain-box .note { margin-top: var(--space-2); }

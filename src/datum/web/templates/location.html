@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% import "_links.html" as links with context %}
+{% block title %}{{ w.title_case(picked.site.street.text) }} | {{ w.APP_NAME }}{% endblock %}
+{% block content %}
+<p class="back" hidden><button type="button" class="as-link">{{ w.LOCATION_BACK }}</button></p>
+<script src="/static/back.js" defer></script>
+<h1 class="company">{{ w.title_case(picked.site.street.text) }}</h1>
+{# The page of one location (decision d70): where it is, the record that lists it, and then each company with the record that ties it to this page. #}
+<div class="site">
+{% if picked.site.place %}<p class="as-recorded">{{ w.place_title_case(picked.site.place.text) }}</p>
+{% endif %}<p>{{ w.LOCATION_NAME }} <span class="as-recorded">{{ picked.site.name.text }}</span></p>
+{% if picked.site.zip_note %}<p class="note">{{ picked.site.zip_note }}</p>
+{% endif %}<p class="site-records"><small>{{ links.site_records(picked.site) }}</small></p>
+</div>
+<h2 class="list-heading">{{ {'brand': w.LOCATION_OPEN, 'address': w.LOCATION_ADDRESS, 'record': w.LOCATION_ONE if companies|length == 1 else w.LOCATION_MANY}[picked.tie] }}</h2>
+<p>{{ {'brand': w.LOCATION_OPEN_NOTE, 'address': w.LOCATION_ADDRESS_NOTE, 'record': w.LOCATION_CHECK}[picked.tie] }}</p>
+{% if picked.several %}<p>{{ w.LOCATION_SEVERAL }}</p>
+{% endif %}{% for one, report in companies %}<article>
+<h3 class="as-recorded">{{ report.name }}</h3>
+{% if report.head_place %}<p class="note">{{ w.place_title_case(report.head_place.text) }}</p>
+{% endif %}{% for fact in one.why %}<p>{{ fact.text }} <small>{{ w.LABEL_SOURCE }}: {{ links.record_link(fact, report.document_number) }} · {{ fact.fetched_text }}</small></p>
+{% endfor %}<dl class="at-a-glance">
+{% for row in report.glance %}<div><dt>{{ row.label }}{% if row.as_of %}, {{ w.GLANCE_AS_OF.format(day=long_day(row.as_of)) }}{% endif %}</dt><dd>{{ row.fact.text }}</dd></div>
+{% endfor %}<div><dt>{{ w.HEADING_NOT_CHECKED }}</dt><dd>{{ report.glance_not_checked }}</dd></div>
+</dl>
+<p class="open-report"><a href="/company/{{ report.document_number }}?from={{ token }}{% if one.at %}&amp;at={{ one.at }}{% endif %}">{{ w.LOCATION_REPORT }}<span class="unseen"> {{ w.OPEN_REPORT_ALOUD.format(name=report.name) }}</span></a></p>
+<details class="fold more-sources"><summary>{{ w.LABEL_SOURCES }}</summary>
+{% for fact, through, more in report.checked_lines %}<p class="source">{{ links.record_link(fact, report.document_number) }}<span class="fetched">{{ fact.fetched_line }}</span></p>
+{% endfor %}</details>
+{{ links.sunbiz_form(report.company_source, report.document_number) }}
+</article>
+{% endfor %}<p class="note">{{ w.SITES_NOTE }}</p>
+<h2 class="list-heading">{{ w.LOCATION_OTHER_NAME }}</h2>
+{% include "_form.html" %}
+{% endblock %}

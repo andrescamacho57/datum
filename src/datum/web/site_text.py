@@ -135,7 +135,8 @@ MATCHING_SECTIONS = (
       "Above the list there can be a box for a name that several shops share. It appears when you typed no street, a location in the city you typed goes by exactly that name while no record says whose it is, and Datum finds exactly one active company registered under that name. It shows the locations and that company together, and doesn't say that the company runs them. The box changes nothing in the order of the list. There is none when the list already begins with a company that is registered or trades under that name, or under the name and the city, or that has a location called that in the city.",
       "A second box can stand above the list when locations in or near the place you typed go by the name you typed, or by a longer one that begins with it, and some of them belong to another company than the one the list begins with. "
       "Each row is one location. A row names a company only when a record of that location is linked to one. The company that the list begins with has a row of its own unless one of the first rows names it. "
-      "The box doesn't show every location, and it changes nothing in the order of the list.",
+      "The box doesn't show every location, and it changes nothing in the order of the list. "
+      "A tap on a location opens its own page, with the company that Datum matched to its record and an active company that uses the name and gave the state that address, when Datum read one. When it read several such companies besides the matched one, the page says so and names none of them for the address. When no company is left to show, it shows companies matched to other locations by that name.",
       "When your words may only describe a business, such as \"the painter\", Datum asks for its name. Under the question it lists only active companies that have those words as their name, or a name very close to it.")),
     # search.shortlist(): five at most, and a company known by a location can join them. The second: places.label_group(), places.only_fit() (decision d42), name_ranking.MEASURES and NOT_ACTIVE (decision d53), places.on_the_road_first() (decision d63), places.nearest_of_one_registration() (decision d65). The boxes: chain_box.chain_box() (decision d67) and brand_box.brand_box() (decision d69). The last: search.companies_that_go_by() (decision d50).
     ("What the sources and dates are",
@@ -161,12 +162,12 @@ PRIVACY_SECTIONS = (
      ("The business name, city, ZIP code, street and unit read from your search are kept in the app's memory, "
       "so that a report opened from the list can say how its company was found. They are not written to disk "
       "and at most the 200 most recent lists are kept. Lists older than an hour are dropped the next time anyone gets a list of companies, "
-      "goes back to one or opens a report from one, "
+      "goes back to one or opens a location or a report from one, "
       "and restarting the app clears them all.",
       "The page with your list is kept with them, so that your browser's Back button can show it again. Its address is a random code that says nothing about your search. "
       "Anyone you give that address to can open the list until it is dropped.")),
     # src/datum/web/app.py, class Picks: in memory only, at most 200 lists; forget_old() runs only in put() (a list is made), in
-    # page() (a list is shown, at once or after Back) and in get() with a token (a report opened from a list), so other pages drop nothing and an idle app keeps its last entries.
+    # page() (a list is shown, at once or after Back) in location(), and in get() with a token (a report opened from a list), so other pages drop nothing and an idle app keeps its last entries.
     ("Your network address",
      ("To limit how many searches one visitor can run, the app keeps your network (IP) address and the times of your searches in memory. "
       "Once 10 minutes have passed since your last search, they are dropped the next time anyone searches, "

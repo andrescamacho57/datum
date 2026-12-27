@@ -99,10 +99,11 @@ from starlette.exceptions import HTTPException as StarletteHTTPException   # wha
 from datum import two_businesses, wording
 from datum.brand_box import BrandBox, brand_box
 from datum.chain_box import ChainBox, chain_box, spelled
-from datum.models import Difference, Fact, Identification, LocationInFront, PayerAndSite, SiteOnPage, read_extracted, read_payer_and_site
+from datum.models import CompanyAtLocation, Difference, Fact, Identification, LocationInFront, LocationPicked, PayerAndSite, SiteOnPage, read_extracted, read_payer_and_site
 from datum.last_step import Reordered, last_step
+from datum.location_page import companies_for
 from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, label_group, on_second_line, only_fit, place_compared, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
-from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, about_beside, about_company, address_candidate_for_page, address_counts, candidate_for_page, chosen_locations, has_zip, left_out_counts, location_in_front, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_other_zip, with_reasons, zip_at_address
+from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, about_beside, about_company, address_candidate_for_page, address_counts, candidate_for_page, chosen_locations, company_fact, has_zip, left_out_counts, location_in_front, place_fact, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_other_zip, with_reasons, zip_at_address
 from datum.roads import road_out_of_name
 from datum.search import AddressMatches, Candidate as SearchCandidate, Company, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, match_level, name_or_zip_code, search_kind, search_pool, shortlist, trade_name_evidence
 from datum.web import limits, site_text
@@ -201,15 +202,15 @@ class Picks:
 
     def __init__(self, keep: int = 200, seconds: float = 3600, clock: Callable[[], float] = time.monotonic):
         self.keep, self.seconds, self.clock = keep, seconds, clock
-        self.entries: OrderedDict[str, tuple[float, dict[str, Identification], str, bytes]] = OrderedDict()
+        self.entries: OrderedDict[str, tuple[float, dict[str, Identification], str, bytes, dict[str, LocationPicked]]] = OrderedDict()
         self.lock = threading.Lock()        # one thread at a time may change the entries
 
-    def put(self, identifications: dict[str, Identification]) -> str:
-        """Keep one shortlist's identifications and return the token that stands for them."""
+    def put(self, identifications: dict[str, Identification], locations: dict[str, LocationPicked] | None = None) -> str:
+        """Keep one shortlist's identifications, and the locations that open a page of their own, and return the token that stands for them."""
         token = secrets.token_urlsafe(16)   # 16 random bytes as text: it cannot be guessed, and it says nothing about the search
         with self.lock:
             self.forget_old()
-            self.entries[token] = (self.clock(), identifications, "", b"")   # the page and its code come after, because its links hold the token
+            self.entries[token] = (self.clock(), identifications, "", b"", locations or {})   # the page and its code come after, because its links hold the token
             while len(self.entries) > self.keep:
                 self.entries.popitem(last=False)   # drop the oldest
         return token
@@ -219,14 +220,14 @@ class Picks:
         code = secrets.token_urlsafe(16)
         with self.lock:
             if entry := self.entries.get(token):   # gone already only when 200 other lists were made meanwhile
-                self.entries[token] = (entry[0], entry[1], code, html)
+                self.entries[token] = (entry[0], entry[1], code, html, entry[4])
         return code
 
     def page(self, code: str) -> bytes:
         """The page this code stands for, or b"" when it was forgotten or never was. A shortlist's token opens no page."""
         with self.lock:
             self.forget_old()
-            return next((html for _, _, kept, html in self.entries.values() if kept == code), b"")
+            return next((html for _, _, kept, html, _ in self.entries.values() if kept == code), b"")
 
     def get(self, token: str | None, document_number: str) -> Identification | None:
         """How this company was identified on the shortlist the token stands for, or None."""
@@ -236,6 +237,13 @@ class Picks:
             self.forget_old()
             entry = self.entries.get(token)
             return entry[1].get(document_number) if entry else None
+
+    def location(self, token: str | None, at: str | None) -> LocationPicked | None:
+        """The location of the list the token stands for, or None."""
+        with self.lock:
+            self.forget_old()
+            entry = self.entries.get(token or "")
+            return entry[4].get(at or "") if entry else None
 
     def forget_old(self) -> None:
         """Remove every entry that is more than `seconds` old. The caller holds the lock."""
@@ -324,14 +332,14 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                                                           "sunbiz": SUNBIZ_DOCUMENT_SEARCH, "maps_url": maps_search_url, **context},
                                           status_code=status)
 
-    def list_page(request: Request, name: str, identifications: dict[str, Identification], **context) -> Response:
+    def list_page(request: Request, name: str, identifications: dict[str, Identification], location_pages: dict[str, LocationPicked] | None = None, **context) -> Response:
         """A page that lists companies: keep it, and send the browser to its address (decision d44).
 
         303 is the status that says "now GET this other address". The browser's history then
         holds that address and no POST, so the Back button shows the list again. The address
         holds a random code and nothing about the search.
         """
-        token = picks.put(identifications)
+        token = picks.put(identifications, location_pages)
         code = picks.keep_page(token, page(request, name, token=token, **context).body)
         return RedirectResponse(f"/results/{code}", status_code=303)
 
@@ -687,6 +695,28 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             sentence = fits[found.company.document_number].by_registration
             return registration_fact(found.trade_name, sentence) if sentence else None
 
+        def pages_of_the_box(brand_rows):
+            """What the page of each row's location shows (decision d70)."""
+            def why(shown, site):
+                company, trade = shown.candidate.company, shown.candidate.trade_name
+                if shown.tie == "record":
+                    return (place_fact(next(record for record in site.records if record.document_number), wording.LOCATION_WHY_RECORD),)
+                if shown.tie == "brand":
+                    record = next(record for record in shown.site.records if record.document_number)
+                    return (place_fact(record, wording.LOCATION_WHY_OTHER.format(street=wording.title_case(record.street))),)
+                named = (registration_fact(trade, wording.LOCATION_WHY_TRADE_NAME.format(name=trade.trade_name)),) if trade else ()
+                zip5 = (company.principal_zip or "")[:5]
+                other_zip = zip5 and all(record.zip5 and record.zip5 != zip5 for record in site.records)
+                return (company_fact(company, wording.LOCATION_WHY_ADDRESS_ZIP.format(zip_code=zip5) if other_zip else wording.LOCATION_WHY_ADDRESS), *named)
+
+            pages = {}
+            for row, site in zip(brand_rows["shops"] + brand_rows["more"], brand.shops):
+                shown, several = companies_for(site, brand, found_sites)
+                pages[row["at"]] = LocationPicked(
+                    site=site_for_page(site, typed_zip=zip_code), tie=shown[-1].tie, several=several,
+                    companies=tuple(CompanyAtLocation(document_number=one.candidate.company.document_number, at=row["at"] if one.tie == "record" else "", why=why(one, site)) for one in shown))
+            return pages
+
         def picked_in_the_box(brand_rows):
             """How the company of each row was found, for a report that begins with that row's location. Some of them stand too far down for the list."""
             picked = {}
@@ -749,7 +779,9 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             for at, location in chosen_locations(shown).items():   # the card asks which location is meant: each answer has a report of its own (decision d64)
                 identifications[f"{found.company.document_number}@{at}"] = identifications[found.company.document_number].model_copy(
                     update={"location": location} | ({"matched_at": location.site} if identifications[found.company.document_number].matched_at else {}))
-        if brand_rows and (picked := or_else(lambda: picked_in_the_box(brand_rows), None)):
+        location_pages = {}
+        if brand_rows and (made := or_else(lambda: (picked_in_the_box(brand_rows), pages_of_the_box(brand_rows)), None)):
+            picked, location_pages = made
             identifications |= picked
             in_box = {record.place_id for site in brand.shops[:MOST_BRAND_SHOPS] for record in site.records}
             apart = [site for site in found_sites.without_a_company if not in_box & {record.place_id for record in site.records}]
@@ -766,7 +798,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         elif no_zip:
             cards = [shown.model_copy(update={"different_zip": None}) for shown in cards]
         return list_page(
-            request, "shortlist.html", identifications, box=box, brand=brand_rows,
+            request, "shortlist.html", identifications, location_pages, box=box, brand=brand_rows,
             words_read=words,
             alone=bool(alone) and not (box or brand_rows), candidates=cards, any_sites=any_sites, without_a_company=without_a_company, more_without_a_company=more_without_a_company,
             place_hint=more if asked and (more := wording.maybe_more_text(len(found_sites.pool) > len(cards), place_given)) else wording.SITES_HINT if not (place_given or box) and any(shown.sites and shown.sites.others for shown in cards) else wording.PLACE_HINT if not (compared or alone or asked or box) and len(cards) > 1 else "",
@@ -811,6 +843,22 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             log.warning("the report failed: %s", type(error).__name__)
             return page(request, "message.html", status=503, heading=wording.SEARCH_HEADING, message=wording.REPORT_UNAVAILABLE, form=False)
         return page(request, "report.html", report=report, day=wording.day_text, long_day=wording.long_day_text, from_results=identification is not None)
+
+    @app.get("/location")
+    def location(request: Request):
+        """The page of one location of a list: where it is, and the companies on record for it (decision d70). It needs the list's token, so it opens no other location."""
+        token, at = request.query_params.get("from"), request.query_params.get("at")
+        picked = picks.location(token, at)
+        if not picked:                      # an hour has passed, the app was restarted, or there never was such a list
+            return page(request, "message.html", status=404, heading=wording.SEARCH_HEADING, message=wording.LOCATION_GONE, form=True)
+        try:
+            with open_backends() as (_, report_backend, _):
+                builder = ReportBuilder(report_backend, today)
+                companies = [(one, builder.build(one.document_number, None)) for one in picked.companies]
+        except Exception as error:          # the database cannot be reached, or no source may be shown
+            log.warning("the page of a location failed: %s", type(error).__name__)
+            return page(request, "message.html", status=503, heading=wording.SEARCH_HEADING, message=wording.REPORT_UNAVAILABLE, form=False)
+        return page(request, "location.html", picked=picked, companies=companies, token=token, long_day=wording.long_day_text)
 
     app.mount("/static", StaticFiles(directory=str(HERE / "static")), name="static")
     return app
