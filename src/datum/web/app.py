@@ -102,7 +102,7 @@ from datum.chain_box import ChainBox, chain_box
 from datum.models import Difference, Fact, Identification, LocationInFront, PayerAndSite, SiteOnPage, read_extracted, read_payer_and_site
 from datum.last_step import Reordered, last_step
 from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, label_group, on_second_line, only_fit, place_compared, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
-from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, about_beside, about_company, address_candidate_for_page, address_counts, candidate_for_page, chosen_locations, has_zip, left_out_counts, location_in_front, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_other_zip, with_reasons, zip_at_address
+from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, about_beside, about_company, address_candidate_for_page, address_counts, candidate_for_page, chosen_locations, has_zip, left_out_counts, location_in_front, names_another_store, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_other_zip, with_reasons, zip_at_address
 from datum.roads import road_out_of_name
 from datum.search import AddressMatches, Candidate as SearchCandidate, Company, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, match_level, name_or_zip_code, search_kind, search_pool, shortlist, trade_name_evidence
 from datum.web import limits, site_text
@@ -696,11 +696,14 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                 found = brand.companies[number]
                 label = wording.site_label(False, has_zip(site, zip_code), True, False, zip_code, found_sites.measured_from)   # the box holds no location that isn't in or near the typed place
                 location = LocationInFront(label=label, site=site_for_page(site, typed_zip=zip_code))
+                pill = identifications[number].trade_registration if number in identifications else ""     # the trade name on its card, when the list has one
+                if pill and names_another_store(found.trade_name.trade_name, business_name, site, True):    # FERNIX #202 is no name for the shop #101
+                    pill = ""
                 picked[f"{number}@{row['at']}"] = Identification(
                     business_name=business_name, city=city, zip_code=zip_code, registration_zip_agrees=found.trade_zip_agrees, level=match_level(found, short.city_given),
                     name_fits=True, place_fits=True, matched_at=location.site, evidence=tuple(evidence(found, short.city_given)),
                     found_by_registered_name=found.found_by_registered_name, location=location,
-                    trade_registration=identifications[number].trade_registration if number in identifications else "",   # the pill of its card, when the list has one
+                    trade_registration=pill,
                 )
             return picked
 

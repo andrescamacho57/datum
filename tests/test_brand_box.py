@@ -42,7 +42,8 @@ def ids(found):
 def test_the_box_holds_the_near_locations_of_that_name_the_typed_zip_code_first():
     found = box()
     assert ids(found) == ["2", "1", "3"] and found.companies.keys() == {"L26000000001", "L26000000002"}
-    assert box(zip_code="", city="Jacksonville") and "4" not in ids(box(zip_code="", city="Jacksonville"))
+    in_city = replace(AT_SOUTH, place_id="13", street="25 INVENTED AVE", city="JACKSONVILLE", zip5="32223")
+    assert sorted(ids(box(zip_code="", city="Jacksonville", places=(AT_NORTH, AT_SOUTH, NOBODY, FAR, in_city)))) == ["1", "13", "3"]      # with a city alone, not the next town's
 
 
 @pytest.mark.parametrize("typed", [{"zip_code": ""}, {"street": "10 Invented Ave"}, {"zip_code": "99999"}, {"name": "Fernix Paper"}])
@@ -80,6 +81,7 @@ def test_there_is_no_box_when_the_list_begins_with_the_one_that_was_meant():
     named = company("P26000000004", "FERNIX, INC.")
     assert box(companies=(*ALL, named), first=named) is None                                        # registered under the very name
     assert box(first=NORTH)                                                                         # one of several
+    assert box(first=OTHER, alone=True)                                                             # it alone fits, and has no location here
 
 
 def test_one_location_with_a_company_is_no_choice():
@@ -95,7 +97,7 @@ def test_the_first_company_on_the_list_has_a_row_when_no_open_row_names_it():
     """In 18 of 4,927 saved searches the right company was first on the list and had no location in the box above it (Dec 27, 2026)."""
     part = page().text.split('<section class="chain-box">')[1].split("</section>")[0]
     assert wording.BRAND_LEADER in part and re.search(r'href="/company/L26000000003\?from=[^"&]+"', part)
-    first = page(places=[AT_NORTH, AT_SOUTH, NOBODY], companies=[NORTH, SOUTH], zip_code="", city="Jacksonville").text
+    first = page(places=[AT_NORTH, replace(AT_SOUTH, city="JACKSONVILLE", zip5="32223"), NOBODY], companies=[NORTH, SOUTH], zip_code="", city="Jacksonville").text
     assert wording.BRAND_NOTE in first and wording.BRAND_LEADER not in first
 
 
@@ -162,20 +164,48 @@ def test_a_company_with_most_of_the_locations_needs_no_box_when_the_list_begins_
 
 def test_a_location_whose_company_a_record_by_another_name_gives_is_left_out():
     assert "3" not in ids(box(places=[AT_NORTH, AT_SOUTH, NOBODY, replace(NOBODY, place_id="11", document_number="L26000000001", place_name="FERNIX NORTH LLC", name_key="FERNIX NORTH")]))
+    sushi = replace(NOBODY, place_id="12", document_number="L26000000001", place_name="SUSHI", name_key="SUSHI")
+    assert "3" not in ids(box(places=[AT_NORTH, AT_SOUTH, NOBODY, sushi]))
 
 
-def test_the_report_behind_a_row_says_that_the_place_agrees_also_for_a_neighboring_town():
-    """The box counts 25 miles from the middle of a typed city, so its report may not say that nothing puts the company there."""
+def reports(places, companies, **note):
+    """The text of the report behind each row of the box."""
     from test_web import client_for, make
-    here = [replace(shop, city="ORANGE PARK", latitude=30.17, longitude=-81.70) for shop in (AT_NORTH, replace(AT_SOUTH, zip5="32223"))]
-    away = [replace(one, principal_city="TAMPA", principal_zip="33602") for one in ALL]
-    note = {"business_name": "Fernix", "city": "Jacksonville", "street": "", "zip_code": "", "is_specific": True}
-    client = client_for(make(extract=lambda typed: dict(note), companies=away, places=FakePlaces(here, away, MIDDLES))[0])
+    note = {"business_name": "Fernix", "city": "", "street": "", "zip_code": "", "is_specific": True} | note
+    client = client_for(make(extract=lambda typed: dict(note), companies=companies, places=FakePlaces(places, companies, MIDDLES))[0])
     links = re.findall(r'href="(/company/\w+\?from=[^"]*at=b\d+)"', client.post("/search", data={"note": "a note"}).text)
-    assert len(links) == 2
-    for link in links:
-        said = words(client.get(link.replace("&amp;", "&")).text)
-        assert "nothing Datum compared" not in said and wording.SITE_NEAR.format(place="Jacksonville") in said
+    return [words(client.get(link.replace("&amp;", "&")).text) for link in links]
+
+
+def test_a_row_and_its_report_agree_that_the_place_matches():
+    """/matching: a location matches in the typed ZIP code, within 25 miles of it, or in the typed city. So with a city alone, one in the next town has no row."""
+    away = [replace(one, principal_city="TAMPA", principal_zip="33602") for one in ALL]
+    here = [AT_NORTH, replace(AT_SOUTH, city="JACKSONVILLE", zip5="32223")]
+    next_town = [replace(shop, city="ORANGE PARK", latitude=30.17, longitude=-81.70) for shop in here]
+    assert reports(next_town, away, city="Jacksonville") == []
+    for said in (*(in_city := reports(here, away, city="Jacksonville")), *(by_zip := reports(next_town, away, zip_code="32223"))):
+        assert "name and place match" in said and "nothing Datum compared" not in said
+    assert len(in_city) == len(by_zip) == 2
+
+
+def test_no_report_puts_the_number_of_one_store_above_another():
+    """Each company registered the name of its first store. The report of the other one has no trade name (decision d56)."""
+    from test_web import TradeNameRow, client_for, make
+    owners = [replace(NORTH, entity_name="SUNNY FOODS LLC"), replace(SOUTH, entity_name="MOON EATS LLC")]
+    typed_zip, next_zip = AT_SOUTH, AT_NORTH
+    shops = [replace(where, place_id=str(number), place_name=f"FERNIX #{number}", document_number=owner.document_number, street=f"{at} INVENTED AVE")
+             for at, (where, number, owner) in enumerate(((typed_zip, 202, owners[0]), (next_zip, 101, owners[0]), (typed_zip, 303, owners[1]), (next_zip, 404, owners[1])), start=1)]
+    names = [(owner, trade_name(name, owner, number)) for owner, name, number in zip(owners, ("FERNIX #202", "FERNIX #303"), ("X26000900001", "X26000900002"))]
+    rows = {owner.document_number: [TradeNameRow(name.registration_number, name.trade_name, name.source_url, name.fetched_at, False, name.expiration_date)] for owner, name in names}
+    note = {"business_name": "Fernix", "city": "", "street": "", "zip_code": "32259", "is_specific": True}
+    client = client_for(make(extract=lambda typed: dict(note), companies=owners, trade_names=names, report_trade_names={"trade_names": rows}, places=FakePlaces(shops, owners, MIDDLES))[0])
+    links = re.findall(r'href="(/company/\w+\?from=[^"]*at=b\d+)"', client.post("/search", data={"note": "a note"}).text)
+    said = [words(client.get(link.replace("&amp;", "&")).text) for link in links]
+    assert len(said) == 4
+    for text in said:
+        own = re.search(r"FERNIX #(\d+) \d Invented Ave", text).group(1)
+        assert all(number == own for number in re.findall(r"Trades as FERNIX #(\d+)", text))
+    assert sum("Trades as FERNIX #" in text for text in said) == 2                                  # the two stores that the names are of keep them
 
 
 def test_markup_in_a_record_is_escaped_in_every_part_of_a_row():

@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from itertools import chain as together
 
 from datum.chain_box import at_one_address, spelled
-from datum.places import NEAR_MILES, Found, Sign, Site
+from datum.places import Found, Sign, Site
 from datum.search import Candidate
 
 
@@ -43,7 +43,7 @@ def brand_box(found: Found, business_name: str, zip_code: str, street: str, firs
     # A location of V PIZZA MANDARIN LLC is a V Pizza when that company is registered to trade as V PIZZA. Its gas station is none, because its name begins otherwise.
     brand = {candidate.company.document_number for candidate in found.pool if candidate.trade_name and spelled(candidate.trade_name.trade_name) == typed}
     named = [site for site in together(*found.by_name.values(), found.without_a_company)
-             if (site.near or site.miles is not None and site.miles <= NEAR_MILES)
+             if site.near                           # in the typed ZIP code or within 25 miles of it, or in the typed city: what a report calls a place that matches
              and (site.document_number in brand and any(record.name_key.split()[:len(sign.words)] == [*sign.words] for record in site.records)
                   or any(typed in (spelled(record.place_name), spelled(record.name_key)) for record in site.records))]
     settled = [site for site in named if site.document_number]
