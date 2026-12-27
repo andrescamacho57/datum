@@ -53,7 +53,7 @@ models:
                 where: "link_status <> 'NO_MATCH'"
 
   - name: int_tax_account_shop_links
-    description: One row per business property tax account that takes its company from another record of the same shop (ruling R43). Every row is CONFIRMED. No names.
+    description: One row per business property tax account that takes its company from other records that are settled (rulings R43 and R44). Every row is CONFIRMED. No names.
     columns:
       - name: source_record_id
         data_tests:
@@ -73,7 +73,7 @@ models:
           - not_null
           - accepted_values:
               arguments:
-                values: ['same_shop_permit']
+                values: ['same_shop_permit', 'trade_name_tax_bill']
       - name: document_number
         data_tests:
           - not_null
@@ -1341,6 +1341,8 @@ unit_tests:
           - {document_number: C01, status_code: A, file_date: 2001-01-01}
           - {document_number: C02, status_code: I, file_date: 2001-01-01}
           - {document_number: C03, status_code: A, file_date: 2001-01-01}
+      - input: ref('company_trade_names')
+        rows: []
     expect:
       rows:
           - {source_record_id: U01, document_number: C01, link_status: CONFIRMED, matched_on: same_shop_permit, link_reason: same_shop_permit, source_date: 2026-01-01}
@@ -1348,3 +1350,152 @@ unit_tests:
           - {source_record_id: U07, document_number: C01, link_status: CONFIRMED, matched_on: same_shop_permit, link_reason: same_shop_permit, source_date: 2026-01-01}
           - {source_record_id: U09, document_number: C01, link_status: CONFIRMED, matched_on: same_shop_permit, link_reason: same_shop_permit, source_date: 2026-01-01}
           - {source_record_id: U14, document_number: C01, link_status: CONFIRMED, matched_on: same_shop_permit, link_reason: same_shop_permit, source_date: 2026-01-01}
+
+  - name: tax_account_shop_links_follow_ruling_r44
+    description: >
+      The shop's name is a trade name that a company registered, and the tax bill goes
+      where the bills of at least three of its other shops go.
+    model: int_tax_account_shop_links
+    given:
+      - input: ref('stg_tax_roll__accounts')
+        rows:
+          - {account_key: T01, county_number: '39', owner_name: 'FENWICK DELI #12', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '1 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 7', mail_zip5: '60606'}   # its trade name, and the bill goes where three others go
+          - {account_key: T02, county_number: '39', owner_name: 'FENWICK DELI', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '2 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'P.O. BOX 7', mail_zip5: '60606'}   # a box is a box however it is written
+          - {account_key: T03, county_number: '39', owner_name: 'FENWICK DELI', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '3 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 7', mail_zip5: '60607'}   # the same box number in another ZIP code
+          - {account_key: T04, county_number: '39', owner_name: 'FENWICK DELI', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '4 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 8', mail_zip5: '60606'}   # another box
+          - {account_key: T05, county_number: '39', owner_name: 'FENWICK GRILL', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '5 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 7', mail_zip5: '60606'}   # no registered trade name
+          - {account_key: T06, county_number: '39', owner_name: 'OLD FENWICK', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '6 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 7', mail_zip5: '60606'}   # a trade name that has expired
+          - {account_key: T07, county_number: '39', owner_name: 'FENWICK DELI', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '7 ELM ST', city: TAMPA, zip5: '33601', mail_street: '9 LAKE ST STE 200', mail_zip5: '60606'}   # only two bills go there
+          - {account_key: T08, county_number: '39', owner_name: 'FENWICK DELI', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '8 ELM ST', city: TAMPA, zip5: '33601', mail_street: '100 TOWER ROAD, SUITE 200', mail_zip5: '60606'}   # a street line, spelled another way
+          - {account_key: T09, county_number: '39', owner_name: 'FENWICK DELI', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '9 ELM ST', city: TAMPA, zip5: '33601', mail_street: '100 TOWER RD STE 900', mail_zip5: '60606'}   # another suite of the tower
+          - {account_key: T10, county_number: '39', owner_name: 'WILLOW MARKET', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '10 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'C/O WILDE & FRANKO', mail_zip5: '60606'}   # who receives the bill
+          - {account_key: T11, county_number: '39', owner_name: 'PLUM GROCER', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '11 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 11', mail_zip5: '60606'}   # two companies with this trade name get bills there
+          - {account_key: T12, county_number: '39', owner_name: 'FENWICK DELI', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '12 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 12', mail_zip5: '60606'}   # a settled shop of this name and office is another company's
+          - {account_key: T13, county_number: '39', owner_name: 'AMBER CAFE', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '13 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 13', mail_zip5: '60606'}   # the company is no longer active
+          - {account_key: T14, county_number: '39', owner_name: 'COBALT CAFE', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '14 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 14', mail_zip5: '60606'}   # the registration does not name the company by its number
+          - {account_key: T15, county_number: '39', owner_name: 'FENWICK', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '15 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 7', mail_zip5: '60606'}   # the legal name of another active company
+          - {account_key: T16, county_number: '39', owner_name: 'FENWICK DELI LLC', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '16 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 7', mail_zip5: '60606'}   # a legal word of its own names somebody else
+          - {account_key: T17, county_number: '39', owner_name: 'JANE FENWICK', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '17 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 7', mail_zip5: '60606'}   # it may be a person
+          - {account_key: T18, county_number: '39', owner_name: 'FENWICK DELI', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '18 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 7', mail_zip5: '60606'}   # the food permit of the same shop names another company
+          - {account_key: T19, county_number: '39', owner_name: 'FENWICK DELI', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '19 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 7', mail_zip5: '60606'}   # and here the permit agrees
+          - {account_key: T20, county_number: '39', owner_name: 'FENWICK DELI', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '20 ELM ST', city: TAMPA, zip5: '33601', mail_street: null, mail_zip5: '60606'}   # no mailing line
+          - {account_key: T21, county_number: '39', owner_name: 'FENWICK DELI', owner_name_may_be_cut: false, owner_as_of: 1999-01-01, store_name: null, street: '21 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 7', mail_zip5: '60606'}   # the account is older than the company (ruling R2)
+          - {account_key: T22, county_number: '39', owner_name: 'FENWICK DELI', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '22 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'ATTN TAX DEPT', mail_zip5: '60606'}   # every company has a tax department
+          - {account_key: S11, county_number: '39', owner_name: 'FENWICK RETAIL LLC', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '23 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 7', mail_zip5: '60606'}
+          - {account_key: S12, county_number: '39', owner_name: 'FENWICK RETAIL LLC', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '24 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 7', mail_zip5: '60606'}
+          - {account_key: S13, county_number: '39', owner_name: 'FENWICK RETAIL LLC', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '25 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 7', mail_zip5: '60606'}
+          - {account_key: S21, county_number: '39', owner_name: 'FENWICK RETAIL LLC', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '26 ELM ST', city: TAMPA, zip5: '33601', mail_street: '9 LAKE ST STE 200', mail_zip5: '60606'}
+          - {account_key: S22, county_number: '39', owner_name: 'FENWICK RETAIL LLC', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '27 ELM ST', city: TAMPA, zip5: '33601', mail_street: '9 LAKE ST STE 200', mail_zip5: '60606'}
+          - {account_key: S31, county_number: '39', owner_name: 'FENWICK RETAIL LLC', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '28 ELM ST', city: TAMPA, zip5: '33601', mail_street: '100 TOWER RD STE 200', mail_zip5: '60606'}
+          - {account_key: S32, county_number: '39', owner_name: 'FENWICK RETAIL LLC', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '29 ELM ST', city: TAMPA, zip5: '33601', mail_street: '100 TOWER RD STE 200', mail_zip5: '60606'}
+          - {account_key: S33, county_number: '39', owner_name: 'FENWICK RETAIL LLC', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '30 ELM ST', city: TAMPA, zip5: '33601', mail_street: '100 TOWER RD STE 200', mail_zip5: '60606'}
+          - {account_key: S41, county_number: '39', owner_name: 'FENWICK RETAIL LLC', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '31 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'C/O WILDE & FRANKO', mail_zip5: '60606'}
+          - {account_key: S42, county_number: '39', owner_name: 'FENWICK RETAIL LLC', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '32 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'C/O WILDE & FRANKO', mail_zip5: '60606'}
+          - {account_key: S43, county_number: '39', owner_name: 'FENWICK RETAIL LLC', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '33 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'C/O WILDE & FRANKO', mail_zip5: '60606'}
+          - {account_key: S51, county_number: '39', owner_name: 'FENWICK RETAIL LLC', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '34 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 11', mail_zip5: '60606'}
+          - {account_key: S52, county_number: '39', owner_name: 'FENWICK RETAIL LLC', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '35 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 11', mail_zip5: '60606'}
+          - {account_key: S53, county_number: '39', owner_name: 'FENWICK RETAIL LLC', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '36 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 11', mail_zip5: '60606'}
+          - {account_key: S61, county_number: '39', owner_name: 'FENWICK RETAIL LLC', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '37 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 11', mail_zip5: '60606'}
+          - {account_key: S71, county_number: '39', owner_name: 'FENWICK RETAIL LLC', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '38 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 12', mail_zip5: '60606'}
+          - {account_key: S72, county_number: '39', owner_name: 'FENWICK RETAIL LLC', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '39 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 12', mail_zip5: '60606'}
+          - {account_key: S73, county_number: '39', owner_name: 'FENWICK RETAIL LLC', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '40 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 12', mail_zip5: '60606'}
+          - {account_key: S81, county_number: '39', owner_name: 'OTHER STORES INC', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: 'FENWICK DELI', street: '41 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 12', mail_zip5: '60606'}
+          - {account_key: S91, county_number: '39', owner_name: 'FENWICK RETAIL LLC', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '42 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 13', mail_zip5: '60606'}
+          - {account_key: S92, county_number: '39', owner_name: 'FENWICK RETAIL LLC', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '43 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 13', mail_zip5: '60606'}
+          - {account_key: S93, county_number: '39', owner_name: 'FENWICK RETAIL LLC', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '44 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 13', mail_zip5: '60606'}
+          - {account_key: SA1, county_number: '39', owner_name: 'FENWICK RETAIL LLC', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '45 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 14', mail_zip5: '60606'}
+          - {account_key: SA2, county_number: '39', owner_name: 'FENWICK RETAIL LLC', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '46 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 14', mail_zip5: '60606'}
+          - {account_key: SA3, county_number: '39', owner_name: 'FENWICK RETAIL LLC', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, store_name: null, street: '47 ELM ST', city: TAMPA, zip5: '33601', mail_street: 'PO BOX 14', mail_zip5: '60606'}
+      - input: ref('int_tax_account_links')
+        rows:
+          - {source_record_id: T01, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: T02, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: T03, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: T04, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: T05, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: T06, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: T07, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: T08, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: T09, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: T10, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: T11, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: T12, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: T13, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: T14, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: T15, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: T16, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: T17, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: T18, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: T19, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: T20, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: T21, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: T22, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: S11, document_number: C01, link_status: CONFIRMED, link_reason: name_address}
+          - {source_record_id: S12, document_number: C01, link_status: CONFIRMED, link_reason: name_address}
+          - {source_record_id: S13, document_number: C01, link_status: CONFIRMED, link_reason: name_address}
+          - {source_record_id: S21, document_number: C01, link_status: CONFIRMED, link_reason: name_address}
+          - {source_record_id: S22, document_number: C01, link_status: CONFIRMED, link_reason: name_address}
+          - {source_record_id: S31, document_number: C01, link_status: CONFIRMED, link_reason: name_address}
+          - {source_record_id: S32, document_number: C01, link_status: CONFIRMED, link_reason: name_address}
+          - {source_record_id: S33, document_number: C01, link_status: CONFIRMED, link_reason: name_address}
+          - {source_record_id: S41, document_number: C02, link_status: CONFIRMED, link_reason: name_address}
+          - {source_record_id: S42, document_number: C02, link_status: CONFIRMED, link_reason: name_address}
+          - {source_record_id: S43, document_number: C02, link_status: CONFIRMED, link_reason: name_address}
+          - {source_record_id: S51, document_number: C03, link_status: CONFIRMED, link_reason: name_address}
+          - {source_record_id: S52, document_number: C03, link_status: CONFIRMED, link_reason: name_address}
+          - {source_record_id: S53, document_number: C03, link_status: CONFIRMED, link_reason: name_address}
+          - {source_record_id: S61, document_number: C04, link_status: CONFIRMED, link_reason: name_address}
+          - {source_record_id: S71, document_number: C01, link_status: CONFIRMED, link_reason: name_address}
+          - {source_record_id: S72, document_number: C01, link_status: CONFIRMED, link_reason: name_address}
+          - {source_record_id: S73, document_number: C01, link_status: CONFIRMED, link_reason: name_address}
+          - {source_record_id: S81, document_number: C02, link_status: CONFIRMED, link_reason: name_address}
+          - {source_record_id: S91, document_number: C06, link_status: CONFIRMED, link_reason: name_address}
+          - {source_record_id: S92, document_number: C06, link_status: CONFIRMED, link_reason: name_address}
+          - {source_record_id: S93, document_number: C06, link_status: CONFIRMED, link_reason: name_address}
+          - {source_record_id: SA1, document_number: C07, link_status: CONFIRMED, link_reason: name_address}
+          - {source_record_id: SA2, document_number: C07, link_status: CONFIRMED, link_reason: name_address}
+          - {source_record_id: SA3, document_number: C07, link_status: CONFIRMED, link_reason: name_address}
+      - input: ref('stg_fdacs__food_permits')
+        rows:
+          - {permit_number: P18, store_name: 'Fenwick Deli', street: '18 Elm St', city: Tampa, zip5: '33601', county_name: Hillsborough}
+          - {permit_number: P19, store_name: 'Fenwick Deli', street: '19 Elm St', city: Tampa, zip5: '33601', county_name: Hillsborough}
+      - input: ref('int_food_permit_links')
+        rows:
+          - {source_record_id: P18, document_number: C05, link_status: CONFIRMED, matched_on: legal_name}
+          - {source_record_id: P19, document_number: C01, link_status: CONFIRMED, matched_on: legal_name}
+      - input: ref('company_trade_names')
+        rows:
+          - {trade_name: 'Fenwick Deli', document_number: C01, status: active, linked_by_document_number: true}
+          - {trade_name: 'Fenwick Deli', document_number: C05, status: active, linked_by_document_number: true}   # runs its shops from another box
+          - {trade_name: 'Fenwick',      document_number: C01, status: active, linked_by_document_number: true}
+          - {trade_name: 'Old Fenwick',  document_number: C01, status: expired, linked_by_document_number: true}
+          - {trade_name: 'Willow Market', document_number: C02, status: active, linked_by_document_number: true}
+          - {trade_name: 'Plum Grocer',  document_number: C03, status: active, linked_by_document_number: true}
+          - {trade_name: 'Plum Grocer',  document_number: C04, status: active, linked_by_document_number: true}
+          - {trade_name: 'Amber Cafe',   document_number: C06, status: active, linked_by_document_number: true}
+          - {trade_name: 'Cobalt Cafe',  document_number: C07, status: active, linked_by_document_number: false}
+          - {trade_name: 'Jane Fenwick', document_number: C01, status: active, linked_by_document_number: true}
+      - input: ref('florida_counties')
+        rows:
+          - {county_number: '39', county_name: Hillsborough}
+      - input: ref('given_names')
+        rows:
+          - {given_name: JANE}
+      - input: ref('entity_lookup')
+        rows:
+          - {document_number: C01, name_key: 'FENWICK RETAIL LLC', status_code: A, file_date: 2001-01-01}
+          - {document_number: C02, name_key: 'WILLOW FOODS INC', status_code: A, file_date: 2001-01-01}
+          - {document_number: C03, name_key: 'PLUM ONE LLC', status_code: A, file_date: 2001-01-01}
+          - {document_number: C04, name_key: 'PLUM TWO LLC', status_code: A, file_date: 2001-01-01}
+          - {document_number: C05, name_key: 'OTHER STORES INC', status_code: A, file_date: 2001-01-01}
+          - {document_number: C06, name_key: 'AMBER FOODS INC', status_code: I, file_date: 2001-01-01}
+          - {document_number: C07, name_key: 'COBALT FOODS INC', status_code: A, file_date: 2001-01-01}
+          - {document_number: C08, name_key: 'FENWICK INC', status_code: A, file_date: 2001-01-01}
+          - {document_number: C09, name_key: 'FENWICK DELI CORP', status_code: I, file_date: 2001-01-01}   # an inactive namesake stands in nobody's way
+    expect:
+      rows:
+          - {source_record_id: T01, document_number: C01, matched_on: trade_name_tax_bill}
+          - {source_record_id: T02, document_number: C01, matched_on: trade_name_tax_bill}
+          - {source_record_id: T08, document_number: C01, matched_on: trade_name_tax_bill}
+          - {source_record_id: T10, document_number: C02, matched_on: trade_name_tax_bill}
+          - {source_record_id: T19, document_number: C01, matched_on: same_shop_permit}

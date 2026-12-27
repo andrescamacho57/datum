@@ -478,6 +478,25 @@
 {%- endmacro %}
 
 
+{% macro mail_place(column) -%}
+    {#- Where a mailing line WITHOUT a street sends the mail (ruling R44):
+          P.O. BOX 460189, POST OFFICE BOX 460189, POB 460189   BOX|460189
+          PO BOX 460189 DEPT 5   BOX|460189DEPT5, because a big office sorts by it
+          C/O WILDE & FRANKO     NAME|WILDE FRANKO, who receives it
+        NULL for every other line, as PO DRAWER 12 and ATTN: PROPERTY TAX DEPT, and for
+        C/O with a department behind it: every company has one. -#}
+    {%- set key = name_key(column) -%}
+    {%- set box = "(([A-Z ]* )?(P ?O ?(BOX|BX|B)|POST OFFICE BOX)|BOX)( NO| NUMBER)? ?([0-9].*)" -%}
+    {%- set receiver = "trim(regexp_substr(regexp_replace(" ~ key ~ ", '^C O ', ''), '^[A-Z][A-Z ]{7,}'))" -%}
+    case
+        when regexp_like({{ key }}, '{{ box }}')
+            then 'BOX|' || replace(regexp_replace({{ key }}, '^{{ box }}$', '\\6'), ' ', '')
+        when startswith({{ key }}, 'C O ') and not regexp_like({{ key }}, '(.* )?(DEPT|DEPARTMENT|DIVISION|OFFICE|ACCOUNTS?|ACCOUNTING|ACCTS?|PAYABLE|PROPERTY|PROP|TAX|TAXES|TAXATION|AD VALOREM|REAL ESTATE|LEASE|LEASES|LEASING|ADMINISTRATION|HEADQUARTERS)( .*)?')
+            then 'NAME|' || nullif({{ receiver }}, '')
+    end
+{%- endmacro %}
+
+
 {% macro is_in_a_home(column) -%}
     {#- TRUE when the line has the word APT or APARTMENT, or a trailer's number:
         APT 5, #APT 5B, APT REAR, TRLR LOT 5, MOBILE HOME 5. The 10 TRAILER ST is

@@ -1,6 +1,6 @@
--- 32_sample_store_links.sql: draw 40 links between a store and its company for an outside check (leg N2, question Q157).
+-- 32_sample_store_links.sql: draw 50 links between a store and its company for an outside check (leg N2, question Q157).
 
--- Why: the links of rulings R31, R32, R37 and R43 are made by rules, and the tests only show that the rules do what they say.
+-- Why: the links of rulings R31, R32, R37, R43 and R44 are made by rules, and the tests only show that the rules do what they say.
 -- Whether a store really belongs to the company needs somebody who looks it up. Since Dec 25, 2026 that is an AI that is
 -- not one of our own models, with a few wrong links mixed in to show that it notices them.
 --

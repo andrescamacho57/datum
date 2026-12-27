@@ -27,7 +27,7 @@
 --   - a tax account whose site address does not begin with a house number, or
 --     says VARIOUS. Nobody can find it
 --
--- document_number is filled on a CONFIRMED link only (rulings R31, R32 and R43). An
+-- document_number is filled on a CONFIRMED link only (rulings R31, R32, R43 and R44). An
 -- AMBIGUOUS or NO_MATCH row stays, without a company, because the record is
 -- still true: a business by that name is on record there.
 --
@@ -62,7 +62,7 @@ permit_links as (
 ),
 
 account_links as (
-    -- An account that ruling R43 settled takes its company from there.
+    -- An account that ruling R43 or R44 settled takes its company from there.
     select
         l.source_record_id,
         coalesce(max(s.link_status), max(l.link_status)) as link_status,
@@ -236,7 +236,7 @@ owners as (
     where (document_number is null or is_by_its_shop) and owner_name is not null
     -- An account with a company shows the company's own name, never the owner's
     -- line of the roll: some counties type a contact person behind it.
-    -- Ruling R43 is the exception: there the line is a shop's name, and it has to pass
+    -- Rulings R43 and R44 are the exception: there the line is a shop's name, and it has to pass
     -- the same proofs.
 ),
 
@@ -335,7 +335,7 @@ records as (
         ),
         -- The store's name needs an owner that is a business as well. A person who
         -- owns a store is a person (ruling R19), as with the trade names of leg F1.
-        -- Under ruling R43 the owner's name IS the shop's, and people know the shop by it.
+        -- Under rulings R43 and R44 the owner's name IS the shop's, and people know the shop by it.
         a.street,
         a.city,
         a.zip5,

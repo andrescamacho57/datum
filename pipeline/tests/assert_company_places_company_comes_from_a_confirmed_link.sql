@@ -2,7 +2,7 @@
 -- assert_company_places_company_comes_from_a_confirmed_link.sql: a SINGULAR
 -- test (returns the BAD rows; zero rows = PASS).
 --
--- The rule (CLAUDE.md rule 3, rulings R31, R32 and R43): a place names a company
+-- The rule (CLAUDE.md rule 3, rulings R31, R32, R43 and R44): a place names a company
 -- exactly when its record has a CONFIRMED link, and then it names that one. An
 -- AMBIGUOUS record that named one of its candidates would send a reader to the
 -- wrong company. A mart without any place, or without any company, is bad too:
