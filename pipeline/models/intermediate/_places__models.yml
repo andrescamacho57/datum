@@ -767,6 +767,36 @@ unit_tests:
           - {account_key: H76, owner_name: 'WREN DEPOT INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: '88 AGENT ST STE 900', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # and one to another
           - {account_key: H77, owner_name: 'WREN DEPOT OCALA', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: '88 AGENT ST STE 900', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # one bill is too few for this suite
           - {account_key: H78, owner_name: 'WREN DEPOT OCALA', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: '88 AGENT ST', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # without a suite the line fits all three
+          - {account_key: H79, owner_name: 'HERON YARD INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'P.O. DRW 1111', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # a word for a box that no list knows
+          - {account_key: H80, owner_name: 'HERON YARD INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'P.O. DRW 1111', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # a word for a box that no list knows
+          - {account_key: H81, owner_name: 'HERON YARD INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'P.O. DRW 1111', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # a word for a box that no list knows
+          - {account_key: H82, owner_name: 'HERON YARD DESTIN', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'P.O. DRW 1111', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the whole line is the same
+          - {account_key: H83, owner_name: 'HERON YARD DESTIN', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'P.O. DRW 9999', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # and here its number is not
+          - {account_key: H84, owner_name: 'HERON YARD INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'C/O AD VALOREM TAX DEPT', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # a department is nobody, behind C/O too
+          - {account_key: H85, owner_name: 'HERON YARD INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'C/O AD VALOREM TAX DEPT', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # a department is nobody, behind C/O too
+          - {account_key: H86, owner_name: 'HERON YARD INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'C/O AD VALOREM TAX DEPT', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # a department is nobody, behind C/O too
+          - {account_key: H87, owner_name: 'HERON YARD DESTIN', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'C/O AD VALOREM TAX DEPT', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # so this one stays open
+          - {account_key: H88, owner_name: 'CRANEMART INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 14', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # three bills of one company
+          - {account_key: H89, owner_name: 'CRANEMART INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 14', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # three bills of one company
+          - {account_key: H90, owner_name: 'CRANEMART INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 14', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # three bills of one company
+          - {account_key: H91, owner_name: 'CRANE-MART STORES EAST LP', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 14', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # and one of a sister that writes the brand with a space
+          - {account_key: H92, owner_name: 'CRANEMART #12', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 14', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # so the sign does not say whose store it is
+          - {account_key: H93, owner_name: 'STONE BROTHERS INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 15', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the same with an abbreviation
+          - {account_key: H94, owner_name: 'STONE BROTHERS INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 15', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the same with an abbreviation
+          - {account_key: H95, owner_name: 'STONE BROTHERS INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 15', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the same with an abbreviation
+          - {account_key: H96, owner_name: 'STONE BROS EAST LLC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 15', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the sister
+          - {account_key: H97, owner_name: 'STONE BROTHERS #12', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 15', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # so this one stays open
+          - {account_key: H98, owner_name: 'WRENMART INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 16', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # three bills of one company
+          - {account_key: H99, owner_name: 'WRENMART INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 16', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # three bills of one company
+          - {account_key: H100, owner_name: 'WRENMART INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 16', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # three bills of one company
+          - {account_key: H101, owner_name: 'WRENMART EXPRESS #12', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 16', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # WREN MART EXPRESS LLC fits better, at another address
+          - {account_key: H102, owner_name: 'WRENMART EXPRESSWAY', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 16', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # EXPRESSWAY is another word than EXPRESS
+          - {account_key: H103, owner_name: 'SILVERADO WASTE INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 17', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # three bills of one company
+          - {account_key: H104, owner_name: 'SILVERADO WASTE INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 17', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # three bills of one company
+          - {account_key: H105, owner_name: 'SILVERADO WASTE INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 17', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # three bills of one company
+          - {account_key: H106, owner_name: 'SILVERADO WASTE INC NAPLES #5', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 17', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # a town and a store number behind the legal name
+          - {account_key: H107, owner_name: 'SILVERADO WASTE INC MIAMI BEACH #5', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 17', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # another company, and a store number
+          - {account_key: H108, owner_name: 'SILVERADO WASTE INC OCALA E LL', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 17', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # the county cut it, so a second legal word can be lost
       - input: ref('given_names')
         rows:
           - {given_name: MARIA}
@@ -787,6 +817,14 @@ unit_tests:
           - {document_number: K13, name_key: 'GRAY WASTE INC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Atlanta, principal_state: GA, principal_zip: '30349'}
           - {document_number: K14, name_key: 'GRAY WASTE INC MIAMI', status_code: I, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Atlanta, principal_state: GA, principal_zip: '30349'}
           - {document_number: K15, name_key: 'WREN DEPOT INC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Atlanta, principal_state: GA, principal_zip: '30349'}
+          - {document_number: K16, name_key: 'CRANEMART INC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Atlanta, principal_state: GA, principal_zip: '30349'}
+          - {document_number: K17, name_key: 'CRANE MART STORES EAST LP', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Atlanta, principal_state: GA, principal_zip: '30349'}
+          - {document_number: K18, name_key: 'STONE BROTHERS INC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Atlanta, principal_state: GA, principal_zip: '30349'}
+          - {document_number: K19, name_key: 'STONE BROS EAST LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Atlanta, principal_state: GA, principal_zip: '30349'}
+          - {document_number: K20, name_key: 'WRENMART INC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Atlanta, principal_state: GA, principal_zip: '30349'}
+          - {document_number: K21, name_key: 'WREN MART EXPRESS LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Atlanta, principal_state: GA, principal_zip: '30349'}
+          - {document_number: K22, name_key: 'SILVERADO WASTE INC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Atlanta, principal_state: GA, principal_zip: '30349'}
+          - {document_number: K23, name_key: 'SILVERADO WASTE INC MIAMI BEACH', status_code: I, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Atlanta, principal_state: GA, principal_zip: '30349'}
     expect:
       rows:
           - {source_record_id: H01, document_number: K01, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
@@ -867,6 +905,36 @@ unit_tests:
           - {source_record_id: H76, document_number: K15, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
           - {source_record_id: H77, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
           - {source_record_id: H78, document_number: K15, link_status: CONFIRMED, matched_on: brand_tax_office, link_reason: brand_tax_office}
+          - {source_record_id: H79, document_number: K07, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H80, document_number: K07, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H81, document_number: K07, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H82, document_number: K07, link_status: CONFIRMED, matched_on: brand_tax_office, link_reason: brand_tax_office}
+          - {source_record_id: H83, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: H84, document_number: K07, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H85, document_number: K07, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H86, document_number: K07, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H87, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: H88, document_number: K16, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H89, document_number: K16, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H90, document_number: K16, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H91, document_number: K17, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H92, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: H93, document_number: K18, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H94, document_number: K18, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H95, document_number: K18, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H96, document_number: K19, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H97, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: H98, document_number: K20, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H99, document_number: K20, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H100, document_number: K20, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H101, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: H102, document_number: K20, link_status: CONFIRMED, matched_on: brand_tax_office, link_reason: brand_tax_office}
+          - {source_record_id: H103, document_number: K22, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H104, document_number: K22, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H105, document_number: K22, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H106, document_number: K22, link_status: CONFIRMED, matched_on: brand_tax_office, link_reason: brand_tax_office}
+          - {source_record_id: H107, document_number: K22, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs}
+          - {source_record_id: H108, document_number: K22, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs}
 
   - name: food_permit_links_follow_ruling_r32
     description: >
@@ -892,6 +960,7 @@ unit_tests:
           - {permit_number: P13, store_type_code: '101', store_name: 'SIERRA KITCHEN',           street: '600 Fir St',              city: Tampa, zip5: '33601', county_name: Hillsborough, owner_key: '8',  source_file: fdacs_food_permits_2026-12-24.csv.gz}   # the account there has no confirmed company
           - {permit_number: P14, store_type_code: '101', store_name: 'MIKE DELI INC',            street: '2 Bay St',                city: Tampa, zip5: '33601', county_name: Hillsborough, owner_key: '9',  source_file: fdacs_food_permits_2026-12-24.csv.gz}   # a legal name nobody has
           - {permit_number: P15, store_type_code: '101', store_name: 'TANGO CAFE',               street: '700 Yew St',               city: Tampa, zip5: '33601', county_name: Hillsborough, owner_key: '10',  source_file: fdacs_food_permits_2026-12-24.csv.gz}   # its tax account has a company by ruling R37 only
+          - {permit_number: P16, store_type_code: '101', store_name: 'UNIFORM CAFE',               street: '800 Yew St',               city: Tampa, zip5: '33601', county_name: Hillsborough, owner_key: '11',  source_file: fdacs_food_permits_2026-12-24.csv.gz}   # and by ruling R41 only
       - input: ref('stg_tax_roll__accounts')
         rows:
           - {account_key: T02, county_number: '39', owner_name: 'OSCAR RETAIL INC', store_name: 'OSCARS MARKET', street: '11112 SAN JOSE BLVD 8'}
@@ -903,6 +972,7 @@ unit_tests:
           - {account_key: T11, county_number: '39', owner_name: 'WAWA FLORIDA LLC', store_name: null,            street: '501 OAK AVE'}
           - {account_key: T13, county_number: '39', owner_name: 'SIERRA KITCHEN', store_name: null,              street: '600 FIR ST'}
           - {account_key: T15, county_number: '39', owner_name: 'TANGO CAFE', store_name: null,                  street: '700 YEW ST'}
+          - {account_key: T16, county_number: '39', owner_name: 'UNIFORM CAFE', store_name: null,                street: '800 YEW ST'}
       - input: ref('int_tax_account_links')
         rows:
           - {source_record_id: T02, document_number: C02, link_status: CONFIRMED, matched_on: name_address}
@@ -914,6 +984,7 @@ unit_tests:
           - {source_record_id: T11, document_number: C10, link_status: CONFIRMED, matched_on: name_address}
           - {source_record_id: T13, document_number: C13, link_status: AMBIGUOUS, matched_on: null}
           - {source_record_id: T15, document_number: C10, link_status: CONFIRMED, matched_on: brand_tax_mail}
+          - {source_record_id: T16, document_number: C10, link_status: CONFIRMED, matched_on: brand_tax_office}
       - input: ref('florida_counties')
         rows:
           - {county_number: '39', county_name: Hillsborough}
@@ -951,6 +1022,7 @@ unit_tests:
           - {source_record_id: P13, document_number: null, link_status: NO_MATCH,  matched_on: null,         link_reason: no_company_found}
           - {source_record_id: P14, document_number: null, link_status: NO_MATCH,  matched_on: null,         link_reason: no_company_found}
           - {source_record_id: P15, document_number: null, link_status: NO_MATCH,  matched_on: null,         link_reason: no_company_found}
+          - {source_record_id: P16, document_number: null, link_status: NO_MATCH,  matched_on: null,         link_reason: no_company_found}
 
   - name: food_permit_links_edges_of_ruling_r32
     description: >

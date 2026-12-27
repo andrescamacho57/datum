@@ -39,9 +39,9 @@ with accounts as (
         not {{ is_florida('mail_state') }}           as is_mailed_outside_florida,
         {{ exact_street('mail_street') }}            as mail_street_key,
         {{ unit_of_street('mail_street') }}          as mail_unit,
-        -- Where the bill goes, for ruling R41 only: a street, a post office box, or
-        -- a line that names only who receives it, as C/O WILDE & FRANKO does.
-        coalesce(mail_street_key, {{ box_or_receiver('mail_street') }}) as bill_goes_to,
+        -- Where the bill goes, for ruling R41 only: a street, a post office box, who
+        -- receives it, as in C/O WILDE & FRANKO, or any other line with a number.
+        coalesce(mail_street_key, {{ mail_place('mail_street') }}) as bill_goes_to,
         {{ words_of_name(name_key('owner_name')) }}  as account_words,
         owner_name
     from {{ ref('stg_tax_roll__accounts') }}
@@ -63,6 +63,7 @@ head_offices as (
         regexp_replace(regexp_replace(name_key, '^THE ', ''),
             '( ((OF )?(USA|U S A|US|U S|NORTH AMERICA|AMERICA|FLORIDA|FLA|FL)|{{ legal_suffixes() }}))+$', '') as brand,
         {{ words_of_name('brand') }}                 as brand_words,
+        replace({{ spelled_words('brand') }}, ' ', '') as brand_squashed,
         count(*) over (partition by brand)           as companies_of_the_brand
     from {{ ref('entity_lookup') }}
     where status_code = 'A'
@@ -158,6 +159,9 @@ settled_bills as (
         s.document_number,
         a.account_words,
         {{ words_of_name('c.name_key') }}            as registered_words,
+        {{ spelled_words('a.account_words') }}       as account_spelled,
+        {{ spelled_words('registered_words') }}      as registered_spelled,
+        {{ starts_of_name('account_spelled') }} || {{ starts_of_name('registered_spelled') }} as starts,
         a.bill_goes_to,
         a.mail_zip5,
         a.mail_unit,
@@ -177,6 +181,7 @@ bills_of_a_brand as (
         b.mail_unit,
         h.document_number,
         h.brand_words,
+        h.brand_squashed,
         h.whole_name,
         h.file_date
     from settled_bills as b
@@ -189,7 +194,7 @@ bills_of_a_brand as (
 
 offices_of_a_brand as (
     select
-        bill_goes_to, mail_zip5, document_number, brand_words, whole_name, file_date,
+        bill_goes_to, mail_zip5, document_number, brand_words, brand_squashed, whole_name, file_date,
         count(*)                                     as stores,
         count_if(mail_unit is null)                  as stores_without_a_unit
     from bills_of_a_brand
@@ -208,15 +213,17 @@ tax_offices as (
     -- Not when the same office gets the bills of a sister company whose name begins
     -- with the brand too: IBIS KITCHEN, INC. and IBIS KITCHEN OF OHIO, LLC. A store's
     -- sign does not say which of them runs it. The county and the state can write the
-    -- sister's name differently, so both are read. One stray bill in fifty is let pass.
+    -- sister's name differently, so both are read, and spaces and abbreviations do not
+    -- count: CRANE-MART STORES EAST is a sister of CRANEMART. One stray bill in fifty
+    -- is let pass.
     select
-        o.bill_goes_to, o.mail_zip5, o.document_number, o.brand_words, o.whole_name, o.file_date, o.stores, o.stores_without_a_unit
+        o.bill_goes_to, o.mail_zip5, o.document_number, o.brand_words, o.brand_squashed, o.whole_name, o.file_date, o.stores, o.stores_without_a_unit
     from offices_of_a_brand as o
     left join settled_bills as b
         on  b.bill_goes_to = o.bill_goes_to
         and b.mail_zip5 = o.mail_zip5
         and b.document_number <> o.document_number
-        and (startswith(b.account_words, o.brand_words) or startswith(b.registered_words, o.brand_words))
+        and contains(b.starts, '|' || o.brand_squashed || '|')
     group by all
     having count(b.record_id) * 50 <= o.stores
 ),
@@ -225,8 +232,14 @@ at_a_tax_office as (
     select
         a.record_id,
         a.account_words,
+        a.name_may_be_cut,
+        n.record_id is null                          as is_by_whole_name,
         o.document_number,
-        o.brand_words
+        o.brand_words,
+        o.brand_squashed,
+        {{ spelled_words('a.account_words') }}       as account_spelled,
+        {{ starts_of_name('account_spelled') }}      as starts,
+        replace(account_spelled, ' ', '')            as account_squashed
     from accounts as a
     inner join tax_offices as o
         on  o.bill_goes_to = a.bill_goes_to
@@ -246,10 +259,11 @@ at_a_tax_office as (
       and (a.mail_unit is null or o.stores_without_a_unit + coalesce(u.stores, 0) >= 3)
       -- The name is a store's, or it begins with this company's whole legal name:
       -- ACME FOODS INC MANDARIN. A second legal word makes it another company, and
-      -- so does OF: ACME FOODS INC OF OHIO.
+      -- so does OF: ACME FOODS INC OF OHIO. A name that the county cut can have lost
+      -- such a word, so it has to be a store's.
       and (
           n.record_id is not null and (not endswith(a.account_words, ' CO ') or a.account_words = o.brand_words || 'CO ')
-          or startswith(a.account_words, o.whole_name)
+          or not a.name_may_be_cut and startswith(a.account_words, o.whole_name)
               and not regexp_like(' ' || substr(a.account_words, length(o.whole_name) + 1), '( OF|.* ({{ clear_legal_words() }}|PA|P A|PC|P C|PL|P L|LC|L C|L P|CO)) .*')
       )
     -- The longest brand speaks for the account, as in ruling R37.
@@ -257,11 +271,16 @@ at_a_tax_office as (
 ),
 
 names_of_others as (
-    -- The account's name as written is the whole name of another company, active or not.
+    -- The account's name is the whole name of another company, active or not, without
+    -- counting spaces, abbreviations or a store number behind a legal name.
     select distinct t.record_id
-    from at_a_tax_office as t
+    from (
+        select record_id, document_number, account_squashed as name from at_a_tax_office
+        union
+        select record_id, document_number, regexp_replace(account_squashed, '[0-9]+$', '') from at_a_tax_office where is_by_whole_name
+    ) as t
     inner join {{ ref('entity_lookup') }} as c
-        on  {{ words_of_name('c.name_key') }} = t.account_words
+        on  replace({{ spelled_words('c.name_key') }}, ' ', '') = t.name
         and c.document_number <> t.document_number
 ),
 
@@ -272,9 +291,9 @@ by_tax_office as (
     from at_a_tax_office as t
     left join names_of_others as x on x.record_id = t.record_id
     left join head_offices as h
-        on  split_part(h.brand_words, ' ', 2) = split_part(t.account_words, ' ', 2)
-        and startswith(t.account_words, h.brand_words)
-        and length(h.brand_words) > length(t.brand_words)
+        on  left(h.brand_squashed, 4) = left(t.account_squashed, 4)
+        and length(h.brand_squashed) > length(t.brand_squashed)
+        and (contains(t.starts, '|' || h.brand_squashed || '|') or t.name_may_be_cut and startswith(h.brand_squashed, t.account_squashed))
     where x.record_id is null
     group by t.record_id
     having count(distinct t.document_number) = 1 and count(h.brand_words) = 0

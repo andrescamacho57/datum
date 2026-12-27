@@ -527,25 +527,45 @@
 {%- endmacro %}
 
 
-{% macro box_or_receiver(column) -%}
+{% macro spelled_words(name_key) -%}
+    {#- words_of_name() with the abbreviations of spell_out() written out and one space
+        between two words, for the macro starts_of_name(). -#}
+    trim(regexp_replace({{ spell_out(words_of_name(name_key)) }}, ' +', ' '))
+{%- endmacro %}
+
+
+{% macro starts_of_name(spelled_words) -%}
+    {#- Every start of a name that ends with a whole word, without spaces and between
+        two |, so that the ways to put spaces are one: CRANE MART EAST gives
+        |CRANE|CRANEMART|CRANEMARTEAST|, and CRANEMART is one of its starts. CRANEM is
+        none. It counts eight words and then the whole name. -#}
+    {%- set ns = namespace(start='', all="'|'") -%}
+    {%- for n in range(1, 9) -%}
+        {%- set ns.start = ns.start ~ (' || ' if n > 1 else '') ~ "split_part(" ~ spelled_words ~ ", ' ', " ~ n ~ ")" -%}
+        {%- set ns.all = ns.all ~ ' || ' ~ ns.start ~ " || '|'" -%}
+    {%- endfor -%}
+    {{ ns.all }} || replace({{ spelled_words }}, ' ', '') || '|'
+{%- endmacro %}
+
+
+{% macro mail_place(column) -%}
     {#- Where a mailing line WITHOUT a street sends the mail (ruling R41):
           P.O. BOX 460189, POST OFFICE BOX 460189, POB 460189   BOX|460189
           PO BOX 460189 DEPT 5   BOX|460189DEPT5, because a big office sorts by it
-          PO DRAWER 12           DRAWER|12
-          C/O WILDE & FRANKO     NAME|WILDE FRANKO, who receives it. So does ATTN
-        NULL for all that tells no place: ATTN: PROPERTY TAX DEPT names a department and
-        nobody's office, RURAL ROUTE 3 BOX 10 needs its route, COUNTY ROAD 5 its number. -#}
+          C/O WILDE & FRANKO     NAME|WILDE FRANKO, who receives it
+          any other line with a number   LINE| and the whole of it, number included:
+                                 PO DRAWER 12, MAILSTOP 12, RURAL ROUTE 3 BOX 10
+        NULL for a line that has no number and names no receiver, as ATTN: PROPERTY TAX
+        DEPT, and for C/O with a department behind it: every company has one. -#}
     {%- set key = name_key(column) -%}
-    {%- set box = "(P ?O ?B(OX)?|((P ?O|POST OFFICE|POSTAL) )?(BOX|BX|LOCK ?BOX|DRAWER|DRWR))" -%}
-    {%- set receiver = "trim(regexp_substr(regexp_replace(" ~ key ~ ", '^((C O|CO|ATTN|ATTENTION) )+', ''), '^[A-Z][A-Z ]{7,}'))" -%}
-    {%- set department = "PROPERTY|PERSONAL|TANGIBLE|BUSINESS|REAL|ESTATE|TAX|TAXES|TAXATION|STATE|LOCAL|DEPT|DEPARTMENT|DIVISION|OFFICE|OFFICES|ACCOUNT|ACCOUNTS|ACCOUNTING|PAYABLE|BILLING|BILL|BILLS|INVOICE|INVOICES|PROCESSING|PAYROLL|FINANCE|FINANCIAL|TREASURY|LEGAL|COMPLIANCE|LEASE|LEASING|LICENSE|LICENSES|LICENSING|FACILITIES|STORE|STORES|RETAIL|CORPORATE|CORPORATION|CORP|HEADQUARTERS|HQ|GENERAL|SHARED|SERVICE|SERVICES|CENTER|ADMIN|ADMINISTRATION|ADMINISTRATIVE|MANAGEMENT|MANAGER|DIRECTOR|CONTROLLER|COMPTROLLER|PRESIDENT|OWNER|CFO|VP|MAIL|STOP|CODE|MS|SUITE|STE|FLOOR|FL|UNIT|BUILDING|BLDG|ROOM|RM|ATTN|ATTENTION|C O|CO|THE|OF|AND|OR|FOR|TO" -%}
+    {%- set box = "(([A-Z ]* )?(P ?O ?B|(P ?O|POST OFFICE) BOX)|BOX)( NO| NUMBER)? ?([0-9].*)" -%}
+    {%- set receiver = "trim(regexp_substr(regexp_replace(" ~ key ~ ", '^C O ', ''), '^[A-Z][A-Z ]{7,}'))" -%}
     case
-        when regexp_like({{ key }}, '([A-Z ]* )?{{ box }} ?((NO|NUMBER) )?[A-Z]{0,2} ?[0-9].*')
-            then iff(regexp_like({{ key }}, '([A-Z ]* )?((P ?O|POST OFFICE|POSTAL) )?(DRAWER|DRWR) ?[^ ].*'), 'DRAWER|', 'BOX|')
-                || replace(regexp_replace({{ key }}, '^([A-Z ]* )?{{ box }} ?((NO|NUMBER) )?([A-Z]{0,2} ?[0-9].*)$', '\\9'), ' ', '')
-        when regexp_like({{ key }}, '(.* )?{{ box }}( .*)?') then null
-        when regexp_like({{ receiver }}, '((({{ department }}) )*({{ department }}))|(.* )?(ROAD|RD|ROUTE|RTE|HIGHWAY|HWY|INTERSTATE|STREET|ST|AVENUE|AVE|BOULEVARD|BLVD|PARKWAY|PKWY|FREEWAY|FWY|TURNPIKE|PIKE|LOOP)') then null
-        else 'NAME|' || nullif({{ receiver }}, '')
+        when regexp_like({{ key }}, '{{ box }}')
+            then 'BOX|' || replace(regexp_replace({{ key }}, '^{{ box }}$', '\\6'), ' ', '')
+        when startswith({{ key }}, 'C O ') and not regexp_like({{ key }}, '(.* )?(DEPT|DEPARTMENT|DIVISION|OFFICE|ACCOUNTS?|ACCOUNTING|ACCTS?|PAYABLE|PROPERTY|PROP|TAX|TAXES|AD VALOREM)( .*)?')
+            then 'NAME|' || nullif({{ receiver }}, '')
+        when regexp_like({{ key }}, '.*[0-9].*') then 'LINE|' || {{ key }}
     end
 {%- endmacro %}
 
