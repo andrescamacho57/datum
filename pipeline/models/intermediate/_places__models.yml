@@ -875,6 +875,11 @@ unit_tests:
           - {account_key: H184, owner_name: 'TEAL ELEVEN INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 48', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # three bills of the only active company by this name
           - {account_key: H185, owner_name: 'TEAL ELEVEN INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 48', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # three bills of the only active company by this name
           - {account_key: H186, owner_name: 'TEAL ELEVEN INC STORE 37088', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 48', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # an inactive company had the same name, and that is no reason to leave it open
+          - {account_key: H187, owner_name: 'PIPIT FOODS INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 49', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # three bills of one company
+          - {account_key: H188, owner_name: 'PIPIT FOODS INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 49', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # three bills of one company
+          - {account_key: H189, owner_name: 'PIPIT FOODS INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 49', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # three bills of one company
+          - {account_key: H190, owner_name: 'PIPIT FOODS CO OF FLORIDA', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 49', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # a sister whose legal word is only CO
+          - {account_key: H191, owner_name: 'PIPIT FOODS #12', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 49', mail_city: HOUSTON, mail_state: TX, mail_zip5: '77056', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # so this one stays open
       - input: ref('given_names')
         rows:
           - {given_name: MARIA}
@@ -935,6 +940,8 @@ unit_tests:
           - {document_number: K53, name_key: 'SCOTER WASTE INC OF FLORIDA', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Atlanta, principal_state: GA, principal_zip: '30349'}
           - {document_number: K54, name_key: 'TEAL ELEVEN INC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Atlanta, principal_state: GA, principal_zip: '30349'}
           - {document_number: K55, name_key: 'TEAL ELEVEN INC', status_code: I, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Atlanta, principal_state: GA, principal_zip: '30349'}
+          - {document_number: K56, name_key: 'PIPIT FOODS INC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Atlanta, principal_state: GA, principal_zip: '30349'}
+          - {document_number: K57, name_key: 'PIPIT FOODS CO OF FLORIDA', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Atlanta, principal_state: GA, principal_zip: '30349'}
     expect:
       rows:
           - {source_record_id: H01, document_number: K01, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
@@ -1125,6 +1132,11 @@ unit_tests:
           - {source_record_id: H184, document_number: K54, link_status: CONFIRMED, matched_on: name_both_outside_florida, link_reason: name_both_outside_florida}
           - {source_record_id: H185, document_number: K54, link_status: CONFIRMED, matched_on: name_both_outside_florida, link_reason: name_both_outside_florida}
           - {source_record_id: H186, document_number: K54, link_status: CONFIRMED, matched_on: brand_tax_office, link_reason: brand_tax_office}
+          - {source_record_id: H187, document_number: K56, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H188, document_number: K56, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H189, document_number: K56, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: H190, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
+          - {source_record_id: H191, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_with_this_name}
 
   - name: food_permit_links_follow_ruling_r32
     description: >

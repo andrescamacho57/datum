@@ -224,7 +224,7 @@ bills_by_their_name as (
     left join settled as s on s.record_id = a.record_id
     where s.record_id is null
       and a.mail_zip5 is not null
-      and regexp_like(a.written_key, '.+ ({{ clear_legal_words() }})( .*)?')
+      and regexp_like(a.written_key, '.+ ({{ legal_suffixes() }})( .*)?')
 ),
 
 tax_offices as (
