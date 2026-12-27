@@ -8,7 +8,7 @@
 <h2>{{ brand.heading }}</h2>
 {{ rows(brand.shops) }}
 {% if brand.leader %}<ul class="choices list-leader">
-<li><a href="/company/{{ brand.leader.document_number }}?from={{ token }}"><span class="choice-street as-recorded">{{ brand.leader.name.text }}</span><span class="choice-place">{{ w.BRAND_LEADER }}</span></a></li>
+<li><a href="/company/{{ brand.leader.document_number }}?from={{ token }}"><span class="choice-street as-recorded">{{ brand.leader.name.text }}</span><span class="choice-place">{{ w.BRAND_LEADER }}{% if brand.leader.status and brand.leader.status.text != w.ACTIVE_TAG %} ({{ brand.leader.status.text }}){% endif %}</span></a></li>
 </ul>
 {% endif %}{% if brand.more %}<details class="fold"><summary>{{ brand.more_line }}</summary>
 {{ rows(brand.more) }}{% if brand.not_listed %}<p class="note">{{ brand.not_listed }}</p>{% endif %}
