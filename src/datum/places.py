@@ -527,6 +527,8 @@ def with_sites(backend: PlacesBackend, pool: list[Candidate], business_name: str
         if site.document_number:
             by_company.setdefault(site.document_number, []).append(site)
 
+    nobodys = tuple(site for site in by_typed_name if add_companies and not site.document_number and (not typed.is_given or typed.step_of_company(site) < 2 or site.here))
+
     in_pool = {candidate.company.document_number for candidate in pool}
     most_sites_first = sorted(by_company, key=lambda number: (not any(typed.step_of_company(site) < 2 for site in by_company[number]), -len(by_company[number]), number))
     missing = [number for number in most_sites_first if add_companies and number not in in_pool][:MOST_ADDED]
@@ -541,7 +543,6 @@ def with_sites(backend: PlacesBackend, pool: list[Candidate], business_name: str
         again = reorder(ordered)
         ordered, by_location = again.pool, again.by_location
         if place_compared(city, zip_code, street) or whole_road(street):
-            nobodys = tuple(site for site in by_typed_name if not site.document_number and (typed.step_of_company(site) < 2 or site.here)) if typed.is_given else ()
             ordered = fitting_first(backend, Found(ordered, {}, without_a_company=nobodys, by_name={number: tuple(found) for number, found in by_company.items()}, measured_from=typed.measured_from), business_name, city, zip_code, street)
     shown = [candidate.company.document_number for candidate in ordered[:SHORTLIST_SIZE]]
     of_shown = backend.of_companies(shown, city, zip_code) if shown else []
@@ -559,7 +560,7 @@ def with_sites(backend: PlacesBackend, pool: list[Candidate], business_name: str
         for site in nearest_first(of_rest, place_typed(backend, of_rest, city, zip_code, street), sign):
             unlisted[site.document_number] = unlisted.get(site.document_number, ()) + (site,)
     return Found(ordered, sites, len(read) < MOST_SITES, len(of_shown) < MOST_SITES, frozenset(candidate.company.document_number for candidate in added),
-                 tuple(site for site in by_typed_name if add_companies and not site.document_number and (not typed.is_given or typed.step_of_company(site) < 2 or site.here)),
+                 nobodys,
                  {number: tuple(found) for number, found in by_company.items()}, unlisted, typed.measured_from)
 
 
@@ -1052,8 +1053,8 @@ def fitting_first(backend: PlacesBackend, found: Found, business_name: str, city
 
     def group(candidate: Candidate) -> int:
         fit = fits[candidate.company.document_number]
-        return group_with_namesakes(label_group((fit.name, place_that_fits(read, candidate, fit, city, zip_code, street)), candidate, business_name), candidate, namesakes, business_name)
-    namesakes = namesakes_first(found, business_name)
+        return group_with_namesake((fit.name, place_that_fits(read, candidate, fit, city, zip_code, street)), candidate, business_name, found, namesake)
+    namesake = namesake_of_a_location(found, business_name, city)
     in_front = on_the_road_first(backend, sorted(found.pool, key=group), group, read, typed, business_name)
     return nearest_of_one_registration(in_front, group, read, typed, business_name) if len(places) < MOST_SITES else in_front      # with some of the sites unread, nobody can say which is the nearest
 
@@ -1063,32 +1064,38 @@ def letters_of(name: str) -> str:
     return core_key(name).replace(" ", "")
 
 
-def goes_by_exactly(candidate: Candidate, letters: str) -> bool:
-    return letters in map(letters_of, [candidate.company.entity_name, *([candidate.trade_name.trade_name] if candidate.trade_name else [])])
+def goes_by_exactly(found: Found, candidate: Candidate, business_name: str) -> bool:
+    """True when the typed name is a company's registered name, the trade name the search found, or the name of a location of its own, but for a legal ending."""
+    names = [candidate.company.entity_name, *([candidate.trade_name.trade_name] if candidate.trade_name else [])]
+    names += [name for site in found.by_name.get(candidate.company.document_number, ()) for record in site.records for name in (record.place_name, record.name_key)]     # name_key has no store number
+    return letters_of(business_name) in map(letters_of, names)
 
 
-def by_exactly_the_name(site: Site, letters: str) -> bool:
-    return any(record.name_key.replace(" ", "") == letters or letters_of(record.place_name) == letters or letters_of(STORE_NUMBER.sub("", record.place_name.upper())) == letters for record in site.records)
+def namesake_of_a_location(found: Found, business_name: str, city: str) -> str:
+    """The document number of the one active company registered under exactly the typed name, when a location by exactly that name is in the typed city and no record says whose it is (decision d68). "" when there is none, or more than one.
 
-
-def namesakes_first(found: Found, business_name: str) -> frozenset[str]:
-    """The active companies registered under exactly the typed name, when a location by exactly that name is in the typed place and its record names no company."""
+    Two shops in Ocala go by HERTZ, and their records name no company. TEAM HERTZ KARENZ has its
+    office in Ocala, so by name and place it stood in front of THE HERTZ CORPORATION.
+    """
     letters = letters_of(business_name)
-    if not letters or not any(by_exactly_the_name(site, letters) for site in found.without_a_company):
-        return frozenset()
-    return frozenset(candidate.company.document_number for candidate in found.pool if candidate.company.status_code == "A" and letters_of(candidate.company.entity_name) == letters)
+    if not city.strip() or not letters or not any(letters in map(letters_of, (record.place_name, record.name_key)) for site in found.without_a_company for record in site.records):
+        return ""
+    namesakes = [candidate.company.document_number for candidate in found.pool if candidate.company.status_code == "A" and letters_of(candidate.company.entity_name) == letters]
+    return namesakes[0] if len(namesakes) == 1 else ""
 
 
-def group_with_namesakes(group: int, candidate: Candidate, namesakes: frozenset[str], business_name: str) -> float:
-    if not namesakes or group < 2 and goes_by_exactly(candidate, letters_of(business_name)):
+def group_with_namesake(label: tuple[bool, bool | str | None], candidate: Candidate, business_name: str, found: Found, namesake: str) -> int:
+    """label_group(), with room for the namesake of a location: behind the companies that fit the place and go by exactly the typed name, and in front of all others. Its label doesn't change, because no record says that the location is its own."""
+    group = label_group(label, candidate, business_name)
+    if not namesake or group < 2 and goes_by_exactly(found, candidate, business_name):
         return group
-    return 1.5 if candidate.company.document_number in namesakes else group + 2
+    return 2 if candidate.company.document_number == namesake else 3 + group
 
 
-def a_namesake_is_meant(alone: str, found: Found, business_name: str) -> bool:
-    letters = letters_of(business_name)
-    lone = next(candidate for candidate in found.pool if candidate.company.document_number == alone)
-    return bool(letters) and not goes_by_exactly(lone, letters) and any(by_exactly_the_name(site, letters) for site in found.without_a_company)
+def passed_by_a_namesake(alone: str, found: Found, business_name: str, city: str) -> bool:
+    """True when the one company that a page would show alone has only a longer name, and the namesake of a location may be meant."""
+    namesake = namesake_of_a_location(found, business_name, city)
+    return namesake not in ("", alone) and not any(candidate.company.document_number == alone and goes_by_exactly(found, candidate, business_name) for candidate in found.pool)
 
 
 def on_the_road_first(backend: PlacesBackend, ordered: list[Candidate], group: Callable[[Candidate], int], found: Found, typed: Typed, business_name: str) -> list[Candidate]:

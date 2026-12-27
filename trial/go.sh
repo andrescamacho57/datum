@@ -6,7 +6,6 @@ export PYTHONPATH="$REPO/data/full-test/pkgs"
 export SIZE="${SIZE:-0.2}"; [ -f "$D/notes/known.csv" ] || "$PY" "$T/trial/build.py" "$D/notes"
 rm -rf "$D/code-main"; mkdir -p "$D/code-main"; git -C "$REPO" archive origin/main | tar -x -C "$D/code-main"
 "$PY" "$T/trial/run.py" "$D/notes" "$D/out" "$D/code-main" main
-"$PY" "$T/trial/run.py" "$D/notes" "$D/out" "$T" holds
-TOWN_WHOLE=equals "$PY" "$T/trial/run.py" "$D/notes" "$D/out" "$T" equals
-"$PY" "$T/trial/compare.py" "$D/out" main holds
-"$PY" "$T/trial/compare.py" "$D/out" main equals
+"$PY" "$T/trial/run.py" "$D/notes" "$D/out" "$T" new
+"$PY" "$T/trial/compare.py" "$D/out" main new
+"$PY" "$T/trial/compare.py" "$D/out" main

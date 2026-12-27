@@ -3,6 +3,14 @@ import collections, json, sys
 OUT, b, a = sys.argv[1:4]
 load = lambda t: {(x["set"], x["id"]): x for x in json.load(open(f"{OUT}/{t}.json"))}
 B, A = load(b), load(a)
+if sys.argv[4:] == ["need"]:
+    keys = [k for k in B if k[0] == "known" or B[k]["docs"] != A[k]["docs"] or B[k]["title"] != A[k]["title"] or B[k]["log"] or A[k]["log"] or A[k]["code"] != 200]
+    json.dump(keys, open(f"{OUT}/need.json", "w")); print(len(keys), "notes to search again, one at a time"); sys.exit()
+import os
+for X, t in ((B, b), (A, a)):
+    if os.path.exists(f"{OUT}/{t}-again.json"):
+        ms = {k: X[k]["ms"] for k in X}; X.update(load(t + "-again"))
+        for k in X: X[k]["ms"] = ms[k]
 first = lambda x: bool(x["docs"]) and x["docs"][0] in x["right"]
 five = lambda x: bool(set(x["docs"][:5]) & set(x["right"]))
 print(f"\n##### {b} -> {a}")
@@ -20,6 +28,6 @@ def show(t, ks, n):
     for k in ks:
         seen[k[0]] += 1
         if seen[k[0]] <= n: print(f"  {k[0]} \"{B[k]['typed']}\" right {B[k]['right'][:3]} | {B[k]['title']} {B[k]['names'][:3]} -> {A[k]['title']} {A[k]['names'][:3]}")
-show("WORSE", W, 25); show("BETTER", G, 6); show("CHANGED", C, 6)
+show("WORSE", W, 40); show("BETTER", G, 12); show("CHANGED", C, 8)
 print("\nKNOWN")
 for k in sorted((k for k in B if k[0] == "known"), key=lambda k: int(k[1][1:])): print(f"  {B[k]['typed']}: {B[k]['title']} {B[k]['names']} -> {A[k]['title']} {A[k]['names']}")

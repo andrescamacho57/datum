@@ -3,7 +3,7 @@ import collections, csv, os, random, re, sys
 import psycopg
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from datum.name_lookup import core_key, town_key
-OUT = sys.argv[1]; os.makedirs(OUT, exist_ok=True); random.seed(26); N = float(os.environ.get("SIZE", "1"))
+OUT = sys.argv[1]; os.makedirs(OUT, exist_ok=True); random.seed(int(os.environ.get("SEED", "26"))); N = float(os.environ.get("SIZE", "1"))
 F = "id typed name city street zip_code name_with_zip right road".split()
 c = psycopg.connect("dbname=datum_dev", options="-c default_transaction_read_only=on")
 def write(name, rows):
