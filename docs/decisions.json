@@ -534,5 +534,13 @@
   "why": "Andres typed Target and their ZIP code, which has no Target. The card put one store in front, and theirs waited in the fold. On Dec 26, 2026 they saw a drawing with three stores on the card and said to build it for such chains. On all the store records, 1,500 made-up searches took a chain, a ZIP code without one of its stores, and a person at the address of a random business there who means the store closest to them. That store stood on the card without a tap in 78 of 100 searches before, and in 92 of 100 with the list. For 1,500 searches with a city it was 59 before and 71 with the list.",
   "status": "Approved",
   "revisit": "When contractors still open the fold to find their store, or when Andres decides how a page shows a brand whose every store is a company of its own."
+ },
+ {
+  "id": "d68",
+  "date": "Dec 26, 2026",
+  "decision": "Two rules for a chain typed with a city. First, a city typed behind a name, which the model left in the name, is taken off the end when a location by the rest of the name is on record in exactly that city, and when no company or location goes by exactly the whole. The words OF, IN and AT between the two don't count, so a company named BEST BUY OF OCALA keeps \"Best Buy Ocala\" whole. Only a location bears it out. A company's own address doesn't, because the search finds such a company by either reading. Nothing is taken off when the model read a city or a street. Second, when a location in the typed city goes by exactly the typed name and no record says whose it is, the one active company registered under exactly that name comes before the companies with longer names, and none of those is shown alone. A company in or near the typed place that goes by the very name itself, or has a location that does, stays in front of it. When two or more active companies are registered under the name, nobody moves. No label changes, and the page doesn't say that the location belongs to the company.",
+  "why": "\"Hertz Ocala\" was read as one name in 5 of 5 tries, and the page put a small company in Ocala with a longer name first. With a comma, so that the city was read, the small company still came first, because both shops in Ocala have no company on their records. Andres answered yes on Dec 26, 2026, on the condition that no saved search gets worse.",
+  "status": "Approved",
+  "revisit": "When a contractor's search loses a word of its name to a city, or when the first company turns out not to run the shop in the typed city."
  }
 ]
