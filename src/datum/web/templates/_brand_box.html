@@ -1,0 +1,23 @@
+{% import "_links.html" as links with context %}{# The box above the list (decision d69): the locations by the typed name in or near the typed place, each with the company of its own record.
+   A row with a company opens its report with that location first. The list below keeps its order, and its first company has the last row. #}
+{% macro row(shop) %}<span class="{{ "choice-street" if shop.site.company else "row-name as-recorded" }}">{{ w.title_case(shop.site.street.text) }}</span><span class="choice-place as-recorded">{% if shop.site.place %}{{ w.place_title_case(shop.site.place.text) }} · {% endif %}{{ shop.site.name.text }}</span>{% if shop.site.zip_note %}<span class="choice-place">{{ shop.site.zip_note }}</span>{% endif %}<span class="choice-company">{% if shop.site.company %}{{ w.BRAND_COMPANY }} <span class="as-recorded">{{ shop.site.company.text }}</span>{% if not shop.active %} ({{ shop.site.status.text }}){% endif %}{% else %}{{ w.BRAND_NO_COMPANY }}{% endif %}</span>{% endmacro %}
+{% macro rows(shops) %}<ul class="choices">
+{% for shop in shops %}<li{% if not shop.site.company %} class="row"{% endif %}>{% if shop.site.company %}<a href="/company/{{ shop.site.document_number }}?from={{ token }}&amp;at={{ shop.at }}">{{ row(shop) }}</a>{% else %}{{ row(shop) }}{% endif %}</li>
+{% endfor %}</ul>{% endmacro %}
+<section class="chain-box">
+<h2>{{ brand.heading }}</h2>
+{{ rows(brand.shops) }}
+{% if brand.leader %}<ul class="choices list-leader">
+<li><a href="/company/{{ brand.leader.document_number }}?from={{ token }}"><span class="choice-street as-recorded">{{ brand.leader.name.text }}</span><span class="choice-place">{{ w.BRAND_LEADER }}</span></a></li>
+</ul>
+{% endif %}{% if brand.more %}<details class="fold"><summary>{{ brand.more_line }}</summary>
+{{ rows(brand.more) }}{% if brand.not_listed %}<p class="note">{{ brand.not_listed }}</p>{% endif %}
+</details>
+{% endif %}<p class="note">{{ w.BRAND_NOTE }}</p>
+<details class="fold more-sources"><summary>{{ w.LABEL_SOURCES }}</summary>
+{% for shop in brand.shops + brand.more %}{% for record in shop.site.records %}{{ links.record_source(record, w.title_case(shop.site.street.text)) }}
+{% endfor %}{% endfor %}{% for company in brand.companies %}<p class="source"><span class="which-record as-recorded">{{ company.name.text }}</span> {{ links.record_link(company.source, company.document_number, form="brand-" ~ company.document_number) }}<span class="fetched">{{ company.source.fetched_line }}</span></p>
+{% endfor %}</details>
+{% for company in brand.companies %}{{ links.sunbiz_form(company.source, company.document_number, form="brand-" ~ company.document_number) }}
+{% endfor %}</section>
+<h2 class="list-heading">{{ w.BOX_LIST }}</h2>
