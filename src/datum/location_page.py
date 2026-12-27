@@ -11,13 +11,14 @@ Only when there is none does it show the companies on the record of the brand's 
 by, and then it says that this record settles nothing.
 """
 
+import re
 from dataclasses import dataclass
 from typing import NamedTuple
 
 from datum.brand_box import BrandBox
-from datum.chain_box import at_one_address
-from datum.places import Found, Sign, Site, principal_lines
-from datum.search import Candidate, name_key
+from datum.chain_box import at_one_address, spelled
+from datum.places import Found, Site, principal_lines
+from datum.search import Candidate, Company, name_key, typed_words
 
 MOST_COMPANIES = 3                          # how many companies one page shows. Each costs the reads of a report
 
@@ -39,29 +40,37 @@ class Line(NamedTuple):
     zip5: str | None
 
 
-def uses_the_brand(candidate: Candidate, words: tuple[str, ...]) -> bool:
-    """True when its registered name or its active trade name begins with the typed words: CHICK-FIL-A MARSH LANDING PKWY does, and the landlord of the building doesn't."""
+def uses_the_brand(candidate: Candidate, brand: str) -> bool:
+    """True when its registered name or its active trade name begins with the typed words: CHICK-FIL-A MARSH LANDING PKWY does, and the landlord of the building doesn't.
+
+    Both names are read as typed ones, so AND, THE and apostrophes tell nothing apart.
+    """
+    def words(name: str) -> list[str]:
+        return typed_words(name_key(re.sub("['\u2019]", "", name)))
+
+    typed = words(brand)
     names = (candidate.company.entity_name, candidate.trade_name.trade_name if candidate.trade_name else "")
-    return bool(words) and any(tuple(name_key(name.replace("'", "")).split()[:len(words)]) == words for name in names)
+    return bool(typed) and any(words(name)[:len(typed)] == typed or spelled(name) == spelled(brand) for name in names if name)
+
+
+def gave_the_address(company: Company, site: Site) -> bool:
+    """True when its principal address is this location's. The page says so to a reader, so the state and the ZIP code have to agree too, or the town when one of the two has no ZIP code."""
+    zip5 = (company.principal_zip or "")[:5]
+    lines = [Line(street, company.principal_city, zip5) for street in principal_lines(company)]
+    return company.principal_state == "FL" and any(
+        at_one_address(line, record) and (zip5 == record.zip5 if zip5 and record.zip5 else bool(company.principal_city and record.city))
+        for line in lines for record in site.records)
 
 
 def companies_for(site: Site, box: BrandBox, found: Found) -> tuple[list[ShownCompany], bool]:
     """The companies of one location of the box, a local one that uses the brand first. Those of other locations only when nothing ties a company to this address.
 
-    The second value is True when several companies that use the brand gave this address, so that it says nothing about any of them.
+    The second value is True when several companies that use the brand gave this address, the one on the location's record included, so that it says nothing about any of them.
     """
-    words = Sign.read(box.name).words
     own = site.document_number
-
-    def is_at_the_address(candidate: Candidate) -> bool:
-        company = candidate.company
-        lines = [Line(street, company.principal_city, (company.principal_zip or "")[:5]) for street in principal_lines(company)]
-        return any(at_one_address(line, record) for line in lines for record in site.records)
-
-    local = [ShownCompany(candidate, "address") for candidate in found.pool
-             if candidate.company.document_number != own and candidate.company.status_code == "A" and uses_the_brand(candidate, words) and is_at_the_address(candidate)]
-    several = len(local) > 1
-    shown = [] if several else local
+    here = [candidate for candidate in found.pool if candidate.company.status_code == "A" and uses_the_brand(candidate, box.name) and gave_the_address(candidate.company, site)]
+    several = len(here) > 1
+    shown = [] if several else [ShownCompany(candidate, "address") for candidate in here if candidate.company.document_number != own]
     if own:
         shown.append(ShownCompany(box.companies[own], "record"))
     if shown:

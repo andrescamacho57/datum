@@ -128,7 +128,7 @@ GLANCE_LICENSES_ACTIVE = "{licenses}, current and active"
 GLANCE_LICENSES_INACTIVE = "{licenses}, inactive"
 OPEN_RECORD = "Open the state's own record"
 FOLD_CAN_MISS = "What this report can miss"                 # holds CONFIRMED_ONLY, which stood in view until decision d46
-BACK_TO_RESULTS = "Not the right company? Back to your results"
+BACK_TO_RESULTS = "Not the right company? Go back"
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 # --- A flag card ------------------------------------------------------------------------
@@ -668,9 +668,11 @@ LOCATION_BACK = "Back to the list"
 LOCATION_NAME = "On record as"
 LOCATION_ONE = "The company on record for this location"
 LOCATION_MANY = "The companies on record for this location"
+LOCATION_ADDRESS = "A company that uses this name and gave the state this address"
+LOCATION_ADDRESS_NOTE = "Datum matched no company to the location's own record. Your contract shows which company is your client."
 LOCATION_CHECK = "Your contract shows which company is your client."
 LOCATION_OPEN = "Its record does not settle which company runs it"
-LOCATION_OPEN_NOTE = "These companies are on record for other locations by this name. A separate company can run this one, and your contract shows which company is your client."
+LOCATION_OPEN_NOTE = "Each company below is on record for another location by this name. A separate company can run this one, and your contract shows which company is your client."
 LOCATION_SEVERAL = "More than one active company that uses this name gave the state this address, so the address alone does not show which one runs this location."
 LOCATION_WHY_RECORD = "Datum matched this location's record to this company."
 LOCATION_WHY_ADDRESS = "Gave the state this address as its principal address."

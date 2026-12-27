@@ -711,7 +711,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             for row, site in zip(brand_rows["shops"] + brand_rows["more"], brand.shops):
                 shown, several = companies_for(site, brand, found_sites)
                 pages[row["at"]] = LocationPicked(
-                    site=site_for_page(site, typed_zip=zip_code), settled=any(one.tie != "brand" for one in shown), several=several,
+                    site=site_for_page(site, typed_zip=zip_code), tie=shown[-1].tie, several=several,
                     companies=tuple(CompanyAtLocation(document_number=one.candidate.company.document_number, at=row["at"] if one.tie == "record" else "", why=why(one, site)) for one in shown))
             return pages
 

@@ -1460,12 +1460,12 @@ def test_the_report_page_opens_with_four_facts_that_agree_with_the_records_under
 
 
 def test_a_report_offers_the_way_back_to_the_results_only_when_a_search_led_to_it(browser):
-    line = '<p class="back" hidden><button type="button" class="as-link">Not the right company? Back to your results</button></p>\n<script src="/static/back.js" defer></script>'
+    line = '<p class="back" hidden><button type="button" class="as-link">Not the right company? Go back</button></p>\n<script src="/static/back.js" defer></script>'
     link = re.search(r'href="(/company/T26000000001\?from=[^"]+)"', browser.post("/search", data={"note": NOTE}).text).group(1)
     page = browser.get(link).text
     assert page.count(line) == 1 and "/results/" not in page               # decision d44: the page people send each other says nothing about where the list is
     for address in ("/company/" + fx.LIEN_COMPANY, "/company/" + fx.LIEN_COMPANY + "?from=not-a-real-token"):
-        assert "Back to your results" not in browser.get(address).text and "back.js" not in browser.get(address).text
+        assert "Not the right company?" not in browser.get(address).text and "back.js" not in browser.get(address).text
 
 
 def test_the_report_page_states_every_company_fact_and_cites_the_company_record(browser):
@@ -2579,7 +2579,7 @@ def test_the_privacy_page_names_every_thing_the_app_keeps_and_for_how_long(brows
     for sentence in ("sent to Anthropic's Claude API", "A ZIP code is read by Datum's own code.",
                      "The business name, city, ZIP code, street and unit read from your search are kept in the app's memory", "If that request fails, it is sent again, at most twice more.",
                      "Datum does not save what you typed, does not write it to a log and does not show it back on a page.",
-                     "at most the 200 most recent lists are kept", "Lists older than an hour are dropped the next time anyone gets a list of companies, goes back to one or opens a report from one",
+                     "at most the 200 most recent lists are kept", "Lists older than an hour are dropped the next time anyone gets a list of companies, goes back to one or opens a location or a report from one",
                      "The page with your list is kept with them, so that your browser's Back button can show it again.", "Anyone you give that address to can open the list until it is dropped.",
                      "Once 10 minutes have passed since your last search, they are dropped the next time anyone searches", "The app sets no cookies"):
         assert sentence in text, sentence
