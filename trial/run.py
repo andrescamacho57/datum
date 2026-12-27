@@ -47,6 +47,7 @@ def one(job):
     part = re.search(r'<section class="chain-box">.*?</section>', reply.text, re.S); box = part and re.search(r'/company/([A-Z0-9]+)', part[0])
     kind = "" if not part else "brand" if "at=b" in part[0] else "chain"
     rows = [(m and m[1], bool(m), words(li)) for li in re.findall(r"<li.*?</li>", part[0] if part else "", re.S) for m in [re.search(r"/company/([A-Z0-9]+)\?", li)]]
+    seen = [m[1] for m in re.finditer(r"/company/([A-Z0-9]+)\?", part[0].split("<details")[0])] if part else []
     opened = 0
     for href, street in re.findall(r'<a href="(/company/[A-Z0-9]+\?from=[^"]*?at=b\d+)"><span class="choice-street[^>]*>(.*?)</span>', part[0] if part else "", re.S):
         opened += 1; report = S["page"].get(html.unescape(href))
@@ -62,7 +63,7 @@ def one(job):
             asked += 1; report = S["page"].get(html.unescape(href))
             if report.status_code != 200 or words(street) not in words(report.text): broken.append(words(street))
     title = re.search(r"<h1[^>]*>(.*?)</h1>", reply.text, re.S)
-    return dict(kind=kind, rows=rows, opened=opened, set=name, id=r["id"], typed=r["typed"], right=[d for d in r["right"].split(";") if d], road=r["road"], docs=docs, box=box[1] if box else "", in_box=words(part[0])[:400] if part else "", names=[words(n[1]) for c in cards if (n := re.search(r"<h2[^>]*>(.*?)</h2>", c, re.S))][:5],
+    return dict(kind=kind, seen=seen, rows=rows, opened=opened, set=name, id=r["id"], typed=r["typed"], right=[d for d in r["right"].split(";") if d], road=r["road"], docs=docs, box=box[1] if box else "", in_box=words(part[0])[:400] if part else "", names=[words(n[1]) for c in cards if (n := re.search(r"<h2[^>]*>(.*?)</h2>", c, re.S))][:5],
                 front=front, asked=asked, broken=broken, ms=ms, code=reply.status_code, log=list(S["log"]), fired=sorted(set(S["fired"])), title=title and words(title[1]))
 
 
