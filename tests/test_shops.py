@@ -207,6 +207,26 @@ def test_the_company_that_the_list_of_companies_puts_first_has_the_first_row():
         assert not is_shop_page(page) and "ZENTRIQ PIZZA LLC" in page
 
 
+def test_the_first_company_is_named_first_in_its_row():
+    office = replace(THE_BRAND, principal_address_1="20 MAIN ST")                     # the county settled this shop for another company, and the first one gave the state its address
+    assert "Two companies here: ZENTRIQ PIZZA LLC, ZENTRIQ PIZZA NORTH LLC" in rows(search([*SHOPS, shop(90, "ZENTRIQ PIZZA", "5 TOP RD", "33401", office)], (NORTH, SOUTH, office))[1])[0]
+
+
+def test_without_the_list_of_shops_the_page_is_the_one_it_always_was(monkeypatch):
+    lane, owner = replace(LANE, principal_zip="33462", principal_city="LANTANA"), company(711, "Z BAY LLC", "60 BAY RD", "33101")
+    places = [UNSETTLED, shop(91, "ZENTRIQ PIZZA", "91 MAIN ST", "33462"), shop(92, "ZENTRIQ PIZZA", "92 MAIN ST", "33101", owner), shop(37, "LUCKY OAK INC", "200 REAL SHOP RD", "33462", lane),
+              *(shop(200 + at, "ZENTRIQ PIZZA", f"{at} OAK ST", "33401") for at in range(8))]          # with that many shops near, the one in Miami is on no page of shops, and its company is on the list
+
+    def page():
+        return re.sub("(from=|results/)[A-Za-z0-9_-]+", "", search(places, (NORTH, WEST, lane, owner), trade_names=[(lane, LANES_NAME)])[1])
+    for broken in ("best_first", "shops_for_page"):                                 # the gate says no, or the page of shops can't be made
+        monkeypatch.setattr(f"datum.web.app.{broken}", {"best_first": lambda *given: None}.get(broken, lambda *given: 1 / 0))
+        with_shops = page()
+        monkeypatch.setattr("datum.web.app.shop_list", lambda *given: None)
+        assert not is_shop_page(with_shops) and with_shops == page()
+        monkeypatch.undo()
+
+
 def test_a_company_whose_name_and_place_fit_is_not_pushed_below_the_shops():
     offices = [replace(company(n, f"ZENTRIQ PIZZA {name} LLC", f"{n} OFFICE WAY"), principal_zip=ZIP, principal_city="BOYNTON BEACH") for n, name in ((791, "EAST"), (792, "COAST"))]
     assert not is_shop_page(search(companies=(NORTH, SOUTH, *offices))[1])           # both offices are in the typed ZIP code, and neither stands alone

@@ -60,11 +60,12 @@ class Shop:
     on_its_record: tuple[str, ...] = ()     # the document numbers that a record of the shop is linked to
     at_its_address: tuple[str, ...] = ()    # those of companies that use the name and gave the state this address
     kind: str = ""                          # "a pizza restaurant". "" when no record says it clearly
+    first: str = ""                         # the one of them to name first, when the search puts it first (best_first)
     zip5: str = ""                          # the ZIP code its company gave the state with this street, when no record of the shop has one. It measures the distance and is never shown
 
     @property
     def companies(self) -> tuple[str, ...]:
-        return self.on_its_record + self.at_its_address
+        return tuple(sorted(self.on_its_record + self.at_its_address, key=lambda number: number != self.first))
 
 
 @dataclass(frozen=True)
@@ -310,7 +311,7 @@ def best_first(shops: Shops, today: list[str], fitting: set[str]) -> Shops | Non
     if today[0] not in rows or any(number not in rows for number in fitting):
         return None
     at = rows[today[0]]
-    return replace(shops, near=(shops.near[at], *shops.near[:at], *shops.near[at + 1:]), best_moved_up=at > 0)
+    return replace(shops, near=(replace(shops.near[at], first=today[0]), *shops.near[:at], *shops.near[at + 1:]), best_moved_up=at > 0)
 
 
 def why_at_the_address(shops: Shops, number: str) -> Fact | None:

@@ -630,10 +630,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         fits |= {found.company.document_number: on_second_line(fits[found.company.document_number], found, city, zip_code, street) for found in listed}
         if alone and or_else(lambda: another_on_second_line(alone, listed, found_sites, city, zip_code, street), False):
             alone = ""
-        if shops:                           # it can name companies from further down the list, whose locations stand elsewhere in what the search read
-            found_sites = replace(found_sites, sites=found_sites.by_name | found_sites.unlisted | found_sites.sites)
-            fits |= what_fits(replace(found_sites, pool=list(shops.companies.values())), business_name, city, zip_code, street)
-        sites = {found.company.document_number: found_sites.sites.get(found.company.document_number, ()) for found in (*short.candidates, *(shops.companies.values() if shops else ()))}
+        sites = {found.company.document_number: found_sites.sites.get(found.company.document_number, ()) for found in short.candidates}
         place_given = bool(city or zip_code)
 
         def labelled(shown):
@@ -658,10 +655,11 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
 
         # The label says that a place agrees only when one was typed: a street with its house number, a city or a ZIP code.
         compared = place_compared(city, zip_code, street)
-        said = {}
-        for found in (*listed, *short.not_shown, *(shops.companies.values() if shops else ())):
-            fit = fits[found.company.document_number]
-            said[found.company.document_number] = (fit.name, place_that_fits(found_sites, found, fit, city, zip_code, street) if compared else None)
+
+        def label_of(found, read, fit):
+            return fit.name, place_that_fits(read, found, fit, city, zip_code, street) if compared else None
+
+        said = {number: label_of(found, found_sites, fits[number]) for found in (*listed, *short.not_shown) if (number := found.company.document_number)}
 
         def identified(level, found, shown, tied):
             """How this company was found, for its report."""
@@ -678,6 +676,14 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
 
         def beginning_with(identification, location):   # the same company, for a report that begins with the location that was picked
             return identification.model_copy(update={"location": location} | ({"matched_at": location.site} if identification.matched_at else {}))
+
+        def with_the_shops():
+            """What was read, with the companies that the shops name. Some come from further down the list, and their locations stand elsewhere in what the search read."""
+            more = {number: found for number, found in shops.companies.items() if number not in sites}
+            read = replace(found_sites, sites=found_sites.by_name | found_sites.unlisted | found_sites.sites)
+            fit_too = what_fits(replace(read, pool=list(more.values())), business_name, city, zip_code, street)      # it has every other company too, with less detail than the list read
+            return (read, fits | {number: fit_too[number] for number in more}, sites | {number: read.sites.get(number, ()) for number in more},
+                    said | {number: label_of(found, read, fit_too[number]) for number, found in more.items()})
 
         def which_shop():
             """The page that asks for the shop, and how each company on it was found."""
@@ -701,8 +707,13 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         if shops and not alone:             # the shops may not hide a company that this list puts first
             as_companies = [found.company.document_number for _, found in in_order]
             shops = best_first(shops, as_companies, {number for number in as_companies if said[number] == (True, True)})
-        if shops and (made := or_else(which_shop, None)):
-            return list_page(request, "shops.html", made[0], **made[1])
+        if shops:
+            as_read = found_sites, fits, sites, said
+            if everything := or_else(with_the_shops, None):
+                found_sites, fits, sites, said = everything
+                if made := or_else(which_shop, None):
+                    return list_page(request, "shops.html", made[0], **made[1])
+                found_sites, fits, sites, said = as_read      # the list of companies is the page it was
         cards = [card(level, found) for level, found in in_order]
         cards = [shown.model_copy(update=about[shown.document_number]) for shown in cards]
         labels = [said[shown.document_number] for shown in cards]
