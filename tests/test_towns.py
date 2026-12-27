@@ -54,48 +54,45 @@ def test_the_records_and_not_the_words_say_where_a_name_ends():
     assert split("Fernix Ocala") == ("Fernix Ocala", "")
     assert split("Quillix South", places=[replace(SHOP, city="SOUTH MIAMI")]) == ("Quillix South", "")      # SOUTH is only the beginning of a city
     assert split("Quillix Ft Pierce", places=[replace(SHOP, city="FORT PIERCE")]) == ("Quillix", "Ft Pierce")
-    assert split("Team Quillix Fern Ocala") == ("Team Quillix Fern Ocala", "")               # only a company's own address is in the city, and the search finds it by either reading
-    beach = place("3", "QUILLIX", None, zip5="33401", city="WEST PALM BEACH")
-    assert split("Quillix West Palm Beach", places=[beach, replace(beach, place_id="4", place_name="QUILLIX WEST", city="PALM BEACH")]) == ("Quillix", "West Palm Beach")
+    beach = replace(SHOP, city="WEST PALM BEACH")
+    assert split("Quillix West Palm Beach", places=[beach, replace(beach, place_id="4", place_name="QUILLIX WEST", name_key="QUILLIX WEST", city="PALM BEACH")]) == ("Quillix", "West Palm Beach")
 
 
-def test_a_name_that_somebody_goes_by_as_a_whole_is_not_taken_apart():
-    for name in ("QUILLIX OCALA LLC", "QUILLIX OF OCALA, INC."):
-        assert split("Quillix Ocala", companies=[CHAIN, company("T2", name)]) == ("Quillix Ocala", "")
-        assert split("Quillix of Ocala", companies=[CHAIN, company("T2", name)]) == ("Quillix of Ocala", "")
-    assert split("Quillix Ocala", places=[SHOP, place("3", "QUILLIX OCALA", None, city="OCALA")]) == ("Quillix Ocala", "")
-    assert split("Quillix Ocala", companies=[CHAIN, company("T2", "OCALA SKEET AND QUILLIX CLUB INC")]) == ("Quillix", "Ocala")       # another name that holds both words is no reason
+def test_only_a_location_by_the_very_name_that_names_nobody_bears_a_city_out():
+    """In every other case the search finds the company by the whole. "Cafe Venice" is a name of common words, and a BLUE CAFE in Venice says nothing about it."""
+    for shop in (replace(SHOP, document_number="T1"), replace(SHOP, document_number="S1"), replace(SHOP, place_name="BLUE QUILLIX", name_key="BLUE QUILLIX"), replace(SHOP, place_name="QUILLIX SUPPLY", name_key="QUILLIX SUPPLY")):
+        assert split("Quillix Ocala", places=[shop]) == ("Quillix Ocala", "")
+    assert split("Quillix Ocala", places=[replace(SHOP, place_name="QUILLIX #7", name_key="QUILLIX")]) == ("Quillix", "Ocala")
 
 
-def test_a_name_of_common_words_that_ends_in_a_city_stays_whole():
-    blue = place("5", "BLUE CAFE", None, city="VENICE")
-    assert split("Cafe Venice", places=[blue]) == ("Cafe Venice", "")                        # BLUE CAFE is no location by the name CAFE
-    roma = replace(blue, place_name="CAFE ROMA", name_key="CAFE ROMA")
-    assert split("Cafe Venice", places=[roma]) == ("Cafe", "Venice")
-    for name in ("CAFE VENICE ITALIAN RESTAURANT LLC", "VENICE CAFE, INC."):                 # but here somebody goes by the whole
-        assert split("Cafe Venice", companies=[company("C1", name)], places=[roma]) == ("Cafe Venice", "")
-        assert split("Cafe Venice", companies=[], places=[roma, place("6", name, None, city="TAMPA")]) == ("Cafe Venice", "")
+def test_only_one_active_company_by_the_very_name_from_another_city_bears_it_out():
+    for companies in ([SMALL], [CHAIN, company("T2", "QUILLIX INC")], [replace(CHAIN, status_code="I")], [replace(CHAIN, entity_name="QUILLIX SUPPLY CORPORATION")]):
+        assert split("Quillix Ocala", companies=companies) == ("Quillix Ocala", "")
+    assert split("Quillix Ocala", companies=[CHAIN, replace(CHAIN, document_number="T2", status_code="I")]) == ("Quillix", "Ocala")
 
 
-@pytest.mark.parametrize("typed, registered, city", [
-    ("Cafe St. Augustine", "CAFE SAINT AUGUSTINE LLC", "SAINT AUGUSTINE"), ("Cafe Saint Augustine", "CAFE ST. AUGUSTINE LLC", "ST AUGUSTINE"), ("Cafe Ft Pierce", "CAFE FORT PIERCE LLC", "FORT PIERCE"),
-    ("Cafe Fort Pierce", "CAFE OF FT. PIERCE LLC", "FT PIERCE"), ("Cafe Cocoa Beach", "CAFE COCOA BCH LLC", "COCOA BEACH"), ("Joe's Cafe N Miami", "JOES CAFE NORTH MIAMI INC", "N MIAMI"), ("Cafe North Port", "CAFE NORTH PORT LLC", "NORTH PORT"),
+@pytest.mark.parametrize("typed, on_record, office", [("Ocala", "OCALA", "OCALA"), ("Cocoa Beach", "COCOA BEACH", "COCOA BCH"), ("North Miami", "NORTH MIAMI", "N MIAMI"), ("N Miami", "N MIAMI", "NORTH MIAMI"), ("St Augustine", "ST AUGUSTINE", "SAINT AUGUSTINE")])
+def test_a_name_stays_whole_when_its_company_is_in_that_city(typed, on_record, office):
+    """The search already puts it first, and with the city taken off another one that trades under the name could pass it."""
+    shop = replace(SHOP, city=on_record)
+    assert split(f"Quillix {typed}", companies=[replace(CHAIN, principal_city=office)], places=[shop]) == (f"Quillix {typed}", "")
+    assert split(f"Quillix {typed}", places=[shop]) == ("Quillix", typed)
+
+
+@pytest.mark.parametrize("typed, whole, city", [
+    ("Quillix Ocala", "QUILLIX OCALA LLC", "OCALA"), ("Quillix Ocala", "QUILLIX OF OCALA, INC.", "OCALA"), ("Quillix of Ocala", "QUILLIX OCALA LLC", "OCALA"), ("Quillix Ocala", "OCALA QUILLIX", "OCALA"), ("Quillix Ocala", "QUILLIX OCALA SUPPLY LLC", "OCALA"),
+    ("Quillix St. Augustine", "QUILLIX SAINT AUGUSTINE LLC", "SAINT AUGUSTINE"), ("Quillix Saint Augustine", "QUILLIX ST. AUGUSTINE LLC", "ST AUGUSTINE"), ("Quillix Ft Pierce", "QUILLIX FORT PIERCE LLC", "FORT PIERCE"),
+    ("Quillix Fort Pierce", "QUILLIX OF FT. PIERCE LLC", "FT PIERCE"), ("Quillix Cocoa Beach", "QUILLIX COCOA BCH LLC", "COCOA BEACH"), ("Quillix N Miami", "QUILLIX NORTH MIAMI INC", "N MIAMI"), ("Quillix North Port", "QUILLIX NORTH PORT LLC", "NORTH PORT"),
 ])
-def test_a_city_with_two_spellings_is_one_city_in_a_name(typed, registered, city):
-    front = typed.split(" Cafe")[0].replace("'", "").upper() + " CAFE" if " Cafe" in typed else "CAFE"
-    roma = place("5", f"{front} ROMA", None, city=city)
-    left, town = split(typed, companies=[], places=[roma])
-    assert left != typed and town                                                            # without the company the city is taken off
-    assert split(typed, companies=[company("C1", registered)], places=[roma]) == (typed, "")
-    assert split(typed, companies=[], places=[roma, place("6", registered, None, city="TAMPA")]) == (typed, "")
+def test_a_name_that_somebody_goes_by_as_a_whole_is_not_taken_apart(typed, whole, city):
+    shop = replace(SHOP, city=city)
+    assert split(typed, companies=[CHAIN], places=[shop])[0] == "Quillix"
+    assert split(typed, companies=[CHAIN, company("T2", whole, city="TAMPA")], places=[shop]) == (typed, "")
+    assert split(typed, companies=[CHAIN], places=[shop, place("6", whole, None, city="TAMPA")]) == (typed, "")
 
 
-def test_a_name_stays_whole_when_the_company_by_the_rest_of_it_is_in_that_city():
-    """The search already puts it first, and with the city taken off another one that trades under the name can pass it."""
-    home, shop = company("H1", "QUILLIX PAINT AND BODY LLC", city="OCALA", zip_code="34470"), replace(SHOP, place_name="QUILLIX PAINT AND BODY LLC", name_key="QUILLIX PAINT BODY", document_number="H1")
-    assert split("Quillix Paint Body Ocala", companies=[home], places=[shop]) == ("Quillix Paint Body Ocala", "")
-    for other in (replace(home, principal_city="TAMPA"), replace(home, status_code="I"), replace(home, entity_name="QUILLIX PAINT AND BODY SHOP LLC")):
-        assert split("Quillix Paint Body Ocala", companies=[other], places=[shop]) == ("Quillix Paint Body", "Ocala")
+def test_another_name_that_holds_the_words_is_no_reason_to_keep_them_together():
+    assert split("Quillix Ocala", companies=[CHAIN, company("T2", "OCALA SKEET AND QUILLIX CLUB INC")]) == ("Quillix", "Ocala")
 
 
 def test_after_a_while_no_other_way_to_split_is_tried(monkeypatch):
@@ -104,10 +101,11 @@ def test_after_a_while_no_other_way_to_split_is_tried(monkeypatch):
     assert split("Quillix Ocala") == ("Quillix Ocala", "")
 
 
-def test_nothing_is_taken_apart_when_a_city_or_a_street_was_read_or_too_many_hold_the_name():
+def test_nothing_is_taken_apart_when_a_city_or_a_street_was_read_or_datum_cannot_look_at_every_company():
     assert split("Quillix Ocala", city="Tampa") == ("Quillix Ocala", "Tampa")
     assert split("Quillix Ocala", street="7 Invented Ave") == ("Quillix Ocala", "")
-    assert split("Quillix Ocala", companies=[company(f"T{at}", f"OCALA QUILLIX {at} LLC") for at in range(MOST_BY_ONE_NAME)]) == ("Quillix Ocala", "")
+    assert split("Quillix Ocala", companies=[CHAIN, *(company(f"N{at}", f"QUILLIX {at} LLC") for at in range(MOST_BY_ONE_NAME))]) == ("Quillix Ocala", "")
+    assert split("QX Ocala", companies=[company("T1", "QX LLC")], places=[replace(SHOP, place_name="QX", name_key="QX")]) == ("QX Ocala", "")     # no word of three letters
 
 
 def found(companies, places, name="Quillix", city="Ocala", zip_code=""):

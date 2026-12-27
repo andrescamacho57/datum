@@ -1079,20 +1079,31 @@ def goes_by_exactly(found: Found, candidate: Candidate, business_name: str, city
     return any(letters_of(name) == letters or letters_of(spelled_out(name)) == with_city for name in names)
 
 
+def names_nobody(record: Place, business_name: str, city: str) -> bool:
+    """True when this record is of a location by exactly this name in exactly this city, and names no company. One nearby, or in OAKLAND PARK for a typed Oakland, doesn't count."""
+    letters, town = letters_of(business_name), town_key(city)
+    return bool(letters and town) and not record.document_number and letters in map(letters_of, (record.place_name, record.name_key)) and town_key(record.city or "") == town
+
+
+def the_one_namesake(companies: Iterable[Company], business_name: str) -> Company | None:
+    """The one active company registered under exactly this name, but for a legal ending, or None when there is none or more than one."""
+    letters = letters_of(business_name)
+    namesakes = {company.document_number: company for company in companies if company.status_code == "A" and letters_of(company.entity_name) == letters}
+    return next(iter(namesakes.values())) if len(namesakes) == 1 else None
+
+
 def namesake_of_a_location(found: Found, business_name: str, city: str, street: str) -> str:
-    """The document number of the one active company registered under exactly the typed name, when a location by exactly that name is in the typed city and no record says whose it is (decision d68). "" when there is none, or more than one.
+    """The document number of the_one_namesake(), when a location in the typed city names nobody (decision d68), or "".
 
     Two shops in Ocala go by HERTZ, and their records name no company. TEAM HERTZ KARENZ has its
-    office in Ocala, so by name and place it stood in front of THE HERTZ CORPORATION. The city has
-    to be the whole one on the location's record: a location nearby, or in OAKLAND PARK for a typed
-    Oakland, says nothing about a shop in the typed city. A typed street says more than that, and
-    a company at that very address must not be passed by a chain, so then there is no namesake.
+    office in Ocala, so by name and place it stood in front of THE HERTZ CORPORATION. A typed
+    street says more than that, and a company at that very address must not be passed by a chain,
+    so then there is no namesake.
     """
-    letters, town = letters_of(business_name), town_key(city)
-    if street.strip() or not town or not letters or not any(letters in map(letters_of, (record.place_name, record.name_key)) and town_key(record.city or "") == town for site in found.without_a_company for record in site.records):
+    if street.strip() or not any(names_nobody(record, business_name, city) for site in found.without_a_company for record in site.records):
         return ""
-    namesakes = [candidate.company.document_number for candidate in found.pool if candidate.company.status_code == "A" and letters_of(candidate.company.entity_name) == letters]
-    return namesakes[0] if len(namesakes) == 1 else ""
+    namesake = the_one_namesake((candidate.company for candidate in found.pool), business_name)
+    return namesake.document_number if namesake else ""
 
 
 def group_with_namesake(label: tuple[bool, bool | str | None], candidate: Candidate, business_name: str, city: str, found: Found, namesake: str) -> int:
