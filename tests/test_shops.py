@@ -185,6 +185,34 @@ def test_the_restaurant_in_another_unit_of_the_tower_is_no_shop_of_the_brand():
         assert "50 Harbor Rd Unit 120" in words(search([*SHOPS, noodles], (NORTH, SOUTH, WEST, same))[1])
 
 
+def test_an_office_in_another_suite_is_not_the_company_of_the_shop():
+    unit = replace(UNSETTLED, unit="120")                                             # 40 Palm Rd, and nobody was settled for it
+    def page(first, second=None):
+        return search([IN_LANTANA, IN_DELRAY, unit], (NORTH, SOUTH, replace(company(706, "ZENTRIQ PIZZA HOLDINGS LLC", first, "33401"), principal_address_2=second)))[1]
+    for office in (("40 PALM RD STE 900",), ("40 PALM RD", "STE 900")):
+        shops, below = words(page(*office)).split("Other companies with this name")
+        assert "40 Palm Rd Unit 120" in shops and "HOLDINGS" not in shops and "HOLDINGS" in below
+    for same in (("40 PALM RD STE 120",), ("40 PALM RD", "#120"), ("40 PALM RD",)):
+        assert "Company at this address: ZENTRIQ PIZZA HOLDINGS LLC" in words(page(*same))
+
+
+def test_a_shop_under_another_name_is_named_beside_its_companies():
+    fleming, owner = company(706, "ZENTRIQ PIZZA FLEMING LLC", "50 HARBOR RD", "33462"), company(707, "HN FOODS LLC", "50 HARBOR RD", "33462")
+    page = search([*SHOPS, shop(6, "HARBOR NOODLES", "50 HARBOR RD", "33462", owner)], (NORTH, SOUTH, WEST, fleming, owner))[1]
+    assert any("Listed as HARBOR NOODLES. Two companies here: HN FOODS LLC, ZENTRIQ PIZZA FLEMING LLC" in row for row in rows(page))
+
+
+def test_a_search_by_name_shows_five_streets_of_companies_at_most():
+    offices = [company(730 + n, f"ZENTRIQ PIZZA {n} LLC", f"{n} HOME CT") for n in range(1, 13)]
+    page = words(search(companies=(NORTH, SOUTH, *offices))[1])
+    assert len(set(re.findall("[0-9]+ Home Ct", page))) == 5 and "More companies use this name" in page
+
+
+def test_a_page_of_shops_that_cannot_be_drawn_leaves_the_list_of_companies(monkeypatch):
+    monkeypatch.setattr("datum.wording.town_text", lambda *given: 1 / 0)
+    assert not is_shop_page(search()[1]) and "ZENTRIQ PIZZA NORTH LLC" in search()[1]
+
+
 def test_two_restaurants_at_a_company_s_address_leave_its_shop_open():
     there = [shop(n, name, "77 QUIET CT", "33462") for n, name in ((39, "HARBOR NOODLES"), (40, "OAK GRILL"))]
     assert "77 Quiet Ct Lantana 33462 · " not in words(search([*SHOPS, *there])[1])
@@ -199,7 +227,7 @@ def test_the_company_that_the_list_of_companies_puts_first_has_the_first_row():
     hers = shop(90, "ZENTRIQ PIZZA", "5 TOP RD", "33401", THE_BRAND)
     _, page = search([*SHOPS, hers], (NORTH, SOUTH, WEST, THE_BRAND))
     assert [row.split(" · ")[0] for row in rows(page)[:4]] == ["5 Top Rd West Palm Beach 33401", "20 Main St Lantana 33462", "30 Ocean Ave Delray Beach 33483", "40 Palm Rd West Palm Beach 33401"]
-    assert wording.SHOPS_ORDER_BEST_FIRST in words(page) and wording.SHOPS_ORDER not in words(page)
+    assert wording.shop_words(wording.SHOPS_ORDER_BEST_FIRST, are_shops=True) in words(page) and wording.SHOPS_ORDER not in words(page)
     # Without a shop near, it would stand below shops that name nobody. The list of companies has it on top.
     nobodys = [UNSETTLED, shop(91, "ZENTRIQ PIZZA", "91 MAIN ST", "33462")]
     for places in (nobodys, [*nobodys, shop(90, "ZENTRIQ PIZZA", "5 TOP RD", "33101", THE_BRAND)]):
@@ -253,9 +281,9 @@ def test_one_clear_match_keeps_its_page_when_its_own_row_would_be_cut():
 def test_a_company_whose_row_is_cut_stands_below():
     owners = [company(730 + n, f"ZENTRIQ PIZZA {n} LLC", f"{n} LONG RD") for n in range(1, 36)]
     many = [shop(100 + n, "ZENTRIQ PIZZA", f"{n} LONG RD", ZIP if n < 6 else "33462", owner) for n, owner in enumerate(owners, start=1)]
-    _, page = search([*many, IN_DELRAY], (*owners, SOUTH))
+    _, page = search([*many[:33], IN_DELRAY], (*owners[:33], SOUTH))
     in_view = words(page.split("Sources for these")[0])
-    assert "31 more shops nearby" in in_view and "6 more not listed here" in in_view
+    assert "29 more shops nearby" in in_view and "4 more not listed here" in in_view
     assert "30 Ocean Ave" not in in_view and "ZENTRIQ PIZZA SOUTH LLC" in in_view.split("Other companies with this name")[1]
     assert not is_shop_page(search([*many[5:], shop(90, "ZENTRIQ PIZZA", "5 TOP RD", "33401", THE_BRAND)], (THE_BRAND, *owners[5:]))[1])   # the first one is never cut
 

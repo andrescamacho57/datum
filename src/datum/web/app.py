@@ -686,7 +686,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                     said | {number: label_of(found, read, fit_too[number]) for number, found in more.items()})
 
         def which_shop():
-            """The page that asks for the shop, and how each company on it was found."""
+            """The page that asks for the shop, kept with how each company on it was found."""
             cards = {number: card(match_level(found, short.city_given), found) for number, found in shops.companies.items()}
             shown, opens = shops_for_page(shops, cards, business_name, city, zip_code, on)
             # A company that is here for its address alone has no name to compare. Its report opens as one opened by its number, with no label.
@@ -699,7 +699,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                     continue
                 label = wording.site_label(False, has_zip(site, zip_code), site.near, False, zip_code, found_sites.measured_from)
                 picked[key] = beginning_with(picked[key.split("@")[0]], LocationInFront(label=label, site=site_for_page(site, typed_zip=zip_code)))
-            return picked, {"shops": shown, "candidates": list(cards.values()), "words_read": words, "you_typed": wording.YOU_TYPED.format(fields=wording.joined(typed))}
+            return list_page(request, "shops.html", picked, shops=shown, candidates=list(cards.values()), words_read=words, you_typed=wording.YOU_TYPED.format(fields=wording.joined(typed)))
 
         # The labels are final here, so here the companies are grouped by them (decision d53), and the one that fits best goes first (decision d42).
         by_label = sorted(zip(short.levels, listed), key=lambda pair: label_group(said[pair[1].company.document_number], pair[1], business_name))
@@ -712,7 +712,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             if everything := or_else(with_the_shops, None):
                 found_sites, fits, sites, said = everything
                 if made := or_else(which_shop, None):
-                    return list_page(request, "shops.html", made[0], **made[1])
+                    return made
                 found_sites, fits, sites, said = as_read      # the list of companies is the page it was
         cards = [card(level, found) for level, found in in_order]
         cards = [shown.model_copy(update=about[shown.document_number]) for shown in cards]

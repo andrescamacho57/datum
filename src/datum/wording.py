@@ -907,7 +907,7 @@ SHOPS_LEAD = "Pick your {shop} to see the company behind it."
 SHOPS_NEAR_ZIP = "{Shops} near {zip_code}"
 SHOPS_NEAR_CITY = "{Shops} in or near {city}"
 SHOPS_ORDER = "Closest ZIP codes first, in a straight line."
-SHOPS_ORDER_BEST_FIRST = "The closest match to your words first, then the closest ZIP codes in a straight line."
+SHOPS_ORDER_BEST_FIRST = "The {shop} of the company that fits your search best comes first, then the closest ZIP codes in a straight line."
 # True for every row, because each is measured from the middle of its ZIP code to the middle of the typed one, or of the typed city (shops.in_order). It says nothing of the way from the reader's door.
 SHOPS_MORE_ONE = "1 more {shop} nearby"
 SHOPS_MORE_MANY = "{count} more {shops} nearby"

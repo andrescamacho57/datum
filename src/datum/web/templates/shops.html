@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% import "_links.html" as links with context %}
-{% block title %}{{ w.SHORTLIST_HEADING }} | {{ w.APP_NAME }}{% endblock %}
+{% block title %}{{ shops.heading }} | {{ w.APP_NAME }}{% endblock %}
 {# Which shop of a brand is meant (decision d67). One row for each address, and the company behind it in the row. A row with one company is one link, to its report
    with that shop first. A row with two, or with none, opens in place: the browser's own element, and no script. #}
 {% macro shop_lines(row) %}<svg class="pin" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21.5s-6.75-5.9-6.75-11.25a6.75 6.75 0 0 1 13.5 0C18.75 15.6 12 21.5 12 21.5z"/><circle cx="12" cy="10.25" r="2.5"/></svg><span class="row-lines"><span class="row-first as-recorded">{{ w.title_case(row.site.street.text) }}</span>
