@@ -102,7 +102,8 @@ from datum.last_step import Reordered, last_step
 from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, label_group, on_second_line, only_fit, place_compared, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
 from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, about_company, address_candidate_for_page, address_counts, candidate_for_page, chosen_locations, has_zip, left_out_counts, location_in_front, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_other_zip, with_reasons, zip_at_address
 from datum.roads import road_out_of_name
-from datum.search import AddressMatches, Company, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, name_or_zip_code, search_kind, search_pool, shortlist, trade_name_evidence
+from datum.search import AddressMatches, Company, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, match_level, name_or_zip_code, search_kind, search_pool, shortlist, trade_name_evidence
+from datum.shops import shop_list, shops_for_page
 from datum.web import limits, site_text
 from datum.web.ahead import Connections, Helpers
 
@@ -581,6 +582,8 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                 alone = "" if asked else only_fit(found_sites.pool, fits)
                 if alone and not or_else(lambda: stands_alone(alone, found_sites, fits, everyone_by_that_name(search_backend, business_name), places_backend.middles, business_name, city, zip_code, street), False):
                     alone = ""                                     # when the register cannot be asked, the page shows the list, which claims less
+                # A brand whose shops belong to several companies is asked about by shop (decision d67). When that can't be read, the companies are listed as before.
+                shops = None if asked or alone else or_else(lambda: shop_list(places_backend, found_sites, fits, business_name, city, zip_code, street), None)
                 at_address = None if short.candidates else address_after_no_name(search_backend, street, city)   # question Q153: the name found nobody, so the address in the note is tried
                 at, shown, left_out, companies = locations_at(places_backend, street, city, zip_code, extracted.unit) if at_address is not None else (AtAddress(), {}, [], {})
                 # Leg K1: the licenses of the companies ON the list, five at most. The companies named under it get none read.
@@ -626,7 +629,10 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         fits |= {found.company.document_number: on_second_line(fits[found.company.document_number], found, city, zip_code, street) for found in listed}
         if alone and or_else(lambda: another_on_second_line(alone, listed, found_sites, city, zip_code, street), False):
             alone = ""
-        sites = {found.company.document_number: found_sites.sites.get(found.company.document_number, ()) for found in short.candidates}
+        if shops:                           # it can name companies from further down the list, whose locations stand elsewhere in what the search read
+            found_sites = replace(found_sites, sites=found_sites.by_name | found_sites.unlisted | found_sites.sites)
+            fits |= what_fits(replace(found_sites, pool=list(shops.companies.values())), business_name, city, zip_code, street)
+        sites = {found.company.document_number: found_sites.sites.get(found.company.document_number, ()) for found in (*short.candidates, *(shops.companies.values() if shops else ()))}
         place_given = bool(city or zip_code)
 
         def labelled(shown):
@@ -652,9 +658,39 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         # The label says that a place agrees only when one was typed: a street with its house number, a city or a ZIP code.
         compared = place_compared(city, zip_code, street)
         said = {}
-        for found in (*listed, *short.not_shown):
+        for found in (*listed, *short.not_shown, *(shops.companies.values() if shops else ())):
             fit = fits[found.company.document_number]
             said[found.company.document_number] = (fit.name, place_that_fits(found_sites, found, fit, city, zip_code, street) if compared else None)
+
+        def identified(level, found, shown, tied):
+            """How this company was found, for its report."""
+            number, label = found.company.document_number, said[found.company.document_number]
+            return Identification(
+                business_name=business_name, city=city, zip_code=zip_code, registration_zip_agrees=found.trade_zip_agrees, street=street, level=level,
+                name_fits=label[0], place_fits=label[1], different=shown.different, different_zip=shown.different_zip, matched_by=by_registration(found),
+                matched_at=or_else(lambda: site_for_page(site, typed_zip=zip_code), None) if (site := fits[number].site) else None,
+                evidence=tuple(evidence(found, short.city_given)), tied_others=tied,
+                found_by_registered_name=found.found_by_registered_name,
+                location=location_in_front(shown),
+                trade_registration=found.trade_name.registration_number if shown.trade_name else "",   # the report has the pill of the card
+            )
+
+        def beginning_with(identification, location):   # the same company, for a report that begins with the location that was picked
+            return identification.model_copy(update={"location": location} | ({"matched_at": location.site} if identification.matched_at else {}))
+
+        def which_shop():
+            """The page that asks for the shop, and how each company on it was found."""
+            cards = {number: card(match_level(found, short.city_given), found) for number, found in shops.companies.items()}
+            shown, opens = shops_for_page(shops, cards, business_name, city, zip_code, on)
+            labels = [said[number] for number in cards]
+            picked = {number: identified(cards[number].level, found, cards[number], labels.count(said[number]) - 1) for number, found in shops.companies.items()}
+            for key, site in opens.items():
+                label = wording.site_label(False, has_zip(site, zip_code), site.near, False, zip_code, found_sites.measured_from)
+                picked[key] = beginning_with(picked[key.split("@")[0]], LocationInFront(label=label, site=site_for_page(site, typed_zip=zip_code)))
+            return picked, {"shops": shown, "candidates": list(cards.values()), "words_read": words, "you_typed": wording.YOU_TYPED.format(fields=wording.joined(typed))}
+
+        if shops and (made := or_else(which_shop, None)):
+            return list_page(request, "shops.html", made[0], **made[1])
         # The labels are final here, so here the companies are grouped by them (decision d53), and the one that fits best goes first (decision d42).
         by_label = sorted(zip(short.levels, listed), key=lambda pair: label_group(said[pair[1].company.document_number], pair[1], business_name))
         in_order = sorted(by_label, key=lambda pair: pair[1].company.document_number != alone)
@@ -666,18 +702,10 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         near_by = found_sites.measured_from == zip_code and any(site.near for site in (*(found[0] for found in sites.values() if found), *no_company))   # near the ZIP code itself, not near a city typed with it
         identifications = {}
         for (level, found), shown, label in zip(in_order, cards, labels):
-            identifications[found.company.document_number] = Identification(
-                business_name=business_name, city=city, zip_code=zip_code, registration_zip_agrees=found.trade_zip_agrees, street=street, level=level,
-                name_fits=label[0], place_fits=label[1], different=shown.different, different_zip=shown.different_zip, matched_by=by_registration(found),
-                matched_at=or_else(lambda: site_for_page(site, typed_zip=zip_code), None) if (site := fits[found.company.document_number].site) else None,
-                evidence=tuple(evidence(found, short.city_given)), tied_others=labels.count(label) - 1,
-                found_by_registered_name=found.found_by_registered_name,
-                location=location_in_front(shown),
-                trade_registration=found.trade_name.registration_number if shown.trade_name else "",   # the report has the pill of the card
-            )
+            number = found.company.document_number
+            identifications[number] = identified(level, found, shown, labels.count(label) - 1)
             for at, location in chosen_locations(shown).items():   # the card asks which location is meant: each answer has a report of its own (decision d64)
-                identifications[f"{found.company.document_number}@{at}"] = identifications[found.company.document_number].model_copy(
-                    update={"location": location} | ({"matched_at": location.site} if identifications[found.company.document_number].matched_at else {}))
+                identifications[f"{number}@{at}"] = beginning_with(identifications[number], location)
         no_zip = wording.no_zip_text(zip_code, in_zip or near_by or any(has_zip_code(found, zip_code) for found in short.candidates), any_sites,
                                      any(shown.sites for shown in cards) and all(shown.sites.nearest for shown in cards if shown.sites))   # question Q105: a typed ZIP code that nobody on the list has
         # The page says it once: on the card when one company stands by itself, and above the list when there are more. The reports have their own line either way.

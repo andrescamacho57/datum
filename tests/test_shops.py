@@ -1,0 +1,202 @@
+"""test_shops.py: the page that asks which shop of a brand is meant (decision d67).
+
+A contractor types a pizza brand and a ZIP code. Five companies run its shops, and the list of
+companies put an office in Middleburg beside a shop in Mandarin. Now the page lists the shops,
+each with its company, and the companies without one stand below. Every company, shop and record here is invented.
+"""
+
+import re
+from dataclasses import replace
+from datetime import date
+
+import pytest
+
+import report_fixtures as fx
+from datum import wording
+from datum.places import FakePlaces
+from datum.search import TradeName, name_key
+from test_web import client_for, make
+from test_web_sites import words
+
+ZIP = "33426"
+MIDDLES = {"33426": (26.53, -80.08), "33462": (26.58, -80.07), "33483": (26.46, -80.07), "33401": (26.71, -80.05), "33101": (25.77, -80.20), "BOYNTON BEACH": (26.53, -80.08)}
+TOWNS = {"33426": "BOYNTON BEACH", "33462": "LANTANA", "33483": "DELRAY BEACH", "33401": "WEST PALM BEACH", "33101": "MIAMI"}
+BASE = next(company for company in fx.load_companies() if company.document_number == fx.LIEN_COMPANY)
+
+
+def company(number, name, street="1 OFFICE WAY", zip5="33462", status="A", since=date(2015, 3, 2)):
+    return replace(BASE, document_number=f"T2600000{number}", entity_name=name, name_key=name_key(name), principal_address_1=street, principal_city=TOWNS[zip5], principal_zip=zip5,
+                   status_code=status, file_date=since)
+
+
+def shop(number, name, street, zip5, owner=None):
+    """An account of the tax roll, which has no position of its own."""
+    return replace(fx.a_location(f"tax-{number}", name, owner and owner.document_number, street, zip5=zip5, city=TOWNS[zip5]), latitude=None, longitude=None)
+
+
+def account(place, code="722511"):
+    return fx.a_tax_record(place.place_name, code, place.document_number, place.street, place.city, place.place_id)
+
+
+NORTH, SOUTH, WEST = company(701, "ZENTRIQ PIZZA NORTH LLC"), company(702, "ZENTRIQ PIZZA SOUTH LLC"), company(703, "ZENTRIQ PIZZA WEST LLC", "77 QUIET CT", since=date(2025, 12, 2))
+IN_LANTANA = shop(1, "ZENTRIQ PIZZA NORTH LLC", "20 MAIN ST", "33462", NORTH)
+IN_DELRAY = shop(2, "ZENTRIQ PIZZA", "30 OCEAN AVE", "33483", SOUTH)
+UNSETTLED = shop(3, "ZENTRIQ PIZZA #0042", "40 PALM RD", "33401")
+SHOPS = [IN_LANTANA, IN_DELRAY, UNSETTLED]
+
+
+def search(places=SHOPS, companies=(NORTH, SOUTH, WEST), tax_records=None, middles=MIDDLES, codes="722511", trade_names=None, **fields):
+    """The page a note gets, and the browser that can open what it links to."""
+    note = {"business_name": "Zentriq Pizza", "city": "", "street": "", "zip_code": ZIP, "is_specific": True, **fields}
+    records = [account(place, codes) for place in places if place.source == "tax_roll"] if tax_records is None else tax_records
+    app, _ = make(extract=lambda typed: dict(note), companies=list(companies), trade_names=trade_names, places=FakePlaces(list(places), list(companies), middles, records))
+    browser = client_for(app)
+    return browser, browser.post("/search", data={"note": "a note"}).text
+
+
+def rows(html):
+    """The words of each row, in order: the shops in view, those in the fold, and then the companies."""
+    return [words(row).replace(" ,", ",") for row in re.findall(r'<li>(.*?)</li>', html, flags=re.DOTALL) if 'class="row"' in row]
+
+
+def is_shop_page(html):
+    return "Which Zentriq Pizza do you mean?" in words(html)
+
+
+def test_the_page_asks_which_shop_and_names_the_company_behind_each_one():
+    _, page = search()
+    text = words(page)
+    assert is_shop_page(page) and "Pick your shop to see the company behind it. Shops near 33426 Closest ZIP codes first, in a straight line." in text
+    assert rows(page) == [
+        "20 Main St Lantana 33462 · Pizza restaurant Company: ZENTRIQ PIZZA NORTH LLC",
+        "30 Ocean Ave Delray Beach 33483 · Pizza restaurant Company: ZENTRIQ PIZZA SOUTH LLC",
+        "40 Palm Rd West Palm Beach 33401 · Pizza restaurant Listed as ZENTRIQ PIZZA #0042 " + wording.shop_words(wording.SHOP_NO_COMPANY, True) + " " + wording.SHOP_SEARCH_LEGAL_NAME,
+        "ZENTRIQ PIZZA WEST LLC 77 Quiet Ct, Lantana 33462 On record with the state since 2025",
+    ]
+    assert "Companies with no shop on record We only have the address the company gave the state." in text
+    assert wording.shop_words(wording.SHOPS_NOTE, True) in text
+
+
+def test_a_tap_opens_the_company_s_report_with_that_shop_first():
+    browser, page = search()
+    links = [link.replace("&amp;", "&") for link in re.findall(r'<a class="row" href="([^"]+)"', page)]
+    assert [re.search("company/([A-Z0-9]+)", link).group(1) for link in links] == [NORTH.document_number, SOUTH.document_number, WEST.document_number]
+    for link, street in zip(links, ("20 Main St", "30 Ocean Ave"), strict=False):
+        report = browser.get(link)
+        assert report.status_code == 200 and re.search(rf'<p class="where-label">In or near ZIP code {ZIP}</p>.{{0,2500}}{street}', report.text, flags=re.DOTALL)
+    assert browser.get(links[2]).status_code == 200
+
+
+def test_every_record_behind_a_row_is_in_the_fold_of_sources_with_its_day():
+    _, page = search()
+    fold = words(page.split("Sources for these shops and companies")[1].split(wording.FOLD_HOW_MATCHED)[0])
+    for place in SHOPS:
+        assert place.citation in fold
+    for number in (NORTH, SOUTH, WEST):
+        assert number.document_number in fold
+    assert fold.count("Fetched") == 6
+
+
+def test_a_company_that_uses_the_name_at_the_shop_s_address_stands_in_its_row():
+    neighbor = company(704, "ZENTRIQ PIZZA LANTANA LLC", "20 MAIN STREET", "33462")
+    _, page = search(companies=(NORTH, SOUTH, WEST, neighbor))
+    assert "Two companies here: ZENTRIQ PIZZA NORTH LLC, ZENTRIQ PIZZA LANTANA LLC " + wording.SHOP_PICK_COMPANY in rows(page)[0]
+    assert f"/company/{neighbor.document_number}?from=" in page and not re.search(rf"/company/{neighbor.document_number}\?from=[^\"]*at=", page)   # no record of the shop is its own
+    at_the_unsettled = company(705, "ZENTRIQ PIZZA PALM LLC", "40 PALM RD", "33401")
+    _, page = search(companies=(NORTH, SOUTH, WEST, at_the_unsettled))
+    assert rows(page)[2].endswith("Company at this address: ZENTRIQ PIZZA PALM LLC")
+    closed = replace(neighbor, status_code="I")
+    _, page = search(companies=(NORTH, SOUTH, WEST, closed))
+    assert "LANTANA LLC" not in rows(page)[0] and "Inactive with the state" in rows(page)[-1]   # it stands below, last
+
+
+def test_a_shop_listed_under_another_name_is_found_at_the_address_of_a_company_that_uses_the_brand():
+    fleming, owner = company(706, "ZENTRIQ PIZZA FLEMING LLC", "50 HARBOR RD", "33462"), company(707, "Z HARBOR LLC", "50 HARBOR RD", "33462")
+    other_name = shop(6, "Z HARBOR LLC", "50 HARBOR RD", "33462", owner)
+    everybody = (NORTH, SOUTH, WEST, fleming, owner)
+    _, page = search([*SHOPS, other_name], everybody)
+    assert any(row.startswith("50 Harbor Rd Lantana 33462 · Restaurant Two companies here: Z HARBOR LLC, ZENTRIQ PIZZA FLEMING LLC") for row in rows(page))
+    # An accountant at that address is no pizza shop, and with two restaurants there nobody can say which is meant.
+    records = [account(place) for place in SHOPS] + [account(other_name, "541211")]
+    assert "50 Harbor Rd" not in "".join(row for row in rows(search([*SHOPS, other_name], everybody, records)[1]) if "FLEMING" not in row)
+    second = shop(7, "HARBOR NOODLES", "50 HARBOR RD", "33462")
+    assert "Two companies here" not in words(search([*SHOPS, other_name, second], everybody)[1])
+
+
+@pytest.mark.parametrize("fields", [{"zip_code": ""}, {"street": "20 Main St"}, {"business_name": "Zentriq Pizza #0042"}, {"zip_code": "33999"}, {"is_specific": False}])
+def test_the_list_of_companies_stays_when_no_place_was_typed_or_when_the_note_says_more_than_the_brand(fields):
+    assert not is_shop_page(search(**fields)[1])
+
+
+def test_one_clear_match_keeps_its_page():
+    home = replace(WEST, principal_zip=ZIP, principal_city="BOYNTON BEACH")         # the one company with the name and the typed ZIP code
+    _, page = search(companies=(NORTH, SOUTH, home))
+    assert not is_shop_page(page) and wording.ONE_COMPANY_HEADING in words(page)
+
+
+def test_a_chain_that_one_company_runs_keeps_its_card():
+    several = [shop(n, "ZENTRIQ PIZZA", f"{n} CHAIN RD", "33462", NORTH) for n in range(11, 15)]
+    assert not is_shop_page(search([*several, IN_DELRAY, UNSETTLED])[1])          # four of six
+    assert is_shop_page(search([*several[:2], IN_DELRAY, UNSETTLED])[1])          # two of four
+    assert not is_shop_page(search([IN_LANTANA])[1])                                 # one address is no question
+
+
+def test_a_name_that_only_holds_the_words_is_no_shop_of_the_brand():
+    bright = shop(8, "BRIGHT ZENTRIQ PIZZA", "80 OAK RD", "33462")
+    _, page = search([*SHOPS, bright])
+    assert is_shop_page(page) and "BRIGHT" not in page
+    assert not is_shop_page(search([IN_LANTANA, bright])[1])
+
+
+def test_five_shops_stand_in_view_and_one_fold_counts_the_rest():
+    many = [shop(n, "ZENTRIQ PIZZA", f"{n} LONG RD", "33401") for n in range(21, 30)]
+    _, page = search([*SHOPS, *many])
+    in_view, fold = page.split("7 more shops nearby")
+    assert len(rows(in_view)) == 5 and rows(fold)[7].startswith("ZENTRIQ PIZZA WEST LLC")
+    _, page = search([*SHOPS, shop(9, "ZENTRIQ PIZZA", "9 BAY DR", "33101", NORTH)])
+    assert "1 shop farther away 9 Bay Dr Miami 33101" in words(page)                # nothing near is left to list, so the few others are
+
+
+def test_the_order_is_by_zip_code_and_is_not_claimed_when_a_row_can_not_be_placed():
+    typed = shop(10, "ZENTRIQ PIZZA", "10 HOME RD", ZIP)
+    assert rows(search([*SHOPS, typed])[1])[0].startswith("10 Home Rd Boynton Beach 33426")
+    lost = replace(shop(12, "ZENTRIQ PIZZA", "12 LOST RD", "33462"), zip5=None, zip_from=None, near_zip5="33462")
+    _, page = search([*SHOPS, lost])
+    assert "12 Lost Rd Lantana" in words(page) and wording.SHOPS_ORDER not in words(page)
+
+
+def test_a_city_works_like_a_zip_code():
+    here = [shop(n, "ZENTRIQ PIZZA", f"{n} HOME RD", ZIP) for n in (31, 32)]
+    text = words(search([*here, IN_LANTANA], zip_code="", city="Boynton Beach")[1])
+    assert "Shops in or near Boynton Beach" in text and "31 Home Rd Boynton Beach 33426" in text
+
+
+def test_a_business_that_is_no_store_and_no_restaurant_has_locations_and_no_shops():
+    text = words(search(codes="621210")[1])
+    assert "Pick your location to see the company behind it. Locations near 33426" in text and "shop" not in text.lower()
+
+
+def test_a_company_with_a_shop_far_away_is_not_called_one_without_a_shop():
+    chain = company(708, "ZENTRIQ PIZZA USA LLC")
+    far = [shop(n, "ZENTRIQ PIZZA", f"{n} FAR RD", "33101", chain) for n in range(41, 53)]
+    _, page = search([*SHOPS, *far], (NORTH, SOUTH, WEST, chain))
+    text = words(page)
+    assert is_shop_page(page) and "Companies with no shop on record" not in text and "Other companies with this name We found no shop of theirs on record by this name near 33426." in text
+
+
+def test_a_company_known_by_its_trade_name_says_which_name_it_registered():
+    lane = company(709, "LUCKY OAK INC", "1 OAK LN", "33462")
+    trade = TradeName(lane.document_number, "ZENTRIQ PIZZA BARTRAM", "X26000900001", "active", date(2020, 1, 1), date(2031, 12, 31), "https://dos.fl.gov/sunbiz/search/", BASE.fetched_at, False)
+    _, page = search(companies=(NORTH, SOUTH, lane), trade_names=[(lane, trade)])
+    assert "Registered the name ZENTRIQ PIZZA BARTRAM" in words(page)
+
+
+def test_the_page_falls_back_to_the_list_of_companies_when_a_read_fails():
+    class Broken(FakePlaces):
+        def tax_records_named(self, name_keys):
+            raise ConnectionError
+    note = {"business_name": "Zentriq Pizza", "city": "", "street": "", "zip_code": ZIP, "is_specific": True}
+    everybody = [NORTH, SOUTH, WEST]
+    app, _ = make(extract=lambda typed: dict(note), companies=everybody, places=Broken(SHOPS, everybody, MIDDLES, []))
+    page = client_for(app).post("/search", data={"note": "a note"}).text
+    assert not is_shop_page(page) and "ZENTRIQ PIZZA NORTH LLC" in page

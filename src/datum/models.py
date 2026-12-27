@@ -187,6 +187,54 @@ class Difference(Frozen):
     says_the_place: bool                    # True when the two show that the whole place differs, and not the street alone beside a typed ZIP code
 
 
+class CompanyOfShop(Frozen):
+    """One company in a row of the list of shops (decision d67)."""
+
+    name: Fact                              # with the company record's source, or with the trade name's registration
+    document_number: str
+    at: str = ""                            # which location its report begins with, as the `at` of the link. "" for a company that is there by the address it gave the state: that is its principal address
+    mark: Fact | None = None                # "Inactive with the state". None for any other company
+
+
+class ShopOnPage(Frozen):
+    """One row of that list: an address, and who is on record for it."""
+
+    site: SiteOnPage                        # the first record's name and street, and every record that lists the address
+    kind: str = ""                          # "Pizza restaurant". It is read from one of the site's records. "" when none says it clearly
+    label: str = ""                         # "Company" or "Two companies here". "" when no company is known
+    companies: tuple[CompanyOfShop, ...] = ()
+
+
+class CompanyWithoutShop(Frozen):
+    """A company that uses the brand's name and has no shop in a row."""
+
+    card: "Candidate"                       # everything its row says comes from here
+    address: str = ""                       # the principal address on one line, with its ZIP code
+    line: str = ""                          # the trade name it registered, or since when it is on record. Both are its records' words
+
+
+class ShopsOnPage(Frozen):
+    """The page that asks which shop of a brand is meant (decision d67)."""
+
+    heading: str
+    lead: str
+    near_heading: str
+    order: str = ""                         # how the rows are sorted. "" when a row could not be placed
+    near: tuple[ShopOnPage, ...]
+    more_line: str = ""                     # the fold's summary
+    more: tuple[ShopOnPage, ...] = ()
+    not_listed: str = ""                    # how many the fold leaves out. "" when none
+    without_heading: str = ""
+    without_note: str = ""
+    without: tuple[CompanyWithoutShop, ...] = ()
+    without_more_line: str = ""
+    without_more: tuple[CompanyWithoutShop, ...] = ()
+    without_not_listed: str = ""
+    no_company: str = ""                    # what a row without a company says when it is opened
+    note: str = ""
+    sources_line: str = ""
+
+
 class Candidate(Frozen):
     """One company on the shortlist, as a page shows it. Everything it says about the company is a Fact, so it carries its source."""
 

@@ -120,6 +120,19 @@ def locations(number):
         fx.a_location(str(9001 + n), f"INVENTED AIR #{n + 1}", number, f"{100 + n} INVENTED AVE", zip5="33101", city="MIAMI", at=(26.5 - n / 100, -80.07)) for n in range(1, 30)]
 
 
+def shops_of_a_brand():
+    """Eight invented shops of one brand: one company each, two companies at one address, or none on record. And four companies that use the name and have no shop."""
+    towns = (("33462", "LANTANA", 26.58), ("33483", "DELRAY BEACH", 26.46), ("33401", "WEST PALM BEACH", 26.71), ("33431", "BOCA RATON", 26.38))
+    base = company(fx.NO_FLAG_COMPANY)
+    owners = [replace(base, document_number=f"T260000007{n:02d}", entity_name=name, name_key=name, principal_address_1=street, principal_city=towns[n % 4][1], principal_zip=towns[n % 4][0], status_code=status)
+              for n, (name, street, status) in enumerate((("ZENTRIQ PIZZA NORTH LLC", "20 MAIN ST", "A"), ("ZENTRIQ PIZZA AND NAPOLETANA HOLDINGS LLC", "1 OFFICE WAY", "A"), ("ZENTRIQ PIZZA PALM LLC", "142 PALM RD", "A"),
+                                                          ("ZENTRIQ PIZZA BOCA LLC", "143 PALM RD", "A"), ("ZENTRIQ PIZZA COAST LLC", "9 QUIET CT", "A"), ("ZENTRIQ PIZZA OLD INC", "8 QUIET CT", "I")))]
+    rows = [(f"tax-{n + 10}", "ZENTRIQ PIZZA" if n % 3 else f"ZENTRIQ PIZZA #{n:04d}", owners[n].document_number if n < 2 else owners[1].document_number if n == 3 else None, f"{140 + n} PALM RD", *towns[n % 4]) for n in range(8)]
+    places = [replace(fx.a_location(place_id, name, owner, street, zip5=zip5, city=town), latitude=None, longitude=None) for place_id, name, owner, street, zip5, town, _ in rows]
+    kinds = [fx.a_tax_record(place.place_name, "722511", place.document_number, place.street, place.city, place.place_id) for place in places]
+    return FakePlaces(places, owners, MIDDLES | {zip5: (north, -80.07) for zip5, _, north in towns}, kinds), owners
+
+
 MIDDLES = {"33426": (26.53, -80.08)}        # the middle of the one ZIP code the invented notes give
 
 
@@ -189,6 +202,12 @@ def page_states() -> list[State]:
     far_away = [replace(place, latitude=25.77) for place in locations(fx.LIEN_COMPANY) if place.zip5 == "33101"]
     nearby = FakePlaces(around + far_away, companies, {"33435": (26.53, -80.06)})
     add("21d_shortlist_some_nearby", "A company with no location in the typed ZIP code: the card lists three nearby", search(client(fields={**in_a_zip, "zip_code": "33435"}, places=nearby)))
+    brand, owners = shops_of_a_brand()
+    browser = client(companies=owners, fields={**in_a_zip, "business_name": "Zentriq Pizza"}, places=brand)
+    asked = search(browser)
+    add("21e_which_shop", "A brand that several companies run: the page asks which shop is meant", asked)
+    link = re.search(r'<a class="row" href="([^"]+)"', asked.text).group(1).replace("&amp;", "&")
+    add("21f_report_of_the_shop", "The report after a shop of that brand was picked", browser.get(link))
     add("22_shortlist_no_place", "A company's locations on record, all in a fold, when no place was typed", search(client(fields={**in_a_zip, "zip_code": ""}, places=stores)))
     plaza = {"business_name": "", "city": "", "street": "100 invented plaza #8", "is_specific": False}
     add("23_address_with_a_unit", "The businesses on record at a typed address, the typed unit first",

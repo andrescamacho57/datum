@@ -1,0 +1,270 @@
+"""shops.py: the list of shops for a brand that several companies run (decision d67).
+
+    Found ──▶ shop_list() ──▶ Shops ──▶ shops_for_page() ──▶ ShopsOnPage ──▶ shops.html
+
+A contractor who types a brand and a ZIP code knows the shop and not the company. When the
+shops near that place belong to several companies, or to companies nobody could settle, a list
+of companies puts an office or a home beside a shop, and nobody can see which row is theirs.
+So the page asks which shop is meant, one row for each address, and names the company in the
+row. Companies that use the name and have no shop near stand below, apart.
+
+It changes no match. A company stands in a row for one of two reasons, and the row's words tell
+them apart: a record of the shop has a CONFIRMED link to it, or it uses the brand's name and
+the state has this address as its principal address.
+
+shop_list() gives None when a list of companies answers better, and the page stays as it was:
+  - no ZIP code or city was typed, or Datum has no position for it
+  - a street or a store's number was typed, which says more than the brand
+  - fewer than two addresses by that name are near
+  - one company runs more than half of them: that is a chain, and its card lists its stores (d66)
+  - the company the search put first would not be on the page
+"""
+
+from collections import Counter
+from collections.abc import Iterable
+from dataclasses import dataclass, field, replace
+from datetime import date
+from functools import partial
+
+from datum import wording
+from datum.descriptions import kind_of, often_right
+from datum.models import Candidate as Card
+from datum.models import CompanyOfShop, CompanyWithoutShop, ShopOnPage, ShopsOnPage
+from datum.places import (
+    NEAR_MILES, Fit, Found, Place, PlacesBackend, Sign, Site, TaxRecord, miles_between, on_typed_street, sites_at, split_unit,
+)
+from datum.report_builder import by_address, one_address, shown_zip, site_for_page
+from datum.search import Candidate, city_key, name_key, rank, typed_words
+
+SHOPS_OPEN = 5                              # how many shops stand in view. A phone shows five and what comes after them
+MOST_SHOPS = 25                             # how many more one fold lists
+MOST_FARTHER = 10                           # shops outside the reach of the typed place are listed only when they are this few: a chain has hundreds
+COMPANIES_OPEN = 3                          # how many companies without a shop near stand in view
+MOST_COMPANIES = 10                         # and how many are listed in all
+MOST_ADDRESSES_ASKED = 10                   # for how many companies the address they gave the state is looked up among the records
+SHOP_CODES = ("44", "45", "722")            # NAICS, the standard list of kinds of business: stores, and places that serve food and drink. Anything else is a "location"
+
+
+@dataclass(frozen=True)
+class Shop:
+    """One address by the brand's name, and the companies on record for it."""
+
+    sites: tuple[Site, ...]                 # more than one when two records of the address could not be put together
+    miles: float | None = None              # from the middle of the typed ZIP code or city to the middle of this one's ZIP code: for the order only
+    on_its_record: tuple[str, ...] = ()     # the document numbers that a record of the shop is linked to
+    at_its_address: tuple[str, ...] = ()    # those of companies that use the name and gave the state this address
+    kind: str = ""                          # "a pizza restaurant". "" when no record says it clearly
+
+    @property
+    def companies(self) -> tuple[str, ...]:
+        return self.on_its_record + self.at_its_address
+
+
+@dataclass(frozen=True)
+class Shops:
+    """What the page lists, before it is put in words."""
+
+    near: tuple[Shop, ...]                  # in and near the typed place
+    farther: tuple[Shop, ...]               # the few others, when nothing near is left to list
+    without: tuple[Candidate, ...]          # companies that use the name and have no shop in a row
+    without_open: int                       # how many of those stand in view
+    all_without: bool                       # False when there are more of them than are listed
+    elsewhere: frozenset[str]               # those of them that have some location on record all the same
+    companies: dict[str, Candidate] = field(default_factory=dict)   # everybody in a row or below, by document number
+    are_shops: bool = False                 # whether "shop" fits what is listed
+    all_read: bool = True                   # False when there are more records by the name than were read, so nothing may be counted
+    all_placed: bool = True                 # False when some shop near has no distance. The page then says nothing of the order
+
+
+def begins_with(name: str, words: tuple[str, ...]) -> bool:
+    """Whether a name begins with the brand: V PIZZA MANDARIN does, for V PIZZA. BRIGHT SMILE DENTAL is no shop of SMILE DENTAL."""
+    own = typed_words(name_key(name.replace("'", "").replace("\u2019", "")))
+    return tuple(own[:len(words)]) == words
+
+
+def by_the_brand(site: Site, sign: Sign) -> bool:
+    return any(sign.fit(record) == 0 and tuple(typed_words(record.name_key)[:len(sign.words)]) == sign.words for record in site.records)
+
+
+def uses_the_name(candidate: Candidate, words: tuple[str, ...]) -> bool:
+    """Whether its registered name begins with the brand, or an active trade name of it does."""
+    return begins_with(candidate.company.entity_name, words) or candidate.trade_name is not None and begins_with(candidate.trade_name.trade_name, words)
+
+
+def is_at(candidate: Candidate, record: Place) -> bool:
+    """Whether the company gave the state the address of this record."""
+    company = candidate.company
+    zip5 = (company.principal_zip or "")[:5]
+    same_place = zip5 == record.zip5 if zip5 and record.zip5 else city_key(company.principal_city or "") == city_key(record.city or "") != ""
+    return same_place and bool(on_typed_street([record.street], company.principal_address_1 or ""))
+
+
+def shops_of(sites: Iterable[Site]) -> list[Shop]:
+    """One Shop for each address, in the order the sites come in."""
+    sites = list(sites)
+    return [Shop(together, on_its_record=tuple(dict.fromkeys(site.document_number for site in together if site.document_number)))
+            for first in by_address(sites) if (together := tuple(site for site in sites if one_address(first.records[0], site.records[0])))]
+
+
+def codes_of(backend: PlacesBackend, shops: Iterable[Shop]) -> dict[str, TaxRecord]:
+    """The tax records of these shops that say what kind of business it is, by their place_id."""
+    names = sorted({record.name_key for shop in shops for site in shop.sites for record in site.records if record.source == "tax_roll"})
+    return {record.place_id: record for record in backend.tax_records_named(names)} if names and backend.tells_kinds() else {}
+
+
+def records_of(shop: Shop) -> list[Place]:
+    return [record for site in shop.sites for record in site.records]
+
+
+def with_kind(shop: Shop, codes: dict[str, TaxRecord]) -> Shop:
+    """The shop with what its own tax record calls it. A code that counties often get wrong is believed only when the name says the same."""
+    found = [kind for record in records_of(shop) if (tax := codes.get(record.place_id)) and (kind := kind_of((record.place_name,), tax.industry_code, often_right(tax.industry_code)))]
+    return replace(shop, kind=found[0].one if found else "")
+
+
+def under_another_name(backend: PlacesBackend, candidate: Candidate, codes: dict[str, TaxRecord], zip_code: str) -> tuple[Shop, dict[str, TaxRecord]] | None:
+    """The shop at the address a company gave the state, when the record there has another name.
+
+    V PIZZA FLEMING LLC gave the state the address of its restaurant, and the county has the
+    account under V US17, LLC. Only one business there may be of the kind that most shops by
+    the brand's name are. An office tower or a plaza with two restaurants says nothing.
+    """
+    usual = Counter(record.industry_code[:3] for record in codes.values()).most_common(1)
+    company = candidate.company
+    line, unit = split_unit(company.principal_address_1 or "")
+    if not usual or not line:
+        return None
+    there = sites_at(backend, line, company.principal_city or "", (company.principal_zip or "")[:5], unit)
+    sites = [site for site in (there.in_unit or there.others) if any(is_at(candidate, record) for record in site.records)]
+    told: dict[str, TaxRecord] = {}
+    for number in {site.document_number for site in sites}:
+        first = next(site for site in sites if site.document_number == number).records[0]
+        told |= {record.place_id: record for record in backend.tax_records(number, first.house_number or "", first.zip5 or "")}
+    same_kind = [site for site in sites if any(record.place_id in told and told[record.place_id].industry_code.startswith(usual[0][0]) for record in site.records)]
+    if len(same_kind) != 1:
+        return None
+    shop = shops_of(same_kind)[0]
+    number = company.document_number
+    return replace(shop, at_its_address=() if number in shop.on_its_record else (number,)), told
+
+
+def in_order(backend: PlacesBackend, shops: list[Shop], city: str, zip_code: str) -> list[Shop]:
+    """The shops by how far the middle of their ZIP code is from the middle of the typed one, or of the typed city. Every row is measured the same way, so the page may say how it is sorted."""
+    zips = {id(shop): next((found.zip5 for site in shop.sites if (found := shown_zip(site, zip_code))), "") or "" for shop in shops}
+    middles = backend.middles(sorted({zip5 for zip5 in zips.values() if zip5} | ({zip_code} if zip_code else set())), "" if zip_code else city)
+    start = middles.get(zip_code) if zip_code else middles.get("")
+    placed = [replace(shop, miles=0.0 if zip_code and zips[id(shop)] == zip_code else miles_between(start, middles.get(zips[id(shop)]))) for shop in shops]
+    return sorted(placed, key=lambda shop: (shop.miles is None, shop.miles or 0))      # sorted() keeps equals in the order they came in, which is nearest_first()'s
+
+
+def shop_list(backend: PlacesBackend, found: Found, fits: dict[str, Fit], business_name: str, city: str = "", zip_code: str = "", street: str = "") -> Shops | None:
+    """The shops by the typed name near the typed place, with their companies, or None when the list of companies is the better page."""
+    sign = Sign.read(business_name)
+    if not sign.words or sign.is_store_number or street.strip() or not found.pool or not found.measured_from or zip_code and found.measured_from != zip_code:
+        return None
+    by_brand = [site for site in found.named if by_the_brand(site, sign)]
+    near = shops_of(site for site in by_brand if site.near)
+    owners = Counter(number for shop in near for number in shop.on_its_record)
+    if len(near) < 2 or owners and owners.most_common(1)[0][1] * 2 > len(near):
+        return None
+
+    codes = codes_of(backend, near)
+    users = [candidate for candidate in found.pool if uses_the_name(candidate, sign.words) and fits[candidate.company.document_number].own_name]
+    in_a_shop = {number for shop in near for number in shop.companies}
+    asked = 0
+    for candidate in users:
+        number = candidate.company.document_number
+        if candidate.company.status_code != "A" or number in in_a_shop:
+            continue
+        at = next((at for at, shop in enumerate(near) if any(is_at(candidate, record) for record in records_of(shop))), None)
+        if at is not None:
+            near[at] = replace(near[at], at_its_address=(*near[at].at_its_address, number))
+        elif asked < MOST_ADDRESSES_ASKED:
+            asked += 1
+            if not (another := under_another_name(backend, candidate, codes, zip_code)):
+                continue
+            shop, told = another
+            near.append(shop)
+            codes |= told
+            in_a_shop |= set(shop.companies)
+        in_a_shop.add(number)
+
+    ordered = [shop for shop in in_order(backend, near, city, zip_code) if shop.miles is None or shop.miles <= NEAR_MILES or any(site.near for site in shop.sites)]
+    rest = ordered[SHOPS_OPEN:]
+    others = [] if rest or not found.all_named else shops_of(site for site in by_brand if not site.near)
+    farther = in_order(backend, others, city, zip_code) if len(others) <= MOST_FARTHER else []
+    rows = [with_kind(shop, codes | (codes_of(backend, farther) if farther else {})) for shop in ordered + farther]
+    in_a_row = {number for shop in rows for number in shop.companies}
+
+    without = [candidate for candidate in users if candidate.company.document_number not in in_a_row]
+    without.sort(key=lambda candidate: (candidate.company.status_code != "A", fits[candidate.company.document_number].agrees is not True))
+    fitting = sum(candidate.company.status_code == "A" and fits[candidate.company.document_number].agrees is True for candidate in without)
+    listed = without[:MOST_COMPANIES]
+    numbers = [candidate.company.document_number for candidate in listed]
+    known = {candidate.company.document_number: candidate for candidate in found.pool}
+    missing = sorted(in_a_row - set(known))
+    known |= {candidate.company.document_number: candidate for candidate in (rank(backend.companies(missing), business_name, city, limit=None, zip_code=zip_code) if missing else [])}
+    rows = [replace(shop, on_its_record=tuple(number for number in shop.on_its_record if number in known)) for shop in rows]
+    companies = {number: known[number] for number in [*(number for shop in rows for number in shop.companies), *numbers]}
+    if found.pool[0].company.document_number not in companies:
+        return None
+
+    kinds = [codes[record.place_id].industry_code.startswith(SHOP_CODES) if record.place_id in codes else record.source == "fdacs" for shop in ordered for record in records_of(shop)]
+    return Shops(
+        near=tuple(rows[:len(ordered)]), farther=tuple(rows[len(ordered):]), without=tuple(listed), without_open=min(max(fitting, 1), COMPANIES_OPEN),
+        all_without=len(listed) == len(without), elsewhere=frozenset(place.document_number for place in backend.of_companies(numbers, city, zip_code)) if numbers else frozenset(),
+        companies=companies, are_shops=sum(kinds) * 3 >= len(kinds) * 2, all_read=found.all_named, all_placed=all(shop.miles is not None for shop in ordered),
+    )
+
+
+def shops_for_page(shops: Shops, cards: dict[str, Card], business_name: str, city: str = "", zip_code: str = "", on: date | None = None) -> tuple[ShopsOnPage, dict[str, Site]]:
+    """The list in words, and for each link "document number@row" the location its report begins with. `cards` are the companies as a card shows them, so a name, an address or a status is said the same way on both."""
+    opens: dict[str, Site] = {}
+
+    def row(at: int, shop: Shop) -> ShopOnPage:
+        def company(number: str) -> CompanyOfShop:
+            own = next((site for site in shop.sites if site.document_number == number), None)
+            if own:                         # a company that is here by the address it gave the state has no record of the shop to begin its report with
+                opens[f"{number}@{at}"] = own
+            return CompanyOfShop(name=cards[number].name, document_number=number, at=str(at) if own else "", mark=cards[number].mark)
+        numbers = shop.companies
+        return ShopOnPage(
+            site=site_for_page(Site(tuple(records_of(shop))), typed_zip=zip_code), kind=wording.kind_text(shop.kind), companies=tuple(map(company, numbers)),
+            label=wording.shop_companies_label(len(numbers), not shop.on_its_record) if numbers else "",
+        )
+
+    def without(candidate: Candidate) -> CompanyWithoutShop:
+        company, card = candidate.company, cards[candidate.company.document_number]
+        town = card.place and " ".join(filter(None, (wording.place_title_case(card.place.text).removesuffix(", FL"), (company.principal_zip or "")[:5])))
+        address = ", ".join(filter(None, (card.street and wording.title_case(card.street.text), town)))
+        if not begins_with(company.entity_name, words) and card.trade_name:
+            return CompanyWithoutShop(card=card, address=address, line=wording.SHOP_REGISTERED_NAME.format(name=card.trade_name.text))
+        since = company.file_date if company.file_date and company.file_date <= (on or date.today()) else None
+        return CompanyWithoutShop(card=card, address=address, line=wording.SHOP_ON_RECORD_SINCE.format(year=since.year) if since else "")
+
+    words = Sign.read(business_name).words
+    say = partial(wording.shop_words, are_shops=shops.are_shops)
+    rows = [row(at, shop) for at, shop in enumerate(shops.near + shops.farther, start=1)]
+    near, more, farther = rows[:len(shops.near)][:SHOPS_OPEN], rows[SHOPS_OPEN:len(shops.near)], rows[len(shops.near):]
+    left_out = len(more) - MOST_SHOPS
+    if not more:
+        more_line = wording.shop_count_text(len(farther), wording.SHOPS_FARTHER_ONE, wording.SHOPS_FARTHER_MANY, shops.are_shops)
+    elif shops.all_read:
+        more_line = wording.shop_count_text(len(more), wording.SHOPS_MORE_ONE, wording.SHOPS_MORE_MANY, shops.are_shops)
+    else:
+        more_line = say(wording.SHOPS_MORE_SOME)
+    below = [without(candidate) for candidate in shops.without]
+    place = zip_code or wording.title_case(city)
+    folded = len(below) - shops.without_open
+    return ShopsOnPage(
+        heading=wording.SHOPS_HEADING.format(name=business_name), lead=say(wording.SHOPS_LEAD), order=wording.SHOPS_ORDER if shops.all_placed else "",
+        near_heading=say(wording.SHOPS_NEAR_ZIP, zip_code=zip_code) if zip_code else say(wording.SHOPS_NEAR_CITY, city=place),
+        near=tuple(near), more_line=more_line, more=tuple(more[:MOST_SHOPS] or farther),
+        not_listed="" if left_out <= 0 else wording.SITES_NOT_LISTED.format(count=left_out) if shops.all_read else wording.SITES_NOT_LISTED_SOME,
+        without_heading="" if not below else wording.WITHOUT_SHOP_NEAR_HEADING if shops.elsewhere else say(wording.WITHOUT_SHOP_HEADING),
+        without_note="" if not below else say(wording.WITHOUT_SHOP_NEAR_NOTE, place=place) if shops.elsewhere else say(wording.WITHOUT_SHOP_NOTE),
+        without=tuple(below[:shops.without_open]), without_more=tuple(below[shops.without_open:]),
+        without_more_line=wording.count_text(folded, wording.WITHOUT_SHOP_MORE_ONE, wording.WITHOUT_SHOP_MORE_MANY) if shops.all_without else wording.WITHOUT_SHOP_MORE_SOME,
+        without_not_listed="" if shops.all_without else wording.SITES_NOT_LISTED_SOME,
+        no_company=say(wording.SHOP_NO_COMPANY), note=say(wording.SHOPS_NOTE), sources_line=say(wording.FOLD_SHOP_SOURCES),
+    ), opens

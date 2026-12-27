@@ -899,6 +899,72 @@ TOO_MANY_PRINCIPAL_HERE = "Too many companies have a matching principal address 
 TOO_MANY_PRINCIPAL_ADD_A_NAME = "Add the business's name to find one."   # only for a note that gave no name
 
 
+# --- The list of shops for a brand that several companies run (decision d67) ----------------
+# Andres approved the page from a drawing on Dec 26, 2026. "{shop}" is "shop" when the records are of stores and restaurants, and "location" for anything else.
+SHOPS_HEADING = "Which {name} do you mean?"
+SHOPS_LEAD = "Pick your {shop} to see the company behind it."
+SHOPS_NEAR_ZIP = "{Shops} near {zip_code}"
+SHOPS_NEAR_CITY = "{Shops} in or near {city}"
+SHOPS_ORDER = "Closest ZIP codes first, in a straight line."
+# True for every row, because each is measured from the middle of its ZIP code to the middle of the typed one, or of the typed city (shops.in_order). It says nothing of the way from the reader's door.
+SHOPS_MORE_ONE = "1 more {shop} nearby"
+SHOPS_MORE_MANY = "{count} more {shops} nearby"
+SHOPS_MORE_SOME = "More {shops} nearby"
+SHOPS_FARTHER_ONE = "1 {shop} farther away"
+SHOPS_FARTHER_MANY = "{count} {shops} farther away"
+SHOP_COMPANY = "Company"
+SHOP_COMPANY_HERE = "Company at this address"
+# The first when a record of the shop is linked to the company. The second when the company uses the brand's name and gave the state this address, and no record of the shop says more.
+SHOP_COMPANIES_TWO = "Two companies here"
+SHOP_COMPANIES_MANY = "{count} companies here"
+SHOP_LISTED_AS = "Listed as {name}"
+SHOP_PICK_COMPANY = "Your contract shows which one is your client."
+SHOP_NO_COMPANY = "Datum did not find which company runs this {shop}. Search for the legal name on your contract to see its report."
+SHOP_SEARCH_LEGAL_NAME = "Search for that name"
+WITHOUT_SHOP_HEADING = "Companies with no {shop} on record"
+WITHOUT_SHOP_NOTE = "We only have the address the company gave the state. It can be an office or a home. A {shop} that opened after January 1, 2026 may not be on our lists yet."   # the county rolls of 2026 say what was there on January 1
+WITHOUT_SHOP_NEAR_HEADING = "Other companies with this name"
+WITHOUT_SHOP_NEAR_NOTE = "We found no {shop} of theirs on record by this name near {place}. The address here is the one the company gave the state. It can be an office or a home."
+# The second pair when one of them has some location on record all the same, farther away or under another name.
+WITHOUT_SHOP_MORE_ONE = "1 more company uses this name"
+WITHOUT_SHOP_MORE_MANY = "{count} more companies use this name"
+WITHOUT_SHOP_MORE_SOME = "More companies use this name"
+SHOP_REGISTERED_NAME = "Registered the name {name}"
+SHOP_ON_RECORD_SINCE = "On record with the state since {year}"
+SHOPS_NOTE = ("A {shop} is on record when a state food store permit or a county's business property tax roll lists it. "
+              "The record does not say whether the business is open there today.")
+FOLD_SHOP_SOURCES = "Sources for these {shops} and companies"
+
+
+def shop_words(text: str, are_shops: bool, **values: str | int) -> str:
+    """A sentence of the list of shops, with "shop" or "location" in it."""
+    one, many = ("shop", "shops") if are_shops else ("location", "locations")
+    return text.format(shop=one, shops=many, Shops=many.capitalize(), **values)
+
+
+def shop_count_text(count: int, one: str, many: str, are_shops: bool) -> str:
+    """count_text() with "shop" or "location" in it."""
+    return "" if count <= 0 else shop_words(one if count == 1 else many, are_shops, count=count)
+
+
+def town_text(place: str) -> str:
+    """A town and its ZIP code without the state, which is Florida in every row: "JACKSONVILLE, FL 32223" as Jacksonville 32223."""
+    return title_case(place.replace(", FL", "", 1))
+
+
+def kind_text(one: str) -> str:
+    """What a shop is, as a label: "a pizza restaurant" as Pizza restaurant."""
+    plain = re.sub("^an? ", "", one)
+    return plain[:1].upper() + plain[1:]
+
+
+def shop_companies_label(count: int, only_its_address: bool) -> str:
+    """What stands before the companies of one shop."""
+    if count == 1:
+        return SHOP_COMPANY_HERE if only_its_address else SHOP_COMPANY
+    return SHOP_COMPANIES_TWO if count == 2 else SHOP_COMPANIES_MANY.format(count=count)
+
+
 # --- What a company is ("This company trades as Sinsations. The county tax record lists it as a bar or nightclub.") ---
 # Each sentence names the record that says so, because a county can have the kind of business wrong: about 1 in 20 do not fit what the web says
 # (docs/access/tax-roll.md). What the record says is then still told truly. The words for a kind are in business_kinds.csv.

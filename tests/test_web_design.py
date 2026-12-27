@@ -76,7 +76,7 @@ def without_comments(css: str) -> str:
 def test_no_template_and_no_style_rule_names_an_address_outside_the_app():
     # A page may LINK to a source's own site, and that address comes from the data, inside {{ }}. What a page LOADS, and every
     # address typed into a template or a style rule, has to be the app's own: it starts with one slash, or with # for a place on the page.
-    assert len(TEMPLATES) == 15
+    assert len(TEMPLATES) == 16
     survey = sunbiz = 0
     for path in TEMPLATES:
         text = path.read_text()
@@ -751,7 +751,7 @@ def test_a_folds_summary_row_is_at_least_44_pixels_tall_and_every_fold_starts_cl
     assert "min-height: var(--tap)" in rules[".fold > summary"]
     assert re.search(r"--tap:\s*2\.75rem;", CSS)                          # 2.75 times the browser's 16-pixel text: 44 pixels
     folded = [path for path in TEMPLATES if 'class="fold"' in path.read_text()]
-    assert sorted(path.name for path in folded) == ["address.html", "report.html", "shortlist.html"]
+    assert sorted(path.name for path in folded) == ["address.html", "report.html", "shops.html", "shortlist.html"]
     assert '<details class="fold more-sources">' in (WEB / "templates" / "_candidate.html").read_text()   # a card's own fold has a second class, and is held to the same rules
     folded.append(WEB / "templates" / "_candidate.html")
     for path in folded:

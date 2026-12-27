@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% import "_links.html" as links with context %}
+{% block title %}{{ w.SHORTLIST_HEADING }} | {{ w.APP_NAME }}{% endblock %}
+{# Which shop of a brand is meant (decision d67). One row for each address, and the company behind it in the row. A row with one company is one link, to its report
+   with that shop first. A row with two, or with none, opens in place: the browser's own element, and no script. #}
+{% macro shop_lines(row) %}<svg class="pin" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21.5s-6.75-5.9-6.75-11.25a6.75 6.75 0 0 1 13.5 0C18.75 15.6 12 21.5 12 21.5z"/><circle cx="12" cy="10.25" r="2.5"/></svg><span class="row-lines"><span class="row-first as-recorded">{{ w.title_case(row.site.street.text) }}</span>
+{% if row.site.place or row.kind %}<span class="row-place">{% if row.site.place %}<span class="as-recorded">{{ w.town_text(row.site.place.text) }}</span>{% endif %}{% if row.site.place and row.kind %} · {% endif %}{% if row.kind %}<span class="kind">{{ row.kind }}</span>{% endif %}</span>
+{% endif %}<span class="row-company">{% if row.companies %}{{ row.label }}: {% for company in row.companies %}<span class="as-recorded">{{ company.name.text }}</span>{% if company.mark %} ({{ company.mark.text }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}<span class="as-recorded">{{ w.SHOP_LISTED_AS.format(name=row.site.name.text) }}</span>{% endif %}</span></span>{% endmacro %}
+{% macro address(company) %}{{ "/company/" ~ company.document_number ~ "?from=" ~ token ~ ("&at=" ~ company.at if company.at else "") }}{% endmacro %}
+{% macro shop_rows(rows) %}<ul class="rows">
+{% for row in rows %}<li>{% if row.companies|length == 1 %}<a class="row" href="{{ address(row.companies[0]) }}">{{ shop_lines(row) }}</a>{% else %}<details class="row-fold"><summary class="row">{{ shop_lines(row) }}</summary>
+<div class="row-more">{% if row.companies %}<p>{{ w.SHOP_PICK_COMPANY }}</p>
+{% for company in row.companies %}<p class="open-report"><a href="{{ address(company) }}"><span class="as-recorded">{{ company.name.text }}</span></a></p>
+{% endfor %}{% else %}<p>{{ shops.no_company }}</p>
+<p class="open-report"><a href="#note">{{ w.SHOP_SEARCH_LEGAL_NAME }}</a></p>
+{% endif %}</div></details>{% endif %}</li>
+{% endfor %}</ul>
+{% endmacro %}
+{% macro company_rows(rows) %}<ul class="rows plain">
+{% for row in rows %}<li><a class="row" href="/company/{{ row.card.document_number }}?from={{ token }}"><svg class="pin" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3h8.5L19 7.5V21H6z"/><path d="M14 3v5h5M9 12.5h7M9 16h7"/></svg><span class="row-lines"><span class="row-first as-recorded">{{ row.card.name.text }}</span>
+{% if row.address %}<span class="row-place as-recorded">{{ row.address }}</span>
+{% endif %}{% if row.card.mark or row.line %}<span class="row-company as-recorded">{% if row.card.mark %}{{ row.card.mark.text }}{% if row.line %}. {% endif %}{% endif %}{{ row.line }}</span>{% endif %}</span></a></li>
+{% endfor %}</ul>
+{% endmacro %}
+{% block content %}
+<h1>{{ shops.heading }}</h1>
+{{ links.read_back(words_read) }}<p>{{ shops.lead }}</p>
+<section class="row-group">
+<h2>{{ shops.near_heading }}</h2>
+{% if shops.order %}<p class="note">{{ shops.order }}</p>
+{% endif %}{{ shop_rows(shops.near) }}{% if shops.more %}<details class="fold"><summary>{{ shops.more_line }}</summary>
+{{ shop_rows(shops.more) }}{% if shops.not_listed %}<p class="note">{{ shops.not_listed }}</p>
+{% endif %}</details>
+{% endif %}</section>
+{% if shops.without %}<section class="row-group">
+<h2>{{ shops.without_heading }}</h2>
+<p class="note">{{ shops.without_note }}</p>
+{{ company_rows(shops.without) }}{% if shops.without_more %}<details class="fold"><summary>{{ shops.without_more_line }}</summary>
+{{ company_rows(shops.without_more) }}{% if shops.without_not_listed %}<p class="note">{{ shops.without_not_listed }}</p>
+{% endif %}</details>
+{% endif %}</section>
+{% endif %}<p class="note">{{ shops.note }}</p>
+<details class="fold"><summary>{{ shops.sources_line }}</summary>
+{% for row in shops.near + shops.more %}{% if row.site.zip_note %}<p class="note"><span class="as-recorded">{{ w.title_case(row.site.street.text) }}</span>: {{ row.site.zip_note }}</p>
+{% endif %}{% for record in row.site.records %}{{ links.record_source(record, w.title_case(row.site.street.text)) }}
+{% endfor %}{% endfor %}{% for candidate in candidates %}<p class="source"><span class="which-record as-recorded">{{ candidate.name.text }}</span> {{ links.record_link(candidate.source, candidate.document_number) }}<span class="fetched">{{ candidate.source.fetched_line }}</span></p>
+{% if candidate.trade_source %}{{ links.trade_source(candidate.trade_source, candidate.trade_source_opens) }}
+{% endif %}{% endfor %}</details>
+{% for candidate in candidates %}{{ links.sunbiz_form(candidate.source, candidate.document_number) }}
+{% endfor %}<details class="fold"><summary>{{ w.FOLD_HOW_MATCHED }}</summary>
+<p>{{ you_typed }} {{ w.REASONS_LEAVE_OUT }}</p>
+{% for candidate in candidates if candidate.why %}<p class="matched-name">{{ candidate.name.text }}</p>
+<p class="why">{% for reason in candidate.why %}{{ reason.text }}{{ links.other_source(reason, candidate) }}{% if not loop.last %} {% endif %}{% endfor %}</p>
+{% endfor %}<p><a class="rules-link" href="/matching" target="_blank" rel="noopener">{{ w.MATCHING_RULES_LINK }}<span class="new-tab" aria-hidden="true">{{ w.NEW_TAB_MARK }}</span><span class="unseen">{{ w.NEW_TAB }}</span></a></p>
+</details>
+<section class="again">
+<h2>{{ w.SEARCH_AGAIN }}</h2>
+{% include "_form.html" %}
+</section>
+{% endblock %}

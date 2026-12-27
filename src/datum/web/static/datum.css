@@ -449,6 +449,26 @@ article h2 a, article h3 a, .site-company > a { display: inline-block; padding-b
 .choice-street { display: block; font-weight: 500; text-decoration: underline; text-decoration-color: var(--rule); text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
 .choices a:hover .choice-street { text-decoration-color: var(--edge); }
 .choice-place { display: block; color: var(--muted); font-size: var(--text-sm); }
+.row-group { margin-block: var(--space-5); }     /* the list of shops for a brand (decision d67), and under it the companies without one */
+.row-group h2 { margin: 0; font-family: inherit; font-size: var(--text-lg); font-weight: 600; letter-spacing: 0; }
+.row-group h2 + .note { margin: 0 0 var(--space-3); }
+.row-group h2 + .rows { margin-top: var(--space-3); }
+.rows { margin: 0 0 var(--space-3); padding: 0; list-style: none; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--surface); }
+.rows.plain { background: none; }               /* a company without a shop is not a second kind of shop */
+.rows > li + li { border-top: 1px solid var(--rule); }
+.row { display: flex; align-items: flex-start; gap: var(--space-2); min-height: var(--tap); padding: var(--space-3); color: inherit; text-decoration: none; cursor: pointer; list-style: none; }
+.row::-webkit-details-marker { display: none; }
+.row .pin { flex: none; }
+.row::after { content: ""; flex: none; align-self: center; width: 7px; height: 7px; border-top: 1.5px solid var(--muted); border-right: 1.5px solid var(--muted); transform: rotate(45deg); }   /* the same chevron as a fold's, at the end of the row */
+.row-fold[open] > .row::after { transform: rotate(135deg); }
+.row-lines { flex: 1; }
+.row-first { display: block; font-weight: 600; line-height: 1.35; }
+.row:hover .row-first { text-decoration: underline; text-underline-offset: 4px; }
+.row-place { display: block; color: var(--muted); font-size: var(--text-sm); }
+.row-place .kind { white-space: nowrap; }
+.row-company { display: block; font-size: var(--text-sm); }
+.row-more { padding: 0 var(--space-3) var(--space-3) calc(var(--space-3) + var(--space-2) + 18px); font-size: var(--text-sm); }   /* what a row says when it is opened, in line with its words: 18px is the pin */
+.row-more p { margin: 0 0 var(--space-2); }
 .site-name { margin-bottom: var(--space-1); font-weight: 600; }
 .site-records { margin: 0; color: var(--muted); }
 .record-line { display: block; padding-block: var(--space-2); }                 /* each record that lists a location, on a line of its own */

@@ -136,6 +136,7 @@ class Found:
     by_name: dict[str, tuple[Site, ...]] = field(default_factory=dict)   # for EVERY company in the list, its sites by the typed name (what_fits)
     unlisted: dict[str, tuple[Site, ...]] = field(default_factory=dict)  # the sites of the companies too far down for the shortlist, read only when a place was typed. Only a doubt comes of them (Fit.reach)
     measured_from: str = ""                                # what "nearest" is nearest to: the typed ZIP code, or the typed city when nothing is on record in that ZIP code. "" for neither
+    named: tuple[Site, ...] = ()                           # every site by the typed name, with a company or without one, in the order of nearest_first() (shops.py)
 
 
 class PlacesBackend(Protocol):
@@ -559,7 +560,7 @@ def with_sites(backend: PlacesBackend, pool: list[Candidate], business_name: str
             unlisted[site.document_number] = unlisted.get(site.document_number, ()) + (site,)
     return Found(ordered, sites, len(read) < MOST_SITES, len(of_shown) < MOST_SITES, frozenset(candidate.company.document_number for candidate in added),
                  tuple(site for site in by_typed_name if add_companies and not site.document_number and (not typed.is_given or typed.step_of_company(site) < 2 or site.here)),
-                 {number: tuple(found) for number, found in by_company.items()}, unlisted, typed.measured_from)
+                 {number: tuple(found) for number, found in by_company.items()}, unlisted, typed.measured_from, tuple(by_typed_name) if add_companies else ())
 
 
 # --- What fits what was typed (decision d42) -----------------------------------------------------
@@ -1240,4 +1241,4 @@ class FakePlaces:
         return [record for record in self.held_records if record.document_number == document_number or record.document_number is None and record.street.split(" ")[0] == house_number]
 
     def tax_records_named(self, name_keys: list[str]) -> list[TaxRecord]:
-        return [record for record in self.held_records if core_key(record.place_name) in name_keys]
+        return [record for record in self.held_records if {core_key(record.place_name), " ".join(Sign.read(record.place_name).words)} & set(name_keys)]   # the table's key has no store number
