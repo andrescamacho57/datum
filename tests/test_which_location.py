@@ -274,6 +274,16 @@ def test_a_typed_city_is_text_on_the_page_and_never_markup():
     assert "Some locations on record in or near &lt;" in page and "<b>miami" not in page.lower()
 
 
+@pytest.mark.parametrize("typed, kept", [("Invented 21", True), ("Invented", False)])
+def test_a_name_with_a_number_stands_above_the_list_only_when_the_number_was_typed(typed, kept):
+    stores = [fx.a_location(str(9340 + n), "INVENTED 21", CHAIN, f"{n} OTHER RD") for n in (1, 2)]
+    card = candidate_for_page(rank(elsewhere(), "invented air", "", limit=None)[0], "Possible", False)
+    registered = card.model_copy(update={"trade_name": card.name.model_copy(update={"text": "INVENTED 21"})})
+    sites = tuple(Site((place,), miles=2.0, near=True) for place in stores)
+    shown = with_locations(registered, sites, typed, EMPTY_ZIP, place_given=True, measured_from=EMPTY_ZIP)
+    assert len(shown.sites.choices) == 2 and bool(shown.trade_name) is kept
+
+
 def test_nothing_nearby_is_listed_when_not_every_location_was_read():
     card = candidate_for_page(rank(elsewhere(), "invented air", "", limit=None)[0], "Possible", False)
     sites = tuple(Site((place,), miles=2.0, near=True) for place in (STORE, SECOND))
