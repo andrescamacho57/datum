@@ -116,6 +116,12 @@ def page(places=(AT_NORTH, AT_SOUTH, NOBODY, FAR), companies=ALL, **fields):
     return page_for(list(places), list(companies), MIDDLES, business_name="Fernix", **{"zip_code": "32259", **fields})
 
 
+def report_links(client, html):
+    """The report of each row's own company, through the page of its location (decision d70)."""
+    pages = [client.get(link.replace("&amp;", "&")).text for link in re.findall(r'href="(/location\?from=[^"]*at=b\d+)"', html)]
+    return [link for page in pages for link in re.findall(r'href="(/company/\w+\?from=[^"]*at=b\d+)"', page)]
+
+
 def test_the_page_shows_the_box_above_the_list_and_the_list_keeps_its_order(monkeypatch):
     shown = page()
     text = words(shown.text)
@@ -134,7 +140,7 @@ def test_a_row_opens_the_report_of_its_own_company_with_that_location_first():
     app, _ = make(extract=lambda typed: dict(note), companies=list(ALL), places=FakePlaces([AT_NORTH, AT_SOUTH, NOBODY], list(ALL), MIDDLES))
     client = client_for(app)
     html = client.post("/search", data={"note": "a note"}).text
-    links = re.findall(r'href="(/company/(\w+)\?from=[^"]*at=b\d+)"', html)
+    links = [(link, link.split("/")[2].split("?")[0]) for link in report_links(client, html)]
     assert [number for _, number in links] == ["L26000000002", "L26000000001"]
     for (link, _), (mine, name) in zip(links, (("20 Invented Ave", "FERNIX SOUTH LLC"), ("10 Invented Ave", "FERNIX NORTH LLC"))):
         report = client.get(link.replace("&amp;", "&"))
@@ -180,7 +186,7 @@ def reports(places, companies, **note):
     from test_web import client_for, make
     note = {"business_name": "Fernix", "city": "", "street": "", "zip_code": "", "is_specific": True} | note
     client = client_for(make(extract=lambda typed: dict(note), companies=companies, places=FakePlaces(places, companies, MIDDLES))[0])
-    links = re.findall(r'href="(/company/\w+\?from=[^"]*at=b\d+)"', client.post("/search", data={"note": "a note"}).text)
+    links = report_links(client, client.post("/search", data={"note": "a note"}).text)
     return [words(client.get(link.replace("&amp;", "&")).text) for link in links]
 
 
@@ -207,7 +213,7 @@ def test_no_report_puts_the_number_of_one_store_above_another(registered, pills)
     rows = {owner.document_number: [TradeNameRow(name.registration_number, name.trade_name, name.source_url, name.fetched_at, False, name.expiration_date)] for owner, name in names}
     note = {"business_name": "Fernix", "city": "", "street": "", "zip_code": "32259", "is_specific": True}
     client = client_for(make(extract=lambda typed: dict(note), companies=owners, trade_names=names, report_trade_names={"trade_names": rows}, places=FakePlaces(shops, owners, MIDDLES))[0])
-    links = re.findall(r'href="(/company/\w+\?from=[^"]*at=b\d+)"', client.post("/search", data={"note": "a note"}).text)
+    links = report_links(client, client.post("/search", data={"note": "a note"}).text)
     said = [words(client.get(link.replace("&amp;", "&")).text) for link in links]
     assert len(said) == 4
     assert sum("Trades as" in text for text in said) == pills

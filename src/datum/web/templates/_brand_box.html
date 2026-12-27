@@ -1,8 +1,8 @@
 {% import "_links.html" as links with context %}{# The box above the list (decision d69): the locations by the typed name in or near the typed place, each with the company of its own record.
-   A row with a company opens its report with that location first. The list below keeps its order, and its first company has the last row. #}
-{% macro row(shop) %}<span class="{{ "choice-street" if shop.site.company else "row-name as-recorded" }}">{{ w.title_case(shop.site.street.text) }}</span><span class="choice-place as-recorded">{% if shop.site.place %}{{ w.place_title_case(shop.site.place.text) }} · {% endif %}{{ shop.site.name.text }}</span>{% if shop.site.zip_note %}<span class="choice-place">{{ shop.site.zip_note }}</span>{% endif %}<span class="choice-company">{% if shop.site.company %}{{ w.BRAND_COMPANY }} <span class="as-recorded">{{ shop.site.company.text }}</span>{% if not shop.active %} ({{ shop.site.status.text }}){% endif %}{% else %}{{ w.BRAND_NO_COMPANY }}{% endif %}</span>{% endmacro %}
+   A row opens the page of that location (decision d70). The list below keeps its order, and its first company has the last row. #}
+{% macro row(shop) %}<span class="choice-street">{{ w.title_case(shop.site.street.text) }}</span><span class="choice-place as-recorded">{% if shop.site.place %}{{ w.place_title_case(shop.site.place.text) }} · {% endif %}{{ shop.site.name.text }}</span>{% if shop.site.zip_note %}<span class="choice-place">{{ shop.site.zip_note }}</span>{% endif %}<span class="choice-company">{% if shop.site.company %}{{ w.BRAND_COMPANY }} <span class="as-recorded">{{ shop.site.company.text }}</span>{% if not shop.active %} ({{ shop.site.status.text }}){% endif %}{% else %}{{ w.BRAND_NO_COMPANY }}{% endif %}</span>{% endmacro %}
 {% macro rows(shops) %}<ul class="choices">
-{% for shop in shops %}<li{% if not shop.site.company %} class="row"{% endif %}>{% if shop.site.company %}<a href="/company/{{ shop.site.document_number }}?from={{ token }}&amp;at={{ shop.at }}">{{ row(shop) }}</a>{% else %}{{ row(shop) }}{% endif %}</li>
+{% for shop in shops %}<li><a href="/location?from={{ token }}&amp;at={{ shop.at }}">{{ row(shop) }}</a></li>
 {% endfor %}</ul>{% endmacro %}
 <section class="chain-box">
 <h2>{{ brand.heading }}</h2>
