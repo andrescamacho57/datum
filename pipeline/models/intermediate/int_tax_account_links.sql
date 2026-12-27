@@ -71,14 +71,7 @@ without_a_company as (
     cross join (select array_agg(given_name) as given_names from {{ ref('given_names') }}) as g
     left join by_legal_name as n on n.record_id = a.record_id
     where n.record_id is null
-      -- A legal word of its own makes it another company: ACME FOODS LLC is not ACME INC.
-      and not regexp_like(a.written_key, '.+ ({{ clear_legal_words() }})( .*)?')
-      and not regexp_like(a.written_key, '.+ (PA|P A|PC|P C|PL|P L|LC|L C|L P)')
-      -- Some counties cut a name at 30 letters, and the legal word with it.
-      and not (a.name_may_be_cut and regexp_like(a.written_key,
-          '.+ (L|LL|L L|LI|LIM|LIMI|LIMIT|LIMITE|LT|P|PL|PLL|P L|P L L|I|IN|INCO.*|C|CO|COM|COMP|COMPA|COMPAN|COR|CORPO.*)'))
-      and not {{ may_be_a_person('a.owner_name', 'g.given_names') }}
-      and not {{ may_be_a_surname_with_initials('a.owner_name') }}
+      and {{ is_a_store_name('a.owner_name', 'a.written_key', 'a.name_may_be_cut', 'g.given_names') }}
 ),
 
 at_the_head_office as (

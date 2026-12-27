@@ -157,6 +157,10 @@ unit_tests:
           - {account_key: '65-T22', county_number: '65', account_number: T22, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'OSCAR RETAIL INC',               store_name: null,             street: '14 OAK ST',               city: 'SAINT JOHNS',           zip5: null,    mail_street: null,           mail_state: null, mail_zip5: null,    source_file: 'NAP65F202601_20261007T140008Z.csv.gz'}   # not its company's principal address
           - {account_key: '65-T23', county_number: '65', account_number: T23, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC',           store_name: null,             street: '15 BAY ST',               city: 'SAINT JOHNS',           zip5: null,    mail_street: null,           mail_state: null, mail_zip5: null,    source_file: 'NAP65F202601_20261007T140008Z.csv.gz'}   # BAY is a street here, and no unit
           - {account_key: '65-T20', county_number: '65', account_number: T20, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC',           store_name: null,             street: '300 ELM ST',              city: 'SAINT JOHNS',           zip5: null,    mail_street: null,           mail_state: null, mail_zip5: null,    source_file: 'NAP65F202601_20261007T140008Z.csv.gz'}   # the records of this address name two ZIP codes
+      - input: ref('int_tax_account_shop_links')
+        rows:
+          - {source_record_id: '65-T10', document_number: C01, link_status: CONFIRMED, matched_on: same_shop_permit}   # settled by the food permit of the same shop (ruling R43): the shop's name stays
+          - {source_record_id: '65-T12', document_number: C01, link_status: CONFIRMED, matched_on: same_shop_permit}   # nothing proves that its name is a business's, so the company's own is shown (ruling R33)
       - input: ref('int_tax_account_links')
         rows:
           - {source_record_id: '26-T01', document_number: C01,  link_status: CONFIRMED, matched_on: name_address}
@@ -229,7 +233,8 @@ unit_tests:
           - {place_id: 'tax:65-T04', place_name: 'UNKNOWN HOLDINGS LLC',  name_key: 'UNKNOWN HOLDINGS', street: '200 STATE ROAD 13',   unit: null, house_number: '200',   city: 'SAINT JOHNS', zip5: '32259', zip_from: same_address,    county: 'St. Johns',  position_from: same_address, document_number: null, link_status: NO_MATCH}
           - {place_id: 'tax:65-T05', place_name: 'UNKNOWN HOLDINGS LLC',  name_key: 'UNKNOWN HOLDINGS', street: '1 OAK ST',            unit: null, house_number: '1',     city: 'SAINT JOHNS', zip5: '32080', zip_from: mailing_address, county: 'St. Johns',  position_from: null,         document_number: null, link_status: NO_MATCH}
           - {place_id: 'tax:65-T08', place_name: 'COPPER KETTLE',         name_key: 'COPPER KETTLE',    street: '4 OAK ST',            unit: null, house_number: '4',     city: 'SAINT JOHNS', zip5: null,    zip_from: null,            county: 'St. Johns',  position_from: null,         document_number: null, link_status: NO_MATCH}
-          - {place_id: 'tax:65-T10', place_name: 'VIOLET MOON',           name_key: 'VIOLET MOON',      street: '6 OAK ST',            unit: null, house_number: '6',     city: 'SAINT JOHNS', zip5: null,    zip_from: null,            county: 'St. Johns',  position_from: null,         document_number: null, link_status: NO_MATCH}
+          - {place_id: 'tax:65-T10', place_name: 'VIOLET MOON',           name_key: 'VIOLET MOON',      street: '6 OAK ST',            unit: null, house_number: '6',     city: 'SAINT JOHNS', zip5: null,    zip_from: null,            county: 'St. Johns',  position_from: null,         document_number: C01,  link_status: CONFIRMED}
+          - {place_id: 'tax:65-T12', place_name: 'Oscar Retail, Inc.',    name_key: 'OSCAR RETAIL',     street: '8 OAK ST',            unit: null, house_number: '8',     city: 'SAINT JOHNS', zip5: null,    zip_from: null,            county: 'St. Johns',  position_from: null,         document_number: C01,  link_status: CONFIRMED}
           - {place_id: 'tax:65-T11', place_name: 'ZEBRA LIME #44',        name_key: 'ZEBRA LIME',       street: '7 OAK ST',            unit: null, house_number: '7',     city: 'SAINT JOHNS', zip5: '32080', zip_from: record,          county: 'St. Johns',  position_from: null,         document_number: null, link_status: NO_MATCH}
           - {place_id: 'tax:65-T19', place_name: 'Oscar Retail, Inc.',    name_key: 'OSCAR RETAIL',     street: '500 LAKE AVENUE',     unit: null, house_number: '500',   city: null,          zip5: '32080', zip_from: company_address, county: 'St. Johns',  position_from: null,         document_number: C01,  link_status: CONFIRMED}
           - {place_id: 'tax:65-T21', place_name: 'UNKNOWN HOLDINGS LLC',  name_key: 'UNKNOWN HOLDINGS', street: '13 OAK ST',           unit: null, house_number: '13',    city: 'SAINT JOHNS', zip5: null,    zip_from: null,            county: 'St. Johns',  position_from: null,         document_number: null, link_status: NO_MATCH}
@@ -439,6 +444,8 @@ unit_tests:
           - {account_key: 65-T51, county_number: '65', account_number: T51, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'AGATE FERN PA', store_name: null, street: '70 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # the same words as K65
           - {account_key: 65-T52, county_number: '65', account_number: T52, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ONYX LANE P A', store_name: null, street: '71 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # K55 to K57 prove ONYX LANE. With P A behind it, it can be a person
           - {account_key: 65-T53, county_number: '65', account_number: T53, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'PYRITE FERN CO', store_name: null, street: '72 OAK ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # the same words as K68
+      - input: ref('int_tax_account_shop_links')
+        rows: []
       - input: ref('int_tax_account_links')
         rows:
           - {source_record_id: 65-T18, document_number: null, link_status: NO_MATCH, matched_on: null}
@@ -650,6 +657,8 @@ unit_tests:
           - {account_key: 65-T14, county_number: '65', account_number: T14, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ACME LLC', store_name: null, street: '14 PALM ST', city: 'UNINCORPORATED', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, second_source_file: null}
           - {account_key: 65-T15, county_number: '65', account_number: T15, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ACME LLC', store_name: null, street: '15 PALM ST', city: 'FRUIT COVE', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, second_source_file: null}
           - {account_key: 65-T16, county_number: '65', account_number: T16, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'ACME LLC', store_name: null, street: '15 PALM ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz, second_source_file: null}
+      - input: ref('int_tax_account_shop_links')
+        rows: []
       - input: ref('int_tax_account_links')
         rows:
           - {source_record_id: 26-T01, document_number: null, link_status: NO_MATCH, matched_on: null}
@@ -778,6 +787,8 @@ unit_tests:
           - {account_key: '65-U13', county_number: '65', account_number: U13, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'MARIA DOE & ACME LLC', store_name: null, street: '39 PALM ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # a person stands before the company
           - {account_key: '65-U14', county_number: '65', account_number: U14, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC', store_name: null, street: '42 PALM ST ATTN JANE DOE', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # the contact is cut off here too
           - {account_key: '65-U15', county_number: '65', account_number: U15, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'FERN LLC JANE DOE PA #12', store_name: null, street: '43 PALM ST', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # and a store number behind it does not bring it back
+      - input: ref('int_tax_account_shop_links')
+        rows: []
       - input: ref('int_tax_account_links')
         rows:
           - {source_record_id: '65-U01', document_number: null, link_status: NO_MATCH, matched_on: null}
@@ -874,6 +885,8 @@ unit_tests:
           - {account_key: '65-V10', county_number: '65', account_number: V10, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC', store_name: null, street: '700 FERN PAVILION DR', city: 'SAINT JOHNS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}
           - {account_key: '65-V11', county_number: '65', account_number: V11, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC', store_name: null, street: '106 MOSS LN', city: 'HASTINGS', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}   # one building stands under two towns
           - {account_key: '65-V12', county_number: '65', account_number: V12, roll_date: 2026-01-01, industry_code: '445110', owner_name: 'UNKNOWN HOLDINGS LLC', store_name: null, street: '108 MOSS LN', city: 'ELKTON', zip5: null, mail_street: null, mail_city: null, mail_state: null, mail_zip5: null, source_file: NAP65F202601_20261007T140008Z.csv.gz}
+      - input: ref('int_tax_account_shop_links')
+        rows: []
       - input: ref('int_tax_account_links')
         rows:
           - {source_record_id: '65-V01', document_number: null, link_status: NO_MATCH, matched_on: null}

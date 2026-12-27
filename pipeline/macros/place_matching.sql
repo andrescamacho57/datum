@@ -275,6 +275,21 @@
 {%- endmacro %}
 
 
+{% macro is_a_store_name(owner_name, written_key, may_be_cut, given_names) -%}
+    {#- TRUE when the owner's name on a tax account can be the name on a store: it has
+        no legal word of its own, because ACME FOODS LLC is another company than ACME
+        INC, and it is no person's. Some counties cut a name at 30 letters, and the
+        legal word with it. written_key is the name_key() of the owner's name, and
+        given_names is the seed as one array. -#}
+    (not regexp_like({{ written_key }}, '.+ ({{ clear_legal_words() }})( .*)?')
+     and not regexp_like({{ written_key }}, '.+ (PA|P A|PC|P C|PL|P L|LC|L C|L P)')
+     and not ({{ may_be_cut }} and regexp_like({{ written_key }},
+         '.+ (L|LL|L L|LI|LIM|LIMI|LIMIT|LIMITE|LT|P|PL|PLL|P L|P L L|I|IN|INCO.*|C|CO|COM|COMP|COMPA|COMPAN|COR|CORPO.*)'))
+     and not {{ may_be_a_person(owner_name, given_names) }}
+     and not {{ may_be_a_surname_with_initials(owner_name) }})
+{%- endmacro %}
+
+
 {% macro house_number(column) -%}
     {#- The number an address line begins with, NULL when it begins with none.
         PO BOX 7 and SUITE 5 are no house numbers, and neither is the 1 of
@@ -323,6 +338,14 @@
     {#- The sign_words() without the spaces, so that BARNES & NOBLE #2796 and
         BARNES AND NOBLE are one, and so are WINN DIXIE and WINNDIXIE. -#}
     replace({{ sign_words(column) }}, ' ', '')
+{%- endmacro %}
+
+
+{% macro bare_name(name_key_column) -%}
+    {#- A name without THE, AND, the legal endings and the spaces, for seeing that a
+        name MAY be a company's: THE GULL, GULL LLC and GULL COMPANY THE are one. It
+        says too much to tie a record to a company. Give it a name_key(). -#}
+    replace(regexp_replace(' ' || trim(replace(replace(' ' || {{ name_key_column }} || ' ', ' THE ', ' '), ' AND ', ' ')), '( ({{ legal_suffixes() }}))+$', ''), ' ', '')
 {%- endmacro %}
 
 
@@ -460,6 +483,25 @@
     {#- A street line with its direction and its type: 10|PALM|W|ST. For taking a
         fact from one record to another, where same_street() is too generous. -#}
     {{ street_key(column) }} || '|' || coalesce({{ street_direction(column) }}, '') || '|' || coalesce({{ street_type(column) }}, '')
+{%- endmacro %}
+
+
+{% macro mail_place(column) -%}
+    {#- Where a mailing line WITHOUT a street sends the mail (ruling R44):
+          P.O. BOX 460189, POST OFFICE BOX 460189, POB 460189   BOX|460189
+          PO BOX 460189 DEPT 5   BOX|460189DEPT5, because a big office sorts by it
+          C/O WILDE & FRANKO     NAME|WILDE FRANKO, who receives it
+        NULL for every other line, as PO DRAWER 12 and ATTN: PROPERTY TAX DEPT, and for
+        C/O with a department behind it: every company has one. -#}
+    {%- set key = name_key(column) -%}
+    {%- set box = "(([A-Z ]* )?(P ?O ?(BOX|BX|B)|POST OFFICE BOX)|BOX)( NO| NUMBER)? ?([0-9].*)" -%}
+    {%- set receiver = "trim(regexp_substr(regexp_replace(" ~ key ~ ", '^C O ', ''), '^[A-Z][A-Z ]{7,}'))" -%}
+    case
+        when regexp_like({{ key }}, '{{ box }}')
+            then 'BOX|' || replace(regexp_replace({{ key }}, '^{{ box }}$', '\\6'), ' ', '')
+        when startswith({{ key }}, 'C O ') and not regexp_like({{ key }}, '(.* )?(DEPT|DEPARTMENT|DIVISION|OFFICE|ACCOUNTS?|ACCOUNTING|ACCTS?|PAYABLE|PROPERTY|PROP|TAX|TAXES|TAXATION|AD VALOREM|REAL ESTATE|LEASE|LEASES|LEASING|ADMINISTRATION|HEADQUARTERS)( .*)?')
+            then 'NAME|' || nullif({{ receiver }}, '')
+    end
 {%- endmacro %}
 
 

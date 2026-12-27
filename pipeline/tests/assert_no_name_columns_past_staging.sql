@@ -76,6 +76,7 @@
 -- depends_on: {{ ref('company_trade_names') }}
 -- depends_on: {{ ref('company_licenses') }}
 -- depends_on: {{ ref('int_tax_account_links') }}
+-- depends_on: {{ ref('int_tax_account_shop_links') }}
 -- depends_on: {{ ref('int_food_permit_links') }}
 -- depends_on: {{ ref('company_places') }}
 
