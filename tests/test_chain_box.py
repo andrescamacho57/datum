@@ -189,5 +189,8 @@ def test_the_page_with_a_box_shows_the_whole_list_and_gives_no_hint_to_type_a_ci
     assert wording.ONE_COMPANY_HEADING in page("Quillix", "Ocala") and wording.PLACE_HINT in page()
 
 
-def test_a_note_that_may_only_describe_a_business_gets_no_box():
-    assert "chain-box" not in page("Quillix", "Ocala", is_specific=False)
+def test_a_note_that_may_only_describe_a_business_gets_no_box(monkeypatch):
+    asked = []
+    monkeypatch.setattr("datum.web.app.chain_box", lambda *words: asked.append(words))
+    assert wording.MAYBE_ITS_NAME_HEADING in page("Quillix", "Ocala", is_specific=False) and not asked
+    assert page("Quillix", "Ocala") and asked
