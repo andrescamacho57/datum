@@ -851,6 +851,10 @@ WHICH_ONE_ZIP = "This company has locations by the name you typed at {count} add
 WHICH_ONE_ROAD = "This company has locations by the name you typed at {count} addresses on a street with the name you typed. Which one do you mean?"
 WHICH_ONE_MORE = "Not in this list: {count} more."
 # The count is this one company's: another company on the page can run stores by the same name. An address and not a location is counted: a store and the pharmacy inside it are two records and one place to go (decision d64).
+NEARBY_ZIP = "No location of this company found with ZIP code {zip_code} on record. Some nearby:"
+NEARBY_CITY = "Some locations on record in or near {city}:"
+# "Some" and never "the nearest" (decision d66): distances run from the middle of the typed place, and the reader may stand at its edge. "Found", because a record that settles no company can be this company's all the same.
+# The first one speaks of the ZIP code on the records, and not of where the stores are: a record without one may belong to a store that is there.
 SITES_ONE = "1 Florida location found on record"
 SITES_MANY = "{count} Florida locations found on record"
 OTHER_SITES_ONE = "1 other Florida location found on record"
@@ -932,6 +936,11 @@ def about_text(one: str, many: str, trade_name: str = "", several: bool = False,
         sentence = ABOUT_LISTED_TRADES_AS if trade_name else ABOUT_LISTED
     source = ABOUT_TAX_RECORDS if runs else ABOUT_TAX_RECORD if not licenses else ABOUT_LICENSE if licenses == 1 else ABOUT_LICENSES
     return sentence.format(one=one, many=many, trade_name=trade_name, source=source)
+
+
+def nearby_text(zip_code: str, measured_from: str) -> str:
+    """The line above a card's few nearby locations (report_builder.some_nearby)."""
+    return NEARBY_ZIP.format(zip_code=zip_code) if zip_code else NEARBY_CITY.format(city=title_case(measured_from))
 
 
 def site_label(here: bool, in_zip: bool, near: bool, nearest: bool, zip_code: str, measured_from: str, on_road: bool = False) -> str:
