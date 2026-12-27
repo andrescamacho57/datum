@@ -52,6 +52,34 @@ models:
               config:
                 where: "link_status <> 'NO_MATCH'"
 
+  - name: int_tax_account_shop_links
+    description: One row per business property tax account that takes its company from another record of the same shop (ruling R43). Every row is CONFIRMED. No names.
+    columns:
+      - name: source_record_id
+        data_tests:
+          - not_null
+          - unique
+          - relationships:
+              arguments: {to: ref('stg_tax_roll__accounts'), field: account_key}
+      - name: link_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['CONFIRMED']
+      - name: matched_on
+        description: Which other record named the company.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['same_shop_permit']
+      - name: document_number
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('entity_lookup'), field: document_number}
+
   - name: int_food_permit_links
     description: One row per food store permit per candidate company, with the link outcome (ruling R32). Ice kiosks and vending machines are left out. No names.
     columns:
@@ -1204,3 +1232,119 @@ unit_tests:
           - {source_record_id: S03, document_number: G03, link_status: AMBIGUOUS, matched_on: null, link_reason: bigger_namesake}
           - {source_record_id: S04, document_number: G03, link_status: AMBIGUOUS, matched_on: null, link_reason: bigger_namesake}
           - {source_record_id: S05, document_number: G03, link_status: CONFIRMED, matched_on: tax_account, link_reason: tax_account}
+
+  - name: tax_account_shop_links_follow_ruling_r43
+    description: >
+      One shop can stand on the tax roll and on the state's food permit list. Where only
+      the permit could be tied to its company, the account takes that company too.
+    model: int_tax_account_shop_links
+    given:
+      - input: ref('stg_tax_roll__accounts')
+        rows:
+          - {account_key: U01, county_number: '39', owner_name: 'KETTLE HOUSE #12', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, street: '1 ASH ST', city: 'TAMPA', zip5: '33601'}   # one shop on two lists; the store number and the street type's spelling do not count
+          - {account_key: U02, county_number: '39', owner_name: 'KETTLE HOUSE', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, street: '2 ASH ST', city: 'TAMPA', zip5: '33601'}   # spaces do not count either
+          - {account_key: U03, county_number: '39', owner_name: 'KETTLE HOUSE', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, street: '3 ASH ST', city: 'TAMPA', zip5: '33601'}   # the permit has its company from a tax account, so it knows nothing new
+          - {account_key: U04, county_number: '39', owner_name: 'KETTLE BARN', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, street: '4 ASH ST', city: 'TAMPA', zip5: '33601'}   # another shop at the address
+          - {account_key: U05, county_number: '39', owner_name: 'KETTLE HOUSE', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, street: '5 ASH AVE', city: 'TAMPA', zip5: '33601'}   # ASH AVE is not ASH ST
+          - {account_key: U06, county_number: '39', owner_name: 'KETTLE HOUSE', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, street: '6 ASH ST', city: 'OCALA', zip5: '34470'}   # another town, another ZIP code
+          - {account_key: U07, county_number: '39', owner_name: 'KETTLE HOUSE', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, street: '7 ASH ST', city: 'TAMPA', zip5: null}   # without a ZIP code the town decides
+          - {account_key: U08, county_number: '39', owner_name: 'KETTLE HOUSE', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, street: '8 ASH ST STE 4', city: 'TAMPA', zip5: '33601'}   # two units are two shops
+          - {account_key: U09, county_number: '39', owner_name: 'KETTLE HOUSE', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, street: '9 ASH ST', city: 'TAMPA', zip5: '33601'}   # a line without a unit fits any
+          - {account_key: U10, county_number: '39', owner_name: 'KETTLE HOUSE', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, street: '10 ASH ST', city: 'TAMPA', zip5: '33601'}   # the company is no longer active
+          - {account_key: U11, county_number: '39', owner_name: 'KETTLE HOUSE', owner_name_may_be_cut: false, owner_as_of: 1999-01-01, street: '11 ASH ST', city: 'TAMPA', zip5: '33601'}   # the account is older than the company (ruling R2)
+          - {account_key: U12, county_number: '39', owner_name: 'KETTLE HOUSE LLC', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, street: '12 ASH ST', city: 'TAMPA', zip5: '33601'}   # a legal word of its own names somebody else
+          - {account_key: U13, county_number: '39', owner_name: 'KETTLE JANE', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, street: '13 ASH ST', city: 'TAMPA', zip5: '33601'}   # it may be a person
+          - {account_key: U14, county_number: '39', owner_name: 'KETTLE HOUSE', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, street: '14 ASH ST', city: 'TAMPA', zip5: '33601'}   # one of the companies that ruling R31 could not choose between
+          - {account_key: U15, county_number: '39', owner_name: 'KETTLE HOUSE', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, street: '15 ASH ST', city: 'TAMPA', zip5: '33601'}   # ruling R31 found another company
+          - {account_key: U16, county_number: '39', owner_name: 'KETTLE HOUSE', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, street: '16 ASH ST', city: 'TAMPA', zip5: '33601'}   # ruling R42 took this one back
+          - {account_key: U17, county_number: '39', owner_name: 'KETTLE HOUSE', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, street: '17 ASH ST', city: 'TAMPA', zip5: '33601'}   # settled already, so it has no row here
+          - {account_key: U18, county_number: '39', owner_name: 'KETTLE HOUSE', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, street: '18 ASH ST', city: 'TAMPA', zip5: '33601'}   # two permits that disagree settle nothing
+          - {account_key: U19, county_number: '39', owner_name: 'KETTLE HOUSE', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, street: '19 ASH ST', city: 'TAMPA', zip5: '33601'}   # the permit has no company
+          - {account_key: U20, county_number: '39', owner_name: 'KETTLE HOUSE', owner_name_may_be_cut: false, owner_as_of: 2026-01-01, street: '20 ASH ST', city: 'TAMPA', zip5: '33601'}   # another county
+      - input: ref('stg_fdacs__food_permits')
+        rows:
+          - {permit_number: P01, store_name: 'Kettle House', street: '1 Ash Street', city: 'Tampa', zip5: '33601', county_name: Hillsborough}
+          - {permit_number: P02, store_name: 'KETTLEHOUSE', street: '2 Ash St', city: 'Tampa', zip5: '33601', county_name: Hillsborough}
+          - {permit_number: P03, store_name: 'Kettle House', street: '3 Ash St', city: 'Tampa', zip5: '33601', county_name: Hillsborough}
+          - {permit_number: P04, store_name: 'Kettle House', street: '4 Ash St', city: 'Tampa', zip5: '33601', county_name: Hillsborough}
+          - {permit_number: P05, store_name: 'Kettle House', street: '5 Ash St', city: 'Tampa', zip5: '33601', county_name: Hillsborough}
+          - {permit_number: P06, store_name: 'Kettle House', street: '6 Ash St', city: 'Tampa', zip5: '33601', county_name: Hillsborough}
+          - {permit_number: P07, store_name: 'Kettle House', street: '7 Ash St', city: 'Tampa', zip5: '33601', county_name: Hillsborough}
+          - {permit_number: P08, store_name: 'Kettle House', street: '8 Ash St Ste 9', city: 'Tampa', zip5: '33601', county_name: Hillsborough}
+          - {permit_number: P09, store_name: 'Kettle House', street: '9 Ash St Ste 9', city: 'Tampa', zip5: '33601', county_name: Hillsborough}
+          - {permit_number: P10, store_name: 'Kettle House', street: '10 Ash St', city: 'Tampa', zip5: '33601', county_name: Hillsborough}
+          - {permit_number: P11, store_name: 'Kettle House', street: '11 Ash St', city: 'Tampa', zip5: '33601', county_name: Hillsborough}
+          - {permit_number: P12, store_name: 'Kettle House', street: '12 Ash St', city: 'Tampa', zip5: '33601', county_name: Hillsborough}
+          - {permit_number: P13, store_name: 'Kettle Jane', street: '13 Ash St', city: 'Tampa', zip5: '33601', county_name: Hillsborough}
+          - {permit_number: P14, store_name: 'Kettle House', street: '14 Ash St', city: 'Tampa', zip5: '33601', county_name: Hillsborough}
+          - {permit_number: P15, store_name: 'Kettle House', street: '15 Ash St', city: 'Tampa', zip5: '33601', county_name: Hillsborough}
+          - {permit_number: P16, store_name: 'Kettle House', street: '16 Ash St', city: 'Tampa', zip5: '33601', county_name: Hillsborough}
+          - {permit_number: P17, store_name: 'Kettle House', street: '17 Ash St', city: 'Tampa', zip5: '33601', county_name: Hillsborough}
+          - {permit_number: P18, store_name: 'Kettle House', street: '18 Ash St', city: 'Tampa', zip5: '33601', county_name: Hillsborough}
+          - {permit_number: P19, store_name: 'Kettle House', street: '19 Ash St', city: 'Tampa', zip5: '33601', county_name: Hillsborough}
+          - {permit_number: P20, store_name: 'Kettle House', street: '20 Ash St', city: 'Tampa', zip5: '33601', county_name: Polk}
+          - {permit_number: P18B, store_name: 'Kettle House', street: '18 Ash St', city: 'Tampa', zip5: '33601', county_name: Hillsborough}
+      - input: ref('int_food_permit_links')
+        rows:
+          - {source_record_id: P01, document_number: C01, link_status: CONFIRMED, matched_on: permit_owner}
+          - {source_record_id: P02, document_number: C01, link_status: CONFIRMED, matched_on: legal_name}
+          - {source_record_id: P03, document_number: C01, link_status: CONFIRMED, matched_on: tax_account}
+          - {source_record_id: P04, document_number: C01, link_status: CONFIRMED, matched_on: permit_owner}
+          - {source_record_id: P05, document_number: C01, link_status: CONFIRMED, matched_on: permit_owner}
+          - {source_record_id: P06, document_number: C01, link_status: CONFIRMED, matched_on: permit_owner}
+          - {source_record_id: P07, document_number: C01, link_status: CONFIRMED, matched_on: permit_owner}
+          - {source_record_id: P08, document_number: C01, link_status: CONFIRMED, matched_on: permit_owner}
+          - {source_record_id: P09, document_number: C01, link_status: CONFIRMED, matched_on: permit_owner}
+          - {source_record_id: P10, document_number: C02, link_status: CONFIRMED, matched_on: permit_owner}
+          - {source_record_id: P11, document_number: C01, link_status: CONFIRMED, matched_on: permit_owner}
+          - {source_record_id: P12, document_number: C01, link_status: CONFIRMED, matched_on: permit_owner}
+          - {source_record_id: P13, document_number: C01, link_status: CONFIRMED, matched_on: permit_owner}
+          - {source_record_id: P14, document_number: C01, link_status: CONFIRMED, matched_on: permit_owner}
+          - {source_record_id: P15, document_number: C01, link_status: CONFIRMED, matched_on: permit_owner}
+          - {source_record_id: P16, document_number: C01, link_status: CONFIRMED, matched_on: permit_owner}
+          - {source_record_id: P17, document_number: C01, link_status: CONFIRMED, matched_on: permit_owner}
+          - {source_record_id: P18, document_number: C01, link_status: CONFIRMED, matched_on: permit_owner}
+          - {source_record_id: P19, document_number: null, link_status: NO_MATCH, matched_on: null}
+          - {source_record_id: P20, document_number: C01, link_status: CONFIRMED, matched_on: permit_owner}
+          - {source_record_id: P18B, document_number: C03, link_status: CONFIRMED, matched_on: legal_name}
+      - input: ref('int_tax_account_links')
+        rows:
+          - {source_record_id: U01, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: U02, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: U03, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: U04, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: U05, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: U06, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: U07, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: U08, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: U09, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: U10, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: U11, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: U12, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: U13, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: U14, document_number: C01, link_status: AMBIGUOUS, link_reason: several_companies}
+          - {source_record_id: U14, document_number: C03, link_status: AMBIGUOUS, link_reason: several_companies}
+          - {source_record_id: U15, document_number: C03, link_status: AMBIGUOUS, link_reason: no_address_agrees}
+          - {source_record_id: U16, document_number: C01, link_status: AMBIGUOUS, link_reason: bigger_namesake}
+          - {source_record_id: U17, document_number: C03, link_status: CONFIRMED, link_reason: name_address}
+          - {source_record_id: U18, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: U19, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+          - {source_record_id: U20, document_number: null, link_status: NO_MATCH, link_reason: no_company_with_this_name}
+      - input: ref('florida_counties')
+        rows:
+          - {county_number: '39', county_name: Hillsborough}
+      - input: ref('given_names')
+        rows:
+          - {given_name: JANE}
+      - input: ref('entity_lookup')
+        rows:
+          - {document_number: C01, status_code: A, file_date: 2001-01-01}
+          - {document_number: C02, status_code: I, file_date: 2001-01-01}
+          - {document_number: C03, status_code: A, file_date: 2001-01-01}
+    expect:
+      rows:
+          - {source_record_id: U01, document_number: C01, link_status: CONFIRMED, matched_on: same_shop_permit, link_reason: same_shop_permit, source_date: 2026-01-01}
+          - {source_record_id: U02, document_number: C01, link_status: CONFIRMED, matched_on: same_shop_permit, link_reason: same_shop_permit, source_date: 2026-01-01}
+          - {source_record_id: U07, document_number: C01, link_status: CONFIRMED, matched_on: same_shop_permit, link_reason: same_shop_permit, source_date: 2026-01-01}
+          - {source_record_id: U09, document_number: C01, link_status: CONFIRMED, matched_on: same_shop_permit, link_reason: same_shop_permit, source_date: 2026-01-01}
+          - {source_record_id: U14, document_number: C01, link_status: CONFIRMED, matched_on: same_shop_permit, link_reason: same_shop_permit, source_date: 2026-01-01}

@@ -27,7 +27,7 @@
 --   - a tax account whose site address does not begin with a house number, or
 --     says VARIOUS. Nobody can find it
 --
--- document_number is filled on a CONFIRMED link only (rulings R31 and R32). An
+-- document_number is filled on a CONFIRMED link only (rulings R31, R32 and R43). An
 -- AMBIGUOUS or NO_MATCH row stays, without a company, because the record is
 -- still true: a business by that name is on record there.
 --
@@ -62,13 +62,16 @@ permit_links as (
 ),
 
 account_links as (
+    -- An account that ruling R43 settled takes its company from there.
     select
-        source_record_id,
-        max(link_status)                             as link_status,
-        max(iff(link_status = 'CONFIRMED', document_number, null)) as document_number,
-        max(matched_on)                              as matched_on
-    from {{ ref('int_tax_account_links') }}
-    group by source_record_id
+        l.source_record_id,
+        coalesce(max(s.link_status), max(l.link_status)) as link_status,
+        coalesce(max(s.document_number), max(iff(l.link_status = 'CONFIRMED', l.document_number, null))) as document_number,
+        coalesce(max(s.matched_on), max(l.matched_on)) as matched_on,
+        max(s.document_number) is not null           as is_by_its_shop
+    from {{ ref('int_tax_account_links') }} as l
+    left join {{ ref('int_tax_account_shop_links') }} as s on s.source_record_id = l.source_record_id
+    group by l.source_record_id
 ),
 
 permits as (
@@ -81,7 +84,7 @@ permits as (
 ),
 
 accounts as (
-    select a.* exclude (street), {{ street_line('a.street') }} as street, n.county_name, l.link_status, l.document_number, l.matched_on
+    select a.* exclude (street), {{ street_line('a.street') }} as street, n.county_name, l.link_status, l.document_number, l.matched_on, l.is_by_its_shop
     from {{ ref('stg_tax_roll__accounts') }} as a
     inner join account_links as l on l.source_record_id = a.account_key
     inner join {{ ref('florida_counties') }} as n on n.county_number = a.county_number
@@ -230,9 +233,11 @@ proven_names as (
 owners as (
     select distinct owner_name as written_name
     from accounts
-    where document_number is null and owner_name is not null
+    where (document_number is null or is_by_its_shop) and owner_name is not null
     -- An account with a company shows the company's own name, never the owner's
     -- line of the roll: some counties type a contact person behind it.
+    -- Ruling R43 is the exception: there the line is a shop's name, and it has to pass
+    -- the same proofs.
 ),
 
 parted_owners as (
@@ -322,9 +327,15 @@ records as (
         'tax:' || a.account_key,
         'tax_roll',
         a.account_key,
-        coalesce(iff(c.document_number is not null or o.shown_name is not null, b.shown_name, null), c.entity_name, o.shown_name),
+        coalesce(
+            iff(c.document_number is not null or o.shown_name is not null, b.shown_name, null),
+            iff(a.is_by_its_shop, o.shown_name, null),
+            c.entity_name,
+            o.shown_name
+        ),
         -- The store's name needs an owner that is a business as well. A person who
         -- owns a store is a person (ruling R19), as with the trade names of leg F1.
+        -- Under ruling R43 the owner's name IS the shop's, and people know the shop by it.
         a.street,
         a.city,
         a.zip5,
