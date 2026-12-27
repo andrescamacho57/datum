@@ -669,7 +669,7 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
     one, many, some = (wording.OTHER_SITES_ONE, wording.OTHER_SITES_MANY, wording.OTHER_SITES_SOME) if in_front else (wording.SITES_ONE, wording.SITES_MANY, wording.SITES_SOME)
     not_listed = len(others) - MOST_IN_FOLD
     on_card = SitesOnCard(
-        label=wording.site_label(first.here, prints_zip, first.near, nearest and not nearby and all(site.miles is not None for site in sites), zip_code, measured_from, first.on_road) if first else "",   # the report of each listed location has this label, so it may not say "nearest"
+        label=wording.site_label(first.here, prints_zip, first.near, nearest and len(sites) > 1 and not nearby and all(site.miles is not None for site in sites), zip_code, measured_from, first.on_road) if first else "",   # the report of each listed location has this label, so it may not say "nearest"
         first=on_page, leads=leads,
         others=tuple(site_for_page(site, typed_zip=zip_code) for site in others[:MOST_IN_FOLD]),
         others_line=wording.count_text(len(others), one, many) if all_read else some,
