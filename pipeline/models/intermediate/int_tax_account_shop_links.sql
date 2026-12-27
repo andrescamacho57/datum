@@ -22,35 +22,51 @@
 -- Becomes the table DATUM.DEV_INTERMEDIATE.INT_TAX_ACCOUNT_SHOP_LINKS.
 -- ---------------------------------------------------------------------------
 
-with open_accounts as (
-    -- Not settled yet, and with a shop's name where the owner's belongs.
+with accounts as (
     select
         a.account_key                                as record_id,
         a.owner_as_of                                as record_date,
         a.owner_name,
         {{ name_key('a.owner_name') }}               as written_key,
         a.owner_name_may_be_cut                      as name_may_be_cut,
-        {{ sign_key('a.owner_name') }} as sign_key,
+        {{ sign_key('a.owner_name') }}               as sign_key,
+        {{ sign_key('a.store_name') }}               as store_sign_key,
         n.county_name,
         a.zip5,
         {{ town_key('a.city') }}                     as town_key,
-        {{ exact_street(street_line('a.street')) }}  as exact_street,
+        {{ street_line('a.street') }}                as written_street,
+        {{ exact_street('written_street') }}         as exact_street,
+        -- For counting addresses: 60 ELM ST, 60 ELM and 60 W ELM ST may be one.
+        n.county_name || '|' || {{ street_key('written_street') }} as site,
         {{ unit_of_street('a.street') }}             as unit,
-        a.county_number || '|' || exact_street       as site,
         coalesce({{ exact_street('a.mail_street') }}, {{ mail_place('a.mail_street') }}) as bill_goes_to,
         a.mail_zip5,
         {{ unit_of_street('a.mail_street') }}        as mail_unit
     from {{ ref('stg_tax_roll__accounts') }} as a
     inner join {{ ref('florida_counties') }} as n on n.county_number = a.county_number
+),
+
+open_accounts as (
+    -- Not settled yet, and with a shop's name where the owner's belongs.
+    select a.*
+    from accounts as a
     inner join (
         select source_record_id
         from {{ ref('int_tax_account_links') }}
         group by source_record_id
         -- What ruling R42 took back stays taken back.
         having count_if(link_status = 'CONFIRMED' or link_reason = 'bigger_namesake') = 0
-    ) as l on l.source_record_id = a.account_key
+    ) as l on l.source_record_id = a.record_id
     cross join (select array_agg(given_name) as given_names from {{ ref('given_names') }}) as g
-    where {{ is_a_store_name('a.owner_name', 'written_key', 'name_may_be_cut', 'g.given_names') }}
+    where {{ is_a_store_name('a.owner_name', 'a.written_key', 'a.name_may_be_cut', 'g.given_names') }}
+),
+
+settled_bills as (
+    -- Where the tax bills go that ruling R31 or R37 tied to a company.
+    select a.record_id, l.document_number, a.site, a.sign_key, a.store_sign_key, a.bill_goes_to, a.mail_zip5, a.mail_unit
+    from accounts as a
+    inner join {{ ref('int_tax_account_links') }} as l on l.source_record_id = a.record_id
+    where l.link_status = 'CONFIRMED'
 ),
 
 settled_permits as (
@@ -94,34 +110,18 @@ trade_names as (
     where t.status = 'active' and t.linked_by_document_number and c.status_code = 'A'
 ),
 
-settled_bills as (
-    -- Where the tax bills go that ruling R31 or R37 tied to a company.
-    select
-        a.account_key                                as record_id,
-        l.document_number,
-        a.county_number || '|' || {{ exact_street(street_line('a.street')) }} as site,
-        {{ sign_key('a.owner_name') }} as owner_sign_key,
-        {{ sign_key('a.store_name') }} as store_sign_key,
-        coalesce({{ exact_street('a.mail_street') }}, {{ mail_place('a.mail_street') }}) as bill_goes_to,
-        a.mail_zip5,
-        {{ unit_of_street('a.mail_street') }}        as mail_unit
-    from {{ ref('int_tax_account_links') }} as l
-    inner join {{ ref('stg_tax_roll__accounts') }} as a on a.account_key = l.source_record_id
-    where l.link_status = 'CONFIRMED'
-),
-
 at_the_tax_office as (
     -- Ruling R44. The companies that registered the shop's name and get bills where this
     -- one goes. Two suites of one office tower are two addresses, as in ruling R37.
-    -- One shop can have several accounts, and this one's own address proves nothing.
+    -- One shop can have several accounts, so the addresses are counted. This account's own
+    -- address proves nothing, and neither does one that can't be read.
     select
         a.record_id,
         a.sign_key,
-        a.written_key,
         a.bill_goes_to,
         a.mail_zip5,
         b.document_number,
-        count(distinct iff(b.site = a.site, null, coalesce(b.site, b.record_id))) as other_shops
+        count(distinct iff(b.site = a.site, null, b.site)) as other_shops
     from open_accounts as a
     inner join trade_names as t on t.sign_key = a.sign_key
     inner join settled_bills as b
@@ -130,26 +130,29 @@ at_the_tax_office as (
         and b.mail_zip5 = a.mail_zip5
     where a.sign_key <> ''
       and coalesce(b.mail_unit = a.mail_unit, true)
-    group by a.record_id, a.sign_key, a.written_key, a.bill_goes_to, a.mail_zip5, b.document_number
+    group by a.record_id, a.sign_key, a.bill_goes_to, a.mail_zip5, b.document_number
     -- One owner of the name there, even when another has a single bill.
     qualify count(*) over (partition by a.record_id) = 1
 ),
 
 shops_by_name as (
     -- Every shop whose company is known, by each name that a record gives it, with the
-    -- place where its bill goes.
-    select record_id, document_number, bill_goes_to, mail_zip5, owner_sign_key as sign_key from settled_bills
+    -- place where a bill goes: by its account, by a food permit of the company, or by a
+    -- food permit at the address of any account, whatever that account is called.
+    select record_id, document_number, bill_goes_to, mail_zip5, sign_key from settled_bills
     union all
     select record_id, document_number, bill_goes_to, mail_zip5, store_sign_key from settled_bills
     union all
-    -- The name on a company's food permits, for the places where its bills go.
     select b.record_id, b.document_number, b.bill_goes_to, b.mail_zip5, p.sign_key
     from settled_bills as b
     inner join (select distinct document_number, sign_key from settled_permits) as p on p.document_number = b.document_number
     union all
-    select a.record_id, s.document_number, a.bill_goes_to, a.mail_zip5, a.sign_key
-    from at_the_same_shop as s
-    inner join open_accounts as a on a.record_id = s.record_id
+    select a.record_id, p.document_number, a.bill_goes_to, a.mail_zip5, p.sign_key
+    from accounts as a
+    inner join settled_permits as p
+        on  p.county_name = a.county_name
+        and p.exact_street = a.exact_street
+    where {{ same_town('a', 'p') }}
 ),
 
 shops_of_others as (
@@ -165,20 +168,21 @@ shops_of_others as (
         and b.record_id <> o.record_id
 ),
 
-active_names as (
-    -- Twice, because sign_key() takes a number off PIER 21 and can't off PIER 21 INC.
-    select document_number, {{ sign_key('name_key') }} as name from {{ ref('entity_lookup') }} where status_code = 'A'
-    union
-    select document_number, replace({{ match_key("regexp_replace(name_key, '^THE ', '')") }}, ' ', '') from {{ ref('entity_lookup') }} where status_code = 'A'
-),
-
 namesakes as (
-    -- The shop's name can be the legal name of another active company.
+    -- The shop's name can be the legal name of another active company: with its number, as
+    -- PIER 21 is PIER 21 INC, or without a store number, as GULL #12 is THE GULL LLC.
     select distinct o.record_id
     from at_the_tax_office as o
-    inner join active_names as c
-        on  c.name in (o.sign_key, replace({{ match_key("regexp_replace(o.written_key, '^THE ', '')") }}, ' ', ''))
-        and c.document_number <> o.document_number
+    inner join (
+        select record_id, {{ bare_name('written_key') }} as bare_name from open_accounts
+        union
+        select record_id, {{ bare_name(sign_words('owner_name')) }} from open_accounts
+    ) as a on a.record_id = o.record_id
+    inner join (
+        select document_number, {{ bare_name('name_key') }} as bare_name
+        from {{ ref('entity_lookup') }}
+        where status_code = 'A'
+    ) as c on c.bare_name = a.bare_name and c.document_number <> o.document_number
 ),
 
 by_trade_name as (

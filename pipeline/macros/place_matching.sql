@@ -341,6 +341,14 @@
 {%- endmacro %}
 
 
+{% macro bare_name(name_key_column) -%}
+    {#- A name without THE, AND, the legal endings and the spaces, for seeing that a
+        name MAY be a company's: THE GULL, GULL LLC and GULL COMPANY THE are one. It
+        says too much to tie a record to a company. Give it a name_key(). -#}
+    replace(regexp_replace(' ' || trim(replace(replace(' ' || {{ name_key_column }} || ' ', ' THE ', ' '), ' AND ', ' ')), '( ({{ legal_suffixes() }}))+$', ''), ' ', '')
+{%- endmacro %}
+
+
 {% macro same_sign(one_key, other_key) -%}
     {#- TRUE when one sign key holds the other and the shorter has 5 letters or
         more (PUBLIX is in PUBLIXSUPERMARKETS), or has 4 and starts the longer
