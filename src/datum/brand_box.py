@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from itertools import chain as together
 
 from datum.chain_box import at_one_address, spelled
-from datum.places import NEAR_MILES, Found, Sign, Site
+from datum.places import Found, Sign, Site
 from datum.search import Candidate
 
 
@@ -31,10 +31,10 @@ class BrandBox:
     first: Candidate                                        # the company the list begins with, which the page never hides behind the box
 
 
-def brand_box(found: Found, business_name: str, zip_code: str, street: str, first: Candidate, first_fits: bool, alone: bool) -> BrandBox | None:
+def brand_box(found: Found, business_name: str, zip_code: str, street: str, first: Candidate, alone: bool) -> BrandBox | None:
     """The box, or None when the list answers better.
 
-    `first` is the company the list begins with. `first_fits` is True when its name and its place both match, and `alone` when it is the only one like that.
+    `first` is the company the list begins with, and `alone` is True when it is the only one whose name and place both match.
     """
     sign = Sign.read(business_name)
     if street.strip() or sign.number or not found.measured_from or zip_code and found.measured_from != zip_code or not found.all_named:
@@ -43,19 +43,20 @@ def brand_box(found: Found, business_name: str, zip_code: str, street: str, firs
     # A location of V PIZZA MANDARIN LLC is a V Pizza when that company is registered to trade as V PIZZA. Its gas station is none, because its name begins otherwise.
     brand = {candidate.company.document_number for candidate in found.pool if candidate.trade_name and spelled(candidate.trade_name.trade_name) == typed}
     named = [site for site in together(*found.by_name.values(), found.without_a_company)
-             if (site.near or site.miles is not None and site.miles <= NEAR_MILES)
+             if site.near                           # in the typed ZIP code or within 25 miles of it, or in the typed city: what a report calls a place that matches
              and (site.document_number in brand and any(record.name_key.split()[:len(sign.words)] == [*sign.words] for record in site.records)
                   or any(typed in (spelled(record.place_name), spelled(record.name_key)) for record in site.records))]
     settled = [site for site in named if site.document_number]
-    # A record without a company may be of a shop that another record names one for.
-    shops = [site for site in named if site.document_number or not any(at_one_address(one, other) for near in settled for one in site.records for other in near.records)]
+    # A record without a company may be of a shop that another record names one for, also under another name.
+    known = [site for site in together(*found.by_name.values(), *found.sites.values(), *found.unlisted.values()) if site.document_number]
+    shops = [site for site in named if site.document_number or not any(at_one_address(one, other) for near in known for one in site.records for other in near.records)]
     owners = {site.document_number for site in settled}
     companies = {candidate.company.document_number: candidate for candidate in found.pool if candidate.company.document_number in owners}
     if len(settled) < 2 or owners - companies.keys():        # one location is no choice, and a company that the search didn't read can't be named, while a row may not say that there is none
         return None
     number = first.company.document_number
     of_first = sum(site.document_number == number for site in shops)
-    if first_fits and (alone and of_first or spelled(first.company.entity_name) == typed):
+    if alone and of_first or spelled(first.company.entity_name) == typed:
         return None                                         # the list begins with the one that was meant
     if owners == {number} or of_first * 2 > len(shops):      # a chain that one company runs: its card lists its locations (decision d66)
         return None

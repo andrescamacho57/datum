@@ -102,7 +102,7 @@ from datum.chain_box import ChainBox, chain_box
 from datum.models import Difference, Fact, Identification, LocationInFront, PayerAndSite, SiteOnPage, read_extracted, read_payer_and_site
 from datum.last_step import Reordered, last_step
 from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, label_group, on_second_line, only_fit, place_compared, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
-from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, about_beside, about_company, address_candidate_for_page, address_counts, candidate_for_page, chosen_locations, has_zip, left_out_counts, location_in_front, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_other_zip, with_reasons, zip_at_address
+from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, about_beside, about_company, address_candidate_for_page, address_counts, candidate_for_page, chosen_locations, has_zip, left_out_counts, location_in_front, names_another_store, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_other_zip, with_reasons, zip_at_address
 from datum.roads import road_out_of_name
 from datum.search import AddressMatches, Candidate as SearchCandidate, Company, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, match_level, name_or_zip_code, search_kind, search_pool, shortlist, trade_name_evidence
 from datum.web import limits, site_text
@@ -689,18 +689,21 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
 
         def picked_in_the_box(brand_rows):
             """How the company of each row was found, for a report that begins with that row's location. Some of them stand too far down for the list."""
-            read = replace(found_sites, sites=found_sites.by_name | found_sites.unlisted | found_sites.sites)
             picked = {}
             for row, site in zip(brand_rows["shops"] + brand_rows["more"], brand.shops):
                 if not (number := site.document_number):
                     continue
                 found = brand.companies[number]
-                label = wording.site_label(False, has_zip(site, zip_code), site.near, False, zip_code, found_sites.measured_from)
+                label = wording.site_label(False, has_zip(site, zip_code), True, False, zip_code, found_sites.measured_from)   # the box holds no location that isn't in or near the typed place
                 location = LocationInFront(label=label, site=site_for_page(site, typed_zip=zip_code))
+                pill = identifications[number].trade_registration if number in identifications else ""     # the trade name on its card, when the list has one
+                if pill and names_another_store(found.trade_name.trade_name, business_name, site, True):    # FERNIX #202 is no name for the shop #101
+                    pill = ""
                 picked[f"{number}@{row['at']}"] = Identification(
                     business_name=business_name, city=city, zip_code=zip_code, registration_zip_agrees=found.trade_zip_agrees, level=match_level(found, short.city_given),
-                    name_fits=True, place_fits=place_that_fits(read, found, fits[number], city, zip_code, street), matched_at=location.site, evidence=tuple(evidence(found, short.city_given)),
+                    name_fits=True, place_fits=True, matched_at=location.site, evidence=tuple(evidence(found, short.city_given)),
                     found_by_registered_name=found.found_by_registered_name, location=location,
+                    trade_registration=pill,
                 )
             return picked
 
@@ -729,7 +732,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             any_sites, in_zip = True, in_zip or any(has_zip(site, zip_code) for site in chain.shops)
         # A brand whose locations near the typed place belong to other companies than the list begins with. The list keeps its order here too (decision d69).
         first = in_order[0][1]
-        brand = None if asked or box else or_else(lambda: brand_box(found_sites, business_name, zip_code, street, first, said[first.company.document_number] == (True, True), bool(alone)), None)
+        brand = None if asked or box else or_else(lambda: brand_box(found_sites, business_name, zip_code, street, first, bool(alone)), None)
         brand_rows = brand and or_else(lambda: brand_box_for_page(brand, zip_code, found_sites.measured_from), None)
         near_by = found_sites.measured_from == zip_code and any(site.near for site in (*(found[0] for found in sites.values() if found), *no_company))   # near the ZIP code itself, not near a city typed with it
         identifications = {}
@@ -752,7 +755,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             apart = [site for site in found_sites.without_a_company if not in_box & {record.place_id for record in site.records}]
             without_a_company = or_else(lambda: [site_for_page(site, typed_zip=zip_code) for site in apart[:MOST_WITHOUT_A_COMPANY]], [])
             more_without_a_company = more_locations_text(len(apart) - len(without_a_company), found_sites.all_named)
-            any_sites, in_zip = True, in_zip or any(has_zip(site, zip_code) for site in brand.shops)
+            any_sites, near_by = True, near_by or bool(zip_code)     # every location in the box is in or near the typed ZIP code
         else:
             brand_rows = None               # a row whose report could not be prepared would open the wrong one
         no_zip = wording.no_zip_text(zip_code, in_zip or near_by or any(has_zip_code(found, zip_code) for found in short.candidates), any_sites,
