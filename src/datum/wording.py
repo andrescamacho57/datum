@@ -653,6 +653,15 @@ BOX_COMPANY = "Company registered under this name"
 BOX_COMPANY_NOTE_ONE = "An active company in the state's register. The record of the location above does not say whether this company runs it."
 BOX_COMPANY_NOTE_MANY = "An active company in the state's register. The records of the locations above do not say whether this company runs them."
 BOX_LIST = "All companies on the list"
+BRAND_IN_ZIP = "{name} in or near ZIP code {place}"          # the box of a brand that several companies run (decision d69)
+BRAND_IN_CITY = "{name} in or near {place}"
+BRAND_COMPANY = "Company on its record:"
+BRAND_NO_COMPANY = "Its record does not settle which company runs it"
+BRAND_NOTE = "Tap a location to open the report of the company on its record. There can be locations that these records do not have."
+BRAND_MORE_ONE = "1 more location"
+BRAND_MORE_MANY = "{count} more locations"
+BRAND_NOT_LISTED_ONE = "1 more is not listed here."
+BRAND_NOT_LISTED_MANY = "{count} more are not listed here."
 # Decision d67: the box above the list for a chain whose locations in the typed city name no company.
 ONE_COMPANY_HEADING = "Is this the company you mean?"
 ONE_COMPANY_MORE_ONE = "No, show 1 other company"
@@ -950,6 +959,11 @@ def about_text(one: str, many: str, trade_name: str = "", several: bool = False,
 def nearby_text(zip_code: str, measured_from: str) -> str:
     """The line above a card's few nearby locations (report_builder.some_nearby)."""
     return NEARBY_ZIP.format(zip_code=zip_code) if zip_code else NEARBY_CITY.format(city=title_case(measured_from))
+
+
+def brand_heading(name: str, zip_code: str, measured_from: str) -> str:
+    """What the box of a brand holds (decision d69): the locations by that name in or near the typed ZIP code, or the typed city."""
+    return BRAND_IN_ZIP.format(name=name, place=zip_code) if zip_code else BRAND_IN_CITY.format(name=name, place=title_case(measured_from))
 
 
 def site_label(here: bool, in_zip: bool, near: bool, nearest: bool, zip_code: str, measured_from: str, on_road: bool = False) -> str:

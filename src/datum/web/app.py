@@ -97,13 +97,14 @@ from fastapi.templating import Jinja2Templates                 # renders the HTM
 from starlette.exceptions import HTTPException as StarletteHTTPException   # what the framework raises for an unknown address
 
 from datum import two_businesses, wording
+from datum.brand_box import BrandBox, brand_box
 from datum.chain_box import ChainBox, chain_box
 from datum.models import Difference, Fact, Identification, LocationInFront, PayerAndSite, SiteOnPage, read_extracted, read_payer_and_site
 from datum.last_step import Reordered, last_step
 from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, label_group, on_second_line, only_fit, place_compared, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
 from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, about_beside, about_company, address_candidate_for_page, address_counts, candidate_for_page, chosen_locations, has_zip, left_out_counts, location_in_front, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_other_zip, with_reasons, zip_at_address
 from datum.roads import road_out_of_name
-from datum.search import AddressMatches, Candidate as SearchCandidate, Company, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, name_or_zip_code, search_kind, search_pool, shortlist, trade_name_evidence
+from datum.search import AddressMatches, Candidate as SearchCandidate, Company, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, match_level, name_or_zip_code, search_kind, search_pool, shortlist, trade_name_evidence
 from datum.web import limits, site_text
 from datum.web.ahead import Connections, Helpers
 
@@ -111,6 +112,7 @@ HERE = Path(__file__).resolve().parent                     # src/datum/web/
 EASTERN = ZoneInfo("America/New_York")                      # python:3.12-slim carries the time zone files, so the image needs no package for this
 MOST_AT_ADDRESS = 50                                        # how many locations one section of an address page lists: a mall can have over two hundred
 MOST_ON_COMPANY = 5                                         # how many locations at the address the card of a company there lists
+BRAND_SHOPS_OPEN, MOST_BRAND_SHOPS = 5, 25                    # how many locations of a brand the box above the list shows, and how many with its fold (decision d69)
 MOST_WITHOUT_A_COMPANY = 5                                  # how many locations a name search lists that no record ties to a company
 MAX_NOTE = 500                                              # a note longer than this is not sent to the extraction step
 LOOPBACK = {"127.0.0.1", "::1"}                             # the two addresses that mean "this machine itself"
@@ -253,6 +255,18 @@ def box_for_page(chain: ChainBox, zip_code: str, on: date) -> dict:
     return {"name": chain.name, "city": chain.city, "shops": [site_for_page(site, typed_zip=zip_code) for site in shops[:MOST_WITHOUT_A_COMPANY]],
             "more": more_locations_text(len(chain.shops) - MOST_WITHOUT_A_COMPANY, True),
             "company": candidate_for_page(SearchCandidate(chain.company, 100, False, True, True), "Strong", False, on=on)}
+
+
+def brand_box_for_page(box: BrandBox, zip_code: str, measured_from: str) -> dict:
+    """What the box of decision d69 shows: a row for each location, with the company of its own record. `at` is the end of the row's link, so that each opens a report of its own."""
+    rows = [{"at": f"b{at}", "active": not company or company.status_code == "A", "site": site_for_page(site, company, typed_zip=zip_code)}
+            for at, site in enumerate(box.shops[:MOST_BRAND_SHOPS], start=1)
+            for company in [box.companies[site.document_number].company if site.document_number else None]]
+    shown = {row["site"].document_number for row in rows}
+    return {"name": box.name, "heading": wording.brand_heading(box.name, zip_code, measured_from),
+            "shops": rows[:BRAND_SHOPS_OPEN], "more": rows[BRAND_SHOPS_OPEN:], "more_line": wording.count_text(len(box.shops) - BRAND_SHOPS_OPEN, wording.BRAND_MORE_ONE, wording.BRAND_MORE_MANY),
+            "not_listed": wording.count_text(len(box.shops) - len(rows), wording.BRAND_NOT_LISTED_ONE, wording.BRAND_NOT_LISTED_MANY),
+            "companies": [candidate_for_page(found, "Strong", False, with_street=False) for number, found in box.companies.items() if number in shown]}
 
 
 def code_given(header: str | None) -> str | None:
@@ -669,6 +683,23 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             sentence = fits[found.company.document_number].by_registration
             return registration_fact(found.trade_name, sentence) if sentence else None
 
+        def picked_in_the_box(brand_rows):
+            """How the company of each row was found, for a report that begins with that row's location. Some of them stand too far down for the list."""
+            read = replace(found_sites, sites=found_sites.by_name | found_sites.unlisted | found_sites.sites)
+            picked = {}
+            for row, site in zip(brand_rows["shops"] + brand_rows["more"], brand.shops):
+                if not (number := site.document_number):
+                    continue
+                found = brand.companies[number]
+                label = wording.site_label(False, has_zip(site, zip_code), site.near, False, zip_code, found_sites.measured_from)
+                location = LocationInFront(label=label, site=site_for_page(site, typed_zip=zip_code))
+                picked[f"{number}@{row['at']}"] = Identification(
+                    business_name=business_name, city=city, zip_code=zip_code, registration_zip_agrees=found.trade_zip_agrees, level=match_level(found, short.city_given),
+                    name_fits=True, place_fits=place_that_fits(read, found, fits[number], city, zip_code, street), matched_at=location.site, evidence=tuple(evidence(found, short.city_given)),
+                    found_by_registered_name=found.found_by_registered_name, location=location,
+                )
+            return picked
+
         # The label says that a place agrees only when one was typed: a street with its house number, a city or a ZIP code.
         compared = place_compared(city, zip_code, street)
         said = {}
@@ -692,6 +723,10 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             without_a_company = or_else(lambda: [site_for_page(site, typed_zip=zip_code) for site in apart[:MOST_WITHOUT_A_COMPANY]], [])
             more_without_a_company = more_locations_text(len(apart) - len(without_a_company), found_sites.all_named)
             any_sites, in_zip = True, in_zip or any(has_zip(site, zip_code) for site in chain.shops)
+        # A brand whose locations near the typed place belong to other companies than the list begins with. The list keeps its order here too (decision d69).
+        first = in_order[0][1]
+        brand = None if asked or box else or_else(lambda: brand_box(found_sites, business_name, zip_code, street, first, said[first.company.document_number] == (True, True), bool(alone)), None)
+        brand_rows = brand and or_else(lambda: brand_box_for_page(brand, zip_code, found_sites.measured_from), None)
         near_by = found_sites.measured_from == zip_code and any(site.near for site in (*(found[0] for found in sites.values() if found), *no_company))   # near the ZIP code itself, not near a city typed with it
         identifications = {}
         for (level, found), shown, label in zip(in_order, cards, labels):
@@ -707,17 +742,26 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             for at, location in chosen_locations(shown).items():   # the card asks which location is meant: each answer has a report of its own (decision d64)
                 identifications[f"{found.company.document_number}@{at}"] = identifications[found.company.document_number].model_copy(
                     update={"location": location} | ({"matched_at": location.site} if identifications[found.company.document_number].matched_at else {}))
+        if brand_rows and (picked := or_else(lambda: picked_in_the_box(brand_rows), None)):
+            identifications |= picked
+            in_box = {record.place_id for site in brand.shops[:MOST_BRAND_SHOPS] for record in site.records}
+            apart = [site for site in found_sites.without_a_company if not in_box & {record.place_id for record in site.records}]
+            without_a_company = or_else(lambda: [site_for_page(site, typed_zip=zip_code) for site in apart[:MOST_WITHOUT_A_COMPANY]], [])
+            more_without_a_company = more_locations_text(len(apart) - len(without_a_company), found_sites.all_named)
+            any_sites, in_zip = True, in_zip or any(has_zip(site, zip_code) for site in brand.shops)
+        else:
+            brand_rows = None               # a row whose report could not be prepared would open the wrong one
         no_zip = wording.no_zip_text(zip_code, in_zip or near_by or any(has_zip_code(found, zip_code) for found in short.candidates), any_sites,
                                      any(shown.sites for shown in cards) and all(shown.sites.nearest for shown in cards if shown.sites))   # question Q105: a typed ZIP code that nobody on the list has
         # The page says it once: on the card when one company stands by itself, and above the list when there are more. The reports have their own line either way.
-        if no_zip and (alone or len(cards) == 1) and cards[0].different_zip:
+        if no_zip and (alone and not brand_rows or len(cards) == 1) and cards[0].different_zip:
             no_zip = ""
         elif no_zip:
             cards = [shown.model_copy(update={"different_zip": None}) for shown in cards]
         return list_page(
-            request, "shortlist.html", identifications, box=box,
+            request, "shortlist.html", identifications, box=box, brand=brand_rows,
             words_read=words,
-            alone=bool(alone) and not box, candidates=cards, any_sites=any_sites, without_a_company=without_a_company, more_without_a_company=more_without_a_company,
+            alone=bool(alone) and not (box or brand_rows), candidates=cards, any_sites=any_sites, without_a_company=without_a_company, more_without_a_company=more_without_a_company,
             place_hint=more if asked and (more := wording.maybe_more_text(len(found_sites.pool) > len(cards), place_given)) else wording.SITES_HINT if not (place_given or box) and any(shown.sites and shown.sites.others for shown in cards) else wording.PLACE_HINT if not (compared or alone or asked or box) and len(cards) > 1 else "",
             question=wording.count_text(len(cards), wording.MAYBE_ITS_NAME_ONE, wording.MAYBE_ITS_NAME_MANY) if asked else "",
             tie="" if alone or asked else wording.label_tie_text(labels),   # rule W7. The question already asks which one is meant
