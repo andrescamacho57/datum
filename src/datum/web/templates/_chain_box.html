@@ -1,0 +1,20 @@
+{% import "_links.html" as links with context %}{# The box above the list (decision d67): the locations in the typed city that go by the typed name and name no company, and the one active company
+   registered under that name. It says nothing about who runs them, and the list below keeps its order. #}
+<section class="chain-box">
+<h2>{{ (w.BOX_SHOPS_MANY if box.shops|length > 1 else w.BOX_SHOPS_ONE).format(name=box.name, city=box.city) }}</h2>
+<ul class="choices">
+{% for site in box.shops %}<li class="row"><span class="row-name as-recorded">{{ w.title_case(site.street.text) }}</span><span class="choice-place as-recorded">{% if site.place %}{{ w.place_title_case(site.place.text) }} · {% endif %}{{ site.name.text }}</span>{% if site.zip_note %}<span class="choice-place">{{ site.zip_note }}</span>{% endif %}</li>
+{% endfor %}</ul>
+<p class="note">{% if box.more %}{{ box.more }} {% endif %}{{ w.SITES_WITHOUT_A_COMPANY if box.shops|length > 1 else w.SITE_WITHOUT_A_COMPANY }}</p>
+{% with company = box.company %}<h2>{{ w.BOX_COMPANY }}</h2>
+<ul class="choices">
+<li><a href="/company/{{ company.document_number }}{% if company.document_number in candidates|map(attribute="document_number") %}?from={{ token }}{% endif %}"><span class="choice-street">{{ company.name.text }}</span><span class="choice-place as-recorded">{% if company.street %}{{ w.title_case(company.street.text) }}, {% endif %}{% if company.place %}{{ w.place_title_case(company.place.text) }}{% endif %}</span><span class="row-open">{{ w.OPEN_REPORT }}</span></a></li>
+</ul>
+<p class="note">{{ w.BOX_COMPANY_NOTE_MANY if box.shops|length > 1 else w.BOX_COMPANY_NOTE_ONE }}</p>
+<details class="fold more-sources"><summary>{{ w.LABEL_SOURCES }}</summary>
+{% for site in box.shops %}{% for record in site.records %}{{ links.record_source(record, w.title_case(site.street.text)) }}
+{% endfor %}{% endfor %}<p class="source">{{ links.record_link(company.source, company.document_number, form="box-" ~ company.document_number) }}<span class="fetched">{{ company.source.fetched_line }}</span></p>
+</details>
+{{ links.sunbiz_form(company.source, company.document_number, form="box-" ~ company.document_number) }}
+{% endwith %}</section>
+<h2 class="list-heading">{{ w.BOX_LIST }}</h2>
