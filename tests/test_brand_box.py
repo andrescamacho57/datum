@@ -104,6 +104,7 @@ def test_the_first_company_on_the_list_has_a_row_when_no_open_row_names_it():
     """In 18 of 4,927 saved searches the right company was first on the list and had no location in the box above it (Dec 27, 2026)."""
     part = page().text.split('<section class="chain-box">')[1].split("</section>")[0]
     assert wording.BRAND_LEADER in part and re.search(r'href="/company/L26000000003\?from=[^"&]+"', part)
+    assert "Inactive" not in part and f"{wording.BRAND_LEADER} (Inactive" in words(page(companies=[replace(one, status_code="I") for one in ALL]).text)
     first = page(places=[AT_NORTH, replace(AT_SOUTH, city="JACKSONVILLE", zip5="32223"), NOBODY], companies=[NORTH, SOUTH], zip_code="", city="Jacksonville").text
     assert wording.BRAND_NOTE in first and wording.BRAND_LEADER not in first
 

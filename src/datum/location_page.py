@@ -30,6 +30,7 @@ class ShownCompany:
     candidate: Candidate
     tie: str                                # "record": the location's own record names it. "address": it gave the state this address. "brand": it is on the record of another location
     site: Site | None = None                # for "brand", that other location
+    line: "Line | None" = None              # for "address", the line of its principal address that is this one
 
 
 class Line(NamedTuple):
@@ -53,17 +54,18 @@ def uses_the_brand(candidate: Candidate, brand: str) -> bool:
     return bool(typed) and any(words(name)[:len(typed)] == typed or spelled(name) == spelled(brand) for name in names if name)
 
 
-def gave_the_address(company: Company, site: Site) -> bool:
-    """True when its principal address is this location's. The page says so to a reader, so it has to be in Florida, and the ZIP code or the town has to agree.
+def gave_the_address(company: Company, site: Site) -> Line | None:
+    """The line of its principal address that is this location's, or None. The page says so to a reader, so it has to be in Florida, and the ZIP code or the town has to agree.
 
     Another ZIP code in the same town doesn't tell two addresses apart: on record it is mostly a
     typing error or the ZIP code of a post office box. The page then shows the company's own.
     """
     zip5 = (company.principal_zip or "")[:5]
     lines = [Line(street, company.principal_city, zip5) for street in principal_lines(company)]
-    return company.principal_state == "FL" and any(
-        at_one_address(line, record) and (zip5 and zip5 == record.zip5 or company.principal_city and record.city)
-        for line in lines for record in site.records)
+    if company.principal_state != "FL":
+        return None
+    return next((line for line in lines for record in site.records
+                 if at_one_address(line, record) and (zip5 and zip5 == record.zip5 or company.principal_city and record.city)), None)
 
 
 def companies_for(site: Site, box: BrandBox, found: Found) -> tuple[list[ShownCompany], bool]:
@@ -72,9 +74,10 @@ def companies_for(site: Site, box: BrandBox, found: Found) -> tuple[list[ShownCo
     The second value is True when several companies that use the brand gave this address, beside the one on the location's record, so that it says nothing about any of them.
     """
     own = site.document_number
-    here = [candidate for candidate in found.pool if candidate.company.document_number != own and candidate.company.status_code == "A" and uses_the_brand(candidate, box.name) and gave_the_address(candidate.company, site)]
+    here = [ShownCompany(candidate, "address", line=line) for candidate in found.pool
+            if candidate.company.document_number != own and candidate.company.status_code == "A" and uses_the_brand(candidate, box.name) and (line := gave_the_address(candidate.company, site))]
     several = len(here) > 1
-    shown = [] if several else [ShownCompany(candidate, "address") for candidate in here]
+    shown = [] if several else here
     if own:
         shown.append(ShownCompany(box.companies[own], "record"))
     if shown:

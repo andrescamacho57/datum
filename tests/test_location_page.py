@@ -131,7 +131,13 @@ def test_each_sentence_about_a_tie_links_the_record_it_comes_from():
 
 def test_a_company_that_gave_another_zip_code_of_the_town_shows_it():
     text, _ = cards(pages(companies=(*ALL, replace(LOCAL, principal_zip="32256-1234")))[2][2])[0]
-    assert wording.LOCATION_WHY_ADDRESS_ZIP.format(zip_code="32256") in text and wording.LOCATION_WHY_ADDRESS not in text
+    assert "Gave the state 30 Invented Avenue in this town, with ZIP code 32256, as its principal address." in text and wording.LOCATION_WHY_ADDRESS not in text
+    more = [*PLACES, replace(NOBODY, place_id="tax-3", source="tax_roll", zip5=None)]      # a second record of the shop, without a ZIP code
+    north = replace(LOCAL, principal_zip="32256", principal_address_1="30 N INVENTED AVE")
+    text, _ = cards(pages(companies=(*ALL, north), places=more)[2][2])[0]
+    assert "Gave the state 30 N Invented Ave in this town, with ZIP code 32256" in text
+    both = [*PLACES, replace(NOBODY, place_id="tax-3", source="tax_roll", zip5="32256")]                  # one of its records has the company's ZIP code
+    assert wording.LOCATION_WHY_ADDRESS in cards(pages(companies=(*ALL, north), places=both)[2][2])[0][0]
 
 
 def test_a_card_shows_the_registration_the_liens_and_what_was_not_checked():
