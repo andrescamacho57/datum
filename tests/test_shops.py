@@ -164,6 +164,43 @@ def test_one_clear_match_keeps_its_page(places, home, codes):
     assert not is_shop_page(page) and wording.ONE_COMPANY_HEADING in words(page)
 
 
+LANE = replace(company(709, "LUCKY OAK INC", "1 OAK LN"), principal_zip=ZIP, principal_city="BOYNTON BEACH")
+LANES_NAME = TradeName(LANE.document_number, "ZENTRIQ PIZZA BARTRAM", "X26000900001", "active", date(2020, 1, 1), date(2031, 12, 31), "https://dos.fl.gov/sunbiz/search/", BASE.fetched_at, False)
+
+
+@pytest.mark.parametrize(("zip5", "code", "keeps"), [(ZIP, "722511", True), ("33462", "722511", True), (ZIP, "561110", False), ("33101", "722511", False)])
+def test_a_company_with_a_restaurant_near_under_its_own_name_keeps_its_page(zip5, code, keeps):
+    own = shop(37, "LUCKY OAK INC", "200 REAL SHOP RD", zip5, LANE)               # the county has the account under the legal name. An office there, or a restaurant in Miami, is no shop near
+    _, page = search([*SHOPS, own], (NORTH, SOUTH, LANE), [*map(account, SHOPS), account(own, code)], trade_names=[(LANE, LANES_NAME)])
+    assert is_shop_page(page) is not keeps and (wording.ONE_COMPANY_HEADING in words(page)) is keeps
+
+
+def test_the_restaurant_in_another_unit_of_the_tower_is_no_shop_of_the_brand():
+    def fleming(first, second=None):
+        return replace(company(706, "ZENTRIQ PIZZA FLEMING LLC", first, "33462"), principal_address_2=second)
+    noodles = replace(shop(38, "HARBOR NOODLES", "50 HARBOR RD", "33462"), unit="120")
+    for tower in (fleming("50 HARBOR RD STE 2500"), fleming("50 HARBOR RD", "STE 2500")):
+        assert "50 Harbor Rd Unit 120" not in words(search([*SHOPS, noodles], (NORTH, SOUTH, WEST, tower))[1])
+    for same in (fleming("50 HARBOR RD STE 120"), fleming("50 HARBOR RD", "STE 120"), fleming("50 HARBOR RD")):
+        assert "50 Harbor Rd Unit 120" in words(search([*SHOPS, noodles], (NORTH, SOUTH, WEST, same))[1])
+
+
+def test_two_restaurants_at_a_company_s_address_leave_its_shop_open():
+    there = [shop(n, name, "77 QUIET CT", "33462") for n, name in ((39, "HARBOR NOODLES"), (40, "OAK GRILL"))]
+    text = words(search([*SHOPS, *there])[1])
+    assert "77 Quiet Ct Lantana 33462 · " not in text and "Companies with no shop on record" not in text
+
+
+def test_a_company_whose_row_is_cut_stands_below():
+    owners = [company(730 + n, f"ZENTRIQ PIZZA {n} LLC", f"{n} LONG RD") for n in range(1, 36)]
+    many = [shop(100 + n, "ZENTRIQ PIZZA", f"{n} LONG RD", "33462", owner) for n, owner in enumerate(owners, start=1)]
+    first = company(790, "ZENTRIQ PIZZA LLC", "9 OFFICE WAY")
+    _, page = search([*many, shop(90, "ZENTRIQ PIZZA", "5 TOP RD", "33401", first)], (first, *owners))
+    in_view = words(page.split("Sources for these")[0])
+    assert "31 more shops nearby" in in_view and "6 more not listed here" in in_view
+    assert "5 Top Rd" not in in_view and "ZENTRIQ PIZZA LLC" in in_view.split("None of the shops above is matched to them.")[1]
+
+
 def test_unlike_businesses_whose_names_begin_alike_are_no_brand():
     unlike = [shop(n, f"ZENTRIQ PIZZA {name}", f"{n} MAIN ST", "33462") for n, name in ((14, "SUPPLY INC"), (15, "INSURANCE LLC"), (16, "MUSIC SCHOOL"))]
     assert not is_shop_page(search(unlike, tax_records=[account(place, code) for place, code in zip(unlike, ("423440", "524210", "611610"), strict=True)])[1])
@@ -269,6 +306,11 @@ def test_the_order_is_by_zip_code_and_is_not_claimed_when_a_row_can_not_be_place
 
 
 def test_a_city_works_like_a_zip_code():
+    next_town = [shop(n, "ZENTRIQ PIZZA", f"{n} LONG RD", "33462") for n in range(51, 62)]
+    for in_town in (1, 2, 6):                 # the next town is 3.5 miles away, and Miami more than 25
+        places = [*(shop(n, "ZENTRIQ PIZZA", f"{n} HOME RD", ZIP) for n in range(31, 31 + in_town)), *next_town, shop(62, "ZENTRIQ PIZZA", "62 BAY RD", "33101")]
+        by_city, by_zip = (rows(search(places, **typed)[1]) for typed in ({"zip_code": "", "city": "Boynton Beach"}, {}))
+        assert len([row for row in by_city if "Long Rd" in row]) == 11 and by_city == by_zip and "62 Bay Rd" not in " ".join(by_city)
     here = [shop(n, "ZENTRIQ PIZZA", f"{n} HOME RD", ZIP) for n in (31, 32)]
     text = words(search([*here, IN_LANTANA], zip_code="", city="Boynton Beach")[1])
     assert "Shops in or near Boynton Beach" in text and "31 Home Rd Boynton Beach 33426" in text

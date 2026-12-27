@@ -583,7 +583,8 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                 if alone and not or_else(lambda: stands_alone(alone, found_sites, fits, everyone_by_that_name(search_backend, business_name), places_backend.middles, business_name, city, zip_code, street), False):
                     alone = ""                                     # when the register cannot be asked, the page shows the list, which claims less
                 # A brand whose shops belong to several companies is asked about by shop (decision d67). When that can't be read, the companies are listed as before.
-                shops = None if asked else or_else(lambda: shop_list(places_backend, found_sites, fits, business_name, city, zip_code, street, alone), None)
+                shops = None if asked else or_else(lambda: shop_list(places_backend, found_sites, fits, business_name, city, zip_code, street, alone,
+                                                                       lambda number: (full := report_backend.company(number)) and full.principal_address_2), None)
                 at_address = None if short.candidates else address_after_no_name(search_backend, street, city)   # question Q153: the name found nobody, so the address in the note is tried
                 at, shown, left_out, companies = locations_at(places_backend, street, city, zip_code, extracted.unit) if at_address is not None else (AtAddress(), {}, [], {})
                 # Leg K1: the licenses of the companies ON the list, five at most. The companies named under it get none read.
