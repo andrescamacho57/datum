@@ -385,6 +385,27 @@ def typed_zip_code(note: str, street: str) -> str:
     return typed[0] if len(set(typed)) == 1 else ""
 
 
+def lone_word(note: str) -> tuple[str, str]:
+    """The word and the Florida ZIP code of a note that is one word, or one word and that number. "" and "" for any other note.
+
+    The model reads these alone, in quotation marks, as the notes in its prompt stand. As it came,
+    "Target 32259" was read as a label and its number: the word was lost, and the app asked for a
+    name. So were Goal, Focus and Guess (Dec 26, 2026; docs/model_policy.md has the numbers). Any
+    other note goes to the model as it was typed, because quotation marks around all of them made
+    it take a name such as "411 zentriq" for a street.
+
+    Plain code, no model (CLAUDE.md rule 1). A number that counts something else ("suite 33101")
+    is no ZIP code, so its note is two words.
+    """
+    codes = [found for found in FLORIDA_ZIP.finditer(note) if not found["label"]]
+    rest = f"{note[:codes[0].start()]} {note[codes[0].end():]}" if len(codes) == 1 else note
+    words = [word for word in rest.split() if name_key(word)]
+    code = codes[0]["code"] if codes else ""
+    if len(words) != 1 or not usable([without_suffixes(f"{code} {name_key(words[0])}")]):   # for "33139, Inc." the number is the name
+        return "", ""
+    return words[0].strip(",.;:-()"), code
+
+
 def zip_code_off_the_end(text: str, zip_code: str) -> str:
     """A field of the reply without the typed ZIP code at its end. A field that would be left with nothing to search stays whole.
 
@@ -443,7 +464,12 @@ def extract_fields(client: anthropic.Anthropic, note: str) -> dict:
     The code fallback is not applied (question Q99): a reply with no business name and no
     street goes to the search as it came, and the app asks for more details.
     """
-    fields = ask_model(client, note)
+    word, code = lone_word(note)
+    fields = ask_model(client, f'"{word}"' if word else note)
+    if code and fields["business_name"].strip() and code not in fields["business_name"] and not fields["city"].strip() and not fields["street"].strip():
+        # Beside a name the number can be a part of it, and the register decides (question Q105). So it goes back where it was typed.
+        pair = (code, fields["business_name"]) if note.find(code) < note.find(word) else (fields["business_name"], code)
+        fields["business_name"] = " ".join(pair)
     return with_zip_and_unit(note, fields, typed_zip_code(note, fields["street"]))
 
 
