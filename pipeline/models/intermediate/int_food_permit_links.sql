@@ -69,12 +69,15 @@ linked_accounts as (
         {{ street_direction('a.street') }}           as street_direction,
         {{ sign_key('a.owner_name') }}               as owner_sign_key,
         {{ sign_key('a.store_name') }}               as store_sign_key,
-        {{ sign_key('c.name_key') }}                 as company_sign_key
+        {{ sign_key('c.name_key') }}                 as company_sign_key,
+        l.link_status <> 'CONFIRMED'                 as is_doubtful
     from {{ ref('int_tax_account_links') }} as l
     inner join {{ ref('stg_tax_roll__accounts') }} as a on a.account_key = l.source_record_id
     inner join {{ ref('florida_counties') }} as n on n.county_number = a.county_number
     inner join {{ ref('entity_lookup') }} as c on c.document_number = l.document_number
-    where l.link_status = 'CONFIRMED'
+    -- An account that ruling R42 took back still speaks here, and what it alone settles is
+    -- taken back at the end (checked). Without it another company would get the permit.
+    where (l.link_status = 'CONFIRMED' or l.link_reason = 'bigger_namesake')
       -- Ruling R37 is the weakest link of an account, and it settles no permit.
       and coalesce(l.matched_on, '') <> 'brand_tax_mail'
 ),
@@ -93,12 +96,13 @@ names_at_address as (
 ),
 
 at_address as (
-    select distinct p.record_id, n.document_number
+    select p.record_id, n.document_number, min(iff(n.is_doubtful, 1, 0)) = 1 as is_doubtful
     from permits as p
     inner join names_at_address as n on n.county_name = p.county_name and n.street_key = p.street_key
     where {{ same_sign('p.sign_key', 'n.known_as') }}
       and {{ same_street('p', 'n') }}
       and {{ same_town('p', 'n') }}
+    group by p.record_id, n.document_number
 ),
 
 named as (
@@ -249,6 +253,10 @@ checked as (
         s.document_number,
         case
             when s.outcome not in ('legal_name', 'tax_account', 'permit_owner') then s.outcome
+            -- Ruling R42: every account here that names this company was taken back. For
+            -- the holder's other permits one such account anywhere is enough: stricter
+            -- than needed, and it can only take a company away.
+            when s.outcome = 'tax_account' and t.is_doubtful or s.outcome = 'permit_owner' and d.document_number is not null then 'bigger_namesake'
             when p.record_date is null or c.file_date is null then 'date_unknown'
             when p.record_date < c.file_date                  then 'before_company_filed'
             else s.outcome
@@ -256,6 +264,8 @@ checked as (
     from settled as s
     inner join permits as p on p.record_id = s.record_id
     inner join {{ ref('entity_lookup') }} as c on c.document_number = s.document_number
+    left join at_address as t on t.record_id = s.record_id and t.document_number = s.document_number
+    left join (select distinct document_number from linked_accounts where is_doubtful) as d on d.document_number = s.document_number
     where s.outcome <> 'ruled_out'
 )
 

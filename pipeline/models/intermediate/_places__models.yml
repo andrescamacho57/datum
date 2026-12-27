@@ -15,7 +15,7 @@ version: 2
 models:
 
   - name: int_tax_account_links
-    description: One row per business property tax account per candidate company, with the link outcome (rulings R31 and R37). No names.
+    description: One row per business property tax account per candidate company, with the link outcome (rulings R31, R37 and R42). No names.
     columns:
       - name: source_record_id
         data_tests:
@@ -680,6 +680,62 @@ unit_tests:
           - {source_record_id: E31, document_number: F24, link_status: CONFIRMED, matched_on: brand_tax_mail, link_reason: brand_tax_mail}
           - {source_record_id: E32, document_number: F13, link_status: CONFIRMED, matched_on: name_without_ending_address, link_reason: name_without_ending_address}
 
+  - name: tax_account_links_follow_ruling_r42
+    description: >
+      A name alone does not settle an account whose bill leaves Florida for a company
+      in Florida, when a company from elsewhere has nearly the same name.
+    model: int_tax_account_links
+    given:
+      - input: ref('stg_tax_roll__accounts')
+        rows:
+          - {account_key: N01, owner_name: 'KNP INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: ROSELAND, mail_state: NJ, mail_zip5: '07068', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the bill of the big one, under its short name
+          - {account_key: N02, owner_name: 'KNP INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: OCALA, mail_state: FL, mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # a bill that stays in Florida
+          - {account_key: N03, owner_name: 'KNP INC', street: '435 INVENTED DR', city: Miami, zip5: '33143', mail_street: 'PO BOX 7', mail_city: ROSELAND, mail_state: NJ, mail_zip5: '07068', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # an address of its own settles it
+          - {account_key: N04, owner_name: 'TARN GRILL LLC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: ROSELAND, mail_state: NJ, mail_zip5: '07068', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # formed in another state
+          - {account_key: N05, owner_name: 'WEIR SUPPLY INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: ROSELAND, mail_state: NJ, mail_zip5: '07068', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the namesake is not active
+          - {account_key: N06, owner_name: 'FJORD TILE INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: ROSELAND, mail_state: NJ, mail_zip5: '07068', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the namesake is in Florida
+          - {account_key: N07, owner_name: 'GLEN MART INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: ROSELAND, mail_state: NJ, mail_zip5: '07068', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # MARTIN is another word than MART
+          - {account_key: N08, owner_name: 'COVE & BAY SERVICES INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: ROSELAND, mail_state: NJ, mail_zip5: '07068', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # abbreviations and AND do not count
+          - {account_key: N09, owner_name: 'DELL ROOFING INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: ROSELAND, mail_state: NJ, mail_zip5: '07068', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # nothing says that the company is in Florida
+          - {account_key: N10, owner_name: 'HERON SAIL INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: ROSELAND, mail_state: NJ, mail_zip5: '07068', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # an old Florida company can have a number that begins with F
+          - {account_key: N11, owner_name: 'WIDGEON POOL SERVICES CENTER INC', street: '435 INVENTED DR', city: Tampa, zip5: '33601', mail_street: 'PO BOX 7', mail_city: ROSELAND, mail_state: NJ, mail_zip5: '07068', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # the cut start of a longer name too, which does not get the account instead
+      - input: ref('given_names')
+        rows:
+          - {given_name: MARIA}
+      - input: ref('entity_lookup')
+        rows:
+          - {document_number: 100001, name_key: 'K N P INC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Miami, principal_state: FL, principal_zip: '33143', filing_type: DOMP}   # a small company in Florida
+          - {document_number: M00000000001, name_key: 'KNP PAYROLL LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Roseland, principal_state: NJ, principal_zip: '07068', filing_type: DOMP}   # and a big one with more words
+          - {document_number: P24000, name_key: 'TARN GRILL LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Miami, principal_state: FL, principal_zip: '33143', filing_type: FORL}   # formed in another state, so its bill can leave Florida
+          - {document_number: M00000000003, name_key: 'TARN GRILL OF OHIO LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Roseland, principal_state: NJ, principal_zip: '07068', filing_type: DOMP}   # its sister
+          - {document_number: 100002, name_key: 'WEIR SUPPLY INC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Miami, principal_state: FL, principal_zip: '33143', filing_type: DOMP}   # a small company
+          - {document_number: M00000000004, name_key: 'WEIR SUPPLY EAST LLC', status_code: I, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Roseland, principal_state: NJ, principal_zip: '07068', filing_type: DOMP}   # is not active any more
+          - {document_number: 100003, name_key: 'FJORD TILE INC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Miami, principal_state: FL, principal_zip: '33143', filing_type: DOMP}   # a small company
+          - {document_number: 100004, name_key: 'FJORD TILE NORTH INC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Miami, principal_state: FL, principal_zip: '33143', filing_type: DOMP}   # is in Florida too
+          - {document_number: 100005, name_key: 'GLEN MART INC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Miami, principal_state: FL, principal_zip: '33143', filing_type: DOMP}   # a small company
+          - {document_number: M00000000005, name_key: 'GLEN MARTIN LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Roseland, principal_state: NJ, principal_zip: '07068', filing_type: DOMP}   # has another second word
+          - {document_number: 100006, name_key: 'COVE AND BAY SERVICES INC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Miami, principal_state: FL, principal_zip: '33143', filing_type: DOMP}   # a small company
+          - {document_number: M00000000006, name_key: 'COVE BAY SVCS LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Roseland, principal_state: NJ, principal_zip: '07068', filing_type: DOMP}   # the same name with another legal ending and an abbreviation
+          - {document_number: 100007, name_key: 'DELL ROOFING INC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Unknown, principal_state: null, principal_zip: null, filing_type: DOMP}   # a company whose state the register does not have
+          - {document_number: M00000000007, name_key: 'DELL ROOFING HOLDINGS LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Roseland, principal_state: NJ, principal_zip: '07068', filing_type: DOMP}   # a namesake
+          - {document_number: F97000, name_key: 'HERON SAIL INC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Miami, principal_state: FL, principal_zip: '33143', filing_type: DOMP}   # formed in Florida
+          - {document_number: M00000000008, name_key: 'HERON SAIL OF OHIO LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Roseland, principal_state: NJ, principal_zip: '07068', filing_type: FORL}   # a namesake
+          - {document_number: 100008, name_key: 'WIDGEON POOL SERVICES CTR INC', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Miami, principal_state: FL, principal_zip: '33143', filing_type: DOMP}   # the whole name, with an abbreviation
+          - {document_number: M00000000009, name_key: 'WIDGEON POOL SERVICES CENTER INCOME FUND LP', status_code: A, file_date: 2001-01-01, principal_address_1: '5200 HEAD OFFICE RD', principal_city: Eagan, principal_state: MN, principal_zip: '55121', filing_type: FORLP}   # a longer one
+    expect:
+      rows:
+          - {source_record_id: N01, document_number: 100001, link_status: AMBIGUOUS, matched_on: null, link_reason: bigger_namesake}
+          - {source_record_id: N02, document_number: 100001, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: N03, document_number: 100001, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: N04, document_number: P24000, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: N05, document_number: 100002, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: N06, document_number: 100003, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: N07, document_number: 100005, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: N08, document_number: 100006, link_status: AMBIGUOUS, matched_on: null, link_reason: bigger_namesake}
+          - {source_record_id: N09, document_number: 100007, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever}
+          - {source_record_id: N10, document_number: F97000, link_status: AMBIGUOUS, matched_on: null, link_reason: bigger_namesake}
+          - {source_record_id: N11, document_number: 100008, link_status: AMBIGUOUS, matched_on: null, link_reason: bigger_namesake}
+
   - name: food_permit_links_follow_ruling_r32
     description: >
       Each kind of evidence alone, evidence that disagrees, a holder's other
@@ -1100,3 +1156,51 @@ unit_tests:
           - {source_record_id: R45, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_found}
           - {source_record_id: R46, document_number: F21, link_status: CONFIRMED, matched_on: tax_account, link_reason: tax_account}
           - {source_record_id: R47, document_number: F21, link_status: CONFIRMED, matched_on: permit_owner, link_reason: permit_owner}
+
+  - name: food_permit_links_follow_ruling_r42
+    description: >
+      A tax account whose company ruling R42 took back settles no permit, and it
+      hands none to another company either.
+    model: int_food_permit_links
+    given:
+      - input: ref('stg_fdacs__food_permits')
+        rows:
+          - {permit_number: S01, store_type_code: '101', store_name: 'CURLEW MARKET', street: '1 Elm St', city: Tampa, zip5: '33601', county_name: Hillsborough, owner_key: 'S01', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # an account that R42 took back, and one of another company: the second does not win by that
+          - {permit_number: S02, store_type_code: '101', store_name: 'KNP FOODS', street: '2 Elm St', city: Tampa, zip5: '33601', county_name: Hillsborough, owner_key: 'h9', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # only such an account
+          - {permit_number: S03, store_type_code: '101', store_name: 'KNP FOODS', street: '3 Elm St', city: Tampa, zip5: '33601', county_name: Hillsborough, owner_key: 'h9', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # the same
+          - {permit_number: S04, store_type_code: '101', store_name: 'KNP FOODS', street: '4 Elm St', city: Tampa, zip5: '33601', county_name: Hillsborough, owner_key: 'h9', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # no account, and the holder has two permits like that
+          - {permit_number: S05, store_type_code: '101', store_name: 'KNP FOODS', street: '5 Elm St', city: Tampa, zip5: '33601', county_name: Hillsborough, owner_key: 'S05', source_file: fdacs_food_permits_2026-12-24.csv.gz}   # such an account, and one of the same company that an address settles
+      - input: ref('stg_tax_roll__accounts')
+        rows:
+          - {account_key: W01, county_number: '39', owner_name: 'CURLEW MARKET INC', store_name: null, street: '1 ELM ST', city: 'Tampa', zip5: '33601'}
+          - {account_key: W02, county_number: '39', owner_name: 'CURLEW MARKET LLC', store_name: null, street: '1 ELM ST', city: 'Tampa', zip5: '33601'}
+          - {account_key: W03, county_number: '39', owner_name: 'KNP FOODS INC', store_name: null, street: '2 ELM ST', city: 'Tampa', zip5: '33601'}
+          - {account_key: W04, county_number: '39', owner_name: 'KNP FOODS INC', store_name: null, street: '3 ELM ST', city: 'Tampa', zip5: '33601'}
+          - {account_key: W05, county_number: '39', owner_name: 'KNP FOODS INC', store_name: null, street: '5 ELM ST', city: 'Tampa', zip5: '33601'}
+          - {account_key: W06, county_number: '39', owner_name: 'KNP FOODS INC', store_name: null, street: '5 ELM ST', city: 'Tampa', zip5: '33601'}
+      - input: ref('int_tax_account_links')
+        rows:
+          - {source_record_id: W01, document_number: G01, link_status: AMBIGUOUS, matched_on: null, link_reason: bigger_namesake}
+          - {source_record_id: W02, document_number: G02, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+          - {source_record_id: W03, document_number: G03, link_status: AMBIGUOUS, matched_on: null, link_reason: bigger_namesake}
+          - {source_record_id: W04, document_number: G03, link_status: AMBIGUOUS, matched_on: null, link_reason: bigger_namesake}
+          - {source_record_id: W05, document_number: G03, link_status: AMBIGUOUS, matched_on: null, link_reason: bigger_namesake}
+          - {source_record_id: W06, document_number: G03, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address}
+      - input: ref('florida_counties')
+        rows:
+          - {county_number: '39', county_name: Hillsborough}
+      - input: ref('company_trade_names')
+        rows: []
+      - input: ref('entity_lookup')
+        rows:
+          - {document_number: G01, name_key: 'CURLEW MARKET INC', status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: Miami, principal_state: FL, principal_zip: '33143'}
+          - {document_number: G02, name_key: 'CURLEW MARKET LLC', status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: Miami, principal_state: FL, principal_zip: '33143'}
+          - {document_number: G03, name_key: 'KNP FOODS INC', status_code: A, file_date: 2001-01-01, principal_address_1: '9 FAR ST', principal_city: Miami, principal_state: FL, principal_zip: '33143'}
+    expect:
+      rows:
+          - {source_record_id: S01, document_number: G01, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies}
+          - {source_record_id: S01, document_number: G02, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies}
+          - {source_record_id: S02, document_number: G03, link_status: AMBIGUOUS, matched_on: null, link_reason: bigger_namesake}
+          - {source_record_id: S03, document_number: G03, link_status: AMBIGUOUS, matched_on: null, link_reason: bigger_namesake}
+          - {source_record_id: S04, document_number: G03, link_status: AMBIGUOUS, matched_on: null, link_reason: bigger_namesake}
+          - {source_record_id: S05, document_number: G03, link_status: CONFIRMED, matched_on: tax_account, link_reason: tax_account}

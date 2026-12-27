@@ -534,6 +534,21 @@
 {%- endmacro %}
 
 
+{% macro words_of_name(name_key) -%}
+    {#- The words of a simplified name, each with a space before and after it, for asking
+        whether one name begins with another. THE at the start and every AND are left out,
+        and a possessive S joins its word: JOE S PANTRY and JOES PANTRY are one name. -#}
+    regexp_replace(replace(replace(' ' || {{ name_key }} || ' ', ' S ', 'S '), ' AND ', ' '), '^ THE ', ' ')
+{%- endmacro %}
+
+
+{% macro spelled_words(name_key) -%}
+    {#- words_of_name() with the abbreviations of spell_out() written out and one space
+        between two words. -#}
+    trim(regexp_replace({{ spell_out(words_of_name(name_key)) }}, ' +', ' '))
+{%- endmacro %}
+
+
 {% macro link_by_legal_name(records_relation) %}
     {#-
       Ruling R31, as the middle of a query: which company does a record that
@@ -565,7 +580,11 @@
           address                 the company's principal ZIP code or city is also
                                   the record's, site or mail. The house number does
                                   not count alone: many towns have a 10 MAIN ST
-          only_company_ever       no other company, active or not, had the name
+          only_company_ever       no other company, active or not, had the name.
+                                  Ruling R42 takes this one back for a Florida company
+                                  whose bill leaves the state while an active company
+                                  from elsewhere has a name that begins with the same
+                                  words: the link_reason is then bigger_namesake
           both_outside_florida    the company and the mailing address are
 
       A shorter name has the last two only when what was taken off is a number.
@@ -593,7 +612,8 @@
             {{ house_number('principal_address_1') }}    as house_number,
             case when regexp_like(left(trim(principal_zip), 5), '[0-9]{5}') then left(trim(principal_zip), 5) end as zip5,
             nullif(upper(trim(principal_city)), '')      as city,
-            not {{ is_florida('principal_state') }}      as is_outside_florida
+            not {{ is_florida('principal_state') }}      as is_outside_florida,
+            coalesce(filing_type in ('FORP', 'FORL', 'FORNP', 'FORLP'), false) as is_formed_elsewhere
         from {{ ref('entity_lookup') }}
     ),
 
@@ -750,10 +770,51 @@
         from undisputed
     ),
 
-    by_legal_name as (
+    best_fits as (
         -- One way of fitting speaks for the record: the best one that confirms,
         -- and when none does, the best one that found anybody.
         select * from dated
         qualify dense_rank() over (partition by record_id order by is_confirmed desc, fit) = 1
+    ),
+
+    names_from_elsewhere as (
+        -- Every start of the names of active companies outside Florida, up to ten words,
+        -- without spaces. ADP TOTALSOURCE gives ADP and ADPTOTALSOURCE.
+        {% for n in range(1, 11) -%}
+        select replace(regexp_substr(name_words, {{ "'^([^ ]+ ){" ~ n ~ "}'" }}), ' ', '') as start_of_name
+        from (select {{ spelled_words('name_key') }} || ' ' as name_words from companies where is_active and is_outside_florida)
+        {% if not loop.last %}union{% endif %}
+        {% endfor %}
+    ),
+
+    billed_far_from_home as (
+        -- Ruling R42: a name alone, a company in Florida that was not formed elsewhere, and
+        -- a bill that leaves the state.
+        select f.record_id, c.name_body
+        from best_fits as f
+        inner join {{ records_relation }} as a on a.record_id = f.record_id
+        inner join company_names as c on c.document_number = f.document_number
+        where endswith(f.link_reason, 'only_company_ever')
+          and a.is_mailed_outside_florida
+          and not c.is_outside_florida
+          and not c.is_formed_elsewhere
+    ),
+
+    bigger_namesakes as (
+        select distinct b.record_id
+        from billed_far_from_home as b
+        inner join names_from_elsewhere as o on o.start_of_name = b.name_body
+    ),
+
+    by_legal_name as (
+        -- Such a match is taken back at the very end, so that no weaker way of fitting
+        -- gets the record instead.
+        select
+            f.record_id,
+            f.document_number,
+            f.is_confirmed and n.record_id is null           as is_confirmed,
+            iff(n.record_id is null, f.link_reason, 'bigger_namesake') as link_reason
+        from best_fits as f
+        left join bigger_namesakes as n on n.record_id = f.record_id
     )
 {% endmacro %}
