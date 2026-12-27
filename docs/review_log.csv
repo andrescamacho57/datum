@@ -204,3 +204,23 @@ pr,leg,risk_tier,tier_set_by,files_changed,lines_added,lines_removed,ai_review,r
 208,,Owner,item 1,12,538,20,Fresh,6,10,2,,answered,no,pull request comment,The last of the stack: the page uses the new order (decision d53). Two attempts of three rounds each. Only the nits of the last round were counted.
 209,,Everyday,,2,34,5,Fresh,1,0,1,,none,no,pull request comment,A search's answer says how long the model and the database took. The one nit was fixed.
 210,,Owner,item 1,3,110,7,Fresh,3,2,6,,answered,no,pull request comment,The search also looks in the ZIP codes near the typed one when nobody in the typed place has a similar name (decision d54). Both Important findings were about a company that could fall behind a similar name close by. Each has a test.
+211,,Careful,src/datum/web/ahead.py,10,592,27,Fresh,3,1,6,,none,no,pull request comment,The slow questions to the database are asked side by side. The Important finding was that nothing tested how a helper is wired to its search.
+212,,Careful,src/datum/extract.py,7,220,58,Fresh,2,2,6,,none,no,pull request comment,"The model reads a note at low effort with longer instructions. Both Important findings changed the prompt, so all 4,000 notes were read again."
+213,,Everyday,,1,4,2,Fresh,1,0,2,,answered,no,pull request comment,"Scheduled tasks run at medium effort, as Andres asked."
+214,,Owner,item 6,4,13,6,Fresh,1,0,3,,answered,no,pull request comment,Claude keeps merging finished changes with no end date (decision d55).
+215,,Everyday,,2,3,3,Fresh,1,0,2,,none,no,pull request comment,The food department's disclaimer page is left for the lawyer (question Q156).
+216,,Everyday,,3,192,35,Fresh,1,4,3,,none,no,pull request comment,"The study notes of Dec 26, and three sections on how the search got faster and more accurate. The Important findings were sentences that claimed more than their source, and live times without one. All were fixed, and nobody read the fixes."
+217,,Owner,item 2,15,403,25,Fresh,3,6,7,,answered,no,pull request comment,"A microphone in the search box (decision d57). Pull request 222 took it off the same day, at Andres's wish."
+218,,Owner,item 1,12,346,38,Fresh,2,4,7,,answered,no,pull request comment,A card and its report name the store at the typed place (decision d56). A look at the last commits followed the two rounds.
+219,,Owner,item 1,27,1517,68,Fresh,9,,,,answered,no,pull request comment,"One sentence says what a company is (decision d60). Three rounds on the first version, three on the stricter second one, and three on the terms and help pages. The findings of the first version were not counted. The later rounds had 9 Important."
+220,,Careful,src/datum/web/site_text.py,12,79,24,Fresh,2,1,5,,none,no,pull request comment,On iPhones the microphone button opened the keyboard. Pull request 222 took it off the same day.
+221,,Owner,item 1,14,269,37,Fresh,7,,,,answered,no,pull request comment,The report warns about a ZIP code that is on no record (decision d58). Only the last four rounds were counted: 5 Important and 8 nits. A warning for a typed suite was dropped after a second attempt.
+222,,Careful,src/datum/web/site_text.py,16,36,451,Fresh,1,0,3,,answered,no,pull request comment,The microphone is taken off the search box (decision d59).
+223,,Careful,scripts/load_railway.sh,3,34,10,Fresh,1,0,3,,none,no,pull request description,The stores can be loaded into the live database by themselves.
+224,,Owner,item 1,21,602,24,Fresh,3,4,9,,answered,no,pull request comment,A note that names two businesses gets a question (decision d62).
+225,,Careful,src/datum/web/site_text.py,8,32,4,Fresh,1,0,3,,answered,no,pull request description,A line under every Search button names the terms (decision d61).
+226,,Owner,item 1,4,177,3,Fresh,4,,,,answered,no,pull request comment,"Of companies that share one registration of a trade name, the nearest shop leads (decision d65). Three rounds on earlier forms, whose findings were not counted, and one on the final form, with 0 Important and 3 nits."
+227,,Owner,item 1,8,457,16,Fresh,3,2,,,answered,no,pull request comment,A road typed behind a name picks the store on it (decision d63). Only the nit of the last round was counted.
+228,,Owner,item 1,12,265,14,Fresh,2,1,,,answered,no,pull request comment,The card asks which store is meant (decision d64). The nits were not counted.
+229,,Everyday,,1,5,2,Fresh,1,0,2,,none,no,pull request description,The notes hold the last check of the sentences on what a company is.
+230,,Everyday,,3,12,2,Fresh,2,0,5,,none,no,pull request description,The live check looks for the sentence that says what a company is.
