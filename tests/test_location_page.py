@@ -56,13 +56,13 @@ def test_an_address_that_several_companies_of_the_brand_gave_says_nothing_about_
     assert shown("3", companies=(*ALL, *crowd)) == [("L26000000002", "brand"), ("L26000000001", "brand")]
     here = tuple(replace(one, principal_address_1="10 INVENTED AVE") for one in crowd)
     assert shown("1", companies=(*ALL, *here)) == [("L26000000001", "record")]
-    assert shown("1", companies=(AT_ITS_SHOP, SOUTH, OTHER, here[0])) == [("L26000000001", "record")]      # the location's own company is one of the several
+    assert shown("1", companies=(AT_ITS_SHOP, SOUTH, OTHER, here[0])) == [("L26000000005", "address"), ("L26000000001", "record")]      # the location's own company is none of the several: each of the two has its own reason
     south, _, nobody = (words(answer.text) for answer in pages(companies=(*ALL, *crowd))[2])
     assert wording.LOCATION_SEVERAL in nobody and wording.LOCATION_OPEN in nobody and wording.LOCATION_SEVERAL not in south
 
 
 @pytest.mark.parametrize("change", [{"entity_name": "JAX FERNIX LANDLORD LLC"}, {"status_code": "I"}, {"principal_address_1": "31 INVENTED AVE"}, {"principal_zip": "33101", "principal_city": "MIAMI"},
-                                    {"principal_state": "NC"}, {"principal_zip": "32256"}, {"principal_zip": None, "principal_city": None}])
+                                    {"principal_state": "NC"}, {"principal_zip": None, "principal_city": None}])
 def test_another_name_an_inactive_company_and_another_address_do_not_count(change):
     assert ("L26000000005", "address") not in shown("3", companies=(*ALL, replace(LOCAL, **change)))
 
@@ -127,6 +127,11 @@ def test_each_sentence_about_a_tie_links_the_record_it_comes_from():
     assert wording.LOCATION_WHY_ADDRESS in local and "sunbiz" in of_local[0] and wording.LOCATION_WHY_RECORD in record and of_record == ["https://records.example.test/1"]
     assert wording.LOCATION_MANY in words(north.text) and wording.LOCATION_CHECK in words(north.text)
     assert [links for _, links in cards(nobody)] == [["https://records.example.test/2"], ["https://records.example.test/1"]]     # of the other locations, in the order of the sentences above
+
+
+def test_a_company_that_gave_another_zip_code_of_the_town_shows_it():
+    text, _ = cards(pages(companies=(*ALL, replace(LOCAL, principal_zip="32256-1234")))[2][2])[0]
+    assert wording.LOCATION_WHY_ADDRESS_ZIP.format(zip_code="32256") in text and wording.LOCATION_WHY_ADDRESS not in text
 
 
 def test_a_card_shows_the_registration_the_liens_and_what_was_not_checked():
