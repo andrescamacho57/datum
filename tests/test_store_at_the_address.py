@@ -214,3 +214,17 @@ def test_a_brands_sentence_that_needs_another_stores_number_is_not_said():
     assert "County tax records list Invented Grill as a restaurant." in alone and "County tax records list" in head(report)
     card, report = grill("INVENTED GRILL #1017", brand, zip_code="33101")
     assert "County tax records list" not in card + head(report) and "1017" not in head(report)
+
+
+def test_a_name_with_a_stores_number_is_said_where_no_other_store_stands_in_front():
+    brand = [fx.a_tax_record("INVENTED GRILL", "722511", f"T2600000{at:04}", f"{at} ELM ST", place_id=f"tax-{at}") for at in range(100, 112)]
+    says_it = "This company trades as Invented Grill #1017. County tax records list Invented Grill as a restaurant."
+    for places in ((), [replace(GRILL_MIAMI, place_name="INVENTED GRILL")]):                       # a franchise whose own store is on no record, or is without its number
+        card, report = grill("INVENTED GRILL #1017", brand, places=places, zip_code="33101")
+        assert says_it in card and says_it in head(report)
+
+
+def test_a_number_that_belongs_to_the_name_too_does_not_hide_another_stores():
+    fellows = [replace(place, place_name=place.place_name.replace("INVENTED GRILL", "5 FELLOWS"), name_key="5 FELLOWS") for place in NEARBY]
+    card, report = grill("5 FELLOWS #5", [fx.a_tax_record("5 FELLOWS #5", "722511", CHAIN, "9 FAR RD", "TAMPA", "tax-5")], business_name="5 Fellows", places=fellows, zip_code="33102")
+    assert "The county tax record lists this company as a restaurant." in card and "trades as 5" not in card + head(report)

@@ -420,9 +420,9 @@ def about_company(places: PlacesBackend, company: Company, trade_names: list[Tra
         return {}
     about = about_fact(found, held, registrations)
     if store_number(found.trade_name):      # the same without a store's number, for a page that shows another store (about_beside)
-        plain = sentence("")
+        plain = None if found.brand_records else sentence("")     # what a brand's stores are says nothing about the company without the name it shares with them
         if plain and store_number(plain.trade_name):
-            plain = None if plain.brand_records else replace(plain, trade_name="")     # what a brand's stores are says nothing about the company without the name it shares with them
+            plain = replace(plain, trade_name="")
         about = about.model_copy(update={"without_a_store": plain and about_fact(plain, held, registrations)})
     return {"about": about}
 
@@ -430,18 +430,13 @@ def about_company(places: PlacesBackend, company: Company, trade_names: list[Tra
 def about_beside(about: About | None, pill: Fact | None, places: Iterable[Fact]) -> About | None:
     """The sentence on what a company is, on a page that is otherwise finished: it names no other store than the page does (decisions d56 and d66).
 
-    `pill` is the trade name on the page and `places` are the names of the locations in front. "This company
-    trades as Publix #1017" above store #1397 reads as that store's name. So a trade name with a store's number
-    stays only when the pill says it too, or when every location in front has that number.
+    `pill` is the trade name on the page. `places` are the names of the locations in front, or of all of them when
+    none is. "This company trades as Publix #1017" above store #1397 reads as that store's name. So a trade name with
+    a store's number gives way when one of these locations has another number, unless the pill says that name too.
     """
-    number, names = store_number(about.trade_name) if about else "", [place.text for place in places]
-    if not number or pill and bare(pill.text) == bare(about.trade_name):
+    if not about or not (number := store_number(about.trade_name)) or pill and bare(pill.text) == bare(about.trade_name):
         return about
-    if not names and not Sign.read(about.trade_name).is_store_number:
-        return about                        # STUDIO 54 with no location beside it: the number may belong to the name (names_another_store)
-    if names and all(number in (word.lstrip("0") for word in name_key(name).split()) for name in names):
-        return about
-    return about.without_a_store
+    return about.without_a_store if any(store_number(place.text) not in ("", number) for place in places) else about
 
 
 MOST_BRANDS = 5                             # how many of a company's trade names are looked up as brands. One company can have dozens

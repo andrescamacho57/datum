@@ -647,8 +647,8 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
 
         def described(made):                # what the company is, once the card's own names are settled
             sites = made.sites
-            in_front = sites.choices or ((sites.first,) if sites.leads else ()) if sites else ()    # one that does not lead stands under the principal address
-            return made.model_copy(update={"about": about_beside(about[made.document_number].get("about"), made.trade_name or sites and sites.trades_as, [site.name for site in in_front])})
+            places = sites and (sites.choices or (sites.first and (sites.first,)) or sites.others) or ()
+            return made.model_copy(update={"about": about_beside(about[made.document_number].get("about"), made.trade_name or sites and sites.trades_as, [site.name for site in places])})
 
         def by_registration(found):         # the registration whose place decided a label, as a Fact
             sentence = fits[found.company.document_number].by_registration
@@ -726,9 +726,9 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                     on, trade_name = today(), report.head_trade_name
                     said = about_company(places_backend, report_backend.company(document_number), report_backend.trade_names(document_number, on),
                                          report_backend.licenses(document_number, on), on, trade_name.text if trade_name else "").get("about")
-                    location, listed = report.location, report.sites.first if report.sites else ()
-                    in_front = [location.site] if location else listed if len(listed) == 1 else []
-                    return {"about": about_beside(said, trade_name or location and location.trades_as, [site.name for site in in_front])}
+                    location, listed = report.location, report.sites
+                    places = (location.site,) if location else listed.first + listed.others if listed else ()
+                    return {"about": about_beside(said, trade_name or location and location.trades_as, [site.name for site in places])}
                 report = report.model_copy(update=or_else(about, {}))
         except CompanyNotFound:             # not the shape of a document number, or no such company: a plain 404
             return page(request, "message.html", status=404, heading=wording.NOT_FOUND_HEADING, message=wording.NOT_FOUND, form=False)
