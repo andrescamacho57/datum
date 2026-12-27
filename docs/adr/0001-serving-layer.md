@@ -38,7 +38,7 @@ The two kinds of work have names. OLAP (online analytical processing) is the hea
 
 | Reason | The evidence |
 |---|---|
-| A lookup against a sleeping warehouse is slow and billed | An X-Small warehouse costs 1 credit an hour and bills at least 60 seconds per wake ✅ (`snowflake/01_cost_guardrails.sql` and the leg reports). That is 1/60 of a credit, about $0.033 at $2 a credit, for one lookup, plus the seconds it takes to wake |
+| A lookup against a sleeping warehouse is slow and billed | An X-Small warehouse costs 1 credit an hour and bills at least 60 seconds per wake ✅ (`snowflake/01_cost_guardrails.sql` and the leg reports). That is 1/60 of a credit, about $0.05 at $3 a credit (the list price of our Enterprise edition, [Snowflake's price table](https://www.snowflake.com/content/dam/snowflake-site/legal/legal-files/CreditConsumptionTable.pdf)), for one lookup, plus the seconds it takes to wake |
 | A lookup against Postgres costs nothing per lookup | The database is always on. On the Mac it is free. Hosted, it is a flat monthly price |
 | The app must not depend on the Snowflake trial | The trial ends, and a lookup tool that stops answering when the warehouse is suspended by its resource monitor is not a tool |
 | Hidden records should not be reachable from the app at all | The export keeps only rows with `is_shown` true (working rule W9), so a Duval record or a discipline record is not in the app's database. A forgotten filter in the app cannot leak a row the app does not have |
@@ -47,8 +47,8 @@ The two kinds of work have names. OLAP (online analytical processing) is the hea
 
 | Item | Rate | Units | Estimate |
 |---|---|---|---|
-| Snowflake, one export of the four marts | 1 credit an hour, at least 60 seconds per wake, about $2 a credit ✅ | About 1 minute awake per export | About 0.02 to 0.05 credits, 4 to 10 cents, per export 🟡 (leg C2 measured its whole Snowflake use, see its report) |
-| Snowflake, answering lookups | The same rate | 0 lookups | $0. This is the saving: at 100 lookups a day spread through the day, waking the warehouse each time would be about $3.30 a day, roughly $100 a month |
+| Snowflake, one export of the four marts | 1 credit an hour, at least 60 seconds per wake, about $3 a credit 🟡 | About 1 minute awake per export | About 0.02 to 0.05 credits, 6 to 15 cents, per export 🟡 (leg C2 measured its whole Snowflake use, see its report) |
+| Snowflake, answering lookups | The same rate | 0 lookups | $0. This is the saving: at 100 lookups a day spread through the day, waking the warehouse each time would be about $5 a day, roughly $150 a month |
 | Postgres on the Mac | Free | Always on | $0 a month |
 | Postgres on a host, later | 🟡 Railway Hobby is $5 a month including $5 of usage, then by use (the plan's figures of Oct 30, not checked since) | 5.5 GB of data since Nov 24 (it was 4.2 GB) | 🟡 About $5 to $20 a month. That estimate was made for 4.2 GB and was not redone. The host is Andres's choice and is not part of Phase C |
 

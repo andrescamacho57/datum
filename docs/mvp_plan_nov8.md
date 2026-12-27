@@ -342,7 +342,7 @@ This puts the roadmap chat's [Agentic Engineering Playbook](https://claude.ai/ar
 - window functions for "latest status."
 
 **Done when:** `dbt build` is green with the new models, the linkage eval shows 0 wrong among CONFIRMED, and the count of linked liens is recorded.
-**Cost:** about 0.1–0.3 credits for loads and builds 🔴 (estimate), roughly $0.20–0.60 of trial credit.
+**Cost:** about 0.1–0.3 credits for loads and builds 🔴 (estimate), roughly $0.30–0.90 of trial credit.
 
 ### Day 3 · Sun Nov 1 · DBPR licenses and discipline (#3) + the 50-case eval
 
@@ -570,7 +570,7 @@ You can't stand at supply-house counters until Nov 10, so this week books the in
 
 | System | Rate | Expected sprint spend | Cap |
 |---|---|---|---|
-| Snowflake | X-Small = 1 credit/hour, 60-second minimum per wake, ≈ $2/credit ✅ / 🟡 | ≈ 1–3 credits 🔴 (estimate) from $362 of trial credit ✅ | Resource monitor, 10 credits/month |
+| Snowflake | X-Small = 1 credit/hour, 60-second minimum per wake, ≈ $3/credit 🟡 (list price of the Enterprise edition, [Snowflake's price table](https://www.snowflake.com/content/dam/snowflake-site/legal/legal-files/CreditConsumptionTable.pdf), corrected Dec 27, 2026) | ≈ 1–3 credits 🔴 (estimate) from $362 of trial credit ✅ | Resource monitor, 10 credits/month |
 | Railway | $5/month Hobby incl. $5 usage; usage-based beyond ✅ | ≈ $5–20/month 🟡 | Railway usage limit |
 | Claude API (runtime) | Haiku 5.5 $0.10 / $0.50 per million tokens in/out ✅ (roadmap chat) | < $1 for evals and demos | Console spend limit |
 | Claude Code headless | API key billing | ≤ $5 per night, 1–2 nights | Turn cap + budget cap |

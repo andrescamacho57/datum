@@ -13,6 +13,7 @@ worksheets. Scripts live in `snowflake/`, numbered in run order.
 Account (<org>-<account>)
 ├── Warehouse  DATUM_WH            X-Small, 60s auto-suspend, under DATUM_MONTHLY
 ├── Resource monitor DATUM_MONTHLY 10 credits/month, notify 80%, suspend 100%
+├── Resource monitor COMPUTE_WH_MONTHLY  1 credit/month, for the account's own COMPUTE_WH
 └── Database   DATUM
     ├── Schema RAW
     │   ├── File format FIXED_WIDTH          one field per line, Latin-1
@@ -49,7 +50,7 @@ snow sql -c datum -f snowflake/03_load_sunbiz_cor_daily.sql
 
 ```sql
 USE ROLE SYSADMIN;        -- the role that owns DATUM
-USE WAREHOUSE datum_wh;   -- the capped warehouse. COMPUTE_WH bypasses the monitor
+USE WAREHOUSE datum_wh;   -- Datum's warehouse. COMPUTE_WH is for nothing of ours
 ```
 
 Resource monitors need **ACCOUNTADMIN** to create. Everything else: **SYSADMIN**.
@@ -185,7 +186,7 @@ WHERE name_key LIKE '%DINATALE VENTURES%';
 
 - **PUT doesn't work in a worksheet.** It needs a client on your machine.
 - **Snowflake can't read .zip.** Unzip first (or gzip, which it reads natively).
-- **Worksheets default to COMPUTE_WH**, which isn't under the resource monitor.
+- **Worksheets default to COMPUTE_WH**, which stops after 1 credit a month.
   Always `USE WAREHOUSE datum_wh`.
 - **LENGTH counts NUL bytes.** Both daily (LF) and quarterly (CRLF) lines load as 1440:
   the default record delimiter strips `\r\n` as one line ending (verified 2026-10-22).
