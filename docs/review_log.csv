@@ -209,7 +209,7 @@ pr,leg,risk_tier,tier_set_by,files_changed,lines_added,lines_removed,ai_review,r
 213,,Everyday,,1,4,2,Fresh,1,0,2,,answered,no,pull request comment,"Scheduled tasks run at medium effort, as Andres asked."
 214,,Owner,item 6,4,13,6,Fresh,1,0,3,,answered,no,pull request comment,Claude keeps merging finished changes with no end date (decision d55).
 215,,Everyday,,2,3,3,Fresh,1,0,2,,none,no,pull request comment,The food department's disclaimer page is left for the lawyer (question Q156).
-216,,Everyday,,,,,Fresh,,,,,none,no,pull request comment,The study notes of Dec 26.
+216,,Everyday,,3,192,35,Fresh,1,4,3,,none,no,pull request comment,"The study notes of Dec 26, and three sections on how the search got faster and more accurate. The Important findings were sentences that claimed more than their source, and live times without one. All were fixed, and nobody read the fixes."
 217,,Owner,item 2,15,403,25,Fresh,3,6,7,,answered,no,pull request comment,"A microphone in the search box (decision d57). Pull request 222 took it off the same day, at Andres's wish."
 218,,Owner,item 1,12,346,38,Fresh,2,4,7,,answered,no,pull request comment,A card and its report name the store at the typed place (decision d56). A look at the last commits followed the two rounds.
 219,,Owner,item 1,27,1517,68,Fresh,9,,,,answered,no,pull request comment,"One sentence says what a company is (decision d60). Three rounds on the first version, three on the stricter second one, and three on the terms and help pages. The findings of the first version were not counted. The later rounds had 9 Important."

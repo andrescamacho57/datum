@@ -794,10 +794,10 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
   store in the typed ZIP code, the right or a local company came first 82 times, up from 67. The two sets of
   1,000 notes gave the same scores as before.
 - **How fast it is (pull requests 209, 211 and 212).** A search's answer now says how long the model and the
-  database each took. Andres's goal was an average under 2 seconds, and it was reached that night: 18 live
-  searches took 1.4 seconds on average, and 6 had taken 3.2 before. The database's slow questions are asked side
-  by side, and the model thinks less while its instructions are longer. On 4,000 test notes the right company
-  came first 3,642 times, and it was 3,607 before.
+  database each took. Andres's goal was an average under 2 seconds, and it was reached that night. On the live
+  site 18 searches took 1.4 seconds on average, and 6 had taken 3.2 before. The database's slow questions are
+  asked side by side, and the model thinks less while its instructions are longer. On 4,000 test notes the right
+  company came first 3,642 times, and it was 3,607 before.
 - **Smaller changes.** A typed suite puts the store in that unit first (pull request 201). The search box says
   that a city or a ZIP code helps (pull request 196). The guide for loading the live database matches the load of
   that day (pull request 203).
@@ -830,8 +830,9 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
 - **Three rules for stores (pull requests 226 to 228).** A road typed behind a name picks the store on it
   (decision d63), and so the right company comes first for 60 of 70 such notes, up from 37. When several stores
   in the typed ZIP code fit, the card asks which one is meant (d64). Of companies that share one registration of
-  a trade name, the one with the nearest shop leads (d65). In the full test of 4,927 saved searches none got
-  worse.
+  a trade name, the one with the nearest shop leads (d65). The full test ran on Andres's Mac with all the stores
+  loaded, and none of its 4,927 saved searches got worse. Outside the road notes, the right company came first
+  for 4,274 of 4,703.
 - **A microphone came and went (pull requests 217, 220 and 222).** It went live at midday. On Andres's iPhone it
   heard almost nothing, and Apple's browser engine has an open fault that fits. It was taken off the same
   afternoon (decision d59). The idea of a small chat is kept as question Q168.
@@ -839,8 +840,8 @@ lighter twice. This entry was written on Dec 10 from the leg reports in `docs/le
   Scheduled tasks run at medium effort (pull request 213). The food department's disclaimer page waits for the
   lawyer (pull request 215).
 - **What it taught.** The full test showed that the first form of the nearest-shop rule made 6 searches worse and
-  1 better, and no reviewer had seen that. A review reads the code. Only the full test shows what a rule does to
-  searches nobody thought of.
+  1 better, and so it never went live. On the next form the reviews found a fault of another kind. A review reads
+  the code, and the full test replays thousands of saved searches. Each finds faults that the other can miss.
 - **The study notes.** `CONCEPTS.md` gains three sections, on how the search got faster, on effort against
   instructions, and on a ranking step with fitted weights.
 
@@ -854,32 +855,31 @@ estimate is Dec 28, 2026. It was Dec 25 until Andres asked for local stores in t
 1. Correct the home page claims listed in pull request 130.
 2. Compare five reports with their official pages by hand.
 3. Read the five test visits, then stop them (docs/refresh_railway.md).
-4. Score the saved test notes again with the stores loaded.
-5. Speed up chains with many registrations, such as Publix.
-6. Load the state's January lien and trade name lists (decision d51).
-7. Say on the card why a lien closed when its release has no date.
-8. Give the nightly refresh its own tables and its own login.
-9. Build the program that refreshes every source (decision d39).
-10. Publish the finished tables from Railway, in one swap.
-11. Switch on the nightly refresh and its alarm, after a second yes.
-12. Show a closed company as closed within days (the events file).
-13. Check one-word names with a typo and no place typed (question Q114).
-14. Test a model call that picks among the closest companies.
-15. Rank a trade name above an exact name, with a card sentence.
-16. Settle Q161 and Q162, on when one company is shown alone.
-17. Copy seven DBPR license type names into the seed by hand.
-18. Answer question Q125 on a shortlist of inactive exact names.
-19. Say in the app design brief that a shortlist has a rule group.
-20. Say in both app briefs and the MVP plan which pages may be listed.
-21. Read dotted legal endings such as P.A. and L.L.P. in a name search.
-22. Load a newer DBPR construction file before Aug 31, 2027.
-23. Tag version 0.1.0; refresh README.md and docs/PROJECT_CONTEXT.md.
-24. Check the 11 new draft cases and grow the test set toward 50.
-25. Keep customer outreach running beside the build.
-26. Decide whether a report or address card may print a care-of name.
-27. Revisit question Q145 with the lawyer review.
-28. Keep the secrets hook on in sessions started in a subfolder.
-29. Google Maps listing as a confirmation hint (after launch).
+4. Speed up chains with many registrations, such as Publix.
+5. Load the state's January lien and trade name lists (decision d51).
+6. Say on the card why a lien closed when its release has no date.
+7. Give the nightly refresh its own tables and its own login.
+8. Build the program that refreshes every source (decision d39).
+9. Publish the finished tables from Railway, in one swap.
+10. Switch on the nightly refresh and its alarm, after a second yes.
+11. Show a closed company as closed within days (the events file).
+12. Check one-word names with a typo and no place typed (question Q114).
+13. Test a model call that picks among the closest companies.
+14. Rank a trade name above an exact name, with a card sentence.
+15. Settle Q161 and Q162, on when one company is shown alone.
+16. Copy seven DBPR license type names into the seed by hand.
+17. Answer question Q125 on a shortlist of inactive exact names.
+18. Say in the app design brief that a shortlist has a rule group.
+19. Say in both app briefs and the MVP plan which pages may be listed.
+20. Read dotted legal endings such as P.A. and L.L.P. in a name search.
+21. Load a newer DBPR construction file before Aug 31, 2027.
+22. Tag version 0.1.0; refresh README.md and docs/PROJECT_CONTEXT.md.
+23. Check the 11 new draft cases and grow the test set toward 50.
+24. Keep customer outreach running beside the build.
+25. Decide whether a report or address card may print a care-of name.
+26. Revisit question Q145 with the lawyer review.
+27. Keep the secrets hook on in sessions started in a subfolder.
+28. Google Maps listing as a confirmation hint (after launch).
 
 Later: a lawyer's review of the questions under "Needs a lawyer before launch", which is no longer a launch
 step because on Dec 10, 2026 Andres decided the MVP needs no paid legal review; and an automatic check of

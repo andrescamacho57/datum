@@ -1343,7 +1343,7 @@ warehouse in between, that would be plain ETL.
 On the evening of Dec 25, 2026 an average live search went from 3.2 seconds to 1.4. The first step was not a fix. It
 was a measurement.
 
-- **Measure the parts first.** Pull request 209 made each answer of the site carry a `Server-Timing` header, a line
+- **Measure the parts first.** Pull request 209 made the answer to a search carry a `Server-Timing` header, a line
   that the browser gets with the page and that says how long each part took
   ([MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Server-Timing)). Reading the note with
   the model took about 1.6 seconds, and finding the companies about 1.35. Neither part alone could bring the average
@@ -1355,7 +1355,7 @@ was a measurement.
 - **Keep connections open.** Opening a database connection takes time too, so up to nine stay open between searches.
   That is the idea of a connection pool.
 - **Remember an answer for one search only.** Each search has a notebook. A question that was already asked is not
-  asked again, and the notebook is dropped when the search ends, so nothing that was typed is kept.
+  asked again, and the notebook is dropped when the search ends, so it keeps nothing of what was typed.
 - **Prove that only the speed changed.** 3,800 saved searches went through the old and the new version, and all of
   them showed the same companies in the same order.
 
@@ -1367,8 +1367,9 @@ was a measurement.
 
 - **How to say the gain.** 3.2 to 1.4 seconds is about 56% less time, or a bit over twice as fast. The two times are
   the clearest, because a percentage can be read in two ways.
-- **The limits.** Before is 6 searches and after is 18, so the averages are rough. A chain with many registrations
-  still takes about 2 seconds in the database alone.
+- **The limits.** The searches were timed on the live site that evening, and the header gave the parts. Before is 6
+  searches and after is 18, so the averages are rough. A chain with many registrations still takes about 2 seconds in
+  the database alone.
 - **The tradeoff.** The database does several things at once for one visitor, and the code has threads (helpers that
   run at the same time) to keep in order. In exchange nobody waits in line.
 
@@ -1397,7 +1398,8 @@ and returns the name, street, city and ZIP code. Since pull request 212 it runs 
 | Average time to read a note | 1.85 s | 0.88 s |
 
 - **How to read that table.** It shows that nothing was lost. It doesn't show a real gain, because the model doesn't
-  read a note the same way every time, and a difference of a few notes in 1,000 means little.
+  read a note the same way every time, and a difference of a few notes in 1,000 means little. The times are longer
+  than in the table above, because these notes were read in a test from the Mac and not on the live site.
 - **The tradeoff.** A search costs about $0.0003, up from $0.0002, because every word of the instructions is paid for.
   At the app's limit of 2,000 model calls a day, that is at most about $20 a month.
 - **A rule can shape the design.** Rule W6 says that a typed note is used for one model call and then dropped. A
@@ -1411,7 +1413,7 @@ and returns the name, street, city and ZIP code. Since pull request 212 it runs 
 ## A Last Ranking Step With Fitted Weights (Dec 25)
 
 On two sets of 1,000 test notes with a name and a place, the right company stood first 943 and 937 times, up from 853
-and 850. No model is asked for this. It is plain code, so the same words always give the same list
+and 850. No model is asked for this. It is plain code, so the same reading of a note always gives the same list
 (`src/datum/name_ranking.py`, pull requests 205 to 208, decision d53).
 
 - **First, look where the person pointed.** The new step looks for names like the typed one in the typed ZIP code,
