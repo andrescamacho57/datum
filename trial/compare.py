@@ -2,7 +2,14 @@
 import collections, json, sys
 OUT, b, a = sys.argv[1:4]
 load = lambda t: {(x["set"], x["id"]): x for x in json.load(open(f"{OUT}/{t}.json"))}
+if sys.argv[4:] == ["touched"]:
+    A = load(a); rest = [k for k in A if not A[k]["fired"] and k[0] != "known"]
+    keys = [k for k in A if A[k]["fired"] or k[0] == "known"] + rest[::5]
+    json.dump(keys, open(f"{OUT}/touched.json", "w")); print(len(A), "notes searched;", len(A) - len(rest), "touched by the rule:", dict(collections.Counter("+".join(x["fired"]) for x in A.values())), "; main searches", len(keys)); sys.exit()
 B, A = load(b), load(a)
+quiet = [k for k in B if not A[k]["fired"] and (B[k]["docs"] != A[k]["docs"] or B[k]["title"] != A[k]["title"])]
+print("notes the rule did not touch that still changed:", len(quiet), quiet[:10])
+A = {k: A[k] for k in B}
 if sys.argv[4:] == ["need"]:
     keys = [k for k in B if k[0] == "known" or B[k]["docs"] != A[k]["docs"] or B[k]["title"] != A[k]["title"] or B[k]["log"] or A[k]["log"] or A[k]["code"] != 200]
     json.dump(keys, open(f"{OUT}/need.json", "w")); print(len(keys), "notes to search again, one at a time"); sys.exit()

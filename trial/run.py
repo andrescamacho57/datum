@@ -28,6 +28,18 @@ def start():
     class Keep(logging.Handler):
         def emit(self, record): S["log"].append(record.getMessage())
     logging.getLogger().addHandler(Keep()); logging.getLogger().setLevel(logging.WARNING)
+    # which notes the new rule touches: a city taken off a name, or a chain that may pass
+    S["fired"] = []
+    from datum import places as P
+    if hasattr(app, "town_out_of_name"):
+        def note(kind, function, says):
+            def asked(*args, **more):
+                answer = function(*args, **more)
+                if says(answer, args): S["fired"].append(kind)
+                return answer
+            return asked
+        app.town_out_of_name = note("split", app.town_out_of_name, lambda answer, args: answer != (args[2], args[4]))
+        P.namesake_of_a_location = app.namesake_of_a_location = note("namesake", P.namesake_of_a_location, lambda answer, args: bool(answer))
     caps = limits.caps_from(limits.Settings(10**9, 10, 10**9, ""))
     S["page"] = TestClient(app.create_app("", lambda note: S["read"], backends, caps=caps, public=True, local_only=False))
 
@@ -38,7 +50,7 @@ def words(piece): return html.unescape(re.sub(r"\s+", " ", re.sub(r"<(script|sty
 def one(job):
     name, r = job
     S["read"] = dict(business_name=r["name"], city=r["city"], street=r["street"], zip_code=r["zip_code"], name_with_zip=r["name_with_zip"], is_specific=True)
-    S["log"].clear(); began = time.perf_counter()
+    S["log"].clear(); S["fired"].clear(); began = time.perf_counter()
     reply = S["page"].post("/search", data={"note": "a note"}); ms = (time.perf_counter() - began) * 1000
     cards = re.findall(r"<article.*?</article>", reply.text, re.S)
     links = [re.search(r'/company/([A-Z0-9]+)\?from=', card) for card in cards]
@@ -54,7 +66,7 @@ def one(job):
             if report.status_code != 200 or words(street) not in words(report.text): broken.append(words(street))
     title = re.search(r"<h1[^>]*>(.*?)</h1>", reply.text, re.S)
     return dict(set=name, id=r["id"], typed=r["typed"], right=[d for d in r["right"].split(";") if d], road=r["road"], docs=docs, names=[words(n) for n in re.findall(r"<h2.*?</h2>", reply.text, re.S)][:5],
-                front=front, asked=asked, broken=broken, ms=ms, code=reply.status_code, log=list(S["log"]), title=title and words(title[1]))
+                front=front, asked=asked, broken=broken, ms=ms, code=reply.status_code, log=list(S["log"]), fired=sorted(set(S["fired"])), title=title and words(title[1]))
 
 
 def ready():
@@ -75,6 +87,8 @@ if __name__ == "__main__":
     again = os.environ.get("FULL_TEST_ONLY")               # a file with [set, id] pairs: these alone, one at a time
     if again:
         wanted = {tuple(pair) for pair in json.load(open(again))}; all_jobs = [job for job in all_jobs if (job[0], job[1]["id"]) in wanted]
+    if part := os.environ.get("FULL_TEST_LIST"):          # the same, with all the workers
+        wanted = {tuple(pair) for pair in json.load(open(part))}; all_jobs = [job for job in all_jobs if (job[0], job[1]["id"]) in wanted]
     ready()
     check = get_context("spawn").Process(target=start); check.start(); check.join()
     if check.exitcode: sys.exit("STOP: the test can't start, see the error above")      # Pool would restart a broken worker forever
