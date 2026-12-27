@@ -7,7 +7,7 @@
 --
 -- How to run it, once, from the VS Code terminal:
 --     snow sql -c datum -f snowflake/33_cap_second_warehouse.sql
--- To undo it: ALTER WAREHOUSE compute_wh UNSET RESOURCE_MONITOR; DROP RESOURCE MONITOR compute_wh_monthly;
+-- To undo it: USE ROLE ACCOUNTADMIN; ALTER WAREHOUSE compute_wh UNSET RESOURCE_MONITOR; DROP RESOURCE MONITOR compute_wh_monthly;
 
 USE ROLE ACCOUNTADMIN;                          -- only this role can create a resource monitor and attach it
 

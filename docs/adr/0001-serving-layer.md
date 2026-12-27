@@ -48,7 +48,7 @@ The two kinds of work have names. OLAP (online analytical processing) is the hea
 | Item | Rate | Units | Estimate |
 |---|---|---|---|
 | Snowflake, one export of the four marts | 1 credit an hour, at least 60 seconds per wake, about $3 a credit 🟡 | About 1 minute awake per export | About 0.02 to 0.05 credits, 6 to 15 cents, per export 🟡 (leg C2 measured its whole Snowflake use, see its report) |
-| Snowflake, answering lookups | The same rate | 0 lookups | $0. This is the saving: at 100 lookups a day spread through the day, waking the warehouse each time would be about $3.30 a day, roughly $100 a month |
+| Snowflake, answering lookups | The same rate | 0 lookups | $0. This is the saving: at 100 lookups a day spread through the day, waking the warehouse each time would be about $5 a day, roughly $150 a month |
 | Postgres on the Mac | Free | Always on | $0 a month |
 | Postgres on a host, later | 🟡 Railway Hobby is $5 a month including $5 of usage, then by use (the plan's figures of Oct 30, not checked since) | 5.5 GB of data since Nov 24 (it was 4.2 GB) | 🟡 About $5 to $20 a month. That estimate was made for 4.2 GB and was not redone. The host is Andres's choice and is not part of Phase C |
 

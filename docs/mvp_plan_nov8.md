@@ -342,7 +342,7 @@ This puts the roadmap chat's [Agentic Engineering Playbook](https://claude.ai/ar
 - window functions for "latest status."
 
 **Done when:** `dbt build` is green with the new models, the linkage eval shows 0 wrong among CONFIRMED, and the count of linked liens is recorded.
-**Cost:** about 0.1–0.3 credits for loads and builds 🔴 (estimate), roughly $0.20–0.60 of trial credit.
+**Cost:** about 0.1–0.3 credits for loads and builds 🔴 (estimate), roughly $0.30–0.90 of trial credit.
 
 ### Day 3 · Sun Nov 1 · DBPR licenses and discipline (#3) + the 50-case eval
 

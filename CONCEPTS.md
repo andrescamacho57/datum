@@ -402,8 +402,8 @@ more and can wander. Use the least autonomy that solves the problem.
 - **60-second auto-suspend** — stops billing a minute after the last query
 - **Resource monitor** — notifies at 80% and suspends the warehouse at 100% of 10
   credits a month
-- **Run as SYSADMIN on DATUM_WH** — `COMPUTE_WH` isn't under the monitor, so queries
-  there bypass the cap
+- **Run as SYSADMIN on DATUM_WH** — `COMPUTE_WH` has its own small cap of 1 credit a
+  month since Dec 27, 2026, and it stays awake 10 minutes after each query
 
 **Why:** a solo founder can't absorb a surprise bill. The cap is a hard stop, not a
 dashboard to watch.
