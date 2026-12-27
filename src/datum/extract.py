@@ -1,5 +1,12 @@
 """extract.py: step 1 of Datum search.
 
+Prompt v8 (2026-12-26): the note stands in quotation marks, as the notes in the prompt do. Sent
+bare, a short note can sound like words to the model itself. "Target 32259" was read as a label
+and its number: the model's own copy of the note was "32259", the word Target was lost, and the
+app asked for a business name. Other everyday words that are brands were lost the same way. One
+example joined the prompt, a one-word name before a city ("Compass Ocala"), because the model
+often kept that city in the name. docs/model_policy.md has the numbers.
+
 Prompt v7 (2026-12-25): the same reading in half the time. The model now thinks at low effort,
 and three things make up for that. Its reply begins with the note, copied word for word
 (`typed`), so that no word gets lost on the way to the fields. The fields follow in the order
@@ -170,6 +177,7 @@ Whole notes and their fields:
 "pretty good coffee" -> street "", city "", business_name "Pretty Good Coffee", true
 "for sure gutters sarasota" -> street "", city "Sarasota", business_name "For Sure Gutters", true
 "window point" -> street "", city "", business_name "Window Point", true
+"Compass Ocala" -> street "", city "Ocala", business_name "Compass", true
 "jo reyes, they do gutters in ocala" -> street "", city "Ocala", business_name "Gutters", false
 "dana reyes handyman ocala" -> street "", city "Ocala", business_name "Dana Reyes Handyman", true
 "dana q reyes" -> street "", city "", business_name "Dana Q Reyes", true
@@ -251,6 +259,11 @@ def read_reply(response) -> dict:
     return {name: fields[name] for name in FIELD_TYPES if name != "typed"}
 
 
+def in_quotes(note: str) -> str:
+    """The note as the prompt's own examples show one. Bare, the model took "Target 32259" for a label and its number, and lost the word."""
+    return f'"{note}"'
+
+
 def ask_model(client: anthropic.Anthropic, note: str) -> dict:
     """Send one note to Claude and return the four fields it read, checked by read_reply()."""
     response = client.messages.create(                   # one HTTPS POST to the Messages API
@@ -261,7 +274,7 @@ def ask_model(client: anthropic.Anthropic, note: str) -> dict:
         # No tool and no tool_choice: Sonnet 5.5 answers a forced tool choice with an error, and the schema above does the tool's job.
         # No temperature setting: the API rejects it for these models. Repeatability comes
         # from saving the output to a CSV instead: the eval always scores that saved file.
-        messages=[{"role": "user", "content": note}],    # the contractor's note is the user message
+        messages=[{"role": "user", "content": in_quotes(note)}],    # the contractor's note is the user message
     )
     return read_reply(response)
 

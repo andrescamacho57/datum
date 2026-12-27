@@ -125,10 +125,10 @@ def test_the_prompt_holds_every_rule_a_search_depends_on(extract):
     # The order the fields are worked out in is part of the prompt: the city is decided before the name.
     assert prompt.index("1. street:") < prompt.index("2. city:") < prompt.index("3. business_name:") < prompt.index("4. is_specific:")
     assert "shopping center or a county" not in prompt                    # prompt v5 kept a county in the business name
-    # The whole text, to the letter. Prompt v7 is the text that was measured on Dec 25, 2026 against the gate of decision d31, and a
+    # The whole text, to the letter. Prompt v8 is the text that was measured on Dec 26, 2026 against the gate of decision d31, and a
     # prompt that is edited is a prompt no gate has seen. Any edit changes this fingerprint: the change that makes one runs the gate,
     # and then writes the new number here. tests/fixtures/extract/note_place_replies.json records the same number.
-    assert hashlib.sha256(extract.SYSTEM_PROMPT.encode()).hexdigest() == "65f2156b28f35f9e0651b553cdb7d3969337d155694e2e62abda0bd05d6323cb"
+    assert hashlib.sha256(extract.SYSTEM_PROMPT.encode()).hexdigest() == "c5f91dd01dc284a49c458436d59fbc04a63af82c72b9d24e00bb951e834ff7cf"
 
 
 def test_the_apps_model_is_the_one_that_read_the_committed_seed(extract):
@@ -247,7 +247,8 @@ def test_the_call_forces_no_tool_and_asks_for_a_reply_held_to_the_schema(extract
     assert request["output_config"]["effort"] == extract.EFFORT == "low"
     # The order is part of what was measured: the note comes first, and then the fields in the order the prompt works them out.
     assert list(extract.REPLY_SCHEMA["properties"]) == ["typed", "street", "city", "business_name", "is_specific"]
-    assert request["messages"] == [{"role": "user", "content": "zebra glass ocala"}]
+    # In quotation marks, as the prompt's examples are: sent bare, "Target 32259" lost its first word (Dec 26, 2026).
+    assert request["messages"] == [{"role": "user", "content": '"zebra glass ocala"'}]
     assert extract.REPLY_SCHEMA["additionalProperties"] is False and sorted(extract.REPLY_SCHEMA["required"]) == sorted(extract.FIELD_TYPES)
 
 
@@ -616,3 +617,24 @@ def test_a_number_that_is_all_the_name_there_is_is_no_zip_code(extract, name):
     client = Client(Reply(json.dumps({"business_name": name, "city": "", "street": "", "is_specific": True})))
     out = extract.extract_fields(client, name)
     assert (out["business_name"], out["zip_code"], out["name_with_zip"]) == (name, "", "")
+
+
+# --- Dec 26, 2026: a brand that is one everyday word ----------------------------------------------------------------
+
+def test_the_script_that_reads_brands_tells_a_right_reading_from_a_wrong_one():
+    # scripts/read_brands.py asks the real model. Here the replies are written by hand, the first as the live app got it.
+    import csv
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("read_brands", Path(__file__).parents[1] / "scripts" / "read_brands.py")
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    with script.NOTES.open(newline="") as file:
+        rows = {row["note"]: row for row in csv.DictReader(file)}
+    def read(name, city="", zip_code="", is_specific=True):
+        return {"business_name": name, "city": city, "zip_code": zip_code, "is_specific": is_specific}
+    assert script.fault(rows["Target 32259"], read("32259", is_specific=False)) == "asked for a name"
+    assert script.fault(rows["Target 32259"], read("32259")) and script.fault(rows["Target 32259"], read("TARGET"))      # the word or the ZIP code is lost
+    assert script.fault(rows["Target 32259"], read("TARGET", zip_code="32259")) == ""
+    assert script.fault(rows["Hertz Ocala"], read("Hertz Ocala")) and script.fault(rows["Hertz Ocala"], read("Hertz", "Ocala")) == ""
+    assert script.fault(rows["plumber 32259"], read("Plumber", zip_code="32259")) and script.fault(rows["plumber 32259"], read("Plumber", is_specific=False)) == ""
