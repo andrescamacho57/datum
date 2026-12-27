@@ -386,7 +386,7 @@ def about_fact(found: Description, licenses: list[LicenseRow], registrations: di
         source_url=wording.TAX_ROLL_PAGE if one_page else record.source_url, citation=citation,
         fetched_at=in_utc(record.fetched_at), fetched_at_is_approximate=record.fetched_at_is_approximate,
         detail=wording.ABOUT_DETAIL.format(code=record.industry_code, title=kind.official_title), opens=wording.TAX_ROLL_PAGE_LINK if one_page else "",
-        trade_source=trade_source_fact(registration) if registration else None,
+        trade_name=found.trade_name, trade_source=trade_source_fact(registration) if registration else None,
         trade_source_opens=wording.TRADE_NAME_SOURCE_LINK if registration and registration_page(registration.registration_number) is None else "",
     )
 
@@ -401,16 +401,47 @@ def about_company(places: PlacesBackend, company: Company, trade_names: list[Tra
     if company.status_code != "A" or not places.tells_kinds():
         return {}
     registrations = {core_key(row.trade_name): row for row in trade_names if row.expiration_date >= on}
-    matched = registrations.get(core_key(matched_trade_name)) if matched_trade_name else None
-    names = list(dict.fromkeys(row.trade_name for row in ([matched] if matched else []) + list(registrations.values())))
+    names = [row.trade_name for row in registrations.values()]
     street = company.principal_address_1 or ""
     records = own_records(places.tax_records(company.document_number, street.split(" ")[0], (company.principal_zip or "")[:5]), company.entity_name, street, names)
     held = [row for row in sorted(licenses, key=lambda row: row.license_number) if license_facts([row], on)]          # current and active on this day, as the license line has it
-    found = describe(company.entity_name, names, records, matched.trade_name if matched else "", [row.occupation_code for row in held])
-    if not found and not records:
-        by_brand = [brand for name in ([matched.trade_name] if matched else names[:MOST_BRANDS]) if (brand := describe_brand(company.entity_name, name, places.tax_records_named(brand_keys(name))))]
-        found = by_brand[0] if by_brand and len({brand.kind.one for brand in by_brand}) == 1 else None
-    return {"about": about_fact(found, held, registrations)} if found else {}
+
+    def sentence(matched: str) -> Description | None:
+        in_order = list(dict.fromkeys(filter(None, (matched, *names))))
+        found = describe(company.entity_name, in_order, records, matched, [row.occupation_code for row in held])
+        if not found and not records:
+            by_brand = [brand for name in ([matched] if matched else in_order[:MOST_BRANDS]) if (brand := describe_brand(company.entity_name, name, places.tax_records_named(brand_keys(name))))]
+            found = by_brand[0] if by_brand and len({brand.kind.one for brand in by_brand}) == 1 else None
+        return found
+
+    matched = registrations.get(core_key(matched_trade_name)) if matched_trade_name else None
+    found = sentence(matched.trade_name if matched else "")
+    if not found:
+        return {}
+    about = about_fact(found, held, registrations)
+    if store_number(found.trade_name):      # the same without a store's number, for a page that shows another store (about_beside)
+        plain = sentence("")
+        if plain and store_number(plain.trade_name):
+            plain = None if plain.brand_records else replace(plain, trade_name="")     # what a brand's stores are says nothing about the company without the name it shares with them
+        about = about.model_copy(update={"without_a_store": plain and about_fact(plain, held, registrations)})
+    return {"about": about}
+
+
+def about_beside(about: About | None, pill: Fact | None, places: Iterable[Fact]) -> About | None:
+    """The sentence on what a company is, on a page that is otherwise finished: it names no other store than the page does (decisions d56 and d66).
+
+    `pill` is the trade name on the page and `places` are the names of the locations in front. "This company
+    trades as Publix #1017" above store #1397 reads as that store's name. So a trade name with a store's number
+    stays only when the pill says it too, or when every location in front has that number.
+    """
+    number, names = store_number(about.trade_name) if about else "", [place.text for place in places]
+    if not number or pill and bare(pill.text) == bare(about.trade_name):
+        return about
+    if not names and not Sign.read(about.trade_name).is_store_number:
+        return about                        # STUDIO 54 with no location beside it: the number may belong to the name (names_another_store)
+    if names and all(number in (word.lstrip("0") for word in name_key(name).split()) for name in names):
+        return about
+    return about.without_a_store
 
 
 MOST_BRANDS = 5                             # how many of a company's trade names are looked up as brands. One company can have dozens
