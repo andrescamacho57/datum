@@ -183,6 +183,12 @@ def page_states() -> list[State]:
     add("21b_shortlist_which_one", "A company with six locations in the typed ZIP code: the card asks which one is meant", search(browser))
     link = re.search(r'<li><a href="([^"]+)"', search(browser).text).group(1).replace("&amp;", "&")
     add("21c_report_the_one_picked", "The report after one of those six was picked", browser.get(link))
+    around = [fx.a_location("9301", "INVENTED AIR #51", fx.LIEN_COMPANY, "900 PALM BLVD UNIT 101", at=(26.53, -80.08)),
+              fx.a_location("9302", "INVENTED AIR #52", fx.LIEN_COMPANY, "10490 ORANGE BLVD", zip5="33462", city="LANTANA", at=(26.58, -80.05)),
+              fx.a_location("9303", "INVENTED AIR #53", fx.LIEN_COMPANY, "1490 COUNTY ROAD 220", zip5="33483", city="DELRAY BEACH", at=(26.46, -80.07))]
+    far_away = [replace(place, latitude=25.77) for place in locations(fx.LIEN_COMPANY) if place.zip5 == "33101"]
+    nearby = FakePlaces(around + far_away, companies, {"33435": (26.53, -80.06)})
+    add("21d_shortlist_some_nearby", "A company with no location in the typed ZIP code: the card lists three nearby", search(client(fields={**in_a_zip, "zip_code": "33435"}, places=nearby)))
     add("22_shortlist_no_place", "A company's locations on record, all in a fold, when no place was typed", search(client(fields={**in_a_zip, "zip_code": ""}, places=stores)))
     plaza = {"business_name": "", "city": "", "street": "100 invented plaza #8", "is_specific": False}
     add("23_address_with_a_unit", "The businesses on record at a typed address, the typed unit first",

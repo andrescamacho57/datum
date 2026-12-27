@@ -8,26 +8,28 @@
 {% if candidate.trade_name and candidate.trade_name.note %}<p class="note">{{ candidate.trade_name.note }}</p>
 {% endif %}{% endif %}{% if candidate.about %}<p class="about">{{ candidate.about.text }}</p>
 {% endif %}{% set first = candidate.sites.first if candidate.sites else None %}{% set leads = first and candidate.sites.leads %}
+{% set other_sites %}{% if candidate.sites and candidate.sites.others %}<details class="fold sites"><summary>{{ candidate.sites.others_line }}</summary>
+{% for site in candidate.sites.others %}<div class="site">
+{% include "_site.html" %}</div>
+{% endfor %}{% if candidate.sites.not_listed %}<p class="note">{{ candidate.sites.not_listed }}</p>
+{% endif %}</details>
+{% endif %}{% endset %}
 {% for part in (("location", "principal") if leads else ("principal", "location")) %}{% if part == "location" and first and candidate.sites.choices %}<div class="site which-one">
-{# Several locations fit equally well (decision d64). The card asks, and each answer opens the report with that location in front. #}
+{# Several locations fit equally well and the card asks which one (decision d64), or it lists a few near a place that can't tell them apart (decision d66).
+   Each row opens the report with that location in front. The fold with the others follows the list it goes on from. #}
 <p class="where-label" id="which-{{ candidate.document_number }}">{{ candidate.sites.choices_line }}</p>
 <ul class="choices" aria-labelledby="which-{{ candidate.document_number }}">
-{% for site in candidate.sites.choices %}<li>{% if token %}<a href="/company/{{ candidate.document_number }}?from={{ token }}&amp;at={{ loop.index }}">{% endif %}<span class="choice-street as-recorded">{{ w.title_case(site.street.text) if site.street else site.name.text }}</span>{% if site.street %}<span class="unseen">, </span><span class="choice-place as-recorded">{{ site.name.text }}{% if site.place %} · {{ w.place_title_case(site.place.text) }}{% endif %}</span>{% endif %}{% if token %}</a>{% endif %}</li>
+{% for site in candidate.sites.choices %}<li>{% if token %}<a href="/company/{{ candidate.document_number }}?from={{ token }}&amp;at={{ loop.index }}">{% endif %}<span class="choice-street as-recorded">{{ w.title_case(site.street.text) if site.street else site.name.text }}</span>{% if site.street %}{% if site.place or not site.name_above %}<span class="unseen">, </span><span class="choice-place as-recorded">{% if site.place %}{{ w.place_title_case(site.place.text) }}{% endif %}{% if site.place and not site.name_above %} · {% endif %}{% if not site.name_above %}{{ site.name.text }}{% endif %}</span>{% endif %}{% endif %}{% if token %}</a>{% endif %}</li>
 {% endfor %}</ul>
 {% if candidate.sites.choices_more %}<p class="note">{{ candidate.sites.choices_more }}</p>
 {% endif %}</div>
-{% elif part == "location" and first %}<div class="site">
+{{ other_sites }}{% elif part == "location" and first %}<div class="site">
 <p class="where-label">{{ candidate.sites.label }}</p>
 {% with site = first, sources_below = True %}{% include "_site.html" %}{% endwith %}</div>
 {% elif part == "principal" and (candidate.street or candidate.place) %}<div class="site">
 {% if candidate.sites %}<p class="where-label">{{ w.LABEL_ADDRESS }}</p>
 {% endif %}{{ links.address_row(candidate.street, candidate.place, "" if candidate.sites else w.LABEL_ADDRESS) }}</div>
-{% endif %}{% endfor %}{% if candidate.sites and candidate.sites.others %}<details class="fold sites"><summary>{{ candidate.sites.others_line }}</summary>
-{% for site in candidate.sites.others %}<div class="site">
-{% include "_site.html" %}</div>
-{% endfor %}{% if candidate.sites.not_listed %}<p class="note">{{ candidate.sites.not_listed }}</p>
-{% endif %}</details>
-{% endif %}
+{% endif %}{% endfor %}{% if not (first and candidate.sites.choices) %}{{ other_sites }}{% endif %}
 <p class="tags">{% if candidate.status %}<span class="tag{% if candidate.status.text == w.ACTIVE_TAG %} soft{% endif %}">{{ candidate.status.text }}</span> <span class="dot">·</span> {% endif %}<span class="tag">{{ candidate.label }}</span></p>
 {{ links.differences(candidate) }}{% if candidate.licenses %}{% with license = candidate.licenses[0] %}<p class="license"><strong>{{ w.LICENSE_LABEL }}:</strong> <span class="as-recorded">{{ license.text }}</span>{% if candidate.licenses|length > 1 %} {{ w.license_more_text(candidate.licenses|length - 1) }}{% endif %} <small>({{ w.LICENSE_CARD_NOTE }})</small></p>
 {% endwith %}{% endif %}{% for reason in candidate.reasons %}<p class="reason as-recorded">{{ reason.text }}{{ links.other_source(reason, candidate) }}</p>

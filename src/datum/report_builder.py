@@ -536,11 +536,36 @@ def equally_good(sites: tuple[Site, ...], sign: Sign, city: str, zip_code: str, 
         record = shown_zip(site, zip_code)                 # by a ZIP code that the page prints, because the card says so
         return min(map(sign.fit, site.records)) == 0 and (bool(record) and record.zip5 == zip_code if zip_code else site.on_road)
 
+    addresses = by_address(filter(fits, sites))
+    return addresses if len(addresses) > 1 else []
+
+
+MOST_NEARBY = 3                             # how many locations a card lists when the typed place alone can't say which one is meant. The rest wait in the fold
+
+
+def some_nearby(sites: tuple[Site, ...], sign: Sign, city: str, zip_code: str, street: str = "", measured_from: str = "", principal_in_zip: bool = False) -> list[Site]:
+    """The first few locations by the typed name near a place that can't tell them apart, one for each address, or [] when the card puts one in front (decision d66).
+
+    The place is a ZIP code that no location of the company is in, or a city. The order is
+    nearest_first()'s and the card doesn't speak of it: distances run from the middle of the
+    typed place, and the reader may stand at its edge. A record whose ZIP code is only a
+    neighbor's (ruling R36) can be in the typed one, so the card then claims nothing about it.
+    """
+    if street.strip() or not measured_from or zip_code and (
+            measured_from != zip_code or principal_in_zip or any(zip_code in (record.zip5, record.near_zip5) for site in sites for record in site.records)):
+        return []
+    sign = sign.for_order()
+    addresses = by_address(site for site in sites if site.near and min(map(sign.fit, site.records)) == 0)
+    return addresses[:MOST_NEARBY] if len(addresses) > 1 else []
+
+
+def by_address(sites: Iterable[Site]) -> list[Site]:
+    """The first location at each address, in the order they come in."""
     addresses: list[Site] = []
-    for site in filter(fits, sites):
+    for site in sites:
         if not any(one_address(site.records[0], other.records[0]) for other in addresses):
             addresses.append(site)
-    return addresses if len(addresses) > 1 else []
+    return addresses
 
 
 def one_address(one: Place, other: Place) -> bool:
@@ -560,7 +585,7 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
     `principal_in_zip` is True when the principal address itself is in the typed ZIP code. A location that is only near it then stands second.
     `compared` is True when a city, a ZIP code or a street with its house number was typed (places.place_compared). It moves no location: with it, no store's number stands over the principal address.
     `all_read` is False when the company has more locations than were read: then nothing is counted and none is called the nearest.
-    When several locations fit the typed ZIP code or road equally well, the card asks which one is meant (equally_good).
+    When several locations fit the typed ZIP code or road equally well, the card asks which one is meant (equally_good). When none is in the ZIP code, or a city was typed, it lists a few nearby ones (some_nearby).
     A trade name that names another store than the first location leaves the card, with its source (names_another_store).
     """
     sign, own_name = Sign.read(business_name), Sign.read(candidate.name.text).words
@@ -574,6 +599,8 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
     if not sites:
         return right_store(candidate)
     choices = equally_good(sites, sign, city, zip_code, street) if all_read else []
+    nearby = some_nearby(sites, sign, city, zip_code, street, measured_from, principal_in_zip) if all_read and not choices else []
+    choices = choices or nearby
     in_front = place_given or sites[0].here or sites[0].on_road or len(sites) == 1
     first, others = (sites[0], sites[1:]) if in_front else (None, sites)
     if choices:
@@ -600,6 +627,7 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
             trades_as = None
         if candidate.trade_name and store_number(candidate.trade_name.text):
             candidate = candidate.model_copy(update={"trade_name": None, "trade_source": None, "trade_source_opens": ""})
+    said_above = {bare(shown.text) for shown in (candidate.name, candidate.trade_name or trades_as) if shown}
     if on_page and leads:                   # a location that does not lead stands under the principal address, and a name above that one would be read as the name there
         # A registered trade name stands in the pill before a location's name. "Trades as CINEMARK PALACE 20" is no name of the theater under it, so that one keeps its own.
         above = candidate.trade_name or trades_as or candidate.name
@@ -607,14 +635,14 @@ def with_locations(candidate: Candidate, sites: tuple[Site, ...], business_name:
     one, many, some = (wording.OTHER_SITES_ONE, wording.OTHER_SITES_MANY, wording.OTHER_SITES_SOME) if in_front else (wording.SITES_ONE, wording.SITES_MANY, wording.SITES_SOME)
     not_listed = len(others) - MOST_IN_FOLD
     on_card = SitesOnCard(
-        label=wording.site_label(first.here, prints_zip, first.near, nearest and all(site.miles is not None for site in sites), zip_code, measured_from, first.on_road) if first else "",
+        label=wording.site_label(first.here, prints_zip, first.near, nearest and not nearby and all(site.miles is not None for site in sites), zip_code, measured_from, first.on_road) if first else "",   # the report of each listed location has this label, so it may not say "nearest"
         first=on_page, leads=leads,
         others=tuple(site_for_page(site, typed_zip=zip_code) for site in others[:MOST_IN_FOLD]),
         others_line=wording.count_text(len(others), one, many) if all_read else some,
         not_listed="" if not_listed <= 0 else wording.SITES_NOT_LISTED.format(count=not_listed) if all_read else wording.SITES_NOT_LISTED_SOME,
         nearest=nearest, in_zip=in_zip, trades_as=trades_as,
-        choices=tuple(site_for_page(site, typed_zip=zip_code) for site in choices[:MOST_CHOICES]),
-        choices_line="" if not choices else wording.WHICH_ONE_ROAD.format(count=len(choices)) if choices[0].on_road else wording.WHICH_ONE_ZIP.format(count=len(choices), zip_code=zip_code),
+        choices=tuple(shown.model_copy(update={"name_above": bare(shown.name.text) in said_above}) for shown in (site_for_page(site, typed_zip=zip_code) for site in choices[:MOST_CHOICES])),
+        choices_line="" if not choices else wording.nearby_text(zip_code, measured_from) if nearby else wording.WHICH_ONE_ROAD.format(count=len(choices)) if choices[0].on_road else wording.WHICH_ONE_ZIP.format(count=len(choices), zip_code=zip_code),
         choices_more=wording.WHICH_ONE_MORE.format(count=len(choices) - MOST_CHOICES) if len(choices) > MOST_CHOICES else "",
     )
     return candidate.model_copy(update={"sites": on_card})
