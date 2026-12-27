@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% import "_links.html" as links with context %}
-{% set heading = w.BOX_HEADING.format(name=box.name) if box else w.MAYBE_ITS_NAME_HEADING if question else w.ONE_COMPANY_HEADING if alone else w.SHORTLIST_HEADING %}
+{% set heading = w.BOX_HEADING.format(name=(box or brand).name) if box or brand else w.MAYBE_ITS_NAME_HEADING if question else w.ONE_COMPANY_HEADING if alone else w.SHORTLIST_HEADING %}
 {% block title %}{{ heading }} | {{ w.APP_NAME }}{% endblock %}
 {% block content %}
 <h1>{{ heading }}</h1>
-{{ links.read_back(words_read) }}{% if box %}{% include "_chain_box.html" %}{% endif %}{% if no_zip %}<p class="callout">{{ no_zip }}</p>{% endif %}
+{{ links.read_back(words_read) }}{% if box %}{% include "_chain_box.html" %}{% elif brand %}{% include "_brand_box.html" %}{% endif %}{% if no_zip %}<p class="callout">{{ no_zip }}</p>{% endif %}
 {% if question %}<p class="callout"><strong>{{ question }}</strong></p>{% endif %}
 {% if tie %}<p class="callout"><strong>{{ tie }}</strong></p>{% endif %}
 {% if place_hint %}<p class="note">{{ place_hint }}</p>{% endif %}

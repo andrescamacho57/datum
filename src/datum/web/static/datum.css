@@ -451,6 +451,8 @@ article h2 a, article h3 a, .site-company > a { display: inline-block; padding-b
 .choice-place { display: block; color: var(--muted); font-size: var(--text-sm); }
 .choices .row { padding: var(--space-2) var(--space-3); }     /* a row that opens nothing: a location whose record names no company (decision d67) */
 .row-name { display: block; font-weight: 500; }
+.list-leader { margin-top: var(--space-2); }
+.choice-company { display: block; font-size: var(--text-sm); }
 .row-open { display: block; font-size: var(--text-sm); font-weight: 500; }
 .chain-box { margin-bottom: var(--space-5); }
 .chain-box h2, .list-heading { margin: var(--space-4) 0 var(--space-2); font-size: var(--text-lg); }
