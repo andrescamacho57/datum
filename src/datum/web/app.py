@@ -705,7 +705,9 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                     record = next(record for record in shown.site.records if record.document_number)
                     return (place_fact(record, wording.LOCATION_WHY_OTHER.format(street=wording.title_case(record.street))),)
                 named = (registration_fact(trade, wording.LOCATION_WHY_TRADE_NAME.format(name=trade.trade_name)),) if trade else ()
-                return (company_fact(company, wording.LOCATION_WHY_ADDRESS), *named)
+                zip5 = (company.principal_zip or "")[:5]
+                other_zip = zip5 and all(record.zip5 and record.zip5 != zip5 for record in site.records)
+                return (company_fact(company, wording.LOCATION_WHY_ADDRESS_ZIP.format(zip_code=zip5) if other_zip else wording.LOCATION_WHY_ADDRESS), *named)
 
             pages = {}
             for row, site in zip(brand_rows["shops"] + brand_rows["more"], brand.shops):

@@ -54,23 +54,27 @@ def uses_the_brand(candidate: Candidate, brand: str) -> bool:
 
 
 def gave_the_address(company: Company, site: Site) -> bool:
-    """True when its principal address is this location's. The page says so to a reader, so the state and the ZIP code have to agree too, or the town when one of the two has no ZIP code."""
+    """True when its principal address is this location's. The page says so to a reader, so it has to be in Florida, and the ZIP code or the town has to agree.
+
+    Another ZIP code in the same town doesn't tell two addresses apart: on record it is mostly a
+    typing error or the ZIP code of a post office box. The page then shows the company's own.
+    """
     zip5 = (company.principal_zip or "")[:5]
     lines = [Line(street, company.principal_city, zip5) for street in principal_lines(company)]
     return company.principal_state == "FL" and any(
-        at_one_address(line, record) and (zip5 == record.zip5 if zip5 and record.zip5 else bool(company.principal_city and record.city))
+        at_one_address(line, record) and (zip5 and zip5 == record.zip5 or company.principal_city and record.city)
         for line in lines for record in site.records)
 
 
 def companies_for(site: Site, box: BrandBox, found: Found) -> tuple[list[ShownCompany], bool]:
     """The companies of one location of the box, a local one that uses the brand first. Those of other locations only when nothing ties a company to this address.
 
-    The second value is True when several companies that use the brand gave this address, the one on the location's record included, so that it says nothing about any of them.
+    The second value is True when several companies that use the brand gave this address, beside the one on the location's record, so that it says nothing about any of them.
     """
     own = site.document_number
-    here = [candidate for candidate in found.pool if candidate.company.status_code == "A" and uses_the_brand(candidate, box.name) and gave_the_address(candidate.company, site)]
+    here = [candidate for candidate in found.pool if candidate.company.document_number != own and candidate.company.status_code == "A" and uses_the_brand(candidate, box.name) and gave_the_address(candidate.company, site)]
     several = len(here) > 1
-    shown = [] if several else [ShownCompany(candidate, "address") for candidate in here if candidate.company.document_number != own]
+    shown = [] if several else [ShownCompany(candidate, "address") for candidate in here]
     if own:
         shown.append(ShownCompany(box.companies[own], "record"))
     if shown:
