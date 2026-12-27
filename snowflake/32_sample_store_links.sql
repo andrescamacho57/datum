@@ -1,6 +1,6 @@
--- 32_sample_store_links.sql: draw 30 links between a store and its company for an outside check (leg N2, question Q157).
+-- 32_sample_store_links.sql: draw 40 links between a store and its company for an outside check (leg N2, question Q157).
 
--- Why: the links of rulings R31, R32 and R37 are made by rules, and the tests only show that the rules do what they say.
+-- Why: the links of rulings R31, R32, R37 and R43 are made by rules, and the tests only show that the rules do what they say.
 -- Whether a store really belongs to the company needs somebody who looks it up. Since Dec 25, 2026 that is an AI that is
 -- not one of our own models, with a few wrong links mixed in to show that it notices them.
 --
@@ -30,6 +30,9 @@ WITH tie AS (
                   'name_before_tail_both_outside_florida', 2, 'name_before_number_address', 2, 1) AS links_to_draw
     FROM datum.dev_intermediate.int_tax_account_links
     WHERE link_status = 'CONFIRMED'
+    UNION ALL
+    SELECT 'tax_roll', source_record_id, document_number, matched_on, 10
+    FROM datum.dev_intermediate.int_tax_account_shop_links
     UNION ALL
     SELECT 'fdacs', source_record_id, document_number, matched_on,
            DECODE(matched_on, 'permit_owner', 4, 'tax_account', 3, 'legal_name', 3, 1)

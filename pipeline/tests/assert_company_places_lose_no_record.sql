@@ -41,7 +41,11 @@ having count(*) > 0
 union all
 
 select 'account with a company and no place', count(*)
-from {{ ref('int_tax_account_links') }} as l
+from (
+    select source_record_id, link_status from {{ ref('int_tax_account_links') }}
+    union all
+    select source_record_id, link_status from {{ ref('int_tax_account_shop_links') }}
+) as l
 inner join {{ ref('stg_tax_roll__accounts') }} as a on a.account_key = l.source_record_id
 left join {{ ref('company_places') }} as m on m.place_id = 'tax:' || l.source_record_id
 where l.link_status = 'CONFIRMED'
