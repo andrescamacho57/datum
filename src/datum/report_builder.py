@@ -33,7 +33,7 @@ from datum import wording                   # every fixed sentence and label
 from datum.descriptions import Description, brand_keys, describe, describe_brand, licensed_trades, own_records
 from datum.models import About, AddressCandidate, Candidate, Difference, Fact, Flag, Glance, Identification, LocationInFront, Report, SiteOnPage, SitesInReport, SitesOnCard, TradeNameFact
 from datum.name_lookup import core_key
-from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, names_an_area, nearest_first, on_typed_street, place_that_fits, place_typed, principal_lines, road_on_record, same_town, split_unit, zip_on_no_record
+from datum.places import BRAND_TAX_OFFICE, MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, names_an_area, nearest_first, on_typed_street, place_that_fits, place_typed, principal_lines, road_on_record, same_town, split_unit, zip_on_no_record
 from datum.search import COMPANY_COLUMNS, HOME_UNIT_WORDS, OFFICE_UNIT_WORDS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, may_still_be_registered, name_key, same_city, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, words_as_written, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
@@ -700,39 +700,47 @@ def with_reasons(card: Candidate, found: SearchCandidate, fit: Fit, business_nam
         text = wording.WHY_NAME[name]
         return place_fact(by_name, text.format(name=by_name.place_name)) if of_site else of_registration(text) if of_trade else own(text)
 
+    def by_tax_bill(record: Place) -> bool:
+        return fit.site.by_tax_bill if fit.site and record in fit.site.records else record.matched_on == BRAND_TAX_OFFICE
+
+    def of_location(record: Place, *said: Fact) -> tuple[Fact, ...]:       # right behind, because "that location" is the one the sentence before it names
+        return (*said, place_fact(record, wording.WHY_BY_TAX_BILL)) if by_tax_bill(record) else said
+
+    def name_reason() -> tuple[Fact, ...]:
+        same_location = compared and by_place and not fit.registered_with and fit.site and by_name in fit.site.records       # then the sentence on the place, which comes next, has it
+        return of_location(by_name, about_the_name()) if of_site and not same_location else (about_the_name(),)
+
     if not compared:
-        why = (about_the_name(),)
+        why = name_reason()
     elif fit.agrees is None:
-        why = (about_the_name(), place_fact(by_place, wording.WHY_PLACE_APART.format(place=place_there) if place_there else wording.WHY_PLACE_APART_NEAR))
+        why = (*name_reason(), *of_location(by_place, place_fact(by_place, wording.WHY_PLACE_APART.format(place=place_there) if place_there else wording.WHY_PLACE_APART_NEAR)))
     elif fit.registered_with and of_trade:
         why = (of_registration(wording.WHY_TRADE_NAME_AND_PLACE[name].format(registered=fit.registered_with)),)
     elif fit.registered_with:
-        why = (about_the_name(), of_registration(wording.WHY_PLACE_TRADE.format(registered=fit.registered_with)))
+        why = (*name_reason(), of_registration(wording.WHY_PLACE_TRADE.format(registered=fit.registered_with)))
     elif by_place:
         text = wording.WHY_PLACE_SITE_STREET if fit.site.here else wording.WHY_PLACE_SITE if place_there else wording.WHY_PLACE_SITE_NEAR
-        why = (about_the_name(), place_fact(by_place, text.format(place=place_there, in_place=in_place(place_there))))
+        why = (*name_reason(), *of_location(by_place, place_fact(by_place, text.format(place=place_there, in_place=in_place(place_there)))))
     elif fit.at_street:                     # a neighbor's ZIP code will do for the street, so the town can be another one than the typed one
-        why = (about_the_name(), own(wording.WHY_PLACE_STREET.format(in_place=in_place(place))))
+        why = (*name_reason(), own(wording.WHY_PLACE_STREET.format(in_place=in_place(place))))
     elif fit.agrees and name == "typed":
         why = (own(wording.WHY_NAME_AND_PLACE.format(place=place)),)
     else:
-        why = (about_the_name(), own(wording.WHY_PLACE.format(place=place) if place else wording.WHY_NO_PLACE))
+        why = (*name_reason(), own(wording.WHY_PLACE.format(place=place) if place else wording.WHY_NO_PLACE))
     if city.strip() and found.city_in_name and not fit.agrees and set(words_as_written(city)) <= set(words_as_written(company.entity_name)):   # the S of LUIGI'S is not the S of S. Miami
         why += (own(wording.WHY_CITY_IN_NAME),)
-    if fit.site and fit.site.by_tax_bill:
-        why += (place_fact(fit.site.records[0], wording.WHY_BY_TAX_BILL),)
 
     in_view = card.sites.first if card.sites else None
     names_shown = [shown.text for shown in (card.trade_name or (card.sites and card.sites.trades_as), in_view and in_view.name) if shown]   # the pill holds one name, the registered trade name before a location's
     reasons = ()
     if of_site and by_name.place_name not in names_shown:
-        reasons += (place_fact(by_name, (wording.CARD_NAME_BY_SITE if fit.name else wording.CARD_SIMILAR_BY_SITE).format(name=by_name.place_name)),)
+        reasons += of_location(by_name, place_fact(by_name, (wording.CARD_NAME_BY_SITE if fit.name else wording.CARD_SIMILAR_BY_SITE).format(name=by_name.place_name)))
     if of_trade and pill_gone and not (card.sites and card.sites.trades_as):   # no location's name took its place
         reasons += (registration_fact(trade, (wording.CARD_NAME_BY_TRADE if fit.name else wording.CARD_SIMILAR_BY_TRADE).format(name=trade.trade_name)),)
     if compared and fit.registered_with:
         reasons += (of_registration(wording.CARD_PLACE_BY_TRADE.format(registered=fit.registered_with)),)
     elif compared and by_place and by_place.citation not in [record.citation for record in (in_view.records if in_view else ())]:
-        reasons += (place_fact(by_place, wording.CARD_PLACE_BY_SITE),)
+        reasons += of_location(by_place, place_fact(by_place, wording.CARD_PLACE_BY_SITE))
     return card.model_copy(update={"why": why, "reasons": reasons})
 
 

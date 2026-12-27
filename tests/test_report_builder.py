@@ -21,7 +21,7 @@ from datum import report as terminal        # src/datum/report.py, the terminal 
 from datum import report_builder as builder_module
 from datum import wording
 from datum.models import Identification
-from datum.places import Found, Site, what_fits
+from datum.places import BRAND_TAX_OFFICE, Found, Site, what_fits
 from datum.report_builder import (
     CompanyNotFound, FakeReportBackend, NoHouseNumber, NoSourceChecked, PostgresReportBackend, ReportBuilder, TradeNameRow, address_candidate_for_page, address_text, candidate_for_page,
     address_counts, count_fact, looks_like_a_document_number, one_year_before, registration_page, render_markdown, street_for_card,
@@ -627,6 +627,25 @@ def test_a_reason_that_rests_on_a_location_cites_the_location_and_the_card_says_
     out_of_view = with_reasons(card.model_copy(update={"sites": None}), rank([gone], "quill and fern", "", limit=None)[0],
                                what_fits(Found(rank([gone], "quill and fern", "", limit=None), {gone.document_number: (Site((sign,)),)}), "quill and fern")[gone.document_number], "quill and fern", False, "")
     assert [(reason.text, reason.citation) for reason in out_of_view.reasons] == [("The name matches through QUILL & FERN #4, a location on record.", permit)]
+
+
+def test_a_reason_that_rests_on_a_location_its_tax_bill_named_says_so_right_behind_the_sentence_on_that_location():
+    own = replace(next(c for c in fx.load_companies() if c.document_number == fx.NO_FLAG_COMPANY), entity_name="LEGAL HOLDINGS LLC", name_key="LEGAL HOLDINGS LLC", principal_city="TAMPA", principal_zip="33601")
+    miami = fx.a_location("tax-2", "QUILL & FERN #5", own.document_number, "7 INVENTED AVE", zip5="33101", city="MIAMI")
+    other = fx.a_location("9001", "OTHER SIGN", own.document_number)
+    name = "The name QUILL & FERN #5, on record for one of its locations, holds every word you typed."
+
+    def lines(*stores, zip_code):
+        card, _ = reasoned(own, "quill and fern", sites=tuple(Site((store,)) for store in stores), zip_code=zip_code)
+        return [reason.text for reason in card.why], [reason.text for reason in card.reasons]
+
+    by_bill, caveat = replace(miami, matched_on=BRAND_TAX_OFFICE), wording.WHY_BY_TAX_BILL
+    assert lines(by_bill, zip_code="33601")[0] == [name, caveat, "Its principal address is in Tampa, ZIP code 33601."]              # "that location" is never the principal address
+    assert lines(by_bill, zip_code="33101")[0] == [name, "It has a location on record in Miami, ZIP code 33101.", caveat]            # both sentences are about it, and it is said once
+    apart = "It has a location on record in Boynton Beach, ZIP code 33426, under another name."
+    assert lines(by_bill, other, zip_code="33426") == ([name, caveat, apart], ["The name matches through QUILL & FERN #5, a location on record.", caveat, "The place matches through another location on record."])
+    assert lines(miami, replace(other, matched_on=BRAND_TAX_OFFICE), zip_code="33426")[0] == [name, apart, caveat]
+    assert caveat not in str(lines(miami, other, zip_code="33426"))
 
 
 def test_the_line_about_a_trade_name_is_a_fact_with_the_registrations_own_source_and_fetch_time():

@@ -973,6 +973,8 @@ def test_the_questions_about_the_kind_of_business_read_only_records_that_have_on
     backend = PostgresPlaces(conn)
     assert backend.tells_kinds() and backend.tells_kinds()                # a table's columns are asked for once
     assert backend.tax_records("T1", "11112", "32259") == backend.tax_records_named(["QUILL AND FERN MIAMI", "QUILL AND FERN"]) == [record]
+    by_tax_bill = replace(record, matched_on=BRAND_TAX_OFFICE)              # what the sentence on a company needs to leave the record out (descriptions.own_records)
+    assert PostgresPlaces(Connection([[tuple(getattr(by_tax_bill, column) for column in TAX_RECORD_COLUMNS)]])).tax_records("T1", "11112", "32259") == [by_tax_bill]
     assert [values for _, values in conn.asked[1:]] == [{"number": "T1", "house_number": "11112", "zip_code": "32259", "limit": 5000},
                                                         {"name_keys": ["QUILL AND FERN MIAMI", "QUILL AND FERN"], "shortest": "QUILL AND FERN", "limit": 5000}]
     assert all("where industry_code is not null and " in sql and "T1" not in sql and "QUILL" not in sql for sql, _ in conn.asked[1:])
