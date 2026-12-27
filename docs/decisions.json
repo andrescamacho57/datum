@@ -518,5 +518,13 @@
   "why": "Andres typed a grocery chain and their ZIP code, and the card put one of six stores there in front, which was not the one near them. In nine chains, 58 in 100 of the stores share a ZIP code with another store of the chain, so a ZIP code alone can't say which one is meant. They saw a drawing of the list and answered yes on Dec 26, 2026.",
   "status": "Approved",
   "revisit": "When contractors skip the question, or when most of them pick a location that is not on the short list."
+ },
+ {
+  "id": "d65",
+  "date": "Dec 26, 2026",
+  "decision": "When several active companies share one registration of a trade name, that trade name is the typed name, and a city or a ZIP code was typed, the one with the nearest location by that name comes first. They trade places among themselves, inside the groups of decision d53, and no other company moves. Those with such a location in the typed ZIP code come first, or in the typed city when no ZIP code was typed that Datum can place, and then the others in steps of five miles. Companies in one step stay where the score put them. So does a company with no location by that name that Datum can measure to, because its head office, or a location by another name, does not say where the shop is, and so does one whose own registered name is the typed name. When a road was typed without a house number, decision d63 orders the list, and distance does not. Nor does it when the companies on the list have 5,000 or more location records together, because Datum reads no more than that.",
+  "why": "Andres typed V Pizza and their ZIP code, and a shop 15 miles away stood above one 7 miles away. Five companies share one registration of that name, and its one mailing address made all five look equally near. They answered yes on Dec 26, 2026 on the condition that the full test shows no search got worse. The first form of this rule was for every company by exactly the typed name. The full test of that day, 4,927 searches on all the records, showed 6 searches worse and 1 better, so it never went live. In 5 of the 6 the rule had missed a nearby store or read an empty ZIP code as the typed place. Companies that only have equal names each have an address of their own in the score, and need no second rule. The next form also measured to head offices and to locations by a company's registered name. Three reviews found that an owner's gas station then still passed for the pizza shop.",
+  "status": "Approved",
+  "revisit": "When searches from real contractors can be scored, or when a contractor picks a company below the first and nearer one."
  }
 ]
