@@ -253,8 +253,9 @@ checked as (
         s.document_number,
         case
             when s.outcome not in ('legal_name', 'tax_account', 'permit_owner') then s.outcome
-            -- Ruling R42: only accounts that it took back name this company here, or for
-            -- the holder's other permits.
+            -- Ruling R42: every account here that names this company was taken back. For
+            -- the holder's other permits one such account anywhere is enough: stricter
+            -- than needed, and it can only take a company away.
             when s.outcome = 'tax_account' and t.is_doubtful or s.outcome = 'permit_owner' and d.document_number is not null then 'bigger_namesake'
             when p.record_date is null or c.file_date is null then 'date_unknown'
             when p.record_date < c.file_date                  then 'before_company_filed'
