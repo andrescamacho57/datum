@@ -913,6 +913,9 @@ SHOPS_MORE_MANY = "{count} more {shops} nearby"
 SHOPS_MORE_SOME = "More {shops} nearby"
 SHOPS_FARTHER_ONE = "1 {shop} farther away"
 SHOPS_FARTHER_MANY = "{count} {shops} farther away"
+SHOPS_OTHER_ONE = "1 other {shop} with this name"
+SHOPS_OTHER_MANY = "{count} other {shops} with this name"
+# The second pair when the distance of one of them is not known.
 SHOP_COMPANY = "Company"
 SHOP_COMPANY_HERE = "Company at this address"
 # The first when a record of the shop is linked to the company. The second when the company uses the brand's name and gave the state this address, and no record of the shop says more.
@@ -924,9 +927,9 @@ SHOP_NO_COMPANY = "Datum did not find which company runs this {shop}. Search for
 SHOP_SEARCH_LEGAL_NAME = "Search for that name"
 WITHOUT_SHOP_HEADING = "Companies with no {shop} on record"
 WITHOUT_SHOP_NOTE = "We only have the address the company gave the state. It can be an office or a home. A {shop} that opened after January 1, 2026 may not be on our lists yet."   # the county rolls of 2026 say what was there on January 1
-WITHOUT_SHOP_NEAR_HEADING = "Other companies with this name"
-WITHOUT_SHOP_NEAR_NOTE = "We found no {shop} of theirs on record by this name near {place}. The address here is the one the company gave the state. It can be an office or a home."
-# The second pair when one of them has some location on record all the same, farther away or under another name.
+WITHOUT_SHOP_OTHER_HEADING = "Other companies with this name"
+WITHOUT_SHOP_OTHER_NOTE = "None of the {shops} above is matched to them. The address here is the one the company gave the state. It can be an office or a home."
+# The second pair when a record hints at a location of one of them all the same: farther away, under another name, or under its own name without a settled match.
 WITHOUT_SHOP_MORE_ONE = "1 more company uses this name"
 WITHOUT_SHOP_MORE_MANY = "{count} more companies use this name"
 WITHOUT_SHOP_MORE_SOME = "More companies use this name"
