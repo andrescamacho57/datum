@@ -1,5 +1,8 @@
 """extract.py: step 1 of Datum search.
 
+Since Dec 26, 2026 a note of one word, or of one word and a ZIP code after it, goes to the model in
+quotation marks: as_the_model_gets_it() says why. The prompt is still v7.
+
 Prompt v7 (2026-12-25): the same reading in half the time. The model now thinks at low effort,
 and three things make up for that. Its reply begins with the note, copied word for word
 (`typed`), so that no word gets lost on the way to the fields. The fields follow in the order
@@ -385,6 +388,29 @@ def typed_zip_code(note: str, street: str) -> str:
     return typed[0] if len(set(typed)) == 1 else ""
 
 
+def is_one_word(note: str) -> bool:
+    """True for a note of one word, or of one word with a Florida ZIP code after it: "Target" and "Target 32259".
+
+    Plain code, no model (CLAUDE.md rule 1). A comma, a slash, a colon or a parenthesis parts two words, as a space does.
+    False when the word could not be searched, when the number stands first, and when it counts
+    something else ("suite 33101").
+    """
+    words = [word for word in re.split(r"[\s,;:/()]+", note) if name_key(word)]
+    return usable(words[:1]) and (len(words) == 1 or len(words) == 2 and typed_zip_code(note, "") != "")
+
+
+def as_the_model_gets_it(note: str) -> str:
+    """The note as it was typed, and in quotation marks when it is_one_word().
+
+    Alone, an everyday word can sound like words to the model itself. "Target 32259" was read as a
+    label and its number: the model's own copy of the note was "32259", the word was lost, and the
+    app asked for a name. The notes in the prompt stand in quotation marks, and with them that
+    happens far less. Any other note goes without: quotation marks around every note made the model
+    take names such as "411 zentriq" for a street (docs/model_policy.md, "One-word brands").
+    """
+    return f'"{note}"' if is_one_word(note) else note
+
+
 def zip_code_off_the_end(text: str, zip_code: str) -> str:
     """A field of the reply without the typed ZIP code at its end. A field that would be left with nothing to search stays whole.
 
@@ -443,7 +469,7 @@ def extract_fields(client: anthropic.Anthropic, note: str) -> dict:
     The code fallback is not applied (question Q99): a reply with no business name and no
     street goes to the search as it came, and the app asks for more details.
     """
-    fields = ask_model(client, note)
+    fields = ask_model(client, as_the_model_gets_it(note))
     return with_zip_and_unit(note, fields, typed_zip_code(note, fields["street"]))
 
 

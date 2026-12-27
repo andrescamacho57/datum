@@ -1,0 +1,50 @@
+kind,note,business_name,city,zip_code
+brand and ZIP code,Target 32259,Target,,32259
+brand and ZIP code,Subway 33133,Subway,,33133
+brand and ZIP code,Walmart 32801,Walmart,,32801
+brand and ZIP code,Publix 33602,Publix,,33602
+brand and ZIP code,Staples 32210,Staples,,32210
+brand and ZIP code,Shell 34470,Shell,,34470
+brand and ZIP code,Sonic 32259,Sonic,,32259
+brand and ZIP code,Express 33133,Express,,33133
+brand and ZIP code,Costco 32801,Costco,,32801
+brand and ZIP code,Wawa 33602,Wawa,,33602
+word that sounds like a label,TARGET 33133,TARGET,,33133
+word that sounds like a label,Goal 32801,Goal,,32801
+word that sounds like a label,GOAL 33602,GOAL,,33602
+word that sounds like a label,Focus 32210,Focus,,32210
+word that sounds like a label,Guess 34470,Guess,,34470
+word that sounds like a label,guess 32259,guess,,32259
+word that sounds like a label,Objective 33133,Objective,,33133
+word that sounds like a label,OBJECTIVE 32801,OBJECTIVE,,32801
+word that sounds like a label,Mission 33602,Mission,,33602
+word that sounds like a label,Direct 32210,Direct,,32210
+word that sounds like a label,Zone 34470,Zone,,34470
+word that sounds like a label,Post 32259,Post,,32259
+word that sounds like a label,Scope 33133,Scope,,33133
+word that sounds like a label,Central 32801,Central,,32801
+one word alone,Target,Target,,
+one word alone,Goal,Goal,,
+one word alone,Guess,Guess,,
+one word alone,Objective,Objective,,
+one word alone,Direct,Direct,,
+brand and city,Target Jacksonville,Target,Jacksonville,
+brand and city,Hertz Ocala,Hertz,Ocala,
+brand and city,Sonic Ocala,Sonic,Ocala,
+brand and city,Guess Tampa,Guess,Tampa,
+brand and city,Budget Jacksonville,Budget,Jacksonville,
+brand and city,Gap Ocala,Gap,Ocala,
+brand and city,Enterprise Jacksonville,Enterprise,Jacksonville,
+brand and city,Subway Tampa,Subway,Tampa,
+brand and city,V Pizza Jacksonville,V Pizza,Jacksonville,
+brand and city,Best Buy Ocala,Best Buy,Ocala,
+only describes somebody,the pool guy,,,
+only describes somebody,somebody who does floors,,,
+only describes somebody,plumber 32259,,,
+only describes somebody,Roofer Jacksonville,,,
+only describes somebody,Electrician Tampa,,,
+only describes somebody,handyman 32210,,,
+only describes somebody,a restaurant in Ocala,,,
+only describes somebody,Dentist Ocala,,,
+only describes somebody,"olga vantreight, he does painting",,,
+only describes somebody,"pat quilfern, he does roofing",,,
