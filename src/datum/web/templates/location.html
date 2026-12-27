@@ -12,8 +12,8 @@
 {% if picked.site.zip_note %}<p class="note">{{ picked.site.zip_note }}</p>
 {% endif %}<p class="site-records"><small>{{ links.site_records(picked.site) }}</small></p>
 </div>
-<h2 class="list-heading">{{ w.LOCATION_OPEN if not picked.settled else w.LOCATION_ONE if companies|length == 1 else w.LOCATION_MANY }}</h2>
-<p>{{ w.LOCATION_CHECK if picked.settled else w.LOCATION_OPEN_NOTE }}</p>
+<h2 class="list-heading">{{ {'brand': w.LOCATION_OPEN, 'address': w.LOCATION_ADDRESS, 'record': w.LOCATION_ONE if companies|length == 1 else w.LOCATION_MANY}[picked.tie] }}</h2>
+<p>{{ {'brand': w.LOCATION_OPEN_NOTE, 'address': w.LOCATION_ADDRESS_NOTE, 'record': w.LOCATION_CHECK}[picked.tie] }}</p>
 {% if picked.several %}<p>{{ w.LOCATION_SEVERAL }}</p>
 {% endif %}{% for one, report in companies %}<article>
 <h3 class="as-recorded">{{ report.name }}</h3>
