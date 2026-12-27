@@ -88,6 +88,25 @@ def test_it_knows_every_company_that_goes_by_the_name_or_by_the_name_and_the_cit
     assert box(companies=[CHAIN, SMALL, owner], places=[SHOP, linked]).by_that_name == {"T1", "S2"}
 
 
+@pytest.mark.parametrize("name, whole, city", [("Quillix Ft Pierce", "QUILLIX FORT PIERCE LLC", "FORT PIERCE"), ("Quillix Fort Pierce", "QUILLIX FT. PIERCE LLC", "FT PIERCE"), ("Quillix St Cloud", "QUILLIX OF SAINT CLOUD LLC", "ST CLOUD")])
+def test_two_spellings_of_a_city_are_one_name(name, whole, city):
+    assert box(name, companies=[CHAIN, company("S4", whole)], places=[replace(SHOP, city=city)]).by_that_name == {"T1", "S4"}
+
+
+def test_a_company_with_a_location_called_that_in_the_city_goes_by_the_name_too():
+    called = place("5", "QUILLIX OCALA", "S2", "8 OTHER AVE", zip5="34471", city="OCALA")
+    owner = company("S2", "FERN HOLDINGS LLC")
+    assert box(companies=[CHAIN, SMALL, owner], places=[SHOP, called]).by_that_name == {"T1", "S2"}
+    assert box(companies=[CHAIN, SMALL, owner], places=[SHOP, replace(called, city="MIAMI", zip5="33101")]).by_that_name == {"T1"}
+
+
+def test_no_shop_stands_in_the_box_when_the_chain_has_that_address_on_another_record():
+    other = replace(SHOP, place_id="6", document_number="T1")
+    for same_place in (replace(other, city=None, zip5=None), replace(other, city="OCALA PARK"), replace(other, place_name="QLX RENTALS", name_key="QLX RENTALS")):
+        assert box(places=[SHOP, same_place]) is None
+    assert box(places=[SHOP, replace(other, city="MIAMI", zip5="33101")])                       # the same street in another town is another place
+
+
 def test_it_stops_when_the_time_is_up(monkeypatch):
     monkeypatch.setattr(box_module, "ROAD_SECONDS", -1)
     assert box() is None
@@ -112,8 +131,8 @@ def test_the_page_shows_the_box_above_the_list_and_the_list_keeps_its_order(type
     before = page(*typed)
     assert order(html)[0] == first and order(html) == order(before)
     assert "Which Quillix do you mean?" in said and "Which Quillix" not in words(before)
-    assert said.index("A Quillix location in Ocala 7 Invented Ave") < said.index("Company registered under this name THE QUILLIX CORPORATION") < said.index("All companies on the list")
-    assert "Datum found no record that says it runs the location above." in said and wording.SITE_WITHOUT_A_COMPANY in said and wording.SITES_NOTE in said
+    assert said.index("Quillix location in Ocala 7 Invented Ave") < said.index("Company registered under this name THE QUILLIX CORPORATION") < said.index("All companies on the list")
+    assert wording.BOX_COMPANY_NOTE_ONE in said and wording.SITE_WITHOUT_A_COMPANY in said and wording.SITES_NOTE in said
     assert "with no company named" not in said                                               # the box has it, so it doesn't stand twice
     assert SHOP.citation in said and re.search(r'href="/company/T1\?from=', html)
 
@@ -134,10 +153,41 @@ def test_a_list_that_begins_with_a_company_of_that_name_gets_no_box():
 def test_the_box_lists_five_locations_and_says_how_many_more_there_are():
     shops = [replace(SHOP, place_id=str(at), street=f"{at} INVENTED AVE") for at in range(1, 8)]
     said = words(page(places=shops))
-    assert "Quillix locations in Ocala" in said and "2 more not listed here." in said and "runs the locations above" in said
+    assert "Quillix locations in Ocala" in said and "2 more not listed here." in said and wording.BOX_COMPANY_NOTE_MANY in said
 
 
 def test_what_was_typed_is_escaped_and_a_box_that_fails_costs_the_page_nothing(monkeypatch):
     assert "<b>" not in page("<b>Quillix {w} Ocala") and page("{0} Ocala")
     monkeypatch.setattr("datum.web.app.chain_box", lambda *asked: 1 / 0)
     assert order(page())[0] == "S5"
+
+
+def test_a_typed_zip_code_that_a_shop_in_the_box_has_is_not_said_to_be_missing():
+    away = replace(AWAY, document_number="T1")
+    line = "has the ZIP code"
+    assert line not in words(page(zip_code="34471", places=[SHOP, away])).split("All companies")[0] and "34471 on record." not in words(page(zip_code="34471", places=[SHOP, away]))
+    assert "34499" in words(page(zip_code="34499", places=[SHOP, away])).split("All companies")[1]
+
+
+def test_the_box_says_where_a_zip_code_comes_from():
+    for source, note in wording.SITE_ZIP_FROM.items():
+        assert note in words(page(places=[replace(SHOP, zip_from=source)]))
+
+
+def test_other_locations_without_a_company_stay_under_the_list():
+    other = place("8", "QUILLIX GRILL", None, "3 OTHER AVE", zip5="34471", city="OCALA")
+    said = words(page("Quillix", "Ocala", places=[SHOP, other]))
+    assert said.index("A location under this name with no company named QUILLIX GRILL") > said.index("All companies on the list") and said.count("7 Invented Ave") == 2      # in the box, and in its sources
+
+
+def test_the_page_with_a_box_shows_the_whole_list_and_gives_no_hint_to_type_a_city(monkeypatch):
+    """When one company stands alone, the others wait behind a tap. With the box above it that company is one answer of several."""
+    html = page("Quillix", "Ocala")
+    assert wording.ONE_COMPANY_HEADING not in html and "<details class=\"fold more\">" not in html
+    assert wording.PLACE_HINT not in html and wording.PLACE_HINT not in page() and wording.SITES_HINT not in page(places=[SHOP, *(replace(AWAY, place_id=str(at), document_number="S5", street=f"{at} AWAY ST") for at in range(20, 23))])
+    monkeypatch.setattr("datum.web.app.chain_box", lambda *asked: None)
+    assert wording.ONE_COMPANY_HEADING in page("Quillix", "Ocala") and wording.PLACE_HINT in page()
+
+
+def test_a_note_that_may_only_describe_a_business_gets_no_box():
+    assert "chain-box" not in page("Quillix", "Ocala", is_specific=False)
