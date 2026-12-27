@@ -37,7 +37,8 @@ with accounts as (
         {{ street_line('a.street') }}                as written_street,
         {{ exact_street('written_street') }}         as exact_street,
         -- For counting addresses: 60 ELM ST, 60 ELM and 60 W ELM ST may be one.
-        n.county_name || '|' || {{ street_key('written_street') }} as site,
+        {{ street_key('written_street') }}           as street_key,
+        n.county_name || '|' || street_key           as site,
         {{ unit_of_street('a.street') }}             as unit,
         coalesce({{ exact_street('a.mail_street') }}, {{ mail_place('a.mail_street') }}) as bill_goes_to,
         a.mail_zip5,
@@ -168,6 +169,17 @@ shops_of_others as (
         and b.record_id <> o.record_id
 ),
 
+active_companies as (
+    select
+        document_number,
+        split_part(regexp_replace(name_key, '^THE ', ''), ' ', 1) as first_word,
+        {{ bare_name('name_key') }}                  as bare_name,
+        {{ street_key('principal_address_1') }}      as street_key,
+        left(principal_zip, 5)                       as zip5
+    from {{ ref('entity_lookup') }}
+    where status_code = 'A'
+),
+
 namesakes as (
     -- The shop's name can be the legal name of another active company: with its number, as
     -- PIER 21 is PIER 21 INC, or without a store number, as GULL #12 is THE GULL LLC.
@@ -178,19 +190,44 @@ namesakes as (
         union
         select record_id, {{ bare_name(sign_words('owner_name')) }} from open_accounts
     ) as a on a.record_id = o.record_id
-    inner join (
-        select document_number, {{ bare_name('name_key') }} as bare_name
-        from {{ ref('entity_lookup') }}
-        where status_code = 'A'
-    ) as c on c.bare_name = a.bare_name and c.document_number <> o.document_number
+    inner join active_companies as c on c.bare_name = a.bare_name and c.document_number <> o.document_number
+),
+
+sister_owners as (
+    -- Another company whose name begins with the same word registered the shop's name as
+    -- well. It may get no bill at this office that we know of, and still run the shop.
+    select distinct o.record_id
+    from at_the_tax_office as o
+    inner join active_companies as own on own.document_number = o.document_number
+    inner join trade_names as t on t.sign_key = o.sign_key and t.document_number <> o.document_number
+    inner join active_companies as c on c.document_number = t.document_number and c.first_word = own.first_word
+),
+
+companies_at_the_shop as (
+    -- Another company gave the state the shop's own address, and its name begins like the
+    -- first one's or has the shop's name in it, as SUNSHINE FUEL 186 INC at FUEL #186.
+    select distinct o.record_id
+    from at_the_tax_office as o
+    inner join open_accounts as a on a.record_id = o.record_id
+    inner join active_companies as own on own.document_number = o.document_number
+    inner join active_companies as c on c.street_key = a.street_key and c.document_number <> o.document_number
+    where coalesce(c.zip5 = a.zip5, true)
+      and (c.first_word = own.first_word or {{ same_sign('c.bare_name', 'a.sign_key') }})
 ),
 
 by_trade_name as (
-    select o.record_id, o.document_number
-    from at_the_tax_office as o
-    left join shops_of_others as x on x.record_id = o.record_id
-    left join namesakes as n on n.record_id = o.record_id
-    where o.other_shops >= 3 and x.record_id is null and n.record_id is null
+    select record_id, document_number
+    from at_the_tax_office
+    where other_shops >= 3
+      and record_id not in (
+          select record_id from shops_of_others
+          union all
+          select record_id from namesakes
+          union all
+          select record_id from sister_owners
+          union all
+          select record_id from companies_at_the_shop
+      )
 ),
 
 named as (
