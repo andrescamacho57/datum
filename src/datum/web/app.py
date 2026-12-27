@@ -586,7 +586,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                 alone = "" if asked else only_fit(found_sites.pool, fits)
                 if alone and not or_else(lambda: stands_alone(alone, found_sites, fits, everyone_by_that_name(search_backend, business_name), places_backend.middles, business_name, city, zip_code, street), False):
                     alone = ""                                     # when the register cannot be asked, the page shows the list, which claims less
-                if alone and or_else(lambda: passed_by_a_namesake(alone, found_sites, business_name, city), False):
+                if alone and or_else(lambda: passed_by_a_namesake(alone, found_sites, business_name, city, street), False):
                     alone = ""
                 at_address = None if short.candidates else address_after_no_name(search_backend, street, city)   # question Q153: the name found nobody, so the address in the note is tried
                 at, shown, left_out, companies = locations_at(places_backend, street, city, zip_code, extracted.unit) if at_address is not None else (AtAddress(), {}, [], {})
@@ -663,7 +663,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             fit = fits[found.company.document_number]
             said[found.company.document_number] = (fit.name, place_that_fits(found_sites, found, fit, city, zip_code, street) if compared else None)
         # The labels are final here, so here the companies are grouped by them (decision d53), and the one that fits best goes first (decision d42).
-        namesake = or_else(lambda: namesake_of_a_location(found_sites, business_name, city), "")
+        namesake = or_else(lambda: namesake_of_a_location(found_sites, business_name, city, street), "")
         by_label = sorted(zip(short.levels, listed), key=lambda pair: group_with_namesake(said[pair[1].company.document_number], pair[1], business_name, found_sites, namesake))
         in_order = sorted(by_label, key=lambda pair: pair[1].company.document_number != alone)
         cards = [card(level, found) for level, found in in_order]

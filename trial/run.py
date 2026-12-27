@@ -21,7 +21,7 @@ def start():
     else:
         import psycopg
         from datum.web.ahead import Connections, Helpers
-        connect = lambda: psycopg.connect(os.environ.get("FULL_TEST_DSN", "dbname=datum_dev"), prepare_threshold=None, connect_timeout=5, options="-c default_transaction_read_only=on")
+        connect = lambda: psycopg.connect(os.environ.get("FULL_TEST_DSN", "dbname=datum_dev"), prepare_threshold=None, connect_timeout=5, options="-c default_transaction_read_only=on" + (f" -c search_path={os.environ['SCHEMA']},public" if os.environ.get("SCHEMA") else "") + "")
         backends = Helpers(Connections(connect)).open_backends          # as the live site opens them
     S["log"] = []
 

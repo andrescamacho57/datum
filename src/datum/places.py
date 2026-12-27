@@ -1054,7 +1054,7 @@ def fitting_first(backend: PlacesBackend, found: Found, business_name: str, city
     def group(candidate: Candidate) -> int:
         fit = fits[candidate.company.document_number]
         return group_with_namesake((fit.name, place_that_fits(read, candidate, fit, city, zip_code, street)), candidate, business_name, found, namesake)
-    namesake = namesake_of_a_location(found, business_name, city)
+    namesake = namesake_of_a_location(found, business_name, city, street)
     in_front = on_the_road_first(backend, sorted(found.pool, key=group), group, read, typed, business_name)
     return nearest_of_one_registration(in_front, group, read, typed, business_name) if len(places) < MOST_SITES else in_front      # with some of the sites unread, nobody can say which is the nearest
 
@@ -1072,16 +1072,17 @@ def goes_by_exactly(found: Found, candidate: Candidate, business_name: str) -> b
     return letters_of(business_name) in map(letters_of, names)
 
 
-def namesake_of_a_location(found: Found, business_name: str, city: str) -> str:
+def namesake_of_a_location(found: Found, business_name: str, city: str, street: str) -> str:
     """The document number of the one active company registered under exactly the typed name, when a location by exactly that name is in the typed city and no record says whose it is (decision d68). "" when there is none, or more than one.
 
     Two shops in Ocala go by HERTZ, and their records name no company. TEAM HERTZ KARENZ has its
     office in Ocala, so by name and place it stood in front of THE HERTZ CORPORATION. The city has
     to be the whole one on the location's record: a location nearby, or in OAKLAND PARK for a typed
-    Oakland, says nothing about a shop in the typed city.
+    Oakland, says nothing about a shop in the typed city. A typed street says more than that, and
+    a company at that very address must not be passed by a chain, so then there is no namesake.
     """
     letters, town = letters_of(business_name), town_key(city)
-    if not town or not letters or not any(letters in map(letters_of, (record.place_name, record.name_key)) and town_key(record.city or "") == town for site in found.without_a_company for record in site.records):
+    if street.strip() or not town or not letters or not any(letters in map(letters_of, (record.place_name, record.name_key)) and town_key(record.city or "") == town for site in found.without_a_company for record in site.records):
         return ""
     namesakes = [candidate.company.document_number for candidate in found.pool if candidate.company.status_code == "A" and letters_of(candidate.company.entity_name) == letters]
     return namesakes[0] if len(namesakes) == 1 else ""
@@ -1095,9 +1096,9 @@ def group_with_namesake(label: tuple[bool, bool | str | None], candidate: Candid
     return 2 if candidate.company.document_number == namesake else 3 + group
 
 
-def passed_by_a_namesake(alone: str, found: Found, business_name: str, city: str) -> bool:
+def passed_by_a_namesake(alone: str, found: Found, business_name: str, city: str, street: str) -> bool:
     """True when the one company that a page would show alone has only a longer name, and the namesake of a location may be meant."""
-    namesake = namesake_of_a_location(found, business_name, city)
+    namesake = namesake_of_a_location(found, business_name, city, street)
     return namesake not in ("", alone) and not any(candidate.company.document_number == alone and goes_by_exactly(found, candidate, business_name) for candidate in found.pool)
 
 
