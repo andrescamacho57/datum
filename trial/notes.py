@@ -9,6 +9,8 @@ def brands(group, names):
         yield from [(f"{group} Brand ZIP", f"{b} {z}", b, "", z), (f"{group} brand zip", f"{b.lower()} {z}", b, "", z), (f"{group} Brand City", f"{b} {c}", b, city, ""), (f"{group} Brand alone", b, b, "", "")]
 MORE = [("two words", n, b, c, z) for n, b, c, z in [("V Pizza Jacksonville", "V Pizza", "Jacksonville", ""), ("V Pizza 32259", "V Pizza", "", "32259"), ("Chick-fil-A 32259", "Chick-fil-A", "", "32259"), ("Outback Tampa", "Outback", "Tampa", ""),
         ("Circle K 33133", "Circle K", "", "33133"), ("McDonald's Ocala", "McDonald's", "Ocala", ""), ("Best Buy 33602", "Best Buy", "", "33602"), ("Home Depot 32801", "Home Depot", "", "32801"), ("Foot Locker 32210", "Foot Locker", "", "32210")]]
+PAIRS = "V Pizza,Best Buy,Circle K,Foot Locker,Home Depot,Dollar Tree,Burger King,Taco Bell,Pizza Hut,Planet Fitness,Ace Hardware,Dollar General".split(",")
+MORE += [("two words", f"{b} {c}", b, c, "") for b, c in zip(PAIRS, "Jacksonville Ocala Tampa Orlando Naples Sarasota Miami Pensacola Destin Gainesville Lakeland Clearwater".split())]
 # These only describe somebody. The app must go on asking: is_specific false.
 ASK = ["plumber 32259", "Plumber 32259", "Roofer Jacksonville", "painter 33133", "Electrician Tampa", "a restaurant in Ocala", "the pool guy", "handyman 32210", "Locksmith 33602", "the fence guy 32801",
        "somebody who does floors", "Dentist Ocala", "Landscaper 34470", "nail salon 33133", "the guy with the truck", "olga vantreight, he does painting", "pat quilfern, he does roofing", "Contractor 32801", "general contractor tampa", "gas station 32259"]

@@ -385,6 +385,25 @@ def typed_zip_code(note: str, street: str) -> str:
     return typed[0] if len(set(typed)) == 1 else ""
 
 
+BEFORE_THE_CODE = re.compile(r"(?:(?<!\w)(?:in|zip(?: ?code)?))?[\s,:(]*$", re.IGNORECASE)   # a joining word or a label right before the code goes with it
+
+
+def note_without_zip_code(note: str) -> tuple[str, str]:
+    """The note without the Florida ZIP code at its end, and that code. The note as it came and "" when it doesn't end in one.
+
+    Plain code, no model (CLAUDE.md rule 1). The model read "Target 32259" as a label and its
+    number, and lost the word Target on the way: its own copy of the note was "32259" (Dec 26,
+    2026). Code reads the ZIP code anyway, so the model gets the note without it. The note
+    stays whole when it holds a second number of that shape, which can be a house number, when
+    the number counts something else ("suite 33101"), and when nothing else in it could be searched.
+    """
+    codes = list(FLORIDA_ZIP.finditer(note))
+    if len(codes) != 1 or codes[0]["label"] or note[codes[0].end():].strip(" .,;)\t\r\n"):
+        return note, ""
+    kept = BEFORE_THE_CODE.sub("", " ".join(note[:codes[0].start()].split())).strip()
+    return (kept, codes[0]["code"]) if usable([kept]) else (note, "")
+
+
 def zip_code_off_the_end(text: str, zip_code: str) -> str:
     """A field of the reply without the typed ZIP code at its end. A field that would be left with nothing to search stays whole.
 
@@ -443,7 +462,10 @@ def extract_fields(client: anthropic.Anthropic, note: str) -> dict:
     The code fallback is not applied (question Q99): a reply with no business name and no
     street goes to the search as it came, and the app asks for more details.
     """
-    fields = ask_model(client, note)
+    asked, zip_code = note_without_zip_code(note)
+    fields = ask_model(client, asked)
+    if zip_code and fields["business_name"].strip() and zip_code not in fields["business_name"] and not fields["street"].strip() and not fields["city"].strip():
+        fields["business_name"] += f" {zip_code}"          # right behind a name it can be a part of the name, and the register decides (question Q105)
     return with_zip_and_unit(note, fields, typed_zip_code(note, fields["street"]))
 
 

@@ -21,11 +21,14 @@ def judge(want, city, zip_code, got):
     if want is None: return "ok" if asks else "searched a description"
     if asks: return "asked, no name" if not got["business_name"].strip() else "asked, had the name"
     return "ok" if (plain(got["business_name"]), plain(got["city"]), got["zip_code"]) == (plain(want), plain(city), zip_code) else "read another way"
+def old_way(app, note):
+    fields = x.ask_model(app, note)
+    return x.with_zip_and_unit(note, fields, x.typed_zip_code(note, fields["street"]))
 def go(job):
     v, (group, note, want, city, z), n = job
     if spent[0] > float(os.environ.get("LIMIT", "0.60")): return None
     app = App(v)
-    try: got = x.extract_fields(app, note); verdict = judge(want, city, z, got)
+    try: got = x.extract_fields(app, note) if v.startswith("strip") else old_way(app, note); verdict = judge(want, city, z, got)
     except Exception as e: verdict = "error " + type(e).__name__ + " " + str(e)[:60]
     return dict(variant=v, group=group, note=note, n=n, verdict=verdict, raw=app.raw)
 jobs = [(v, note, n) for v in names for note in NOTES if re.match(only, note[0]) for n in range(times)]; random.Random(5).shuffle(jobs)

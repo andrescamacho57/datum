@@ -23,3 +23,7 @@ VARIANTS = {
     "rule_examples": (swap(V7, ONE_WORD, EXAMPLES), SAME),
     "all": (swap(V7, NOTE_ONLY, ONE_WORD, EXAMPLES), SAME),
 }
+
+C1 = ('"window point" -> street "", city "", business_name "Window Point", true\n', '"window point" -> street "", city "", business_name "Window Point", true\n"Compass Ocala" -> street "", city "Ocala", business_name "Compass", true\n')
+C3 = ('when it is a small one ("zentriq group margate" -> city Margate).', 'when it is a small one ("zentriq group margate" -> city Margate)\n   and when only one word stands before it ("Compass Ocala" -> city Ocala).')
+VARIANTS |= {"strip": (V7, SAME), "strip_c1": (swap(V7, C1), SAME), "strip_c3": (swap(V7, C3), SAME)}   # strip: the ZIP code at the end is taken off the note by code
