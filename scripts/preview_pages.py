@@ -178,6 +178,11 @@ def page_states() -> list[State]:
     companies = fx.load_companies()
     stores = FakePlaces(locations(fx.LIEN_COMPANY), companies, MIDDLES)
     add("21_shortlist_locations", "A company with its nearest location on record, for a typed ZIP code", search(client(fields=in_a_zip, places=stores)))
+    several = FakePlaces(locations(fx.LIEN_COMPANY) + [fx.a_location(str(9200 + n), f"INVENTED AIR #{40 + n}", fx.LIEN_COMPANY, f"{n}00 INVENTED RD") for n in range(2, 7)], companies, MIDDLES)
+    browser = client(fields=in_a_zip, places=several)
+    add("21b_shortlist_which_one", "A company with six locations in the typed ZIP code: the card asks which one is meant", search(browser))
+    link = re.search(r'<li><a href="([^"]+)"', search(browser).text).group(1).replace("&amp;", "&")
+    add("21c_report_the_one_picked", "The report after one of those six was picked", browser.get(link))
     add("22_shortlist_no_place", "A company's locations on record, all in a fold, when no place was typed", search(client(fields={**in_a_zip, "zip_code": ""}, places=stores)))
     plaza = {"business_name": "", "city": "", "street": "100 invented plaza #8", "is_specific": False}
     add("23_address_with_a_unit", "The businesses on record at a typed address, the typed unit first",

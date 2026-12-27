@@ -27,12 +27,20 @@
 {%- endif -%}
 {%- endmacro %}
 {# Every record that lists a location (leg N2). An account of the tax roll outside Jacksonville has no page of its own, so there the citation is text and the link says what it opens. #}
-{% macro site_records(site) -%}
-{% for record in site.records %}<span class="record-line">{% if loop.first %}{{ w.LABEL_SOURCE }}: {% endif %}{% if record.text != record.citation %}{{ record.citation }}, {% endif %}{{ record_link(record, text=record.text) }} · {{ record.fetched_text }}</span> {% endfor %}
+{% macro site_records(site, start=0, stop=none) -%}
+{% for record in site.records[start:stop] %}<span class="record-line">{% if loop.first %}{{ w.LABEL_SOURCE }}: {% endif %}{% if record.text != record.citation %}{{ record.citation }}, {% endif %}{{ record_link(record, text=record.text) }} · {{ record.fetched_text }}</span> {% endfor %}
 {%- endmacro %}
 {# A record as a source line under a card: its link, and the day it was fetched right below. When the link opens a page where many records can be looked up, the line above it says which one. `of` names the location, on a card with more than one. #}
 {% macro record_source(record, of="") -%}
 <p class="source">{% if of or record.text != record.citation %}<span class="which-record">{% if of %}<span class="as-recorded">{{ of }}</span>{% endif %}{% if record.text != record.citation %}{% if of %}: {% endif %}{{ record.citation }}{% endif %}</span> {% endif %}{{ record_link(record, text=record.text) }}<span class="fetched">{{ record.fetched_line }}</span></p>
+{%- endmacro %}
+{# The record that says what the company is. When its link opens a page where many records can be looked up, the line above it says which one. #}
+{% macro about_source(about) -%}
+<p class="source">{% if about.opens %}<span class="which-record">{{ about.citation }}</span> {% endif %}{{ record_link(about, text=about.opens) }}<span class="fetched">{{ about.fetched_line }}</span></p>
+{%- endmacro %}
+{# A trade name's registration as a source line. #}
+{% macro trade_source(source, opens) -%}
+<p class="source">{% if opens %}<span class="which-record">{{ source.text }}</span> {{ record_link(source, text=opens) }}{% else %}{{ record_link(source, text=source.text) }}{% endif %}<span class="fetched">{{ source.fetched_line }}</span></p>
 {%- endmacro %}
 {# The sources of a card about one location: the first record that lists it and its company's own stand in view, and more records wait behind one tap (decision d45). #}
 {% macro site_sources(site, form="") -%}
@@ -67,9 +75,13 @@
 {% for fact in facts %}<li><span class="agree" aria-hidden="true">{{ w.CHECK_MARK }}</span> {{ fact.text }}</li>
 {% endfor %}</ul>
 {%- endmacro %}
+{# What was typed beside what is on record, where the two may differ (decision d47). A card and a report say it in the same lines. #}
+{% macro differences(shown) %}{% for line in (shown.different, shown.different_zip) if line %}<p class="different"><strong>{{ line.headline }}</strong><br>{{ line.detail.text }}</p>
+{% endfor %}{% endmacro %}
 {# The next step on a card. The name behind it is only read aloud, because a list has this link once per company. #}
 {% macro open_report(address, name) %}<p class="open-report"><a href="{{ address }}">{{ w.OPEN_REPORT }}<span class="unseen"> {{ w.OPEN_REPORT_ALOUD.format(name=name) }}</span></a></p>
 {% endmacro %}
 {# What the search looked for, as the extraction step read it, and a way to the same words in the box below (decision d48). The typed note itself is never shown. No script: a browser puts the cursor in a box that a link points to. #}
 {% macro read_back(words) %}<p class="read-back"><span class="as-recorded">{{ w.READ_BACK.format(words=words) }}</span> <a href="#note">{{ w.EDIT_SEARCH }}<span class="unseen"> {{ w.EDIT_SEARCH_ALOUD }}</span></a></p>
-{% endmacro %}
+{% if other_part %}<p class="note">{{ other_part }}</p>
+{% endif %}{% endmacro %}

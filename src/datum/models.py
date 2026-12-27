@@ -85,6 +85,15 @@ class TradeNameFact(Fact):
     note: str = ""                          # wording.trade_name_note(): said under the name once the registration's last day has passed (decision d51)
 
 
+class About(Fact):
+    """One sentence on what a company is, with the record that says so as its source (descriptions.py)."""
+
+    detail: str = ""                        # for the report: the record's code and what the official list calls it. "" when a license says it
+    opens: str = ""                         # what the source's link opens, when it is not the record's own page (wording.TAX_ROLL_PAGE_LINK)
+    trade_source: Fact | None = None        # the registration of the trade name in the sentence, as Candidate.trade_source has it. None when the sentence has none
+    trade_source_opens: str = ""            # as Candidate.trade_source_opens
+
+
 class Flag(Frozen):
     """A fact shown under "Flags": something on the public record that a contractor would want to see before a job."""
 
@@ -109,6 +118,9 @@ class Flag(Frozen):
         county lien included, stays in the count.
         """
         return self.kind == "linked_record" and self.flag_type == "federal_tax_lien" and self.status == "closed"
+
+
+MOST_TRADE_NAMES = 5                        # how many trade names a report shows before the fold
 
 
 class SiteOnPage(Frozen):
@@ -144,6 +156,9 @@ class SitesOnCard(Frozen):
     nearest: bool = False                   # True when the first is nearer to the typed place than any other that could be placed (report_builder.is_nearest)
     in_zip: bool = False                    # True when a record puts a location on the card in the typed ZIP code
     trades_as: Fact | None = None           # the name on the record of the first location, for an active company: it holds every typed word and is not the company's own name
+    choices: tuple[SiteOnPage, ...] = ()    # the locations by the typed name that fit the typed ZIP code or road equally well, the first among them. The card then asks which one is meant. () when one fits best (decision d64)
+    choices_line: str = ""                  # that question, with how many there are
+    choices_more: str = ""                  # how many of them the list leaves out. "" when none
 
 
 class SitesInReport(Frozen):
@@ -154,6 +169,14 @@ class SitesInReport(Frozen):
     others: tuple[SiteOnPage, ...] = ()     # the ones in the fold
     others_line: str = ""                   # the fold's summary
     not_listed: str = ""                    # how many the fold leaves out. "" when none
+
+
+class LocationInFront(Frozen):
+    """The location that stood first where a report was opened, so that the report can begin with it too."""
+
+    label: str                              # what it is to the typed place, as its card said (wording.site_label)
+    site: SiteOnPage
+    trades_as: Fact | None = None           # SitesOnCard.trades_as
 
 
 class Difference(Frozen):
@@ -188,8 +211,10 @@ class Candidate(Frozen):
     why: tuple[Fact, ...] = ()              # why it is on the list, in one or two short sentences for the page's one fold (report_builder.with_reasons)
     reasons: tuple[Fact, ...] = ()          # the sentences on the card itself, when nothing else on it explains the label. Empty for most cards
     different: Difference | None = None     # the typed street or city, when no record of the company has it. None when one has, or when none was typed
+    different_zip: Difference | None = None   # the same for the typed ZIP code (report_builder.with_other_zip)
     licenses: tuple[Fact, ...] = ()         # leg K1: the DBPR contractor licenses that name the company and are current and active, each citing its license. () when none
     sites: SitesOnCard | None = None        # leg N2: its locations on record. None when Datum holds none
+    about: About | None = None              # what the company is, in one sentence. None when no record says it clearly
     # The reasons are Facts too. "ACTIVE" and "principal city on record is TAMPA, ..." are
     # statements about the company, and "name is similar (93/100)" is worked out from its name,
     # so each carries the company record's source address and fetch time (rule W1, and CLAUDE.md
@@ -243,12 +268,15 @@ class Identification(Frozen):
     name_fits: bool | None = None           # places.Fit of the card this company was picked from, and None when the terminal picked it: does a name fit,
     place_fits: bool | Literal["apart", "city", "area"] | None = None   # and does a place (None too when no place was typed, "apart" when only a location with another name is there). They say what matched on the report, in place of the level
     different: Difference | None = None     # the line of the card that says the typed street or city is not the one on record
+    different_zip: Difference | None = None   # the line about the typed ZIP code. A report shows it also when the page said it once above its list
+    name_not_found: str = ""                # the business name the extraction step read, when the name search listed nobody and the address was tried instead
     matched_at: SiteOnPage | None = None    # the location on record that decided one of the two, with its sources, when no record of the company's own did
     matched_by: Fact | None = None          # what a trade name's registration says, with its source, when its place is the one that matched
     evidence: tuple[str, ...] = ()
     tied_others: int = 0                    # how many OTHER companies matched equally well (rule W7)
     tied_on_list: bool = False              # True when tied_others counts only companies on the list, whatever the level (search.listed_only)
     found_by_registered_name: bool = True   # False when only the trade-name step brought the company back and its registered name lacks a typed word (leg F2). It picks the caution a report shows at the level Possible
+    location: LocationInFront | None = None   # the location the card began with, or the one that was picked on an address page. None when the principal address came first
     trade_registration: str = ""            # the registration number of the trade name the search matched for this company, the one in its card's pill. "" when
                                             # none. A number of the state's register, never typed text: the report looks the name up among its own trade names
 
@@ -278,6 +306,18 @@ class Extracted(Frozen):
     zip_code: str = ""                      # the Florida ZIP code typed in the note, five digits. "" when there is none
     name_with_zip: str = ""                 # the business's name with that number in it, when the model read it so. It can be a part of the name: search.name_or_zip_code() looks
     unit: str = ""                          # the unit typed right behind the street, such as "#8". Only the locations on record are compared with it (places.sites_at)
+
+
+class PayerAndSite(Frozen):
+    """A note that names the business that pays and the job site, each part read as a note of its own (extract_two.py)."""
+
+    payer: Extracted
+    job_site: Extracted
+
+
+def read_payer_and_site(reply: dict) -> PayerAndSite | None:
+    """The two parts of a reply that has them, each checked by read_extracted(). None for the reply to any other note."""
+    return PayerAndSite(payer=read_extracted(reply["payer"]), job_site=read_extracted(reply["job_site"])) if "payer" in reply else None
 
 
 def read_extracted(reply: dict) -> Extracted:
@@ -324,6 +364,7 @@ class Report(Frozen):
     # The pill of a shortlist card, at the head of the page too (Dec 18, 2026). It is one of `trade_names` below, the one the
     # search matched, so its source stands on the same page; None when the report was not opened from such a card or its own list does not hold that registration.
     head_trade_name: TradeNameFact | None = None
+    location: LocationInFront | None = None   # Identification.location. It stands above the principal address, as on the card, and its name is the pill when there is no trade name
     glance: tuple[Glance, ...] = ()         # the page's first rows. The terminal prints `headline` and `summary` in their place
     glance_not_checked: str = ""            # the row under them. It is about Datum and not about the company, so it is no Fact
     company_source: Fact                    # the line that cites the company record as a whole
@@ -333,6 +374,7 @@ class Report(Frozen):
     identification: Fact                    # the line that says how this company was picked (rules W6 and W7). It restates
                                             # the company's status and city as evidence, so it is a Fact with the company record's source
     different: Difference | None = None     # the typed address beside the one on record, from the card that led here
+    different_zip: Difference | None = None   # the line about the typed ZIP code
     caution: str                            # one of wording.MATCH_CAUTIONS, unless the name and the place both matched or the very name was typed with no place.
                                             # In the terminal wording.possible_caution(...) for a company picked at the level Possible. Otherwise empty
     # The page folds the end of some lines into a closed <details> element (Dec 17, 2026). These two fields name that end, and
@@ -346,6 +388,7 @@ class Report(Frozen):
     matched_at: SiteOnPage | None = None    # Identification.matched_at and matched_by, shown right under the identification line
     matched_by: Fact | None = None
     sites: SitesInReport | None = None      # the company's locations on record. The web app adds them, and the terminal's report has none
+    about: About | None = None              # what the company is, as on a card. The web app adds it too
     trade_names: tuple[TradeNameFact, ...] = ()   # leg J1: the names the company is registered to trade under, each citing its registration
     licenses: tuple[Fact, ...] = ()         # leg K1: the DBPR contractor licenses that name the company and are current and active in DBPR's file. () when none
 
@@ -376,6 +419,14 @@ class Report(Frozen):
             (fact, fact.text.rstrip()[len(fact.citation):len(fact.text.rstrip()) - len(more)].rstrip(), more)
             for fact, more in zip(self.sources_checked, self.sources_checked_more)
         )
+
+    @property
+    def trade_names_in_view(self) -> tuple[TradeNameFact, ...]:
+        return self.trade_names[:MOST_TRADE_NAMES]
+
+    @property
+    def trade_names_in_fold(self) -> tuple[TradeNameFact, ...]:
+        return self.trade_names[MOST_TRADE_NAMES:]
 
     @property
     def identification_line(self) -> str:

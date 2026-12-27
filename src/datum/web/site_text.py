@@ -52,15 +52,22 @@ FOOTER_PRIVACY = "Privacy"
 # (heading, paragraphs). Every sentence is backed by the file named in the comment beside it, and by nothing else.
 # Rule W4 holds: neither page uses a word of wording.BANNED_WORDS, so "credit" is not written even where the FCRA would name it.
 LEGAL_BETA = "Beta"
-TERMS_UPDATED = "Last updated December 17, 2026."
-PRIVACY_UPDATED = "Last updated December 25, 2026."   # the words read from a search are shown back (question Q165)
+TERMS_UPDATED = "Last updated December 26, 2026."
+PRIVACY_UPDATED = "Last updated December 26, 2026."   # the section on the microphone came and went that day (decision d59)
 LEGAL_CONTACT = "Questions go to"              # followed on the page by the contact address, as a link
+
+WRONG_ON_REPORT = "Is something about your business wrong? Write to"   # followed by the contact address, as a link, and the next line
+WRONG_ON_REPORT_END = "and we will check it."
 
 TERMS_TITLE = "Terms of use"
 TERMS_INTRO = "Datum is in beta. By using it you agree to these terms."
 TERMS_SECTIONS = (
+    ("When you use Datum",
+     ("By searching, you agree to these terms. Datum repeats public records, and those can hold mistakes. "
+      "You check the official record before you decide anything, and you don't hold Datum responsible for a mistake in it.",)),
+    # Decision d61, and the line at the Search button, wording.SEARCH_AGREE. No lawyer has read it yet (question Q132).
     ("What Datum shows",
-     ("Datum shows public business records published by the State of Florida, each with a link to its official source.",)),
+     ("Datum shows public business records published by the State of Florida and its counties, each with a link to its official source.",)),
     # docs/PROJECT_CONTEXT.md, "Version one sources", and rule 3 of CLAUDE.md: every fact carries its source's address.
     ("It is not advice",
      ("What Datum shows is information, not legal, financial or business advice. "
@@ -70,12 +77,18 @@ TERMS_SECTIONS = (
      ("What Datum shows is not a consumer report. Datum looks up businesses, never a person.",)),
     # Rule 2 of CLAUDE.md: business and public records only, never an owner or a guarantor. The FCRA question itself is for the lawyer (Q132).
     ("Records can be incomplete or out of date",
-     ("Datum copies the state's published files from time to time, and each record shows the date it was fetched. "
+     ("Datum copies the published files from time to time, and each record shows the date it was fetched. "
       "A record may be missing, incomplete or out of date, and finding no record does not mean nothing is on file.",)),
     # The fetch date is on every Fact (src/datum/models.py, rule W1). The loads are run by hand (PROGRESS.md, "automated loads" is under Later).
+    ("What kind of business it is",
+     ("The kind of business comes mostly from a code in a public record, which Datum puts into everyday words. The code can be wrong or out of date.",)),
+    # src/datum/descriptions.py, and docs/access/tax-roll.md for how often a sentence did not fit what the web says.
     ("Check the official record",
      ("Before you rely on anything Datum shows, check it on the official record, using the link beside it.",)),
     # The disclaimer on every page, wording.DISCLAIMER, says the same.
+    ("If something about your business is wrong",
+     ("Write to the address below and we will check it.",)),
+    # Andres, Dec 26, 2026. The end of a report says the same (WRONG_ON_REPORT), so somebody has to read and answer that mail.
     ("A beta can change",
      ("Datum may change, be unavailable or stop at any time. The number of searches may be limited.",)),
     # The two caps of src/datum/web/limits.py, from the pull request that adds them.
@@ -89,8 +102,9 @@ MATCHING_SECTIONS = (
     ("When a name matches",
      ("A name matches when a registered name, a trade name or the name of a location on record holds every word you typed. "
       "Legal endings such as LLC, INC and CORP don't count, and neither do \"the\" and \"and\". So compare the ending yourself: a name with LLC and the same name with INC can be two companies.",
-      "Capital letters don't matter. \"And\" and \"&\" are the same, and so are JOE'S and JOES. Any other sign is read as a space, so A+ ROOFING counts as A ROOFING. When a word is missing or spelled another way, the name is only similar.")),
-    # places.what_fits(), holds_it(): search.name_holds_every_word() and the readings of an apostrophe; Fit.name.
+      "Capital letters don't matter. \"And\" and \"&\" are the same, and so are JOE'S and JOES. Any other sign is read as a space, so A+ ROOFING counts as A ROOFING. When a word is missing or spelled another way, the name is only similar.",
+      "A road typed behind a name, without a house number, can look like a part of the name. When the name as Datum read it ends in a road, Datum takes that road for a street if a location by the rest of the name is on record on it, in or near the place you typed, and it finds no company or location with all of those words in its name. An active company's principal address on that road counts too, when the company has exactly the rest of the name or few others share its words.")),
+    # places.what_fits(), holds_it(): search.name_holds_every_word() and the readings of an apostrophe; Fit.name. The last one: roads.road_out_of_name() (decision d63).
     ("When a place matches",
      ("Datum compares the place you typed with a company's principal address, its locations on record and the registration of its trade name. One match is enough.",
       "A principal address or a location matches when it is in the ZIP code, in the city, or at the house number and street you typed. "
@@ -115,12 +129,15 @@ MATCHING_SECTIONS = (
       "First come the active companies labeled \"Name and place match\", then the ones labeled \"Name and city match\" or \"Name and area match\", and then all the others. "
       "A company that is not active joins the first two groups only when you typed its full name. When one active company with a matching name comes closest to the place you typed, it stands before all of them. "
       "Inside a group, the order comes from how much of the name agrees, how rare its words are among registered names, how close the place on record is, and how Datum's first search ranked the company. "
+      "Among the active companies in a group that have exactly the name you typed, those on a road you typed without a house number come first: a location by that name or the principal address is on it, in or near the place you typed. "
+      "Several active companies can share one registration of the name you typed, and with it one mailing address. Inside a group, Datum puts those with a location by that name in order of distance among themselves: first the ones with such a location in the ZIP code you typed, or in the city when you typed no ZIP code that Datum can place, then the others in steps of about five miles. One with no location by that name that Datum can measure to keeps its place, and so does one whose own registered name is the name you typed. When you typed a road without a house number, none of them moves for its distance. "
       "Not being active with the state counts against a company, but one with a closer name can still stand above an active one. The order says nothing about how good a business is.",
       "When your words may only describe a business, such as \"the painter\", Datum asks for its name. Under the question it lists only active companies that have those words as their name, or a name very close to it.")),
-    # search.shortlist(): five at most, and a company known by a location can join them. The second: places.label_group(), places.only_fit() (decision d42), name_ranking.MEASURES and NOT_ACTIVE (decision d53). The third: search.companies_that_go_by() (decision d50).
+    # search.shortlist(): five at most, and a company known by a location can join them. The second: places.label_group(), places.only_fit() (decision d42), name_ranking.MEASURES and NOT_ACTIVE (decision d53), places.on_the_road_first() (decision d63), places.nearest_of_one_registration() (decision d65). The third: search.companies_that_go_by() (decision d50).
     ("What the sources and dates are",
      ("Datum reads files that the state and the counties publish. The date is the day Datum fetched the file, and \"about\" means that the day is an estimate. "
-      "A change made after that day is not shown, so open the link to see the record as it is now.",
+      "A change made after that day is not shown, so check the official record before you rely on it. "
+      "Some links open the record itself. Others, such as those of federal tax liens, contractor licenses and most county tax records, open a page of the agency instead.",
       "When the link of a trade name registration opens the state's own page for it, Datum built that link from the registration's number and does not check what the page shows.")),
     # rule W1 (models.Fact), question Q79 and wording.TRADE_NAME_PAGE_ADDRESS.
 )
@@ -129,15 +146,15 @@ PRIVACY_TITLE = "Privacy"
 PRIVACY_INTRO = "This page says what the Datum app keeps about a visit, and for how long."
 PRIVACY_SECTIONS = (
     ("What you type",
-     ("What you type in the search box is sent to Anthropic's Claude API, which reads the business name, city and street out of it. A ZIP code is read by Datum's own code. "
+     ("What you type in the search box is sent to Anthropic's Claude API, which reads the business name, city and street out of it. A ZIP code is read by Datum's own code. When you name both a business that pays and a job site, the Claude API also says which ZIP code belongs to which. "
       "If that request fails, it is sent again, at most twice more. "
       "Datum does not save what you typed, does not write it to a log and does not show it back on a page. "
-      "The business name, street, city and ZIP code read from it can be shown to you, for example above the results and in the search box.",)),
+      "The business name, street, unit, city and ZIP code read from it can be shown to you, for example above the results and in the search box.",)),
     # src/datum/extract.py, ask_model(): one call to the Messages API. The client in create_app_from_environment keeps the Anthropic
     # library's default of two retries after a failed request. src/datum/web/app.py, rule W6: the note arrives by POST and is never
     # logged, stored or shown back; tests/test_web.py checks all three.
     ("What Datum read from it",
-     ("The business name, city, ZIP code and street read from your search are kept in the app's memory, "
+     ("The business name, city, ZIP code, street and unit read from your search are kept in the app's memory, "
       "so that a report opened from the list can say how its company was found. They are not written to disk "
       "and at most the 200 most recent lists are kept. Lists older than an hour are dropped the next time anyone gets a list of companies, "
       "goes back to one or opens a report from one, "
@@ -289,13 +306,15 @@ FAQ_EYEBROW = "Common questions"
 FAQ_HEADING = "Plain answers"
 FAQ = (
     ("Where do the records come from?",
-     "From the State of Florida's own published files: the Division of Corporations for registrations, trade names and federal tax liens, "
-     "and the Department of Business and Professional Regulation for contractor licenses."),
+     "From files that the State of Florida and its counties publish: the Division of Corporations for registrations, trade names and federal tax liens, "
+     "the Department of Business and Professional Regulation for contractor licenses, "
+     "and the counties' business property tax rolls and the state's food store permits for a company's locations. The tax rolls and the licenses also say what kind of business it is."),
     ("What does it cost?", "Looking up a company is free while Datum is in development."),
     # DRAFT: no decision sets a price, and docs/PROJECT_CONTEXT.md, section 5, says pricing is open (question Q119).
     ("What if Datum finds nothing?",
-     "It says so. Finding no record does not mean nothing is on file anywhere, and the report lists the sources it looked at and the ones it did not."),
-    # A report's summary reads "in the sources checked", and every report ends with its two lists, Checked and Not checked.
+     "When no company matches, Datum says so. A report also says when it shows no federal tax lien, and it lists the sources it checked and some it did not. "
+     "Where Datum has no license, location or kind of business on record, the report leaves that part out. Finding no record does not mean nothing is on file anywhere."),
+    # A report's summary reads "in the sources checked", and every report ends with its two lists, Checked and Not checked. No line says that a license is missing (wording.LICENSE_LABEL), nor a kind of business (decision d60).
 )
 
 # Help shape Datum: the two offers of decision d35, in the words of the old public page. Since decision d38, of Dec 23, 2026, both

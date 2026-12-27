@@ -21,6 +21,7 @@ if str(ROOT / "scripts") not in sys.path:   # scripts/ is not a package, so its 
 
 import live_check                           # noqa: E402
 import preview_pages                        # noqa: E402
+from datum import descriptions, wording      # noqa: E402
 from datum.web import limits                # noqa: E402
 from live_check import NO_COMPANY, Search   # noqa: E402
 
@@ -223,6 +224,14 @@ def test_the_words_it_looks_for_are_on_the_pages_this_code_renders():
     asks = Search("the roof guy", NO_COMPANY)
     assert live_check.problem_with(asks, 200, html["09_ask_for_more"]) == ""
     assert live_check.problem_with(asks, 200, html["08_address_not_found"]) != ""
+
+
+def test_the_words_it_looks_for_on_a_report_are_the_ones_the_app_writes():
+    # The page of a real company can't be rendered here, so the words are compared with the ones a report is made of.
+    sentence, locations, _ = dict(live_check.PAGES)["/company/F08000004915"]
+    grocery = descriptions.kinds()["445110"]
+    assert sentence == wording.about_text(grocery.one, grocery.many, several=True)
+    assert locations in wording.SITES_MANY
 
 
 def test_the_check_passes_against_this_repos_own_app(monkeypatch):

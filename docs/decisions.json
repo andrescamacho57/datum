@@ -446,5 +446,85 @@
   "why": "Andres's answer of Dec 26, 2026, on the third day of the trial: \"I want you to keep merging without asking me. So let's move on past the free trial.\" They decided before the scorecard of the trial week.",
   "status": "Approved",
   "revisit": "Thursday, December 31, 2026, when Andres sees the scorecard of the first week. After that, whenever a merged change had to be taken back or a live check failed."
+ },
+ {
+  "id": "d56",
+  "date": "Dec 26, 2026",
+  "decision": "A card and its report name the store at the typed place. A chain registers the name of each store, and the search can match the name of any one of them. When that trade name carries another store's number than the location the card begins with, it leaves the \"Trades as\" line, and the location's own name on record stands there. A number that was typed stays. A trade name with no number stays, and so does one that alone says why the company is on the list, as with a franchise whose shop is on no list Datum reads. When no location leads the card, or the leading one has no number on record, and the company's own registered name holds the typed words, a trade name with a # or a word such as STORE in front of its number is left out too. A sentence that rests on a trade name which left the line says that name. The report begins with the location its card began with, and with its source, above the principal address. A location opened from an address page keeps that location and the way back to the results. A report shows five trade names, the one in its \"Trades as\" line and those of the store above first, and the rest wait behind their count.",
+  "why": "A review of Dec 26, 2026 typed a chain and the address of one store. The card named another store right above that address, and the report began with the other store and the head office in another city. Andres said the same day to fix what the review found.",
+  "status": "Approved",
+  "revisit": "When a list of store openings and closings is loaded, or when somebody reports a store under a wrong number."
+ },
+ {
+  "id": "d57",
+  "date": "Dec 26, 2026",
+  "decision": "The search box has a microphone. A visitor taps it, speaks, checks the words in the box and taps Search. The browser's own speech recognition does the work, so it is free and Datum never gets a recording. Depending on the browser, the voice goes to a speech service such as Google's or Apple's, and the privacy page says so. The page never searches by itself after somebody spoke.",
+  "why": "Andres asked for it on Dec 26, 2026, so that people don't have to type, and said yes the same day after reading how it works and what was tested. In a test with computer-made speech, 40 searches in a clear American voice gave the same first company as typing in 30 cases, and 20 of 40 with a Spanish accent, which is why the visitor checks the words first. On the same 120 recordings the free service wrote 65 exactly right, and an open model that paid services sell wrote 69. A paid service would also need a key and would send recordings through Datum.",
+  "status": "Superseded",
+  "revisit": "When real visitors report misheard names, or when many of them use a browser that can't listen."
+ },
+ {
+  "id": "d58",
+  "date": "Dec 26, 2026",
+  "decision": "The card and the report say so when the typed ZIP code is on none of the records Datum compared: \"The ZIP code may be different. You typed ZIP code 33101. The state has ZIP code 33426.\" It is compared with every ZIP code on record for the company, and there is no line when a location is near it. After a search by address it is compared with the records at that address and with the principal address, and only the report has the line, because the page can't list every record there. The label and the order of the list stay as they were. A company whose label says that only the name matches gets no line, because the label says it. When nothing in a list of several companies has the typed ZIP code or is near it, the page says it once, above the cards, and each report has its own line. A report opened after a name found nobody says that no company with a close name was found, with that name as Datum read it. A typed suite that is not on record still gets no warning.",
+  "why": "A review of Dec 26, 2026 typed a wrong ZIP code whose warning was gone from the report, and an invented name with a real address led to a report that said nothing of the name. Andres said the same day to fix what the review found. The review also typed a wrong suite. Two ways to warn about it were built, one that said the suite may be different and one that asked the reader to check it, and six reviews each found right suites that got the line. Records leave a suite out, keep it on a second line, or hold a building or the end of a range of house numbers in its place, and people type ranges too. So it was dropped, as REVIEW.md asks.",
+  "status": "Approved",
+  "revisit": "When a reader says that the line appeared for the right ZIP code, or when a source says which part of its address is the suite."
+ },
+ {
+  "id": "d59",
+  "date": "Dec 26, 2026",
+  "decision": "The microphone is taken off the search box, on phones and on computers. This replaces decision d57 of the same day. Nothing takes its place, and a phone's keyboard still has its own microphone. The code stays in the history of pull requests 217 and 220. Later, a small chat that finds a client from a description may bring speaking back (question Q168).",
+  "why": "Andres tried it on their iPhone, where it heard almost nothing because of an open fault in Apple's browser engine (https://bugs.webkit.org/show_bug.cgi?id=321436). After that the button only opened the keyboard there. They said the same day that it does more harm than good right now.",
+  "status": "Approved",
+  "revisit": "When question Q168 is taken up, or when contractors ask to speak a search."
+ },
+ {
+  "id": "d60",
+  "date": "Dec 26, 2026",
+  "decision": "A card and a report say in one sentence what a company is, read from the county's code for the kind of business, its contractor licenses, or the other stores of its brand, with a link to the record. For example: \"This company trades as Sinsations. The county tax record lists it as a bar or nightclub.\" A company without a clear record gets no line. The terms say that the kind of business can be wrong and how a business gets a mistake put right, and a report ends with the same offer and with links to the terms and the privacy page.",
+  "why": "Andres asked for it so that a contractor sees at once that it is the right place, although the registered name hides what the business is. They asked for a source behind every line and no cost for each search, and saw a draft with its numbers first. Checked on the web by ChatGPT, about 95 in 100 sentences fit. A note on the cards without a sentence was dropped, because it stood on nearly every list. After a question about the legal risk, they said to add the three lines to the terms and the pages and go live.",
+  "status": "Approved",
+  "revisit": "When a business says that its line is wrong, when a lawyer answers whether Florida's protection for reports of official records covers a site like Datum, or when another official source names more kinds of business."
+ },
+ {
+  "id": "d61",
+  "date": "Dec 26, 2026",
+  "decision": "A line under every Search button says: \"By searching, you agree to our terms. Check the official record before you rely on it.\" The terms begin with what that means: a visitor checks the official record, and doesn't hold Datum responsible for a mistake in it. There is no checkbox.",
+  "why": "Andres asked how the terms could protect Datum without slowing anybody down or keeping programs out. A link at the bottom of a page alone may not bind a visitor (Vitacost.com v. McCants, a Florida appeals court, 2017). A checkbox is stronger, but it costs a tap on every visit and stops programs. The line does nothing about a business that never used Datum. Accurate records, their links and quick corrections do that.",
+  "status": "Approved",
+  "revisit": "When a lawyer has read the terms, before Datum is offered to contractors beyond the launch. If the line is not enough, a checkbox on the first search is the next step."
+ },
+ {
+  "id": "d62",
+  "date": "Dec 26, 2026",
+  "decision": "A note that names the business that pays and another one at the job site gets a question, \"Which business should Datum check?\", with both names and a button for each. No company is listed before the answer. Plain code decides from the words of the note, such as \"bill to\" and \"job site\", whether it is read in two parts, and the model then reads both parts in one call. When only one of the two is a business, Datum searches for that one, says which part that is, and says what it read for the other: its address, or no business name for who pays. No sentence says that the two are different businesses or places, because a second spelling can hide that they are one. When both parts have the same street, neither gets the typed suite, because code can't tell whose it is. One business in both parts is searched as usual, also when its legal ending is written in one part only. The model is told to return no person's name, as in every search (question Q40). Twelve invented notes that mostly name a person were read twice, and no person's name came back.",
+  "why": "A review of Dec 26, 2026 typed such notes, and each time Datum looked up one of the two businesses, most often the job site, and said nothing of the other. The one that pays is the one a contractor most needs to check. Andres said the same day to fix it with this question. Datum could have picked the payer by itself, but a note can also ask about the site, and a silent choice was the fault.",
+  "status": "Approved",
+  "revisit": "When a reader's note with two businesses is still read as one, or when an ordinary search gets the question."
+ },
+ {
+  "id": "d63",
+  "date": "Dec 26, 2026",
+  "decision": "A road typed behind a business's name, without a house number, is taken off the name when the records bear it out: a location by the rest of the name, or the principal address of an active company by it, is on that road, and no company or location goes by the whole, with the road in any of its spellings (RD and ROAD, RACETRACK and RACE TRACK, though for a name that 2,000 or more companies hold only the first kind is looked for). A location that has the road in its name and stands on that road is a reason against it only when it holds every word as it was typed. The road has to run to the last word, so MAIN STREET GRILL holds none, and its whole name has to agree, so A1A BEACH BLVD is not A1A. When a city or a ZIP code was typed too, only an address in or near it counts, because every town has a Main Street. A company's address counts only when the page would then list that company, because it goes by exactly the rest of the name, or no more than five active companies hold its words. Every way to split the words is tried, the longest name first, by plain code after the model has read the note, and no new way is tried after three seconds. When the model itself read a road as a street, the name and the street are read together the same way, and stay as the model read them when the records bear out nothing else. A location on the typed road then comes first on its company's card, and among the active companies of a group (decision d53) that go by exactly the typed name, the ones on that road come first. When the records bear nothing out, the search is the one from before.",
+  "why": "Andres typed a grocery chain and Racetrack Road, and Datum found nobody, though it holds the store. On the live site, 70 notes with a name and a road put the right company first 37 times and found nobody 16 times. The model left the road in the name in about a third of them, and could read the same words both ways. On a small copy of the records, 55 of the 70 notes ended with a road that a record of the right company is on, and none of 3,800 saved notes changed, of which 11 end in something like a road. Andres answered yes on Dec 26, 2026 on the condition that the full test shows no search got worse.",
+  "status": "Approved",
+  "revisit": "When the full test or a contractor shows a name that lost its own words to a road."
+ },
+ {
+  "id": "d64",
+  "date": "Dec 26, 2026",
+  "decision": "When several locations by the typed name fit the typed place equally well, the card asks which one is meant, and doesn't put one of them in front. It does so in two cases: for two or more addresses in the typed ZIP code, and for two or more on a road that was typed without a house number, a ZIP code or a city. When the number of a store was typed, only locations with that number count. A city typed beside the ZIP code changes nothing, because one ZIP code can hold several towns' names. Each answer opens the report with that location first. The list holds eight at most, says how many more there are, and stands beside the principal address, which stays. In every other case the card is the one from before, with one location in front or none: when a street was typed beside the ZIP code, when a road was typed with a city, when only a city or no place was typed, and when a company has more locations than one search reads.",
+  "why": "Andres typed a grocery chain and their ZIP code, and the card put one of six stores there in front, which was not the one near them. In nine chains, 58 in 100 of the stores share a ZIP code with another store of the chain, so a ZIP code alone can't say which one is meant. They saw a drawing of the list and answered yes on Dec 26, 2026.",
+  "status": "Approved",
+  "revisit": "When contractors skip the question, or when most of them pick a location that is not on the short list."
+ },
+ {
+  "id": "d65",
+  "date": "Dec 26, 2026",
+  "decision": "When several active companies share one registration of a trade name, that trade name is the typed name, and a city or a ZIP code was typed, the one with the nearest location by that name comes first. They trade places among themselves, inside the groups of decision d53, and no other company moves. Those with such a location in the typed ZIP code come first, or in the typed city when no ZIP code was typed that Datum can place, and then the others in steps of five miles. Companies in one step stay where the score put them. So does a company with no location by that name that Datum can measure to, because its head office, or a location by another name, does not say where the shop is, and so does one whose own registered name is the typed name. When a road was typed without a house number, decision d63 orders the list, and distance does not. Nor does it when the companies on the list have 5,000 or more location records together, because Datum reads no more than that.",
+  "why": "Andres typed V Pizza and their ZIP code, and a shop 15 miles away stood above one 7 miles away. Five companies share one registration of that name, and its one mailing address made all five look equally near. They answered yes on Dec 26, 2026 on the condition that the full test shows no search got worse. The first form of this rule was for every company by exactly the typed name. The full test of that day, 4,927 searches on all the records, showed 6 searches worse and 1 better, so it never went live. In 5 of the 6 the rule had missed a nearby store or read an empty ZIP code as the typed place. Companies that only have equal names each have an address of their own in the score, and need no second rule. The next form also measured to head offices and to locations by a company's registered name. Three reviews found that an owner's gas station then still passed for the pizza shop.",
+  "status": "Approved",
+  "revisit": "When searches from real contractors can be scored, or when a contractor picks a company below the first and nearer one."
  }
 ]

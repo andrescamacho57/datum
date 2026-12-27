@@ -84,6 +84,26 @@ PLACE_COLUMNS = tuple(Place.__dataclass_fields__)          # the columns are ask
 
 
 @dataclass(frozen=True)
+class TaxRecord:
+    """What one business property tax account says about the kind of business at its address (descriptions.py)."""
+
+    place_id: str
+    place_name: str
+    street: str
+    city: str | None
+    county: str
+    industry_code: str                      # the county's code for the kind of business (NAICS, the standard list of kinds)
+    document_number: str | None             # the company, on a CONFIRMED link only
+    source_url: str
+    citation: str
+    fetched_at: datetime
+    fetched_at_is_approximate: bool
+
+
+TAX_RECORD_COLUMNS = tuple(TaxRecord.__dataclass_fields__)
+
+
+@dataclass(frozen=True)
 class Site:
     """One site, with every record that lists it. The first record is the one whose name and address a page shows."""
 
@@ -92,6 +112,7 @@ class Site:
     has_position: bool = False              # True when `miles` is from a position on record, and False when it is from the middle of the site's ZIP code. Only the first can make a site the nearest
     near: bool = False                      # in the typed ZIP code or city, or near the typed ZIP code (Typed.step)
     here: bool = False                      # at the typed house number and street, in whatever town: a mistyped ZIP code must not hide it
+    on_road: bool = False                   # on the typed road, when no house number was typed with it, and in or near the typed place when there is one: every town has a MAIN ST
 
     def first(self, name: str) -> str:
         """The first of the records that has this field, or ""."""
@@ -118,13 +139,16 @@ class Found:
 
 
 class PlacesBackend(Protocol):
-    """Anything that can answer the five questions about sites. The first three give at most MOST_SITES records, the ones in the typed ZIP code or city before the others."""
+    """Anything that can answer the questions about sites. The first three give at most MOST_SITES records, the ones in the typed ZIP code or city before the others."""
 
     def named(self, words: list[str], city: str, zip_code: str) -> list[Place]: ...                    # the places whose name holds every one of these words
     def of_companies(self, document_numbers: list[str], city: str, zip_code: str) -> list[Place]: ...
     def at_house_number(self, house_number: str, words: list[str]) -> list[Place]: ...                 # those whose street has at least one of these words. More may come back: sites_at() decides
     def companies(self, document_numbers: list[str]) -> list[Company]: ...
     def middles(self, zip_codes: list[str], city: str) -> dict[str, tuple[float, float]]: ...          # the middle of each ZIP code, and of the city under ""
+    def tells_kinds(self) -> bool: ...                                                                 # whether the stores table holds the kinds of business. A database loaded before Dec 2026 does not
+    def tax_records(self, document_number: str, house_number: str, zip_code: str) -> list[TaxRecord]: ...   # the company's own, and those without a company at this house number and ZIP code
+    def tax_records_named(self, name_keys: list[str]) -> list[TaxRecord]: ...                          # those with one of these very names
 
 
 # --- Names ---------------------------------------------------------------------------------------
@@ -221,6 +245,11 @@ class Reading:
         return all(not one or not two or one == two for one, two in ((self.kind, other.kind), (self.direction, other.direction)))
 
     def agrees(self, other: "Reading") -> bool:
+        """Word by word, or letter by letter: RACETRACK is RACE TRACK. Digits are never run together, because 1 17 is not 11 7."""
+        one, two = "".join(self.name), "".join(other.name)
+        return self.agrees_by_words(other) or one == two and one.isalpha() and self.fits(other)
+
+    def agrees_by_words(self, other: "Reading") -> bool:
         return len(self.name) == len(other.name) and all(map(same_word, self.name, other.name)) and self.fits(other)
 
 
@@ -267,7 +296,7 @@ def at_typed_address(streets: Iterable[str], typed: Road) -> set[str]:
     lines = {street for street in streets if typed.number and road_on_record(street).number == typed.number}
     for reading in (typed.whole, *reversed(typed.others)):
         if found := {street for street in lines if road_on_record(street).whole.agrees(reading)}:
-            return found
+            return {street for street in found if road_on_record(street).whole.agrees_by_words(reading)} or found      # LAKEVIEW DR before LAKE VIEW DR, when both have the number
     return set()
 
 
@@ -407,6 +436,18 @@ class Typed:
             return 1 if site.miles is not None and site.miles <= NEAR_MILES else 2
         return 1 if self.holds(site) else 2
 
+    def has_on_its_road(self, company: Company) -> bool:
+        """True when a principal address is on a road that was typed without a house number, and in the typed place or within NEAR_MILES of it: every town has a MAIN ST."""
+        if not on_the_road(principal_lines(company), self.street):
+            return False
+        zip5 = (company.principal_zip or "")[:5]
+        if not self.is_given or (zip5 == self.zip_code if self.zip_code else same_city(self.city, company.principal_city)):
+            return True
+        if not zip5:                                       # "" is the key of the typed city, and an address with no ZIP code is nowhere
+            return False
+        miles = miles_between(self.middles.get(self.zip_code) or self.middles.get(""), self.middles.get(zip5))
+        return miles is not None and miles <= NEAR_MILES
+
     def names_the_town(self, site: Site) -> bool:
         """True when a town on record is the typed city or begins with it, however far. It decides which companies and businesses a page shows, as search.city_matches does for a head office, and in_the_city() decides which of one company's sites comes first."""
         return bool(self.city.strip()) and any(city_matches(self.city, record.city) for record in site.records)
@@ -435,19 +476,21 @@ def streets_as_typed(places: list[Place], typed: Typed, typed_road: Road) -> set
 
 
 def nearest_first(places: list[Place], typed: Typed, sign: Sign = Sign(())) -> list[Site]:
-    """The sites of these records: one at the typed address first, in the typed unit before the others there, then the ones by the typed name when a `sign` is given, then the ones in the typed ZIP code or city, then the nearest. With no place typed, by city and street."""
+    """The sites of these records: one at the typed address first, in the typed unit before the others there, then the ones by the typed name when a `sign` is given, then the ones on a road typed without a house number, then the ones in the typed ZIP code or city, then the nearest. With no place typed, by city and street."""
     (line, unit), sign = split_unit(typed.street), sign.for_order()
     here = streets_as_typed(places, typed, road(line))
+    on_road = on_the_road({place.street for place in places}, line)
 
     def seen(site: Site) -> Site:                          # the site with what the typed place says about it
         placed = [record for record in site.records if record.latitude is not None and record.longitude is not None]
         by_zip = placed or [record for record in site.records if record.zip5] or site.records      # a neighbor's ZIP code (ruling R36) says nothing beside the site's own
         site = replace(site, miles=min((miles for miles in map(typed.miles, by_zip) if miles is not None), default=None), has_position=bool(placed))
-        return replace(site, near=typed.step(site) < 2, here=any(record.street in here for record in site.records))
+        near = typed.step(site) < 2
+        return replace(site, near=near, here=any(record.street in here for record in site.records), on_road=(near or not typed.is_given or site.miles is not None and site.miles <= NEAR_MILES) and any(record.street in on_road for record in site.records))
 
     def order(site: Site) -> tuple:
         other_unit = site.here and bool(unit_key(unit)) and all(unit_key(record.unit) != unit_key(unit) for record in site.records)
-        return (not site.here, other_unit, min(map(sign.fit, site.records)), typed.step(site), site.miles is None, site.miles or 0,
+        return (not site.here, other_unit, min(map(sign.fit, site.records)), not site.on_road, typed.step(site), site.miles is None, site.miles or 0,
                 not site.first("city"), site.first("city"), site.records[0].street, site.records[0].place_id)
 
     return sorted(map(seen, merge(places)), key=order)
@@ -497,7 +540,7 @@ def with_sites(backend: PlacesBackend, pool: list[Candidate], business_name: str
     if reorder:
         again = reorder(ordered)
         ordered, by_location = again.pool, again.by_location
-        if place_compared(city, zip_code, street):
+        if place_compared(city, zip_code, street) or whole_road(street):
             ordered = fitting_first(backend, Found(ordered, {}, by_name={number: tuple(found) for number, found in by_company.items()}, measured_from=typed.measured_from), business_name, city, zip_code, street)
     shown = [candidate.company.document_number for candidate in ordered[:SHORTLIST_SIZE]]
     of_shown = backend.of_companies(shown, city, zip_code) if shown else []
@@ -667,6 +710,20 @@ def named_road(street: str) -> tuple[Reading, ...]:
     return tuple(reading for reading in (line.whole, *line.others) if reading.kind not in ("", "PLZ", "SQ") or any(map(WHOLE_NAME.fullmatch, reading.name)))
 
 
+def whole_road(street: str) -> Reading | None:
+    """A typed line that is a road from its first word to its last, without a house number, or None. MAIN STREET is one, and in MAIN STREET GRILL a word is left over."""
+    if road(split_unit(street)[0]).number:
+        return None
+    whole = road(split_unit("1 " + LEADS_TO_A_ROAD.sub("", street.strip()))[0]).whole
+    return whole if whole.kind not in ("", "PLZ", "SQ") or whole.name and WHOLE_NAME.fullmatch(whole.name[-1]) else None
+
+
+def on_the_road(streets: Iterable[str], street: str) -> set[str]:
+    """Which of these lines of records are on a road typed without a house number, with the whole of its name: A1A BEACH BLVD is not A1A, and PARK PLACE BLVD is not PARK PL. on_typed_street() also takes the shorter ways to read a line."""
+    typed = whole_road(street)
+    return {line for line in streets if typed and road_on_record(line).whole.agrees(typed)}
+
+
 def on_typed_street(streets: Iterable[str], street: str) -> set[str]:
     """Which of these lines of records are on the typed street: at_typed_address() for a line with a house number, and the road's name alone for one without."""
     if (typed := road(split_unit(street)[0])).number:
@@ -751,6 +808,17 @@ def place_that_fits(found: Found, candidate: Candidate, fit: Fit, city: str = ""
     towns = [candidate.company.principal_city, candidate.trade_name and candidate.trade_name.mailing_city]
     towns += [record.city for site in found.sites.get(number, ()) + found.by_name.get(number, ()) for record in site.records]
     return "city" if any(same_city(city, town) for town in towns if town) else "area"
+
+
+def zip_on_no_record(found: Found, candidate: Candidate, zip_code: str) -> bool:
+    """True when a ZIP code was typed, every one on record for this company is another, and none of its locations is near the typed one.
+
+    A company with no ZIP code on record gives nothing to compare, so the answer is False.
+    """
+    number, trade = candidate.company.document_number, candidate.trade_name
+    sites = found.sites.get(number, ()) + found.by_name.get(number, ()) + found.unlisted.get(number, ())
+    on_record = {(code or "")[:5] for code in (candidate.company.principal_zip, trade and trade.mailing_zip, *(record.zip5 for site in sites for record in site.records))} - {""}
+    return bool(zip_code and on_record) and zip_code not in on_record and not (found.measured_from == zip_code and any(site.near for site in sites))
 
 
 def names_an_area(place: str) -> bool:
@@ -872,6 +940,7 @@ class AtAddress:
     in_unit: tuple[Site, ...] = ()          # the sites on record in that unit
     others: tuple[Site, ...] = ()           # every other site at the address, in the order of their units
     left_out: tuple[Site, ...] = ()         # the sites whose company is not active, which a page counts and does not list (without_inactive)
+    measured_from: str = ""                 # what a site is near to, as in Found
 
 
 def words_on_record(line: str) -> list[str]:
@@ -919,7 +988,7 @@ def sites_at(backend: PlacesBackend, street: str, city: str = "", zip_code: str 
         return (not site.first("unit"), not digits, int(digits or 0), site.first("unit"), site.records[0].place_name, site.records[0].place_id)
 
     in_unit = tuple(site for site in sites if unit_key(unit) and any(unit_key(record.unit) == unit_key(unit) for record in site.records))
-    return AtAddress(unit, in_unit, tuple(sorted((site for site in sites if site not in in_unit), key=by_unit)))
+    return AtAddress(unit, in_unit, tuple(sorted((site for site in sites if site not in in_unit), key=by_unit)), measured_from=typed.measured_from)
 
 
 def companies_of(backend: PlacesBackend, sites: tuple[Site, ...]) -> dict[str, Company]:
@@ -934,7 +1003,7 @@ def without_inactive(at: AtAddress, companies: dict[str, Company]) -> AtAddress:
         return not site.document_number or site.document_number in companies and companies[site.document_number].status_code == "A"
     in_unit, others = tuple(filter(stays, at.in_unit)), tuple(filter(stays, at.others))
     left_out = tuple(site for site in at.in_unit + at.others if not stays(site))
-    return AtAddress(at.unit, in_unit, others, left_out)
+    return AtAddress(at.unit, in_unit, others, left_out, at.measured_from)
 
 
 def address_order(active: tuple[Company, ...], at: AtAddress) -> list[str]:
@@ -954,6 +1023,11 @@ def place_from_row(row) -> Place:
     return Place(*values)
 
 
+def tax_record_from_row(row) -> TaxRecord:
+    *values, fetched_at, is_approximate = row
+    return TaxRecord(*values, fetched_at.astimezone(timezone.utc), is_approximate)
+
+
 def spellings_of(city: str) -> list[str]:
     """A typed city as the records may write it: ST JOHNS, ST. JOHNS and SAINT JOHNS."""
     saint = city_key(city)
@@ -961,7 +1035,7 @@ def spellings_of(city: str) -> list[str]:
 
 
 def fitting_first(backend: PlacesBackend, found: Found, business_name: str, city: str, zip_code: str, street: str) -> list[Candidate]:
-    """The list with the companies in front that fit the typed name and place (label_group). Inside a group the order stays.
+    """The list with the companies in front that fit the typed name and place (label_group). Inside a group the order stays, but for a typed road (on_the_road_first) and for companies that share a registration (nearest_of_one_registration).
 
     This decides who is among the few a page shows. The page then asks label_group() once more
     with the labels it prints, so its order and its labels can't tell two stories.
@@ -969,7 +1043,8 @@ def fitting_first(backend: PlacesBackend, found: Found, business_name: str, city
     numbers = [candidate.company.document_number for candidate in found.pool if candidate.company.status_code == "A"]
     places = backend.of_companies(numbers, city, zip_code) if numbers else []
     sites: dict[str, tuple[Site, ...]] = {}
-    for site in nearest_first(places, place_typed(backend, places, city, zip_code, street), Sign.read(business_name)):
+    typed = place_typed(backend, places, city, zip_code, street)
+    for site in nearest_first(places, typed, Sign.read(business_name)):
         sites[site.document_number] = sites.get(site.document_number, ()) + (site,)
     read = replace(found, sites=sites)
     fits = what_fits(read, business_name, city, zip_code, street)
@@ -977,11 +1052,99 @@ def fitting_first(backend: PlacesBackend, found: Found, business_name: str, city
     def group(candidate: Candidate) -> int:
         fit = fits[candidate.company.document_number]
         return label_group((fit.name, place_that_fits(read, candidate, fit, city, zip_code, street)), candidate, business_name)
-    return sorted(found.pool, key=group)
+    in_front = on_the_road_first(backend, sorted(found.pool, key=group), group, read, typed, business_name)
+    return nearest_of_one_registration(in_front, group, read, typed, business_name) if len(places) < MOST_SITES else in_front      # with some of the sites unread, nobody can say which is the nearest
+
+
+def letters_of(name: str) -> str:
+    """A name without its legal ending and its spaces: V PIZZA, LLC and "vpizza" are one."""
+    return core_key(name).replace(" ", "")
+
+
+def on_the_road_first(backend: PlacesBackend, ordered: list[Candidate], group: Callable[[Candidate], int], found: Found, typed: Typed, business_name: str) -> list[Candidate]:
+    """The list with the ones on a road typed without a house number first, among the active companies that go by exactly the typed name (decision d63).
+
+    Each owner of a chain's restaurants is a company, and then the name says nothing about which
+    is meant, but the road does. The companies by the name trade places inside their group, and
+    nobody else moves. A location by the typed name counts, and so does the principal address.
+    """
+    letters, sign = letters_of(business_name), Sign.read(business_name)
+    if not letters or not whole_road(typed.street):
+        return ordered
+
+    def sites_by_the_name(candidate: Candidate) -> list[Site]:
+        return [site for site in found.sites.get(candidate.company.document_number, ()) if min(map(sign.fit, site.records)) < 2]
+
+    def goes_by_it(candidate: Candidate) -> bool:
+        names = [candidate.company.entity_name, *([candidate.trade_name.trade_name] if candidate.trade_name else [])]
+        sites = found.sites.get(candidate.company.document_number, ()) + found.by_name.get(candidate.company.document_number, ())
+        return letters in map(letters_of, names) or any(record.name_key.replace(" ", "") == letters for site in sites for record in site.records)     # name_key has no store number
+
+    alike: dict[int, list[int]] = {}                       # for each group, where on the list the companies by the typed name stand
+    for at, candidate in enumerate(ordered):
+        if candidate.company.status_code == "A" and goes_by_it(candidate):
+            alike.setdefault(group(candidate), []).append(at)
+    tied = [at for places in alike.values() if len(places) > 1 for at in places]
+    offices = {(ordered[at].company.principal_zip or "")[:5] for at in tied if on_the_road(principal_lines(ordered[at].company), typed.street)} - {""}
+    missing = sorted(offices - set(typed.middles)) if typed.is_given else []
+    measured = replace(typed, middles=typed.middles | backend.middles(missing, "")) if missing else typed
+
+    def is_on_it(at: int) -> bool:
+        return any(site.on_road for site in sites_by_the_name(ordered[at])) or measured.has_on_its_road(ordered[at].company)
+
+    again = list(ordered)
+    for places in alike.values():
+        for at, best in zip(places, sorted(places, key=lambda at: not is_on_it(at)) if len(places) > 1 else places):      # sorted() keeps equals in order
+            again[at] = ordered[best]
+    return again
+
+
+STEP_MILES = 5                                             # distances are compared in steps this long, because a ZIP code's middle says no more than that
+
+
+def nearest_of_one_registration(ordered: list[Candidate], group: Callable[[Candidate], int], found: Found, typed: Typed, business_name: str) -> list[Candidate]:
+    """The list with the nearest location first among active companies that share one registration of the typed name (decision d65). They trade places inside their group, and nobody else moves.
+
+    Five companies can own one registration of V PIZZA. It has one mailing address, so the score
+    saw all five equally near to the typed place, and a shop 15 miles away stood above one 7
+    miles away. Their locations by that name tell them apart: those with one in the typed place
+    come first, then the others in steps of STEP_MILES.
+
+    Nothing else moves a company. An owner's gas station or head office doesn't say where the
+    pizza is, so a company with no location by the name stays where the score put it. So does
+    one whose registered name is the typed name, because it has more than the shared
+    registration to stand on. A road typed without a house number says more than a distance,
+    and leaves the list alone here.
+    """
+    letters = letters_of(business_name)
+    if not typed.is_given or not letters or whole_road(typed.street):
+        return ordered
+
+    by_zip = bool(typed.zip_code) and typed.zip_code in typed.middles      # with a city typed too, the ZIP code decides, unless Datum has no position for it
+
+    def step(candidate: Candidate) -> int | None:
+        sign = Sign.read(candidate.trade_name.trade_name)  # the typed name with the spaces of the registration
+        sites = [site for site in found.sites.get(candidate.company.document_number, ())
+                 if any(sign.fit(record) < 2 or record.name_key.replace(" ", "") == letters for record in site.records)]
+        if any(typed.step(site) == 0 if by_zip else typed.holds(site) for site in sites):
+            return 0
+        miles = min((site.miles for site in sites if site.miles is not None), default=None)
+        return None if miles is None else 1 + int(miles // STEP_MILES)
+
+    owners: dict[tuple[int, str], dict[int, int]] = {}     # for each group and registration, the step of each owner that has one, by its place on the list
+    for at, candidate in enumerate(ordered):
+        company, trade = candidate.company, candidate.trade_name
+        if company.status_code == "A" and trade and letters_of(trade.trade_name) == letters != letters_of(company.entity_name) and (near := step(candidate)) is not None:
+            owners.setdefault((group(candidate), trade.registration_number), {})[at] = near
+    again = list(ordered)
+    for steps in owners.values():
+        for at, nearest in zip(steps, sorted(steps, key=steps.__getitem__)):       # sorted() keeps equals in order
+            again[at] = ordered[nearest]
+    return again
 
 
 class PostgresPlaces:
-    """The five questions, asked of the app's database. Every value travels as a parameter."""
+    """The questions, asked of the app's database. Every value travels as a parameter."""
 
     SELECT = f"select {', '.join(PLACE_COLUMNS)} from company_places "
     TYPED_PLACE_FIRST = "order by coalesce(zip5 = %(zip_code)s, false) desc, coalesce(city = any(%(cities)s), false) desc, place_id limit %(limit)s"
@@ -989,6 +1152,12 @@ class PostgresPlaces:
     OF_COMPANIES_SQL = SELECT + f"where document_number = any(%(numbers)s) {TYPED_PLACE_FIRST}"
     AT_HOUSE_NUMBER_SQL = SELECT + "where house_number = %(house_number)s and regexp_split_to_array(upper(street), '[^A-Z0-9]+') && %(words)s::text[] order by place_id limit %(limit)s"
     COMPANIES_SQL = f"select {', '.join(COMPANY_COLUMNS)} from company_search where document_number = any(%(numbers)s) order by document_number"
+    TAX_RECORD = f"select {', '.join(TAX_RECORD_COLUMNS)} from company_places where industry_code is not null and "
+    TAX_RECORDS_SQL = TAX_RECORD + ("(document_number = %(number)s or document_number is null and house_number = %(house_number)s and zip5 = %(zip_code)s) "
+                                    "order by place_id limit %(limit)s")
+    # The first words are the shortest of the names, which each longer one holds as well, so the index name_words finds them all.
+    TAX_RECORDS_NAMED_SQL = TAX_RECORD + "string_to_array(name_key, ' ') @> string_to_array(%(shortest)s, ' ') and name_key = any(%(name_keys)s) order by place_id limit %(limit)s"
+    HAS_KINDS_SQL = "select exists (select from information_schema.columns where table_name = 'company_places' and column_name = 'industry_code')"
     MIDDLE = ("percentile_cont(0.5) within group (order by latitude), percentile_cont(0.5) within group (order by longitude) "
               "from company_places where position_from = 'record' and ")
     ZIP_MIDDLES_SQL = f"select zip5, {MIDDLE} zip5 = any(%(zip_codes)s) group by zip5"
@@ -997,6 +1166,7 @@ class PostgresPlaces:
 
     def __init__(self, conn):
         self.conn = conn                    # the connection of a search.PostgresBackend, which sets UTC
+        self.has_kinds: bool | None = None  # whether the stores table holds the kind of business. None until somebody asks
 
     def rows(self, sql: str, **values) -> list:
         """The rows of one question, asked inside a savepoint: when it fails, such as before the table is loaded, the connection can still answer the questions after it."""
@@ -1018,6 +1188,17 @@ class PostgresPlaces:
     def companies(self, document_numbers: list[str]) -> list[Company]:
         return [company_from_row(row) for row in self.rows(self.COMPANIES_SQL, numbers=document_numbers)]
 
+    def tells_kinds(self) -> bool:
+        if self.has_kinds is None:          # a merge reaches the live app before the table is loaded again
+            self.has_kinds = bool(self.rows(self.HAS_KINDS_SQL)[0][0])
+        return self.has_kinds
+
+    def tax_records(self, document_number: str, house_number: str, zip_code: str) -> list[TaxRecord]:
+        return [tax_record_from_row(row) for row in self.rows(self.TAX_RECORDS_SQL, number=document_number, house_number=house_number, zip_code=zip_code, limit=MOST_SITES)]
+
+    def tax_records_named(self, name_keys: list[str]) -> list[TaxRecord]:
+        return [tax_record_from_row(row) for row in self.rows(self.TAX_RECORDS_NAMED_SQL, name_keys=name_keys, shortest=min(name_keys, key=len), limit=MOST_SITES)] if name_keys else []
+
     def middles(self, zip_codes: list[str], city: str) -> dict[str, tuple[float, float]]:
         rows = self.rows(self.ZIP_MIDDLES_SQL, zip_codes=zip_codes) if zip_codes else []
         rows = rows + self.rows(self.CITY_MIDDLE_SQL, cities=spellings_of(city)) if city.strip() else rows
@@ -1025,9 +1206,11 @@ class PostgresPlaces:
 
 
 class FakePlaces:
-    """The five questions for the tests: places and companies held in memory, and a middle for each place name. It answers as the statements above do, the limit included."""
+    """The questions for the tests: places and companies held in memory, and a middle for each place name. It answers as the statements above do, the limit included."""
 
-    def __init__(self, places: list[Place] | None = None, companies: list[Company] | None = None, middles: dict[str, tuple[float, float]] | None = None):
+    def __init__(self, places: list[Place] | None = None, companies: list[Company] | None = None, middles: dict[str, tuple[float, float]] | None = None,
+                 tax_records: list[TaxRecord] | None = None):
+        self.held_records = tax_records     # None for a database that holds no kinds of business
         self.held, self.held_companies, self.held_middles = list(places or []), list(companies or []), dict(middles or {})   # a city's middle stands under one of spellings_of(city)
 
     def typed_place_first(self, places: list[Place], city: str, zip_code: str) -> list[Place]:
@@ -1048,3 +1231,13 @@ class FakePlaces:
     def middles(self, zip_codes: list[str], city: str) -> dict[str, tuple[float, float]]:
         found = {zip_code: self.held_middles[zip_code] for zip_code in zip_codes if zip_code in self.held_middles}
         return found | {"": self.held_middles[name] for name in spellings_of(city) if name in self.held_middles}
+
+    def tells_kinds(self) -> bool:
+        return self.held_records is not None
+
+    def tax_records(self, document_number: str, house_number: str, zip_code: str) -> list[TaxRecord]:
+        """Every record without a company at this house number, whatever its ZIP code: a TaxRecord has none, and own_records() looks at the street."""
+        return [record for record in self.held_records if record.document_number == document_number or record.document_number is None and record.street.split(" ")[0] == house_number]
+
+    def tax_records_named(self, name_keys: list[str]) -> list[TaxRecord]:
+        return [record for record in self.held_records if core_key(record.place_name) in name_keys]

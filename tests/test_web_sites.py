@@ -121,7 +121,7 @@ def test_the_real_app_reads_the_locations_from_postgres(monkeypatch):
             pass
 
     opened = []
-    monkeypatch.setitem(sys.modules, "datum.extract", types.SimpleNamespace(extract_fields=None))   # the real one reads the local secrets file
+    monkeypatch.setitem(sys.modules, "datum.extract_two", types.SimpleNamespace(extract_note=None))   # the real one reads the local secrets file
     monkeypatch.setattr("anthropic.Anthropic", lambda **options: object())
     monkeypatch.setattr("psycopg.connect", always(Connection()))
     monkeypatch.setattr(web, "create_app", lambda code, extract, open_backends, **settings: opened.append(open_backends))
@@ -144,7 +144,7 @@ def test_with_no_place_typed_the_locations_stand_in_a_closed_fold_and_the_page_s
 
 def test_a_card_lists_twenty_five_other_locations_and_counts_the_rest():
     many = [fx.a_location(str(n), f"INVENTED AIR #{n}", CHAIN, f"{n} INVENTED AVE") for n in range(1, 31)]
-    text = words(cards(page_for(many, zip_code="33426").text)[0])
+    text = words(cards(page_for(many, city="Boynton Beach").text)[0])
     assert "29 other Florida locations found on record" in text and "4 more not listed here." in text
     assert text.count("Florida food store permit") == 26                   # the first and the 25 in the fold
 
@@ -926,7 +926,8 @@ def test_with_nothing_measured_the_page_calls_nothing_the_nearest():
     text = words(page_for([MIAMI], zip_code="33999").text)                                         # nothing is on record in that ZIP code, so it has no middle
     assert "No address on this page has the ZIP code 33999 on record." in text and "earest" not in text and "Location on record INVENTED AIR #2 7 Invented Ave" in text
     in_city = words(page_for([MIAMI], companies=elsewhere(), zip_code="33999", city="miami").text)       # near the city, and nowhere near a ZIP code that nobody has
-    assert "No address on this page has the ZIP code 33999 on record." in in_city and "Miami 7 Invented Ave" in in_city
+    assert "Miami 7 Invented Ave" in in_city
+    assert "No address on this page" not in in_city and "The ZIP code may be different. You typed ZIP code 33999. Its location on record is in ZIP code 33101." in in_city   # said once, on the one card
 
 
 def test_with_more_locations_than_are_read_the_card_gives_no_count_and_calls_none_the_nearest(monkeypatch):
@@ -1099,8 +1100,9 @@ def test_an_address_lists_the_typed_unit_then_the_companies_there_and_then_the_o
     assert '<span class="unseen">Location on record: </span>' in page.text   # read aloud, an address says which kind it is
     assert words(re.sub(MORE_SOURCES, "", page.text, flags=re.DOTALL)).count("INVENTED SIGN") == 1    # said on its company's card, and not a second time below
     unit, *_, last = cards(page.text)
-    assert f'<a href="/company/{CHAIN}">INVENTED AIR CONDITIONING, LLC</a>' in unit and "Active with the state" in unit
-    assert f'<p class="open-report"><a href="/company/{CHAIN}">Open the report<span class="unseen"> for INVENTED AIR CONDITIONING, LLC</span></a></p>' in unit and "open-report" not in last   # the company's name, and no token
+    link = re.search(rf'<a href="(/company/{CHAIN}\?at=0&amp;from=[^"]+)">INVENTED AIR CONDITIONING, LLC</a>', unit).group(1)
+    assert "Active with the state" in unit
+    assert f'<p class="open-report"><a href="{link}">Open the report<span class="unseen"> for INVENTED AIR CONDITIONING, LLC</span></a></p>' in unit and "open-report" not in last   # the company's name, and which location was picked
     assert 'form="sunbiz-unit-1"' in unit and 'id="sunbiz-unit-1"' in unit   # its own form, so two links to one company never share an id
     in_view, fold = unit.split('<details class="fold more-sources">')
     assert "Sources Florida food store permit 9001 ↗ Fetched Dec 24, 2026 Florida Division of Corporations (Sunbiz) record, document number T26000000001 ↗ Fetched about Oct 22, 2026" in words(in_view)

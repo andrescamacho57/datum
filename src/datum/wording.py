@@ -232,6 +232,8 @@ def license_more_text(count: int) -> str:
 
 # --- The names a company is registered to trade under (leg J1) ---------------------------
 TRADE_NAMES_LABEL = "Also registered to trade under"
+MORE_TRADE_NAMES_ONE = "1 more registered trade name"            # the fold under the first few: Walmart's company has 279
+MORE_TRADE_NAMES_MANY = "{count} more registered trade names"
 # Andres's words of Dec 17, 2026. A report shows the trade names whose registration is active, had not passed its
 # expiration date when Datum read the state's list (decision d51), and names its company by the company's own document number, each
 # linked to the state's search page with its registration number (ruling R9). It says what the register says and
@@ -430,6 +432,9 @@ MATCH_CAUTIONS = {
 MAY_BE_DIFFERENT = {(True, False): "The street may be different.", (False, True): "The city may be different.", (True, True): "The address may be different."}
 DIFFERENT_PRINCIPAL = "You typed {typed}. The state has {recorded}."
 DIFFERENT_LOCATION = "You typed {typed}. Its location on record is at {recorded}."
+DIFFERENT_LOCATION_ZIP = "You typed {typed}. Its location on record is in {recorded}."
+ZIP_MAY_BE_DIFFERENT = "The ZIP code may be different."
+A_ZIP_CODE = "ZIP code {zip_code}"
 CHECK_THE_STREET = "Check the street."             # the record's street line is one that a card may not print (question Q140), so there is nothing to put beside the typed one (decision d49)
 STREET_IN_REPORT = "You typed {typed}. The full principal address is in the report."
 STREET_BELOW = "You typed {typed}. The full principal address is further down this page."      # the same line, on the report itself
@@ -472,6 +477,8 @@ NAMES_COUNTY = "with {county} as its county"
 CARD_PLACE_BY_TRADE = "The place matches through its trade name, which was registered {registered}."
 CARD_PLACE_BY_SITE = "The place matches through another location on record."
 CARD_NAME_BY_SITE = "The name matches through {name}, a location on record."
+CARD_NAME_BY_TRADE = "The name matches through {name}, a registered trade name."
+CARD_SIMILAR_BY_TRADE = "The similar name is {name}, a registered trade name."
 CARD_SIMILAR_BY_SITE = "The similar name is {name}, a location on record."
 MATCHING_RULES_LINK = "Read the matching rules"
 YOU_TYPED = "You typed {fields}."
@@ -635,6 +642,8 @@ SEARCH_HINT = "A business name with its city or ZIP code works best. No name? Ty
 # begins with a house number, when the note names no business. The ZIP code joined it on Dec 25, 2026: the search has read one
 # since the day before (question Q105), the search box did not say so, and Andres asked to tell people "very simply" that a place helps.
 SEARCH_BUTTON = "Search"
+SEARCH_AGREE = ("By searching, you agree to our ", "terms", ". Check the official record before you rely on it.")
+# Decision d61: beside every Search button, because a link at the bottom of a page alone may bind nobody. The middle part is the link to /terms.
 SEARCH_AGAIN = "Search again"
 SHORTLIST_HEADING = "Which company do you mean?"
 ONE_COMPANY_HEADING = "Is this the company you mean?"
@@ -780,6 +789,7 @@ IDENTIFIED_BY_ADDRESS = "from {fields} · found by its principal address on reco
 # and never have to be typed, and round 3 of leg D4's review had replaced every other restatement.
 # So the line says only how the company was found and picked, and identified_by_address_text()
 # follows it with ADDRESS_COMPARED itself, the one description.
+IDENTIFIED_BY_LOCATION = "from {fields} · chosen by the user from the locations on record listed for that address."
 ADDRESS_OTHERS_ONE = "1 other active company was listed with it."
 ADDRESS_OTHERS_MANY = "{count} other active companies were listed with it."
 # Rule W7 for an address: every company on the list matched equally, so the report of whichever
@@ -825,6 +835,7 @@ ORDINAL_ENDINGS = frozenset({"ST", "ND", "RD", "TH"})          # 1ST, 2ND, 3RD, 
 # page says which one is nearest, and a number of miles would look measured from the reader's door.
 LABEL_COMPANY = "Company"
 SITE_HERE = "On record at the house number and street you typed"
+SITE_ON_ROAD = "On record on a street with the name you typed"
 SITE_IN_ZIP = "In ZIP code {zip_code}"
 SITE_NEAREST = "Nearest location on record to {place}"
 SITE_NEAR = "In or near {place}"
@@ -836,6 +847,10 @@ SITE_ZIP_FROM = {
 }
 # Ruling R35: a record of the location leaves its ZIP code out, and Datum took it from another official record. The page says which. A ZIP code
 # that other businesses' records give the same address ("same_address") is not here: it helps to find the location, and is not shown, because its record is not on the page.
+WHICH_ONE_ZIP = "This company has locations by the name you typed at {count} addresses in ZIP code {zip_code}. Which one do you mean?"
+WHICH_ONE_ROAD = "This company has locations by the name you typed at {count} addresses on a street with the name you typed. Which one do you mean?"
+WHICH_ONE_MORE = "Not in this list: {count} more."
+# The count is this one company's: another company on the page can run stores by the same name. An address and not a location is counted: a store and the pharmacy inside it are two records and one place to go (decision d64).
 SITES_ONE = "1 Florida location found on record"
 SITES_MANY = "{count} Florida locations found on record"
 OTHER_SITES_ONE = "1 other Florida location found on record"
@@ -880,11 +895,52 @@ TOO_MANY_PRINCIPAL_HERE = "Too many companies have a matching principal address 
 TOO_MANY_PRINCIPAL_ADD_A_NAME = "Add the business's name to find one."   # only for a note that gave no name
 
 
-def site_label(here: bool, in_zip: bool, near: bool, nearest: bool, zip_code: str, measured_from: str) -> str:
-    """What a card says about the first of a company's locations. `nearest` is True when no other one is nearer and every one could be placed, and `measured_from` is the typed place that distances were measured from, "" when there was none."""
+# --- What a company is ("This company trades as Sinsations. The county tax record lists it as a bar or nightclub.") ---
+# Each sentence names the record that says so, because a county can have the kind of business wrong: about 1 in 20 do not fit what the web says
+# (docs/access/tax-roll.md). What the record says is then still told truly. The words for a kind are in business_kinds.csv.
+ABOUT_IS = "This company is {one}, according to {source}."
+ABOUT_RUNS = "This company runs {many} in Florida, according to {source}."
+ABOUT_TRADES_AS = "This company trades as {trade_name}, {one}, according to {source}."
+ABOUT_TRADES_AS_AND_RUNS = "This company trades as {trade_name} and runs {many} in Florida, according to {source}."
+# When no name says what the business does, the county's record is the only one that does, so the sentence is about the record.
+ABOUT_LISTED = "The county tax record lists this company as {one}."
+ABOUT_LISTED_TRADES_AS = "This company trades as {trade_name}. The county tax record lists it as {one}."
+ABOUT_BRAND = "This company trades as {trade_name}. County tax records list {brand} as {one}."
+ABOUT_TAX_RECORD = "its county tax record"
+ABOUT_TAX_RECORDS = "its county tax records"
+ABOUT_LICENSE = "its state contractor license"
+ABOUT_LICENSES = "its state contractor licenses"
+ABOUT_DETAIL = "The record's code for the kind of business is {code}. The official list calls it \"{title}\". A code can be wrong or out of date."
+ABOUT_BRAND_CITATION = "{count} business property tax accounts under the name {brand}"
+ABOUT_RECORDS_CITATION = "{count} business property tax accounts of this company, one of them {citation}"
+ABOUT_LICENSES_CITATION = "Florida DBPR licenses {numbers}"
+FOLD_ABOUT = "The record that says so"
+
+
+def about_text(one: str, many: str, trade_name: str = "", several: bool = False, brand: str = "", licenses: int = 0, name_agrees: bool = True) -> str:
+    """The sentence on what a company is. `several` is True when its records are of places in more than one town, `brand` is set when the records are of other stores by its trade name,
+    `licenses` is how many contractor licenses say it, when no tax record does, and `name_agrees` is False when the code alone says it."""
+    trade_name = title_case(trade_name)
+    if brand:
+        return ABOUT_BRAND.format(trade_name=trade_name, brand=title_case(brand), one=one)
+    runs = bool(many) and several           # a firm, such as a contractor, is one business wherever it works. The records are of Florida's counties alone
+    if runs:
+        sentence = ABOUT_TRADES_AS_AND_RUNS if trade_name else ABOUT_RUNS
+    elif name_agrees:
+        sentence = ABOUT_TRADES_AS if trade_name else ABOUT_IS
+    else:
+        sentence = ABOUT_LISTED_TRADES_AS if trade_name else ABOUT_LISTED
+    source = ABOUT_TAX_RECORDS if runs else ABOUT_TAX_RECORD if not licenses else ABOUT_LICENSE if licenses == 1 else ABOUT_LICENSES
+    return sentence.format(one=one, many=many, trade_name=trade_name, source=source)
+
+
+def site_label(here: bool, in_zip: bool, near: bool, nearest: bool, zip_code: str, measured_from: str, on_road: bool = False) -> str:
+    """What a card says about the first of a company's locations. `on_road` is True when it is on the typed street, and no house number was typed. `nearest` is True when no other one is nearer and every one could be placed, and `measured_from` is the typed place that distances were measured from, "" when there was none."""
     place = (f"ZIP code {measured_from}" if measured_from == zip_code else title_case(measured_from)) if measured_from else ""
     if here:
         return SITE_HERE
+    if on_road:
+        return SITE_ON_ROAD
     if in_zip:
         return SITE_IN_ZIP.format(zip_code=zip_code)
     if place and nearest and (zip_code or not near):       # in a typed city the first is one of several, so it is not called the nearest
@@ -1140,6 +1196,22 @@ def address_tried_text(zip_given: bool) -> str:
     return f"{NO_COMPANY_FOUND_SO_ADDRESS} {ADDRESS_ZIP_NOT_COMPARED}" if zip_given else NO_COMPANY_FOUND_SO_ADDRESS
 
 
+# A note that names the business that pays and another one at the job site (review of Dec 26, 2026). Until then the page showed the job site and said nothing of the other.
+WHICH_BUSINESS_HEADING = "Which business should Datum check?"
+WHICH_BUSINESS = "Datum read one name for who pays and one for the job site, and it checks one at a time."
+LABEL_PAYER = "Who pays"
+LABEL_JOB_SITE = "Job site"
+CHECK_THIS_BUSINESS = "Check this business"
+PAYER_SEARCHED = "This search is for who pays."
+JOB_SITE_READ = "Datum read the job site as {address}."
+PAYER_ADDRESS_READ = "Datum read the address of who pays as {address}."
+JOB_SITE_SEARCHED = "This search is for the job site."
+PAYER_NOT_READ = "Datum read no business name for who pays. If a business pays, search for its name to check it."
+
+
+NAME_NOT_FOUND = "No company with a name close to \"{business_name}\" was found. This company is here by its address alone. Check that this is the company you mean."
+
+
 def nobody_found_text(address_tried: bool, too_many_there: bool = False, city_given: bool = False) -> str:
     """What a page says when a name search lists nobody, and the address in the note, if one was tried, lists nobody either.
 
@@ -1165,6 +1237,16 @@ def only_inactive_text(active: int, inactive: int) -> str:
 def address_not_found_text(house_number: str, city_given: bool) -> str:
     """The sentences for an address search that matched nobody: "No company matches.", the one description of the comparison, and what to check."""
     return (ADDRESS_NOT_FOUND_IN_CITY if city_given else ADDRESS_NOT_FOUND).format(compared=address_compared_text(house_number, city_given))
+
+
+def naming_the_trade_name(text: str, name: str) -> str:
+    """A sentence about "its trade name" with that name in it, for a card whose pill doesn't say it."""
+    return re.sub("([Ii]ts trade name)", lambda found: f"{found[1]} {name}", text, count=1)
+
+
+def identified_by_location_text(street: str, city: str, zip_code: str) -> str:
+    """The identification line of a company opened from a location on an address page. It never says that the principal address matched, because that is not what led there."""
+    return IDENTIFIED_BY_LOCATION.format(fields=", ".join(name_typed("", city, street, zip_code)[1:]))   # [1:]: no business name was typed
 
 
 def identified_by_address_text(street: str, city: str, others_listed: int, house_number: str) -> str:
