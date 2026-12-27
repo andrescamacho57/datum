@@ -90,6 +90,14 @@ def test_a_city_with_two_spellings_is_one_city_in_a_name(typed, registered, city
     assert split(typed, companies=[], places=[roma, place("6", registered, None, city="TAMPA")]) == (typed, "")
 
 
+def test_a_name_stays_whole_when_the_company_by_the_rest_of_it_is_in_that_city():
+    """The search already puts it first, and with the city taken off another one that trades under the name can pass it."""
+    home, shop = company("H1", "QUILLIX PAINT AND BODY LLC", city="OCALA", zip_code="34470"), replace(SHOP, place_name="QUILLIX PAINT AND BODY LLC", name_key="QUILLIX PAINT BODY", document_number="H1")
+    assert split("Quillix Paint Body Ocala", companies=[home], places=[shop]) == ("Quillix Paint Body Ocala", "")
+    for other in (replace(home, principal_city="TAMPA"), replace(home, status_code="I"), replace(home, entity_name="QUILLIX PAINT AND BODY SHOP LLC")):
+        assert split("Quillix Paint Body Ocala", companies=[other], places=[shop]) == ("Quillix Paint Body", "Ocala")
+
+
 def test_after_a_while_no_other_way_to_split_is_tried(monkeypatch):
     clock = iter([0.0, towns.ROAD_SECONDS + 1])
     monkeypatch.setattr(towns.time, "monotonic", lambda: next(clock))
@@ -150,6 +158,16 @@ def test_a_company_at_the_typed_address_is_not_passed():
         assert "Is this the company you mean?" in words(page.text) and "TEAM QUILLIX FERN" in words(page.text)
 
 
+@pytest.mark.parametrize("name", ["QUILLIX OCALA", "QUILLIX OF OCALA"])
+def test_a_trade_name_of_the_name_and_the_city_keeps_its_place_too(name):
+    owner = company("S2", "FERN COMMUNITY HOLDINGS INC", city="OCALA", zip_code="34470")
+    trade = TradeName(document_number="S2", trade_name=name, registration_number="X26000900009", status="active", filed_date=date(2024, 1, 1), expiration_date=date(2031, 1, 1),
+                      source_url="https://dos.sunbiz.org/ficinam.html", fetched_at=owner.fetched_at, fetched_at_is_approximate=False)
+    pool = rank([SMALL, CHAIN], "Quillix", "Ocala", limit=None, trade_names=[(owner, trade)])
+    there = with_sites(FakePlaces([SHOP], [owner, SMALL, CHAIN], MIDDLES), pool, "Quillix", "Ocala", "", reorder=Reordered)
+    assert order(there)[:2] == ["S2", "T1"] and not passed_by_a_namesake("S2", there, "Quillix", "Ocala", "")
+
+
 def test_nobody_moves_without_one_active_company_registered_under_the_typed_name():
     twin, closed = company("T2", "QUILLIX INC"), replace(CHAIN, status_code="I")
     for companies in ([SMALL, CHAIN, twin], [SMALL, closed], [SMALL]):
@@ -162,8 +180,8 @@ def test_nobody_moves_without_one_active_company_registered_under_the_typed_name
 def test_the_groups_of_the_labels_stay_in_their_order_behind_the_chain():
     there = found([SMALL, CHAIN], [SHOP])
     small, chain = (next(one for one in there.pool if one.company.document_number == number) for number in ("S1", "T1"))
-    groups = [group_with_namesake(label, small, "Quillix", there, "T1") for label in ((True, True), (True, "city"), (True, False))]
-    assert group_with_namesake((True, False), chain, "Quillix", there, "T1") < groups[0] < groups[1] < groups[2]
+    groups = [group_with_namesake(label, small, "Quillix", "Ocala", there, "T1") for label in ((True, True), (True, "city"), (True, False))]
+    assert group_with_namesake((True, False), chain, "Quillix", "Ocala", there, "T1") < groups[0] < groups[1] < groups[2]
 
 
 def test_the_page_reads_the_city_and_puts_the_chain_first():
