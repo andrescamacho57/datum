@@ -103,7 +103,7 @@ from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_secon
 from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, about_company, address_candidate_for_page, address_counts, candidate_for_page, chosen_locations, has_zip, left_out_counts, location_in_front, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_other_zip, with_reasons, zip_at_address
 from datum.roads import road_out_of_name
 from datum.search import AddressMatches, Company, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, match_level, name_or_zip_code, search_kind, search_pool, shortlist, trade_name_evidence
-from datum.shops import shop_list, shops_for_page, why_at_the_address
+from datum.shops import best_first, shop_list, shops_for_page, why_at_the_address
 from datum.web import limits, site_text
 from datum.web.ahead import Connections, Helpers
 
@@ -695,11 +695,14 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                 picked[key] = beginning_with(picked[key.split("@")[0]], LocationInFront(label=label, site=site_for_page(site, typed_zip=zip_code)))
             return picked, {"shops": shown, "candidates": list(cards.values()), "words_read": words, "you_typed": wording.YOU_TYPED.format(fields=wording.joined(typed))}
 
-        if shops and (made := or_else(which_shop, None)):
-            return list_page(request, "shops.html", made[0], **made[1])
         # The labels are final here, so here the companies are grouped by them (decision d53), and the one that fits best goes first (decision d42).
         by_label = sorted(zip(short.levels, listed), key=lambda pair: label_group(said[pair[1].company.document_number], pair[1], business_name))
         in_order = sorted(by_label, key=lambda pair: pair[1].company.document_number != alone)
+        if shops and not alone:             # the shops may not hide a company that this list puts first
+            as_companies = [found.company.document_number for _, found in in_order]
+            shops = best_first(shops, as_companies, {number for number in as_companies if said[number] == (True, True)})
+        if shops and (made := or_else(which_shop, None)):
+            return list_page(request, "shops.html", made[0], **made[1])
         cards = [card(level, found) for level, found in in_order]
         cards = [shown.model_copy(update=about[shown.document_number]) for shown in cards]
         labels = [said[shown.document_number] for shown in cards]

@@ -19,7 +19,8 @@ shop_list() gives None when a list of companies answers better, and the page sta
   - one company runs all of them, or three and more than half: that is a chain, and its card lists its stores (d66)
   - they are no brand: most have more in their name than the typed words, and they are not one kind
     of business. A hundred unlike companies begin with FIRST COAST
-  - the company the search put first would not be on the page
+  - the company that the list of companies shows first has no shop near, or one of those whose name
+    and place both match has none (best_first). Otherwise its shop is the first row
   - one company fits the name and the place best (`alone`), unless it only looks that way: shops or
     restaurants by the name are near, no store or restaurant near is on record for it, and its registered name is not the typed one.
     LUCKY LANE, INC. registered a Chick-fil-A name from an office in the typed ZIP code, five shops are around it
@@ -80,6 +81,7 @@ class Shops:
     not_shown: int = 0                      # how many more are near
     all_read: bool = True                   # False when there are more records by the name than were read, so nothing may be counted
     all_farther: bool = True                # False when a shop in `farther` has no distance, or a shorter one than a row above
+    best_moved_up: bool = False             # True when the first row is there for its company and not for its distance (best_first)
     all_placed: bool = True                 # False when some shop near has no distance. The page then says nothing of the order
 
 
@@ -144,8 +146,8 @@ def by_the_brand_alone(shop: Shop, sign: Sign) -> bool:
 
 
 def usual_kind(shops: list[Shop], codes: dict[str, TaxRecord]) -> tuple[str, bool]:
-    """The first three digits of the code that most of these shops have, and whether more than half of all of them have it. A shop without a code is no proof that they are alike."""
-    kinds = Counter(kind for shop in shops for kind in {codes[record.place_id].industry_code[:3] for record in records_of(shop) if record.place_id in codes})
+    """The first four digits of the code that most of these shops have, and whether more than half of all of them have it. A shop without a code is no proof that they are alike."""
+    kinds = Counter(kind for shop in shops for kind in {codes[record.place_id].industry_code[:4] for record in records_of(shop) if record.place_id in codes})
     kind, count = kinds.most_common(1)[0] if kinds else ("", 0)
     return kind, count * 2 > len(shops)
 
@@ -295,6 +297,22 @@ def shop_list(backend: PlacesBackend, found: Found, fits: dict[str, Fit], busine
     )
 
 
+def best_first(shops: Shops, today: list[str], fitting: set[str]) -> Shops | None:
+    """The list with the shop of the best-fitting company on top, or None when the list of companies answers better.
+
+    `today` are the companies that the list of companies would show, in its order, and `fitting`
+    those of them whose name and place both match. Five shops that name nobody must not push
+    down the company that a contractor finds first today, so the first one needs a row among the
+    near shops, and so does each one that fits. The full test of Dec 27, 2026 found 43 searches
+    of 4,927 that got worse without this.
+    """
+    rows = {number: at for at, shop in reversed(list(enumerate(shops.near))) for number in shop.companies}
+    if today[0] not in rows or any(number not in rows for number in fitting):
+        return None
+    at = rows[today[0]]
+    return replace(shops, near=(shops.near[at], *shops.near[:at], *shops.near[at + 1:]), best_moved_up=at > 0)
+
+
 def why_at_the_address(shops: Shops, number: str) -> Fact | None:
     """Why a company whose name is not like the typed one is on the page: its shop is where a company that uses the brand's name said it is."""
     shop = next((shop for shop in shops.near + shops.farther if number in shop.on_its_record and shop.at_its_address), None)
@@ -344,7 +362,7 @@ def shops_for_page(shops: Shops, cards: dict[str, Card], business_name: str, cit
     place = zip_code or wording.title_case(city)
     folded = len(below) - shops.without_open
     return ShopsOnPage(
-        heading=wording.SHOPS_HEADING.format(name=business_name), lead=say(wording.SHOPS_LEAD), order=wording.SHOPS_ORDER if shops.all_placed else "",
+        heading=wording.SHOPS_HEADING.format(name=business_name), lead=say(wording.SHOPS_LEAD), order="" if not shops.all_placed else wording.SHOPS_ORDER_BEST_FIRST if shops.best_moved_up else wording.SHOPS_ORDER,
         near_heading=say(wording.SHOPS_NEAR_ZIP, zip_code=zip_code) if zip_code else say(wording.SHOPS_NEAR_CITY, city=place),
         near=tuple(near), more_line=more_line, more=tuple(more or farther),
         not_listed="" if left_out <= 0 else wording.SITES_NOT_LISTED.format(count=left_out) if shops.all_read else wording.SITES_NOT_LISTED_SOME,

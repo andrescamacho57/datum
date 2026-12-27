@@ -907,6 +907,7 @@ SHOPS_LEAD = "Pick your {shop} to see the company behind it."
 SHOPS_NEAR_ZIP = "{Shops} near {zip_code}"
 SHOPS_NEAR_CITY = "{Shops} in or near {city}"
 SHOPS_ORDER = "Closest ZIP codes first, in a straight line."
+SHOPS_ORDER_BEST_FIRST = "The closest match to your words first, then the closest ZIP codes in a straight line."
 # True for every row, because each is measured from the middle of its ZIP code to the middle of the typed one, or of the typed city (shops.in_order). It says nothing of the way from the reader's door.
 SHOPS_MORE_ONE = "1 more {shop} nearby"
 SHOPS_MORE_MANY = "{count} more {shops} nearby"
@@ -926,9 +927,9 @@ SHOP_PICK_COMPANY = "Your contract shows which one is your client."
 SHOP_NO_COMPANY = "Datum did not find which company runs this {shop}. Search for the legal name on your contract to see its report."
 SHOP_SEARCH_LEGAL_NAME = "Search for that name"
 WITHOUT_SHOP_HEADING = "Other companies with this name"
-WITHOUT_SHOP_NOTE = ("None of the {shops} above is matched to them. The address here is the one the company gave the state. It can be an office or a home. "
+WITHOUT_SHOP_NOTE = ("The address here is the one the company gave the state. It can be an office or a home. "
                      "A {shop} that opened after January 1, 2026 may not be on our lists yet.")   # the county rolls of 2026 say what was there on January 1
-# The page never says that a company has no shop on record. An unsettled record, one under another name or one past the end of the list can be its shop.
+# The page never says that a company has no shop on record, or none above. An unsettled record, one under another name one past the end of the list, or one under its legal name can be its shop.
 WITHOUT_SHOP_MORE_ONE = "1 more company uses this name"
 WITHOUT_SHOP_MORE_MANY = "{count} more companies use this name"
 WITHOUT_SHOP_MORE_SOME = "More companies use this name"
