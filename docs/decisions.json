@@ -534,5 +534,13 @@
   "why": "Andres typed Target and their ZIP code, which has no Target. The card put one store in front, and theirs waited in the fold. On Dec 26, 2026 they saw a drawing with three stores on the card and said to build it for such chains. On all the store records, 1,500 made-up searches took a chain, a ZIP code without one of its stores, and a person at the address of a random business there who means the store closest to them. That store stood on the card without a tap in 78 of 100 searches before, and in 92 of 100 with the list. For 1,500 searches with a city it was 59 before and 71 with the list.",
   "status": "Approved",
   "revisit": "When contractors still open the fold to find their store, or when Andres decides how a page shows a brand whose every store is a company of its own."
+ },
+ {
+  "id": "d67",
+  "date": "Dec 26, 2026",
+  "decision": "When several companies run the shops of one brand, the page asks which shop is meant. It lists the addresses on record by a name that begins with the typed words, in and near the typed ZIP code or city, five in view and the rest in a fold, by the straight line between the middles of the ZIP codes. Each row names its company, says \"Two companies here\", or gives the name on the record when Datum knows no company. A company stands in a row when a record of the shop has a CONFIRMED link to it, or when it uses the brand's name and gave the state the shop's address. An address that such a company gave the state is listed too when one business of the same kind is on record there under another name. Companies that use the name and have no shop in a row stand below. \"Shop\" is said of stores and restaurants, and \"location\" of anything else. The list of companies stays when one company fits name and place best, when a street or a store's number was typed, when no place was typed, when one company runs more than half of the shops near, or when the company the search put first would be missing.",
+  "why": "Andres typed V Pizza and Chick-fil-A with their ZIP code. The list of companies put an office in another town beside a shop, and the reader could not see which one was theirs. They asked for a page that shows it at a glance, several shops on one screen with the closest ones first, and approved the drawing on Dec 26, 2026, on the condition that the full test shows no search got worse.",
+  "status": "Approved",
+  "revisit": "When Andres decides what opens behind a shop without a company, and when the shops of a chain such as Chick-fil-A get their company from a new matching rule: most would then belong to one company, and the rule about more than half would bring its card back."
  }
 ]

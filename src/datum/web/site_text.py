@@ -134,6 +134,14 @@ MATCHING_SECTIONS = (
       "Not being active with the state counts against a company, but one with a closer name can still stand above an active one. The order says nothing about how good a business is.",
       "When your words may only describe a business, such as \"the painter\", Datum asks for its name. Under the question it lists only active companies that have those words as their name, or a name very close to it.")),
     # search.shortlist(): five at most, and a company known by a location can join them. The second: places.label_group(), places.only_fit() (decision d42), name_ranking.MEASURES and NOT_ACTIVE (decision d53), places.on_the_road_first() (decision d63), places.nearest_of_one_registration() (decision d65). The third: search.companies_that_go_by() (decision d50).
+    ("When Datum asks which shop you mean",
+     ("Several companies can run shops under one name. When you type such a name with a city or a ZIP code, and no company fits both best, Datum lists the shops instead of the companies. "
+      "It does so when at least two addresses in or near that place are on record under a name that begins with the words you typed, and no company is on record for more than half of them.",
+      "A row names a company for one of two reasons. A record of the shop is matched to it, or it uses the name you typed and gave the state the shop's address as its principal address. "
+      "When a company that uses the name gave the state an address with one business of the same kind, that address is listed too, also under another name. "
+      "A row without a company means that Datum did not find which one runs the shop.",
+      "The rows go by ZIP code: the straight line from the middle of the one you typed, or of the city, to the middle of the shop's. Active companies that use the name and have no shop in a row stand below them.")),
+    # shops.shop_list() (decision d67). tests/test_shops.py has a test for each sentence.
     ("What the sources and dates are",
      ("Datum reads files that the state and the counties publish. The date is the day Datum fetched the file, and \"about\" means that the day is an estimate. "
       "A change made after that day is not shown, so check the official record before you rely on it. "
