@@ -703,6 +703,7 @@ AREAS = frozenset(name_key(name) for name in """
     Panhandle, Florida Panhandle, Tampa Bay, Florida Keys, First Coast, Space Coast, Treasure Coast, Gold Coast, Emerald Coast, Nature Coast, Forgotten Coast, Suncoast
 """.split(","))
 
+LEADS_TO_IT = frozenset({"ON", "OFF", "AT", "NEAR", "BY", "ALONG", "IN", "OF"})     # "publix ON race track road": no part of the name
 LEADS_TO_A_ROAD = re.compile(r"^(?:(?:OFF|ON|AT|NEAR|BY|ALONG) (?:OF )?)+", re.IGNORECASE)   # "off Race Track Rd"
 
 
@@ -1053,7 +1054,7 @@ def fitting_first(backend: PlacesBackend, found: Found, business_name: str, city
 
     def group(candidate: Candidate) -> int:
         fit = fits[candidate.company.document_number]
-        return group_with_namesake((fit.name, place_that_fits(read, candidate, fit, city, zip_code, street)), candidate, business_name, found, namesake)
+        return group_with_namesake((fit.name, place_that_fits(read, candidate, fit, city, zip_code, street)), candidate, business_name, city, found, namesake)
     namesake = namesake_of_a_location(found, business_name, city, street)
     in_front = on_the_road_first(backend, sorted(found.pool, key=group), group, read, typed, business_name)
     return nearest_of_one_registration(in_front, group, read, typed, business_name) if len(places) < MOST_SITES else in_front      # with some of the sites unread, nobody can say which is the nearest
@@ -1064,12 +1065,18 @@ def letters_of(name: str) -> str:
     return core_key(name).replace(" ", "")
 
 
-def goes_by_exactly(found: Found, candidate: Candidate, business_name: str) -> bool:
-    """True when the typed name is a company's registered name, the trade name the search found, or the name of a location of its own, but for a legal ending."""
+def spelled_out(name: str) -> str:
+    """A name as it is compared here: without the words that lead to a place, and with the words of a city written out. CAFE OF ST. AUGUSTINE is CAFE SAINT AUGUSTINE."""
+    return " ".join(word for word in long_form(re.sub("['\u2019]", "", name)).split() if word not in LEADS_TO_IT)
+
+
+def goes_by_exactly(found: Found, candidate: Candidate, business_name: str, city: str) -> bool:
+    """True when the typed name, or the typed name and city, is a company's registered name, the trade name the search found, or the name of a location of its own, but for a legal ending. For "Quillix" and "Ocala", QUILLIX OF OCALA LLC is one."""
     names = [candidate.company.entity_name, *([candidate.trade_name.trade_name] if candidate.trade_name else [])]
     sign = Sign.read(business_name)                        # with_sites() adds sites to by_name after the order is made, some by another name. Only those by the typed name count, so the page and the order ask about the same ones
     names += [name for site in found.by_name.get(candidate.company.document_number, ()) for record in site.records if sign.fit(record) < 2 for name in (record.place_name, record.name_key)]     # name_key has no store number
-    return letters_of(business_name) in map(letters_of, names)
+    letters, with_city = letters_of(business_name), letters_of(spelled_out(f"{business_name} {city}"))
+    return any(letters_of(name) == letters or letters_of(spelled_out(name)) == with_city for name in names)
 
 
 def namesake_of_a_location(found: Found, business_name: str, city: str, street: str) -> str:
@@ -1088,10 +1095,10 @@ def namesake_of_a_location(found: Found, business_name: str, city: str, street: 
     return namesakes[0] if len(namesakes) == 1 else ""
 
 
-def group_with_namesake(label: tuple[bool, bool | str | None], candidate: Candidate, business_name: str, found: Found, namesake: str) -> int:
+def group_with_namesake(label: tuple[bool, bool | str | None], candidate: Candidate, business_name: str, city: str, found: Found, namesake: str) -> int:
     """label_group(), with room for the namesake of a location: behind the companies that fit the place and go by exactly the typed name, and in front of all others. Its label doesn't change, because no record says that the location is its own."""
     group = label_group(label, candidate, business_name)
-    if not namesake or group < 2 and goes_by_exactly(found, candidate, business_name):
+    if not namesake or group < 2 and goes_by_exactly(found, candidate, business_name, city):
         return group
     return 2 if candidate.company.document_number == namesake else 3 + group
 
@@ -1099,7 +1106,7 @@ def group_with_namesake(label: tuple[bool, bool | str | None], candidate: Candid
 def passed_by_a_namesake(alone: str, found: Found, business_name: str, city: str, street: str) -> bool:
     """True when the one company that a page would show alone has only a longer name, and the namesake of a location may be meant."""
     namesake = namesake_of_a_location(found, business_name, city, street)
-    return namesake not in ("", alone) and not any(candidate.company.document_number == alone and goes_by_exactly(found, candidate, business_name) for candidate in found.pool)
+    return namesake not in ("", alone) and not any(candidate.company.document_number == alone and goes_by_exactly(found, candidate, business_name, city) for candidate in found.pool)
 
 
 def on_the_road_first(backend: PlacesBackend, ordered: list[Candidate], group: Callable[[Candidate], int], found: Found, typed: Typed, business_name: str) -> list[Candidate]:

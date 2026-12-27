@@ -664,7 +664,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             said[found.company.document_number] = (fit.name, place_that_fits(found_sites, found, fit, city, zip_code, street) if compared else None)
         # The labels are final here, so here the companies are grouped by them (decision d53), and the one that fits best goes first (decision d42).
         namesake = or_else(lambda: namesake_of_a_location(found_sites, business_name, city, street), "")
-        by_label = sorted(zip(short.levels, listed), key=lambda pair: group_with_namesake(said[pair[1].company.document_number], pair[1], business_name, found_sites, namesake))
+        by_label = sorted(zip(short.levels, listed), key=lambda pair: group_with_namesake(said[pair[1].company.document_number], pair[1], business_name, city, found_sites, namesake))
         in_order = sorted(by_label, key=lambda pair: pair[1].company.document_number != alone)
         cards = [card(level, found) for level, found in in_order]
         cards = [shown.model_copy(update=about[shown.document_number]) for shown in cards]

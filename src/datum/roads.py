@@ -13,11 +13,10 @@ What was typed is compared and never kept (rule W6): nothing here is cached.
 
 import time
 
-from datum.places import STREET_KINDS, PlacesBackend, Reading, Sign, Typed, named_road, nearest_first, place_typed, road, split_unit, whole_road
+from datum.places import LEADS_TO_IT, STREET_KINDS, PlacesBackend, Reading, Sign, Typed, named_road, nearest_first, place_typed, road, split_unit, whole_road
 from datum.name_lookup import core_key
 from datum.search import FILLER_WORDS, SHORTLIST_SIZE, Company, everyone_by_that_name, name_key, typed_words
 
-LEADS_TO_IT = frozenset({"ON", "OFF", "AT", "NEAR", "BY", "ALONG", "IN", "OF"})     # "publix ON race track road": no part of the name
 SPELLED_OUT = {kind: max((spelling for spelling, one in STREET_KINDS.items() if one == kind), key=len) for kind in STREET_KINDS.values()}     # RD is ROAD
 MOST_ROAD_WORDS = 7                                         # NORTH DR MARTIN LUTHER KING JR BLVD
 ROAD_SECONDS = 3.0                                          # after this much time no other way to split a name is tried, and the search goes on with the name as it was read

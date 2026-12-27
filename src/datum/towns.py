@@ -5,21 +5,19 @@
 The model that reads the note can't always tell a city from the end of a name, and the same
 words came back whole one time and taken apart the next. The records can tell, as they do for a
 road (roads.py): a city is taken off the end only when a location in that city has a name that
-begins with the rest, and only when nobody's name begins with the whole or has just its words.
+begins with the rest, and only when nobody goes by the whole (stays_whole).
 
 What was typed is compared and never kept (rule W6): nothing here is cached.
 """
 
-import re
 import time
 
 from datum.name_lookup import town_key
-from datum.places import Place, PlacesBackend, Sign, letters_of
-from datum.roads import LEADS_TO_IT, ROAD_SECONDS
-from datum.search import CITY_SHORT_FORMS, FILLER_WORDS, everyone_by_that_name, long_form, name_key, typed_words
+from datum.places import LEADS_TO_IT, Place, PlacesBackend, Sign, letters_of, spelled_out
+from datum.roads import ROAD_SECONDS
+from datum.search import FILLER_WORDS, everyone_by_that_name, name_key, typed_words
 
 MOST_TOWN_WORDS = 4                                         # LAUDERDALE BY THE SEA
-SHORTENED = {word for short, long in CITY_SHORT_FORMS.items() if short not in ("JAX", "WPB") for word in (short, long)} | {"ST", "SAINT"}     # a city's words with two spellings
 
 
 def ways_to_split(text: str) -> list[tuple[str, str]]:
@@ -42,36 +40,35 @@ def begins_with(sign: Sign, place: Place) -> bool:
     return sign.fit(place) < 2 and tuple(typed_words(place.name_key)[:len(sign.words)]) == sign.words
 
 
-def spelled_out(name: str) -> str:
-    """A name as it is compared here: without the words that lead to a place, and with the words of a city written out. CAFE OF ST. AUGUSTINE is CAFE SAINT AUGUSTINE."""
-    return " ".join(word for word in long_form(re.sub("['\u2019]", "", name)).split() if word not in LEADS_TO_IT)
+def stays_whole(search_backend, places: list[Place], name: str, town: str) -> bool:
+    """True when the city has to stay in the name, or can. `places` are the ones that hold the words of the name.
 
-
-def goes_by_the_whole(search_backend, places_backend: PlacesBackend, name: str, town: str) -> bool:
-    """True when the name of a company or a location begins with the name and the city or has just their words, or when too many hold them to look at them all.
-
-    The records are asked for the words that have one spelling only: AUGUSTINE finds both ST. and
-    SAINT AUGUSTINE.
+    - Somebody's name begins with the name and the city, or has just their words.
+    - An active company by exactly the name has its office in the city: by the whole, the search
+      already puts it first.
+    - Too many companies hold the words of the name to look at them all. Those are common words.
     """
-    asked = " ".join([name, *([word for word in name_key(town).split() if word not in SHORTENED] or [town])])
     whole = spelled_out(f"{name} {town}")
 
     def goes_by_it(text: str) -> bool:
         text = spelled_out(text)
         return letters_of(text).startswith(letters_of(whole)) or sorted(typed_words(text)) == sorted(typed_words(whole))
 
-    if any(goes_by_it(text) for place in places_backend.named(list(Sign.read(asked).words), "", "") for text in (place.place_name, place.name_key)):
+    def is_at_home(company) -> bool:
+        return company.status_code == "A" and letters_of(company.entity_name) == letters_of(name) and town_key(company.principal_city or "") == town_key(town)
+
+    if any(goes_by_it(text) for place in places for text in (place.place_name, place.name_key)):
         return True
-    everyone = everyone_by_that_name(search_backend, asked)
-    return everyone is None or any(goes_by_it(trade.trade_name if trade else company.entity_name) for company, trade in everyone)
+    everyone = everyone_by_that_name(search_backend, name)
+    return everyone is None or any(goes_by_it(trade.trade_name if trade else company.entity_name) or is_at_home(company) for company, trade in everyone)
 
 
 def town_out_of_name(search_backend, places_backend: PlacesBackend, business_name: str, street: str = "", city: str = "", zip_code: str = "") -> tuple[str, str]:
     """The business name and the city to search with, once the records have settled where the name ends. Unchanged when they settle nothing, and when a city or a street was read.
 
-    A location has to bear it out, and a company's own address doesn't: the search finds such a
-    company by either reading, and a chain is the case that it missed. The city has to be the whole
-    one on record, because SOUTH begins SOUTH MIAMI, and KEY begins KEY WEST.
+    A location has to bear it out, and a company's own address doesn't: a chain is the case that
+    the search missed. The city has to be the whole one on record, because SOUTH begins SOUTH
+    MIAMI, and KEY begins KEY WEST.
     """
     if city.strip() or street.strip():
         return business_name, city
@@ -80,6 +77,7 @@ def town_out_of_name(search_backend, places_backend: PlacesBackend, business_nam
         if time.monotonic() - began > ROAD_SECONDS:
             break
         sign = Sign.read(name)
-        if sign.words and any(begins_with(sign, place) and town_key(place.city or "") == town_key(town) for place in places_backend.named(list(sign.words), town, zip_code)):
-            return (business_name, city) if goes_by_the_whole(search_backend, places_backend, name, town) else (name, town)     # asked last, because it is the slow question
+        places = places_backend.named(list(sign.words), town, zip_code) if sign.words else []      # the ones in the city come first
+        if any(begins_with(sign, place) and town_key(place.city or "") == town_key(town) for place in places):
+            return (business_name, city) if stays_whole(search_backend, places, name, town) else (name, town)
     return business_name, city
