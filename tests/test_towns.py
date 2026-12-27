@@ -5,12 +5,14 @@ name, and a small company in Ocala with a longer name stood in front of the chai
 """
 
 from dataclasses import replace
+from datetime import date
 
 import pytest
 
+from datum import towns
 from datum.last_step import Reordered
 from datum.places import FakePlaces, group_with_namesake, namesake_of_a_location, passed_by_a_namesake, with_sites
-from datum.search import MOST_BY_ONE_NAME, FakeBackend, rank
+from datum.search import MOST_BY_ONE_NAME, FakeBackend, TradeName, rank
 from datum.towns import town_out_of_name, ways_to_split
 from datum.web import site_text
 from test_places import MIDDLES, company, order, place
@@ -65,6 +67,22 @@ def test_a_name_that_somebody_goes_by_as_a_whole_is_not_taken_apart():
     assert split("Quillix Ocala", companies=[CHAIN, company("T2", "OCALA SKEET AND QUILLIX CLUB INC")]) == ("Quillix", "Ocala")       # another name that holds both words is no reason
 
 
+def test_a_name_of_common_words_that_ends_in_a_city_stays_whole():
+    blue = place("5", "BLUE CAFE", None, city="VENICE")
+    assert split("Cafe Venice", places=[blue]) == ("Cafe Venice", "")                        # BLUE CAFE is no location by the name CAFE
+    roma = replace(blue, place_name="CAFE ROMA", name_key="CAFE ROMA")
+    assert split("Cafe Venice", places=[roma]) == ("Cafe", "Venice")
+    for name in ("CAFE VENICE ITALIAN RESTAURANT LLC", "VENICE CAFE, INC."):                 # but here somebody goes by the whole
+        assert split("Cafe Venice", companies=[company("C1", name)], places=[roma]) == ("Cafe Venice", "")
+        assert split("Cafe Venice", companies=[], places=[roma, place("6", name, None, city="TAMPA")]) == ("Cafe Venice", "")
+
+
+def test_after_a_while_no_other_way_to_split_is_tried(monkeypatch):
+    clock = iter([0.0, towns.ROAD_SECONDS + 1])
+    monkeypatch.setattr(towns.time, "monotonic", lambda: next(clock))
+    assert split("Quillix Ocala") == ("Quillix Ocala", "")
+
+
 def test_nothing_is_taken_apart_when_a_city_or_a_street_was_read_or_too_many_hold_the_name():
     assert split("Quillix Ocala", city="Tampa") == ("Quillix Ocala", "Tampa")
     assert split("Quillix Ocala", street="7 Invented Ave") == ("Quillix Ocala", "")
@@ -87,6 +105,30 @@ def test_a_company_with_the_very_name_in_the_city_keeps_its_place_before_the_cha
     owner = company("S2", "FERN HOLDINGS LLC")
     both = found([SMALL, CHAIN, owner], [SHOP, replace(SHOP, place_id="5", document_number="S2", street="8 OTHER AVE")])
     assert order(both) == ["S2", "T1", "S1"] and not passed_by_a_namesake("S2", both, "Quillix", "Ocala")
+
+
+def test_a_trade_name_by_the_very_name_in_the_city_keeps_its_place_too():
+    owner = company("S2", "FERN HOLDINGS LLC", city="OCALA", zip_code="34470")
+    trade = TradeName(document_number="S2", trade_name="QUILLIX", registration_number="X26000900009", status="active", filed_date=date(2024, 1, 1), expiration_date=date(2031, 1, 1),
+                      source_url="https://dos.sunbiz.org/ficinam.html", fetched_at=owner.fetched_at, fetched_at_is_approximate=False)
+    pool = rank([SMALL, CHAIN], "Quillix", "Ocala", limit=None, trade_names=[(owner, trade)])
+    there = with_sites(FakePlaces([SHOP], [owner, SMALL, CHAIN], MIDDLES), pool, "Quillix", "Ocala", "", reorder=Reordered)
+    assert order(there) == ["S2", "T1", "S1"] and not passed_by_a_namesake("S2", there, "Quillix", "Ocala")
+
+
+@pytest.mark.parametrize("shop, city, zip_code, street", [
+    (replace(SHOP, city="OAKLAND PARK", zip5="33334"), "Oakland", "", ""),                   # a longer name of a city, 200 miles away
+    (replace(SHOP, city="BELLEVIEW", near_zip5="34470"), "Ocala", "34470", ""),
+    (replace(SHOP, city="ORLANDO", zip5="32801"), "Ocala", "", "7 Invented Ave"),            # the same street line in another city
+])
+def test_a_shop_outside_the_typed_city_moves_nobody(shop, city, zip_code, street):
+    small = company("S1", "TEAM QUILLIX FERN, L.L.C.", city=city.upper(), zip_code="34470")
+    middles = MIDDLES | {"34470": (29.20, -82.09), "34471": (29.16, -82.13), "OCALA": (29.19, -82.13)}
+    for there_is, first in ((shop, "S1"), (replace(shop, city=city.upper()), "T1")):
+        pool = rank([small, CHAIN], "Quillix", city, limit=None, zip_code=zip_code)
+        there = with_sites(FakePlaces([there_is], [small, CHAIN], middles), pool, "Quillix", city, zip_code, street, reorder=Reordered)
+        assert there.without_a_company and order(there)[0] == first
+        assert (namesake_of_a_location(there, "Quillix", city) == "T1") is (first == "T1")
 
 
 def test_nobody_moves_without_one_active_company_registered_under_the_typed_name():
@@ -113,6 +155,13 @@ def test_the_page_reads_the_city_and_puts_the_chain_first():
         assert "Read as: Quillix, Ocala" in text and text.index("THE QUILLIX CORPORATION") < text.index("TEAM QUILLIX FERN")
         assert "Which company do you mean?" in text and "7 Invented Ave" in text
     assert "Read as: Quillix Tampa" in words(page_for([shop], companies=companies, business_name="Quillix Tampa").text)
+
+
+def test_the_last_step_gets_the_name_without_the_city_too(monkeypatch):
+    handed = []
+    monkeypatch.setattr("datum.web.app.last_step", lambda search, places, read, *rest: handed.append((read.business_name, read.city, read.name_with_zip, *rest)))
+    page_for([SHOP], companies=[CHAIN, SMALL], business_name="Quillix Ocala", zip_code="34471", name_with_zip="Quillix Ocala 34471")
+    assert handed == [("Quillix", "Ocala", "", "Quillix", "Ocala", "34471")]
 
 
 def test_the_page_about_matching_tells_both_rules():
