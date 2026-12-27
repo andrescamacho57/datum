@@ -99,7 +99,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException   # wha
 from datum import two_businesses, wording
 from datum.models import Difference, Fact, Identification, LocationInFront, PayerAndSite, SiteOnPage, read_extracted, read_payer_and_site
 from datum.last_step import Reordered, last_step
-from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, group_with_namesake, namesake_of_a_location, on_second_line, only_fit, passed_by_a_namesake, place_compared, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
+from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, group_with_namesake, on_second_line, only_fit, passed_by_a_namesake, place_compared, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
 from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, about_beside, about_company, address_candidate_for_page, address_counts, candidate_for_page, chosen_locations, has_zip, left_out_counts, location_in_front, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_other_zip, with_reasons, zip_at_address
 from datum.roads import road_out_of_name
 from datum.search import AddressMatches, Company, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, name_or_zip_code, search_kind, search_pool, shortlist, trade_name_evidence
@@ -582,7 +582,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                     if split != (business_name, city):             # a city seems to stand in the name (decision d67)
                         without_city = extracted.model_copy(update={"business_name": split[0], "city": split[1], "name_with_zip": ""})
                         there = look_up(without_city, *split)
-                        if or_else(lambda: namesake_of_a_location(there, *split, street), ""):      # it is taken off only when the chain then stands in front
+                        if there.namesake:                         # it is taken off only when the chain then stands in front
                             (business_name, city), extracted, found_sites = split, without_city, there
                     found_sites = found_sites or look_up(extracted, business_name, city)
                 short = shortlist(found_sites.pool, city_given=bool(city))
@@ -592,7 +592,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                 alone = "" if asked else only_fit(found_sites.pool, fits)
                 if alone and not or_else(lambda: stands_alone(alone, found_sites, fits, everyone_by_that_name(search_backend, business_name), places_backend.middles, business_name, city, zip_code, street), False):
                     alone = ""                                     # when the register cannot be asked, the page shows the list, which claims less
-                if alone and or_else(lambda: passed_by_a_namesake(alone, found_sites, business_name, city, street), False):
+                if alone and passed_by_a_namesake(alone, found_sites, business_name, city):
                     alone = ""
                 at_address = None if short.candidates else address_after_no_name(search_backend, street, city)   # question Q153: the name found nobody, so the address in the note is tried
                 at, shown, left_out, companies = locations_at(places_backend, street, city, zip_code, extracted.unit) if at_address is not None else (AtAddress(), {}, [], {})
@@ -675,8 +675,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             fit = fits[found.company.document_number]
             said[found.company.document_number] = (fit.name, place_that_fits(found_sites, found, fit, city, zip_code, street) if compared else None)
         # The labels are final here, so here the companies are grouped by them (decision d53), and the one that fits best goes first (decision d42).
-        namesake = or_else(lambda: namesake_of_a_location(found_sites, business_name, city, street), "")
-        by_label = sorted(zip(short.levels, listed), key=lambda pair: group_with_namesake(said[pair[1].company.document_number], pair[1], business_name, city, found_sites, namesake))
+        by_label = sorted(zip(short.levels, listed), key=lambda pair: group_with_namesake(said[pair[1].company.document_number], pair[1], business_name, city, found_sites))
         in_order = sorted(by_label, key=lambda pair: pair[1].company.document_number != alone)
         cards = [card(level, found) for level, found in in_order]
         cards = [described(shown) for shown in cards]

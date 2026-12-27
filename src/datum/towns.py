@@ -12,7 +12,7 @@ What was typed is compared and never kept (rule W6): nothing here is cached.
 
 import time
 
-from datum.places import LEADS_TO_IT, PlacesBackend, Sign, goes_by_both, names_nobody, the_one_namesake
+from datum.places import LEADS_TO_IT, PlacesBackend, Sign, goes_by_both, letters_of, names_nobody, the_one_namesake
 from datum.roads import ROAD_SECONDS
 from datum.search import FILLER_WORDS, everyone_by_that_name, long_form, name_key, typed_words
 
@@ -54,8 +54,9 @@ def town_out_of_name(search_backend, places_backend: PlacesBackend, business_nam
         places = places_backend.named(list(sign.words), town, zip_code) if sign.words else []      # the ones in the city come first
         if not any(names_nobody(place, name, town) for place in places):
             continue
-        companies, names = {}, [text for place in places for text in (place.place_name, place.name_key)]
-        for spelling in dict.fromkeys((name, "".join(name.split()))):      # asked last, because it is the slow question. QUIL LIX can be QUILLIX in another name
+        companies, names = {}, []
+        for spelling in dict.fromkeys((name, letters_of(name))):      # asked last, because it is the slow question. QUIL LIX can be QUILLIX in another name
+            names += [text for place in (places if spelling == name else places_backend.named([spelling], town, zip_code)) for text in (place.place_name, place.name_key)]
             everyone = everyone_by_that_name(search_backend, spelling)
             if everyone is None:                            # too many hold the words
                 return business_name, city
