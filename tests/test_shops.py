@@ -128,16 +128,41 @@ def test_the_list_of_companies_stays_when_no_place_was_typed_or_when_the_note_sa
     assert not is_shop_page(search(**fields)[1])
 
 
-def test_one_clear_match_keeps_its_page():
-    home = replace(WEST, principal_zip=ZIP, principal_city="BOYNTON BEACH")         # the one company with the name and the typed ZIP code
-    _, page = search(companies=(NORTH, SOUTH, home))
+HOME = replace(WEST, principal_zip=ZIP, principal_city="BOYNTON BEACH")             # the one company with the name and the typed ZIP code
+
+
+def test_an_office_in_the_typed_zip_code_does_not_hide_the_shops_around_it():
+    _, page = search(companies=(NORTH, SOUTH, HOME))
+    assert is_shop_page(page) and len(rows(page)) == 4 and rows(page)[3].startswith("ZENTRIQ PIZZA WEST LLC")
+    lane = replace(company(709, "LUCKY OAK INC", "1 OAK LN"), principal_zip=ZIP, principal_city="BOYNTON BEACH")
+    trade = TradeName(lane.document_number, "ZENTRIQ PIZZA BARTRAM", "X26000900001", "active", date(2020, 1, 1), date(2031, 12, 31), "https://dos.fl.gov/sunbiz/search/", BASE.fetched_at, False)
+    _, page = search(companies=(NORTH, SOUTH, lane), trade_names=[(lane, trade)])
+    assert is_shop_page(page) and rows(page)[3].startswith("LUCKY OAK INC")
+
+
+@pytest.mark.parametrize(("places", "home", "codes"), [
+    (SHOPS, HOME, "238160"),                                                        # a roofer works from an office, so the office may well be the client's
+    (SHOPS, replace(HOME, entity_name="ZENTRIQ PIZZA LLC", name_key="ZENTRIQ PIZZA LLC"), "722511"),   # the typed name is its whole name
+    ([*SHOPS, shop(13, "ZENTRIQ PIZZA", "13 HOME RD", ZIP, HOME)], HOME, "722511"),   # it has a shop there
+])
+def test_one_clear_match_keeps_its_page(places, home, codes):
+    _, page = search(places, (NORTH, SOUTH, home), codes=codes)
     assert not is_shop_page(page) and wording.ONE_COMPANY_HEADING in words(page)
+
+
+def test_unlike_businesses_whose_names_begin_alike_are_no_brand():
+    records = [account(place, code) for place, code in zip(SHOPS, ("722511", "524210", "611110"), strict=True)]
+    assert not is_shop_page(search(tax_records=records)[1])
+    records = [account(place, code) for place, code in zip(SHOPS, ("722511", "722513", "611110"), strict=True)]
+    assert is_shop_page(search(tax_records=records)[1])                             # two of three are places to eat
 
 
 def test_a_chain_that_one_company_runs_keeps_its_card():
     several = [shop(n, "ZENTRIQ PIZZA", f"{n} CHAIN RD", "33462", NORTH) for n in range(11, 15)]
     assert not is_shop_page(search([*several, IN_DELRAY, UNSETTLED])[1])          # four of six
     assert is_shop_page(search([*several[:2], IN_DELRAY, UNSETTLED])[1])          # two of four
+    assert is_shop_page(search([*several[:2], IN_DELRAY])[1])                        # two of three is no chain yet
+    assert not is_shop_page(search(several[:2])[1])                                  # but both of two are one company's
     assert not is_shop_page(search([IN_LANTANA])[1])                                 # one address is no question
 
 
