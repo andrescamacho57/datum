@@ -30,12 +30,13 @@ with open_accounts as (
         a.owner_name,
         {{ name_key('a.owner_name') }}               as written_key,
         a.owner_name_may_be_cut                      as name_may_be_cut,
-        {{ sign_key("replace(a.owner_name, '''', '')") }} as sign_key,
+        {{ sign_key('a.owner_name') }} as sign_key,
         n.county_name,
         a.zip5,
         {{ town_key('a.city') }}                     as town_key,
         {{ exact_street(street_line('a.street')) }}  as exact_street,
         {{ unit_of_street('a.street') }}             as unit,
+        a.county_number || '|' || exact_street       as site,
         coalesce({{ exact_street('a.mail_street') }}, {{ mail_place('a.mail_street') }}) as bill_goes_to,
         a.mail_zip5,
         {{ unit_of_street('a.mail_street') }}        as mail_unit
@@ -53,23 +54,25 @@ with open_accounts as (
 ),
 
 settled_permits as (
-    -- A permit that read its company from a tax account (R32) knows nothing new.
     select
         p.county_name,
         p.zip5,
         {{ town_key('p.city') }}                     as town_key,
         {{ exact_street(street_line('p.street')) }}  as exact_street,
         {{ unit_of_street('p.street') }}             as unit,
-        {{ sign_key("replace(p.store_name, '''', '')") }} as sign_key,
-        l.document_number
+        {{ sign_key('p.store_name') }} as sign_key,
+        l.document_number,
+        -- A permit that read its company from a tax account (R32) knows nothing new. It
+        -- can still speak against another company.
+        l.matched_on <> 'tax_account'                as can_settle
     from {{ ref('int_food_permit_links') }} as l
     inner join {{ ref('stg_fdacs__food_permits') }} as p on p.permit_number = l.source_record_id
-    where l.link_status = 'CONFIRMED' and l.matched_on in ('legal_name', 'permit_owner')
+    where l.link_status = 'CONFIRMED'
 ),
 
 at_the_same_shop as (
     -- Ruling R43.
-    select distinct a.record_id, p.document_number
+    select a.record_id, p.document_number, boolor_agg(p.can_settle) as can_settle
     from open_accounts as a
     inner join settled_permits as p
         on  p.county_name = a.county_name
@@ -79,12 +82,13 @@ at_the_same_shop as (
       and {{ same_town('a', 'p') }}
       -- Two units of one plaza are two shops. A line without a unit fits any.
       and coalesce(a.unit = p.unit, true)
+    group by a.record_id, p.document_number
 ),
 
 trade_names as (
     -- Of active companies, and only where the registration names the company by its
     -- document number: a report shows no other trade names either (leg J1).
-    select distinct t.document_number, {{ sign_key("replace(t.trade_name, '''', '')") }} as sign_key
+    select distinct t.document_number, {{ sign_key('t.trade_name') }} as sign_key
     from {{ ref('company_trade_names') }} as t
     inner join {{ ref('entity_lookup') }} as c on c.document_number = t.document_number
     where t.status = 'active' and t.linked_by_document_number and c.status_code = 'A'
@@ -95,8 +99,9 @@ settled_bills as (
     select
         a.account_key                                as record_id,
         l.document_number,
-        {{ sign_key("replace(a.owner_name, '''', '')") }} as owner_sign_key,
-        {{ sign_key("replace(a.store_name, '''', '')") }} as store_sign_key,
+        a.county_number || '|' || {{ exact_street(street_line('a.street')) }} as site,
+        {{ sign_key('a.owner_name') }} as owner_sign_key,
+        {{ sign_key('a.store_name') }} as store_sign_key,
         coalesce({{ exact_street('a.mail_street') }}, {{ mail_place('a.mail_street') }}) as bill_goes_to,
         a.mail_zip5,
         {{ unit_of_street('a.mail_street') }}        as mail_unit
@@ -108,7 +113,15 @@ settled_bills as (
 at_the_tax_office as (
     -- Ruling R44. The companies that registered the shop's name and get bills where this
     -- one goes. Two suites of one office tower are two addresses, as in ruling R37.
-    select a.record_id, a.sign_key, b.document_number, count(distinct b.record_id) as bills
+    -- One shop can have several accounts, and this one's own address proves nothing.
+    select
+        a.record_id,
+        a.sign_key,
+        a.written_key,
+        a.bill_goes_to,
+        a.mail_zip5,
+        b.document_number,
+        count(distinct iff(b.site = a.site, null, coalesce(b.site, b.record_id))) as other_shops
     from open_accounts as a
     inner join trade_names as t on t.sign_key = a.sign_key
     inner join settled_bills as b
@@ -117,32 +130,55 @@ at_the_tax_office as (
         and b.mail_zip5 = a.mail_zip5
     where a.sign_key <> ''
       and coalesce(b.mail_unit = a.mail_unit, true)
-    group by a.record_id, a.sign_key, b.document_number
+    group by a.record_id, a.sign_key, a.written_key, a.bill_goes_to, a.mail_zip5, b.document_number
     -- One owner of the name there, even when another has a single bill.
     qualify count(*) over (partition by a.record_id) = 1
 ),
 
+shops_by_name as (
+    -- Every shop whose company is known, by each name that a record gives it, with the
+    -- place where its bill goes.
+    select record_id, document_number, bill_goes_to, mail_zip5, owner_sign_key as sign_key from settled_bills
+    union all
+    select record_id, document_number, bill_goes_to, mail_zip5, store_sign_key from settled_bills
+    union all
+    -- The name on a company's food permits, for the places where its bills go.
+    select b.record_id, b.document_number, b.bill_goes_to, b.mail_zip5, p.sign_key
+    from settled_bills as b
+    inner join (select distinct document_number, sign_key from settled_permits) as p on p.document_number = b.document_number
+    union all
+    select a.record_id, s.document_number, a.bill_goes_to, a.mail_zip5, a.sign_key
+    from at_the_same_shop as s
+    inner join open_accounts as a on a.record_id = s.record_id
+),
+
 shops_of_others as (
-    -- A settled shop with the same name and the same tax office is another company's: two
-    -- companies run shops of the name from there, and the name does not say which.
+    -- Two companies run shops of the name from this tax office, and the name does not say
+    -- which. (What the account's own permit says is compared further down.)
     select distinct o.record_id
     from at_the_tax_office as o
-    inner join open_accounts as a on a.record_id = o.record_id
-    inner join settled_bills as b
-        on  b.bill_goes_to = a.bill_goes_to
-        and b.mail_zip5 = a.mail_zip5
+    inner join shops_by_name as b
+        on  b.sign_key = o.sign_key
+        and b.bill_goes_to = o.bill_goes_to
+        and b.mail_zip5 = o.mail_zip5
         and b.document_number <> o.document_number
-    where o.sign_key in (b.owner_sign_key, b.store_sign_key)
+        and b.record_id <> o.record_id
+),
+
+active_names as (
+    -- Twice, because sign_key() takes a number off PIER 21 and can't off PIER 21 INC.
+    select document_number, {{ sign_key('name_key') }} as name from {{ ref('entity_lookup') }} where status_code = 'A'
+    union
+    select document_number, replace({{ match_key("regexp_replace(name_key, '^THE ', '')") }}, ' ', '') from {{ ref('entity_lookup') }} where status_code = 'A'
 ),
 
 namesakes as (
     -- The shop's name can be the legal name of another active company.
     select distinct o.record_id
     from at_the_tax_office as o
-    inner join {{ ref('entity_lookup') }} as c
-        on  {{ sign_key("replace(c.name_key, '''', '')") }} = o.sign_key
+    inner join active_names as c
+        on  c.name in (o.sign_key, replace({{ match_key("regexp_replace(o.written_key, '^THE ', '')") }}, ' ', ''))
         and c.document_number <> o.document_number
-        and c.status_code = 'A'
 ),
 
 by_trade_name as (
@@ -150,21 +186,21 @@ by_trade_name as (
     from at_the_tax_office as o
     left join shops_of_others as x on x.record_id = o.record_id
     left join namesakes as n on n.record_id = o.record_id
-    where o.bills >= 3 and x.record_id is null and n.record_id is null
+    where o.other_shops >= 3 and x.record_id is null and n.record_id is null
 ),
 
 named as (
-    select record_id, document_number, 'same_shop_permit' as evidence from at_the_same_shop
+    select record_id, document_number, iff(can_settle, 'same_shop_permit', null) as evidence from at_the_same_shop
     union all
     select record_id, document_number, 'trade_name_tax_bill' from by_trade_name
 ),
 
 settled as (
-    -- One company, or none, also when the two rulings name two.
+    -- One company, or none, also when the two rulings or two permits name two.
     select record_id, min(document_number) as document_number, min(evidence) as evidence
     from named
     group by record_id
-    having count(distinct document_number) = 1
+    having count(distinct document_number) = 1 and count(evidence) > 0
 )
 
 select
