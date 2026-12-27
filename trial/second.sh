@@ -29,6 +29,7 @@ import json, sys
 O = sys.argv[1]; load = lambda t: {(x["set"], x["id"]): x for x in json.load(open(f"{O}/{t}.json"))}
 r, f = load("rest"), load("first-new"); hit = [k for k in r if r[k]["fired"]]
 print("the rest:", len(r), "notes, touched:", len(hit), "; not a page:", sum(x["code"] != 200 for x in r.values()), "; warnings:", sum(bool(x["log"]) for x in r.values()), "(first version", sum(bool(f[k]["log"]) for k in r), ")")
+print("the rest, against the first version: other companies or another order in", sum(r[k]["docs"] != f[k]["docs"] for k in r), [(k, r[k]["typed"]) for k in r if r[k]["docs"] != f[k]["docs"]][:25])
 for k in hit[:40]: print("  ", k, r[k]["typed"], r[k]["right"], f[k]["names"], "->", r[k]["names"])
 json.dump(hit, open(f"{O}/hit.json", "w"))
 P

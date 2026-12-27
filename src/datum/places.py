@@ -527,7 +527,10 @@ def with_sites(backend: PlacesBackend, pool: list[Candidate], business_name: str
         if site.document_number:
             by_company.setdefault(site.document_number, []).append(site)
 
-    nobodys = tuple(site for site in by_typed_name if add_companies and not site.document_number and (not typed.is_given or typed.step_of_company(site) < 2 or site.here))
+    def in_the_city(site: Site) -> bool:                       # also when the record has FT PIERCE for a typed Fort Pierce, which step_of_company() takes for another city
+        return bool(city.strip()) and not zip_code and any(town_key(record.city or "") == town_key(city) for record in site.records)
+
+    nobodys = tuple(site for site in by_typed_name if add_companies and not site.document_number and (not typed.is_given or typed.step_of_company(site) < 2 or site.here or in_the_city(site)))
 
     in_pool = {candidate.company.document_number for candidate in pool}
     most_sites_first = sorted(by_company, key=lambda number: (not any(typed.step_of_company(site) < 2 for site in by_company[number]), -len(by_company[number]), number))
@@ -1070,13 +1073,21 @@ def spelled_out(name: str) -> str:
     return " ".join(word for word in long_form(re.sub("['\u2019]", "", name)).split() if word not in LEADS_TO_IT)
 
 
+def goes_by_both(text: str, business_name: str, city: str) -> bool:
+    """True when a name on record begins with the typed name and holds the typed city, or has just their words. For "Quillix" and "Ocala": QUILLIX OCALA, QUILLIX OF OCALA, QUILLIX DOWNTOWN OCALA LLC and OCALA QUILLIX INC."""
+    on_record, name, town = spelled_out(text), letters_of(spelled_out(business_name)), spelled_out(city)
+    letters = letters_of(on_record)
+    if not name or not town:
+        return False
+    return letters.startswith(name) and (set(town.split()) <= set(on_record.split()) or town.replace(" ", "") in letters[len(name):]) or sorted(typed_words(on_record)) == sorted(typed_words(f"{spelled_out(business_name)} {town}"))
+
+
 def goes_by_exactly(found: Found, candidate: Candidate, business_name: str, city: str) -> bool:
-    """True when the typed name, or the typed name and city, is a company's registered name, the trade name the search found, or the name of a location of its own, but for a legal ending. For "Quillix" and "Ocala", QUILLIX OF OCALA LLC is one."""
+    """True when a company goes by the typed name, or by the name and the typed city (goes_by_both): with its registered name, the trade name the search found, or the name of a location of its own. Legal endings don't count."""
     names = [candidate.company.entity_name, *([candidate.trade_name.trade_name] if candidate.trade_name else [])]
     sign = Sign.read(business_name)                        # with_sites() adds sites to by_name after the order is made, some by another name. Only those by the typed name count, so the page and the order ask about the same ones
     names += [name for site in found.by_name.get(candidate.company.document_number, ()) for record in site.records if sign.fit(record) < 2 for name in (record.place_name, record.name_key)]     # name_key has no store number
-    letters, with_city = letters_of(business_name), letters_of(spelled_out(f"{business_name} {city}"))
-    return any(letters_of(name) == letters or letters_of(spelled_out(name)) == with_city for name in names)
+    return any(letters_of(name) == letters_of(business_name) or goes_by_both(name, business_name, city) for name in names)
 
 
 def names_nobody(record: Place, business_name: str, city: str) -> bool:
