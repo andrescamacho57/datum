@@ -465,6 +465,7 @@ WHY_PLACE_SITE_NEAR = "It has a location on record near the place you typed."   
 WHY_PLACE_SITE_STREET = "It has a location on record at the house number and street you typed{in_place}."
 WHY_PLACE_APART = "It has a location on record in {place}, under another name."
 WHY_PLACE_APART_NEAR = "It has a location on record near the place you typed, under another name."
+WHY_AT_THE_ADDRESS = "It has a location on record at the address that {name} gave the state."       # on the list of shops (decision d67), for a company whose own name is another one
 IN_PLACE = ", in {place}"
 # A reason about a place prints the town on record and leaves the comparing to the reader: "Orange" also finds ORANGE PARK, which is not near Orange County.
 WHY_NO_PLACE = "No principal city is on record."

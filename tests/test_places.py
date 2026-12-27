@@ -22,7 +22,7 @@ from datum.places import (
     AT_THE_ADDRESS, DIRECTIONS, ELSEWHERE, IN_THE_PLACE, NEAR_THE_PLACE, UNDER_ANOTHER_NAME, PLACE_COLUMNS, STREET_KINDS, AtAddress,
     TAX_RECORD_COLUMNS, FakePlaces, Found, Place, PostgresPlaces, Sign, Site, Typed, address_order, at_typed_address, companies_of, merge,
     nearest_first, only_fit, place_from_row, place_typed, road, road_on_record, sites_at, split_unit, what_fits,
-    with_sites, without_inactive,
+    with_sites, without_inactive, words_in_all,
 )
 from datum.search import COMPANY_COLUMNS, Company, TradeName, rank, street_parts
 from datum.web import site_text
@@ -958,10 +958,11 @@ def test_the_questions_about_the_kind_of_business_read_only_records_that_have_on
     assert backend.tells_kinds() and backend.tells_kinds()                # a table's columns are asked for once
     assert backend.tax_records("T1", "11112", "32259") == backend.tax_records_named(["QUILL AND FERN MIAMI", "QUILL AND FERN"]) == [record]
     assert [values for _, values in conn.asked[1:]] == [{"number": "T1", "house_number": "11112", "zip_code": "32259", "limit": 5000},
-                                                        {"name_keys": ["QUILL AND FERN MIAMI", "QUILL AND FERN"], "shortest": "QUILL AND FERN", "limit": 5000}]
+                                                        {"name_keys": ["QUILL AND FERN MIAMI", "QUILL AND FERN"], "shared": "QUILL AND FERN", "limit": 5000}]
     assert all("where industry_code is not null and " in sql and "T1" not in sql and "QUILL" not in sql for sql, _ in conn.asked[1:])
     table = next(table for table in TABLES if table.name == "company_places")
     assert set(TAX_RECORD_COLUMNS) <= {name for name, _ in table.columns}
     assert dict(table.indexes)["name_words"].removeprefix("using gin (").removesuffix(")") + " @> " in PostgresPlaces.TAX_RECORDS_NAMED_SQL
     assert PostgresPlaces(silent := Connection([])).tax_records_named([]) == [] and silent.asked == []
+    assert words_in_all(["QUILL FERN IT", "QUILL FERN MEDICAL PLAZA", "THE QUILL FERN SHOP"]) == "QUILL FERN" and words_in_all(["QUILL", "FERN CO"]) == "QUILL"   # First Coast IT is no part of First Coast Medical
     assert not FakePlaces().tells_kinds() and FakePlaces(tax_records=[]).tells_kinds()

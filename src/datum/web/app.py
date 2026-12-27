@@ -103,7 +103,7 @@ from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_secon
 from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, about_company, address_candidate_for_page, address_counts, candidate_for_page, chosen_locations, has_zip, left_out_counts, location_in_front, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_other_zip, with_reasons, zip_at_address
 from datum.roads import road_out_of_name
 from datum.search import AddressMatches, Company, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, match_level, name_or_zip_code, search_kind, search_pool, shortlist, trade_name_evidence
-from datum.shops import shop_list, shops_for_page
+from datum.shops import shop_list, shops_for_page, why_at_the_address
 from datum.web import limits, site_text
 from datum.web.ahead import Connections, Helpers
 
@@ -682,9 +682,14 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             """The page that asks for the shop, and how each company on it was found."""
             cards = {number: card(match_level(found, short.city_given), found) for number, found in shops.companies.items()}
             shown, opens = shops_for_page(shops, cards, business_name, city, zip_code, on)
+            # A company that is here for its address alone has no name to compare. Its report opens as one opened by its number, with no label.
+            by_address = {number: why for number in cards if not said[number][0] and (why := why_at_the_address(shops, number))}
+            cards = {number: made.model_copy(update={"why": (by_address[number],), "reasons": ()}) if number in by_address else made for number, made in cards.items()}
             labels = [said[number] for number in cards]
-            picked = {number: identified(cards[number].level, found, cards[number], labels.count(said[number]) - 1) for number, found in shops.companies.items()}
+            picked = {number: identified(cards[number].level, found, cards[number], labels.count(said[number]) - 1) for number, found in shops.companies.items() if number not in by_address}
             for key, site in opens.items():
+                if key.split("@")[0] in by_address:
+                    continue
                 label = wording.site_label(False, has_zip(site, zip_code), site.near, False, zip_code, found_sites.measured_from)
                 picked[key] = beginning_with(picked[key.split("@")[0]], LocationInFront(label=label, site=site_for_page(site, typed_zip=zip_code)))
             return picked, {"shops": shown, "candidates": list(cards.values()), "words_read": words, "you_typed": wording.YOU_TYPED.format(fields=wording.joined(typed))}

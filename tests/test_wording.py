@@ -365,6 +365,7 @@ def test_the_words_of_the_redesigned_card_are_held_here_as_literal_text_and_hold
         "WHY_PLACE_SITE_STREET": "It has a location on record at the house number and street you typed{in_place}.",
         "WHY_PLACE_APART": "It has a location on record in {place}, under another name.",
         "WHY_PLACE_APART_NEAR": "It has a location on record near the place you typed, under another name.",
+        "WHY_AT_THE_ADDRESS": "It has a location on record at the address that {name} gave the state.",   # decision d67
         "WHY_NO_PLACE": "No principal city is on record.",
         "WHY_CITY_IN_NAME": "Its name holds every word of the city you typed.",
     }

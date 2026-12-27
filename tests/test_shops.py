@@ -114,11 +114,18 @@ def test_a_shop_listed_under_another_name_is_found_at_the_address_of_a_company_t
     fleming, owner = company(706, "ZENTRIQ PIZZA FLEMING LLC", "50 HARBOR RD", "33462"), company(707, "Z HARBOR LLC", "50 HARBOR RD", "33462")
     other_name = shop(6, "Z HARBOR LLC", "50 HARBOR RD", "33462", owner)
     everybody = (NORTH, SOUTH, WEST, fleming, owner)
-    _, page = search([*SHOPS, other_name], everybody)
+    browser, page = search([*SHOPS, other_name], everybody)
     assert any(row.startswith("50 Harbor Rd Lantana 33462 · Restaurant Two companies here: Z HARBOR LLC, ZENTRIQ PIZZA FLEMING LLC") for row in rows(page))
+    # Its name is not like the typed one, so nothing says that it is. Its report opens without a label.
+    assert "Z HARBOR LLC It has a location on record at the address that ZENTRIQ PIZZA FLEMING LLC gave the state." in words(page)
+    report = browser.get(re.search(rf'href="(/company/{owner.document_number}[^"]*)"', page).group(1).replace("&amp;", "&"))
+    assert report.status_code == 200 and "imilar" not in words(report.text) and "50 Harbor Rd" in report.text
     # An accountant at that address is no pizza shop, and with two restaurants there nobody can say which is meant.
     records = [account(place) for place in SHOPS] + [account(other_name, "541211")]
     assert "50 Harbor Rd" not in "".join(row for row in rows(search([*SHOPS, other_name], everybody, records)[1]) if "FLEMING" not in row)
+    twin = company(713, "ZENTRIQ PIZZA HARBOR LLC", "50 HARBOR RD", "33462")
+    at_harbor = [row for row in rows(search([*SHOPS, other_name], (*everybody, twin))[1]) if row.startswith("50 Harbor")]
+    assert len(at_harbor) == 1 and "3 companies here" in at_harbor[0]                # one row for the address, whoever leads to it
     second = shop(7, "HARBOR NOODLES", "50 HARBOR RD", "33462")
     assert "Two companies here" not in words(search([*SHOPS, other_name, second], everybody)[1])
 
@@ -151,10 +158,34 @@ def test_one_clear_match_keeps_its_page(places, home, codes):
 
 
 def test_unlike_businesses_whose_names_begin_alike_are_no_brand():
-    records = [account(place, code) for place, code in zip(SHOPS, ("722511", "524210", "611110"), strict=True)]
-    assert not is_shop_page(search(tax_records=records)[1])
-    records = [account(place, code) for place, code in zip(SHOPS, ("722511", "722513", "611110"), strict=True)]
-    assert is_shop_page(search(tax_records=records)[1])                             # two of three are places to eat
+    unlike = [shop(n, f"ZENTRIQ PIZZA {name}", f"{n} MAIN ST", "33462") for n, name in ((14, "SUPPLY INC"), (15, "INSURANCE LLC"), (16, "MUSIC SCHOOL"))]
+    assert not is_shop_page(search(unlike, tax_records=[account(place, code) for place, code in zip(unlike, ("423440", "524210", "611610"), strict=True)])[1])
+    assert is_shop_page(search(unlike, tax_records=[account(place, code) for place, code in zip(unlike, ("722511", "722513", "611610"), strict=True)])[1])   # two of three are places to eat
+    # Two shops by the brand's own name, and the county filed one under another kind.
+    assert is_shop_page(search([IN_DELRAY, UNSETTLED], tax_records=[account(IN_DELRAY), account(UNSETTLED, "484210")])[1])
+
+
+def test_a_shop_too_far_away_is_never_called_near():
+    miami, owner = company(710, "ZENTRIQ PIZZA MIAMI LLC", "60 BAY RD", "33101"), company(711, "Z BAY LLC", "60 BAY RD", "33101")
+    _, page = search([*SHOPS, shop(17, "Z BAY LLC", "60 BAY RD", "33101", owner)], (NORTH, SOUTH, WEST, miami, owner))
+    assert is_shop_page(page) and "Z BAY LLC" not in page and any(row.startswith("ZENTRIQ PIZZA MIAMI LLC 60 Bay Rd, Miami 33101") for row in rows(page))
+
+
+def test_a_shop_without_a_zip_code_is_placed_by_the_one_its_company_gave_the_state():
+    palm = company(712, "ZENTRIQ PIZZA PALM VALLEY LLC", "70 CANAL BLVD", "33483")
+    unplaced = replace(shop(18, "ZENTRIQ PIZZA", "70 CANAL BLVD", "33483", palm), city="DELRAY", zip5=None, zip_from=None, near_zip5=None)
+    everybody = (NORTH, SOUTH, WEST, palm)
+    _, page = search([*SHOPS, unplaced], everybody)
+    assert [row.split(" Company")[0] for row in rows(page)][1:3] == ["30 Ocean Ave Delray Beach 33483 · Pizza restaurant", "70 Canal Blvd Delray · Pizza restaurant"]
+    assert wording.SHOPS_ORDER in words(page) and page.count("70 Canal Blvd</span>") == 2      # one row, and one line of the sources
+    elsewhere = replace(palm, principal_address_1="1 OFFICE WAY")                    # an office says nothing about where the shop is
+    assert "farther away" in words(search([*SHOPS, unplaced], (NORTH, SOUTH, WEST, elsewhere))[1])
+
+
+def test_the_brand_itself_stands_before_a_longer_name_in_the_same_zip_code():
+    copies = shop(19, "ZENTRIQ PIZZA BOXES INC", "1 ABLE ST", "33462")
+    plain = shop(20, "ZENTRIQ PIZZA #7", "90 ZED ST", "33462")
+    assert rows(search([copies, plain, *SHOPS[1:]])[1])[0].startswith("90 Zed St Lantana")
 
 
 def test_a_chain_that_one_company_runs_keeps_its_card():

@@ -157,6 +157,12 @@ class PlacesBackend(Protocol):
 STORE_NUMBER = re.compile(r"(?:(#| STORE| STR| NO[.]| UNIT) *#? *[A-Z]{0,3}-?[0-9].*| [0-9]{2,6})$")   # macros/place_matching.sql, sign_words(): what the mart takes off a name
 
 
+def words_in_all(names: list[str]) -> str:
+    """The words that every one of these names holds, in the order of the shortest. Names that share none give the shortest itself, which finds some of them and reads no whole table."""
+    shortest, rest = min(names, key=len), [set(name.split()) for name in names]
+    return " ".join(word for word in shortest.split() if all(word in words for words in rest)) or shortest
+
+
 @dataclass(frozen=True)
 class Sign:
     """A typed business name, taken apart as the mart takes the name of a site apart."""
@@ -1156,8 +1162,8 @@ class PostgresPlaces:
     TAX_RECORD = f"select {', '.join(TAX_RECORD_COLUMNS)} from company_places where industry_code is not null and "
     TAX_RECORDS_SQL = TAX_RECORD + ("(document_number = %(number)s or document_number is null and house_number = %(house_number)s and zip5 = %(zip_code)s) "
                                     "order by place_id limit %(limit)s")
-    # The first words are the shortest of the names, which each longer one holds as well, so the index name_words finds them all.
-    TAX_RECORDS_NAMED_SQL = TAX_RECORD + "string_to_array(name_key, ' ') @> string_to_array(%(shortest)s, ' ') and name_key = any(%(name_keys)s) order by place_id limit %(limit)s"
+    # The first words are those that all of the names hold, so the index name_words finds every one of them.
+    TAX_RECORDS_NAMED_SQL = TAX_RECORD + "string_to_array(name_key, ' ') @> string_to_array(%(shared)s, ' ') and name_key = any(%(name_keys)s) order by place_id limit %(limit)s"
     HAS_KINDS_SQL = "select exists (select from information_schema.columns where table_name = 'company_places' and column_name = 'industry_code')"
     MIDDLE = ("percentile_cont(0.5) within group (order by latitude), percentile_cont(0.5) within group (order by longitude) "
               "from company_places where position_from = 'record' and ")
@@ -1198,7 +1204,7 @@ class PostgresPlaces:
         return [tax_record_from_row(row) for row in self.rows(self.TAX_RECORDS_SQL, number=document_number, house_number=house_number, zip_code=zip_code, limit=MOST_SITES)]
 
     def tax_records_named(self, name_keys: list[str]) -> list[TaxRecord]:
-        return [tax_record_from_row(row) for row in self.rows(self.TAX_RECORDS_NAMED_SQL, name_keys=name_keys, shortest=min(name_keys, key=len), limit=MOST_SITES)] if name_keys else []
+        return [tax_record_from_row(row) for row in self.rows(self.TAX_RECORDS_NAMED_SQL, name_keys=name_keys, shared=words_in_all(name_keys), limit=MOST_SITES)] if name_keys else []
 
     def middles(self, zip_codes: list[str], city: str) -> dict[str, tuple[float, float]]:
         rows = self.rows(self.ZIP_MIDDLES_SQL, zip_codes=zip_codes) if zip_codes else []
