@@ -514,22 +514,22 @@ def is_nearest(site: Site, others: tuple[Site, ...], zip_code: str = "", measure
 def businesses_here(sites: tuple[Site, ...], shown: dict[Site, SiteOnPage]) -> list[BusinessHere]:
     """The locations at an address as cards, in the order they came. Units of one street line with one company and one name share a card, because they read as one business listed again and again.
 
-    Another name stays apart, even with the same company: a liquor store and a smoke shop in one plaza are two places to a visitor. So does a location with no company or no unit on record.
+    Another name stays apart, even with the same company: a liquor store and a smoke shop in one plaza are two places to a visitor. So does a location with no company or no unit on record, and one whose ZIP code is from another record: the note that says so is about that location alone.
     """
     def written(site: Site) -> str:                                 # SMITH, INC. is SMITH INC, and A+ TUTORING is not A TUTORING
         return " ".join(re.sub(r"[.,'\u2019]", "", site.records[0].place_name.upper()).split())
 
     alike: dict[tuple, list[Site]] = {}
     for site in sites:
-        whole = site.document_number and site.first("unit")
+        whole = site.document_number and site.first("unit") and not shown[site].zip_note
         alike.setdefault((site.document_number, written(site), site.records[0].street, getattr(shown[site].place, "text", "")) if whole else (site,), []).append(site)
     made = []
     for first, *others in alike.values():
         # One unit can have two accounts, which are two sites. So the units are counted, and not the sites.
-        in_unit: dict[str, list[Site]] = {}
+        named: dict[str, str] = {}
         for site in (first, *others):
-            in_unit.setdefault(unit_key(site.first("unit")), []).append(site)
-        units, several = [there[0].first("unit") for there in in_unit.values()], len(in_unit) > 1
+            named.setdefault(unit_key(site.first("unit")), site.first("unit"))
+        units, several = list(named.values()), len(named) > 1
 
         def said(unit: str | None) -> str:                         # a permit that names no unit must not seem to name one
             return wording.UNIT_HERE.format(unit=unit) if several and unit else ""
@@ -538,10 +538,7 @@ def businesses_here(sites: tuple[Site, ...], shown: dict[Site, SiteOnPage]) -> l
             site=shown[first], street=place_fact(first.records[0], first.records[0].street) if several else shown[first].street,
             units=wording.units_here_text(units) if several else "", locations=1 + len(others),
             records=tuple(fact for site in (first, *others) for fact in shown[site].records),
-            record_units=tuple(said(record.unit) for site in (first, *others) for record in site.records),
-            # As for one location (shown_zip): when a record of the unit has the ZIP code itself, no other record needs naming.
-            zip_notes=tuple(dict.fromkeys(f"{said(unit)}: {shown[site].zip_note}" if several else shown[site].zip_note
-                                          for unit, there in zip(units, in_unit.values()) if all(shown[site].zip_note for site in there) for site in there))))
+            record_units=tuple(said(record.unit) for site in (first, *others) for record in site.records)))
     return made
 
 

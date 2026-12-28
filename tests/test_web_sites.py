@@ -1227,27 +1227,26 @@ def test_the_cards_left_out_are_counted_by_location_and_a_unit_can_come_from_the
     assert "Sources Florida food store permit 9001" in text and text.count("Unit 1") == text.count("Unit 2") == 1      # the permit names no unit, so the page names none beside it
 
 
-def test_a_shared_card_reads_a_unit_as_the_search_does_and_keeps_the_note_on_a_zip_code():
+def test_a_shared_card_reads_a_unit_as_the_search_does():
     first, second = fx.a_location("tax-1", "INVENTED LIQUOR", CHAIN, unit="A-1"), fx.a_location("tax-2", "INVENTED, LIQUOR", CHAIN, unit="A1")
-    other = replace(fx.a_location("tax-3", "INVENTED LIQUOR", CHAIN, unit="B"), zip_from="mailing_address")
+    other = fx.a_location("tax-3", "INVENTED LIQUOR", CHAIN, unit="B")
     card, = cards(an_address([first, second, other], street="100 invented plaza").text)
     assert "2 units on record: A-1 and B" in words(card)                    # A-1 and A1 are one unit
-    assert f'Unit B: {wording.SITE_ZIP_FROM["mailing_address"]}' in words(card)
     bare_unit = fx.a_location("tax-4", "INVENTED VAPE", CHAIN)
     assert len(cards(an_address([other, bare_unit], street="100 invented plaza").text)) == 2      # no unit on record, and another name
     plz = [fx.a_location(f"tax-{unit}", "INVENTED LIQUOR", CHAIN, street, unit=unit) for unit, street in (("1", "100 INVENTED PLAZA"), ("2", "100 INVENTED PLZ"))]
     assert len(cards(an_address(plz, street="100 invented").text)) == 2     # two street lines on record: the card prints one, so they stay apart
 
 
-def test_a_shared_card_names_no_other_source_for_a_zip_code_that_a_record_of_the_unit_has():
+def test_a_location_whose_zip_code_is_from_another_record_keeps_a_card_with_its_note():
     own, borrowed = fx.a_location("tax-1", "INVENTED LIQUOR", CHAIN, unit="A"), replace(fx.a_location("tax-2", "INVENTED, LIQUOR", CHAIN, unit="A"), zip_from="mailing_address")
     note, other = wording.SITE_ZIP_FROM["mailing_address"], fx.a_location("tax-3", "INVENTED LIQUOR", CHAIN, unit="B")
-    for places in ([own, borrowed], [borrowed, own], [own, borrowed, other]):
-        card, = cards(an_address(places, street="100 invented plaza").text)
-        assert note not in words(card) and all(f"tax-{n}" in card for n in range(1, len(places) + 1))
-    for places, line in (([borrowed], note), ([borrowed, replace(fx.a_location("tax-4", "INVENTED LIQUOR", CHAIN, unit="A"), zip_from="mailing_address")], note), ([borrowed, other], f"Unit A: {note}")):
-        card, = cards(an_address(places, street="100 invented plaza").text)
-        assert words(card).count(note) == 1 and line in words(card)
+    for places in ([own, borrowed, other], [borrowed, other, own]):
+        page = cards(an_address(places, street="100 invented plaza").text)
+        alone, = (card for card in page if note in words(card))
+        shared, = (card for card in page if note not in words(card))
+        assert "tax-2" in alone and "tax-1" not in alone and "tax-3" not in alone and "units on record" not in words(alone)
+        assert "2 units on record: A and B" in words(shared) and "tax-2" not in shared
 
 
 def test_a_long_list_of_units_is_cut_and_counted_and_a_typed_unit_keeps_its_own_card():

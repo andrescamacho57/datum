@@ -155,7 +155,6 @@ class BusinessHere(Frozen):
     locations: int = 1                      # how many locations the card stands for. One unit can have two
     records: tuple[Fact, ...]               # the records of them all, the ones of `site` first
     record_units: tuple[str, ...] = ()      # beside each of those records, the unit that this record names. "" when it names none, or when the card has one unit
-    zip_notes: tuple[str, ...] = ()         # which other official record a ZIP code is from (SiteOnPage.zip_note), for each unit where no record has it
 
 
 class SitesOnCard(Frozen):
