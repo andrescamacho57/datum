@@ -460,6 +460,11 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         address, then the other locations. A location whose company is on the page already
         is said on that company's card. That order put the right company first most often on
         the saved test notes (docs/legs/n2-stores-to-companies.md).
+
+        When no active company has that principal address and a location matches, the page
+        opens with the locations and says so in quiet lines under them. "No active company" at
+        the top read as if the search had found nothing (Andres, Dec 27, 2026). Too many
+        companies to list is not that case: they do match, and the way to one is to add a name.
         """
         listed = {company.document_number for company in found.active}
         # A location's link says which one it is by its place on the page, so that its report begins with it and leads back here.
@@ -497,7 +502,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         not_listed = address_counts(found)  # each count is a Fact, so it cites the records it was made from. The terminal takes its counts from the same function
         return list_page(
             request, "address.html", identifications, opens=opens, words_read=words, name_found_nobody=name_found_nobody,
-            heading=wording.address_heading(locations), locations=locations, unit=at.unit,
+            heading=wording.address_heading(locations), locations=locations, unit=at.unit, principal_last=locations and not found.active and not found.too_many,
             in_unit=[shown[site] for site in at.in_unit[:MOST_AT_ADDRESS]], more_in_unit=not_listed_text(len(at.in_unit) - MOST_AT_ADDRESS),
             elsewhere=elsewhere[:MOST_AT_ADDRESS], more_elsewhere=not_listed_text(len(elsewhere) - MOST_AT_ADDRESS),
             left_out=left_out,
