@@ -926,6 +926,9 @@ HEADING_IN_UNIT = "Matches in unit {unit}"
 HEADING_PRINCIPAL_HERE = "By principal address"
 HEADING_SITES_HERE = "By location on record"
 HEADING_OTHER_SITES_HERE = "Other matching locations on record"
+UNIT_HERE = "Unit {unit}"
+UNITS_HERE = "{count} units on record: {units}"
+MOST_UNITS_NAMED = 8                        # on one card. Its fold has the record of every unit
 ON_RECORD_HERE_AS = "Location on record"
 # "Match" and never "at this address": the comparison forgives a wrong kind of street or a neighboring town, and every line prints the address on record.
 SITE_NOT_ACTIVE_ONE = "1 location that matches belongs to a company that is not active with the state, so it is not listed."
@@ -1237,6 +1240,13 @@ def name_typed(business_name: str, city: str, street: str, zip_code: str = "") -
 def words_read(business_name: str, city: str, street: str, zip_code: str = "") -> str:
     """What the extraction step read from a note, as words that can be searched again. A page shows them above its list and in its search box."""
     return ", ".join(part for part in (business_name, street, city, zip_code) if part)
+
+
+def units_here_text(units: list[str]) -> str:
+    """The units of one business at one address: "5 units on record: A, B, C, D and F"."""
+    named, rest = units[:MOST_UNITS_NAMED], len(units) - MOST_UNITS_NAMED
+    parts = [*named, f"{rest} more"] if rest > 0 else named
+    return UNITS_HERE.format(count=len(units), units=f"{', '.join(parts[:-1])} and {parts[-1]}")
 
 
 def address_heading(locations: bool) -> str:

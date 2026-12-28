@@ -31,9 +31,9 @@ from typing import Protocol                 # a Protocol describes an interface:
 
 from datum import wording                   # every fixed sentence and label
 from datum.descriptions import Description, brand_keys, describe, describe_brand, licensed_trades, own_records
-from datum.models import About, AddressCandidate, Candidate, Difference, Fact, Flag, Glance, Identification, LocationInFront, Report, SiteOnPage, SitesInReport, SitesOnCard, TradeNameFact
+from datum.models import About, AddressCandidate, BusinessHere, Candidate, Difference, Fact, Flag, Glance, Identification, LocationInFront, Report, SiteOnPage, SitesInReport, SitesOnCard, TradeNameFact
 from datum.name_lookup import core_key
-from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, names_an_area, nearest_first, on_typed_street, place_that_fits, place_typed, principal_lines, road_on_record, same_town, split_unit, zip_on_no_record
+from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, names_an_area, nearest_first, on_typed_street, place_that_fits, place_typed, principal_lines, road_on_record, same_town, split_unit, unit_key, zip_on_no_record
 from datum.search import COMPANY_COLUMNS, HOME_UNIT_WORDS, OFFICE_UNIT_WORDS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, may_still_be_registered, name_key, same_city, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, words_as_written, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
@@ -509,6 +509,38 @@ def is_nearest(site: Site, others: tuple[Site, ...], zip_code: str = "", measure
         return 0 if one.has_position else ZIP_REACH if any(record.zip5 for record in one.records) else 2 * ZIP_REACH
 
     return site.miles is not None and all(site.miles + doubt(site) < other.miles - doubt(other) for other in others if other.miles is not None)
+
+
+def businesses_here(sites: tuple[Site, ...], shown: dict[Site, SiteOnPage]) -> list[BusinessHere]:
+    """The locations at an address as cards, in the order they came. Units of one street line with one company and one name share a card, because they read as one business listed again and again.
+
+    Another name stays apart, even with the same company: a liquor store and a smoke shop in one plaza are two places to a visitor. So does a location with no company or no unit on record, and one whose records do not agree on one street line, town and ZIP code, or name no ZIP code of their own: an address that is not known for sure is not the same address as another.
+    """
+    def written(site: Site) -> str:                                 # SMITH, INC. is SMITH INC. But A+ TUTORING is not A TUTORING, and CLUB 3.5 is not CLUB 35
+        return " ".join(re.sub(r"['\u2019]|[.,](?!\d)", "", site.records[0].place_name.upper()).split())
+
+    alike: dict[tuple, list[Site]] = {}
+    for site in sites:
+        said_of_it = [{getattr(record, field) for record in site.records if getattr(record, field)} for field in ("street", "city", "zip5")]      # every record counts, and not only the one the card prints
+        whole = site.document_number and site.first("unit") and all(len(values) == 1 for values in said_of_it) and any(record.zip5 and record.zip_from == "record" for record in site.records)
+        alike.setdefault((site.document_number, written(site), *(min(values) for values in said_of_it)) if whole else (site,), []).append(site)
+    made = []
+    for first, *others in alike.values():
+        # One unit can have two accounts, which are two sites. So the units are counted, and not the sites.
+        named: dict[str, str] = {}
+        for site in (first, *others):
+            named.setdefault(unit_key(site.first("unit")), site.first("unit"))
+        units, several = list(named.values()), len(named) > 1
+
+        def said(unit: str | None) -> str:                         # a permit that names no unit must not seem to name one
+            return wording.UNIT_HERE.format(unit=unit) if several and unit else ""
+
+        made.append(BusinessHere(
+            site=shown[first], street=place_fact(first.records[0], first.records[0].street) if several else shown[first].street,
+            units=wording.units_here_text(units) if several else "", locations=1 + len(others),
+            records=tuple(fact for site in (first, *others) for fact in shown[site].records),
+            record_units=tuple(said(record.unit) for site in (first, *others) for record in site.records)))
+    return made
 
 
 def left_out_counts(at: AtAddress, companies: dict[str, Company]) -> list[Fact]:

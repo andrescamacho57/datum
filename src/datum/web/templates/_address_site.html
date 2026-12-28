@@ -2,9 +2,10 @@
 {# A business at a typed address (leg N2). Its name links to the report of the company that runs it, which begins with this location
    and leads back to the page (`opens`, in app.py). When both have one name, it is said once, as the title, and the title is the link. #}{% set address = "/company/" ~ opens[site] ~ "&from=" ~ token if site.company else "" %}{% set one_name = site.company and site.company.text == site.name.text %}
 <h{{ level }} class="as-recorded">{% if one_name %}<a href="{{ address }}">{{ site.name.text }}</a>{% else %}{{ site.name.text }}{% endif %}</h{{ level }}>
-{{ links.address_row(site.street, site.place, w.SITE_ANYWHERE) }}
-{% if site.company %}<p class="site-company">{% if not one_name %}<span class="label">{{ w.LABEL_COMPANY }}:</span> <a href="{{ address }}">{{ site.company.text }}</a> {% endif %}<span class="tag soft">{{ site.status.text }}</span></p>
+{{ links.address_row(business.street, site.place, w.SITE_ANYWHERE) }}
+{% if business.units %}<p class="meta as-recorded">{{ business.units }}</p>
+{% endif %}{% if site.company %}<p class="site-company">{% if not one_name %}<span class="label">{{ w.LABEL_COMPANY }}:</span> <a href="{{ address }}">{{ site.company.text }}</a> {% endif %}<span class="tag soft">{{ site.status.text }}</span></p>
 {{ links.open_report(address, site.company.text) }}{% else %}<p class="note">{{ w.SITE_WITHOUT_A_COMPANY }}</p>
-{% endif %}{{ links.site_sources(site, form_key) }}
+{% endif %}{{ links.site_sources(site, form_key, business) }}
 {% if site.company %}{{ links.sunbiz_form(site.company, site.document_number, form_key) }}{% endif %}
 </article>

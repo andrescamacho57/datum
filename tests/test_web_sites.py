@@ -20,7 +20,7 @@ import datum.web.app as web
 import report_fixtures as fx
 from datum import wording
 from datum.places import AT_THE_ADDRESS, IN_THE_PLACE, FakePlaces, Found, PostgresPlaces, Site, has_typed_street, on_second_line, only_fit, stands_alone, what_fits
-from datum.report_builder import MOST_IN_FOLD, ZIP_REACH, FakeReportBackend, candidate_for_page, is_nearest, shown_zip, site_for_page, with_difference, with_locations
+from datum.report_builder import MOST_IN_FOLD, ZIP_REACH, FakeReportBackend, businesses_here, candidate_for_page, is_nearest, shown_zip, site_for_page, with_difference, with_locations
 from datum.search import MOST_BY_ONE_NAME, FakeBackend, TradeName, evidence, everyone_by_that_name, name_key, rank, same_city
 from datum.web.limits import TimeLimited
 from test_web import client_for, make, nobody_by_name, always
@@ -1180,6 +1180,127 @@ def test_a_business_with_the_name_of_its_company_says_that_name_once_and_links_i
     assert "Company:" not in words(card) and "Active with the state Open the report" in words(card)
     other, = cards(an_address([ACCOUNT], street="100 invented plaza").text)       # INC and LLC can be two companies, so the company is still named
     assert "INVENTED AIR CONDITIONING INC" in other and f"Company: {company.entity_name} Active with the state" in words(other)
+
+
+def test_units_of_one_business_share_a_card_that_keeps_every_record():
+    same = [fx.a_location(f"tax-{unit}", name, CHAIN, unit=unit) for unit, name in (("A", "INVENTED'S LIQUOR"), ("B", "INVENTEDS LIQUOR"), ("C", "INVENTEDS LIQUOR"))]
+    page = an_address(same, street="100 invented plaza").text
+    card, = cards(page)
+    in_view, fold = card.split('<details class="fold more-sources">')
+    assert "100 Invented Plaza Boynton Beach, FL 33426" in words(in_view).replace(" , ", " ") and "3 units on record: A, B and C" in words(in_view) and "Plaza Unit A" not in words(in_view)
+    assert "tax-A" in in_view and words(fold).startswith("2 more sources Unit B") and "tax-B" in fold and "tax-C" in fold and fold.count("Fetched") == 2      # no record is lost
+    assert len(set(re.findall(rf'/company/{CHAIN}\?at=(\d+)', card))) == 1
+
+
+def test_units_with_another_name_company_or_town_keep_their_own_card():
+    first = fx.a_location("1", "INVENTED LIQUOR", CHAIN, unit="1")
+    for other in (fx.a_location("2", "INVENTED VAPE", CHAIN, unit="2"), fx.a_location("2", "INVENTED LIQUOR", fx.NO_FLAG_COMPANY, unit="2"), fx.a_location("2", "INVENTED LIQUOR", unit="2"),
+                  fx.a_location("2", "INVENTED LIQUOR", CHAIN, unit="2", city="LANTANA")):
+        page = an_address([first, other], street="100 invented plaza").text
+        assert len(cards(page)) == 2 and "units on record" not in page, other
+    nobody = [fx.a_location(str(n), "INVENTED LIQUOR", unit=str(n)) for n in (1, 2)]            # no record says that one company runs both
+    assert len(cards(an_address(nobody, street="100 invented plaza").text)) == 2
+
+
+def test_two_accounts_in_one_unit_are_one_unit_and_both_records_stay():
+    a, twin = (fx.a_location(f"tax-{n}", name, CHAIN, unit="A") for n, name in ((1, "SMITH, INC."), (2, "SMITH INC")))
+    b = fx.a_location("tax-3", "SMITH INC", CHAIN, unit="B")
+    for typed in ("100 invented plaza", "100 invented plaza unit A"):
+        card, = cards(an_address([a, twin], street=typed).text)
+        assert "units on record" not in card and "100 Invented Plaza Unit A" in words(card) and "tax-1" in card and "tax-2" in card and "1 more source" in card
+    card, = cards(an_address([a, twin, b], street="100 invented plaza").text)
+    assert "2 units on record: A and B" in words(card) and "2 more sources" in card
+    in_view, fold = card.split('<details class="fold more-sources">')
+    assert "Sources Unit A" in words(in_view) and words(fold).count("Unit A") == 1 and words(fold).count("Unit B") == 1     # every county record says whose unit it is
+    plus, plain = fx.a_location("tax-1", "A+ TUTORING", CHAIN, unit="A"), fx.a_location("tax-2", "A TUTORING", CHAIN, unit="B")
+    assert len(cards(an_address([plus, plain], street="100 invented plaza").text)) == 2
+
+
+def test_the_cards_left_out_are_counted_by_location_and_a_unit_can_come_from_the_second_record():
+    pairs = [fx.a_location(f"tax-{n}-{unit}", f"SHOP {n}", CHAIN, unit=f"{n}{unit}") for n in range(1, 56) for unit in "AB"]
+    page = an_address(pairs, street="100 invented plaza").text
+    assert len(cards(page)) == 50 and "10 more not listed here." in words(page)
+    permit, account = fx.a_location("9001", "INVENTED LIQUOR", CHAIN), fx.a_location("tax-1", "INVENTED LIQUOR", CHAIN, unit="1")
+    other = fx.a_location("tax-2", "INVENTED LIQUOR", CHAIN, unit="2")
+    text = words(an_address([permit, account, other], street="100 invented plaza").text)
+    assert "2 units on record: 1 and 2" in text
+    assert "Sources Florida food store permit 9001" in text and text.count("Unit 1") == text.count("Unit 2") == 1      # the permit names no unit, so the page names none beside it
+
+
+def test_a_shared_card_reads_a_unit_as_the_search_does():
+    first, second = fx.a_location("tax-1", "INVENTED LIQUOR", CHAIN, unit="A-1"), fx.a_location("tax-2", "INVENTED, LIQUOR", CHAIN, unit="A1")
+    other = fx.a_location("tax-3", "INVENTED LIQUOR", CHAIN, unit="B")
+    card, = cards(an_address([first, second, other], street="100 invented plaza").text)
+    assert "2 units on record: A-1 and B" in words(card)                    # A-1 and A1 are one unit
+    bare_unit = fx.a_location("tax-4", "INVENTED VAPE", CHAIN)
+    assert len(cards(an_address([other, bare_unit], street="100 invented plaza").text)) == 2      # no unit on record, and another name
+    plz = [fx.a_location(f"tax-{unit}", "INVENTED LIQUOR", CHAIN, street, unit=unit) for unit, street in (("1", "100 INVENTED PLAZA"), ("2", "100 INVENTED PLZ"))]
+    assert len(cards(an_address(plz, street="100 invented").text)) == 2     # two street lines on record: the card prints one, so they stay apart
+
+
+def test_a_location_whose_zip_code_is_from_another_record_keeps_a_card_with_its_note():
+    own, borrowed = fx.a_location("tax-1", "INVENTED LIQUOR", CHAIN, unit="A"), replace(fx.a_location("tax-2", "INVENTED, LIQUOR", CHAIN, unit="A"), zip_from="mailing_address")
+    note, other = wording.SITE_ZIP_FROM["mailing_address"], fx.a_location("tax-3", "INVENTED LIQUOR", CHAIN, unit="B")
+    for places in ([own, borrowed, other], [borrowed, other, own]):
+        page = cards(an_address(places, street="100 invented plaza").text)
+        alone, = (card for card in page if note in words(card))
+        shared, = (card for card in page if note not in words(card))
+        assert "tax-2" in alone and "tax-1" not in alone and "tax-3" not in alone and "units on record" not in words(alone)
+        assert "2 units on record: A and B" in words(shared) and "tax-2" not in shared
+
+
+@pytest.mark.parametrize("one, two", [
+    ({"city": None, "zip5": None}, {"city": None, "zip5": None}),                                                                                         # nothing says that it is one place
+    ({"city": None}, {"city": None}),
+    ({"zip5": None}, {"zip5": None}),
+    ({"city": None, "zip_from": "same_address"}, {"city": None, "zip5": "33130", "zip_from": "same_address"}),                     # two ZIP codes that no page prints
+    ({"zip_from": "same_address"}, {"zip5": "33435", "zip_from": "same_address"}),
+    ({}, {"zip5": "33435"}),
+])
+def test_two_units_share_a_card_only_when_the_records_of_each_name_one_town_and_one_zip_code(one, two):
+    places = [replace(fx.a_location(f"tax-{unit}", "INVENTED LIQUOR", CHAIN, unit=unit), **changed) for unit, changed in (("1", one), ("2", two))]
+    page = an_address(places, street="100 invented plaza").text
+    assert len(cards(page)) == 2 and "units on record" not in words(page)
+
+
+@pytest.mark.parametrize("one, two, shared", [
+    ({}, {}, True),
+    ({"zip_from": "same_address"}, {}, True),                                             # the account beside it has the ZIP code itself
+    ({"street": "100 N INVENTED PLAZA"}, {"street": "100 S INVENTED PLAZA"}, False),      # the permits leave the direction out, and the accounts show two places
+    ({"zip5": "33435"}, {}, False),
+    ({"city": "LANTANA"}, {}, False),
+])
+def test_every_record_of_two_units_must_name_one_address_for_them_to_share_a_card(one, two, shared):
+    permits = [fx.a_location(f"910{unit}", "INVENTED LIQUOR", CHAIN, unit=unit) for unit in "12"]
+    accounts = [fx.a_location(f"tax-{unit}", "INVENTED LIQUOR", CHAIN, unit=unit) for unit in "12"]
+    if "zip_from" in one:
+        permits[0] = replace(permits[0], **one)
+    else:
+        accounts = [replace(account, **changed) for account, changed in zip(accounts, (one, two))]
+    sites = tuple(Site(pair) for pair in zip(permits, accounts))
+    made = businesses_here(sites, {site: site_for_page(site) for site in sites})
+    assert [business.locations for business in made] == ([2] if shared else [1, 1])
+    assert sum(len(business.records) for business in made) == 4                           # and no record is lost
+
+
+def test_a_location_with_no_unit_on_record_shares_no_card():
+    named, bare = fx.a_location("tax-1", "INVENTED LIQUOR, INC", CHAIN, unit="1"), fx.a_location("tax-2", "INVENTED LIQUOR INC", CHAIN)
+    sites = (Site((named,)), Site((bare,)))
+    assert [(business.locations, business.units) for business in businesses_here(sites, {site: site_for_page(site) for site in sites})] == [(1, ""), (1, "")]
+
+
+def test_a_point_inside_a_number_is_part_of_a_name():
+    names = [fx.a_location(f"tax-{unit}", name, CHAIN, unit=unit) for unit, name in (("1", "CLUB 3.5"), ("2", "CLUB 35"), ("3", "CLUB 3.5."))]
+    first, second = cards(an_address(names, street="100 invented plaza").text)
+    assert "2 units on record: 1 and 3" in words(first) and "CLUB 35" in words(second)
+
+
+def test_a_long_list_of_units_is_cut_and_counted_and_a_typed_unit_keeps_its_own_card():
+    many = [fx.a_location(f"tax-{n}", "INVENTED OFFICES", CHAIN, unit=str(n)) for n in range(1, 13)]
+    page = an_address(many, street="100 invented plaza").text
+    assert "12 units on record: 1, 2, 3, 4, 5, 6, 7, 8 and 4 more" in words(page) and "11 more sources" in words(page) and "more not listed here" not in page
+    typed = an_address(many, street="100 invented plaza #3").text
+    assert len(cards(typed)) == 2 and "Matches in unit 3 INVENTED OFFICES" in words(typed) and "11 units on record: 1, 2, 4," in words(typed)
 
 
 def test_an_address_says_nothing_of_a_typed_unit_it_did_not_find():

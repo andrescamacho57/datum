@@ -146,6 +146,17 @@ class SiteOnPage(Frozen):
         return value
 
 
+class BusinessHere(Frozen):
+    """One card of an address page: a location, and the other units of the same address that the same company has on record under the same name."""
+
+    site: SiteOnPage                        # the one its report begins with
+    street: Fact                            # the street line the card shows: with the unit for one location, and without it for several
+    units: str = ""                         # the sentence that lists the units. "" for one unit
+    locations: int = 1                      # how many locations the card stands for. One unit can have two
+    records: tuple[Fact, ...]               # the records of them all, the ones of `site` first
+    record_units: tuple[str, ...] = ()      # beside each of those records, the unit that this record names. "" when it names none, or when the card has one unit
+
+
 class SitesOnCard(Frozen):
     """The locations of one company on its shortlist card."""
 
