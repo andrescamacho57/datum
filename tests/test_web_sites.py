@@ -1283,6 +1283,12 @@ def test_every_record_of_two_units_must_name_one_address_for_them_to_share_a_car
     assert sum(len(business.records) for business in made) == 4                           # and no record is lost
 
 
+def test_a_location_with_no_unit_on_record_shares_no_card():
+    named, bare = fx.a_location("tax-1", "INVENTED LIQUOR, INC", CHAIN, unit="1"), fx.a_location("tax-2", "INVENTED LIQUOR INC", CHAIN)
+    sites = (Site((named,)), Site((bare,)))
+    assert [(business.locations, business.units) for business in businesses_here(sites, {site: site_for_page(site) for site in sites})] == [(1, ""), (1, "")]
+
+
 def test_a_point_inside_a_number_is_part_of_a_name():
     names = [fx.a_location(f"tax-{unit}", name, CHAIN, unit=unit) for unit, name in (("1", "CLUB 3.5"), ("2", "CLUB 35"), ("3", "CLUB 3.5."))]
     first, second = cards(an_address(names, street="100 invented plaza").text)
