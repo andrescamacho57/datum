@@ -526,10 +526,10 @@ def businesses_here(sites: tuple[Site, ...], shown: dict[Site, SiteOnPage]) -> l
     made = []
     for first, *others in alike.values():
         # One unit can have two accounts, which are two sites. So the units are counted, and not the sites.
-        named: dict[str, str] = {}
+        in_unit: dict[str, list[Site]] = {}
         for site in (first, *others):
-            named.setdefault(unit_key(site.first("unit")), site.first("unit"))
-        units, several = list(named.values()), len(named) > 1
+            in_unit.setdefault(unit_key(site.first("unit")), []).append(site)
+        units, several = [there[0].first("unit") for there in in_unit.values()], len(in_unit) > 1
 
         def said(unit: str | None) -> str:                         # a permit that names no unit must not seem to name one
             return wording.UNIT_HERE.format(unit=unit) if several and unit else ""
@@ -539,7 +539,9 @@ def businesses_here(sites: tuple[Site, ...], shown: dict[Site, SiteOnPage]) -> l
             units=wording.units_here_text(units) if several else "", locations=1 + len(others),
             records=tuple(fact for site in (first, *others) for fact in shown[site].records),
             record_units=tuple(said(record.unit) for site in (first, *others) for record in site.records),
-            zip_notes=tuple(dict.fromkeys(f"{said(site.first('unit'))}: {note}" if several else note for site in (first, *others) if (note := shown[site].zip_note)))))
+            # As for one location (shown_zip): when a record of the unit has the ZIP code itself, no other record needs naming.
+            zip_notes=tuple(dict.fromkeys(f"{said(unit)}: {shown[site].zip_note}" if several else shown[site].zip_note
+                                          for unit, there in zip(units, in_unit.values()) if all(shown[site].zip_note for site in there) for site in there))))
     return made
 
 

@@ -1239,6 +1239,17 @@ def test_a_shared_card_reads_a_unit_as_the_search_does_and_keeps_the_note_on_a_z
     assert len(cards(an_address(plz, street="100 invented").text)) == 2     # two street lines on record: the card prints one, so they stay apart
 
 
+def test_a_shared_card_names_no_other_source_for_a_zip_code_that_a_record_of_the_unit_has():
+    own, borrowed = fx.a_location("tax-1", "INVENTED LIQUOR", CHAIN, unit="A"), replace(fx.a_location("tax-2", "INVENTED, LIQUOR", CHAIN, unit="A"), zip_from="mailing_address")
+    note, other = wording.SITE_ZIP_FROM["mailing_address"], fx.a_location("tax-3", "INVENTED LIQUOR", CHAIN, unit="B")
+    for places in ([own, borrowed], [borrowed, own], [own, borrowed, other]):
+        card, = cards(an_address(places, street="100 invented plaza").text)
+        assert note not in words(card) and all(f"tax-{n}" in card for n in range(1, len(places) + 1))
+    for places, line in (([borrowed], note), ([borrowed, replace(fx.a_location("tax-4", "INVENTED LIQUOR", CHAIN, unit="A"), zip_from="mailing_address")], note), ([borrowed, other], f"Unit A: {note}")):
+        card, = cards(an_address(places, street="100 invented plaza").text)
+        assert words(card).count(note) == 1 and line in words(card)
+
+
 def test_a_long_list_of_units_is_cut_and_counted_and_a_typed_unit_keeps_its_own_card():
     many = [fx.a_location(f"tax-{n}", "INVENTED OFFICES", CHAIN, unit=str(n)) for n in range(1, 13)]
     page = an_address(many, street="100 invented plaza").text
