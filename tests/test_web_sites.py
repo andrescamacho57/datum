@@ -1182,6 +1182,34 @@ def test_a_business_with_the_name_of_its_company_says_that_name_once_and_links_i
     assert "INVENTED AIR CONDITIONING INC" in other and f"Company: {company.entity_name} Active with the state" in words(other)
 
 
+def test_units_of_one_business_share_a_card_that_keeps_every_record():
+    same = [fx.a_location(f"tax-{unit}", name, CHAIN, unit=unit) for unit, name in (("A", "INVENTED'S LIQUOR"), ("B", "INVENTEDS LIQUOR"), ("C", "INVENTEDS LIQUOR"))]
+    page = an_address(same, street="100 invented plaza").text
+    card, = cards(page)
+    in_view, fold = card.split('<details class="fold more-sources">')
+    assert "100 Invented Plaza Boynton Beach, FL 33426" in words(in_view).replace(" , ", " ") and "3 units on record: A, B and C" in words(in_view) and "Unit A" not in words(in_view)
+    assert "tax-A" in in_view and words(fold).startswith("2 more sources Unit B") and "tax-B" in fold and "tax-C" in fold and fold.count("Fetched") == 2      # no record is lost
+    assert len(set(re.findall(rf'/company/{CHAIN}\?at=(\d+)', card))) == 1
+
+
+def test_units_with_another_name_company_or_town_keep_their_own_card():
+    first = fx.a_location("1", "INVENTED LIQUOR", CHAIN, unit="1")
+    for other in (fx.a_location("2", "INVENTED VAPE", CHAIN, unit="2"), fx.a_location("2", "INVENTED LIQUOR", fx.NO_FLAG_COMPANY, unit="2"), fx.a_location("2", "INVENTED LIQUOR", unit="2"),
+                  fx.a_location("2", "INVENTED LIQUOR", CHAIN, unit="2", city="LANTANA")):
+        page = an_address([first, other], street="100 invented plaza").text
+        assert len(cards(page)) == 2 and "units on record" not in page, other
+    nobody = [fx.a_location(str(n), "INVENTED LIQUOR", unit=str(n)) for n in (1, 2)]            # no record says that one company runs both
+    assert len(cards(an_address(nobody, street="100 invented plaza").text)) == 2
+
+
+def test_a_long_list_of_units_is_cut_and_counted_and_a_typed_unit_keeps_its_own_card():
+    many = [fx.a_location(f"tax-{n}", "INVENTED OFFICES", CHAIN, unit=str(n)) for n in range(1, 13)]
+    page = an_address(many, street="100 invented plaza").text
+    assert "12 units on record: 1, 2, 3, 4, 5, 6, 7, 8 and 4 more" in words(page) and "11 more sources" in words(page) and "more not listed here" not in page
+    typed = an_address(many, street="100 invented plaza #3").text
+    assert len(cards(typed)) == 2 and "Matches in unit 3 INVENTED OFFICES" in words(typed) and "11 units on record: 1, 2, 4," in words(typed)
+
+
 def test_an_address_says_nothing_of_a_typed_unit_it_did_not_find():
     # Three reviews showed that no sentence here is safe: a record can lack its unit ("BLDG 4 STE 200"), and a principal address is not compared by unit (question Q62).
     companies = [replace(c, principal_address_1="100 INVENTED PLAZA #9") if c.document_number == fx.NO_FLAG_COMPANY else c for c in fx.load_companies()]

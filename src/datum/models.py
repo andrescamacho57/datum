@@ -146,6 +146,15 @@ class SiteOnPage(Frozen):
         return value
 
 
+class BusinessHere(Frozen):
+    """One card of an address page: a location, and the other units of the same address that the same company has on record under the same name."""
+
+    site: SiteOnPage                        # the one its report begins with
+    street: Fact                            # the street line the card shows: with the unit for one location, and without it for several
+    units: str = ""                         # the sentence that lists the units. "" for one location
+    more: tuple[tuple[str, SiteOnPage], ...] = ()   # the other units, each with its label, for their records in the fold
+
+
 class SitesOnCard(Frozen):
     """The locations of one company on its shortlist card."""
 

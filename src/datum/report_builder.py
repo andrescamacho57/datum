@@ -31,7 +31,7 @@ from typing import Protocol                 # a Protocol describes an interface:
 
 from datum import wording                   # every fixed sentence and label
 from datum.descriptions import Description, brand_keys, describe, describe_brand, licensed_trades, own_records
-from datum.models import About, AddressCandidate, Candidate, Difference, Fact, Flag, Glance, Identification, LocationInFront, Report, SiteOnPage, SitesInReport, SitesOnCard, TradeNameFact
+from datum.models import About, AddressCandidate, BusinessHere, Candidate, Difference, Fact, Flag, Glance, Identification, LocationInFront, Report, SiteOnPage, SitesInReport, SitesOnCard, TradeNameFact
 from datum.name_lookup import core_key
 from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, names_an_area, nearest_first, on_typed_street, place_that_fits, place_typed, principal_lines, road_on_record, same_town, split_unit, zip_on_no_record
 from datum.search import COMPANY_COLUMNS, HOME_UNIT_WORDS, OFFICE_UNIT_WORDS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, may_still_be_registered, name_key, same_city, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, words_as_written, zip_code_matches
@@ -509,6 +509,24 @@ def is_nearest(site: Site, others: tuple[Site, ...], zip_code: str = "", measure
         return 0 if one.has_position else ZIP_REACH if any(record.zip5 for record in one.records) else 2 * ZIP_REACH
 
     return site.miles is not None and all(site.miles + doubt(site) < other.miles - doubt(other) for other in others if other.miles is not None)
+
+
+def businesses_here(sites: tuple[Site, ...], shown: dict[Site, SiteOnPage]) -> list[BusinessHere]:
+    """The locations at an address as cards, in the order they came. Units of one street line with one company and one name share a card, because they read as one business listed again and again.
+
+    Another name stays apart, even with the same company: a liquor store and a smoke shop in one plaza are two places to a visitor. So does a location with no company or no unit on record.
+    """
+    alike: dict[tuple, list[Site]] = {}
+    for site in sites:
+        whole = site.document_number and site.first("unit")
+        alike.setdefault((site.document_number, bare(site.records[0].place_name), site.records[0].street, getattr(shown[site].place, "text", "")) if whole else (site,), []).append(site)
+    made = []
+    for first, *others in alike.values():
+        units = [site.first("unit") for site in (first, *others)]
+        made.append(BusinessHere(
+            site=shown[first], street=place_fact(first.records[0], first.records[0].street) if others else shown[first].street,
+            units=wording.units_here_text(units) if others else "", more=tuple((wording.UNIT_HERE.format(unit=site.first("unit")), shown[site]) for site in others)))
+    return made
 
 
 def left_out_counts(at: AtAddress, companies: dict[str, Company]) -> list[Fact]:

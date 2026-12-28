@@ -99,11 +99,11 @@ from starlette.exceptions import HTTPException as StarletteHTTPException   # wha
 from datum import two_businesses, wording
 from datum.brand_box import BrandBox, brand_box
 from datum.chain_box import ChainBox, chain_box, spelled
-from datum.models import CompanyAtLocation, Difference, Fact, Identification, LocationInFront, LocationPicked, PayerAndSite, SiteOnPage, read_extracted, read_payer_and_site
+from datum.models import BusinessHere, CompanyAtLocation, Difference, Fact, Identification, LocationInFront, LocationPicked, PayerAndSite, SiteOnPage, read_extracted, read_payer_and_site
 from datum.last_step import Reordered, last_step
 from datum.location_page import companies_for
 from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, label_group, on_second_line, only_fit, place_compared, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
-from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, about_beside, about_company, address_candidate_for_page, address_counts, candidate_for_page, chosen_locations, company_fact, has_zip, left_out_counts, location_in_front, place_fact, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_other_zip, with_reasons, zip_at_address
+from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, about_beside, about_company, address_candidate_for_page, address_counts, businesses_here, candidate_for_page, chosen_locations, company_fact, has_zip, left_out_counts, location_in_front, place_fact, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_other_zip, with_reasons, zip_at_address
 from datum.roads import road_out_of_name
 from datum.search import AddressMatches, Candidate as SearchCandidate, Company, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, match_level, name_or_zip_code, search_kind, search_pool, shortlist, trade_name_evidence
 from datum.web import limits, site_text
@@ -470,10 +470,14 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         # A location's link says which one it is by its place on the page, so that its report begins with it and leads back here.
         locations_listed = {f"{site.document_number}@{spot}": site for spot, site in enumerate(at.in_unit + at.others) if site.document_number}
         opens = {shown[site]: key.replace("@", "?at=") for key, site in locations_listed.items()}
-        elsewhere = [shown[site] for site in at.others if site.document_number not in listed]
+        in_unit = businesses_here(at.in_unit, shown)
+        elsewhere = businesses_here(tuple(site for site in at.others if site.document_number not in listed), shown)
 
         def not_listed_text(count: int) -> str:
             return wording.SITES_NOT_LISTED.format(count=count) if count > 0 else ""
+
+        def locations_in(businesses: list[BusinessHere]) -> int:
+            return sum(1 + len(business.more) for business in businesses)
 
         by_company = {}
         for one in at.in_unit + at.others:
@@ -503,8 +507,8 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         return list_page(
             request, "address.html", identifications, opens=opens, words_read=words, name_found_nobody=name_found_nobody,
             heading=wording.address_heading(locations), locations=locations, unit=at.unit, principal_last=locations and not found.active and not found.too_many,
-            in_unit=[shown[site] for site in at.in_unit[:MOST_AT_ADDRESS]], more_in_unit=not_listed_text(len(at.in_unit) - MOST_AT_ADDRESS),
-            elsewhere=elsewhere[:MOST_AT_ADDRESS], more_elsewhere=not_listed_text(len(elsewhere) - MOST_AT_ADDRESS),
+            in_unit=in_unit[:MOST_AT_ADDRESS], more_in_unit=not_listed_text(locations_in(in_unit[MOST_AT_ADDRESS:])),
+            elsewhere=elsewhere[:MOST_AT_ADDRESS], more_elsewhere=not_listed_text(locations_in(elsewhere[MOST_AT_ADDRESS:])),
             left_out=left_out,
             zip_note=wording.ADDRESS_ZIP_NOT_COMPARED if zip_code and found.active and not name_found_nobody else "",   # after a name search, name_found_nobody says it
             groups=wording.address_rule_groups(street, city, found.house_number, typed),

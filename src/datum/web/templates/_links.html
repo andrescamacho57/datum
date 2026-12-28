@@ -43,15 +43,18 @@
 <p class="source">{% if opens %}<span class="which-record">{{ source.text }}</span> {{ record_link(source, text=opens) }}{% else %}{{ record_link(source, text=source.text) }}{% endif %}<span class="fetched">{{ source.fetched_line }}</span></p>
 {%- endmacro %}
 {# The sources of a card about one location: the first record that lists it and its company's own stand in view, and more records wait behind one tap (decision d45). #}
-{% macro site_sources(site, form="") -%}
-{% set more = site.records|length - 1 %}<div class="card-sources">
+{# `others` are other units on the same card, each with its label, and their records stand in the fold. #}
+{% macro site_sources(site, form="", others=()) -%}
+{% set more = site.records|length - 1 + others|map(attribute=1)|sum(attribute="records", start=())|length %}<div class="card-sources">
 <p class="sources-label">{{ w.LABEL_SOURCES if more or site.company else w.LABEL_SOURCE }}</p>
 {{ record_source(site.records[0]) }}
 {% if site.company %}<p class="source">{{ record_link(site.company, site.document_number, form=form) }}<span class="fetched">{{ site.company.fetched_line }}</span></p>
 {% endif %}{% if site.zip_note %}<p class="note">{{ site.zip_note }}</p>
 {% endif %}{% if more %}<details class="fold more-sources"><summary>{{ w.count_text(more, w.MORE_SOURCES_ONE, w.MORE_SOURCES_MANY) }}</summary>
 {% for record in site.records[1:] %}{{ record_source(record) }}
-{% endfor %}</details>
+{% endfor %}{% for unit, other in others %}{% if other.zip_note %}<p class="note">{{ unit }}: {{ other.zip_note }}</p>
+{% endif %}{% for record in other.records %}{{ record_source(record, of=unit) }}
+{% endfor %}{% endfor %}</details>
 {% endif %}</div>
 {%- endmacro %}
 {# Sentences that count records a page does not list, each with the records it was counted from. #}
