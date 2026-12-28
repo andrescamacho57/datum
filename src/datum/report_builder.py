@@ -530,10 +530,16 @@ def businesses_here(sites: tuple[Site, ...], shown: dict[Site, SiteOnPage]) -> l
         for site in (first, *others):
             named.setdefault(unit_key(site.first("unit")), site.first("unit"))
         units, several = list(named.values()), len(named) > 1
+
+        def said(unit: str | None) -> str:                         # a permit that names no unit must not seem to name one
+            return wording.UNIT_HERE.format(unit=unit) if several and unit else ""
+
         made.append(BusinessHere(
             site=shown[first], street=place_fact(first.records[0], first.records[0].street) if several else shown[first].street,
-            units=wording.units_here_text(units) if several else "", label=wording.UNIT_HERE.format(unit=first.first("unit")) if several else "",
-            more=tuple((wording.UNIT_HERE.format(unit=site.first("unit")) if several else "", shown[site]) for site in others)))
+            units=wording.units_here_text(units) if several else "", locations=1 + len(others),
+            records=tuple(fact for site in (first, *others) for fact in shown[site].records),
+            record_units=tuple(said(record.unit) for site in (first, *others) for record in site.records),
+            zip_notes=tuple(dict.fromkeys(f"{said(site.first('unit'))}: {note}" if several else note for site in (first, *others) if (note := shown[site].zip_note)))))
     return made
 
 

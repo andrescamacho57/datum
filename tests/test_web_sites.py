@@ -1224,6 +1224,19 @@ def test_the_cards_left_out_are_counted_by_location_and_a_unit_can_come_from_the
     other = fx.a_location("tax-2", "INVENTED LIQUOR", CHAIN, unit="2")
     text = words(an_address([permit, account, other], street="100 invented plaza").text)
     assert "2 units on record: 1 and 2" in text
+    assert "Sources Florida food store permit 9001" in text and text.count("Unit 1") == text.count("Unit 2") == 1      # the permit names no unit, so the page names none beside it
+
+
+def test_a_shared_card_reads_a_unit_as_the_search_does_and_keeps_the_note_on_a_zip_code():
+    first, second = fx.a_location("tax-1", "INVENTED LIQUOR", CHAIN, unit="A-1"), fx.a_location("tax-2", "INVENTED, LIQUOR", CHAIN, unit="A1")
+    other = replace(fx.a_location("tax-3", "INVENTED LIQUOR", CHAIN, unit="B"), zip_from="mailing_address")
+    card, = cards(an_address([first, second, other], street="100 invented plaza").text)
+    assert "2 units on record: A-1 and B" in words(card)                    # A-1 and A1 are one unit
+    assert f'Unit B: {wording.SITE_ZIP_FROM["mailing_address"]}' in words(card)
+    bare_unit = fx.a_location("tax-4", "INVENTED VAPE", CHAIN)
+    assert len(cards(an_address([other, bare_unit], street="100 invented plaza").text)) == 2      # no unit on record, and another name
+    plz = [fx.a_location(f"tax-{unit}", "INVENTED LIQUOR", CHAIN, street, unit=unit) for unit, street in (("1", "100 INVENTED PLAZA"), ("2", "100 INVENTED PLZ"))]
+    assert len(cards(an_address(plz, street="100 invented").text)) == 2     # two street lines on record: the card prints one, so they stay apart
 
 
 def test_a_long_list_of_units_is_cut_and_counted_and_a_typed_unit_keeps_its_own_card():

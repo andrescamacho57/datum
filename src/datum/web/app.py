@@ -477,7 +477,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             return wording.SITES_NOT_LISTED.format(count=count) if count > 0 else ""
 
         def locations_in(businesses: list[BusinessHere]) -> int:
-            return sum(1 + len(business.more) for business in businesses)
+            return sum(business.locations for business in businesses)
 
         by_company = {}
         for one in at.in_unit + at.others:

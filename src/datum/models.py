@@ -152,8 +152,10 @@ class BusinessHere(Frozen):
     site: SiteOnPage                        # the one its report begins with
     street: Fact                            # the street line the card shows: with the unit for one location, and without it for several
     units: str = ""                         # the sentence that lists the units. "" for one unit
-    label: str = ""                         # the unit of `site`, which stands beside its records when the card lists several
-    more: tuple[tuple[str, SiteOnPage], ...] = ()   # the other locations, each with the label of its unit, for their records in the fold
+    locations: int = 1                      # how many locations the card stands for. One unit can have two
+    records: tuple[Fact, ...]               # the records of them all, the ones of `site` first
+    record_units: tuple[str, ...] = ()      # beside each of those records, the unit that this record names. "" when it names none, or when the card has one unit
+    zip_notes: tuple[str, ...] = ()         # which other official record a ZIP code is from (SiteOnPage.zip_note), for each location that needs it
 
 
 class SitesOnCard(Frozen):
