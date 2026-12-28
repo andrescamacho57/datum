@@ -1249,6 +1249,26 @@ def test_a_location_whose_zip_code_is_from_another_record_keeps_a_card_with_its_
         assert "2 units on record: A and B" in words(shared) and "tax-2" not in shared
 
 
+@pytest.mark.parametrize("one, two", [
+    ({"city": None, "zip5": None}, {"city": None, "zip5": None}),                                                                                         # nothing says that it is one place
+    ({"city": None}, {"city": None}),
+    ({"zip5": None}, {"zip5": None}),
+    ({"city": None, "zip_from": "same_address"}, {"city": None, "zip5": "33130", "zip_from": "same_address"}),                     # two ZIP codes that no page prints
+    ({"zip_from": "same_address"}, {"zip5": "33435", "zip_from": "same_address"}),
+    ({}, {"zip5": "33435"}),
+])
+def test_two_units_share_a_card_only_when_the_records_of_each_name_one_town_and_one_zip_code(one, two):
+    places = [replace(fx.a_location(f"tax-{unit}", "INVENTED LIQUOR", CHAIN, unit=unit), **changed) for unit, changed in (("1", one), ("2", two))]
+    page = an_address(places, street="100 invented plaza").text
+    assert len(cards(page)) == 2 and "units on record" not in words(page)
+
+
+def test_a_point_inside_a_number_is_part_of_a_name():
+    names = [fx.a_location(f"tax-{unit}", name, CHAIN, unit=unit) for unit, name in (("1", "CLUB 3.5"), ("2", "CLUB 35"), ("3", "CLUB 3.5."))]
+    first, second = cards(an_address(names, street="100 invented plaza").text)
+    assert "2 units on record: 1 and 3" in words(first) and "CLUB 35" in words(second)
+
+
 def test_a_long_list_of_units_is_cut_and_counted_and_a_typed_unit_keeps_its_own_card():
     many = [fx.a_location(f"tax-{n}", "INVENTED OFFICES", CHAIN, unit=str(n)) for n in range(1, 13)]
     page = an_address(many, street="100 invented plaza").text

@@ -514,14 +514,15 @@ def is_nearest(site: Site, others: tuple[Site, ...], zip_code: str = "", measure
 def businesses_here(sites: tuple[Site, ...], shown: dict[Site, SiteOnPage]) -> list[BusinessHere]:
     """The locations at an address as cards, in the order they came. Units of one street line with one company and one name share a card, because they read as one business listed again and again.
 
-    Another name stays apart, even with the same company: a liquor store and a smoke shop in one plaza are two places to a visitor. So does a location with no company or no unit on record, and one whose ZIP code is from another record: the note that says so is about that location alone.
+    Another name stays apart, even with the same company: a liquor store and a smoke shop in one plaza are two places to a visitor. So does a location with no company or no unit on record, and one whose own records do not name both its town and its ZIP code: an address that is not known in full is not the same address as another.
     """
-    def written(site: Site) -> str:                                 # SMITH, INC. is SMITH INC, and A+ TUTORING is not A TUTORING
-        return " ".join(re.sub(r"[.,'\u2019]", "", site.records[0].place_name.upper()).split())
+    def written(site: Site) -> str:                                 # SMITH, INC. is SMITH INC. But A+ TUTORING is not A TUTORING, and CLUB 3.5 is not CLUB 35
+        return " ".join(re.sub(r"['\u2019]|[.,](?!\d)", "", site.records[0].place_name.upper()).split())
 
     alike: dict[tuple, list[Site]] = {}
     for site in sites:
-        whole = site.document_number and site.first("unit") and not shown[site].zip_note
+        own_zip = any(record.zip5 and record.zip_from == "record" for record in site.records)
+        whole = site.document_number and site.first("unit") and site.first("city") and own_zip
         alike.setdefault((site.document_number, written(site), site.records[0].street, getattr(shown[site].place, "text", "")) if whole else (site,), []).append(site)
     made = []
     for first, *others in alike.values():
