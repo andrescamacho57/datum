@@ -659,7 +659,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         more_without_a_company = more_locations_text(len(found_sites.without_a_company) - len(no_company), found_sites.all_named)
         if not short.candidates:
             if at_address is not None and (at_address.active or at.in_unit or at.others):
-                return address_page(request, at_address, at, shown, left_out, companies, street, city, zip_code, words, name_found_nobody=wording.address_tried_text(bool(zip_code)), typed=typed,
+                return address_page(request, at_address, at, shown, left_out, companies, street, city, zip_code, words, name_found_nobody=wording.address_tried_text(bool(zip_code and at_address.active)), typed=typed,   # the ZIP code: a location was compared with it
                                     name_not_found=business_name)
             if without_a_company:
                 return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.NO_COMPANY_FOUND_BUT_LOCATIONS if len(found_sites.without_a_company) > 1 else wording.NO_COMPANY_FOUND_BUT_LOCATION, read_as=read_as, words_read=words, form=True, without_a_company=without_a_company,

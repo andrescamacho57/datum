@@ -161,6 +161,7 @@ NOT_CHECKED_ALWAYS = (                      # what no table of flags lists. Datu
 # A paragraph that explains how matching or a rule works stands inside a closed <details> element under the first summary,
 # and a checked source's note under the second (Dec 17, 2026). No paragraph's words change: only where it stands does.
 FOLD_HOW_MATCHED = "How we matched these"
+FOLD_PRINCIPAL_COMPARED = "How we compared principal addresses"   # when none matched. "These" would be the locations above it, which matched by another rule
 FOLD_MORE_ABOUT_SOURCE = "More about this source"
 # Inside a "How we matched these" fold the rule stands as short bulleted groups, under these headings in this order
 # (approved by Andres on Dec 17, 2026, with E.M.R.O. CORPORATION, INC. as the example), on an address search and on a
@@ -922,8 +923,8 @@ TAX_ROLL_PAGE_LINK = "the state's tax roll page"
 # Outside Jacksonville a tax account has no page of its own, so its link is named for what it opens, and the citation gives the county and the account number.
 HEADING_AT_ADDRESS = "Businesses on record that match this address"
 HEADING_IN_UNIT = "Matches in unit {unit}"
-HEADING_PRINCIPAL_HERE = "Companies with a matching principal address"
-HEADING_SITES_HERE = "Businesses with a matching location on record"
+HEADING_PRINCIPAL_HERE = "By principal address"
+HEADING_SITES_HERE = "By location on record"
 HEADING_OTHER_SITES_HERE = "Other matching locations on record"
 ON_RECORD_HERE_AS = "Location on record"
 # "Match" and never "at this address": the comparison forgives a wrong kind of street or a neighboring town, and every line prints the address on record.
