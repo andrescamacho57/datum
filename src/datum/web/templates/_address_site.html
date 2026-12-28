@@ -6,6 +6,6 @@
 {% if business.units %}<p class="meta as-recorded">{{ business.units }}</p>
 {% endif %}{% if site.company %}<p class="site-company">{% if not one_name %}<span class="label">{{ w.LABEL_COMPANY }}:</span> <a href="{{ address }}">{{ site.company.text }}</a> {% endif %}<span class="tag soft">{{ site.status.text }}</span></p>
 {{ links.open_report(address, site.company.text) }}{% else %}<p class="note">{{ w.SITE_WITHOUT_A_COMPANY }}</p>
-{% endif %}{{ links.site_sources(site, form_key, business.more) }}
+{% endif %}{{ links.site_sources(site, form_key, business.more, business.label) }}
 {% if site.company %}{{ links.sunbiz_form(site.company, site.document_number, form_key) }}{% endif %}
 </article>

@@ -151,8 +151,9 @@ class BusinessHere(Frozen):
 
     site: SiteOnPage                        # the one its report begins with
     street: Fact                            # the street line the card shows: with the unit for one location, and without it for several
-    units: str = ""                         # the sentence that lists the units. "" for one location
-    more: tuple[tuple[str, SiteOnPage], ...] = ()   # the other units, each with its label, for their records in the fold
+    units: str = ""                         # the sentence that lists the units. "" for one unit
+    label: str = ""                         # the unit of `site`, which stands beside its records when the card lists several
+    more: tuple[tuple[str, SiteOnPage], ...] = ()   # the other locations, each with the label of its unit, for their records in the fold
 
 
 class SitesOnCard(Frozen):

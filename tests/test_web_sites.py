@@ -1187,7 +1187,7 @@ def test_units_of_one_business_share_a_card_that_keeps_every_record():
     page = an_address(same, street="100 invented plaza").text
     card, = cards(page)
     in_view, fold = card.split('<details class="fold more-sources">')
-    assert "100 Invented Plaza Boynton Beach, FL 33426" in words(in_view).replace(" , ", " ") and "3 units on record: A, B and C" in words(in_view) and "Unit A" not in words(in_view)
+    assert "100 Invented Plaza Boynton Beach, FL 33426" in words(in_view).replace(" , ", " ") and "3 units on record: A, B and C" in words(in_view) and "Plaza Unit A" not in words(in_view)
     assert "tax-A" in in_view and words(fold).startswith("2 more sources Unit B") and "tax-B" in fold and "tax-C" in fold and fold.count("Fetched") == 2      # no record is lost
     assert len(set(re.findall(rf'/company/{CHAIN}\?at=(\d+)', card))) == 1
 
@@ -1200,6 +1200,30 @@ def test_units_with_another_name_company_or_town_keep_their_own_card():
         assert len(cards(page)) == 2 and "units on record" not in page, other
     nobody = [fx.a_location(str(n), "INVENTED LIQUOR", unit=str(n)) for n in (1, 2)]            # no record says that one company runs both
     assert len(cards(an_address(nobody, street="100 invented plaza").text)) == 2
+
+
+def test_two_accounts_in_one_unit_are_one_unit_and_both_records_stay():
+    a, twin = (fx.a_location(f"tax-{n}", name, CHAIN, unit="A") for n, name in ((1, "SMITH, INC."), (2, "SMITH INC")))
+    b = fx.a_location("tax-3", "SMITH INC", CHAIN, unit="B")
+    for typed in ("100 invented plaza", "100 invented plaza unit A"):
+        card, = cards(an_address([a, twin], street=typed).text)
+        assert "units on record" not in card and "100 Invented Plaza Unit A" in words(card) and "tax-1" in card and "tax-2" in card and "1 more source" in card
+    card, = cards(an_address([a, twin, b], street="100 invented plaza").text)
+    assert "2 units on record: A and B" in words(card) and "2 more sources" in card
+    in_view, fold = card.split('<details class="fold more-sources">')
+    assert "Sources Unit A" in words(in_view) and words(fold).count("Unit A") == 1 and words(fold).count("Unit B") == 1     # every county record says whose unit it is
+    plus, plain = fx.a_location("tax-1", "A+ TUTORING", CHAIN, unit="A"), fx.a_location("tax-2", "A TUTORING", CHAIN, unit="B")
+    assert len(cards(an_address([plus, plain], street="100 invented plaza").text)) == 2
+
+
+def test_the_cards_left_out_are_counted_by_location_and_a_unit_can_come_from_the_second_record():
+    pairs = [fx.a_location(f"tax-{n}-{unit}", f"SHOP {n}", CHAIN, unit=f"{n}{unit}") for n in range(1, 56) for unit in "AB"]
+    page = an_address(pairs, street="100 invented plaza").text
+    assert len(cards(page)) == 50 and "10 more not listed here." in words(page)
+    permit, account = fx.a_location("9001", "INVENTED LIQUOR", CHAIN), fx.a_location("tax-1", "INVENTED LIQUOR", CHAIN, unit="1")
+    other = fx.a_location("tax-2", "INVENTED LIQUOR", CHAIN, unit="2")
+    text = words(an_address([permit, account, other], street="100 invented plaza").text)
+    assert "2 units on record: 1 and 2" in text
 
 
 def test_a_long_list_of_units_is_cut_and_counted_and_a_typed_unit_keeps_its_own_card():

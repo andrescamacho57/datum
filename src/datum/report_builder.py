@@ -33,7 +33,7 @@ from datum import wording                   # every fixed sentence and label
 from datum.descriptions import Description, brand_keys, describe, describe_brand, licensed_trades, own_records
 from datum.models import About, AddressCandidate, BusinessHere, Candidate, Difference, Fact, Flag, Glance, Identification, LocationInFront, Report, SiteOnPage, SitesInReport, SitesOnCard, TradeNameFact
 from datum.name_lookup import core_key
-from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, names_an_area, nearest_first, on_typed_street, place_that_fits, place_typed, principal_lines, road_on_record, same_town, split_unit, zip_on_no_record
+from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, names_an_area, nearest_first, on_typed_street, place_that_fits, place_typed, principal_lines, road_on_record, same_town, split_unit, unit_key, zip_on_no_record
 from datum.search import COMPANY_COLUMNS, HOME_UNIT_WORDS, OFFICE_UNIT_WORDS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, may_still_be_registered, name_key, same_city, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, words_as_written, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
@@ -516,16 +516,24 @@ def businesses_here(sites: tuple[Site, ...], shown: dict[Site, SiteOnPage]) -> l
 
     Another name stays apart, even with the same company: a liquor store and a smoke shop in one plaza are two places to a visitor. So does a location with no company or no unit on record.
     """
+    def written(site: Site) -> str:                                 # SMITH, INC. is SMITH INC, and A+ TUTORING is not A TUTORING
+        return " ".join(re.sub(r"[.,'\u2019]", "", site.records[0].place_name.upper()).split())
+
     alike: dict[tuple, list[Site]] = {}
     for site in sites:
         whole = site.document_number and site.first("unit")
-        alike.setdefault((site.document_number, bare(site.records[0].place_name), site.records[0].street, getattr(shown[site].place, "text", "")) if whole else (site,), []).append(site)
+        alike.setdefault((site.document_number, written(site), site.records[0].street, getattr(shown[site].place, "text", "")) if whole else (site,), []).append(site)
     made = []
     for first, *others in alike.values():
-        units = [site.first("unit") for site in (first, *others)]
+        # One unit can have two accounts, which are two sites. So the units are counted, and not the sites.
+        named: dict[str, str] = {}
+        for site in (first, *others):
+            named.setdefault(unit_key(site.first("unit")), site.first("unit"))
+        units, several = list(named.values()), len(named) > 1
         made.append(BusinessHere(
-            site=shown[first], street=place_fact(first.records[0], first.records[0].street) if others else shown[first].street,
-            units=wording.units_here_text(units) if others else "", more=tuple((wording.UNIT_HERE.format(unit=site.first("unit")), shown[site]) for site in others)))
+            site=shown[first], street=place_fact(first.records[0], first.records[0].street) if several else shown[first].street,
+            units=wording.units_here_text(units) if several else "", label=wording.UNIT_HERE.format(unit=first.first("unit")) if several else "",
+            more=tuple((wording.UNIT_HERE.format(unit=site.first("unit")) if several else "", shown[site]) for site in others)))
     return made
 
 
