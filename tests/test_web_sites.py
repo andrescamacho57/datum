@@ -1149,6 +1149,8 @@ def test_an_inactive_company_at_an_address_is_counted_with_its_source_under_the_
         places = [text.index(part) for part in (*order, wording.SITES_NOTE, under)]
         assert places == sorted(places) and max(text.index("INVENTED AIR #1"), text.index("INVENTED NAILS")) < places[-2], text
         assert '<p class="callout">' not in page.text and text.count("1 inactive company") == 1
+        assert ('<h3 class="as-recorded">INVENTED AIR #1</h3>' in page.text) == ("#8" in street)     # a card stands one level under the heading above it: the unit's, or the page's title
+    assert '<h3 class="as-recorded">INVENTED AIR #1</h3>' in an_address([STORE]).text                # also when the typed unit is all there is
     unknown = [replace(c, principal_address_1="100 INVENTED PLAZA", status_code=None) if c.document_number == fx.INACTIVE_COMPANY else c for c in gone]
     both = an_address([STORE], companies=unknown, street="100 invented plaza").text
     assert len(re.findall(r'<p class="count">1 .*?Source: <a href=', both)) == 2          # each count on a line of its own, with its own source
