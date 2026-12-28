@@ -566,5 +566,13 @@
   "why": "On Dec 26, 2026 Andres tapped a shop, read that there was no report, and said that a tap should always show the shop and the company. The head company of a brand is often not the one that runs the shop, so a local company with the same address stands first. On Dec 27, 2026, at 12:31 AM Eastern, Andres said yes to pictures of this page.",
   "status": "Approved",
   "revisit": "When the state's restaurant licenses are loaded, because they name the company that runs a restaurant."
+ },
+ {
+  "id": "d71",
+  "date": "Dec 27, 2026",
+  "decision": "The page of an address search opens with what it found. When no active company has the typed principal address and a location on record matches, the locations come first. The page says under them, in small text, that no active company matched, and counts the inactive ones with their source. An active company with that principal address still comes before the other locations, and an address with too many companies to list still begins with the hint to add a name. A page with one kind of result has no heading above it but its title. With both kinds the headings are \"By principal address\" and \"By location on record\". A location that has exactly the name of its company says the name once.",
+  "why": "Andres typed the address of a large company's office on a phone. The company was found, but the page opened with \"No active company has a matching principal address\", because its main office is in another state. They said that they would have given up. This changes the order that the answer to question Q70 (Dec 3, 2026) had kept, for this one case. On Dec 27, 2026, at 10:19 PM Eastern, Andres said yes to pictures of the page.",
+  "status": "Approved",
+  "revisit": "When a location on record stands first and is not the business that people typed the address for."
  }
 ]

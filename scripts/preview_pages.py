@@ -193,6 +193,9 @@ def page_states() -> list[State]:
     plaza = {"business_name": "", "city": "", "street": "100 invented plaza #8", "is_specific": False}
     add("23_address_with_a_unit", "The businesses on record at a typed address, the typed unit first",
         search(client(fields=plaza, places=FakePlaces(locations(fx.LIEN_COMPANY) + [fx.a_location("9100", "INVENTED NAILS", unit="2")], companies))))
+    gone = [replace(one, principal_address_1="100 INVENTED PLAZA", status_code="I") if one.document_number == fx.NO_FLAG_COMPANY else one for one in companies]
+    add("23b_address_with_locations_only", "A typed address where no active company has its principal address: the business there first, and what was not found under it",
+        search(client(companies=gone, fields={**plaza, "street": "100 invented plaza"}, places=FakePlaces([fx.a_location("tax-1", "INVENTED AIR CONDITIONING INC", fx.LIEN_COMPANY)], gone))))
     add("24_locations_without_a_company", "A name that no company has and a location on record does",
         search(client(companies=[], fields={**in_a_zip, "business_name": "Invented Nails"}, places=FakePlaces([fx.a_location("9100", "INVENTED NAILS")], [], MIDDLES))))
     chain = [replace(companies[0], document_number="F26000000001", entity_name="QUILLIX CORPORATION", name_key="QUILLIX CORPORATION", status_code="A", principal_city="BOSTON", principal_state="MA", principal_address_1="1 INVENTED SQ"),

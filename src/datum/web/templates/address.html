@@ -5,12 +5,13 @@
 <h1>{{ heading }}</h1>
 {{ links.read_back(words_read) }}{% if name_found_nobody %}<p class="callout"><strong>{{ name_found_nobody }}</strong></p>{% endif %}
 {# The locations on record (leg N2) stand in sections of their own around the companies. With none, the page is what it was. #}
-{% set level = 3 if locations else 2 %}{% if in_unit %}<h2 class="section">{{ w.HEADING_IN_UNIT.format(unit=unit) }}</h2>
+{# A heading of its own only when the page has two sections or more. With one, it repeated the title above it (Andres, Dec 27, 2026). #}
+{% set headings = (1 if in_unit else 0) + (0 if principal_last else 1) + (1 if elsewhere else 0) > 1 %}{% set level = 3 if headings or in_unit else 2 %}{% if in_unit %}<h2 class="section">{{ w.HEADING_IN_UNIT.format(unit=unit) }}</h2>
 {% for site in in_unit %}{% set form_key = "unit-" ~ loop.index %}{% include "_address_site.html" %}
 {% endfor %}{% if more_in_unit %}<p class="note">{{ more_in_unit }}</p>{% endif %}
-{% endif %}{% if locations %}<h2 class="section">{{ w.HEADING_PRINCIPAL_HERE }}</h2>
+{% endif %}{% if not principal_last %}{% if headings %}<h2 class="section">{{ w.HEADING_PRINCIPAL_HERE }}</h2>
 {% endif %}<details class="fold"><summary>{{ w.FOLD_HOW_MATCHED }}</summary>
-{{ links.groups(groups, 3 if locations else 2) }}
+{{ links.groups(groups, level) }}
 {% if candidates %}<h{{ level }} class="group">{{ w.GROUP_WHY }}</h{{ level }}>
 {% for candidate in candidates %}<p class="matched-name">{{ candidate.name.text }}</p>
 {{ links.matched(candidate.matched) }}
@@ -24,12 +25,20 @@
 <details class="fold"><summary>{{ w.FOLD_HOW_MATCHED }}</summary>
 <p class="note">{{ w.PRINCIPAL_ADDRESS_NOTE }}</p>
 </details>
-{% if elsewhere %}<h2 class="section">{{ w.HEADING_OTHER_SITES_HERE if in_unit or candidates else w.HEADING_SITES_HERE }}</h2>
-{% for site in elsewhere %}{% set form_key = "here-" ~ loop.index %}{% include "_address_site.html" %}
+{% endif %}{% if elsewhere %}{% if headings %}<h2 class="section">{{ w.HEADING_OTHER_SITES_HERE if in_unit else w.HEADING_SITES_HERE }}</h2>
+{% endif %}{% for site in elsewhere %}{% set form_key = "here-" ~ loop.index %}{% include "_address_site.html" %}
 {% endfor %}{% if more_elsewhere %}<p class="note">{{ more_elsewhere }}</p>{% endif %}
 {% endif %}{{ links.counts(left_out) }}
 {% if locations %}<p class="note">{{ w.SITES_NOTE }}</p>{% endif %}
-<section class="again">
+{# No company to list by its principal address: the businesses above are the answer, so this is said once, quietly, under them. #}
+{% if principal_last %}<p class="note">{{ active_line }}</p>
+{{ links.counts(not_listed) }}
+{% if only_inactive %}<p class="note">{{ only_inactive }}</p>
+{% endif %}<details class="fold"><summary>{{ w.FOLD_PRINCIPAL_COMPARED }}</summary>
+{{ links.groups(groups, level) }}
+<p class="note">{{ w.PRINCIPAL_ADDRESS_NOTE }}</p>
+</details>
+{% endif %}<section class="again">
 <h2>{{ w.SEARCH_AGAIN }}</h2>
 {% include "_form.html" %}
 </section>

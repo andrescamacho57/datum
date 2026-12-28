@@ -1098,7 +1098,7 @@ def test_an_address_lists_the_typed_unit_then_the_companies_there_and_then_the_o
     nails = fx.a_location("9100", "INVENTED NAILS", unit="2")
     page = an_address([nails, own, STORE, ACCOUNT], companies=companies)
     text = words(page.text)
-    order = [text.index(part) for part in ("Businesses on record that match this address", "Matches in unit 8 INVENTED AIR #1", "Companies with a matching principal address", "1 active company matches.",
+    order = [text.index(part) for part in ("Businesses on record that match this address", "Matches in unit 8 INVENTED AIR #1", "By principal address", "1 active company matches.",
                                            f"{here.entity_name} Document number", "Location on record: INVENTED SIGN , 100 Invented Plaza Unit 3, Boynton Beach, FL 33426",
                                            "Other matching locations on record INVENTED NAILS")]
     assert order == sorted(order)
@@ -1125,10 +1125,61 @@ def test_an_address_lists_the_typed_unit_then_the_companies_there_and_then_the_o
 def test_an_address_where_no_company_has_its_principal_address_still_lists_the_businesses_there():
     page = an_address([STORE], street="100 invented plaza")
     text = words(page.text)
-    assert page.status_code == 200 and "No active company has a matching principal address." in text and "Businesses with a matching location on record INVENTED AIR #1" in text
+    assert page.status_code == 200 and "No active company has a matching principal address." in text
+    assert "Read as: 100 invented plaza Edit INVENTED AIR #1" in text and "By location on record" not in text   # one kind of result: a heading would repeat the title above it
+    assert '<h2 class="as-recorded">INVENTED AIR #1</h2>' in page.text      # and the card takes the heading's level, so none is skipped
     assert "Other matching" not in text and "Why this company matched" not in text
+    # The business comes first and the empty search under it: "No active company" at the top read as a search that found nothing (Andres, Dec 27, 2026).
+    assert "By principal address" not in text and text.index("INVENTED AIR #1") < text.index("No active company has a matching principal address.")
+    assert '<p class="callout">' not in page.text and "How we matched these" not in text and wording.PRINCIPAL_ADDRESS_NOTE in text
+    # The rule for principal addresses is under its own name: no business on this page matched by it.
+    assert re.search(r"<summary>How we compared principal addresses</summary>.*?its principal address on record begins with the house number 100</li>.*?</details>", page.text, flags=re.DOTALL)
     nothing = words(an_address([], street="100 invented plaza").text)
     assert "No company matches." in nothing and "location" not in nothing
+
+
+def test_an_inactive_company_at_an_address_is_counted_with_its_source_under_the_businesses_there():
+    gone = [replace(c, principal_address_1="100 INVENTED PLAZA", status_code="I") if c.document_number == fx.NO_FLAG_COMPANY else c for c in fx.load_companies()]
+    nails = fx.a_location("9100", "INVENTED NAILS", unit="2")
+    for street, order in (("100 invented plaza", ("Businesses on record that match this address",)), ("100 invented plaza #8", ("Matches in unit 8", "Other matching locations on record"))):
+        page = an_address([STORE, nails], companies=gone, street=street)
+        text = words(page.text)
+        under = ("No active company has a matching principal address. 1 inactive company also matches and is not listed. Source: Florida Division of Corporations (Sunbiz) company records ↗ · "
+                 "fetched about 2026-10-22 Type the business's name to look for it with the name search, which lists inactive companies too.")
+        places = [text.index(part) for part in (*order, wording.SITES_NOTE, under)]
+        assert places == sorted(places) and max(text.index("INVENTED AIR #1"), text.index("INVENTED NAILS")) < places[-2], text
+        assert '<p class="callout">' not in page.text and text.count("1 inactive company") == 1
+        assert ('<h3 class="as-recorded">INVENTED AIR #1</h3>' in page.text) == ("#8" in street)     # a card stands one level under the heading above it: the unit's, or the page's title
+    assert '<h3 class="as-recorded">INVENTED AIR #1</h3>' in an_address([STORE]).text                # also when the typed unit is all there is
+    unknown = [replace(c, principal_address_1="100 INVENTED PLAZA", status_code=None) if c.document_number == fx.INACTIVE_COMPANY else c for c in gone]
+    both = an_address([STORE], companies=unknown, street="100 invented plaza").text
+    assert len(re.findall(r'<p class="count">1 .*?Source: <a href=', both)) == 2          # each count on a line of its own, with its own source
+
+
+def test_a_name_that_found_nobody_and_a_zip_code_say_nothing_of_principal_addresses_when_none_is_listed():
+    companies = fx.load_companies()
+    app = nobody_by_name(extract=lambda typed: {"business_name": "Zzqx", "city": "", "street": "100 Invented Plaza", "zip_code": "33426", "is_specific": True}, companies=companies, places=FakePlaces([STORE], companies, MIDDLES))
+    text = words(client_for(app).post("/search", data={"note": "a note"}).text)
+    assert wording.address_tried_text(False) in text and wording.ADDRESS_ZIP_NOT_COMPARED not in text       # "check the one in each address below" stood above a location, which was compared with it
+    assert text.index("INVENTED AIR #1") < text.index("No active company has a matching principal address.")
+
+
+def test_an_active_company_with_that_principal_address_still_stands_before_the_other_businesses():
+    here = [replace(c, principal_address_1="100 INVENTED PLAZA") if c.document_number == fx.NO_FLAG_COMPANY else c for c in fx.load_companies()]
+    text = words(an_address([STORE], companies=here, street="100 invented plaza").text)
+    order = [text.index(part) for part in ("By principal address", "1 active company matches.", "By location on record", "INVENTED AIR #1")]
+    assert order == sorted(order)
+    alone = an_address([fx.a_location("9003", "INVENTED SIGN", fx.NO_FLAG_COMPANY, unit="3")], companies=here, street="100 invented plaza")   # its own location is said on its card, so the page has one kind of result
+    assert "INVENTED SIGN" in alone.text and "By principal address" not in words(alone.text) and "By location on record" not in words(alone.text)
+
+
+def test_a_business_with_the_name_of_its_company_says_that_name_once_and_links_it():
+    company = next(c for c in fx.load_companies() if c.document_number == CHAIN)
+    card, = cards(an_address([replace(STORE, place_name=company.entity_name)], street="100 invented plaza").text)
+    assert re.search(rf'<h2 class="as-recorded"><a href="/company/{CHAIN}\?at=0&amp;from=[^"]+">{company.entity_name}</a></h2>', card)
+    assert "Company:" not in words(card) and "Active with the state Open the report" in words(card)
+    other, = cards(an_address([ACCOUNT], street="100 invented plaza").text)       # INC and LLC can be two companies, so the company is still named
+    assert "INVENTED AIR CONDITIONING INC" in other and f"Company: {company.entity_name} Active with the state" in words(other)
 
 
 def test_an_address_says_nothing_of_a_typed_unit_it_did_not_find():
@@ -1237,6 +1288,7 @@ def test_an_address_with_too_many_companies_says_so_and_lists_the_businesses():
     crowd = [replace(base, document_number=f"T260000{n:05d}", principal_address_1="100 INVENTED PLAZA") for n in range(60)]
     text = words(an_address([STORE], street="100 invented plaza", companies=crowd).text)
     assert "Too many companies have a matching principal address to list them. Add the business's name to find one." in text and "INVENTED AIR #1" in text
+    assert text.index("Add the business's name to find one.") < text.index("INVENTED AIR #1")   # companies do match, and the way to one of them must not wait under fifty businesses
     app = nobody_by_name(extract=lambda typed: {"business_name": "Zzqx", "city": "", "street": "100 Invented Plaza", "is_specific": True}, companies=crowd, places=FakePlaces([STORE], crowd, MIDDLES))
     named = words(client_for(app).post("/search", data={"note": "a note"}).text)
     assert "Too many companies have a matching principal address to list them." in named and "Add the business's name" not in named   # a name was typed already

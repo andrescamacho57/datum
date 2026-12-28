@@ -460,6 +460,11 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         address, then the other locations. A location whose company is on the page already
         is said on that company's card. That order put the right company first most often on
         the saved test notes (docs/legs/n2-stores-to-companies.md).
+
+        When no active company has that principal address and a location matches, the page
+        opens with the locations and says so in quiet lines under them. "No active company" at
+        the top read as if the search had found nothing (Andres, Dec 27, 2026). Too many
+        companies to list is not that case: they do match, and the way to one is to add a name.
         """
         listed = {company.document_number for company in found.active}
         # A location's link says which one it is by its place on the page, so that its report begins with it and leads back here.
@@ -497,7 +502,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         not_listed = address_counts(found)  # each count is a Fact, so it cites the records it was made from. The terminal takes its counts from the same function
         return list_page(
             request, "address.html", identifications, opens=opens, words_read=words, name_found_nobody=name_found_nobody,
-            heading=wording.address_heading(locations), locations=locations, unit=at.unit,
+            heading=wording.address_heading(locations), locations=locations, unit=at.unit, principal_last=locations and not found.active and not found.too_many,
             in_unit=[shown[site] for site in at.in_unit[:MOST_AT_ADDRESS]], more_in_unit=not_listed_text(len(at.in_unit) - MOST_AT_ADDRESS),
             elsewhere=elsewhere[:MOST_AT_ADDRESS], more_elsewhere=not_listed_text(len(elsewhere) - MOST_AT_ADDRESS),
             left_out=left_out,
@@ -654,7 +659,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         more_without_a_company = more_locations_text(len(found_sites.without_a_company) - len(no_company), found_sites.all_named)
         if not short.candidates:
             if at_address is not None and (at_address.active or at.in_unit or at.others):
-                return address_page(request, at_address, at, shown, left_out, companies, street, city, zip_code, words, name_found_nobody=wording.address_tried_text(bool(zip_code)), typed=typed,
+                return address_page(request, at_address, at, shown, left_out, companies, street, city, zip_code, words, name_found_nobody=wording.address_tried_text(bool(zip_code and at_address.active)), typed=typed,   # the ZIP code: a location was compared with it
                                     name_not_found=business_name)
             if without_a_company:
                 return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.NO_COMPANY_FOUND_BUT_LOCATIONS if len(found_sites.without_a_company) > 1 else wording.NO_COMPANY_FOUND_BUT_LOCATION, read_as=read_as, words_read=words, form=True, without_a_company=without_a_company,
