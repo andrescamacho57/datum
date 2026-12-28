@@ -20,7 +20,7 @@ import datum.web.app as web
 import report_fixtures as fx
 from datum import wording
 from datum.places import AT_THE_ADDRESS, IN_THE_PLACE, FakePlaces, Found, PostgresPlaces, Site, has_typed_street, on_second_line, only_fit, stands_alone, what_fits
-from datum.report_builder import MOST_IN_FOLD, ZIP_REACH, FakeReportBackend, candidate_for_page, is_nearest, shown_zip, site_for_page, with_difference, with_locations
+from datum.report_builder import MOST_IN_FOLD, ZIP_REACH, FakeReportBackend, businesses_here, candidate_for_page, is_nearest, shown_zip, site_for_page, with_difference, with_locations
 from datum.search import MOST_BY_ONE_NAME, FakeBackend, TradeName, evidence, everyone_by_that_name, name_key, rank, same_city
 from datum.web.limits import TimeLimited
 from test_web import client_for, make, nobody_by_name, always
@@ -1261,6 +1261,26 @@ def test_two_units_share_a_card_only_when_the_records_of_each_name_one_town_and_
     places = [replace(fx.a_location(f"tax-{unit}", "INVENTED LIQUOR", CHAIN, unit=unit), **changed) for unit, changed in (("1", one), ("2", two))]
     page = an_address(places, street="100 invented plaza").text
     assert len(cards(page)) == 2 and "units on record" not in words(page)
+
+
+@pytest.mark.parametrize("one, two, shared", [
+    ({}, {}, True),
+    ({"zip_from": "same_address"}, {}, True),                                             # the account beside it has the ZIP code itself
+    ({"street": "100 N INVENTED PLAZA"}, {"street": "100 S INVENTED PLAZA"}, False),      # the permits leave the direction out, and the accounts show two places
+    ({"zip5": "33435"}, {}, False),
+    ({"city": "LANTANA"}, {}, False),
+])
+def test_every_record_of_two_units_must_name_one_address_for_them_to_share_a_card(one, two, shared):
+    permits = [fx.a_location(f"910{unit}", "INVENTED LIQUOR", CHAIN, unit=unit) for unit in "12"]
+    accounts = [fx.a_location(f"tax-{unit}", "INVENTED LIQUOR", CHAIN, unit=unit) for unit in "12"]
+    if "zip_from" in one:
+        permits[0] = replace(permits[0], **one)
+    else:
+        accounts = [replace(account, **changed) for account, changed in zip(accounts, (one, two))]
+    sites = tuple(Site(pair) for pair in zip(permits, accounts))
+    made = businesses_here(sites, {site: site_for_page(site) for site in sites})
+    assert [business.locations for business in made] == ([2] if shared else [1, 1])
+    assert sum(len(business.records) for business in made) == 4                           # and no record is lost
 
 
 def test_a_point_inside_a_number_is_part_of_a_name():
