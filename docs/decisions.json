@@ -582,5 +582,13 @@
   "why": "A large company's office with five tax accounts came as five almost identical cards, and only the letter of the unit differed. The rule goes by the name and not by the company alone, because one company can run two shops in one plaza, and people look for the name on the sign. On Dec 27, 2026, at 10:55 PM Eastern, Andres said yes to a picture of the card.",
   "status": "Approved",
   "revisit": "When people look for the report of one unit and can't tell how to reach it."
+ },
+ {
+  "id": "d73",
+  "date": "Dec 31, 2026",
+  "decision": "After a day on which two or more merged changes altered what the site shows or finds, Claude tests them together on the live site, with searches that pass through more than one of them. Whoever merges the last one does it and writes the result on that pull request. The steps are in .claude/skills/verify/SKILL.md.",
+  "why": "In the first week of merging, each change passed its own review, and some problems still reached the site because nobody had looked at a day's changes together. On December 27, one joint look at the changes of December 26 found three that the separate reviews had missed (pull request 239). Andres's answer of Dec 31, 2026: \"yes, you should definitely test them together.\"",
+  "status": "Approved",
+  "revisit": "When a month of joint tests has found nothing, or when Andres still finds problems between changes."
  }
 ]

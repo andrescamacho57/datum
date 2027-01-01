@@ -40,6 +40,16 @@ Follow it as someone who has only that text. Run every command in it.
 2. When it opened an issue about this release, revert first and look for the cause second (`REVIEW.md`, "After a merge").
 3. Did a person find something by typing it? Add it to `scripts/live_searches.csv` with the fix.
 
+## After a day of site changes
+
+`REVIEW.md` says what a site change is. When two or more merged on one day (Eastern time), whoever merges the last one tests them together, once its live check is green. If another is about to merge that day, leave the test to that one. Before you merge a site change, look whether the last day with two or more site changes still lacks its test. If so, include that day's changes in a test after your merge, even if yours is the only change of its day.
+
+1. List what merged: `gh api "repos/andrescamacho57/datum/pulls?state=closed&sort=updated&direction=desc&per_page=50" --jq '.[] | select(.merged_at) | [.merged_at, .number, .title] | @tsv'`. The times are UTC.
+2. On the live site, at a phone's width, type five to ten notes that each pass through two or more of the changes. For at least two of them, go on from the list to the report and back.
+3. Ask: do two parts of a page contradict each other? Is something said twice? Did one change hide or move what another one added?
+4. Write a comment on the last pull request that starts with "Joint test:". It names the pull requests, what you typed and what you found. Put one line in the day's message to Andres.
+5. Fix a fault in a pull request of its own, reviewed like any other. When the site says something false about a company, that fix comes before other work.
+
 ## The proof
 
 One line or one picture: what you typed or opened, what you expected, and what you saw. Say what you did not try. Name no person, and name a company only when it is one of the repo's own test cases, because the repo is public.

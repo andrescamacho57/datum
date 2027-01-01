@@ -10,6 +10,7 @@
 4. Give the diff, the title and the description to one fresh reviewer, at the depth that `REVIEW.md` calls for. Fix what it finds.
 5. Open the pull request. Merge it when the five conditions hold.
 6. Read the result of the live check. If it failed, revert first.
+7. After a day with two or more site changes, test them together (`REVIEW.md`, "After a merge").
 
 ## Size
 
