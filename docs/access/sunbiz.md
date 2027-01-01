@@ -21,17 +21,17 @@ Sunbiz is the strongest possible starting point for a Florida-first entity-resol
 - **Cost:** free. Quoted verbatim below under Terms of use.
 - **Format:** fixed-length ASCII text, **no header row**, one record per line. Zipped for quarterly, plain `.txt` for daily.
 
-### Not reachable by a program since Dec 24, 2026
+### The outage of Dec 24 to 26, 2026
 
-The bulk files were last fetched by a program on 2026-12-03. On 2026-12-24 every try failed, and nobody here knows the cause 🔴.
+The file server works again: the nightly visit from Railway read its lists on 2026-12-29, 12-30 and 12-31, at about 08:00 UTC ✅ (`docs/refresh_railway.md`). Every try from 2026-12-24 to 2026-12-26 failed. Two emails to the Division asked about it and got no answer by 2026-12-31, so nobody here knows the cause 🔴.
 
-| When (UTC) | From | What was asked | Answer |
+| When (UTC, on 2026-12-24) | From | What was asked | Answer |
 |---|---|---|---|
 | 17:47 and 19:03 | the Mac | `sftp.floridados.gov`, port 22, the published login | The server showed the key we know and took the login. Then it closed the channel before the first list: `EOF during negotiation` ✅ |
 | 19:16 and 19:28 | Railway, US East | the same | the same ✅ |
 | about 19:22 | a cloud machine | `https://sftp.floridados.gov/` and the landing page above, once each with `curl` | HTTP 403 and "Just a moment...", Cloudflare's check for a browser ✅. Both pages had answered 200 to `curl` on 2026-09-15 |
 
-Two networks got the same answer on port 22, so the Mac is not the cause. No program of Datum's tries to pass the browser check. A person has to open the landing page and see whether the state says something about its downloads. The visit on Railway (`docs/refresh_railway.md`) asks port 22 once a night, Tuesday to Saturday, for one week.
+Two networks got the same answer on port 22, so the Mac was not the cause. The visits from Railway on 2026-12-25 and 2026-12-26 got it too. The web pages may still ask for a browser: nobody has tried them with a program since. No program of Datum's tries to pass that check, and the downloads need only port 22.
 
 ### Cadence
 
