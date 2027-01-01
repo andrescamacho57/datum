@@ -33,7 +33,7 @@ MIDDLES = {"32259": (30.08, -81.58), "32223": (30.16, -81.63), "33101": (25.77, 
 
 
 def company(number, name, status="A", city="BOSTON", zip_code="02110"):
-    return Company(number, name, " ".join("".join(c if c.isalnum() else " " for c in name.upper()).split()), status, "FLAL", None, "1 HEAD OFFICE RD", city, "MA", zip_code,
+    return Company(number, name, " ".join("".join(c if c.isalnum() else " " for c in name.upper()).split()), status, "FLAL", None, "1 HEAD OFFICE RD", city, "MA" if city == "BOSTON" else "FL", zip_code,
                    FETCHED.date(), "https://search.sunbiz.org/", FETCHED, False)
 
 
@@ -174,11 +174,11 @@ def test_a_town_is_compared_once_however_many_stores_a_chain_has_there(monkeypat
     # Publix has about 900 locations. Comparing the town of each one again and again took half of its search.
     asked, real = [], places_module.same_city
     monkeypatch.setattr(places_module, "same_city", lambda typed, on_record: asked.append(on_record) or real(typed, on_record))
-    owner = company("P1", "QUILL FERN INC")
+    owner = company("P1", "QUILL FERN INC", city="TAMPA")
     found = found_for("quill fern", [owner], [place(f"p{n}", "QUILL FERN", "P1", street=f"{n} INVENTED BLVD", city="OCALA") for n in range(1, 40)], city="Miami")
     asked.clear()
     assert not what_fits(found, "quill fern", "Miami")["P1"].agrees
-    assert sorted(asked) == ["BOSTON", "OCALA"]
+    assert sorted(asked) == ["OCALA", "TAMPA"]
 
 
 def test_the_app_takes_streets_and_store_numbers_apart_with_the_lists_of_the_mart():
@@ -717,8 +717,21 @@ def test_the_closest_place_decides_the_typed_address_before_the_zip_code_before_
     # A principal address counts as a site does, and a city beside a ZIP code counts as near, because the ZIP code is the more exact.
     at_it = replace(two, principal_address_1="11112 INVENTED BLVD STE 9")
     assert fits_for("quill and fern", [one, at_it], street="11112 Invented Blvd")[0] == "F2"
-    in_town = replace(two, principal_city="JACKSONVILLE", principal_zip=NEAR)
+    in_town = replace(two, principal_city="JACKSONVILLE", principal_state="FL", principal_zip=NEAR)
     assert fits_for("quill and fern", [in_town], city="Jacksonville", zip_code=HERE)[1] == {"F2": (True, NEAR_THE_PLACE)}
+
+
+def test_a_city_of_the_same_name_in_another_state_is_not_the_typed_one():
+    """Hollywood, California stood alone for a contractor who typed Hollywood (decision d76). Its ZIP code, or a location in the Florida city, still counts."""
+    here = company("F1", "QUILLIX FERN INC", city="HOLLYWOOD", zip_code="33020")
+    away = replace(here, principal_state="CA", principal_zip="90028")
+    assert fits_for("quillix fern", [here], city="Hollywood") == fits_for("quillix fern", [replace(here, principal_state=None)], city="Hollywood") == ("F1", {"F1": (True, IN_THE_PLACE)})
+    assert fits_for("quillix fern", [away], city="Hollywood") == ("", {"F1": (True, ELSEWHERE)})
+    assert fits_for("quillix fern", [away], city="Hollywood", zip_code="90028")[0] == "F1"
+    assert fits_for("quillix fern", [away], [place("1", "QUILLIX FERN", "F1", city="HOLLYWOOD", zip5="33020")], city="Hollywood")[0] == "F1"
+    on_the_street = dict(city="Hollywood", street="1 Head Office Rd")                            # the same line on a street of another state's Hollywood
+    assert fits_for("quillix fern", [here], **on_the_street) == ("F1", {"F1": (True, AT_THE_ADDRESS)})
+    assert fits_for("quillix fern", [away], **on_the_street) == ("", {"F1": (True, ELSEWHERE)})
 
 
 def test_a_name_one_slip_away_is_only_similar_and_never_stands_alone():
@@ -827,7 +840,7 @@ def test_a_closed_company_never_stands_alone_and_one_with_the_very_name_typed_is
     assert fits_for("quillix", [replace(closed, entity_name="QUILLIX HAIR INC", name_key="QUILLIX HAIR INC"), active], zip_code=HERE)[0] == "F2"
     by_its_store = fits_for("quillix", [replace(closed, principal_zip=FAR), active], [place("1", "QUILLIX #1", "F1", zip5=HERE)], zip_code=HERE)
     assert by_its_store == ("", {"F1": (True, IN_THE_PLACE), "F2": (True, IN_THE_PLACE)})       # its store is still on record there
-    in_the_city = replace(closed, principal_city="TAMPA", principal_zip=FAR)
+    in_the_city = replace(closed, principal_city="TAMPA", principal_state="FL", principal_zip=FAR)
     assert fits_for("quillix", [in_the_city, active], city="Tampa", zip_code=HERE)[0] == ""     # its place agrees too, though less closely
     no_status = replace(active, status_code=None)
     assert fits_for("quillix", [no_status], zip_code=HERE)[0] == ""                            # a gap in the record is not an active company

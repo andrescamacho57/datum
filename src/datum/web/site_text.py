@@ -108,7 +108,7 @@ MATCHING_SECTIONS = (
     ("When a place matches",
      ("Datum compares the place you typed with a company's principal address, its locations on record and the registration of its trade name. One match is enough.",
       "A principal address or a location matches when it is in the ZIP code, in the city, or at the house number and street you typed. "
-      "The city on record may be longer, so Ponte Vedra also finds Ponte Vedra Beach. With a ZIP code, a location within 25 miles of it matches too, when Datum knows where that ZIP code is.",
+      "The city on record may be longer, so Ponte Vedra also finds Ponte Vedra Beach. The city of a principal address in another state doesn't count. With a ZIP code, a location within 25 miles of it matches too, when Datum knows where that ZIP code is.",
       "When you typed a city or a ZIP code, the same house number and street in another town matches in two cases only: "
       "its ZIP code begins with the same three digits as the one you typed, or it is a location within those 25 miles.",
       "The registration of a trade name matches when its mailing address is in the ZIP code or the city you typed, or when it names that city as its county.")),

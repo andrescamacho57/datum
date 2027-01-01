@@ -1500,6 +1500,14 @@ def test_a_store_number_with_zeros_before_it_is_the_typed_one_on_the_card_too(ty
     assert ("Name and place match" in words(page.text)) == ("Is this the company you mean?" in page.text) == fits
 
 
+@pytest.mark.parametrize("state, alone", [("FL", True), (None, True), ("CA", False)])
+def test_a_company_in_another_states_city_of_that_name_stands_in_the_list_and_says_so(state, alone):
+    here = replace(elsewhere()[0], principal_city="HOLLYWOOD", principal_state=state)
+    text = words(page_for([], companies=[here], city="Hollywood").text)
+    assert ("Is this the company you mean?" in text) == ("Name and place match" in text) == alone
+    assert ("Only the name matches" in text) == ("You typed Hollywood. The state has Hollywood, CA." in text) == (not alone)
+
+
 # --- When the locations cannot be read --------------------------------------------------------------
 
 class Missing(FakePlaces):

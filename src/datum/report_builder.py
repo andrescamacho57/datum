@@ -33,7 +33,7 @@ from datum import wording                   # every fixed sentence and label
 from datum.descriptions import Description, brand_keys, describe, describe_brand, licensed_trades, own_records
 from datum.models import About, AddressCandidate, BusinessHere, Candidate, Difference, Fact, Flag, Glance, Identification, LocationInFront, Report, SiteOnPage, SitesInReport, SitesOnCard, TradeNameFact
 from datum.name_lookup import core_key
-from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, names_an_area, nearest_first, on_typed_street, place_that_fits, place_typed, principal_lines, road_on_record, same_town, split_unit, unit_key, zip_on_no_record
+from datum.places import MOST_SITES, AtAddress, Fit, Found, Place, PlacesBackend, Sign, Site, has_typed_street, names_an_area, nearest_first, on_typed_street, place_that_fits, place_typed, principal_lines, road_on_record, same_town, split_unit, town_in_florida, unit_key, zip_on_no_record
 from datum.search import COMPANY_COLUMNS, HOME_UNIT_WORDS, OFFICE_UNIT_WORDS, AddressMatches, Company, TradeName, city_matches, company_from_row, evidence, may_still_be_registered, name_key, same_city, signs_restored, street_parts, trade_name_evidence, trade_place_evidence, trade_zip_evidence, typed_words, words_as_written, zip_code_matches
 from datum.search import Candidate as SearchCandidate           # the search's own candidate: a company with its scores
 
@@ -817,14 +817,16 @@ def with_difference(card: Candidate, search: Found, found: SearchCandidate, fit:
     if location:
         on_record, place = location.street, location.place.text if location.place else ""
         town = next((record.city for record in search.sites[company.document_number][0].records if record.city), "")
+        typed_town = same_city(city, town)
         line, lines = on_record.text if on_record else "", [split_unit(on_record.text)[0]] if on_record else []
     else:
         on_record, place, town = card.street, place_for_card(company), company.principal_city or ""
+        typed_town = same_city(city, town_in_florida(company))         # HOLLYWOOD, CA is not the typed Hollywood
         second = street_for_card(company.principal_address_2)
         line = ", ".join([on_record.text] + [second] * second[:1].isdigit()) if on_record else ""    # no other second line: a name can stand behind a suite
         lines = principal_lines(company)
     another_street = on_street is False and bool(line) and not on_typed_street(lines, street)
-    another_city = bool(city.strip() and town) and not (same_city(city, town) or names_an_area(city) or place_that_fits(search, found, fit, city, zip_code, street) == "city")
+    another_city = bool(city.strip() and town) and not (typed_town or names_an_area(city) or place_that_fits(search, found, fit, city, zip_code, street) == "city")
     if not (another_street or another_city):
         # The record has an address line, and none that a card may print (a care-of line, or no digit). The report's own row has it whole.
         unseen = principal_lines(company) if on_street is False and not line else []

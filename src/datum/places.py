@@ -721,7 +721,7 @@ def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = 
 
     def fit(candidate: Candidate) -> Fit:
         company, number = candidate.company, candidate.company.document_number
-        in_the_city = in_typed_city(company.principal_city)
+        in_the_city = in_typed_city(town_in_florida(company))
         by_own_name = holds_it(company.entity_name)
         named = by_own_name or candidate.trade_name is not None and holds_it(candidate.trade_name.trade_name)
         by_name = tuple(site for site in found.by_name.get(number, ()) + found.sites.get(number, ()) if site_holds_it(site))
@@ -815,6 +815,11 @@ def label_group(label: tuple[bool, bool | str | None], candidate: Candidate, bus
     return {(True, True): 0, (True, "city"): 1, (True, "area"): 1}.get(label, 2)
 
 
+def town_in_florida(company: Company) -> str | None:
+    """The city of a principal address, and None when it is in another state: a typed Hollywood is not HOLLYWOOD, CA (decision d76). A record that names no state keeps its city."""
+    return company.principal_city if company.principal_state in (None, "", "FL") else None
+
+
 def principal_lines(company: Company) -> list[str]:
     """The lines of a principal address, each without its unit. The street can be on the second, below a suite or a building."""
     return [split_unit(line)[0] for line in (company.principal_address_1, company.principal_address_2) if line]
@@ -829,7 +834,7 @@ def has_typed_street(found: Found, candidate: Candidate, city: str, zip_code: st
     company, number = candidate.company, candidate.company.document_number
     if not (road(split_unit(street)[0]).number or named_road(street)):
         return None
-    known = [(line, company.principal_city, company.principal_zip, False) for line in principal_lines(company)]
+    known = [(line, town_in_florida(company), company.principal_zip, False) for line in principal_lines(company)]
     for site in found.sites.get(number, ()) + found.by_name.get(number, ()) + found.unlisted.get(number, ()):
         near = site.near and found.measured_from == zip_code or any(same_city(city, record.city) for record in site.records)   # as what_fits() counts a location
         known += [(record.street, record.city, record.zip5, near) for record in site.records]
@@ -871,7 +876,7 @@ def place_that_fits(found: Found, candidate: Candidate, fit: Fit, city: str = ""
     if has_typed_street(found, candidate, city, zip_code, street) is not False:
         return True
     number = candidate.company.document_number
-    towns = [candidate.company.principal_city, candidate.trade_name and candidate.trade_name.mailing_city]
+    towns = [town_in_florida(candidate.company), candidate.trade_name and candidate.trade_name.mailing_city]
     towns += [record.city for site in found.sites.get(number, ()) + found.by_name.get(number, ()) for record in site.records]
     return "city" if any(same_city(city, town) for town in towns if town) else "area"
 
