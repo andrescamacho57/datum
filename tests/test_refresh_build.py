@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import pytest
 
 from datum import refresh_build
-from datum.refresh_build import PIPELINE, build, build_tonight, main, selector_of
+from datum.refresh_build import PIPELINE, STORES, build, build_tonight, main, selector_of, stores_failed
 
 GOOD = [("model.datum.entity_lookup", "success"), ("test.datum.unique_entity_lookup", "pass"), ("test.datum.few_names", "warn")]
 
@@ -79,16 +79,44 @@ def test_saturday_builds_everything():
     assert [selector_of(date(2027, 1, day)) for day in range(5, 10)] == ["nightly"] * 4 + ["weekly"]      # Tuesday to Saturday
 
 
-@pytest.mark.parametrize("first, good, builds, ends_good", [
-    ("nightly", {"nightly"}, ["nightly"], True),
-    ("nightly", {"weekly"}, ["nightly", "weekly"], True),                 # a new list of stores came on a Tuesday
-    ("nightly", set(), ["nightly", "weekly"], False),
-    ("weekly", set(), ["weekly"], False),
+@pytest.mark.parametrize("first, good, stores, builds, ends_good", [
+    ("nightly", {"nightly"}, False, ["nightly"], True),
+    ("nightly", {"weekly"}, True, ["nightly", "weekly"], True),           # a new list of stores came on a Tuesday
+    ("nightly", set(), True, ["nightly", "weekly"], False),
+    ("nightly", {"weekly"}, False, ["nightly"], False),                   # another reason, so nothing more is spent
+    ("weekly", set(), True, ["weekly"], False),
 ])
-def test_a_nightly_build_that_fails_is_followed_by_the_weekly_one(first, good, builds, ends_good):
+def test_only_a_failed_test_of_the_stores_is_followed_by_the_weekly_build(first, good, stores, builds, ends_good):
     ran = []
-    assert build_tonight(first, lambda selector: ran.append(selector) or selector in good, lambda line: None) is ends_good
+    assert build_tonight(first, lambda selector: ran.append(selector) or selector in good, lambda: stores, lambda line: None) is ends_good
     assert ran == builds
+
+
+@pytest.mark.parametrize("nodes, answer", [
+    *[([(f"test.datum.{table}", "fail")], True) for table in STORES],
+    ([("test.datum.company_places", "error")], True),                     # a new column that the older table lacks
+    ([("test.datum.company_places", "pass"), ("test.datum.liens", "fail")], False),
+    ([("test.datum.company_places", "skipped"), ("model.datum.company_flags", "error")], False),
+    ([("test.datum.company_places", "warn")], False),
+    ([("test.datum.from_an_older_manifest", "fail")], False),
+    (None, False),                                                        # dbt hung, so there are no results
+])
+def test_the_manifest_says_whether_a_failed_test_reads_the_stores(tmp_path, nodes, answer):
+    (tmp_path / "target").mkdir()
+    reads = {f"test.datum.{table}": ["model.datum.company_search", f"model.datum.{table}"] for table in STORES} | {"test.datum.liens": ["model.datum.company_flags"]}
+    reads["model.datum.company_flags"] = ["model.datum.company_places"]   # a model is no test, whatever it reads
+    (tmp_path / "target" / "manifest.json").write_text(json.dumps({"nodes": {name: {"depends_on": {"nodes": tables}} for name, tables in reads.items()}}))
+    build("nightly", tmp_path, dbt(1, nodes), lambda line: None)
+    assert stores_failed(tmp_path) is answer
+
+
+def test_without_a_manifest_nothing_is_built_again(tmp_path):
+    built(tmp_path, 1, [("test.datum.company_places", "fail")])
+    assert not stores_failed(tmp_path)
+
+
+def test_the_real_program_asks_the_manifest():
+    assert build_tonight.__defaults__[:2] == (build, stores_failed)
 
 
 @pytest.mark.parametrize("good, code", [(True, 0), (False, 1)])
@@ -108,7 +136,7 @@ def test_the_nightly_list_leaves_out_the_four_tables_of_the_stores_and_none_of_t
     assert re.findall(r"value: ([^\s,}]+)", weekly) == ['"*"', "unit_test"]
     everything, unit_tests, *tables = re.findall(r"value: ([^\s,}]+)", nightly)
     assert (everything, unit_tests) == ('"*"', "unit_test")
-    assert set(tables) == {"int_food_permit_links", "int_tax_account_links", "int_tax_account_shop_links", "company_places"}
+    assert set(tables) == set(STORES)
     for table in tables:
         assert f"value: {table}, indirect_selection: empty}}" in nightly  # or dbt would leave out every test that reads the table too
         assert list(Path(PIPELINE, "models").rglob(f"{table}.sql")), f"no model is called {table}"

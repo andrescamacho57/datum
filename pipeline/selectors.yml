@@ -1,8 +1,8 @@
 # The two builds of the nightly refresh (src/datum/refresh.py, decision d39).
 #
 #   dbt build --selector nightly      Tuesday to Friday
-#   dbt build --selector weekly       Saturday, and on any night when the nightly one fails. It builds
-#                                     the tables of the stores too
+#   dbt build --selector weekly       Saturday, and on a night when a test that reads the stores fails.
+#                                     It builds the tables of the stores too
 #
 # Why the stores wait for Saturday: their records change every two weeks (food permits) or once a
 # year (tax roll), and their four tables took 11 of the 15 minutes that all models took on Jan 1, 2027.

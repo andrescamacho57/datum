@@ -7,9 +7,9 @@ two lists in pipeline/selectors.yml:
     nightly   everything but the four tables of the stores
     weekly    everything, on Saturday
 
-A nightly build that is not good is followed by the weekly one in the same night. The tables of the stores are
-then older than what they were built from, such as a new list of food permits, and tests that read both fail
-until the stores are built again. If that was not the reason, the second build fails too.
+When a test that reads the tables of the stores fails at night, the weekly build follows in the same night. Those
+tables may then be older than what they were built from, such as a new list of food permits, and building them again
+may be the cure. Any other failure waits for a person, because the weekly build costs four times as much.
 
 After a merged change to the models of the stores, their macros or their seeds, a person runs the weekly list
 that day, above all when the change hides a name. No test may notice that the store tables are older.
@@ -37,6 +37,7 @@ from pathlib import Path
 PIPELINE = Path(__file__).resolve().parents[2] / "pipeline"
 SELECTORS = ("nightly", "weekly")
 SATURDAY = 5                                # as date.weekday() counts, from Monday = 0
+STORES = ("int_food_permit_links", "int_tax_account_links", "int_tax_account_shop_links", "company_places")
 BAD = {"error", "fail", "skipped", "runtime error"}
 LONGEST_BUILD = 45 * 60                     # seconds. The full build of Jan 1, 2027 took 22 minutes
 
@@ -65,12 +66,23 @@ def build(selector: str, pipeline: Path = PIPELINE, run: Callable = subprocess.r
     return code == 0 and not bad and statuses["success"] > 0
 
 
-def build_tonight(selector: str, build: Callable[[str], bool] = build, say: Callable[[str], None] = print) -> bool:
+def stores_failed(pipeline: Path = PIPELINE) -> bool:
+    """Did a test of the last build fail, or stop with an error, that reads a table of the stores? dbt's manifest says what each test reads."""
+    results, manifest = (pipeline / "target" / name for name in ("run_results.json", "manifest.json"))
+    if not results.exists() or not manifest.exists():
+        return False
+    nodes, stores = json.loads(manifest.read_text())["nodes"], {f"model.datum.{table}" for table in STORES}
+    failed = [node["unique_id"] for node in json.loads(results.read_text())["results"] if node["status"] in ("fail", "error")]
+    return any(stores & set(nodes[name]["depends_on"]["nodes"]) for name in failed if name.startswith("test.") and name in nodes)
+
+
+def build_tonight(selector: str, build: Callable[[str], bool] = build, stores_failed: Callable[[], bool] = stores_failed,
+                  say: Callable[[str], None] = print) -> bool:
     if build(selector):
         return True
-    if selector == "weekly":
+    if selector == "weekly" or not stores_failed():
         return False
-    say("Trying again with the tables of the stores.")
+    say("A test that reads the tables of the stores failed. Trying again with those tables.")
     return build("weekly")
 
 
