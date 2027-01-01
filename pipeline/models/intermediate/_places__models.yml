@@ -46,7 +46,9 @@ models:
                   - name_before_number_address
                   - brand_tax_mail
       - name: newer_namesake_on
-        description: The day from which a confirmed match would not stand any more, because a newer company has the name (ruling R46). NULL when no newer company changes it.
+        description: The day from which a match by ruling R31 would not stand any more, because a newer company fits the name too (ruling R46). NULL when none does, and for a match by ruling R37.
+      - name: bigger_namesake_on
+        description: The same for a newer company that would be a bigger namesake (ruling R42).
       - name: document_number
         data_tests:
           - relationships:
@@ -787,6 +789,9 @@ unit_tests:
           - {account_key: Y11, owner_name: 'SORREL FOODS INC', street: '435 INVENTED DR', city: 'Tampa', zip5: '33601', mail_street: 'PO BOX 7', mail_city: 'ROSELAND', mail_state: NJ, mail_zip5: '07068', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the bigger namesake was formed elsewhere
           - {account_key: Y13, owner_name: 'TEASEL TOOLS INC', street: '435 INVENTED DR', city: 'Tampa', zip5: '33601', mail_street: '9 PALM AVE', mail_city: 'OCALA', mail_state: FL, mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the new one is elsewhere and the old one is active at the address
           - {account_key: Y14, owner_name: 'HICKORY TOOLS INC STORE NUMBER', street: '435 INVENTED DR', city: 'Tampa', zip5: '33601', mail_street: '9 PALM AVE', mail_city: 'OCALA', mail_state: FL, mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # the name may be cut from a new company's, and the shorter name is an old one's
+          - {account_key: Y15, owner_name: 'VIOLET TOOLS INC', street: '435 INVENTED DR', city: 'Tampa', zip5: '33601', mail_street: '9 PALM AVE', mail_city: 'OCALA', mail_state: FL, mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the old one is closed, and the new one is elsewhere
+          - {account_key: Y16, owner_name: 'WILLOW MARINE SUPPLY TAMPA INC', street: '435 INVENTED DR', city: 'Tampa', zip5: '33601', mail_street: '9 PALM AVE', mail_city: 'OCALA', mail_state: FL, mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: true}   # cut from an old company's name, and a new one elsewhere has it whole
+          - {account_key: Y17, owner_name: 'YUCCA TOOLS INC', street: '435 INVENTED DR', city: 'Tampa', zip5: '33601', mail_street: '9 PALM AVE', mail_city: 'OCALA', mail_state: FL, mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # the new one at the address has closed again
           - {account_key: Y12, owner_name: 'SAGE TOOLS INC', street: '435 INVENTED DR', city: 'Tampa', zip5: '33601', mail_street: '9 PALM AVE', mail_city: 'OCALA', mail_state: FL, mail_zip5: '34470', owner_as_of: 2026-01-01, owner_name_may_be_cut: false}   # formed on the day of the roll is not after it
       - input: ref('given_names')
         rows:
@@ -819,26 +824,35 @@ unit_tests:
           - {document_number: B26, name_key: 'TEASEL TOOLS INC', status_code: A, file_date: 2026-10-15, filing_type: FLAL, principal_address_1: '12 FAR ST', principal_city: 'Miami', principal_state: FL, principal_zip: '33143'}
           - {document_number: B27, name_key: 'HICKORY TOOLS INC', status_code: A, file_date: 2001-01-01, filing_type: FLAL, principal_address_1: '435 INVENTED DR', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
           - {document_number: B28, name_key: 'HICKORY TOOLS INC STORE NUMBER 5 LLC', status_code: A, file_date: 2026-10-15, filing_type: FLAL, principal_address_1: '12 FAR ST', principal_city: 'Miami', principal_state: FL, principal_zip: '33143'}
+          - {document_number: B29, name_key: 'VIOLET TOOLS INC', status_code: I, file_date: 2001-01-01, filing_type: FLAL, principal_address_1: '435 INVENTED DR', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: B30, name_key: 'VIOLET TOOLS INC', status_code: A, file_date: 2026-10-15, filing_type: FLAL, principal_address_1: '12 FAR ST', principal_city: 'Miami', principal_state: FL, principal_zip: '33143'}
+          - {document_number: B31, name_key: 'WILLOW MARINE SUPPLY TAMPA INCOME FUND LP', status_code: A, file_date: 2001-01-01, filing_type: FLAL, principal_address_1: '435 INVENTED DR', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: B32, name_key: 'WILLOW MARINE SUPPLY TAMPA INC', status_code: A, file_date: 2026-10-15, filing_type: FLAL, principal_address_1: '12 FAR ST', principal_city: 'Miami', principal_state: FL, principal_zip: '33143'}
+          - {document_number: B33, name_key: 'YUCCA TOOLS INC', status_code: A, file_date: 2001-01-01, filing_type: FLAL, principal_address_1: '435 INVENTED DR', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
+          - {document_number: B34, name_key: 'YUCCA TOOLS INC', status_code: I, file_date: 2026-10-15, filing_type: FLAL, principal_address_1: '435 INVENTED DR', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
           - {document_number: B23, name_key: 'SAGE TOOLS INC', status_code: A, file_date: 2001-01-01, filing_type: FLAL, principal_address_1: '12 FAR ST', principal_city: 'Miami', principal_state: FL, principal_zip: '33143'}
           - {document_number: B24, name_key: 'SAGE TOOLS INC', status_code: A, file_date: 2026-01-01, filing_type: FLAL, principal_address_1: '12 FAR ST', principal_city: 'Miami', principal_state: FL, principal_zip: '33143'}
     expect:
       rows:
-          - {source_record_id: Y01, document_number: B01, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever, newer_namesake_on: 2026-10-15}
-          - {source_record_id: Y02, document_number: B03, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_namesake_on: 2026-10-15}
-          - {source_record_id: Y03, document_number: B05, link_status: AMBIGUOUS, matched_on: null, link_reason: before_company_filed, newer_namesake_on: null}
-          - {source_record_id: Y04, document_number: B06, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs, newer_namesake_on: null}
-          - {source_record_id: Y04, document_number: B07, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs, newer_namesake_on: null}
-          - {source_record_id: Y05, document_number: B08, link_status: CONFIRMED, matched_on: name_before_tail_address, link_reason: name_before_tail_address, newer_namesake_on: 2026-10-15}
-          - {source_record_id: Y06, document_number: B10, link_status: CONFIRMED, matched_on: cut_name_address, link_reason: cut_name_address, newer_namesake_on: 2026-10-15}
-          - {source_record_id: Y07, document_number: B12, link_status: CONFIRMED, matched_on: brand_tax_mail, link_reason: brand_tax_mail, newer_namesake_on: null}
-          - {source_record_id: Y08, document_number: B15, link_status: CONFIRMED, matched_on: brand_tax_mail, link_reason: brand_tax_mail, newer_namesake_on: null}
-          - {source_record_id: Y09, document_number: B17, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies, newer_namesake_on: null}
-          - {source_record_id: Y10, document_number: B19, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever, newer_namesake_on: 2026-10-15}
-          - {source_record_id: Y11, document_number: B21, link_status: AMBIGUOUS, matched_on: null, link_reason: bigger_namesake, newer_namesake_on: null}
-          - {source_record_id: Y12, document_number: B23, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs, newer_namesake_on: null}
-          - {source_record_id: Y12, document_number: B24, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs, newer_namesake_on: null}
-          - {source_record_id: Y13, document_number: B25, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_namesake_on: null}
-          - {source_record_id: Y14, document_number: B27, link_status: CONFIRMED, matched_on: name_before_tail_address, link_reason: name_before_tail_address, newer_namesake_on: 2026-10-15}
+          - {source_record_id: Y01, document_number: B01, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever, newer_namesake_on: 2026-10-15, bigger_namesake_on: null}
+          - {source_record_id: Y02, document_number: B03, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_namesake_on: 2026-10-15, bigger_namesake_on: null}
+          - {source_record_id: Y03, document_number: B05, link_status: AMBIGUOUS, matched_on: null, link_reason: before_company_filed, newer_namesake_on: null, bigger_namesake_on: null}
+          - {source_record_id: Y04, document_number: B06, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs, newer_namesake_on: null, bigger_namesake_on: null}
+          - {source_record_id: Y04, document_number: B07, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs, newer_namesake_on: null, bigger_namesake_on: null}
+          - {source_record_id: Y05, document_number: B08, link_status: CONFIRMED, matched_on: name_before_tail_address, link_reason: name_before_tail_address, newer_namesake_on: 2026-10-15, bigger_namesake_on: null}
+          - {source_record_id: Y06, document_number: B10, link_status: CONFIRMED, matched_on: cut_name_address, link_reason: cut_name_address, newer_namesake_on: 2026-10-15, bigger_namesake_on: null}
+          - {source_record_id: Y07, document_number: B12, link_status: CONFIRMED, matched_on: brand_tax_mail, link_reason: brand_tax_mail, newer_namesake_on: null, bigger_namesake_on: null}
+          - {source_record_id: Y08, document_number: B15, link_status: CONFIRMED, matched_on: brand_tax_mail, link_reason: brand_tax_mail, newer_namesake_on: null, bigger_namesake_on: null}
+          - {source_record_id: Y09, document_number: B17, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies, newer_namesake_on: null, bigger_namesake_on: null}
+          - {source_record_id: Y10, document_number: B19, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever, newer_namesake_on: null, bigger_namesake_on: 2026-10-15}
+          - {source_record_id: Y11, document_number: B21, link_status: AMBIGUOUS, matched_on: null, link_reason: bigger_namesake, newer_namesake_on: null, bigger_namesake_on: null}
+          - {source_record_id: Y12, document_number: B23, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs, newer_namesake_on: null, bigger_namesake_on: null}
+          - {source_record_id: Y12, document_number: B24, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs, newer_namesake_on: null, bigger_namesake_on: null}
+          - {source_record_id: Y13, document_number: B25, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_namesake_on: null, bigger_namesake_on: null}
+          - {source_record_id: Y14, document_number: B27, link_status: CONFIRMED, matched_on: name_before_tail_address, link_reason: name_before_tail_address, newer_namesake_on: 2026-10-15, bigger_namesake_on: null}
+          - {source_record_id: Y15, document_number: B29, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_namesake_on: 2026-10-15, bigger_namesake_on: null}
+          - {source_record_id: Y16, document_number: B31, link_status: CONFIRMED, matched_on: cut_name_address, link_reason: cut_name_address, newer_namesake_on: 2026-10-15, bigger_namesake_on: null}
+          - {source_record_id: Y17, document_number: B33, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_namesake_on: null, bigger_namesake_on: null}
 
   - name: food_permit_links_follow_ruling_r32
     description: >
@@ -1323,18 +1337,35 @@ unit_tests:
           - {permit_number: S03, store_type_code: '101', store_name: 'IRIS TOOLS MARKET', street: '3 Elm St', city: Tampa, zip5: '33601', county_name: Hillsborough, owner_key: S03, source_file: fdacs_food_permits_2026-12-24.csv.gz}   # a newer company has the name of the account since October, so the account says nothing
           - {permit_number: S04, store_type_code: '101', store_name: 'IRIS TOOLS INC', street: '3 Elm St', city: Tampa, zip5: '33601', county_name: Hillsborough, owner_key: S04, source_file: fdacs_food_permits_2026-12-24.csv.gz}   # and the sign is the newer one's
           - {permit_number: S05, store_type_code: '101', store_name: 'TEASEL DELI', street: '5 Elm St', city: Tampa, zip5: '33601', county_name: Hillsborough, owner_key: S05, source_file: fdacs_food_permits_2026-12-24.csv.gz}   # the newer company came after the permit list
+          - {permit_number: S06, store_type_code: '101', store_name: 'FENNEL DELI', street: '6 Elm St', city: Tampa, zip5: '33601', county_name: Hillsborough, owner_key: S06, source_file: fdacs_food_permits_2026-12-24.csv.gz}   # the newer company came on the very day of the list
+          - {permit_number: S07, store_type_code: '101', store_name: 'RUE MARKET', street: '7 Elm St', city: Tampa, zip5: '33601', county_name: Hillsborough, owner_key: S07, source_file: fdacs_food_permits_2026-12-24.csv.gz}   # a bigger namesake (R42) is new, and another company is at the address: that one does not win by it
+          - {permit_number: S08, store_type_code: '101', store_name: 'RUE KITCHEN', street: '8 Elm St', city: Tampa, zip5: '33601', county_name: Hillsborough, owner_key: h8, source_file: fdacs_food_permits_2026-12-24.csv.gz}   # a bigger namesake is new, so R42 takes the company back
+          - {permit_number: S09, store_type_code: '101', store_name: 'RUE KITCHEN', street: '9 Elm St', city: Tampa, zip5: '33601', county_name: Hillsborough, owner_key: h8, source_file: fdacs_food_permits_2026-12-24.csv.gz}   # the same holder, and an address settles this account
+          - {permit_number: S10, store_type_code: '101', store_name: 'RUE BISTRO', street: '10 Elm St', city: Tampa, zip5: '33601', county_name: Hillsborough, owner_key: S10, source_file: fdacs_food_permits_2026-12-24.csv.gz}   # the bigger namesake came after the list
       - input: ref('stg_tax_roll__accounts')
         rows:
           - {account_key: W01, county_number: '39', owner_name: 'TANSY HOLDINGS INC', store_name: 'TANSY MARKET LLC', street: '1 ELM ST', city: 'Tampa', zip5: '33601'}
           - {account_key: W02, county_number: '39', owner_name: 'YARROW HOLDINGS INC', store_name: 'YARROW MARKET LLC', street: '2 ELM ST', city: 'Tampa', zip5: '33601'}
           - {account_key: W03, county_number: '39', owner_name: 'IRIS TOOLS INC', store_name: 'IRIS TOOLS MARKET', street: '3 ELM ST', city: 'Tampa', zip5: '33601'}
           - {account_key: W05, county_number: '39', owner_name: 'TEASEL TOOLS INC', store_name: 'TEASEL DELI', street: '5 ELM ST', city: 'Tampa', zip5: '33601'}
+          - {account_key: W06, county_number: '39', owner_name: 'FENNEL TOOLS INC', store_name: 'FENNEL DELI', street: '6 ELM ST', city: 'Tampa', zip5: '33601'}
+          - {account_key: W07, county_number: '39', owner_name: 'RUE FOODS INC', store_name: 'RUE MARKET', street: '7 ELM ST', city: 'Tampa', zip5: '33601'}
+          - {account_key: W77, county_number: '39', owner_name: 'DALE HOLDINGS INC', store_name: 'RUE MARKET', street: '7 ELM ST', city: 'Tampa', zip5: '33601'}
+          - {account_key: W08, county_number: '39', owner_name: 'RUE FOODS INC', store_name: 'RUE KITCHEN', street: '8 ELM ST', city: 'Tampa', zip5: '33601'}
+          - {account_key: W09, county_number: '39', owner_name: 'RUE FOODS INC', store_name: 'RUE KITCHEN', street: '9 ELM ST', city: 'Tampa', zip5: '33601'}
+          - {account_key: W10, county_number: '39', owner_name: 'MOSS FOODS INC', store_name: 'RUE BISTRO', street: '10 ELM ST', city: 'Tampa', zip5: '33601'}
       - input: ref('int_tax_account_links')
         rows:
-          - {source_record_id: W01, document_number: G01, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_namesake_on: null}
-          - {source_record_id: W02, document_number: G03, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_namesake_on: null}
-          - {source_record_id: W03, document_number: G05, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_namesake_on: 2026-10-15}
-          - {source_record_id: W05, document_number: G07, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_namesake_on: 2026-12-28}
+          - {source_record_id: W01, document_number: G01, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_namesake_on: null, bigger_namesake_on: null}
+          - {source_record_id: W02, document_number: G03, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_namesake_on: null, bigger_namesake_on: null}
+          - {source_record_id: W03, document_number: G05, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_namesake_on: 2026-10-15, bigger_namesake_on: null}
+          - {source_record_id: W05, document_number: G07, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_namesake_on: 2026-12-28, bigger_namesake_on: null}
+          - {source_record_id: W06, document_number: G08, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_namesake_on: 2026-12-24, bigger_namesake_on: null}
+          - {source_record_id: W07, document_number: G09, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever, newer_namesake_on: null, bigger_namesake_on: 2026-10-15}
+          - {source_record_id: W77, document_number: G10, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_namesake_on: null, bigger_namesake_on: null}
+          - {source_record_id: W08, document_number: G09, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever, newer_namesake_on: null, bigger_namesake_on: 2026-10-15}
+          - {source_record_id: W09, document_number: G09, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_namesake_on: null, bigger_namesake_on: null}
+          - {source_record_id: W10, document_number: G11, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever, newer_namesake_on: null, bigger_namesake_on: 2026-12-28}
       - input: ref('florida_counties')
         rows:
           - {county_number: '39', county_name: Hillsborough}
@@ -1349,6 +1380,10 @@ unit_tests:
           - {document_number: G05, name_key: 'IRIS TOOLS INC', status_code: I, file_date: 2001-01-01, filing_type: FLAL, principal_address_1: '3 ELM ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
           - {document_number: G06, name_key: 'IRIS TOOLS INC', status_code: A, file_date: 2026-10-15, filing_type: FLAL, principal_address_1: '3 ELM ST', principal_city: 'Tampa', principal_state: FL, principal_zip: '33601'}
           - {document_number: G07, name_key: 'TEASEL TOOLS INC', status_code: A, file_date: 2001-01-01, filing_type: FLAL, principal_address_1: '12 FAR ST', principal_city: 'Miami', principal_state: FL, principal_zip: '33143'}
+          - {document_number: G08, name_key: 'FENNEL TOOLS INC', status_code: A, file_date: 2001-01-01, filing_type: FLAL, principal_address_1: '12 FAR ST', principal_city: 'Miami', principal_state: FL, principal_zip: '33143'}
+          - {document_number: G09, name_key: 'RUE FOODS INC', status_code: A, file_date: 2001-01-01, filing_type: FLAL, principal_address_1: '12 FAR ST', principal_city: 'Miami', principal_state: FL, principal_zip: '33143'}
+          - {document_number: G10, name_key: 'DALE HOLDINGS INC', status_code: A, file_date: 2001-01-01, filing_type: FLAL, principal_address_1: '12 FAR ST', principal_city: 'Miami', principal_state: FL, principal_zip: '33143'}
+          - {document_number: G11, name_key: 'MOSS FOODS INC', status_code: A, file_date: 2001-01-01, filing_type: FLAL, principal_address_1: '12 FAR ST', principal_city: 'Miami', principal_state: FL, principal_zip: '33143'}
     expect:
       rows:
           - {source_record_id: S01, document_number: G01, link_status: CONFIRMED, matched_on: tax_account, link_reason: tax_account}
@@ -1357,6 +1392,12 @@ unit_tests:
           - {source_record_id: S03, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_found}
           - {source_record_id: S04, document_number: G06, link_status: CONFIRMED, matched_on: legal_name, link_reason: legal_name}
           - {source_record_id: S05, document_number: G07, link_status: CONFIRMED, matched_on: tax_account, link_reason: tax_account}
+          - {source_record_id: S06, document_number: null, link_status: NO_MATCH, matched_on: null, link_reason: no_company_found}
+          - {source_record_id: S07, document_number: G09, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies}
+          - {source_record_id: S07, document_number: G10, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies}
+          - {source_record_id: S08, document_number: G09, link_status: AMBIGUOUS, matched_on: null, link_reason: bigger_namesake}
+          - {source_record_id: S09, document_number: G09, link_status: CONFIRMED, matched_on: tax_account, link_reason: tax_account}
+          - {source_record_id: S10, document_number: G11, link_status: CONFIRMED, matched_on: tax_account, link_reason: tax_account}
 
   - name: tax_account_shop_links_follow_ruling_r43
     description: >

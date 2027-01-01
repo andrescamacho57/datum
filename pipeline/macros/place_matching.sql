@@ -665,10 +665,11 @@
       record AMBIGUOUS. by_legal_name marks such a row with is_too_young.
 
       by_legal_name: record_id, document_number, is_confirmed, link_reason,
-      is_too_young, newer_namesake_on. One row for a confirmed record, one per
-      candidate company for an ambiguous one, and none when no company fits.
-      newer_namesake_on is the day from which the match would not stand any more,
-      because a company that was set aside here had come into being by then.
+      is_too_young, newer_namesake_on, bigger_namesake_on. One row for a confirmed
+      record, one per candidate company for an ambiguous one, and none when no
+      company fits. The two days say from when a confirmed match would not stand
+      any more, because a company that was set aside here had come into being: one
+      that fits the name too, or a bigger namesake as in ruling R42.
     -#}
     companies as (
         select
@@ -772,7 +773,7 @@
             -- x IN (y, NULL) is NULL and not false when x is not y.
             coalesce(c.is_active and c.is_outside_florida and a.is_mailed_outside_florida, false) as both_outside_florida,
             min(iff(is_too_young, c.formed_on, null)) over (partition by f.record_id)                   as newer_on,
-            min(iff(is_too_young and address_agrees, c.formed_on, null)) over (partition by f.record_id) as newer_at_address_on,
+            min(iff(is_too_young and c.is_active and address_agrees, c.formed_on, null)) over (partition by f.record_id) as newer_at_address_on,
             min(iff(is_too_young, f.fit, null)) over (partition by f.record_id)                         as newer_fit
         from name_fits as f
         inner join {{ records_relation }} as a on a.record_id = f.record_id
@@ -903,7 +904,8 @@
             f.is_too_young,
             f.is_confirmed and not coalesce(n.existed, false) as is_confirmed,
             iff(n.existed, 'bigger_namesake', f.link_reason) as link_reason,
-            iff(f.is_confirmed and not coalesce(n.existed, false), least_ignore_nulls(f.newer_on, n.newer_on, iff(f.fit in (4, 5), w.newer_on, null)), null) as newer_namesake_on
+            iff(f.is_confirmed and not coalesce(n.existed, false), least_ignore_nulls(f.newer_on, iff(f.fit in (4, 5), w.newer_on, null)), null) as newer_namesake_on,
+            iff(f.is_confirmed and not coalesce(n.existed, false), n.newer_on, null) as bigger_namesake_on
         from best_fits as f
         left join bigger_namesakes as n on n.record_id = f.record_id
         left join written_names_in_register as w on w.record_id = f.record_id

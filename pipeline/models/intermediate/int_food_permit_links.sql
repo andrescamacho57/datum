@@ -70,7 +70,9 @@ linked_accounts as (
         {{ sign_key('a.owner_name') }}               as owner_sign_key,
         {{ sign_key('a.store_name') }}               as store_sign_key,
         {{ sign_key('c.name_key') }}                 as company_sign_key,
-        l.link_status <> 'CONFIRMED'                 as is_doubtful,
+        -- The day from which ruling R42 takes the account's company back: from the start, or
+        -- once a bigger namesake came into being (ruling R46). NULL when it never does.
+        iff(l.link_status <> 'CONFIRMED', to_date('0001-01-01'), l.bigger_namesake_on) as doubtful_since,
         l.newer_namesake_on
     from {{ ref('int_tax_account_links') }} as l
     inner join {{ ref('stg_tax_roll__accounts') }} as a on a.account_key = l.source_record_id
@@ -97,7 +99,7 @@ names_at_address as (
 ),
 
 at_address as (
-    select p.record_id, n.document_number, min(iff(n.is_doubtful, 1, 0)) = 1 as is_doubtful
+    select p.record_id, n.document_number, booland_agg(coalesce(n.doubtful_since <= p.record_date, false)) as is_doubtful
     from permits as p
     inner join names_at_address as n on n.county_name = p.county_name and n.street_key = p.street_key
     where {{ same_sign('p.sign_key', 'n.known_as') }}
@@ -262,7 +264,7 @@ checked as (
             -- Ruling R42: every account here that names this company was taken back. For
             -- the holder's other permits one such account anywhere is enough: stricter
             -- than needed, and it can only take a company away.
-            when s.outcome = 'tax_account' and t.is_doubtful or s.outcome = 'permit_owner' and d.document_number is not null then 'bigger_namesake'
+            when s.outcome = 'tax_account' and t.is_doubtful or s.outcome = 'permit_owner' and d.doubtful_since <= p.record_date then 'bigger_namesake'
             when p.record_date is null or c.file_date is null then 'date_unknown'
             when p.record_date < c.file_date                  then 'before_company_filed'
             else s.outcome
@@ -271,7 +273,7 @@ checked as (
     inner join permits as p on p.record_id = s.record_id
     inner join {{ ref('entity_lookup') }} as c on c.document_number = s.document_number
     left join at_address as t on t.record_id = s.record_id and t.document_number = s.document_number
-    left join (select distinct document_number from linked_accounts where is_doubtful) as d on d.document_number = s.document_number
+    left join (select document_number, min(doubtful_since) as doubtful_since from linked_accounts group by document_number) as d on d.document_number = s.document_number
     where s.outcome <> 'ruled_out'
 )
 
