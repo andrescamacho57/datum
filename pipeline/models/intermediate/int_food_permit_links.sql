@@ -70,7 +70,8 @@ linked_accounts as (
         {{ sign_key('a.owner_name') }}               as owner_sign_key,
         {{ sign_key('a.store_name') }}               as store_sign_key,
         {{ sign_key('c.name_key') }}                 as company_sign_key,
-        l.link_status <> 'CONFIRMED'                 as is_doubtful
+        l.link_status <> 'CONFIRMED'                 as is_doubtful,
+        l.newer_namesake_on
     from {{ ref('int_tax_account_links') }} as l
     inner join {{ ref('stg_tax_roll__accounts') }} as a on a.account_key = l.source_record_id
     inner join {{ ref('florida_counties') }} as n on n.county_number = a.county_number
@@ -102,6 +103,9 @@ at_address as (
     where {{ same_sign('p.sign_key', 'n.known_as') }}
       and {{ same_street('p', 'n') }}
       and {{ same_town('p', 'n') }}
+      -- Ruling R46: the roll is older than the permit list. An account that a company formed
+      -- between the two days would leave open says nothing about who holds the permit now.
+      and coalesce(p.record_date < n.newer_namesake_on, true)
     group by p.record_id, n.document_number
 ),
 

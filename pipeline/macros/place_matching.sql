@@ -665,8 +665,10 @@
       record AMBIGUOUS. by_legal_name marks such a row with is_too_young.
 
       by_legal_name: record_id, document_number, is_confirmed, link_reason,
-      is_too_young. One row for a confirmed record, one per candidate company for
-      an ambiguous one, and none when no company fits.
+      is_too_young, newer_namesake_on. One row for a confirmed record, one per
+      candidate company for an ambiguous one, and none when no company fits.
+      newer_namesake_on is the day from which the match would not stand any more,
+      because a company that was set aside here had come into being by then.
     -#}
     companies as (
         select
@@ -696,7 +698,7 @@
     company_names as ({{ legal_name_parts('companies') }}),
 
     cut_names as (
-        select a.record_id, c.document_number, {{ existed_by('c.formed_on', 'a.record_date') }} as existed
+        select a.record_id, c.document_number, c.formed_on, {{ existed_by('c.formed_on', 'a.record_date') }} as existed
         from record_names as a
         inner join company_names as c
             on  left(c.name_squashed, 20) = left(a.name_squashed, 20)
@@ -710,19 +712,24 @@
         -- Records whose name AS WRITTEN is some company's name, or the start of
         -- one that the source cut off. For these the shorter name is not tried:
         -- GOLF CO FC is a company of its own, and not its parent GOLF COMPANY.
-        select a.record_id
-        from record_names as a
-        inner join company_names as c on c.name_body = a.name_body
-        where not a.is_shorter and {{ existed_by('c.formed_on', 'a.record_date') }}
-        union
-        select record_id from cut_names where existed
+        -- A company that is too young for the record (ruling R46) leaves only its day.
+        select record_id, boolor_agg(existed) as existed, min(iff(existed, null, formed_on)) as newer_on
+        from (
+            select a.record_id, c.formed_on, {{ existed_by('c.formed_on', 'a.record_date') }} as existed
+            from record_names as a
+            inner join company_names as c on c.name_body = a.name_body
+            where not a.is_shorter
+            union all
+            select record_id, formed_on, existed from cut_names
+        )
+        group by record_id
     ),
 
     tried_names as (
         select a.*
         from record_names as a
         left join written_names_in_register as w on w.record_id = a.record_id
-        where not a.is_shorter or w.record_id is null
+        where not a.is_shorter or not coalesce(w.existed, false)
     ),
 
     name_fits as (
@@ -763,7 +770,10 @@
             coalesce(c.zip5 in (a.site_zip5, a.mail_zip5), false)
                 or coalesce(c.city in (a.site_city, a.mail_city), false)            as address_agrees,
             -- x IN (y, NULL) is NULL and not false when x is not y.
-            coalesce(c.is_active and c.is_outside_florida and a.is_mailed_outside_florida, false) as both_outside_florida
+            coalesce(c.is_active and c.is_outside_florida and a.is_mailed_outside_florida, false) as both_outside_florida,
+            min(iff(is_too_young, c.formed_on, null)) over (partition by f.record_id)                   as newer_on,
+            min(iff(is_too_young and address_agrees, c.formed_on, null)) over (partition by f.record_id) as newer_at_address_on,
+            min(iff(is_too_young, f.fit, null)) over (partition by f.record_id)                         as newer_fit
         from name_fits as f
         inner join {{ records_relation }} as a on a.record_id = f.record_id
         inner join companies as c on c.document_number = f.document_number
@@ -837,7 +847,10 @@
                 when record_date < file_date                              then 'before_company_filed'
                 else decode(fit, 1, 'name', 2, 'cut_name', 3, 'name_without_ending', 4, 'name_before_tail', 'name_before_number') || '_' || outcome
             end                                          as link_reason,
-            link_reason not in ('several_companies', 'address_differs', 'date_unknown', 'before_company_filed') as is_confirmed
+            link_reason not in ('several_companies', 'address_differs', 'date_unknown', 'before_company_filed') as is_confirmed,
+            -- An active company at the address keeps the record beside a newer namesake
+            -- elsewhere, unless the newer one's name fits better.
+            iff(is_active and address_agrees and newer_fit >= fit, newer_at_address_on, newer_on) as newer_on
         from undisputed
     ),
 
@@ -872,9 +885,13 @@
     ),
 
     bigger_namesakes as (
-        select distinct b.record_id
+        select
+            b.record_id,
+            boolor_agg({{ existed_by('o.formed_on', 'b.record_date') }}) as existed,
+            min(o.formed_on)                             as newer_on
         from billed_far_from_home as b
-        inner join names_from_elsewhere as o on o.start_of_name = b.name_body and {{ existed_by('o.formed_on', 'b.record_date') }}
+        inner join names_from_elsewhere as o on o.start_of_name = b.name_body
+        group by b.record_id
     ),
 
     by_legal_name as (
@@ -884,9 +901,11 @@
             f.record_id,
             f.document_number,
             f.is_too_young,
-            f.is_confirmed and n.record_id is null           as is_confirmed,
-            iff(n.record_id is null, f.link_reason, 'bigger_namesake') as link_reason
+            f.is_confirmed and not coalesce(n.existed, false) as is_confirmed,
+            iff(n.existed, 'bigger_namesake', f.link_reason) as link_reason,
+            iff(f.is_confirmed and not coalesce(n.existed, false), least_ignore_nulls(f.newer_on, n.newer_on, iff(f.fit in (4, 5), w.newer_on, null)), null) as newer_namesake_on
         from best_fits as f
         left join bigger_namesakes as n on n.record_id = f.record_id
+        left join written_names_in_register as w on w.record_id = f.record_id
     )
 {% endmacro %}
