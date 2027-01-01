@@ -394,7 +394,8 @@ def inspect_all(raw_dir: Path = RAW_DIR, quarantine: bool = False) -> int:
 
     Prints: each failure, one line per snapshot file with its line counts, a table of file
     date by rows for the two kinds, and the totals. With quarantine=True a failing DAILY file
-    is moved to raw_dir/rejected/. A failing snapshot file is never moved: there is one of
+    is moved to raw_dir/rejected/, and counts on every later run until an accepted copy is
+    on disk. A failing snapshot file is never moved: there is one of
     each kind, and without it nothing should be loaded at all.
     """
     failures = 0
@@ -414,7 +415,8 @@ def inspect_all(raw_dir: Path = RAW_DIR, quarantine: bool = False) -> int:
                   f"{report.rows} of them {kind.line_length} characters and {report.broken_lines} of another length")
 
     rows_by_date: dict[date, dict[str, int]] = {}                  # file date → {kind name: rows}
-    for path, daily_file in local_files(raw_dir):
+    on_disk = local_files(raw_dir)                                 # listed before anything is moved
+    for path, daily_file in on_disk:
         try:
             report = inspect_file(path, daily_file.kind.line_length)   # raises when any line is the wrong length
         except FicInspectionError as error:
@@ -425,6 +427,11 @@ def inspect_all(raw_dir: Path = RAW_DIR, quarantine: bool = False) -> int:
                 path.replace(raw_dir / REJECTED / path.name)       # move, don't delete: the evidence stays on disk
             continue
         rows_by_date.setdefault(daily_file.file_date, {})[daily_file.kind.name] = report.rows   # remember rows for the table
+    checked = {path.name for path, _ in on_disk}
+    for path, _ in local_files(raw_dir / REJECTED):                # rejected by an earlier run. The download skips it, so without this line the next run would say that all is well
+        if path.name not in checked:                               # a copy beside it in raw_dir was inspected above, and that one counts
+            failures += 1
+            print(f"FAIL  {path.name}: rejected by an earlier run and still missing. Move it out of {REJECTED}/ to fetch it again")
 
     print("file date    " + "".join(f"{kind.name:>9}" for kind in KINDS))   # table header: one column per kind
     totals = {kind.name: 0 for kind in KINDS}                      # running total per kind

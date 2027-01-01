@@ -231,11 +231,13 @@ def inspect_all(raw_dir: Path = RAW_DIR, quarantine: bool = False, today: date |
     """Inspect every in-scope daily file on disk and print the summary. Returns the failure count.
 
     Prints: each failure, a table of file date by rows for the four kinds, and the business
-    days with no file. With quarantine=True a failing file is moved to raw_dir/rejected/.
+    days with no file. With quarantine=True a failing file is moved to raw_dir/rejected/. It
+    counts as a failure on every later run too, until an accepted copy is on disk.
     """
     rows_by_date: dict[date, dict[str, int]] = {}                  # file date → {kind name: rows}
     failures = 0
-    for path, daily_file in local_files(raw_dir):
+    on_disk = local_files(raw_dir)                                 # listed before anything is moved
+    for path, daily_file in on_disk:
         try:
             report = inspect_file(path, daily_file.kind.line_length)   # raises when a line is the wrong length
         except FlrInspectionError as error:
@@ -246,6 +248,11 @@ def inspect_all(raw_dir: Path = RAW_DIR, quarantine: bool = False, today: date |
                 path.replace(raw_dir / REJECTED / path.name)       # move, don't delete: the evidence stays on disk
             continue
         rows_by_date.setdefault(daily_file.file_date, {})[daily_file.kind.name] = report.rows   # remember rows for the table
+    checked = {path.name for path, _ in on_disk}
+    for path, _ in local_files(raw_dir / REJECTED):                # rejected by an earlier run. The download skips it, so without this line the next run would say that all is well
+        if path.name not in checked:                               # a copy beside it in raw_dir was inspected above, and that one counts
+            failures += 1
+            print(f"FAIL  {path.name}: rejected by an earlier run and still missing. Move it out of {REJECTED}/ to fetch it again")
 
     print("file date    " + "".join(f"{kind.name:>9}" for kind in KINDS))   # table header: one column per kind
     totals = {kind.name: 0 for kind in KINDS}                      # running total per kind
