@@ -35,14 +35,15 @@ CLOSED_LIENS_MANY = "{count} closed liens are shown below."
 # and a count would call a closed lien a flag found. So the summary then reads NO_OPEN_FLAGS and one of the two sentences after it.
 CONFIRMED_ONLY = (
     "Datum links a lien or a license to a company by its name and ZIP code, or by the name alone when the record has no ZIP code. "
-    "The street is not compared, and an ending such as LLC or INC can differ. "
+    "The street can differ, and so can an ending such as LLC or INC. "
     "A lien or a license with another name or ZIP code, or with more than one possible match, is not shown, so this report can miss one. "
     "A federal tax lien whose status the state's files leave unclear is not shown either."
 )
 # Rule W4: on EVERY report, with or without flags, in the same words. It says what the report
 # cannot see, and because it never changes it hints at nothing about one company. Until Dec 24, 2026 it
 # promised that a record "at a different address" is not shown. Rulings R1 and R3 never read the street,
-# and 1,259 of the 9,926 liens shown that night had another house number (decision d43). The last sentence is ruling R7 (decision d49).
+# and 1,259 of the 9,926 liens shown that night had another house number (decision d43). Ruling R45 reads the street
+# number of a few liens, but most liens with another street are still shown, so the sentence says that it can differ (decision d75). The last sentence is ruling R7 (decision d49).
 DISCLAIMER = "Sourced public-record facts, not advice. Verify on the official record before relying on them."
 # Word for word the disclaimer report.py has printed since October.
 
