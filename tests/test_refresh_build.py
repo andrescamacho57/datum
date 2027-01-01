@@ -72,7 +72,7 @@ def test_what_dbt_prints_goes_to_a_file_and_only_our_own_names_to_the_log(tmp_pa
     _, said, run = built(tmp_path, 1, [("test.datum.liens_add_up", "fail")], output="Numeric value 'ACME ROOFING LLC' is not recognized")
     assert "  not good: test.datum.liens_add_up" in said and not any("ACME" in line for line in said)
     assert run.stderr == subprocess.STDOUT                                # the errors go to the same file
-    assert "ACME" in (tmp_path / "target" / "refresh_build.log").read_text()
+    assert "ACME" in (tmp_path / "target" / "refresh_build_nightly.log").read_text()
 
 
 def test_saturday_builds_everything():

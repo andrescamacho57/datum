@@ -11,6 +11,9 @@ A nightly build that is not good is followed by the weekly one in the same night
 then older than what they were built from, such as a new list of food permits, and tests that read both fail
 until the stores are built again. If that was not the reason, the second build fails too.
 
+After a merged change to the models of the stores, their macros or their seeds, a person runs the weekly list
+that day, above all when the change hides a name. No test may notice that the store tables are older.
+
 What makes a build good: dbt ends with 0, and it says so for at least one table. A failed test stops what reads
 the tested table, so after a bad build some tables are new and some are old. Nothing may be published then.
 
@@ -47,7 +50,7 @@ def build(selector: str, pipeline: Path = PIPELINE, run: Callable = subprocess.r
     results = pipeline / "target" / "run_results.json"
     results.unlink(missing_ok=True)         # or an early stop would be judged by the results of an earlier build
     results.parent.mkdir(exist_ok=True)
-    with (pipeline / "target" / "refresh_build.log").open("w") as log:
+    with (pipeline / "target" / f"refresh_build_{selector}.log").open("w") as log:
         try:
             code = run(["dbt", "build", "--selector", selector], cwd=pipeline, stdout=log, stderr=subprocess.STDOUT, timeout=LONGEST_BUILD).returncode
         except (OSError, subprocess.TimeoutExpired) as error:
