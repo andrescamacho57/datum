@@ -92,6 +92,13 @@ def test_a_number_behind_a_name_is_a_stores_only_when_something_says_so():
     assert Sign.read("!!").fit(one) == 2                                   # no words are in no name
 
 
+@pytest.mark.parametrize("typed", ["Quill Fern #54", "Quill Fern 54", "Quill Fern #0054", "Quill Fern store 054"])
+def test_a_store_number_is_the_same_with_and_without_the_zeros_before_it(typed):
+    """The state's permits write # 0054 for the store whose sign and contract say #54. The name on a card was compared without the zeros, and the search was not."""
+    fits = [Sign.read(typed).fit(place(f"p{number}", f"QUILL FERN {number}", key="QUILL FERN")) for number in ("# 0054", "#54", "# 0540", "# 540", "# 5")]
+    assert fits[:2] == [0, 0] and set(fits[2:]) == {1 if "#" in typed or "store" in typed else 2}
+
+
 # --- streets ---
 
 @pytest.mark.parametrize("street, line, unit", [

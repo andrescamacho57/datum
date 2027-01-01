@@ -180,7 +180,7 @@ class Sign:
         """
         if not self.words or not set(self.words) <= set(place.name_key.split()):
             return 2
-        if not self.number or self.number in name_key(place.place_name).split():
+        if not self.number or self.number.lstrip("0") in [word.lstrip("0") for word in name_key(place.place_name).split()]:      # #54 is on record as # 0054
             return 0
         return 1 if self.is_store_number else 2
 
