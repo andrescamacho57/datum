@@ -1,6 +1,6 @@
 # The refresh programs on Railway
 
-The nightly refresh (decision d39 in `docs/decisions.json`) will run on Railway, beside the app. This page says how its service is set up. Today it runs one program, the test visit, which asks each publisher for the names of its newest files and downloads none of them (`src/datum/source_visit.py`). ✅ The service was set up this way on Dec 24, 2026, and ran twice that afternoon, both times by hand and from the branch of the pull request that wrote this page. [What the visits found](#what-the-visits-found) holds the result.
+The nightly refresh (decision d39 in `docs/decisions.json`) will run on Railway, beside the app. This page says how its service is set up. It holds one program so far, the test visit, which asks each publisher for the names of its newest files and downloads none of them (`src/datum/source_visit.py`). ✅ The service was set up this way on Dec 24, 2026, and ran twice that afternoon, both times by hand and from the branch of the pull request that wrote this page. It then ran by itself at 3 AM Eastern on five nights, Dec 25, 26, 29, 30 and 31, and its schedule was removed after the last of them. It starts again only when somebody starts it. [What the visits found](#what-the-visits-found) holds the result.
 
 Marks: ✅ read on Railway's own page (linked), 🟡 not stated there, or an estimate.
 
@@ -20,18 +20,18 @@ In the Railway project that holds the app, on https://railway.com/dashboard:
 1. **+ Add**, type `empty`, and choose **Empty Service**. Name it `refresh`. An empty service builds nothing while its settings are still wrong.
 2. **Settings** > **Deploy** > **Cron Schedule** > **Custom**: `0 8 * * 2-6`, which is 3 AM Eastern in winter from Tuesday to Saturday, because Railway counts in UTC ✅ (https://docs.railway.com/reference/cron-jobs). The page then shows the restart policy as **Never** and says "Services with a cron schedule do not have a restart policy" ✅.
 3. **Settings** > **Scale** > **Regions**: **US East**, where the app and the database are. Railway had chosen Amsterdam.
-4. **Settings** > **Source** > **Connect Repo**: `andrescamacho57/datum`, branch `main`. Then select **Disable** beside "Auto deploys when pushed to GitHub". Each release of this service is reported to GitHub as if it were the app's, and it would start or cancel the app's live check. Choosing another branch later turns the switch on again ✅, so look at it after every change here.
+4. **Settings** > **Source** > **Connect Repo**: `andrescamacho57/datum`, branch `main`. Then select **Disable** beside "Auto deploys when pushed to GitHub". Each release of this service is reported to GitHub as if it were the app's, and it would start or cancel the app's live check. Choosing another branch later can turn the switch on again ✅. It was also on again on Dec 25, 2026, after the last change of branch had left it off, and nobody here knows why. So also fill in **Settings** > **Build** > **Watch Paths** with four files: `/Dockerfile.refresh`, `/requirements-refresh.txt`, `/src/datum/source_visit.py` and `/src/datum/sunbiz_flr.py`. Railway then skips every merge that changes none of them, and says "No changes to watched files" ✅.
 5. **Settings** > **Build** > **Dockerfile Path**: `/Dockerfile.refresh`. The field shows once Railway has found a Dockerfile, which can take a first deploy.
 6. Leave the health check path empty, make no domain and add no variable. The program answers nobody and needs no secret.
 7. **Deploy**. When the button stays grey, reload the page.
 8. Open **View logs** > **Build Logs**. The line "load build definition from" has to name `Dockerfile.refresh`. The details page is no proof: it named the right file while the web app was being built (question Q134).
 9. **Cron Runs** > **Run now**, for one run by hand.
 
-After a change to the program, deploy the service again by hand: the menu (⋮) of the newest deployment, and there the choice that takes the newest commit 🟡.
+The program also uses `fdacs.py`, `http_fetch.py`, `sunbiz_cor.py`, `sunbiz_fic.py` and `tax_roll.py`, which are not among the watch paths, so a merge that changes one of them leaves the old code running here. After such a change, deploy the service again by hand: the menu (⋮) of the newest deployment, and there the choice that takes the newest commit 🟡.
 
 **Done when** a run's log starts with `Visit of` and ends with `Every publisher answered.`, or names the publisher that did not. A run has exactly one line that starts with `Visit of`.
 
-Let it run for a week, five nights, and then remove the schedule. By then the hours are known, and the publishers are not asked for nothing.
+Let it run for five nights, and then remove the schedule: **Settings** > **Deploy** > **Cron Schedule** > **No schedule**, and **Deploy**. By then the hours are known, and the publishers are not asked for nothing. That deploy runs the program once more. The nightly refresh gets a schedule of its own when it is built.
 
 Railway skips a run when the one before it is still going ✅, so the program has to end by itself. It gives each publisher five minutes at most, which makes about 20 minutes the longest run.
 
@@ -45,14 +45,39 @@ A publisher that does not answer is a result, so the program ends without an err
 |---|---|---|---|---|
 | Thu, Dec 24, 2:16 PM Eastern | FAILED: `EOF during negotiation` | ok: 67 counties, newest posted Dec 22 | ok: dated Dec 1 | ok: 45,006 |
 | Thu, Dec 24, 2:28 PM Eastern | the same | the same | the same | the same |
+| Fri, Dec 25, 3:00 AM Eastern | the same | ok | ok | ok |
+| Sat, Dec 26, 3:01 AM Eastern | the same | ok | ok | ok |
+| Tue, Dec 29, 3:02 AM Eastern | ok | ok | ok | ok |
+| Wed, Dec 30, 3:02 AM Eastern | ok | ok | ok | ok |
+| Thu, Dec 31, 3:01 AM Eastern | ok | ok: newest posted Dec 22 | ok: dated Dec 1 | ok: 45,006 |
 
-The state's file server let the program in from Railway, so port 22 is open there, and then hung up before the first list. It did the same to the Mac at 12:47 PM and 2:03 PM that day. `docs/access/sunbiz.md` says what else changed.
+**Does each publisher answer from Railway?** Yes ✅. The state's file server let the program in on every visit, and until Dec 26 it hung up before the first list. It did the same to the Mac on Dec 24, so Railway was not the cause. Since Dec 29 it gives its lists again. `docs/access/sunbiz.md` has the whole story.
+
+**At what hour is a night's file ready?** The last five files of each kind were all posted before midnight Eastern, so a start at 3 AM would have found them ✅. This is what the visit of Dec 31 read:
+
+| Daily file | Newest file | Posted, Eastern |
+|---|---|---|
+| Company filings | Dec 30 | between 10:20 and 10:50 PM |
+| Company events | Dec 30 | about 11:45 PM |
+| Trade name registrations | Dec 30 | about 10:03 PM, once 10:20 PM |
+| Trade name events | Dec 20 | about 10:02 PM |
+| Federal tax liens | Dec 9 | 7:02 PM |
+
+**Which days have no file?** Counted on the Mac on Dec 31, 2026, after it fetched everything in the two folders from Dec 3 on ✅:
+
+- Trade name registrations: none for Nov 25 to 29 and Dec 23 to 27.
+- Trade name events: none for the same days, and none since Dec 20. The registrations went on to Dec 30, so a new trade name can be known here while its cancellation is not.
+- Federal tax liens: five files between Nov 9 and Dec 9, and none since.
+
+So one missing file is not an error, and a folder that stays silent is worth an alarm. The refresh needs a limit for each kind of file, in days without a new one.
+
+The full lists on the server on Dec 31 were still the ones of October.
 
 ## What it costs
 
-| What | Rate | Use | A month |
+| What | Rate | Use | One run |
 |---|---|---|---|
-| Memory | $10 per GB per month ✅ | 🟡 0.1 GB for a minute, 5 times | 🟡 under $0.01 |
+| Memory | $10 per GB per month ✅ | 🟡 0.1 GB for a minute | 🟡 under $0.01 |
 | CPU | $20 per vCPU (virtual processor) per month ✅ | 🟡 under a minute a run | 🟡 under $0.02 |
 
 The rates are from https://docs.railway.com/reference/pricing/plans.
