@@ -592,6 +592,14 @@
   "revisit": "When a month of joint tests has found nothing, or when Andres still finds problems between changes."
  },
  {
+  "id": "d74",
+  "date": "Dec 31, 2026",
+  "decision": "When every company with exactly the typed name is inactive, an active company with a longer name is not put above it for being active. The order of the list stays as it was.",
+  "why": "The closed company may be the contractor's real customer, and that is worth knowing. A longer name is probably another company. Andres agreed on Dec 31, 2026, at 11:39 PM Eastern, which answers question Q125. They also agreed to a line under such a list that says no active company has the exact name. It was built twice and not merged (pull request 254), because it could still be false for some names.",
+  "status": "Approved",
+  "revisit": "When contractors check the longer-named company by mistake."
+ },
+ {
   "id": "d75",
   "date": "Dec 31, 2026",
   "decision": "A report does not show a federal tax lien when nobody can tell whose it is. That is the case when the company at the lien's ZIP code has another legal ending than the lien, such as INC for LLC, when a second company that is not younger than the lien has the lien's exact name, and when the street number on the lien is not the first company's. The lien then stays with both companies as a possible match that no report shows. When the street number agrees too, the lien stays on the report (ruling R45).",
