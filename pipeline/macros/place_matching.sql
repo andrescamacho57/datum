@@ -667,7 +667,7 @@
       by_legal_name: record_id, document_number, is_confirmed, link_reason,
       is_too_young, newer_namesake_on, bigger_namesake_on. One row for a confirmed
       record, one per candidate company for an ambiguous one, and none when no
-      company fits. The two days say from when a confirmed match would not stand
+      company fits. The two days say from when a confirmed match may not stand
       any more, because a company that was set aside here had come into being: one
       that fits the name too, or a bigger namesake as in ruling R42.
     -#}

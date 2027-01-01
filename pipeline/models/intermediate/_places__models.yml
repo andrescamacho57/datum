@@ -46,7 +46,7 @@ models:
                   - name_before_number_address
                   - brand_tax_mail
       - name: newer_namesake_on
-        description: The day from which a match by ruling R31 would not stand any more, because a newer company fits the name too (ruling R46). NULL when none does, and for a match by ruling R37.
+        description: The day from which a match by ruling R31 may not stand any more, because a newer company fits the name too (ruling R46). NULL when none does, and for a match by ruling R37.
       - name: bigger_namesake_on
         description: The same for a newer company that would be a bigger namesake (ruling R42).
       - name: document_number

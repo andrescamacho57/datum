@@ -15,7 +15,7 @@
 -- No names (ruling R4). Columns are those of every link model, and two more.
 -- party_seq is always 1, and source_date is the day the owner's name stands for.
 -- newer_namesake_on and bigger_namesake_on are days from which a match by ruling
--- R31 would not stand any more, because of a newer company (ruling R46).
+-- R31 may not stand any more, because of a newer company (ruling R46).
 -- int_food_permit_links asks for them. A match by ruling R37 has neither.
 --
 -- Grain: one row per account per candidate company.
