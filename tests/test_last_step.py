@@ -283,15 +283,21 @@ def test_a_location_by_the_typed_name_keeps_the_line_away_unless_it_is_a_closed_
     (row("X1", "QUILL ROOFING", source="t", record_id="G1"), {}, "a registered trade name of a company with another name"),
     (row("X1", "QUILL ROOFING", source="p", record_id="91"), {}, "the name of a location"),
     (row("X1", "QUILL ROOFING OCALA LLC"), {"city": "Ocala"}, "the name as it was typed, with the town in it"),
-    *((row("X1", f"QUILL ROOFING{ending}"), {}, "a legal ending that the search's own list doesn't know") for ending in
-      (", L.P.", " L.L.P.", ", LTD., L.L.L.P.", ", P.C.", " PROFESSIONAL CORPORATION", " COMPANY, A LIMITED PARTNERSHIP", " GENERAL PARTNERSHIP", " CHTD", " LL.C.", " S.A.",
-       ", LLC, A FLORIDA LIMITED LIABILITY COMPANY", ", INC., A DELAWARE CORPORATION", " INC., A PROFESSIONAL CORPORATION", " P.A. LIMITED LIABILITY COMPANY", " L.P., LIMITED PARTNERSHIP", " LIMITED PARTNERSHIP, L.L.L.P.")),
+    *((row("X1", f"QUILL ROOFING{ending}"), {}, f"a legal ending that core_key() leaves: {ending}") for ending in
+      (", L.P.", " L.L.P.", ", LTD., L.L.L.P.", ", P.C.", " PROFESSIONAL CORPORATION", " PROFESSIONAL ASSOCIATION", " COMPANY, A LIMITED PARTNERSHIP", " GENERAL PARTNERSHIP", " CHTD", " COMPANY, CHARTERED", " LL.C.", " S.A.", " SA DE CV LLC",
+       ", LLC, A FLORIDA LIMITED LIABILITY COMPANY", ", INC., A DELAWARE CORPORATION", ", A CALIFORNIA CORPORATION", " AN IOWA CORPORATION", ", LLC A TEXAS LIMITED LIABILITY COMPANY", ", INC. (SC)", ", INC., A NON-PROFIT CORPORATION",
+       ", A NONPROFIT CORPORATION", " INC., A PROFESSIONAL CORPORATION", " P.A. LIMITED LIABILITY COMPANY", " L.P., LIMITED PARTNERSHIP", " LIMITED PARTNERSHIP, L.L.L.P.", " LIMITED LIABILTIY COMPANY", " INCOPORATED", " INCORP")),
 ])
 def test_an_active_company_that_may_have_the_typed_name_keeps_the_line_away(held, fields, why):
     assert "No active company has" not in closed_page([held], **fields), why
 
 
-@pytest.mark.parametrize("ending", ["Limited Liability Company", "L.P.", "Professional Corporation", "Incorporation", "Company, a Limited Partnership", "LLC, a Florida Limited Liability Company"])
+@pytest.mark.parametrize("name", ["QUILL ROOFING TRUST", "QUILL ROOFING ASSOCIATION", "QUILL ROOFING OF FLORIDA LLC", "QUILL ROOFING & REPAIR LIMITED LIABILITY COMPANY", "QUILL ROOFING PARTNERS LLC", "QUILL LLC", "QUILL ROOF INC"])
+def test_an_active_company_with_another_name_does_not_keep_the_line_away(name):
+    assert CLOSED_LINE in closed_page([row("X1", name)])
+
+
+@pytest.mark.parametrize("ending", ["Limited Liability Company", "L.P.", "Professional Corporation", "Incorporation", "Company, a Limited Partnership", "LLC, a Florida Limited Liability Company", "an Iowa Corporation"])
 def test_an_ending_written_out_in_the_note_hides_no_active_company(ending):
     """Typed as the closed company writes its name, while the active one has the name with LLC."""
     closed, typed = company("L20000000001", f"QUILL ROOFING {ending.upper()}", "I"), f"Quill Roofing {ending}"

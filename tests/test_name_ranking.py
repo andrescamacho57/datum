@@ -64,7 +64,7 @@ class FakeNameLookup:
 
     def any_named(self, squeezed):
         self.asked.append("any named")
-        return any(ranking.squeezed(one.name_key) in squeezed for one in self.table)
+        return any(ranking.is_one_of(one.name_key, squeezed) for one in self.table)
 
     def at_house(self, house_number, zip5, town, street, name_key):
         return [one for one in self.table if (one.street or "").split(" ")[0] == house_number and (not zip5 or one.zip5 == zip5)]
@@ -378,9 +378,11 @@ def test_a_typed_place_is_two_things_at_once():
 
 def test_a_name_is_written_in_the_ways_that_are_still_that_name():
     ways = ranking.written_as("Quill Brothers' Peña Roofing, LLC")
-    assert {"QUILLBROSPENAROOFING", "QUILLBROTHERSPENAROOFING", "QUILLBROSPENAROOFINGLIMITEDLIABILITY"} <= set(ways)
-    assert "QUILLPENAROOFING" not in ways and ranking.written_as("Services " * 12) is None        # 4 ** 12 spellings are not asked for
-    assert "QUILLFERN" in ranking.written_as("Quill Fern Co., a Limited Liability Company") and "LP" in ranking.written_as("L.P.")      # a name that is only an ending stays
+    assert {"QUILLBROSPENAROOFING", "QUILLBROTHERSPENAROOFING"} <= set(ways) and "QUILLPENAROOFING" not in ways
+    assert ranking.written_as("Services " * 12) is None                                     # 4 ** 12 spellings are not asked for
+    assert ranking.written_as("Quill Fern Co., a Limited Liability Company") == ["QUILLFERN"] and ranking.written_as("L.P.") == ["LP"]      # a name that is only an ending stays
+    assert ranking.without_ending("QUILL COMPANY FERN") == "QUILL COMPANY FERN" and ranking.without_ending("QUILL FLORIDA") == "QUILL FLORIDA"
+    assert ranking.is_one_of("QUILL BROS PENA ROOFING A TEXAS LIMITED LIABILITY", ways) and not ranking.is_one_of("QUILL BROS PENA ROOFING REPAIR", ways)
 
 
 def test_the_names_to_look_for_are_one_value_of_the_question():
@@ -388,6 +390,6 @@ def test_the_names_to_look_for_are_one_value_of_the_question():
         def fetchone(self):
             return (True,)
     conn = Answer()
-    assert PostgresNameLookup(conn).any_named(["QUILL'FERN", "QUILLFERNLP"]) is True
+    assert PostgresNameLookup(conn).any_named(["QUILL'FERN", "QUILLFERNS"]) is True
     [(sql, values)] = conn.asked
-    assert "squeezed = any(%s)" in sql and values == (["QUILL'FERN", "QUILLFERNLP"],)
+    assert "QUILL" not in sql and sql.count("%s") == 2 and values == (["QUILL'FERN", "QUILLFERNS"], f"^{ranking.AFTER_A_NAME}$")

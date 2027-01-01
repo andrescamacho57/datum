@@ -120,7 +120,7 @@ class NameLookup(Protocol):
     def nearby(self, middle: tuple[float, float], name_key: str) -> list[NameRow]: ...    # names a little like this one, in the ZIP codes within MILES of the typed place
     def anywhere(self, name_key: str, zip5: str) -> list[NameRow]: ...                    # names much like this one, in the whole state
     def exactly(self, squeezed: str, zip5: str) -> list[NameRow]: ...                     # names with the same letters. Of too many, the ones in the postal area of the typed ZIP code
-    def any_named(self, squeezed: list[str]) -> bool: ...                                 # whether an active company has one of these names, by its registered name, a trade name or a location's
+    def any_named(self, squeezed: list[str]) -> bool: ...                                 # whether an active company has one of these names, with any legal ending, by its registered name, a trade name or a location's
     def at_house(self, house_number: str, zip5: str, town: str, street: str, name_key: str) -> list[NameRow]: ...   # the ones whose street and name are most like these: one address can hold 99,000 companies
     def of_companies(self, document_numbers: list[str]) -> list[NameRow]: ...
     def towns_among(self, keys: list[str]) -> set[str]: ...
@@ -259,40 +259,47 @@ def county_or_town(town: str) -> str:
     return town.removesuffix(" COUNTY") if town != "COUNTY" else ""
 
 
-LEFT_ENDINGS = (
-    "LIMITED LIABILITY", "LIMITED LIABILTY", "LIMITED LIABLITY", "LTD LIABILITY", "LIMITED PARTNERSHIP", "LIMITED LIABILITY PARTNERSHIP", "LIMITED LIABILITY LIMITED PARTNERSHIP", "GENERAL PARTNERSHIP", "PARTNERSHIP",
-    "L P", "L L P", "L L L P", "LP", "LLP", "LLLP", "GP", "G P", "PROFESSIONAL", "PROFESSIONAL ASSOCIATION", "PROFESSIONAL LIMITED LIABILITY", "PC", "P C", "PSC", "P S C", "SC", "S C", "PLC", "CHARTERED", "CHTD", "NA", "N A",
-    "INCORPORATION", "INCORPORATE", "INCORPORTED", "CORPORATON", "CORPORTION", "CORPORACION", "COMP", "LL", "L L", "LL C", "LCC", "LLCC", "SA", "S A", "C A", "S A S", "AG", "CO PC", "PROFESSIONAL LIABILITY", "SA LIMITED LIABILITY", "COMPANY L P LIMITED PARTNERSHIP", "LIMITED A")
-# What core_key() leaves of the legal endings, because it knows only the common ones: it takes the COMPANY off QUILL LIMITED LIABILITY COMPANY,
-# and nothing off QUILL L.P. Counted over all 3.8 million active names on Jan 1, 2027, slips of the pen included. ASSOCIATION and TRUST
-# are not here: QUILL TRUST is another name than QUILL. Its own list, because LEGAL_ENDINGS is also in the keys of the loaded tables.
-FIRST_OF_TWO = ("", "CO", "COMPANY", "LTD", "LIMITED", "LLC", "INC", "INCORPORATED", "CORP", "CORPORATION", "PA", "P A", "PC", "P C", "PLLC", "LP", "L P", "LLP", "PARTNERSHIP", "LIMITED PARTNERSHIP")
-SECOND_OF_TWO = ("LIMITED LIABILITY", "LIMITED PARTNERSHIP", "LIMITED LIABILITY LIMITED PARTNERSHIP", "GENERAL PARTNERSHIP", "PARTNERSHIP", "PROFESSIONAL", "PROFESSIONAL ASSOCIATION", "PROFESSIONAL LIMITED LIABILITY", "L P", "L L P", "L L L P")
-ENDINGS = tuple({" ".join(f"{first} {of} {second}".split()) for first in FIRST_OF_TWO for of in ("", "A", "A FLORIDA", "A DELAWARE") for second in SECOND_OF_TWO} | {*LEFT_ENDINGS, *(f"{first} A {state}".strip() for first in FIRST_OF_TWO for state in ("FLORIDA", "DELAWARE"))})
-# Two endings in a row, such as LLC, A FLORIDA LIMITED LIABILITY COMPANY, and INC., A DELAWARE CORPORATION, which core_key() cuts down to INC A DELAWARE.
-SQUEEZED_ENDINGS = ("", *sorted({ending.replace(" ", "") for ending in ENDINGS}))
+STATES = ("ALABAMA|ALASKA|ARIZONA|ARKANSAS|CALIFORNIA|COLORADO|CONNECTICUT|DELAWARE|FLORIDA|FLA|FL|GEORGIA|HAWAII|IDAHO|ILLINOIS|INDIANA|IOWA|KANSAS|KENTUCKY|LOUISIANA|MAINE|MARYLAND|MASSACHUSETTS|MICHIGAN"
+          "|MINNESOTA|MISSISSIPPI|MISSOURI|MONTANA|NEBRASKA|NEVADA|NEWHAMPSHIRE|NEWJERSEY|NEWMEXICO|NEWYORK|NORTHCAROLINA|NORTHDAKOTA|OHIO|OKLAHOMA|OREGON|PENNSYLVANIA|RHODEISLAND|SOUTHCAROLINA|SOUTHDAKOTA"
+          "|TENNESSEE|TEXAS|UTAH|VERMONT|VIRGINIA|WASHINGTON|WESTVIRGINIA|WISCONSIN|WYOMING|PUERTORICO|USA|US")
+SHORT_ENDINGS = "CO|COMP|LLC|LLP|LLLP|LL|LC|LP|PA|PC|PLLC|PLC|PSC|PS|SC|SA|NA|CA|AG|GP|BV|NV|SAS|SRL|SADECV|GMBH|PVT|PTY|CHTD|LTDA|CHARTERED|PROFE[A-Z]{3,7}L|JOINTVENTURE|BUSINESSTRUST|STATUTORYTRUST"
+LONG_ENDINGS = "INC|NCORP|INKORP|COO?R?PO?R|CORP|CROP|[CK][O0]MPA|COMAP|CAMPANY|LTD|L?LI*MI?T|LIMIE|LIA|PARTN[A-Z]{0,4}HIP|PARTNERSH|PA[A-Z]{2,5}ERS?H|GENERALPARTNER|LLC|NO[NT](?:FOR)?PROF|FORPROF|FOR[EI]{1,2}GN|DOMESTIC|PUBLICBEN|BENEFITCORP|SOCIALPUR|PROFESSIONALAS"
+AFTER_A_NAME = f"(?:AN?(?:{STATES})|(?:AN?)?(?:{STATES})?(?:(?:{SHORT_ENDINGS})(?:(?:OF)?(?:{STATES}))?|(?:{LONG_ENDINGS})[A-Z0-9]*))*"
+# What may follow a name, its spaces taken out, without making it another name: a legal ending that core_key() doesn't know, one with a slip of
+# the pen, two in a row, or A CALIFORNIA CORPORATION. A word that begins as a legal one does (LONG_ENDINGS) takes all that follows it along.
+# That is too wide on purpose: it keeps the sentence of question Q125 off a page, and nothing else. Python and Postgres both read it. ASSOCIATION
+# and TRUST are not in it, and neither is OF FLORIDA alone, because QUILL TRUST is another name than QUILL.
+A_LEGAL_WORD = re.compile(f"[A-Z]|AN|OF|{STATES}|NEW|NORTH|SOUTH|WEST|RHODE|PUERTO|NON|NOT|FOR|JOINT|VENTURE|DE|CV|{SHORT_ENDINGS}|(?:{LONG_ENDINGS})[A-Z]*")
 SAME_WORD: dict[str, set[str]] = {}
 for _long, _short in SHORT_WORDS.items():
     SAME_WORD.setdefault(_short, {_short}).add(_long)
-MOST_SPELLINGS = 16                                        # of the words. Each is asked for with every ending
+MOST_SPELLINGS = 64
 
 
 def without_ending(key: str) -> str:
-    """A core_key() without the endings that core_key() leaves: QUILL ROOFING for QUILL ROOFING L P."""
-    while ending := max((one for one in ENDINGS if key.endswith(" " + one)), key=len, default=""):
-        key = core_key(key.removesuffix(ending))
+    """A core_key() without the legal endings that core_key() leaves: QUILL ROOFING for QUILL ROOFING L P."""
+    words = key.split()
+    for at in range(1, len(words)):
+        if all(map(A_LEGAL_WORD.fullmatch, words[at:])) and re.fullmatch(AFTER_A_NAME, "".join(words[at:])):
+            return " ".join(words[:at])
     return key
 
 
 def written_as(name: str) -> list[str] | None:
-    """The ways a name can be written without being another name, squeezed: BROS for BROTHERS, an accent or none, any legal ending or none. None when there are too many to ask for."""
+    """The ways a name can be written without being another name, squeezed and without a legal ending: BROS for BROTHERS, an accent or none. None when there are too many to ask for."""
     found: set[str] = set()
     for written in {name, "".join(letter for letter in unicodedata.normalize("NFKD", name) if not unicodedata.combining(letter))}:
         ways = [sorted(SAME_WORD.get(short(word), {word})) for word in without_ending(core_key(written)).split()]
         if prod(map(len, ways)) > MOST_SPELLINGS:
             return None
-        found |= {"".join(words) + ending for words in product(*ways) for ending in SQUEEZED_ENDINGS}
+        found |= {"".join(words) for words in product(*ways)}
     return sorted(found)
+
+
+def is_one_of(key: str, spellings: list[str]) -> bool:
+    """Whether a name on record is one of these spellings, with any legal ending. PostgresNameLookup.any_named() asks the same of the whole register."""
+    letters = squeezed(key)
+    return any(letters.startswith(one) and re.fullmatch(AFTER_A_NAME, letters[len(one):]) for one in spellings)
 
 
 def nobody_active_has(lookup: NameLookup, typed: Typed, business_name: str) -> bool:
@@ -654,7 +661,10 @@ class PostgresNameLookup:
         return self.rows(f"squeezed = %s order by {self.AREA_FIRST}, document_number, source, record_id limit 400", squeezed, zip5[:3])
 
     def any_named(self, squeezed: list[str]) -> bool:
-        return self.conn.execute("select exists (select 1 from company_name_places where squeezed = any(%s))", (squeezed,)).fetchone()[0]
+        # Between the two bounds the index holds the names that begin with a spelling. They are capital letters and digits alone, so every collation puts them in the same order.
+        return self.conn.execute(
+            "select exists (select 1 from unnest(%s::text[]) as asked (name), lateral (select 1 from company_name_places"
+            " where squeezed >= asked.name and squeezed <= asked.name || 'ZZZZZZ' and substr(squeezed, length(asked.name) + 1) ~ %s limit 1) as held)", (squeezed, f"^{AFTER_A_NAME}$")).fetchone()[0]
 
     def at_house(self, house_number: str, zip5: str, town: str, street: str, name_key: str) -> list[NameRow]:
         where, place = ("zip5 = %s", [zip5]) if zip5 else ("town = %s", [town]) if town else ("true", [])

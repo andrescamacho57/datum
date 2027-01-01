@@ -20,7 +20,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 
 from datum.name_lookup import core_key
-from datum.name_ranking import FROM_BEFORE, NameLookup, Typed, Weighed, in_order, nobody_active_has, read_fields, row_of, short, squeezed, weigh, written_as
+from datum.name_ranking import FROM_BEFORE, NameLookup, Typed, Weighed, in_order, is_one_of, nobody_active_has, read_fields, row_of, short, weigh, written_as
 from datum.places import Found, Sign, what_fits
 from datum.search import Candidate, Company, TradeName, rank, street_parts
 
@@ -141,7 +141,7 @@ def on_a_location(found: Found, business_name: str) -> bool:
         return True
     closed = {candidate.company.document_number for candidate in found.pool if candidate.company.status_code == "I"}
     sites = [*found.without_a_company, *(site for number, named in found.by_name.items() if number not in closed for site in named)]
-    return any(squeezed(record.name_key) in spellings or sorted_words(record.name_key.split()) == sorted_words(words) for site in sites for record in site.records)
+    return any(is_one_of(record.name_key, spellings) or sorted_words(record.name_key.split()) == sorted_words(words) for site in sites for record in site.records)
 
 
 def only_closed_companies_have(search_backend, read, business_name: str, city: str, zip_code: str, found: Found, listed: Sequence[Candidate]) -> bool:
