@@ -262,25 +262,26 @@ unit_tests:
   - name: match_key_strips_one_trailing_legal_suffix
     description: >
       The match key is the name_key minus ONE trailing legal suffix; the ZIP
-      code is 5 digits or NULL; the count covers every status.
+      code is 5 digits or NULL; each address line gives its street number, or
+      NULL (ruling R45); the count covers every status.
     model: int_company_match_keys
     given:
       - input: ref('entity_lookup')
         rows:
-          - {document_number: C1, name_key: 'ACME L L C',    principal_zip: '32256-1234', status_code: A, file_date: 2020-01-01}
-          - {document_number: C2, name_key: 'ACME INC',      principal_zip: '33101',      status_code: I, file_date: 2001-05-05}
+          - {document_number: C1, name_key: 'ACME L L C',    principal_address_1: '1200 INVENTED BLVD', principal_address_2: 'STE 4', principal_zip: '32256-1234', status_code: A, file_date: 2020-01-01}
+          - {document_number: C2, name_key: 'ACME INC',      principal_address_1: 'PO BOX 7', principal_address_2: '30 OAK AVE', principal_zip: '33101',      status_code: I, file_date: 2001-05-05}
           - {document_number: C3, name_key: 'ACME CO INC',   principal_zip: '32256',      status_code: A, file_date: 2010-01-01}
           - {document_number: C4, name_key: 'SMITH M D P A', principal_zip: ' ',          status_code: A, file_date: 2010-01-01}
           - {document_number: C5, name_key: 'INC',           principal_zip: 'K1A 0B1',    status_code: A, file_date: 2010-01-01}
           - {document_number: C6, name_key: 'LINCOLN GROUP', principal_zip: null,         status_code: A, file_date: 2010-01-01}
     expect:
       rows:
-          - {document_number: C1, match_key: 'ACME',          zip5: '32256', match_key_company_count: 2}   # L L C stripped; the inactive ACME INC counts too
-          - {document_number: C2, match_key: 'ACME',          zip5: '33101', match_key_company_count: 2}
-          - {document_number: C3, match_key: 'ACME CO',       zip5: '32256', match_key_company_count: 1}   # only INC is stripped, CO stays
-          - {document_number: C4, match_key: 'SMITH M D',     zip5: null,    match_key_company_count: 1}   # P A stripped; a blank ZIP is NULL
-          - {document_number: C5, match_key: 'INC',           zip5: null,    match_key_company_count: 1}   # a name that IS a suffix is left alone; a foreign code is not a ZIP
-          - {document_number: C6, match_key: 'LINCOLN GROUP', zip5: null,    match_key_company_count: 1}   # the INC inside LINCOLN is not a suffix
+          - {document_number: C1, match_key: 'ACME',          zip5: '32256', street_number_1: '1200', street_number_2: null, match_key_company_count: 2}   # L L C stripped; the inactive ACME INC counts too
+          - {document_number: C2, match_key: 'ACME',          zip5: '33101', street_number_1: null, street_number_2: '30', match_key_company_count: 2}
+          - {document_number: C3, match_key: 'ACME CO',       zip5: '32256', street_number_1: null, street_number_2: null, match_key_company_count: 1}   # only INC is stripped, CO stays
+          - {document_number: C4, match_key: 'SMITH M D',     zip5: null,    street_number_1: null, street_number_2: null, match_key_company_count: 1}   # P A stripped; a blank ZIP is NULL
+          - {document_number: C5, match_key: 'INC',           zip5: null,    street_number_1: null, street_number_2: null, match_key_company_count: 1}   # a name that IS a suffix is left alone; a foreign code is not a ZIP
+          - {document_number: C6, match_key: 'LINCOLN GROUP', zip5: null,    street_number_1: null, street_number_2: null, match_key_company_count: 1}   # the INC inside LINCOLN is not a suffix
 
   - name: lien_links_follow_rulings_r1_and_r2
     description: >
@@ -527,27 +528,103 @@ unit_tests:
           - {source_record_id: E8, document_number: C84, link_status: AMBIGUOUS, matched_on: null,     link_reason: exact_name_elsewhere}
           - {source_record_id: E8, document_number: C85, link_status: AMBIGUOUS, matched_on: null,     link_reason: exact_name_elsewhere}
 
-  - name: a_lien_does_not_use_ruling_r39
+  - name: a_lien_follows_ruling_r45_when_another_company_has_its_exact_name
     description: >
-      Ruling R39 is for licenses alone. The lien names an LLC, the company at
-      its ZIP code is an INC, and the LLC is somewhere else. The lien stays
-      CONFIRMED on the INC, as rulings R1 and R2 have it. Whether liens should
-      follow R39 is a question for Andres.
+      Ruling R45, with invented names. Each lien names an LLC, the company at
+      its ZIP code is an INC, and the LLC is somewhere else. G1 has another
+      street number than the INC, so nobody can tell whose it is and both are
+      possible matches. G2 has the INC's street number, on the other address
+      line, and stays. G3 has a PO box and G4's company has no street number,
+      so nothing says that the lien is the INC's. G5 has the LLC's own street
+      number, which does not confirm the LLC at another ZIP code. In G6 no
+      company has the lien's exact name, and in G7 the one at the ZIP code
+      has it, so the street changes nothing there. G8 is the same as G1 with
+      the ending written out. G9 has the number of the INC's second address
+      line, and stays. G10 is older than the LLC, which can't owe it, and stays.
+      G11's LLC was filed on the lien's own day and counts. G12 has the exact
+      name of the company at its ZIP code, which is younger than the lien: that
+      is ruling R2's case, with R2's reason. G13 agrees on the second lines.
     model: int_federal_lien_links
     given:
       - input: ref('stg_sunbiz__flr_filings')
         rows:
           - {filing_doc_number: G1, filing_date: 2024-03-01, published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: G2, filing_date: 2024-03-01, published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: G3, filing_date: 2024-03-01, published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: G4, filing_date: 2024-03-01, published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: G5, filing_date: 2024-03-01, published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: G6, filing_date: 2024-03-01, published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: G7, filing_date: 2024-03-01, published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: G8, filing_date: 2024-03-01, published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: G9, filing_date: 2024-03-01, published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: G10, filing_date: 2024-03-01, published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: G11, filing_date: 2024-03-01, published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: G12, filing_date: 2024-03-01, published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: G13, filing_date: 2024-03-01, published_on: 2026-10-03, loaded_at: 2026-11-12}
       - input: ref('stg_sunbiz__flr_debtors')
         rows:
-          - {filing_doc_number: G1, debtor_seq: 1, debtor_name: 'ACME LLC', zip5: '32256', published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: G1, debtor_seq: 1, debtor_name: 'ACME LLC', address_1: '77 PALM CT', address_2: null, zip5: '32256', published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: G2, debtor_seq: 1, debtor_name: 'BRAVO LLC', address_1: 'C/O INVENTED HOLDINGS', address_2: '1200 INVENTED BLVD', zip5: '32256', published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: G3, debtor_seq: 1, debtor_name: 'CHARLIE LLC', address_1: 'PO BOX 1200', address_2: null, zip5: '32256', published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: G4, debtor_seq: 1, debtor_name: 'DELTA LLC', address_1: '1200 INVENTED BLVD', address_2: null, zip5: '32256', published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: G5, debtor_seq: 1, debtor_name: 'ECHO LLC', address_1: '30 OAK AVE', address_2: null, zip5: '32256', published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: G6, debtor_seq: 1, debtor_name: 'FOXTROT LLC', address_1: '77 PALM CT', address_2: null, zip5: '32256', published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: G7, debtor_seq: 1, debtor_name: 'GOLF INC', address_1: '77 PALM CT', address_2: null, zip5: '32256', published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: G8, debtor_seq: 1, debtor_name: 'HOTEL INCORPORATED', address_1: '77 PALM CT', address_2: null, zip5: '32256', published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: G9, debtor_seq: 1, debtor_name: 'INDIA LLC', address_1: '1200 INVENTED BLVD', address_2: null, zip5: '32256', published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: G10, debtor_seq: 1, debtor_name: 'JULIETT LLC', address_1: '77 PALM CT', address_2: null, zip5: '32256', published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: G11, debtor_seq: 1, debtor_name: 'KILO LLC', address_1: '77 PALM CT', address_2: null, zip5: '32256', published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: G12, debtor_seq: 1, debtor_name: 'LIMA LLC', address_1: '77 PALM CT', address_2: null, zip5: '32256', published_on: 2026-10-03, loaded_at: 2026-11-12}
+          - {filing_doc_number: G13, debtor_seq: 1, debtor_name: 'MIKE LLC', address_1: 'SUITE 4', address_2: '1200 INVENTED BLVD', zip5: '32256', published_on: 2026-10-03, loaded_at: 2026-11-12}
       - input: ref('int_company_match_keys')
         rows:
-          - {document_number: C71, name_key: 'ACME INC', match_key: 'ACME', zip5: '32256', file_date: 2001-01-01}
-          - {document_number: C72, name_key: 'ACME LLC', match_key: 'ACME', zip5: '33101', file_date: 2001-01-01}
+          - {document_number: A1, name_key: 'ACME INC', match_key: 'ACME', zip5: '32256', street_number_1: '1200', street_number_2: null, file_date: 2001-01-01}
+          - {document_number: A2, name_key: 'ACME L L C', match_key: 'ACME', zip5: '33101', street_number_1: '30', street_number_2: null, file_date: 2001-01-01}
+          - {document_number: B1, name_key: 'BRAVO INC', match_key: 'BRAVO', zip5: '32256', street_number_1: '1200', street_number_2: null, file_date: 2001-01-01}
+          - {document_number: B2, name_key: 'BRAVO LLC', match_key: 'BRAVO', zip5: '33101', street_number_1: '30', street_number_2: null, file_date: 2001-01-01}
+          - {document_number: C1, name_key: 'CHARLIE INC', match_key: 'CHARLIE', zip5: '32256', street_number_1: '1200', street_number_2: null, file_date: 2001-01-01}
+          - {document_number: C2, name_key: 'CHARLIE LLC', match_key: 'CHARLIE', zip5: '33101', street_number_1: '30', street_number_2: null, file_date: 2001-01-01}
+          - {document_number: D1, name_key: 'DELTA INC', match_key: 'DELTA', zip5: '32256', street_number_1: null, street_number_2: null, file_date: 2001-01-01}
+          - {document_number: D2, name_key: 'DELTA LLC', match_key: 'DELTA', zip5: '33101', street_number_1: '30', street_number_2: null, file_date: 2001-01-01}
+          - {document_number: E1, name_key: 'ECHO INC', match_key: 'ECHO', zip5: '32256', street_number_1: '1200', street_number_2: null, file_date: 2001-01-01}
+          - {document_number: E2, name_key: 'ECHO LLC', match_key: 'ECHO', zip5: '33101', street_number_1: '30', street_number_2: null, file_date: 2001-01-01}
+          - {document_number: F1, name_key: 'FOXTROT INC', match_key: 'FOXTROT', zip5: '32256', street_number_1: '1200', street_number_2: null, file_date: 2001-01-01}
+          - {document_number: F2, name_key: 'FOXTROT CORP', match_key: 'FOXTROT', zip5: '33101', street_number_1: '30', street_number_2: null, file_date: 2001-01-01}
+          - {document_number: G1, name_key: 'GOLF INC', match_key: 'GOLF', zip5: '32256', street_number_1: '1200', street_number_2: null, file_date: 2001-01-01}
+          - {document_number: G2, name_key: 'GOLF INC', match_key: 'GOLF', zip5: '33101', street_number_1: '77', street_number_2: null, file_date: 2001-01-01}
+          - {document_number: H1, name_key: 'HOTEL LLC', match_key: 'HOTEL', zip5: '32256', street_number_1: '1200', street_number_2: null, file_date: 2001-01-01}
+          - {document_number: H2, name_key: 'HOTEL INC', match_key: 'HOTEL', zip5: '33101', street_number_1: '30', street_number_2: null, file_date: 2001-01-01}
+          - {document_number: I1, name_key: 'INDIA INC', match_key: 'INDIA', zip5: '32256', street_number_1: null, street_number_2: '1200', file_date: 2001-01-01}
+          - {document_number: I2, name_key: 'INDIA LLC', match_key: 'INDIA', zip5: '33101', street_number_1: '30', street_number_2: null, file_date: 2001-01-01}
+          - {document_number: J1, name_key: 'JULIETT INC', match_key: 'JULIETT', zip5: '32256', street_number_1: '1200', street_number_2: null, file_date: 2001-01-01}
+          - {document_number: J2, name_key: 'JULIETT LLC', match_key: 'JULIETT', zip5: '33101', street_number_1: '30', street_number_2: null, file_date: 2025-01-01}
+          - {document_number: K1, name_key: 'KILO INC', match_key: 'KILO', zip5: '32256', street_number_1: '1200', street_number_2: null, file_date: 2001-01-01}
+          - {document_number: K2, name_key: 'KILO LLC', match_key: 'KILO', zip5: '33101', street_number_1: '30', street_number_2: null, file_date: 2024-03-01}
+          - {document_number: L1, name_key: 'LIMA LLC', match_key: 'LIMA', zip5: '32256', street_number_1: '1200', street_number_2: null, file_date: 2025-01-01}
+          - {document_number: L2, name_key: 'LIMA LLC', match_key: 'LIMA', zip5: '33101', street_number_1: '30', street_number_2: null, file_date: 2001-01-01}
+          - {document_number: M1, name_key: 'MIKE INC', match_key: 'MIKE', zip5: '32256', street_number_1: null, street_number_2: '1200', file_date: 2001-01-01}
+          - {document_number: M2, name_key: 'MIKE LLC', match_key: 'MIKE', zip5: '33101', street_number_1: '30', street_number_2: null, file_date: 2001-01-01}
     expect:
       rows:
-          - {source_record_id: G1, document_number: C71, link_status: CONFIRMED, matched_on: name_zip, link_reason: name_zip}
+          - {source_record_id: G1, document_number: A1, link_status: AMBIGUOUS, matched_on: null, link_reason: exact_name_elsewhere}
+          - {source_record_id: G1, document_number: A2, link_status: AMBIGUOUS, matched_on: null, link_reason: exact_name_elsewhere}
+          - {source_record_id: G2, document_number: B1, link_status: CONFIRMED, matched_on: name_zip, link_reason: name_zip}
+          - {source_record_id: G3, document_number: C1, link_status: AMBIGUOUS, matched_on: null, link_reason: exact_name_elsewhere}
+          - {source_record_id: G3, document_number: C2, link_status: AMBIGUOUS, matched_on: null, link_reason: exact_name_elsewhere}
+          - {source_record_id: G4, document_number: D1, link_status: AMBIGUOUS, matched_on: null, link_reason: exact_name_elsewhere}
+          - {source_record_id: G4, document_number: D2, link_status: AMBIGUOUS, matched_on: null, link_reason: exact_name_elsewhere}
+          - {source_record_id: G5, document_number: E1, link_status: AMBIGUOUS, matched_on: null, link_reason: exact_name_elsewhere}
+          - {source_record_id: G5, document_number: E2, link_status: AMBIGUOUS, matched_on: null, link_reason: exact_name_elsewhere}
+          - {source_record_id: G6, document_number: F1, link_status: CONFIRMED, matched_on: name_zip, link_reason: name_zip}
+          - {source_record_id: G7, document_number: G1, link_status: CONFIRMED, matched_on: name_zip, link_reason: name_zip}
+          - {source_record_id: G8, document_number: H1, link_status: AMBIGUOUS, matched_on: null, link_reason: exact_name_elsewhere}
+          - {source_record_id: G8, document_number: H2, link_status: AMBIGUOUS, matched_on: null, link_reason: exact_name_elsewhere}
+          - {source_record_id: G9, document_number: I1, link_status: CONFIRMED, matched_on: name_zip, link_reason: name_zip}
+          - {source_record_id: G10, document_number: J1, link_status: CONFIRMED, matched_on: name_zip, link_reason: name_zip}
+          - {source_record_id: G11, document_number: K1, link_status: AMBIGUOUS, matched_on: null, link_reason: exact_name_elsewhere}
+          - {source_record_id: G11, document_number: K2, link_status: AMBIGUOUS, matched_on: null, link_reason: exact_name_elsewhere}
+          - {source_record_id: G12, document_number: L1, link_status: AMBIGUOUS, matched_on: null, link_reason: before_company_filed}
+          - {source_record_id: G13, document_number: M1, link_status: CONFIRMED, matched_on: name_zip, link_reason: name_zip}
 
   - name: lien_links_follow_ruling_r30
     description: >

@@ -14,7 +14,7 @@
   mistake Datum can make (decision d19), so the rule lives in exactly one
   place, where one review and one set of tests covers all four.
 
-  The rule itself is rulings R1, R2, R29, R30 and R39 in docs/phase_b_rulings.md.
+  The rule itself is rulings R1, R2, R29, R30, R39 and R45 in docs/phase_b_rulings.md.
 
   To see the SQL a macro produces: run `dbt compile --select <model>` from
   pipeline/ and open the file under pipeline/target/compiled/.
@@ -142,9 +142,9 @@
 {%- endmacro %}
 
 
-{% macro link_to_companies(names_relation, use_zip, exact_name_blocks=false) %}
+{% macro link_to_companies(names_relation, use_zip, exact_name_blocks=false, street_number_keeps=false) %}
     {#-
-      The linking rule (R1, R2, R29, R30 and R39), as the tail of a query. A link
+      The linking rule (R1, R2, R29, R30, R39 and R45), as the tail of a query. A link
       model prepares one CTE of source names and calls this macro after it.
 
       names_relation: the name of a CTE with exactly these columns
@@ -156,9 +156,13 @@
           source_date        the record's date
       use_zip: true when the source carries an address. false for Duval, whose
           records have none, so only the unique-name branch applies (R3).
-      exact_name_blocks: true turns on ruling R39, which only the DBPR licenses use. A record that names
-          ACME LLC is then not CONFIRMED as ACME INC when Florida also has an ACME LLC, even though
-          ACME INC is the one at the record's ZIP code. Both become possible matches.
+      exact_name_blocks: true turns on ruling R39, which the DBPR licenses and the federal liens use. A
+          record that names ACME LLC is then not CONFIRMED as ACME INC when Florida also has an ACME LLC,
+          even though ACME INC is the one at the record's ZIP code. Both become possible matches.
+      street_number_keeps: true adds ruling R45, which only the federal liens use, and needs
+          exact_name_blocks. The record stays with the company at its ZIP code when both give the same
+          street number, and a company younger than the record counts as no doubt. names_relation then has two more columns, source_number_1 and source_number_2:
+          the number each address line of the party begins with (house_number()), or NULL.
 
       One output row per source party per candidate company:
           CONFIRMED  exactly one row for that party
@@ -207,6 +211,10 @@
             {{ full_name_key('source_name_key') }} as source_full_name
             -- The whole name with its legal ending (ruling R39). Used below
             -- only to compare, and never output (ruling R4).
+            {%- endif %}
+            {%- if street_number_keeps %}
+            , source_number_1, source_number_2
+            -- The party's street numbers (ruling R45).
             {%- endif %}
         from {{ names_relation }}
     ),
@@ -260,9 +268,26 @@
             c.zip5      as company_zip5,
             c.file_date as company_file_date,
             {% if exact_name_blocks -%}
-            coalesce({{ full_name_key('c.name_key') }} = k.source_full_name, false) as has_exact_name,
+            coalesce({{ full_name_key('c.name_key') }} = k.source_full_name, false)
+                {%- if street_number_keeps %}
+                and not (c.zip5 is distinct from k.source_zip5 and coalesce(c.file_date > k.source_date, false))
+                {%- endif %} as has_exact_name,
             -- Ruling R39: TRUE when this company's whole name, legal ending
             -- included, is the name on the record.
+            {%- if street_number_keeps %}
+            -- Ruling R45: and, at another ZIP code, when it is not younger than
+            -- the record. A company can't owe a lien from before it existed
+            -- (ruling R2), so it is no reason to doubt one. For the company at
+            -- the ZIP code, ruling R2 itself has the last word below.
+            {%- endif %}
+            {% endif -%}
+            {% if street_number_keeps -%}
+            coalesce(c.street_number_1 = k.source_number_1, false) or coalesce(c.street_number_1 = k.source_number_2, false)
+                or coalesce(c.street_number_2 = k.source_number_1, false) or coalesce(c.street_number_2 = k.source_number_2, false)
+                as has_same_number,
+            -- Ruling R45: TRUE when an address line of this company begins
+            -- with the number that one of the party begins with. A line with
+            -- no number is NULL and agrees with nothing.
             {% endif -%}
             count(c.document_number) over (partition by k.source_record_id, k.party_seq) as candidate_count,
             -- How many companies share this party's match key. count(column)
@@ -305,6 +330,9 @@
             *,
             count_if(has_exact_name) over (partition by source_record_id, party_seq) as exact_name_count,
             count_if(has_exact_name and company_zip5 = source_zip5) over (partition by source_record_id, party_seq) as exact_name_same_zip_count
+            {%- if street_number_keeps %},
+            count_if(has_same_number and company_zip5 = source_zip5) over (partition by source_record_id, party_seq) as same_number_same_zip_count
+            {%- endif %}
         from candidates
     ),
 
@@ -329,11 +357,18 @@
                 {% if exact_name_blocks -%}
                 when source_zip5 is not null and same_zip_count = 1 and namesake_same_zip_count = 1
                      and exact_name_count > 0 and exact_name_same_zip_count = 0
+                     {%- if street_number_keeps %}
+                     and same_number_same_zip_count = 0
+                     {%- endif %}
                      and (company_zip5 = source_zip5 or has_exact_name) then 'exact_name_elsewhere'
                 -- Ruling R39: the one company at the ZIP code has another legal
                 -- ending than the record, and a company somewhere else has the
                 -- record's exact name. The ZIP code points at the first and the
                 -- name at the second, so both are possible and neither is sure.
+                {%- if street_number_keeps %}
+                -- Ruling R45: unless the company at the ZIP code also has the
+                -- record's street number. Then the address settles it.
+                {%- endif %}
 
                 {% endif -%}
                 when source_zip5 is not null and same_zip_count = 1 and company_zip5 = source_zip5
