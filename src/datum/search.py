@@ -1540,7 +1540,10 @@ def evidence(candidate: Candidate, city_given: bool, status_marked: bool = False
     if candidate.zip_match:                 # said only when it agrees: with no ZIP code typed, or another one on record, there is no line
         reasons.append(wording.EVIDENCE_ZIP_MATCHES)
     if city_given:
-        if candidate.city_match:
+        state = (candidate.company.principal_state or "").strip()
+        if (candidate.city_match or candidate.city_in_short) and state.upper() not in ("", "FL"):      # decision d76
+            reasons.append(wording.EVIDENCE_CITY_IN_ANOTHER_STATE.format(city=candidate.company.principal_city, state=state))
+        elif candidate.city_match:
             reasons.append(wording.EVIDENCE_CITY_MATCHES)
         elif candidate.city_in_short:
             reasons.append(wording.EVIDENCE_CITY_IN_SHORT.format(city=candidate.company.principal_city))

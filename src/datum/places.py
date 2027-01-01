@@ -802,22 +802,31 @@ def place_compared(city: str, zip_code: str, street: str) -> bool:
     return bool(city or zip_code or street_parts(street)[0])
 
 
-def label_group(label: tuple[bool, bool | str | None], candidate: Candidate, business_name: str) -> int:
+def label_group(label: tuple[bool, bool | str | None], candidate: Candidate, business_name: str, city: str = "", street: str = "") -> int:
     """Which group of the list a company stands in, by the label its card shows (decision d53): 0 for "Name and place match", 1 for "Name and city match" and "Name and area match", and 2 for every other label.
 
     A company that is not active stands in the first two only with its own full name: a closed
     shop may not pass the open ones, and somebody who types the full name of a closed company
     means it.
+
+    One in another state's city of the typed name keeps the group it had when that city counted:
+    its label changed with decision d76, and its place on the list did not.
     """
     company = candidate.company
     if company.status_code != "A" and core_key(company.entity_name) != core_key(business_name):
         return 2
+    if label[1] in (False, "apart") and town_in_florida(company) is None and same_city(city, company.principal_city):
+        label = (label[0], "city" if can_be_compared(street) and not on_typed_street(principal_lines(company), street) else True)
     return {(True, True): 0, (True, "city"): 1, (True, "area"): 1}.get(label, 2)
+
+
+def can_be_compared(street: str) -> bool:
+    return bool(road(split_unit(street)[0]).number or named_road(street))
 
 
 def town_in_florida(company: Company) -> str | None:
     """The city of a principal address, and None when it is in another state: a typed Hollywood is not HOLLYWOOD, CA (decision d76). A record that names no state keeps its city."""
-    return company.principal_city if company.principal_state in (None, "", "FL") else None
+    return company.principal_city if (company.principal_state or "").strip().upper() in ("", "FL") else None
 
 
 def principal_lines(company: Company) -> list[str]:
@@ -832,7 +841,7 @@ def has_typed_street(found: Found, candidate: Candidate, city: str, zip_code: st
     the typed street explains the address. The same line in another town does not.
     """
     company, number = candidate.company, candidate.company.document_number
-    if not (road(split_unit(street)[0]).number or named_road(street)):
+    if not can_be_compared(street):
         return None
     known = [(line, town_in_florida(company), company.principal_zip, False) for line in principal_lines(company)]
     for site in found.sites.get(number, ()) + found.by_name.get(number, ()) + found.unlisted.get(number, ()):
@@ -1122,7 +1131,7 @@ def fitting_first(backend: PlacesBackend, found: Found, business_name: str, city
 
     def group(candidate: Candidate) -> int:
         fit = fits[candidate.company.document_number]
-        return label_group((fit.name, place_that_fits(read, candidate, fit, city, zip_code, street)), candidate, business_name)
+        return label_group((fit.name, place_that_fits(read, candidate, fit, city, zip_code, street)), candidate, business_name, city, street)
     in_front = on_the_road_first(backend, sorted(found.pool, key=group), group, read, typed, business_name)
     return nearest_of_one_registration(in_front, group, read, typed, business_name) if len(places) < MOST_SITES else in_front      # with some of the sites unread, nobody can say which is the nearest
 
