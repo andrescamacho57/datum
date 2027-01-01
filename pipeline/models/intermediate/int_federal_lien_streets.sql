@@ -3,7 +3,7 @@
 -- the company it is linked to? (ruling R40)
 --
 -- Why: a lien is linked by name and ZIP code (ruling R1), and another street
--- does not stop the link. When the two street numbers differ, the report says so on the
+-- does not by itself stop the link. When the two street numbers differ, the report says so on the
 -- lien, and the reader can judge. No link and no flag changes.
 --
 -- The company has two address lines and so has a debtor, and the street can be
