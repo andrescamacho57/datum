@@ -202,6 +202,7 @@
     left join {{ ref('int_federal_lien_streets') }} as a
         on  a.source_record_id = l.source_record_id
         and a.document_number = l.document_number
+        and a.link_status = l.link_status
     left join manifest as mf
         on mf.source = 'sunbiz_flr' and mf.source_file = s.filing_source_file
     left join manifest as mr
