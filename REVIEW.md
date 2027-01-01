@@ -76,3 +76,4 @@ Skip `data/`, `target/`, `logs/`, the rows in `tests/fixtures/` (but check that 
 - After a failed live check, a plain revert of that release needs only green checks: no review, no proof and no yes from Andres. When it takes back a change to the rules, its "Andres's answer:" line links to the issue that the live check opened.
 - For the seven days after the revert, changes to the part that failed go to Andres before they merge.
 - Add the search or the test that would have caught it.
+- After a day with two or more site changes, test them together on the live site (`.claude/skills/verify/SKILL.md`, "After a day of site changes"). A site change is one that alters what a search finds or what a page or a report shows. Each one passed its own review, and a fault can sit between them (decision d73).
