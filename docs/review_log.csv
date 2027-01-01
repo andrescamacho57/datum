@@ -224,3 +224,38 @@ pr,leg,risk_tier,tier_set_by,files_changed,lines_added,lines_removed,ai_review,r
 228,,Owner,item 1,12,265,14,Fresh,2,1,,,answered,no,pull request comment,The card asks which store is meant (decision d64). The nits were not counted.
 229,,Everyday,,1,5,2,Fresh,1,0,2,,none,no,pull request description,The notes hold the last check of the sentences on what a company is.
 230,,Everyday,,3,12,2,Fresh,2,0,5,,none,no,pull request description,The live check looks for the sentence that says what a company is.
+231,,Owner,item 1,11,208,33,Fresh,2,1,5,,answered,no,pull request comment,A card lists three nearby stores when the ZIP code has none (decision d66).
+232,,Owner,item 6,1,1,1,Fresh,1,0,2,,answered,no,pull request comment,Outside messages are written by 6.3 Astra.
+233,,Careful,docs/model_policy.md,1,6,1,Fresh,3,0,8,,none,no,pull request comment,The model policy names 6.3 Astra for outside messages.
+234,,Careful,src/datum/wording.py,3,27,4,Fresh,1,0,2,,none,no,pull request comment,Two gaps from the last review of pull request 231. The description names no tier.
+235,,Careful,src/datum/extract.py,7,202,2,Fresh,2,0,6,,none,no,pull request comment,One-word brands such as Target reach the search.
+237,,Owner,item 2,1,8,0,Fresh,2,2,6,,answered,no,pull request comment,Building permits get a pilot with Orlando only.
+239,,Careful,src/datum/report_builder.py,7,162,37,Fresh,3,0,7,,none,no,pull request comment,Three faults that a joint look at the changes of Dec 26 found.
+241,,Owner,item 1,4,184,8,Fresh,2,3,2,,answered,no,pull request comment,A small company no longer gets the stores of a big namesake.
+242,,Owner,item 1,14,412,14,Fresh,3,6,8,,answered,no,pull request comment,A chain typed with a city stands in a box above the list (decision d67).
+243,,Owner,item 1,13,797,27,Fresh,3,6,3,,answered,no,pull request comment,Two rules tie more shops to their company. Only the nits of the last round were counted.
+244,,Everyday,,2,29,0,Fresh,1,0,3,,none,no,pull request comment,A stuck test ends by itself after five minutes.
+245,,Owner,item 3,6,34,10,Fresh,1,0,3,,answered,no,pull request comment,"The second Snowflake warehouse gets a cap, and a credit its right price."
+247,,Owner,item 1,14,419,13,Fresh,1,0,3,,answered,no,pull request comment,"A brand that several companies run shows its shops above the list (decision d69). Three rounds on pull request 246, which it replaced, had found 6 Important."
+248,,Owner,item 1,17,427,33,Fresh,3,3,,,answered,no,pull request comment,A location in the brand box opens a page with its companies (decision d70). The nits were not counted.
+249,,Careful,src/datum/location_page.py,7,25,14,Fresh,1,0,1,,none,no,pull request comment,Small gaps from the reviews of pull requests 247 and 248. The description names no tier.
+250,,Careful,src/datum/web/app.py,9,95,17,Fresh,2,1,4,,answered,no,pull request description,An address search opens with the businesses it found.
+251,,Careful,src/datum/web/app.py,9,205,17,Fresh,6,4,10,,answered,no,pull request description,Units of one business at an address share a card (decision d72). Three rounds on the first version and three on the smaller one.
+252,,Everyday,,3,37,12,Fresh,1,1,3,1,none,no,pull request comment,"The state's file server answers again, and the test visits end."
+253,,Owner,item 6,4,20,0,Fresh,1,0,3,,answered,no,pull request comment,A day's site changes are tested together on the live site (decision d73).
+255,,Everyday,,3,25,1,Fresh,1,0,0,,none,no,pull request comment,A location's page shows an inactive license too.
+256,,Everyday,,3,19,8,Fresh,4,5,1,,none,no,pull request comment,"A location's page says that suites were not compared. Three rounds on a first attempt, which was dropped, and one on the new one."
+257,,Careful,src/datum/places.py,2,102,9,Fresh,3,2,1,,none,no,pull request comment,A permit without a unit no longer hides the shop next door.
+258,,Careful,src/datum/extract_two.py,4,23,3,Fresh,3,0,3,,none,no,pull request comment,More ways to say who pays lead to the question about the payer.
+259,,Careful,src/datum/places.py,3,23,1,Fresh,2,1,,,none,no,pull request comment,Store #54 and store #0054 are one store.
+260,,Everyday,,3,22,7,Fresh,1,0,,,none,no,pull request comment,No company stands alone when the locations could not be read.
+261,,Careful,src/datum/sunbiz_flr.py,4,38,4,Fresh,2,0,,,none,no,pull request comment,A rejected daily file stays an error until it is replaced.
+262,,Careful,pipeline/macros/flag_rules.sql,4,37,22,Fresh,2,0,,,none,no,pull request comment,An uncertain lien no longer removes the street warning.
+263,,Owner,item 1,12,181,40,Fresh,4,1,1,,answered,no,pull request comment,A lien is not shown when nobody can tell whose it is (decision d75).
+264,,Everyday,,1,8,0,Fresh,1,3,3,,none,no,pull request comment,Eight small findings of the bug hunt are open questions now.
+265,,Everyday,,2,10,1,Fresh,1,1,0,,answered,no,pull request comment,"The order of closed companies with the typed name stays (decision d74). It followed pull request 254, which was closed after 6 rounds and 6 Important."
+266,,Owner,item 1,10,90,16,Fresh,3,4,3,,answered,no,pull request comment,Typing Hollywood no longer settles on Hollywood in California.
+267,,Everyday,,1,1,0,Fresh,1,0,1,,none,no,pull request comment,A typed city outside Florida is an open question now.
+268,,Careful,src/datum/refresh.py,3,611,1,Fresh,3,3,,,none,no,pull request comment,One command brings every new state file into Snowflake. The nits were not counted.
+269,,Careful,src/datum/refresh_build.py,5,263,3,Fresh,2,1,,,none,no,pull request comment,A nightly build fits the credit cap. The nits were not counted.
+270,,Everyday,,3,57,17,Fresh,1,0,3,,none,no,pull request comment,A failed night no longer pays for a second full build.
