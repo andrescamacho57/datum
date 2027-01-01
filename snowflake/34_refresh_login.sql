@@ -6,9 +6,12 @@
 -- Andres approved this login on Jan 1, 2027. 1 credit is about $3, and this script uses none worth counting.
 --
 -- What it can do: use datum_wh, read every raw table, add rows to the ones it loads, and build the tables of the five
--- PROD_ schemas, which it owns. It has no right to delete or change a raw row. What it could do with a stolen key: use up
--- the month's credits, which stops at the cap, add wrong rows, replace uploaded files on the stages, and read the raw
--- files. They are public records, and some hold people's names.
+-- PROD_ schemas, which it owns. It has no right to delete or change a raw row.
+--
+-- What somebody with a stolen key could do: add wrong rows, replace or remove the files on the stages, read every raw
+-- table (public records, and some hold people's names), and spend money. The cap stops what runs on datum_wh. It does NOT
+-- stop everything: Snowflake lets every login use its AI functions, and no cap on a warehouse counts those
+-- (docs.snowflake.com/en/user-guide/resource-monitors). So lock the login as soon as the key may be out.
 --
 -- How to run it, once, from the VS Code terminal:
 --     snow sql -c datum -f snowflake/34_refresh_login.sql
@@ -26,7 +29,7 @@ CREATE USER IF NOT EXISTS datum_refresh_svc
   DEFAULT_ROLE = datum_refresh
   DEFAULT_SECONDARY_ROLES = ()                  -- the default, ALL, would add every other role this user is ever given
   DEFAULT_WAREHOUSE = datum_wh
-  STATEMENT_TIMEOUT_IN_SECONDS = 1800           -- the longest query of a full build took 7 minutes. A hung one must not use up the month's credits
+  STATEMENT_TIMEOUT_IN_SECONDS = 1800           -- the longest query of a full build took 7 minutes. This ends a hung one. It is a default, and the login could raise it
   COMMENT = 'The nightly refresh on Railway (decision d39). Its key is made by scripts/make_refresh_key.sh';
 
 GRANT ROLE datum_refresh TO USER datum_refresh_svc;
@@ -50,7 +53,7 @@ GRANT INSERT ON TABLE datum.raw.sunbiz_fic_filings     TO ROLE datum_refresh;
 GRANT INSERT ON TABLE datum.raw.sunbiz_fic_events      TO ROLE datum_refresh;
 GRANT INSERT ON TABLE datum.raw.fetch_manifest         TO ROLE datum_refresh;
 
--- Their stages, where a file lands before it is loaded. WRITE includes replacing a file there.
+-- Their stages, where a file lands before it is loaded. WRITE includes replacing and removing a file there.
 GRANT USAGE ON FILE FORMAT datum.raw.fixed_width                TO ROLE datum_refresh;
 GRANT READ, WRITE ON STAGE datum.raw.sunbiz_stage               TO ROLE datum_refresh;
 GRANT READ, WRITE ON STAGE datum.raw.sunbiz_flr_filings_stage   TO ROLE datum_refresh;
@@ -86,3 +89,4 @@ GRANT SELECT ON FUTURE VIEWS  IN SCHEMA datum.prod_staging      TO ROLE sysadmin
 
 SHOW GRANTS TO ROLE datum_refresh;              -- proof: no DELETE, no TRUNCATE, no UPDATE, and nothing in a DEV_ schema
 SHOW GRANTS TO USER datum_refresh_svc;          -- proof: one role
+SHOW GRANTS TO ROLE public;                     -- what every login here may do besides, this one too

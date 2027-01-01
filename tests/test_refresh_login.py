@@ -16,33 +16,51 @@ from datum.refresh import MANIFEST_TABLE, SOURCES
 
 ROOT = Path(__file__).resolve().parents[1]
 STATEMENTS = [" ".join(statement.split()) for statement in re.sub(r"--.*", "", (ROOT / "snowflake" / "34_refresh_login.sql").read_text()).split(";")]
-GRANTS = [statement for statement in STATEMENTS if statement.startswith("GRANT ")]
-TO_THE_LOGIN = [grant for grant in GRANTS if grant.endswith("TO ROLE datum_refresh")]
 FEEDS = [feed for source in SOURCES for feed in source.feeds]
 
 
-def test_it_may_add_rows_to_the_tables_that_the_refresh_loads_and_to_no_other():
-    insert = {grant.split(" ON TABLE ")[1].split()[0] for grant in TO_THE_LOGIN if "INSERT" in grant}
-    assert insert == {feed.table for feed in FEEDS} | {MANIFEST_TABLE}
+LIVE = [f"datum.prod_{name}" for name in ("staging", "intermediate", "marts", "reference", "evals")]
 
 
-def test_it_may_use_the_stages_of_the_refresh_and_no_other():
-    stages = {grant.split(" ON STAGE ")[1].split()[0] for grant in TO_THE_LOGIN if " ON STAGE " in grant}
-    assert {f"@{stage}" for stage in stages} == {feed.stage for feed in FEEDS}
+def expected_grants():
+    """Every right that Andres approved on Jan 1, 2027, as (the role that gives it, the statement)."""
+    login = "TO ROLE datum_refresh"
+    return (
+        [("useradmin", "GRANT ROLE datum_refresh TO USER datum_refresh_svc"), ("useradmin", "GRANT ROLE datum_refresh TO ROLE accountadmin")]
+        + [("sysadmin", f"GRANT USAGE ON {place} {login}") for place in ("WAREHOUSE datum_wh", "DATABASE datum", "SCHEMA datum.raw", "FILE FORMAT datum.raw.fixed_width")]
+        + [("sysadmin", f"GRANT SELECT ON ALL TABLES IN SCHEMA datum.raw {login}")]
+        + [("sysadmin", f"GRANT INSERT ON TABLE {table} {login}") for table in [feed.table for feed in FEEDS] + [MANIFEST_TABLE]]
+        + [("sysadmin", f"GRANT READ, WRITE ON STAGE {feed.stage.removeprefix('@')} {login}") for feed in FEEDS]
+        + [("sysadmin", f"GRANT USAGE, CREATE TABLE, CREATE VIEW ON SCHEMA {schema} {login}") for schema in LIVE]
+        + [("securityadmin", f"GRANT SELECT ON FUTURE TABLES IN SCHEMA {schema} TO ROLE sysadmin") for schema in LIVE]
+        + [("securityadmin", "GRANT SELECT ON FUTURE VIEWS IN SCHEMA datum.prod_staging TO ROLE sysadmin")]
+    )
 
 
-def test_it_gets_no_right_beyond_the_ones_that_andres_approved():
-    rights = {right.strip() for grant in TO_THE_LOGIN for right in grant.removeprefix("GRANT ").split(" ON ")[0].split(",")}
-    assert rights == {"USAGE", "SELECT", "INSERT", "READ", "WRITE", "CREATE TABLE", "CREATE VIEW"}
-    places = {grant.split(" ON ")[1] for grant in TO_THE_LOGIN if "CREATE" in grant.split(" ON ")[0]}
-    assert places == {f"SCHEMA datum.prod_{name} TO ROLE datum_refresh" for name in ("staging", "intermediate", "marts", "reference", "evals")}
-    assert not any("dev_" in grant.lower() for grant in GRANTS)
+def grants_of(statements):
+    """Every statement that holds the word GRANT, in any case and at any place, with the role it runs as."""
+    role, found = None, []
+    for statement in statements:
+        if change := re.fullmatch(r"use role (\w+)", statement, re.IGNORECASE):
+            role = change[1].lower()
+        elif re.search(r"\bgrant\b", statement, re.IGNORECASE):
+            found.append((role, statement.lower()))
+    return sorted(found)
 
 
-def test_the_login_has_one_role_and_everyday_work_does_not_get_it():
-    assert [grant for grant in GRANTS if grant.startswith("GRANT ROLE")] == ["GRANT ROLE datum_refresh TO USER datum_refresh_svc", "GRANT ROLE datum_refresh TO ROLE accountadmin"]
+def test_the_script_gives_exactly_the_rights_that_andres_approved():
+    assert grants_of(STATEMENTS) == sorted((role, grant.lower()) for role, grant in expected_grants())
+
+
+def test_nothing_else_in_the_script_gives_a_right():
+    kinds = {statement.upper().split()[0] for statement in STATEMENTS if statement}
+    assert kinds == {"USE", "CREATE", "GRANT", "SHOW"}
+    assert {statement.upper().split()[1] for statement in STATEMENTS if statement.upper().startswith("USE")} == {"ROLE"}
+
+
+def test_the_login_is_a_program_without_a_password():
     user = next(statement for statement in STATEMENTS if statement.startswith("CREATE USER"))
-    assert "TYPE = SERVICE" in user and "DEFAULT_SECONDARY_ROLES = ()" in user and "PASSWORD" not in user
+    assert "TYPE = SERVICE" in user and "DEFAULT_SECONDARY_ROLES = ()" in user and "PASSWORD" not in user.upper()
 
 
 def test_every_schema_that_dbt_builds_into_has_a_live_one():
@@ -50,7 +68,7 @@ def test_every_schema_that_dbt_builds_into_has_a_live_one():
     assert {statement.split("datum.prod_")[1] for statement in STATEMENTS if statement.startswith("CREATE SCHEMA")} == folders
 
 
-def make_key(tmp_path, snow="exit 0"):
+def make_key(tmp_path, snow="exit 0", script=ROOT / "scripts" / "make_refresh_key.sh", options=()):
     """Run the script with stand-ins that write down what they were given."""
     programs = {"snow": f'printf "%s\\n" "$@" > "{tmp_path}/snow.txt"\n{snow}', "pbcopy": f'cat > "{tmp_path}/clip.$(ls "{tmp_path}" | grep -c clip)"'}
     (tmp_path / "bin").mkdir()
@@ -58,7 +76,7 @@ def make_key(tmp_path, snow="exit 0"):
         (tmp_path / "bin" / name).write_text(f"#!/bin/sh\n{body}\n")
         (tmp_path / "bin" / name).chmod(0o755)
     path = f"{tmp_path / 'bin'}:{os.environ['PATH']}"
-    return subprocess.run(["bash", str(ROOT / "scripts" / "make_refresh_key.sh")], env={**os.environ, "PATH": path}, input="\n", capture_output=True, text=True, timeout=60)
+    return subprocess.run(["bash", *options, str(script)], env={**os.environ, "PATH": path}, input="\n", capture_output=True, text=True, timeout=60)
 
 
 def test_snowflake_gets_the_public_half_and_the_clipboard_the_private_one(tmp_path):
@@ -75,3 +93,17 @@ def test_snowflake_gets_the_public_half_and_the_clipboard_the_private_one(tmp_pa
 def test_when_snowflake_refuses_the_private_half_goes_nowhere(tmp_path):
     result = make_key(tmp_path, snow="exit 1")
     assert result.returncode != 0 and not (tmp_path / "clip.0").exists()
+
+
+def test_the_clipboard_is_emptied_when_somebody_stops_the_script(tmp_path):
+    script = (ROOT / "scripts" / "make_refresh_key.sh").read_text()
+    stopped = tmp_path / "stopped.sh"
+    stopped.write_text(script.replace("read -r _ || true", "kill -INT $$"))
+    assert make_key(tmp_path, script=stopped).returncode != 0
+    clips = sorted(tmp_path.glob("clip.*"))
+    assert len(clips) == 2 and clips[0].read_text() and clips[1].read_text() == ""
+
+
+def test_a_run_that_prints_its_commands_does_not_print_the_secret(tmp_path):
+    result = make_key(tmp_path, options=["-x"])
+    assert (tmp_path / "clip.0").read_text()[:60] not in result.stdout + result.stderr

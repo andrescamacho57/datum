@@ -22,7 +22,7 @@ In the Railway project that holds the app, on https://railway.com/dashboard:
 3. **Settings** > **Scale** > **Regions**: **US East**, where the app and the database are. Railway had chosen Amsterdam.
 4. **Settings** > **Source** > **Connect Repo**: `andrescamacho57/datum`, branch `main`. Then select **Disable** beside "Auto deploys when pushed to GitHub". Each release of this service is reported to GitHub as if it were the app's, and it would start or cancel the app's live check. Choosing another branch later can turn the switch on again ✅. It was also on again on Dec 25, 2026, after the last change of branch had left it off, and nobody here knows why. So also fill in **Settings** > **Build** > **Watch Paths** with four files: `/Dockerfile.refresh`, `/requirements-refresh.txt`, `/src/datum/source_visit.py` and `/src/datum/sunbiz_flr.py`. Railway then skips every merge that changes none of them, and says "No changes to watched files" ✅.
 5. **Settings** > **Build** > **Dockerfile Path**: `/Dockerfile.refresh`. The field shows once Railway has found a Dockerfile, which can take a first deploy.
-6. Leave the health check path empty, make no domain and add no variable. The program answers nobody and needs no secret.
+6. Leave the health check path empty, and make no domain. The program answers nobody. The test visit needs no variable. The refresh needs the two of [its own login](#the-refreshs-own-login-to-snowflake).
 7. **Deploy**. When the button stays grey, reload the page.
 8. Open **View logs** > **Build Logs**. The line "load build definition from" has to name `Dockerfile.refresh`. The details page is no proof: it named the right file while the web app was being built (question Q134).
 9. **Cron Runs** > **Run now**, for one run by hand.
@@ -37,7 +37,7 @@ Railway skips a run when the one before it is still going ✅, so the program ha
 
 ## The refresh's own login to Snowflake
 
-The nightly refresh loads files into Snowflake and builds tables there, so it needs a way in. It has a login of its own, which Andres approved on Jan 1, 2027 (decision d77). `snowflake/34_refresh_login.sql` makes it, and says what it can do and what someone with a stolen key could do. In short: it can read the raw tables and add rows to them, it builds the live tables in the schemas that start with `PROD_`, and it can't change the spending cap, the users or the development tables.
+The nightly refresh loads files into Snowflake and builds tables there, so it needs a way in. It has a login of its own, which Andres approved on Jan 1, 2027 (decision d77). `snowflake/34_refresh_login.sql` makes it, and says what it can do and what someone with a stolen key could do. In short: it can read the raw tables and add rows to them, it builds the live tables in the schemas that start with `PROD_`, and it can't change the spending cap, the users or the development tables. The cap covers what it runs on our warehouse, and not Snowflake's AI functions.
 
 1. On the Mac, once: `snow sql -c datum -f snowflake/34_refresh_login.sql`. The login then exists and has no key, so nobody can use it.
 2. Andres runs `bash scripts/make_refresh_key.sh` on the Mac. It gives Snowflake the public half of a new key and puts the private half on the clipboard. Nothing shows it and no file keeps it.
@@ -45,7 +45,7 @@ The nightly refresh loads files into Snowflake and builds tables there, so it ne
 4. A second variable, `DATUM_SNOWFLAKE_ACCOUNT`, holds the account's name, which step 2 printed. It is no secret, and it stays out of this public repo all the same.
 5. In the menu of the key's row choose **Seal**. Railway then never shows the value again, and it can't be unsealed ✅ (https://docs.railway.com/variables).
 
-**To change the key**, do steps 2, 3 and 5 again. The old key stops working in step 2. **To lock the login at once**, run the line at the top of script 34 that disables it.
+**To change the key**, do step 2 again, and paste the new key over the old one: in the menu of the key's row choose **Edit** 🟡. It stays sealed. The old key stops working in step 2. **To lock the login at once**, run the line at the top of script 34 that disables it.
 
 Not done: Snowflake can also refuse a key that comes from another address than Railway's. That needs an address on Railway that stays the same, which the service does not have yet.
 

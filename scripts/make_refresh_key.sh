@@ -8,8 +8,10 @@
 # printed and never written to a file, and it is not in the list of running programs.
 #
 # Run it again to change the key. The old one stops working at once, so paste the new one right away.
+# A program that keeps a history of the clipboard would keep the key too, so switch such a program off first.
 # It needs snowflake/34_refresh_login.sql to have run, and the "datum" connection of the `snow` program.
 
+{ set +x; } 2>/dev/null                 # `bash -x` would print the secret
 set -euo pipefail
 
 user="datum_refresh_svc"
@@ -30,6 +32,7 @@ fi
 echo "1. Giving Snowflake the public half, and asking for the account's name:"
 snow sql -c datum -q "USE ROLE USERADMIN; ALTER USER $user SET RSA_PUBLIC_KEY = '$public'; SELECT CURRENT_ORGANIZATION_NAME() || '-' || CURRENT_ACCOUNT_NAME() AS account;"
 
+trap 'printf "" | pbcopy' EXIT          # also when it is stopped with Ctrl+C
 printf '%s' "$secret" | pbcopy
 echo
 echo "2. The private half is on your clipboard. On Railway, open the service called refresh, then Variables, then New Variable:"
@@ -39,4 +42,5 @@ echo "   Paste it nowhere else."
 printf "3. Press Enter here once Railway has it, and I empty the clipboard: "
 read -r _ || true
 printf '' | pbcopy
+trap - EXIT
 echo "The clipboard is empty."
