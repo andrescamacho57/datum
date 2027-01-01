@@ -364,7 +364,12 @@ def name_step(place: Place, records: list[Place]) -> int:
 
 
 def one_name(record: Place) -> tuple[str, str]:
-    return record.name_key.replace(" ", ""), Sign.read(record.place_name).number.lstrip("0")
+    return record.name_key.replace(" ", ""), number_on_sign(record.place_name)
+
+
+@lru_cache(4096)                            # merge() asks it many times for the same few names, and they are names on public records
+def number_on_sign(place_name: str) -> str:
+    return Sign.read(place_name).number.lstrip("0")
 
 
 def home_of(place: Place, sites: list[list[Place]], waiting: list[Place]) -> list[Place] | None:
