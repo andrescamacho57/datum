@@ -143,7 +143,9 @@ def test_a_company_that_gave_another_zip_code_of_the_town_shows_it():
 @pytest.mark.parametrize("lines", [("10 INVENTED AVE STE 8", None), ("10 INVENTED AVE", "SUITE 8"), ("10 INVENTED AVE BLDG 4 STE 8", None), ("10-20 INVENTED AVE", None), ("10 INVENTED AVE", None)])
 def test_the_page_of_a_unit_says_that_only_the_street_of_a_company_was_compared(lines):
     """Suite 8 is not unit 4, and the page said that the company there gave "this address". No unit is read out of the company's line: building 4 and the 20 of 10-20 are none."""
-    page = pages(companies=(*ALL, replace(LOCAL, principal_address_1=lines[0], principal_address_2=lines[1])), places=[replace(AT_NORTH, unit="4"), AT_SOUTH, NOBODY])[2][1]
+    the_list, made = pages(companies=(*ALL, replace(LOCAL, principal_address_1=lines[0], principal_address_2=lines[1])), places=[replace(AT_NORTH, unit="4"), AT_SOUTH, NOBODY])[1:]
+    assert "see what the records say about its company" in the_list and "companies on record for it" not in the_list
+    page = made[1]
     assert '<h1 class="company">10 Invented Ave Unit 4</h1>' in page.text
     assert "Gave the state this street address as its principal address. Datum did not compare the suite or unit." in cards(page)[0][0]
     assert "The companies on record at this street address" in page.text and "state this address" not in page.text and "for this location<" not in page.text
