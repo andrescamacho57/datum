@@ -16,7 +16,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from datum.refresh import MANIFEST_TABLE, SOURCES, Snowflake, refresh
+from datum.refresh import MANIFEST_TABLE, SOURCES, Warehouse, refresh
 
 FIXTURES = Path(__file__).parent / "fixtures"
 FLR, FIC, COR = FIXTURES / "sunbiz_flr", FIXTURES / "sunbiz_fic", FIXTURES / "sunbiz_cor"
@@ -62,7 +62,7 @@ class FileServer:
         self.closed += 1
 
 
-class Warehouse:
+class FakeSnowflake:
     """Snowflake's connection, as far as the refresh uses it: PUT, LIST, COPY and a transaction."""
 
     def __init__(self):
@@ -122,7 +122,7 @@ class Warehouse:
 
 def run(server, warehouse, **settings):
     said, waits = [], []
-    failed = refresh(Snowflake(warehouse), connect=server.connect, say=said.append, pause=waits.append, **settings)
+    failed = refresh(Warehouse(warehouse), connect=server.connect, say=said.append, pause=waits.append, **settings)
     return failed, said, waits
 
 
@@ -138,7 +138,7 @@ ALL_LOADED = {
 
 
 def test_every_new_file_is_loaded_with_its_address_time_and_checksum():
-    server, warehouse = FileServer(), Warehouse()
+    server, warehouse = FileServer(), FakeSnowflake()
     failed, _, _ = run(server, warehouse)
     assert failed == []
     assert warehouse.loaded() == ALL_LOADED
@@ -155,7 +155,7 @@ def test_every_new_file_is_loaded_with_its_address_time_and_checksum():
 
 
 def test_a_manifest_row_is_on_its_stage_before_the_file_it_describes():
-    warehouse = Warehouse()
+    warehouse = FakeSnowflake()
     run(FileServer(), warehouse)
     puts = [statement.split("' @datum.raw.")[1].split("_stage")[0] for statement in warehouse.statements if statement.startswith("PUT")]
     assert puts == ["fetch_manifest", "sunbiz",
@@ -164,7 +164,7 @@ def test_a_manifest_row_is_on_its_stage_before_the_file_it_describes():
 
 
 def test_a_second_run_fetches_and_loads_nothing():
-    server, warehouse = FileServer(), Warehouse()
+    server, warehouse = FileServer(), FakeSnowflake()
     run(server, warehouse)
     server.fetched.clear()
     failed, _, _ = run(server, warehouse)
@@ -175,13 +175,13 @@ def test_a_second_run_fetches_and_loads_nothing():
 def test_only_daily_files_since_the_first_full_list_are_fetched():
     server = FileServer()
     server.folders["doc/flr/filings"] |= {"20261002flrf.txt": b"old", "20261399flrf.txt": b"no such day", "2025": b"", "Readme.txt": b"", "20261104flrf.txt.bak": b""}
-    run(server, Warehouse())
+    run(server, FakeSnowflake())
     assert sorted(server.fetched) == sorted(name for files in EVERYTHING.values() for name in files)
 
 
 @pytest.mark.parametrize("broken", ["20261105flrf.txt", "20261106flrf.txt"])      # a line too short, and a file cut off
 def test_a_broken_file_stops_its_source_before_anything_of_it_is_landed_and_no_other_source(broken):
-    server, warehouse = FileServer(), Warehouse()
+    server, warehouse = FileServer(), FakeSnowflake()
     server.folders["doc/flr/filings"][broken] = (FLR / broken).read_bytes()
     failed, said, _ = run(server, warehouse)
     assert failed == ["sunbiz_flr"]
@@ -195,7 +195,7 @@ def test_a_broken_file_stops_its_source_before_anything_of_it_is_landed_and_no_o
 
 
 def test_a_file_that_loads_with_a_row_missing_takes_the_whole_source_back():
-    warehouse = Warehouse()
+    warehouse = FakeSnowflake()
     warehouse.loses_a_row_of = "20261104flre.txt.gz"
     failed, said, _ = run(FileServer(), warehouse)
     assert failed == ["sunbiz_flr"]
@@ -204,7 +204,7 @@ def test_a_file_that_loads_with_a_row_missing_takes_the_whole_source_back():
 
 
 def test_a_run_that_stopped_after_landing_is_finished_by_the_next_one():
-    server, warehouse = FileServer(), Warehouse()
+    server, warehouse = FileServer(), FakeSnowflake()
     warehouse.fails_at = "COPY INTO datum.raw.sunbiz_flr_debtors"
     assert run(server, warehouse)[0] == ["sunbiz_flr"]
     assert not any("flr" in table for table in warehouse.loaded())        # also not the filings, which had been copied
@@ -216,18 +216,18 @@ def test_a_run_that_stopped_after_landing_is_finished_by_the_next_one():
 
 
 def test_an_error_of_someone_else_is_logged_by_its_kind_alone():
-    warehouse = Warehouse()
+    warehouse = FakeSnowflake()
     warehouse.fails_at = "COPY INTO datum.raw.sunbiz_flr_debtors"         # its message holds a debtor's name
     _, said, _ = run(FileServer(), warehouse)
     assert "sunbiz_flr: ValueError" in said and not any("ACME" in line for line in said)
 
 
 def test_a_server_that_hangs_up_is_asked_again_and_then_left_alone():
-    server, warehouse = FileServer(hang_ups=1), Warehouse()
+    server, warehouse = FileServer(hang_ups=1), FakeSnowflake()
     failed, _, waits = run(server, warehouse)
     assert failed == [] and waits.count(60) == 1 and warehouse.loaded() == ALL_LOADED
 
-    server, warehouse = FileServer(hang_ups=99), Warehouse()
+    server, warehouse = FileServer(hang_ups=99), FakeSnowflake()
     failed, _, waits = run(server, warehouse)
     assert failed == ["sunbiz_cor", "sunbiz_flr", "sunbiz_fic"]
     assert server.connections == 9 and waits == [60] * 6 and warehouse.statements == []
@@ -236,16 +236,17 @@ def test_a_server_that_hangs_up_is_asked_again_and_then_left_alone():
 def test_a_folder_without_any_daily_file_is_a_failure_and_not_a_quiet_night():
     server = FileServer()
     server.folders["doc/fic/Events"] = {"2026": b"", "Readme.txt": b""}
-    failed, said, _ = run(server, Warehouse())
+    failed, said, _ = run(server, FakeSnowflake())
     assert failed == ["sunbiz_fic"] and "sunbiz_fic: no daily file among the 2 names in doc/fic/Events" in said
 
 
 def test_looking_changes_nothing_and_wakes_no_warehouse():
-    server, warehouse = FileServer(), Warehouse()
+    server, warehouse = FileServer(), FakeSnowflake()
     failed, said, _ = run(server, warehouse, only_look=True)
     assert failed == [] and server.fetched == []
     assert all(statement.startswith("LIST") for statement in warehouse.statements)
     assert "sunbiz_flr: 4 new file(s), 20261104flrd.txt to 20261104flrs.txt" in said
+    assert said[-1] == "Looked, and changed nothing."                     # files are waiting, so nothing is "up to date"
 
 
 def test_every_stage_and_table_is_one_that_the_snowflake_scripts_create():

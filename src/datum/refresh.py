@@ -98,7 +98,7 @@ SOURCES = (
 )
 
 
-class Snowflake:
+class Warehouse:
     """The few things the refresh asks of Snowflake, over one connection of its own driver."""
 
     def __init__(self, connection):
@@ -134,7 +134,7 @@ def file_date(name: str) -> date | None:
         return None
 
 
-def new_files(sftp, source: Source, snowflake: Snowflake) -> list[tuple[Feed, str]]:
+def new_files(sftp, source: Source, snowflake: Warehouse) -> list[tuple[Feed, str]]:
     """What the state's server has and the stages don't, oldest first."""
     found = []
     for feed in source.feeds:
@@ -163,7 +163,7 @@ def fetch(sftp, source: Source, files: list[tuple[Feed, str]], folder: Path, pau
     return lines
 
 
-def land(source: Source, files: list[tuple[Feed, str]], folder: Path, snowflake: Snowflake, now: datetime) -> None:
+def land(source: Source, files: list[tuple[Feed, str]], folder: Path, snowflake: Warehouse, now: datetime) -> None:
     """Put the manifest rows on their stage first, so that no stage ever holds a file whose row is missing."""
     rows = folder / f"{source.name}_{now:%Y%m%dT%H%M%SZ}.csv"     # a name of its own per run, because PUT passes over a name it knows
     (folder / MANIFEST_PATH.name).rename(rows)
@@ -172,7 +172,7 @@ def land(source: Source, files: list[tuple[Feed, str]], folder: Path, snowflake:
         snowflake.put(folder / name, feed.stage)
 
 
-def load(source: Source, lines: dict[str, int], snowflake: Snowflake) -> int:
+def load(source: Source, lines: dict[str, int], snowflake: Warehouse) -> int:
     """COPY the manifest and every table of the source, all or nothing. Returns the rows loaded."""
     snowflake.ask("BEGIN")
     try:
@@ -190,7 +190,7 @@ def load(source: Source, lines: dict[str, int], snowflake: Snowflake) -> int:
     return sum(loaded.values())
 
 
-def bring_in(source: Source, connect: Callable, snowflake: Snowflake, only_look: bool, say: Say, pause: Callable[[float], None]) -> None:
+def bring_in(source: Source, connect: Callable, snowflake: Warehouse, only_look: bool, say: Say, pause: Callable[[float], None]) -> None:
     """Take one source through the four steps."""
     client = connect()
     try:
@@ -214,7 +214,7 @@ def described(error: Exception) -> str:
     return str(error) if isinstance(error, RefreshError) else type(error).__name__
 
 
-def refresh(snowflake: Snowflake, connect: Callable = sunbiz_flr.connect, only_look: bool = False, sources: tuple[Source, ...] = SOURCES,
+def refresh(snowflake: Warehouse, connect: Callable = sunbiz_flr.connect, only_look: bool = False, sources: tuple[Source, ...] = SOURCES,
             say: Say = print, pause: Callable[[float], None] = time.sleep) -> list[str]:
     """Bring in every source, one after another. Returns the names of those that failed."""
     failed = []
@@ -233,7 +233,7 @@ def refresh(snowflake: Snowflake, connect: Callable = sunbiz_flr.connect, only_l
                 break
         else:                               # every try ended without an answer
             failed.append(source.name)
-    say(f"FAILED: {', '.join(failed)}" if failed else "Every source is up to date.")
+    say(f"FAILED: {', '.join(failed)}" if failed else "Looked, and changed nothing." if only_look else "Every source is up to date.")
     return failed
 
 
@@ -243,7 +243,7 @@ def main(argv: list[str]) -> int:
         return 2
     import snowflake.connector              # here, so that the tests don't need the driver
     with snowflake.connector.connect(connection_name="datum", role="SYSADMIN", warehouse="DATUM_WH", autocommit=True) as connection:
-        return 1 if refresh(Snowflake(connection), only_look=argv[1] == "look") else 0
+        return 1 if refresh(Warehouse(connection), only_look=argv[1] == "look") else 0
 
 
 if __name__ == "__main__":
