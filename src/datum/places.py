@@ -353,24 +353,31 @@ def same_site(one: Place, other: Place) -> bool:
     return road_on_record(one.street).whole.fits(road_on_record(other.street).whole) and same_town(one, other) and (bool(one.document_number) or alike(one, other))
 
 
-def home_of(place: Place, sites: list[list[Place]]) -> list[Place] | None:
-    """The one of these sites that a record belongs to, or None when it gets a site of its own. Each of them could be its site, so this asks only which.
+def home_of(place: Place, sites: list[list[Place]], beside: list[list[Place]]) -> list[Place] | None:
+    """The one of `sites` that a record belongs to, or None when it gets a site of its own. Each of them could be its site, so this asks only which.
+
+    `beside` is every site of the same company, road and town, those that can't be its site
+    included: another permit already names the shop it would fit best.
 
     A permit often leaves out its unit, and then it fits every unit that one company has at the
     address. Its name says which: the same name first, then a name that begins alike. When units
-    under different names fit it equally well, putting it in one of them would rename that shop,
-    so it stands alone. Units under one name are one business, and it goes to the first.
+    under different names fit it equally well, it stands alone, because a permit gives a site its
+    name and the shop it joined would be gone from the page. Units under one name are one
+    business, and it goes to the first. A record that would not give the site its name, such as
+    a tax account beside a permit, hides nobody and goes to the first too.
     """
     def name(record: Place) -> str:
         return record.name_key.replace(" ", "")
 
-    if len(sites) < 2:
-        return sites[0] if sites else None
+    def begins_alike(records: list[Place]) -> bool:
+        return any(alike(place, record) for record in records)
+
     same = [records for records in sites if any(name(record) == name(place) for record in records)]
-    if same:
-        return same[0]
-    fitting = [records for records in sites if any(alike(place, record) for record in records)] or sites
-    return fitting[0] if len({frozenset(map(name, records)) for records in fitting}) == 1 else None
+    fitting = same or [records for records in sites if begins_alike(records)] or sites
+    if same or not sites or (place.source, place.place_id) > min((record.source, record.place_id) for record in fitting[0]):
+        return fitting[0] if fitting else None
+    rivals = [records for records in beside if begins_alike(records)] or beside
+    return fitting[0] if fitting[0] in rivals and len({frozenset(map(name, records)) for records in rivals}) == 1 else None
 
 
 def merge(places: list[Place]) -> list[Site]:
@@ -386,7 +393,8 @@ def merge(places: list[Place]) -> list[Site]:
         where = road_on_record(place.street)
         name = "" if place.document_number else place.name_key.replace(" ", "")[:4]
         sites = at.setdefault((where.number, where.whole.name or place.street, place.document_number, name), [])
-        home = home_of(place, [records for records in sites if all(same_site(place, record) for record in records)])
+        home = home_of(place, [records for records in sites if all(same_site(place, record) for record in records)],
+                       [records for records in sites if all(same_town(place, record) and where.whole.fits(road_on_record(record.street).whole) for record in records)])
         if home is None:
             sites.append([place])
         else:
