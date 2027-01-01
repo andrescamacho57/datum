@@ -1341,7 +1341,9 @@ unit_tests:
           - {permit_number: S07, store_type_code: '101', store_name: 'RUE MARKET', street: '7 Elm St', city: Tampa, zip5: '33601', county_name: Hillsborough, owner_key: S07, source_file: fdacs_food_permits_2026-12-24.csv.gz}   # a bigger namesake (R42) is new, and another company is at the address: that one does not win by it
           - {permit_number: S08, store_type_code: '101', store_name: 'RUE KITCHEN', street: '8 Elm St', city: Tampa, zip5: '33601', county_name: Hillsborough, owner_key: h8, source_file: fdacs_food_permits_2026-12-24.csv.gz}   # a bigger namesake is new, so R42 takes the company back
           - {permit_number: S09, store_type_code: '101', store_name: 'RUE KITCHEN', street: '9 Elm St', city: Tampa, zip5: '33601', county_name: Hillsborough, owner_key: h8, source_file: fdacs_food_permits_2026-12-24.csv.gz}   # the same holder, and an address settles this account
-          - {permit_number: S10, store_type_code: '101', store_name: 'RUE BISTRO', street: '10 Elm St', city: Tampa, zip5: '33601', county_name: Hillsborough, owner_key: S10, source_file: fdacs_food_permits_2026-12-24.csv.gz}   # the bigger namesake came after the list
+          - {permit_number: S10, store_type_code: '101', store_name: 'RUE BISTRO', street: '10 Elm St', city: Tampa, zip5: '33601', county_name: Hillsborough, owner_key: h10, source_file: fdacs_food_permits_2026-12-24.csv.gz}   # the bigger namesake came after the list
+          - {permit_number: S11, store_type_code: '101', store_name: 'RUE KITCHEN', street: '11 Elm St', city: Tampa, zip5: '33601', county_name: Hillsborough, owner_key: h8, source_file: fdacs_food_permits_2026-12-24.csv.gz}   # no account, and the holder of S08 and S09: one account taken back is enough
+          - {permit_number: S12, store_type_code: '101', store_name: 'RUE BISTRO', street: '12 Elm St', city: Tampa, zip5: '33601', county_name: Hillsborough, owner_key: h10, source_file: fdacs_food_permits_2026-12-24.csv.gz}   # no account, and the holder of S10
       - input: ref('stg_tax_roll__accounts')
         rows:
           - {account_key: W01, county_number: '39', owner_name: 'TANSY HOLDINGS INC', store_name: 'TANSY MARKET LLC', street: '1 ELM ST', city: 'Tampa', zip5: '33601'}
@@ -1398,6 +1400,8 @@ unit_tests:
           - {source_record_id: S08, document_number: G09, link_status: AMBIGUOUS, matched_on: null, link_reason: bigger_namesake}
           - {source_record_id: S09, document_number: G09, link_status: CONFIRMED, matched_on: tax_account, link_reason: tax_account}
           - {source_record_id: S10, document_number: G11, link_status: CONFIRMED, matched_on: tax_account, link_reason: tax_account}
+          - {source_record_id: S11, document_number: G09, link_status: AMBIGUOUS, matched_on: null, link_reason: bigger_namesake}
+          - {source_record_id: S12, document_number: G11, link_status: CONFIRMED, matched_on: permit_owner, link_reason: permit_owner}
 
   - name: tax_account_shop_links_follow_ruling_r43
     description: >
