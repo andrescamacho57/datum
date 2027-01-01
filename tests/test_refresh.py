@@ -288,11 +288,20 @@ def test_an_empty_file_that_the_state_fills_later_is_loaded():
     assert warehouse.loaded()["datum.raw.sunbiz_flr_secured"] == {"20261104flrs.txt.gz": 10}
 
 
-def test_lines_that_end_with_crlf_are_loaded_once():
+@pytest.mark.parametrize("lines_with_crlf", [1, 2])                       # some of them, and all
+def test_lines_that_end_with_crlf_are_loaded_once(lines_with_crlf):
     server, warehouse = FileServer(), FakeSnowflake()
-    server.folders["doc/cor"]["20261009c.txt"] = EVERYTHING["doc/cor"]["20261009c.txt"].replace(b"\n", b"\r\n")
+    server.folders["doc/cor"]["20261009c.txt"] = EVERYTHING["doc/cor"]["20261009c.txt"].replace(b"\n", b"\r\n", lines_with_crlf)
     assert run(server, warehouse)[0] == run(server, warehouse)[0] == []
     assert warehouse.loaded() == ALL_LOADED
+
+
+def test_a_file_that_was_loaded_under_both_its_names_is_reported():
+    server, warehouse = FileServer(), FakeSnowflake()
+    run(server, warehouse)
+    warehouse.tables["datum.raw.sunbiz_cor_daily"] += [("a line", "20261009c.txt")] * 2
+    failed, said, _ = run(server, warehouse)
+    assert failed == ["sunbiz_cor"] and any("are not the 4 lines we loaded" in line for line in said)
 
 
 def test_an_error_of_someone_else_is_logged_by_its_kind_alone():
