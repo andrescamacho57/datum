@@ -259,3 +259,4 @@ pr,leg,risk_tier,tier_set_by,files_changed,lines_added,lines_removed,ai_review,r
 268,,Careful,src/datum/refresh.py,3,611,1,Fresh,3,3,,,none,no,pull request comment,One command brings every new state file into Snowflake. The nits were not counted.
 269,,Careful,src/datum/refresh_build.py,5,263,3,Fresh,2,1,,,none,no,pull request comment,A nightly build fits the credit cap. The nits were not counted.
 270,,Everyday,,3,57,17,Fresh,1,0,3,,none,no,pull request comment,A failed night no longer pays for a second full build.
+271,,Everyday,,4,62,28,Fresh,1,0,2,,answered,no,pull request comment,The study notes of January 1: the review log catches up from 231 to 270.

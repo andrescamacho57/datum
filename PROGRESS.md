@@ -854,31 +854,30 @@ estimate is Dec 28, 2026. It was Dec 25 until Andres asked for local stores in t
 
 1. Correct the home page claims listed in pull request 130.
 2. Compare five reports with their official pages by hand.
-3. Read the five test visits, then stop them (docs/refresh_railway.md).
-4. Speed up chains with many registrations, such as Publix.
-5. Load the state's January lien and trade name lists (decision d51).
-6. Say on the card why a lien closed when its release has no date.
-7. Give the nightly refresh its own tables and its own login.
-8. Build the program that refreshes every source (decision d39).
-9. Publish the finished tables from Railway, in one swap.
-10. Switch on the nightly refresh and its alarm, after a second yes.
-11. Show a closed company as closed within days (the events file).
-12. Check one-word names with a typo and no place typed (question Q114).
-13. Test a model call that picks among the closest companies.
-14. Rank a trade name above an exact name, with a card sentence.
-15. Settle Q161 and Q162, on when one company is shown alone.
-16. Copy seven DBPR license type names into the seed by hand.
-17. Say in the app design brief that a shortlist has a rule group.
-18. Say in both app briefs and the MVP plan which pages may be listed.
-19. Read dotted legal endings such as P.A. and L.L.P. in a name search.
-20. Load a newer DBPR construction file before Aug 31, 2027.
-21. Tag version 0.1.0; refresh README.md and docs/PROJECT_CONTEXT.md.
-22. Check the 11 new draft cases and grow the test set toward 50.
-23. Keep customer outreach running beside the build.
-24. Decide whether a report or address card may print a care-of name.
-25. Revisit question Q145 with the lawyer review.
-26. Keep the secrets hook on in sessions started in a subfolder.
-27. Google Maps listing as a confirmation hint (after launch).
+3. Speed up chains with many registrations, such as Publix.
+4. Load the state's January lien and trade name lists (decision d51).
+5. Say on the card why a lien closed when its release has no date.
+6. Give the nightly refresh its own tables and its own login.
+7. Build the program that refreshes every source (decision d39).
+8. Publish the finished tables from Railway, in one swap.
+9. Switch on the nightly refresh and its alarm, after a second yes.
+10. Show a closed company as closed within days (the events file).
+11. Check one-word names with a typo and no place typed (question Q114).
+12. Test a model call that picks among the closest companies.
+13. Rank a trade name above an exact name, with a card sentence.
+14. Settle Q161 and Q162, on when one company is shown alone.
+15. Copy seven DBPR license type names into the seed by hand.
+16. Say in the app design brief that a shortlist has a rule group.
+17. Say in both app briefs and the MVP plan which pages may be listed.
+18. Read dotted legal endings such as P.A. and L.L.P. in a name search.
+19. Load a newer DBPR construction file before Aug 31, 2027.
+20. Tag version 0.1.0; refresh README.md and docs/PROJECT_CONTEXT.md.
+21. Check the 11 new draft cases and grow the test set toward 50.
+22. Keep customer outreach running beside the build.
+23. Decide whether a report or address card may print a care-of name.
+24. Revisit question Q145 with the lawyer review.
+25. Keep the secrets hook on in sessions started in a subfolder.
+26. Google Maps listing as a confirmation hint (after launch).
 
 Later: a lawyer's review of the questions under "Needs a lawyer before launch", which is no longer a launch
 step because on Dec 10, 2026 Andres decided the MVP needs no paid legal review; and an automatic check of
