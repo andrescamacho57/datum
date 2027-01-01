@@ -244,7 +244,7 @@ So no older site is standing by. When the app is down, the fix is in Railway.
 |---|---|
 | Close it to the public, keep it running | Set `APP_ACCESS_CODE` to a new code and `APP_PUBLIC` to `no`, then deploy. Every page asks for the code again |
 | Stop every model call at once | Remove `ANTHROPIC_API_KEY` and deploy. `APP_MODEL_CALLS_PER_DAY` cannot be 0, so `1` still lets one call a day through |
-| Take it offline | First, in the app service's **Settings** > **Source**, select **Disable** beside "Auto deploys when pushed to GitHub", because the next merge would put the app back online. Then remove the app service's deployment. Postgres keeps running and billing (🟡 about $8 a month at the pace of Dec 24, inside the plan's $20) |
+| Take it offline | First, in the app service's **Settings** > **Source**, select **Disable** beside "Auto deploys when pushed to GitHub", because the next merge would put the app back online. Look at the switch again a day later: on the `refresh` service it was found on again after it had been turned off (`docs/refresh_railway.md`). Then remove the app service's deployment. Postgres keeps running and billing (🟡 about $8 a month at the pace of Dec 24, inside the plan's $20) |
 | Remove it all | Delete the three services, then the records of the three addresses in Cloudflare |
 
 ## What is still open
