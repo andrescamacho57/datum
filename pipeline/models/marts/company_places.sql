@@ -143,7 +143,10 @@ signs as (
 
 parted_signs as (
     -- Each name with the parties it names, for the two macros that judge them.
-    select
+    -- This DISTINCT and the next ones drop no row. They make Snowflake work these
+    -- columns out once. Without them it copies each text into every later use, and
+    -- planning the query took longer than running it.
+    select distinct
         s.*,
         {{ parties_in_front('s.written_name') }}     as front,
         {{ first_party('s.written_name') }}          as first_party,
@@ -157,7 +160,7 @@ parted_signs as (
 own_signs as (
     -- A sign without a legal word can have somebody beside it: UPS STORE 12, JANE DOE.
     -- Then only its first party is judged below, and shown.
-    select
+    select distinct
         s.written_name,
         s.permit_count,
         s.has_legal_word,
@@ -241,7 +244,7 @@ owners as (
 ),
 
 parted_owners as (
-    select
+    select distinct
         o.written_name,
         {{ parties_in_front('o.written_name') }}     as front,
         {{ first_party('o.written_name') }}          as first_party,
@@ -253,7 +256,7 @@ parted_owners as (
 
 own_owners as (
     -- As with a sign, only the first party of a line that names somebody behind it.
-    select
+    select distinct
         o.written_name,
         {{ business_part('o.written_name', 'o.front', 'o.is_registered', 'w.given_names', 'w.store_words') }} as vouched_part,
         iff(o.is_registered or not {{ names_someone('o.parties', 'w.given_names', 'w.store_words') }}, o.written_name, o.first_party) as own_name,
@@ -363,7 +366,7 @@ records as (
 addresses as (
     -- The address of every record, also of those whose name is not shown: a
     -- hidden record's ZIP code can show that two records disagree.
-    select
+    select distinct
         place_id,
         county_name,
         county_name || '|' || {{ exact_street('street') }} as address_key,
