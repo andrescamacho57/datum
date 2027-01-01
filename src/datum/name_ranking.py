@@ -259,22 +259,36 @@ def county_or_town(town: str) -> str:
     return town.removesuffix(" COUNTY") if town != "COUNTY" else ""
 
 
-WRITTEN_OUT_ENDINGS = ("", "LIMITEDLIABILITY", "LIMITEDPARTNERSHIP", "LIMITEDLIABILITYLIMITEDPARTNERSHIP", "PROFESSIONALLIMITEDLIABILITY", "PROFESSIONALASSOCIATION", "INCORPORATION", "CHARTERED")
-# What core_key() leaves of the legal endings that it doesn't know: it takes only the COMPANY off QUILL LIMITED LIABILITY COMPANY.
+LEFT_ENDINGS = (
+    "LIMITED LIABILITY", "LIMITED LIABILTY", "LIMITED LIABLITY", "LTD LIABILITY", "LIMITED PARTNERSHIP", "LIMITED LIABILITY PARTNERSHIP", "LIMITED LIABILITY LIMITED PARTNERSHIP", "GENERAL PARTNERSHIP", "PARTNERSHIP",
+    "L P", "L L P", "L L L P", "LP", "LLP", "LLLP", "GP", "G P", "PROFESSIONAL", "PROFESSIONAL ASSOCIATION", "PROFESSIONAL LIMITED LIABILITY", "PC", "P C", "PSC", "P S C", "SC", "S C", "PLC", "CHARTERED", "CHTD", "NA", "N A",
+    "INCORPORATION", "INCORPORATE", "INCORPORTED", "CORPORATON", "CORPORTION", "CORPORACION", "COMP", "LL", "L L", "LL C", "LCC", "LLCC", "SA", "S A", "C A", "S A S", "AG")
+# What core_key() leaves of the legal endings, because it knows only the common ones: it takes the COMPANY off QUILL LIMITED LIABILITY COMPANY,
+# and nothing off QUILL L.P. Counted over all 3.8 million active names on Jan 1, 2027, slips of the pen included. ASSOCIATION and TRUST
+# are not here: QUILL TRUST is another name than QUILL. Its own list, because LEGAL_ENDINGS is also in the keys of the loaded tables.
+ENDINGS = tuple(kind + a + ending for kind in ("", "CO ", "COMPANY ", "LTD ") for a in ("", "A ") for ending in LEFT_ENDINGS)     # QUILL COMPANY, A LIMITED PARTNERSHIP
+SQUEEZED_ENDINGS = ("", *sorted({ending.replace(" ", "") for ending in ENDINGS}))
 SAME_WORD: dict[str, set[str]] = {}
 for _long, _short in SHORT_WORDS.items():
     SAME_WORD.setdefault(_short, {_short}).add(_long)
-MOST_SPELLINGS = 2000
+MOST_SPELLINGS = 32                                        # of the words. Each is asked for with every ending
+
+
+def without_ending(key: str) -> str:
+    """A core_key() without the endings that core_key() leaves: QUILL ROOFING for QUILL ROOFING L P."""
+    while ending := max((one for one in ENDINGS if key.endswith(" " + one)), key=len, default=""):
+        key = core_key(key.removesuffix(ending))
+    return key
 
 
 def written_as(name: str) -> list[str] | None:
-    """The ways a name can be written without being another name, squeezed: BROS for BROTHERS, an accent or none, a legal ending written out. None when there are too many to ask for."""
+    """The ways a name can be written without being another name, squeezed: BROS for BROTHERS, an accent or none, any legal ending or none. None when there are too many to ask for."""
     found: set[str] = set()
     for written in {name, "".join(letter for letter in unicodedata.normalize("NFKD", name) if not unicodedata.combining(letter))}:
-        ways = [sorted(SAME_WORD.get(short(word), {word})) for word in core_key(written).split()]
+        ways = [sorted(SAME_WORD.get(short(word), {word})) for word in without_ending(core_key(written)).split()]
         if prod(map(len, ways)) > MOST_SPELLINGS:
             return None
-        found |= {"".join(words) + ending for words in product(*ways) for ending in WRITTEN_OUT_ENDINGS}
+        found |= {"".join(words) + ending for words in product(*ways) for ending in SQUEEZED_ENDINGS}
     return sorted(found)
 
 

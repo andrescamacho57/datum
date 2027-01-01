@@ -167,6 +167,13 @@ def test_the_box_lists_five_locations_and_says_how_many_more_there_are():
     assert "Quillix locations in Ocala" in said and "2 more not listed here." in said and wording.BOX_COMPANY_NOTE_MANY in said
 
 
+def test_a_page_with_the_box_does_not_say_that_no_active_company_has_the_name(monkeypatch):
+    monkeypatch.setattr("datum.web.app.only_closed_companies_have", lambda *asked: True)
+    assert "No active company has" not in page()
+    monkeypatch.setattr("datum.web.app.chain_box", lambda *asked: None)
+    assert "No active company has" in page()
+
+
 def test_what_was_typed_is_escaped_and_a_box_that_fails_costs_the_page_nothing(monkeypatch):
     assert "<b>" not in page("<b>Quillix {w} Ocala") and page("{0} Ocala")
     monkeypatch.setattr("datum.web.app.chain_box", lambda *asked: 1 / 0)

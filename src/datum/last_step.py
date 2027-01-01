@@ -20,7 +20,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 
 from datum.name_lookup import core_key
-from datum.name_ranking import FROM_BEFORE, NameLookup, Typed, Weighed, in_order, nobody_active_has, read_fields, row_of, weigh
+from datum.name_ranking import FROM_BEFORE, NameLookup, Typed, Weighed, in_order, nobody_active_has, read_fields, row_of, short, squeezed, weigh, written_as
 from datum.places import Found, Sign, what_fits
 from datum.search import Candidate, Company, TradeName, rank, street_parts
 
@@ -133,16 +133,21 @@ def last_step(search_backend, places_backend, read, business_name: str, city: st
 
 
 def on_a_location(found: Found, business_name: str) -> bool:
-    """True when a location on record goes by the typed name, a store number aside, and its company is active or not settled."""
-    words, closed = sorted(Sign.read(business_name).words), {candidate.company.document_number for candidate in found.pool if candidate.company.status_code == "I"}
+    """True when a location on record goes by the typed name, a store number aside, and its company is active or not settled. Also when that can't be known, because not every location by the name was read."""
+    def sorted_words(words) -> list[str]:
+        return sorted(short(word) for word in words)
+    words, spellings = Sign.read(business_name).words, written_as(" ".join(Sign.read(business_name).words))
+    if spellings is None or not found.all_named:
+        return True
+    closed = {candidate.company.document_number for candidate in found.pool if candidate.company.status_code == "I"}
     sites = [*found.without_a_company, *(site for number, named in found.by_name.items() if number not in closed for site in named)]
-    return any(sorted(record.name_key.split()) == words for site in sites for record in site.records)
+    return any(squeezed(record.name_key) in spellings or sorted_words(record.name_key.split()) == sorted_words(words) for site in sites for record in site.records)
 
 
 def only_closed_companies_have(search_backend, read, business_name: str, city: str, zip_code: str, found: Found, listed: Sequence[Candidate]) -> bool:
     """True when the companies on the list with exactly the typed name are all inactive, there is one at least, and no active company of the whole register has the name (question Q125).
 
-    False without the lookup tables, and when a location goes by the name: a business may be trading under it then.
+    False without the lookup tables, and when a location goes by the name or the locations can't be read: a business may be trading under it then.
     """
     lookup = getattr(search_backend, "name_lookup", None)
     named = {candidate.company.status_code for candidate in listed if core_key(candidate.company.entity_name) == core_key(business_name)}

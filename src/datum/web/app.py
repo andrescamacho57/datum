@@ -622,7 +622,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                     order = last_step(search_backend, places_backend, extracted, business_name, city, zip_code)
                     # Without the lookup tables, or when the step takes too long, the list stays as the steps before it made it.
                     again = order and (lambda ordered: or_else(lambda: order(ordered), Reordered(ordered)))
-                    found_sites = or_else(lambda: with_sites(places_backend, pool, business_name, city, zip_code, street, reorder=again), Found(pool))   # leg N2
+                    found_sites = or_else(lambda: with_sites(places_backend, pool, business_name, city, zip_code, street, reorder=again), Found(pool, all_named=False))   # leg N2
                 short = shortlist(found_sites.pool, city_given=bool(city))
                 if asked:
                     short = listed_only(short)

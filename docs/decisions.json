@@ -592,9 +592,9 @@
   "revisit": "When a month of joint tests has found nothing, or when Andres still finds problems between changes."
  },
  {
-  "id": "d73",
+  "id": "d74",
   "date": "Dec 31, 2026",
-  "decision": "When every company with exactly the typed name is inactive, an active company with a longer name is not put above it for being active, and the order of the list stays as it was. One line stands under the list: \"No active company has the exact name \"Quill Roofing\" in the state's register as of Oct 7, 2026.\" It carries its source, and its day is the day of the state's list. The line shows only when no active company of the whole register has the name, as its registered name, as a trade name or on a location's record, with legal endings, spaces and common short forms such as BROS left aside. In doubt the page says nothing.",
+  "decision": "When every company with exactly the typed name is inactive, an active company with a longer name is not put above it for being active, and the order of the list stays as it was. One line stands under the list: \"No active company has the exact name \"Quill Roofing\" in the state's register as of Oct 7, 2026.\" It carries its source, and its day is the day of the state's list. The line shows only when no active company of the whole register has the name, as its registered name, as a trade name or on a location's record, with legal endings, spaces and common short forms such as BROS left aside. Only the locations that the search has read count, and when it could not read them all the page says nothing. In doubt the page says nothing.",
   "why": "The closed company may be the contractor's real customer, and that is worth knowing. A longer name is probably another company. The list alone can't support the line, because it stops at five companies, so the search asks the table of all active names. The day is in the line because a company registered since then is not in the list. On Dec 31, 2026, at 11:39 PM Eastern, Andres agreed with this recommendation, which answers question Q125.",
   "status": "Approved",
   "revisit": "When someone finds an active company that has the name in the line."

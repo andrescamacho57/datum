@@ -283,9 +283,33 @@ def test_a_location_by_the_typed_name_keeps_the_line_away_unless_it_is_a_closed_
     (row("X1", "QUILL ROOFING", source="t", record_id="G1"), {}, "a registered trade name of a company with another name"),
     (row("X1", "QUILL ROOFING", source="p", record_id="91"), {}, "the name of a location"),
     (row("X1", "QUILL ROOFING OCALA LLC"), {"city": "Ocala"}, "the name as it was typed, with the town in it"),
+    *((row("X1", f"QUILL ROOFING{ending}"), {}, "a legal ending that the search's own list doesn't know") for ending in
+      (", L.P.", " L.L.P.", ", LTD., L.L.L.P.", ", P.C.", " PROFESSIONAL CORPORATION", " COMPANY, A LIMITED PARTNERSHIP", " GENERAL PARTNERSHIP", " CHTD", " LL.C.", " S.A.")),
 ])
 def test_an_active_company_that_may_have_the_typed_name_keeps_the_line_away(held, fields, why):
     assert "No active company has" not in closed_page([held], **fields), why
+
+
+@pytest.mark.parametrize("ending", ["Limited Liability Company", "L.P.", "Professional Corporation", "Incorporation", "Company, a Limited Partnership"])
+def test_an_ending_written_out_in_the_note_hides_no_active_company(ending):
+    """Typed as the closed company writes its name, while the active one has the name with LLC."""
+    closed, typed = company("L20000000001", f"QUILL ROOFING {ending.upper()}", "I"), f"Quill Roofing {ending}"
+    assert "No active company has the exact name" in page(FakeNameLookup([]), [closed], business_name=typed).text
+    assert "No active company has" not in page(FakeNameLookup([row("X1", "QUILL ROOFING LLC")]), [closed], business_name=typed).text
+
+
+def test_a_location_s_name_is_compared_in_its_other_spellings_too():
+    for name, typed in (("QUILLROOFING", "Quill Roofing"), ("QUILL BROTHERS ROOFING", "Quill Bros Roofing"), ("ROOFING QUILL BROTHERS #7", "Quill Bros Roofing")):
+        closed = company("L20000000001", f"{typed.upper()} LLC", "I")
+        assert step.on_a_location(Found(rank([closed], typed), without_a_company=with_sites(FakePlaces([place("91", name)], [], MIDDLES), [], name, "", "").without_a_company), typed), name
+
+
+def test_the_line_is_not_shown_when_the_locations_could_not_all_be_read(monkeypatch):
+    assert CLOSED_LINE in closed_page()
+    monkeypatch.setattr(web, "with_sites", lambda *asked, **more: 1 / 0)
+    text = closed_page()
+    assert "QUILL ROOFING LLC" in text and "No active company has" not in text
+    assert step.on_a_location(Found([], all_named=False), "Quill Roofing")
 
 
 def test_the_line_says_nothing_when_it_cannot_know():

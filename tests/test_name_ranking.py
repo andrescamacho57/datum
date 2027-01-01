@@ -380,3 +380,14 @@ def test_a_name_is_written_in_the_ways_that_are_still_that_name():
     ways = ranking.written_as("Quill Brothers' Peña Roofing, LLC")
     assert {"QUILLBROSPENAROOFING", "QUILLBROTHERSPENAROOFING", "QUILLBROSPENAROOFINGLIMITEDLIABILITY"} <= set(ways)
     assert "QUILLPENAROOFING" not in ways and ranking.written_as("Services " * 12) is None        # 4 ** 12 spellings are not asked for
+    assert "QUILLFERN" in ranking.written_as("Quill Fern Co., a Limited Liability Company") and "LP" in ranking.written_as("L.P.")      # a name that is only an ending stays
+
+
+def test_the_names_to_look_for_are_one_value_of_the_question():
+    class Answer(Connection):
+        def fetchone(self):
+            return (True,)
+    conn = Answer()
+    assert PostgresNameLookup(conn).any_named(["QUILL'FERN", "QUILLFERNLP"]) is True
+    [(sql, values)] = conn.asked
+    assert "squeezed = any(%s)" in sql and values == (["QUILL'FERN", "QUILLFERNLP"],)

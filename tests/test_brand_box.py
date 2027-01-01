@@ -123,6 +123,13 @@ def report_links(client, html):
     return [link for page in pages for link in re.findall(r'href="(/company/\w+\?from=[^"]*at=b\d+)"', page)]
 
 
+def test_a_page_with_the_box_does_not_say_that_no_active_company_has_the_name(monkeypatch):
+    monkeypatch.setattr(web, "only_closed_companies_have", lambda *asked: True)
+    assert "No active company has" not in page().text
+    monkeypatch.setattr(web, "brand_box", lambda *given: None)
+    assert "No active company has" in page().text
+
+
 def test_the_page_shows_the_box_above_the_list_and_the_list_keeps_its_order(monkeypatch):
     shown = page()
     text = words(shown.text)
