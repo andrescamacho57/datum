@@ -391,7 +391,9 @@ def test_a_strange_note_does_not_keep_the_server_busy(typed):
     """The wide letters are not in core_key(), so the name can still be a closed company's. Twenty of them took 20 seconds on Jan 1, 2027."""
     started = time.monotonic()
     assert ranking.written_as(typed) is None or " " not in typed[6:]
-    ranking.written_as("Quill " + "LLLP " * (MOST_WORDS - 2) + "NEW")
+    for word in ("LLLP", "PROFELLLLLLLL", "PAPA", "SAS", "L L C", "INC", "PARTNERSHIP", "A", "FLORIDA", "US", "COCO", *ranking.SHORT_ENDINGS.split("|")):
+        ranking.written_as("Quill " + f"{word} " * (MOST_WORDS - 2) + "NEW")
+        ranking.written_as("Quill Fern" + f" {word}" * (ranking.MOST_ENDING_WORDS - 2) + " NEW")
     assert time.monotonic() - started < 2
 
 
