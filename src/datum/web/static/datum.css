@@ -458,6 +458,7 @@ article h2 a, article h3 a, .site-company > a { display: inline-block; padding-b
 .at-a-glance > div { padding-block: var(--space-2); border-bottom: 1px solid var(--rule); }
 .at-a-glance dt { color: var(--muted); font-size: var(--text-sm); }
 .at-a-glance dd { margin: 0; font-weight: 500; }
+.at-a-glance .detail { display: block; color: var(--muted); font-weight: 400; }
 .chain-box { margin-bottom: var(--space-5); }
 .chain-box h2, .list-heading { margin: var(--space-4) 0 var(--space-2); font-size: var(--text-lg); }
 .chain-box .note { margin-top: var(--space-2); }
