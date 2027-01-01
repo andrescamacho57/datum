@@ -541,6 +541,7 @@ unit_tests:
       - input: ref('int_federal_lien_streets')
         rows:
           - {source_record_id: L1, document_number: T41, link_status: CONFIRMED, is_other_number: true}
+          - {source_record_id: L1, document_number: T41, link_status: AMBIGUOUS, is_other_number: false}   # another debtor that only may be T41: no second flag, and no word about it
           - {source_record_id: L1, document_number: T42, link_status: CONFIRMED, is_other_number: false}
       - input: ref('int_federal_liens_status')
         rows:
