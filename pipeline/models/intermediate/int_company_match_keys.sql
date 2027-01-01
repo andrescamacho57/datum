@@ -11,6 +11,9 @@
 --   match_key   the simplified name minus one trailing legal suffix:
 --               "ACME, L.L.C." and "ACME INC" both become "ACME"
 --   zip5        the 5-digit ZIP code of the principal address
+--   street_number_1, street_number_2
+--               the number each line of that address begins with, or NULL.
+--               Only the federal liens compare it (ruling R45)
 --   match_key_company_count
 --               how many companies, of ANY status, share that match key
 --
@@ -33,6 +36,8 @@ with companies as (
     select
         document_number,                             -- the state's ID for the company
         name_key,                                    -- the simplified name: capitals, punctuation turned into spaces
+        principal_address_1,                         -- the two lines of the principal address. Only their numbers leave this model
+        principal_address_2,
         principal_zip,                               -- ZIP code as filed: 5 digits, or ZIP+4
         status_code,                                 -- A = active, I = inactive
         file_date                                    -- the company's filing date on Sunbiz (ruling R2 compares records with it)
@@ -59,6 +64,9 @@ keyed as (
         -- foreign postal code becomes NULL: "no ZIP code" must never equal
         -- another "no ZIP code". (A case with no else returns NULL.)
 
+        {{ house_number('principal_address_1') }}    as street_number_1,
+        {{ house_number('principal_address_2') }}    as street_number_2,
+
         status_code,
         file_date
     from companies
@@ -70,6 +78,8 @@ select
     name_key,
     match_key,
     zip5,
+    street_number_1,
+    street_number_2,
     status_code,
     file_date,
     count(*) over (partition by match_key)           as match_key_company_count

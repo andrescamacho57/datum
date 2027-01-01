@@ -8,9 +8,11 @@ from dataclasses import replace
 
 import pytest
 
+import report_fixtures as fx
 from datum import wording
 from datum.location_page import companies_for, uses_the_brand
 from datum.places import FakePlaces
+from datum.report_builder import LicenseRow
 from test_brand_box import AT_NORTH, AT_SOUTH, ALL, NOBODY, NORTH, OTHER, SOUTH, box
 from test_chain_box import trade_name
 from test_places import MIDDLES, company, found_for
@@ -131,7 +133,7 @@ def test_each_sentence_about_a_tie_links_the_record_it_comes_from():
 
 def test_a_company_that_gave_another_zip_code_of_the_town_shows_it():
     text, _ = cards(pages(companies=(*ALL, replace(LOCAL, principal_zip="32256-1234")))[2][2])[0]
-    assert "Gave the state 30 Invented Avenue in this town, with ZIP code 32256, as its principal address." in text and wording.LOCATION_WHY_ADDRESS not in text
+    assert "Gave the state 30 Invented Avenue in this town, with ZIP code 32256, as its principal address. Datum did not compare the suite or unit." in text and wording.LOCATION_WHY_ADDRESS not in text
     more = [*PLACES, replace(NOBODY, place_id="tax-3", source="tax_roll", zip5=None)]      # a second record of the shop, without a ZIP code
     north = replace(LOCAL, principal_zip="32256", principal_address_1="30 N INVENTED AVE")
     text, _ = cards(pages(companies=(*ALL, north), places=more)[2][2])[0]
@@ -140,9 +142,41 @@ def test_a_company_that_gave_another_zip_code_of_the_town_shows_it():
     assert wording.LOCATION_WHY_ADDRESS in cards(pages(companies=(*ALL, north), places=both)[2][2])[0][0]
 
 
+@pytest.mark.parametrize("lines", [("10 INVENTED AVE STE 8", None), ("10 INVENTED AVE", "SUITE 8"), ("10 INVENTED AVE BLDG 4 STE 8", None), ("10-20 INVENTED AVE", None), ("10 INVENTED AVE", None)])
+def test_the_page_of_a_unit_says_that_only_the_street_of_a_company_was_compared(lines):
+    """Suite 8 is not unit 4, and the page said that the company there gave "this address". No unit is read out of the company's line: building 4 and the 20 of 10-20 are none."""
+    the_list, made = pages(companies=(*ALL, replace(LOCAL, principal_address_1=lines[0], principal_address_2=lines[1])), places=[replace(AT_NORTH, unit="4"), AT_SOUTH, NOBODY])[1:]
+    assert "see what the records say about its company" in the_list and "companies on record for it" not in the_list
+    page = made[1]
+    assert '<h1 class="company">10 Invented Ave Unit 4</h1>' in page.text
+    assert "Gave the state this street address as its principal address. Datum did not compare the suite or unit." in cards(page)[0][0]
+    assert "The companies on record at this street address" in page.text and "state this address" not in page.text and "for this location<" not in page.text
+
+
 def test_a_card_shows_the_registration_the_liens_and_what_was_not_checked():
     text, _ = cards(pages()[2][0])[0]
     assert re.search(wording.GLANCE_REGISTRATION + r", as of \w+ \d+, \d{4} Active", text) and re.search(wording.GLANCE_LIENS + r"[^.]* (None|\d)", text) and wording.HEADING_NOT_CHECKED in text
+
+
+def rows(html, kind):
+    """The facts of a list of them, each as (its name, what it says), without the day."""
+    listed = re.search(rf'<{kind}>(.*?)</dl>', html, re.DOTALL).group(1)
+    return [(words(name).split(" as of ")[0].rstrip(","), words(said)) for name, said in re.findall(r"<dt>(.*?)</dt><dd>(.*?)</dd>", listed, re.DOTALL)]
+
+
+def test_a_card_says_everything_that_the_first_screen_of_the_report_says():
+    """An inactive license stood on the report and not here, and a card that names only the active one reads as the whole story."""
+    flags = {flag.flag_type: flag for flag in fx.load_flags()}
+    lien, inactive = (replace(flags[kind], document_number=SOUTH.document_number) for kind in ("federal_tax_lien", "dbpr_license_inactive"))
+    license_row = LicenseRow("CCC9900001", "CCC", "Certified Roofing Contractor", "current, active", fx.BUILT_ON.replace(year=fx.BUILT_ON.year + 1), inactive.source_url, "Florida DBPR license CCC9900001", inactive.fetched_at, False)
+    liens = [replace(lien, source_record_id=f"26FLR000000{at}", citation=f"Lien 26FLR000000{at}", status="open") for at in (1, 2)]
+    for of_company, details in (([*liens, inactive], ["Newest", "1 license, inactive"]), ([liens[0]], ["Filed"]), ([inactive], ["1 license, inactive"]), ([], [])):
+        client, _, made = pages(flags=of_company, report_trade_names={"licenses": {SOUTH.document_number: [license_row]}})
+        here = rows(made[0].text, 'dl class="at-a-glance"')
+        report = client.get(re.search(r'href="(/company/[^"]+)"', made[0].text).group(1).replace("&amp;", "&"))
+        assert here == rows(report.text, r'section class="summary">\s*<dl')
+        text = " ".join(said for _, said in here)
+        assert "1 roofing license, current and active" in text and all(detail in text for detail in details)
 
 
 def test_the_trade_name_of_a_local_company_stands_on_its_card():
