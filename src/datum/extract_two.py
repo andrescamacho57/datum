@@ -26,11 +26,14 @@ SITE = re.compile(r"""\b(?:
     | (?:job|project)\s*: | lugar\s+de(?:l)?\s+trabajo | sitio\s+de(?:l)?\s+trabajo | direcci[oó]n\s+del?\s+trabajo | trabajo\s+(?:es\s+)?en\b | (?:la\s+)?obra\s*(?::|es\b|en\b|est[aá]\b)
     )""", re.IGNORECASE | re.VERBOSE)
 BILL_SOMEBODY = re.compile(r"(?:[.;\n]\s*bill|(?:^|[.,;\n]\s*)please\s+bill|(?:^|[.;,\n]\s*)(?:please\s+)?invoice)\s+(?!to\b)\w", re.IGNORECASE)   # "Job site: 5840 Fern Rd. Bill Quil Fern Company". Never the first word of a note or one behind a comma, where Bill is more often a name: "Bill Reyes Roofing, job site in Ocala"
-BILL_A_COMPANY = re.compile(r"^\s*bill\s(?!\s*to\b)[^.,;:\n]*(?:,\s*)?\b(?:l\.?l\.?c|inc|corp|corporation|company|co|ltd|l\.?p)\b\.?\s*[.;\n]\s*(?:the\s+)?[^\W\d][^:.;\n]*?(?:\s+(?:is|at)|\s*:)\s*(?=[^\W\d])", re.IGNORECASE)
+BILL_A_COMPANY = re.compile(r"^\s*bill\s(?!\s*to\b)[^.,;:\n]*(?:,\s*)?\b(?:p?l\.?l\.?c|inc|corp|corporation|company|co|ltd|l\.?p)\b\.?\s*[.;\n]\s*(?:the\s+)?[^\W\d][^:.;\n]*?(?:\s+(?:is|at)|\s*:)\s*(?=[^\W\d])", re.IGNORECASE)
 # As the first word of a note, Bill is a first name too. So there it needs a legal ending, a new sentence, and a place that begins with a word: "Bill Quil Fern LLC. Job site: Pebble Cafe", and not "Bill Reyes Roofing LLC. Job site: 5840 Fern Rd", which names one business.
-WORK_AT = re.compile(r"""(?:^|[.,;\n])\s*(?:(?!bill|invoice|factura)[\w/&-]+\s+){0,2}(?:repairs?|install(?:ation|ing)?|remodel(?:ing)?|renovations?|replacement|maintenance|inspection|delivery|cleaning
-    |painting|roofing|plumbing|electrical|re-?roof)\s+at\b | (?:^|[.,;\n])\s*(?:reparaci[oó]n|instalaci[oó]n|remodelaci[oó]n|mantenimiento|limpieza|pintura|plomer[ií]a)\s+(?:[\w/&-]+\s+){0,2}en\b""", re.IGNORECASE | re.VERBOSE)
-# The kind of work and where it is, at the start of a sentence or behind a comma: "Repair at Pebble Cafe". Behind a name it is the name: "Bill to Quil Fern Roofing at 12 Oak Ave".
+WORK_AT = re.compile(r"""(?:^|[.,;\n])\s*(?:
+      (?:(?:roof|ac|a/c|hvac|water\s+heater|pipe|leak|window|door|floor|kitchen|bath(?:room)?|drywall|tile|fence|electrical|plumbing)\s+)?(?:repairs?|install(?:ation|ing)?|remodel(?:ing)?|renovations?|replacement|inspection)\s+at
+    | (?:maintenance|delivery|cleaning|painting|roofing|plumbing|electrical|re-?roof)(?:\s+work)?\s+at
+    | (?:reparaci[oó]n|instalaci[oó]n|remodelaci[oó]n|mantenimiento|limpieza|pintura|plomer[ií]a)(?:\s+del?\s+(?:la\s+)?[\w/-]+)?\s+en
+    )\b""", re.IGNORECASE | re.VERBOSE)
+# The kind of work and where it is, at the start of a sentence or behind a comma: "Roof repair at Pebble Cafe". Any other word before it makes it a name: "Bill to St. Augustine Roofing at 12 Oak Ave".
 
 PROMPT = """A contractor's note names the business that pays for a job (payer) and the place of the job (job_site), in English or Spanish.
 Return ONLY what the note says. Never invent a legal company name, and never move a word from one part to the other.
