@@ -35,6 +35,20 @@ Let it run for five nights, and then remove the schedule: **Settings** > **Deplo
 
 Railway skips a run when the one before it is still going ✅, so the program has to end by itself. It gives each publisher five minutes at most, which makes about 20 minutes the longest run.
 
+## The refresh's own login to Snowflake
+
+The nightly refresh loads files into Snowflake and builds tables there, so it needs a way in. It has a login of its own, which Andres approved on Jan 1, 2027 (decision d77). `snowflake/34_refresh_login.sql` makes it, and says what it can do and what someone with a stolen key could do. In short: it can read the raw tables and add rows to them, it builds the live tables in the schemas that start with `PROD_`, and it can't change the spending cap, the users or the development tables.
+
+1. On the Mac, once: `snow sql -c datum -f snowflake/34_refresh_login.sql`. The login then exists and has no key, so nobody can use it.
+2. Andres runs `bash scripts/make_refresh_key.sh` on the Mac. It gives Snowflake the public half of a new key and puts the private half on the clipboard. Nothing shows it and no file keeps it.
+3. Andres pastes it on Railway: the service `refresh` > **Variables** > **New Variable**, with the name `DBT_ENV_SECRET_SNOWFLAKE_KEY`. dbt hides the value of a variable whose name starts this way in its own messages ✅ (https://docs.getdbt.com/reference/dbt-jinja-functions/env_var).
+4. A second variable, `DATUM_SNOWFLAKE_ACCOUNT`, holds the account's name, which step 2 printed. It is no secret, and it stays out of this public repo all the same.
+5. In the menu of the key's row choose **Seal**. Railway then never shows the value again, and it can't be unsealed ✅ (https://docs.railway.com/variables).
+
+**To change the key**, do steps 2, 3 and 5 again. The old key stops working in step 2. **To lock the login at once**, run the line at the top of script 34 that disables it.
+
+Not done: Snowflake can also refuse a key that comes from another address than Railway's. That needs an address on Railway that stays the same, which the service does not have yet.
+
 ## How a run ends
 
 A publisher that does not answer is a result, so the program ends without an error and the log names the publisher. Railway tells GitHub about a run that ends with an error as if a release had failed. The first run did that, and the live check raised a false alarm about the web app (issue 166). The second run had the same publisher missing and ended without an error, and GitHub got no new status ✅.

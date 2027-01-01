@@ -614,5 +614,13 @@
   "why": "The bug hunt of Dec 30, 2026 found that the state was never read. Datum covers Florida, so a typed city nearly always means the one in Florida. The cost is one more look for someone who types Atlanta and means Georgia. Andres agreed on Jan 1, 2027, at 1:08 AM Eastern, on a card with pictures of both pages.",
   "status": "Approved",
   "revisit": "When Datum covers a second state, or when contractors often type a city outside Florida."
+ },
+ {
+  "id": "d77",
+  "date": "Jan 1, 2027",
+  "decision": "The nightly refresh (decision d39) gets a login of its own in Snowflake, with a key of its own. It may use the warehouse datum_wh, read the raw tables, add rows to the ones it loads, and build the live tables in the PROD_ schemas. It may delete no raw row, and it can't touch the development tables, the spending cap, the users or the settings. It has no password and can't sign in to Snowflake's website. Andres makes the key with one command and pastes it into Railway, and no file and no log holds it.",
+  "why": "The refresh runs on Railway, outside the Mac. The key that the Mac uses can change everything in the account, so a copy of it on Railway would be a much bigger loss if it got out. Railway offers a running service no way in without a key. Andres agreed on Jan 1, 2027, on a card with a picture of what the login can and can't do. That yes does not cover switching the refresh on or putting new data on the live site.",
+  "status": "Approved",
+  "revisit": "When Railway offers a login without a stored key, or when the refresh has to write a table that is not on the list in snowflake/34_refresh_login.sql."
  }
 ]
