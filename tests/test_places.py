@@ -238,6 +238,16 @@ def test_a_permit_without_a_unit_goes_to_the_shop_with_its_name_and_never_rename
             assert all(names(merge(list(order))) == shops for order in permutations(records))
 
 
+@pytest.mark.parametrize("unit, permits, shops", [
+    ("QUILL FERN SMOKE", ["OSPREY NAILS", "QUILL FERN SMOKE"], [("OSPREY NAILS",), ("QUILL FERN SMOKE",) * 2]), ("QUILL FERN LIQUOR", ["QUILL FERN", "QUILL FERN LIQUOR"], [("QUILL FERN",), ("QUILL FERN LIQUOR",) * 2]),
+    ("QUILL FERN SMOKE", ["OSPREY NAILS", "QUILL FERN"], [("OSPREY NAILS",), ("QUILL FERN", "QUILL FERN SMOKE")]), ("QUILL FERN #1", ["QUILL FERN #2", "QUILL FERN # 001"], [("QUILL FERN # 001", "QUILL FERN #1"), ("QUILL FERN #2",)]),
+    ("HOLDINGS", ["OSPREY NAILS", "QUILL FERN SMOKE"], [("HOLDINGS",), ("OSPREY NAILS",), ("QUILL FERN SMOKE",)]), ("HOLDINGS", ["OSPREY NAILS"], [("OSPREY NAILS", "HOLDINGS")])])
+def test_the_one_unit_at_an_address_goes_to_the_permit_that_fits_it_best_and_to_none_of_two_that_fit_it_equally(unit, permits, shops):
+    for numbers in permutations(range(len(permits))):
+        records = [place("tax1", unit, "T1", unit="4")] + [place(f"p{number}", name, "T1") for number, name in zip(numbers, permits)]
+        assert all(names(merge(list(order))) == shops for order in permutations(records))
+
+
 def test_a_permit_is_not_kept_apart_by_a_shop_in_another_town_and_an_account_without_a_unit_hides_nobody():
     here = place("tax1", "HOLDINGS", "T1", unit="2")
     assert names(merge([place("p1", "QUILL FERN", "T1"), here, replace(here, place_id="tax2", place_name="OSPREY", name_key="OSPREY", city="TAMPA", zip5="33601")])) == [("OSPREY",), ("QUILL FERN", "HOLDINGS")]
