@@ -7,16 +7,19 @@ knows the statements that the refresh sends. A statement it doesn't know fails t
 Run from ~/datum:  pytest tests/test_refresh.py
 """
 
-import csv
+import contextlib
+import copy
 import gzip
 import hashlib
 import re
+from collections import Counter
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from datum.refresh import MANIFEST_TABLE, SOURCES, Warehouse, refresh
+from datum.manifest import COLUMNS
+from datum.refresh import MANIFEST_TABLE, SOURCES, refresh
 
 FIXTURES = Path(__file__).parent / "fixtures"
 FLR, FIC, COR = FIXTURES / "sunbiz_flr", FIXTURES / "sunbiz_fic", FIXTURES / "sunbiz_cor"
@@ -51,7 +54,7 @@ class FileServer:
         return SimpleNamespace(settimeout=lambda seconds: None)
 
     def listdir_attr(self, folder):
-        return [SimpleNamespace(filename=name) for name in self.folders[folder]]
+        return [SimpleNamespace(filename=name, st_size=len(content)) for name, content in self.folders[folder].items()]
 
     def get(self, address, path):
         folder, name = address.rsplit("/", 1)
@@ -63,53 +66,68 @@ class FileServer:
 
 
 class FakeSnowflake:
-    """Snowflake's connection, as far as the refresh uses it: PUT, LIST, COPY and a transaction."""
+    """Snowflake, as far as the refresh uses it. open() gives a connection, and closing that takes back an open transaction.
 
-    def __init__(self):
-        self.stages, self.tables, self.statements = {}, {}, []
-        self.loses_a_row_of = self.fails_at = None
-        self.before = None                                    # the tables as they were at BEGIN
+    Like the real one, COPY remembers a version of a file that it loaded and passes over it, and BEGIN is ignored while
+    a transaction is open. Whether that memory survives a ROLLBACK is not documented, so the tests can choose.
+    """
+
+    def __init__(self, memory_survives_rollback=False):
+        self.stages, self.tables, self.remembered, self.statements = {}, {}, set(), []
+        self.memory_survives_rollback = memory_survives_rollback
+        self.uploads = 0
+        self.loses_a_row_of = self.passes_over = None
+        self.fails_at = ()
+        self.before = None                                    # the tables and the memory as they were at BEGIN
+
+    def open(self):
+        return self
 
     def cursor(self):
-        return self
+        return contextlib.nullcontext(self)
 
     def __enter__(self):
         return self
 
     def __exit__(self, *error):
-        pass
+        self.take_back()                                      # the connection closes
 
-    def execute(self, statement):
+    def take_back(self):
+        if self.before is not None:
+            self.tables, remembered = self.before
+            self.remembered = self.remembered if self.memory_survives_rollback else remembered
+            self.before = None
+
+    def execute(self, statement, values=None):
         self.statements.append(statement)
-        if self.fails_at and self.fails_at in statement:
+        if any(part in statement for part in self.fails_at):
             raise ValueError("error near: ACME ROOFING LLC")
-        self.description, self.rows = [("status",)], []
+        self.rows = []
         if statement == "BEGIN":
-            self.before = {table: dict(files) for table, files in self.tables.items()}
+            self.before = self.before or (copy.deepcopy(self.tables), set(self.remembered))
         elif statement == "ROLLBACK":
-            self.tables = self.before
+            self.take_back()
         elif statement == "COMMIT":
             self.before = None
-        elif match := re.fullmatch(r"LIST (@\S+)", statement):
-            stage = match[1]
-            self.description = [("name",), ("size",)]
-            self.rows = [(f"{stage.rsplit('.', 1)[-1]}/{name}", 1) for name in self.stages.get(stage, {})]
-        elif match := re.fullmatch(r"PUT 'file://(\S+)' (@\S+) AUTO_COMPRESS=TRUE OVERWRITE=FALSE", statement):
-            path, stage = Path(match[1]), self.stages.setdefault(match[2], {})
-            self.rows = [("SKIPPED" if f"{path.name}.gz" in stage else "UPLOADED",)]
-            stage.setdefault(f"{path.name}.gz", gzip.compress(path.read_bytes()))
-        elif match := re.fullmatch(r"COPY INTO (\S+) FROM \(SELECT .+ FROM (@\S+)\) ON_ERROR = ABORT_STATEMENT", statement):
+        elif match := re.fullmatch(r"PUT 'file://(\S+)' (@\S+) AUTO_COMPRESS=TRUE OVERWRITE=TRUE", statement):
+            self.uploads += 1                                 # a new version, also of a name that is there
+            self.stages.setdefault(match[2], {})[f"{Path(match[1]).name}.gz"] = (self.uploads, gzip.compress(Path(match[1]).read_bytes()))
+        elif match := re.fullmatch(r"COPY INTO (\S+) FROM \(SELECT \$1, METADATA\$FILENAME, CURRENT_TIMESTAMP\(\) FROM (@\S+)\) FILES = \((.+)\) ON_ERROR = ABORT_STATEMENT", statement):
             assert self.before is not None, "COPY outside a transaction"
-            table = self.tables.setdefault(match[1], {})
-            new = {name: content for name, content in self.stages.get(match[2], {}).items() if name not in table}
-            self.description = [("file",), ("status",), ("rows_loaded",)]
-            for name, content in new.items():
-                table[name] = gzip.decompress(content).decode("latin-1").splitlines()
-                if name == self.loses_a_row_of:
-                    table[name].pop()
-                self.rows.append((f"{match[2].rsplit('.', 1)[-1]}/{name}", "LOADED", len(table[name])))
-            if not new:
-                self.description, self.rows = [("status",)], [("Copy executed with 0 files processed.",)]
+            for name in match[3].replace("'", "").split(", "):
+                version, content = self.stages[match[2]][name]
+                if (match[1], name, version) not in self.remembered and name != self.passes_over:
+                    self.remembered.add((match[1], name, version))
+                    lines = [(line, name) for line in gzip.decompress(content).decode("latin-1").splitlines()]
+                    self.tables.setdefault(match[1], []).extend(lines[1:] if name == self.loses_a_row_of else lines)
+        elif match := re.fullmatch(r"SELECT source_file, COUNT\(\*\) FROM (\S+) WHERE source_file IN \((.+)\) GROUP BY source_file", statement):
+            wanted = match[2].replace("'", "").split(", ")
+            self.rows = list(Counter(name for _, name in self.tables.get(match[1], []) if name in wanted).items())
+        elif statement == f"SELECT file_name, size_bytes FROM {MANIFEST_TABLE} WHERE source = %s":
+            self.rows = [(row[1], row[4]) for row in self.tables.get(MANIFEST_TABLE, []) if row[0] == values[0]]
+        elif statement.startswith(f"INSERT INTO {MANIFEST_TABLE} VALUES (%s, "):
+            assert statement.count("%s") == len(values)
+            self.tables.setdefault(MANIFEST_TABLE, []).extend(zip(*[iter(values)] * len(COLUMNS)))
         else:
             raise AssertionError(f"the stand-in doesn't know: {statement}")
 
@@ -117,12 +135,17 @@ class FakeSnowflake:
         return self.rows
 
     def loaded(self):
-        return {table: {name: len(rows) for name, rows in files.items()} for table, files in self.tables.items() if table != MANIFEST_TABLE and files}
+        """Rows per file in each raw table, from committed transactions alone."""
+        assert self.before is None, "a transaction is still open"
+        return {table: dict(Counter(name for _, name in rows)) for table, rows in self.tables.items() if table != MANIFEST_TABLE and rows}
+
+    def manifest(self):
+        return [dict(zip(COLUMNS, row)) for row in self.tables.get(MANIFEST_TABLE, [])]
 
 
 def run(server, warehouse, **settings):
     said, waits = [], []
-    failed = refresh(Warehouse(warehouse), connect=server.connect, say=said.append, pause=waits.append, **settings)
+    failed = refresh(warehouse.open, connect=server.connect, say=said.append, pause=waits.append, **settings)
     return failed, said, waits
 
 
@@ -131,7 +154,6 @@ ALL_LOADED = {
     "datum.raw.sunbiz_flr_filings": {"20261104flrf.txt.gz": 42},
     "datum.raw.sunbiz_flr_debtors": {"20261104flrd.txt.gz": 10},
     "datum.raw.sunbiz_flr_events": {"20261104flre.txt.gz": 29},
-    "datum.raw.sunbiz_flr_secured": {"20261104flrs.txt.gz": 0},
     "datum.raw.sunbiz_fic_filings": {"20261104f.txt.gz": 6},
     "datum.raw.sunbiz_fic_events": {"20261104fe.txt.gz": 4},
 }
@@ -144,7 +166,7 @@ def test_every_new_file_is_loaded_with_its_address_time_and_checksum():
     assert warehouse.loaded() == ALL_LOADED
     assert server.closed == server.connections == 3                       # one connection per source, always closed
 
-    rows = [row for lines in warehouse.tables[MANIFEST_TABLE].values() for row in csv.DictReader(lines)]
+    rows = warehouse.manifest()                                           # also of the empty file, or it would be fetched every night
     by_name = {row["file_name"]: row for row in rows}
     assert len(rows) == len(by_name) == 7
     lien = by_name["20261104flrf.txt"]
@@ -152,15 +174,6 @@ def test_every_new_file_is_loaded_with_its_address_time_and_checksum():
     assert lien["source_url"] == "sftp://sftp.floridados.gov/doc/flr/filings/20261104flrf.txt"
     assert lien["sha256"] == hashlib.sha256(EVERYTHING["doc/flr/filings"]["20261104flrf.txt"]).hexdigest()
     assert re.fullmatch(r"20\d\d-\d\d-\d\dT\d\d:\d\d:\d\dZ", lien["fetched_at_utc"]) and lien["is_approximate"] == "false"
-
-
-def test_a_manifest_row_is_on_its_stage_before_the_file_it_describes():
-    warehouse = FakeSnowflake()
-    run(FileServer(), warehouse)
-    puts = [statement.split("' @datum.raw.")[1].split("_stage")[0] for statement in warehouse.statements if statement.startswith("PUT")]
-    assert puts == ["fetch_manifest", "sunbiz",
-                    "fetch_manifest", "sunbiz_flr_debtors", "sunbiz_flr_events", "sunbiz_flr_filings", "sunbiz_flr_secured",
-                    "fetch_manifest", "sunbiz_fic_filings", "sunbiz_fic_events"]
 
 
 def test_a_second_run_fetches_and_loads_nothing():
@@ -194,30 +207,71 @@ def test_a_broken_file_stops_its_source_before_anything_of_it_is_landed_and_no_o
     assert warehouse.loaded() == ALL_LOADED
 
 
-def test_a_file_that_loads_with_a_row_missing_takes_the_whole_source_back():
-    warehouse = FakeSnowflake()
+@pytest.mark.parametrize("memory_survives_rollback", [False, True])
+def test_a_file_that_loads_with_a_row_missing_takes_its_source_back_every_night_until_it_is_right(memory_survives_rollback):
+    server, warehouse = FileServer(), FakeSnowflake(memory_survives_rollback)
     warehouse.loses_a_row_of = "20261104flre.txt.gz"
-    failed, said, _ = run(FileServer(), warehouse)
-    assert failed == ["sunbiz_flr"]
-    assert not any("flr" in table for table in warehouse.loaded())
-    assert "sunbiz_flr: 20261104flre.txt has 29 lines and 28 rows were loaded" in said
+    for _ in range(2):
+        failed, said, _ = run(server, warehouse)
+        assert failed == ["sunbiz_flr"]
+        assert not any("flr" in table for table in warehouse.loaded())
+        assert not any(row["source"] == "sunbiz_flr" for row in warehouse.manifest())
+        assert "sunbiz_flr: 20261104flre.txt has 29 lines and 28 rows in its table" in said
+        assert warehouse.statements.count("ROLLBACK") == warehouse.statements.count("BEGIN") - warehouse.statements.count("COMMIT") > 0   # at once, and not only when the connection closes
+
+    warehouse.loses_a_row_of = None
+    assert run(server, warehouse)[0] == []
+    assert warehouse.loaded() == ALL_LOADED
 
 
-def test_a_run_that_stopped_after_landing_is_finished_by_the_next_one():
+@pytest.mark.parametrize("stops_at", ["PUT", "COPY INTO datum.raw.sunbiz_flr_debtors", "INSERT INTO datum.raw.fetch_manifest", "COMMIT"])
+def test_a_run_that_stopped_anywhere_is_repeated_by_the_next_one(stops_at):
     server, warehouse = FileServer(), FakeSnowflake()
-    warehouse.fails_at = "COPY INTO datum.raw.sunbiz_flr_debtors"
-    assert run(server, warehouse)[0] == ["sunbiz_flr"]
+    warehouse.fails_at = (stops_at,)
+    assert "sunbiz_flr" in run(server, warehouse)[0]
     assert not any("flr" in table for table in warehouse.loaded())        # also not the filings, which had been copied
 
-    warehouse.fails_at = None
-    server.fetched.clear()
+    warehouse.fails_at = ()
     assert run(server, warehouse)[0] == []
-    assert server.fetched == [] and warehouse.loaded() == ALL_LOADED
+    assert warehouse.loaded() == ALL_LOADED
+
+
+def test_a_file_that_copy_passes_over_without_a_word_is_a_failure():
+    warehouse = FakeSnowflake()
+    warehouse.passes_over = "20261104fe.txt.gz"                            # as it does when it can't tell whether an old file was loaded
+    failed, said, _ = run(FileServer(), warehouse)
+    assert failed == ["sunbiz_fic"] and "sunbiz_fic: 20261104fe.txt has 4 lines and 0 rows in its table" in said
+
+
+def test_a_rollback_that_fails_leaves_nothing_for_the_next_source_to_commit():
+    warehouse = FakeSnowflake()
+    warehouse.fails_at = ("COPY INTO datum.raw.sunbiz_flr_debtors", "ROLLBACK")
+    assert run(FileServer(), warehouse)[0] == ["sunbiz_flr"]
+    assert warehouse.loaded() == {table: files for table, files in ALL_LOADED.items() if "flr" not in table}
+
+
+def test_rows_that_are_in_a_table_without_a_manifest_row_are_never_doubled():
+    warehouse = FakeSnowflake()
+    warehouse.tables["datum.raw.sunbiz_cor_daily"] = [("a line", "20261009c.txt.gz")] * 2
+    failed, said, _ = run(FileServer(), warehouse)
+    assert failed == ["sunbiz_cor"] and "sunbiz_cor: 20261009c.txt has 2 lines and 4 rows in its table" in said
+    assert warehouse.loaded() == ALL_LOADED
+
+
+def test_a_loaded_file_that_the_state_changes_is_named_and_the_new_files_still_come_in():
+    server, warehouse = FileServer(), FakeSnowflake()
+    run(server, warehouse)
+    liens = server.folders["doc/flr/filings"]
+    liens["20261104flrf.txt"] *= 2
+    liens["20261105flrf.txt"] = EVERYTHING["doc/flr/filings"]["20261104flrf.txt"]
+    failed, said, _ = run(server, warehouse)
+    assert failed == ["sunbiz_flr"] and "sunbiz_flr: the state changed 1 file(s) after we loaded them: 20261104flrf.txt" in said
+    assert warehouse.loaded()["datum.raw.sunbiz_flr_filings"] == {"20261104flrf.txt.gz": 42, "20261105flrf.txt.gz": 42}
 
 
 def test_an_error_of_someone_else_is_logged_by_its_kind_alone():
     warehouse = FakeSnowflake()
-    warehouse.fails_at = "COPY INTO datum.raw.sunbiz_flr_debtors"         # its message holds a debtor's name
+    warehouse.fails_at = ("COPY INTO datum.raw.sunbiz_flr_debtors",)         # its message holds a debtor's name
     _, said, _ = run(FileServer(), warehouse)
     assert "sunbiz_flr: ValueError" in said and not any("ACME" in line for line in said)
 
@@ -240,11 +294,11 @@ def test_a_folder_without_any_daily_file_is_a_failure_and_not_a_quiet_night():
     assert failed == ["sunbiz_fic"] and "sunbiz_fic: no daily file among the 2 names in doc/fic/Events" in said
 
 
-def test_looking_changes_nothing_and_wakes_no_warehouse():
+def test_looking_changes_nothing():
     server, warehouse = FileServer(), FakeSnowflake()
     failed, said, _ = run(server, warehouse, only_look=True)
     assert failed == [] and server.fetched == []
-    assert all(statement.startswith("LIST") for statement in warehouse.statements)
+    assert all(statement.startswith("SELECT") for statement in warehouse.statements)
     assert "sunbiz_flr: 4 new file(s), 20261104flrd.txt to 20261104flrs.txt" in said
     assert said[-1] == "Looked, and changed nothing."                     # files are waiting, so nothing is "up to date"
 

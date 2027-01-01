@@ -5,24 +5,28 @@ module does the first four for the state's three daily sources: new companies, f
 names. Building the tables and publishing them to the app come next, and nothing here touches either.
 
 What one source goes through:
-    1. look    list its folders on the state's file server, and the files that Snowflake's stages already
-               hold. A stage is a holding area for files. What is on the server and not on a stage is new.
+    1. look    list its folders on the state's file server, and read the fetch manifest in Snowflake. A file
+               that is on the server and has no row in the manifest is new. A file that has a row and another
+               size than we fetched was changed by the state, and a person has to look at it.
     2. fetch   download the new files into a folder that is thrown away afterwards, and check every line's
                length. One bad file stops the whole source for this run, because a lien without its debtors
                would be worse than a lien that arrives a day later.
-    3. land    put the files on their stages, and before them one row per file in the fetch manifest: the
-               address it came from, the time in UTC, its size and its checksum (CLAUDE.md rule 3).
-    4. load    COPY the stages into the raw tables, all tables of the source in one transaction. It is taken
-               back when a file brings another number of rows than it has lines.
+    3. land    put the files on their stages. A stage is a holding area for files in Snowflake.
+    4. load    in ONE transaction: COPY exactly these files into the raw tables, count their rows there, and
+               write one manifest row per file with the address it came from, the time in UTC, its size and
+               its checksum (CLAUDE.md rule 3). Everything is taken back when a file has another number of
+               rows in its table than it has lines.
 
-Why the stages decide what is new, and not the disk: the host starts every run with an empty disk. Listing a
-stage needs no warehouse, so looking costs no credits.
+So a manifest row says "this file is loaded, and its rows were counted", and nothing is done before that row
+is there. The host starts every run with an empty disk, so the disk can't say what is done, and a stage can
+hold a file whose load was taken back. A run that stopped anywhere is repeated by the next one, which fetches
+the files again. One source that fails never stops the others.
 
-Every step can be repeated. A run that stopped halfway is finished by the next one: a file that is on its
-stage is not fetched again, and COPY loads each file once. One source that fails never stops the others.
+The older scripts (snowflake/17, 18 and 24) load the same files by hand. Run their data script before the
+manifest script, never the other way round, or this program takes a file for loaded that is not.
 
 Run from ~/datum with the project's virtual environment active:
-    PYTHONPATH=src python -m datum.refresh look      # which files are new. Changes nothing
+    PYTHONPATH=src python -m datum.refresh look      # which files are new. Changes nothing, and wakes the warehouse for one small question
     PYTHONPATH=src python -m datum.refresh run       # all four steps
 It ends with 1 when a source failed.
 
@@ -36,16 +40,15 @@ import tempfile
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 from pathlib import Path
 
 import paramiko
 
 from datum import sunbiz_cor, sunbiz_fic, sunbiz_flr
-from datum.manifest import MANIFEST_PATH, record_fetch
+from datum.manifest import FetchRecord, record_fetch
 
-MANIFEST_STAGE = "@datum.raw.fetch_manifest_stage"         # snowflake/18_fetch_manifest.sql
-MANIFEST_TABLE = "datum.raw.fetch_manifest"
+MANIFEST_TABLE = "datum.raw.fetch_manifest"                # snowflake/18_fetch_manifest.sql
 TRIES = 3                                                  # for a server that does not answer, or hangs up
 WAIT_SECONDS = 60                                          # between two tries
 PAUSE_SECONDS = 0.5                                        # between two files: one after another, and unhurried
@@ -104,27 +107,35 @@ class Warehouse:
     def __init__(self, connection):
         self.connection = connection
 
-    def ask(self, statement: str) -> list[dict]:
-        """Run one statement. Each row comes back as {column name in small letters: value}."""
+    def ask(self, statement: str, values: tuple = ()) -> list[tuple]:
+        """Run one statement and return its rows. values fill its %s places."""
         with self.connection.cursor() as cursor:
-            cursor.execute(statement)
-            columns = [column[0].lower() for column in cursor.description or ()]
-            return [dict(zip(columns, row)) for row in cursor.fetchall()]
+            cursor.execute(statement, values or None)
+            return cursor.fetchall()
 
-    def files_on(self, stage: str) -> set[str]:
-        """The names on a stage as the state gave them. PUT packs a file and adds .gz."""
-        return {row["name"].rsplit("/", 1)[-1].removesuffix(".gz") for row in self.ask(f"LIST {stage}")}
+    def loaded_sizes(self, source: str) -> dict[str, set[int]]:
+        """Every file of a source that the manifest holds, with the size it had. A file fetched twice can have two."""
+        sizes: dict[str, set[int]] = {}
+        for name, size in self.ask(f"SELECT file_name, size_bytes FROM {MANIFEST_TABLE} WHERE source = %s", (source,)):
+            sizes.setdefault(name, set()).add(int(size))
+        return sizes
 
     def put(self, path: Path, stage: str) -> None:
-        """Upload one file. SKIPPED means that an earlier run already did."""
-        answer = [row["status"] for row in self.ask(f"PUT 'file://{path}' {stage} AUTO_COMPRESS=TRUE OVERWRITE=FALSE")]
-        if answer not in (["UPLOADED"], ["SKIPPED"]):
-            raise RefreshError(f"Snowflake did not take {path.name}")
+        """Upload one file, packed as .gz. It replaces a file that a run left there without loading it."""
+        self.ask(f"PUT 'file://{path}' {stage} AUTO_COMPRESS=TRUE OVERWRITE=TRUE")
 
-    def copy(self, table: str, columns: str, stage: str) -> dict[str, int]:
-        """Load what the table hasn't loaded yet. Returns the rows per file."""
-        rows = self.ask(f"COPY INTO {table} FROM (SELECT {columns}, METADATA$FILENAME, CURRENT_TIMESTAMP() FROM {stage}) ON_ERROR = ABORT_STATEMENT")
-        return {row["file"].rsplit("/", 1)[-1].removesuffix(".gz"): row["rows_loaded"] for row in rows if "file" in row}   # with nothing to load there is one row, with a status alone
+    def copy(self, feed: Feed, names: list[str]) -> dict[str, int]:
+        """Load exactly these files, and return how many rows of each the table then holds."""
+        staged = ", ".join(f"'{name}.gz'" for name in names)      # the names fit a strict pattern, so none can hold a quote
+        self.ask(f"COPY INTO {feed.table} FROM (SELECT $1, METADATA$FILENAME, CURRENT_TIMESTAMP() FROM {feed.stage}) "
+                 f"FILES = ({staged}) ON_ERROR = ABORT_STATEMENT")
+        rows = self.ask(f"SELECT source_file, COUNT(*) FROM {feed.table} WHERE source_file IN ({staged}) GROUP BY source_file")
+        return {name.removesuffix(".gz"): count for name, count in rows}
+
+    def write_manifest(self, records: list[FetchRecord]) -> None:
+        """One row per file. source_file says who wrote the row, where script 18 has the name of the file it read."""
+        row = "(%s, %s, %s, %s, %s, %s, %s, 'datum.refresh', CURRENT_TIMESTAMP())"
+        self.ask(f"INSERT INTO {MANIFEST_TABLE} VALUES {', '.join([row] * len(records))}", tuple(cell for record in records for cell in record.as_row()))
 
 
 def file_date(name: str) -> date | None:
@@ -134,79 +145,72 @@ def file_date(name: str) -> date | None:
         return None
 
 
-def new_files(sftp, source: Source, snowflake: Warehouse) -> list[tuple[Feed, str]]:
-    """What the state's server has and the stages don't, oldest first."""
-    found = []
+def compare(sftp, source: Source, warehouse: Warehouse) -> tuple[list[tuple[Feed, str]], list[str]]:
+    """The files that the state has and the manifest doesn't, oldest first, and the loaded files that the state has changed."""
+    loaded = warehouse.loaded_sizes(source.name)
+    new, changed = [], []
     for feed in source.feeds:
-        listed = [entry.filename for entry in sftp.listdir_attr(feed.folder)]
+        listed = {entry.filename: entry.st_size for entry in sftp.listdir_attr(feed.folder)}
         daily = {name: file_date(name) for name in listed if feed.file_name.fullmatch(name)}
         if not any(daily.values()):         # a folder that moved looks like a quiet night otherwise
             raise RefreshError(f"no daily file among the {len(listed)} names in {feed.folder}")
-        held = snowflake.files_on(feed.stage)
-        found += [(feed, name) for name, day in daily.items() if day and day >= source.since and name not in held]
-    return sorted(found, key=lambda pair: pair[1])
+        in_scope = [name for name, day in daily.items() if day and day >= source.since]
+        new += [(feed, name) for name in in_scope if name not in loaded]
+        changed += [name for name in in_scope if name in loaded and listed[name] not in loaded[name]]
+    return sorted(new, key=lambda pair: pair[1]), sorted(changed)
 
 
-def fetch(sftp, source: Source, files: list[tuple[Feed, str]], folder: Path, pause: Callable[[float], None]) -> dict[str, int]:
-    """Download the files, check them, and write their manifest rows to a file beside them. Returns the lines per file."""
-    lines = {}
+def fetch(sftp, source: Source, files: list[tuple[Feed, str]], folder: Path, pause: Callable[[float], None]) -> tuple[list[FetchRecord], dict[str, int]]:
+    """Download the files and check them. Returns their manifest records, and the number of lines of each."""
+    records, lines = [], {}
     for feed, name in files:
         path = folder / name
         sftp.get(f"{feed.folder}/{name}", str(path))       # paramiko compares the size with the server's
-        address = f"sftp://{sunbiz_flr.HOST}/{feed.folder}/{name}"
-        record_fetch(source.name, path, address, manifest_path=folder / MANIFEST_PATH.name)
+        records.append(record_fetch(source.name, path, f"sftp://{sunbiz_flr.HOST}/{feed.folder}/{name}", manifest_path=folder / "manifest.csv"))
         try:
             lines[name] = sunbiz_fic.inspect_file(path, feed.line_length).rows
         except sunbiz_fic.FicInspectionError as error:     # it names the file, the line's number and its length
             raise RefreshError(str(error)) from None
         pause(PAUSE_SECONDS)
-    return lines
+    return records, lines
 
 
-def land(source: Source, files: list[tuple[Feed, str]], folder: Path, snowflake: Warehouse, now: datetime) -> None:
-    """Put the manifest rows on their stage first, so that no stage ever holds a file whose row is missing."""
-    rows = folder / f"{source.name}_{now:%Y%m%dT%H%M%SZ}.csv"     # a name of its own per run, because PUT passes over a name it knows
-    (folder / MANIFEST_PATH.name).rename(rows)
-    snowflake.put(rows, MANIFEST_STAGE)
-    for feed, name in files:
-        snowflake.put(folder / name, feed.stage)
-
-
-def load(source: Source, lines: dict[str, int], snowflake: Warehouse) -> int:
-    """COPY the manifest and every table of the source, all or nothing. Returns the rows loaded."""
-    snowflake.ask("BEGIN")
+def load(source: Source, files: list[tuple[Feed, str]], records: list[FetchRecord], lines: dict[str, int], warehouse: Warehouse) -> None:
+    """Load the files and write their manifest rows, all or nothing."""
+    warehouse.ask("BEGIN")
     try:
-        snowflake.copy(MANIFEST_TABLE, "$1, $2, $3, $4, $5, $6, $7", MANIFEST_STAGE)
-        loaded: dict[str, int] = {}
         for feed in source.feeds:
-            loaded |= snowflake.copy(feed.table, "$1", feed.stage)
-        for name, count in lines.items():
-            if loaded.get(name, 0) != count:               # a file with no lines may be left out of the answer
-                raise RefreshError(f"{name} has {count} lines and {loaded.get(name, 0)} rows were loaded")
+            names = [name for its_feed, name in files if its_feed == feed]
+            rows = warehouse.copy(feed, names) if names else {}
+            for name in names:
+                if rows.get(name, 0) != lines[name]:       # a file with no lines has no row to count
+                    raise RefreshError(f"{name} has {lines[name]} lines and {rows.get(name, 0)} rows in its table")
+        warehouse.write_manifest(records)
     except BaseException:                   # also when the time is up, which is no Exception
-        snowflake.ask("ROLLBACK")
+        warehouse.ask("ROLLBACK")
         raise
-    snowflake.ask("COMMIT")
-    return sum(loaded.values())
+    warehouse.ask("COMMIT")
 
 
-def bring_in(source: Source, connect: Callable, snowflake: Warehouse, only_look: bool, say: Say, pause: Callable[[float], None]) -> None:
+def bring_in(source: Source, connect: Callable, warehouse: Warehouse, only_look: bool, say: Say, pause: Callable[[float], None]) -> None:
     """Take one source through the four steps."""
     client = connect()
     try:
         sftp = client.open_sftp()
         sftp.get_channel().settimeout(sunbiz_flr.TIMEOUT_SECONDS)
-        files = new_files(sftp, source, snowflake)
+        files, changed = compare(sftp, source, warehouse)
         say(f"{source.name}: {len(files)} new file(s)" + (f", {files[0][1]} to {files[-1][1]}" if files else ""))
-        if only_look:
-            return
-        with tempfile.TemporaryDirectory() as folder:
-            lines = fetch(sftp, source, files, Path(folder), pause)
-            if files:
-                land(source, files, Path(folder), snowflake, datetime.now(timezone.utc))
+        if files and not only_look:
+            with tempfile.TemporaryDirectory() as folder:
+                records, lines = fetch(sftp, source, files, Path(folder), pause)
+                for feed, name in files:
+                    warehouse.put(Path(folder) / name, feed.stage)
+            load(source, files, records, lines, warehouse)
+            say(f"{source.name}: {sum(lines.values())} rows loaded")
     finally:
         client.close()
-    say(f"{source.name}: {load(source, lines, snowflake)} rows loaded")      # also with no new file: an earlier run may have stopped before this step
+    if changed:                             # last, because the new files are good. Loading a changed one again would double its rows
+        raise RefreshError(f"the state changed {len(changed)} file(s) after we loaded them: {', '.join(changed[:5])}")
 
 
 def described(error: Exception) -> str:
@@ -214,14 +218,19 @@ def described(error: Exception) -> str:
     return str(error) if isinstance(error, RefreshError) else type(error).__name__
 
 
-def refresh(snowflake: Warehouse, connect: Callable = sunbiz_flr.connect, only_look: bool = False, sources: tuple[Source, ...] = SOURCES,
+def refresh(open_warehouse: Callable, connect: Callable = sunbiz_flr.connect, only_look: bool = False, sources: tuple[Source, ...] = SOURCES,
             say: Say = print, pause: Callable[[float], None] = time.sleep) -> list[str]:
-    """Bring in every source, one after another. Returns the names of those that failed."""
+    """Bring in every source, one after another. Returns the names of those that failed.
+
+    Every try has a Snowflake connection of its own. Closing it takes back a transaction that is still open, so a
+    ROLLBACK that fails can't leave half a source behind for the next one to commit.
+    """
     failed = []
     for source in sources:
         for turn in range(1, TRIES + 1):
             try:
-                bring_in(source, connect, snowflake, only_look, say, pause)
+                with open_warehouse() as connection:
+                    bring_in(source, connect, Warehouse(connection), only_look, say, pause)
                 break
             except NO_ANSWER as error:
                 say(f"{source.name}: no answer, try {turn} of {TRIES} ({described(error)})")
@@ -242,8 +251,11 @@ def main(argv: list[str]) -> int:
         print("usage: python -m datum.refresh look|run")
         return 2
     import snowflake.connector              # here, so that the tests don't need the driver
-    with snowflake.connector.connect(connection_name="datum", role="SYSADMIN", warehouse="DATUM_WH", autocommit=True) as connection:
-        return 1 if refresh(Warehouse(connection), only_look=argv[1] == "look") else 0
+
+    def open_warehouse():
+        return snowflake.connector.connect(connection_name="datum", role="SYSADMIN", warehouse="DATUM_WH", autocommit=True)   # BEGIN opens the one transaction
+
+    return 1 if refresh(open_warehouse, only_look=argv[1] == "look") else 0
 
 
 if __name__ == "__main__":
