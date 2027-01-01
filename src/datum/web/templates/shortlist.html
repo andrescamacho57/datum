@@ -16,6 +16,7 @@
 {% if alone and candidates|length > 1 %}<details class="fold more"><summary>{{ w.count_text(candidates|length - 1 + not_shown|length, w.ONE_COMPANY_MORE_ONE, w.ONE_COMPANY_MORE_MANY) }}</summary>
 {% for candidate in candidates[1:] %}{% include "_candidate.html" %}
 {% endfor %}{{ namesakes }}</details>{% endif %}
+{% if only_closed %}{{ links.counts([only_closed]) }}{% endif %}
 {% if without_a_company %}{% include "_sites_without_a_company.html" %}{% endif %}
 {% if any_sites %}<p class="note">{{ w.SITES_NOTE }}</p>{% endif %}
 <details class="fold"><summary>{{ w.FOLD_HOW_MATCHED }}</summary>

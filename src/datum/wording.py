@@ -588,6 +588,10 @@ SHORTLIST_NOT_SHOWN_MANY = "{count} more companies match at the level Strong and
 # The sentence names the LEVEL, because that is exactly what is counted: the candidates rated
 # Strong that did not fit on the list (search.shortlist). It does not restate what Strong means.
 # Each of those companies is then shown with its own reasons, as the companies on the list are.
+ONLY_CLOSED_NAMES = 'No active company has the exact name "{name}" in the state\'s register as of {day}.'
+# Question Q125, answered by Andres on Dec 31, 2026. It stands under a list when every company with exactly the typed name is
+# closed, so that nobody takes an active company with a longer name for it. The day is the register's own (source_coverage),
+# because a company registered since then is not in it. The name is the one that the page says it read.
 ASK_FOR_MORE = "Add the business's full name or its city"
 # The terminal's question after a search that ended without a report. What is typed here is ADDED
 # to the note, and the note is read again. After the name search, a fuller name or the city ranks

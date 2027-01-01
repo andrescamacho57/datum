@@ -100,10 +100,10 @@ from datum import two_businesses, wording
 from datum.brand_box import BrandBox, brand_box
 from datum.chain_box import ChainBox, chain_box, spelled
 from datum.models import BusinessHere, CompanyAtLocation, Difference, Fact, Identification, LocationInFront, LocationPicked, PayerAndSite, SiteOnPage, read_extracted, read_payer_and_site
-from datum.last_step import Reordered, last_step
+from datum.last_step import Reordered, last_step, only_closed_companies_have
 from datum.location_page import companies_for
 from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, label_group, on_second_line, only_fit, place_compared, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
-from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, about_beside, about_company, address_candidate_for_page, address_counts, businesses_here, candidate_for_page, chosen_locations, company_fact, has_zip, left_out_counts, location_in_front, place_fact, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_other_zip, with_reasons, zip_at_address
+from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, about_beside, about_company, address_candidate_for_page, address_counts, businesses_here, candidate_for_page, chosen_locations, company_fact, has_zip, left_out_counts, location_in_front, only_closed_fact, place_fact, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_other_zip, with_reasons, zip_at_address
 from datum.roads import road_out_of_name
 from datum.search import AddressMatches, Candidate as SearchCandidate, Company, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, match_level, name_or_zip_code, search_kind, search_pool, shortlist, trade_name_evidence
 from datum.web import limits, site_text
@@ -649,6 +649,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                 # A street can stand on the second address line, which the search doesn't read (decision d47). A failed read costs only this comparison.
                 chain = None if asked or not short.candidates else or_else(lambda: chain_box(search_backend, places_backend, business_name, city, street, [found.company for found in found_sites.pool]), None)   # decision d67. Asked behind the others, so that a failure costs the page this box alone
                 second_lines = {} if not street else or_else(lambda: {number: full.principal_address_2 for found in short.candidates if (full := report_backend.company(number := found.company.document_number))}, {})
+                only_closed = None if asked else or_else(lambda: only_closed_fact(report_backend.sources(), business_name) if only_closed_companies_have(search_backend, extracted, business_name, city, zip_code, found_sites, short.candidates) else None, None)   # question Q125
         except Exception as error:          # the database cannot be reached, or the search took too long
             log.warning("the search failed: %s", type(error).__name__)
             if asked:                       # the question needs no database
@@ -810,6 +811,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         return list_page(
             request, "shortlist.html", identifications, location_pages, box=box, brand=brand_rows,
             words_read=words,
+            only_closed=None if box or brand_rows or alone else only_closed,     # a box, or a page with one company, answers by more than the name
             alone=bool(alone) and not (box or brand_rows), candidates=cards, any_sites=any_sites, without_a_company=without_a_company, more_without_a_company=more_without_a_company,
             place_hint=more if asked and (more := wording.maybe_more_text(len(found_sites.pool) > len(cards), place_given)) else wording.SITES_HINT if not (place_given or box) and any(shown.sites and shown.sites.others for shown in cards) else wording.PLACE_HINT if not (compared or alone or asked or box) and len(cards) > 1 else "",
             question=wording.count_text(len(cards), wording.MAYBE_ITS_NAME_ONE, wording.MAYBE_ITS_NAME_MANY) if asked else "",

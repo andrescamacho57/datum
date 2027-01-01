@@ -62,6 +62,10 @@ class FakeNameLookup:
         found = sorted((one for one in self.table if ranking.squeezed(one.name_key) == squeezed), key=lambda one: (not zip5 or (one.zip5 or "")[:3] != zip5[:3], one.document_number))
         return found[:400]
 
+    def any_named(self, squeezed):
+        self.asked.append("any named")
+        return any(ranking.squeezed(one.name_key) in squeezed for one in self.table)
+
     def at_house(self, house_number, zip5, town, street, name_key):
         return [one for one in self.table if (one.street or "").split(" ")[0] == house_number and (not zip5 or one.zip5 == zip5)]
 
@@ -370,3 +374,9 @@ def test_a_typed_place_is_two_things_at_once():
     assert (typed.town, typed.zip5, typed.middle) == ("JACKSONVILLE", "32259", MIDDLES["32259"])
     assert read_fields(lookup, "Quill Fern", "", "", "32615 US Hwy 19 N").zip5 == ""        # a house number, and also a ZIP code 150 miles from that house
     assert isinstance(typed, Typed) and replace(typed, zip5="").zip5 == ""
+
+
+def test_a_name_is_written_in_the_ways_that_are_still_that_name():
+    ways = ranking.written_as("Quill Brothers' Peña Roofing, LLC")
+    assert {"QUILLBROSPENAROOFING", "QUILLBROTHERSPENAROOFING", "QUILLBROSPENAROOFINGLIMITEDLIABILITY"} <= set(ways)
+    assert "QUILLPENAROOFING" not in ways and ranking.written_as("Services " * 12) is None        # 4 ** 12 spellings are not asked for

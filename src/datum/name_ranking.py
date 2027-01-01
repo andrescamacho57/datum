@@ -27,10 +27,12 @@ its label, is worked out from the company's records by the same code as before.
 
 import json
 import re
+import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from functools import lru_cache
-from math import log
+from itertools import product
+from math import log, prod
 from pathlib import Path
 from typing import NamedTuple, Protocol
 
@@ -118,6 +120,7 @@ class NameLookup(Protocol):
     def nearby(self, middle: tuple[float, float], name_key: str) -> list[NameRow]: ...    # names a little like this one, in the ZIP codes within MILES of the typed place
     def anywhere(self, name_key: str, zip5: str) -> list[NameRow]: ...                    # names much like this one, in the whole state
     def exactly(self, squeezed: str, zip5: str) -> list[NameRow]: ...                     # names with the same letters. Of too many, the ones in the postal area of the typed ZIP code
+    def any_named(self, squeezed: list[str]) -> bool: ...                                 # whether an active company has one of these names, by its registered name, a trade name or a location's
     def at_house(self, house_number: str, zip5: str, town: str, street: str, name_key: str) -> list[NameRow]: ...   # the ones whose street and name are most like these: one address can hold 99,000 companies
     def of_companies(self, document_numbers: list[str]) -> list[NameRow]: ...
     def towns_among(self, keys: list[str]) -> set[str]: ...
@@ -254,6 +257,48 @@ def but_for_a_slip(typed: str, name_key: str) -> bool:
 def county_or_town(town: str) -> str:
     """A county is written without the word: DUVAL COUNTY is typed, and DUVAL is on record."""
     return town.removesuffix(" COUNTY") if town != "COUNTY" else ""
+
+
+WRITTEN_OUT_ENDINGS = ("", "LIMITEDLIABILITY", "LIMITEDPARTNERSHIP", "LIMITEDLIABILITYLIMITEDPARTNERSHIP", "PROFESSIONALLIMITEDLIABILITY", "PROFESSIONALASSOCIATION", "INCORPORATION", "CHARTERED")
+# What core_key() leaves of the legal endings that it doesn't know: it takes only the COMPANY off QUILL LIMITED LIABILITY COMPANY.
+SAME_WORD: dict[str, set[str]] = {}
+for _long, _short in SHORT_WORDS.items():
+    SAME_WORD.setdefault(_short, {_short}).add(_long)
+MOST_SPELLINGS = 2000
+
+
+def written_as(name: str) -> list[str] | None:
+    """The ways a name can be written without being another name, squeezed: BROS for BROTHERS, an accent or none, a legal ending written out. None when there are too many to ask for."""
+    found: set[str] = set()
+    for written in {name, "".join(letter for letter in unicodedata.normalize("NFKD", name) if not unicodedata.combining(letter))}:
+        ways = [sorted(SAME_WORD.get(short(word), {word})) for word in core_key(written).split()]
+        if prod(map(len, ways)) > MOST_SPELLINGS:
+            return None
+        found |= {"".join(words) + ending for words in product(*ways) for ending in WRITTEN_OUT_ENDINGS}
+    return sorted(found)
+
+
+def nobody_active_has(lookup: NameLookup, typed: Typed, business_name: str) -> bool:
+    """True when the lookup tables hold no active company under the typed name, so that a page may say so (question Q125).
+
+    The list on a page can't answer this, because it stops at five companies and the pool behind
+    it at a few hundred. company_name_places holds every active company of the register. A doubt
+    makes this False, and the page then says nothing. Each of these is one:
+
+      - an active company has the name as a registered trade name, or on a location's record
+      - it has the name in another spelling (written_as), which the model may have changed
+        while it read the note: it writes Brothers for a typed "Bros"
+      - it has the name together with the typed town, number or street, or without the town that
+        the name ends in (readings_of): somebody who types "Quill Roofing Ocala" can mean
+        QUILL ROOFING OCALA LLC
+    """
+    asked: set[str] = set()
+    for name in (business_name, *(reading.name for reading in typed.readings)):
+        spellings = written_as(name)
+        if spellings is None:
+            return False
+        asked.update(spellings)
+    return not lookup.any_named(sorted(asked))
 
 
 # --- Measuring -----------------------------------------------------------------------------------
@@ -590,6 +635,9 @@ class PostgresNameLookup:
 
     def exactly(self, squeezed: str, zip5: str) -> list[NameRow]:
         return self.rows(f"squeezed = %s order by {self.AREA_FIRST}, document_number, source, record_id limit 400", squeezed, zip5[:3])
+
+    def any_named(self, squeezed: list[str]) -> bool:
+        return self.conn.execute("select exists (select 1 from company_name_places where squeezed = any(%s))", (squeezed,)).fetchone()[0]
 
     def at_house(self, house_number: str, zip5: str, town: str, street: str, name_key: str) -> list[NameRow]:
         where, place = ("zip5 = %s", [zip5]) if zip5 else ("town = %s", [town]) if town else ("true", [])

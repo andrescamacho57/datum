@@ -239,3 +239,70 @@ def test_the_page_of_matching_rules_tells_the_order_as_the_code_makes_it():
     assert 'First come the active companies labeled "Name and place match", then the ones labeled "Name and city match" or "Name and area match", and then all the others.' in text
     assert "A company that is not active joins the first two groups only when you typed its full name." in text
     assert label_group((True, True), closed, "Quill Fern") == 2 and label_group((True, True), closed, "Quill Fern Market") == 0
+
+
+# --- the line under closed companies of the typed name (question Q125) ---
+
+CLOSED_LINE = "No active company has the exact name &#34;Quill Roofing&#34; in the state&#39;s register as of Oct 7, 2026."
+
+
+def closed_page(active=(), name="Quill Roofing", status="I", pool=(), places=(), **fields):
+    """The page for a name that a closed company has, and a longer one that is active. `active` is what the register holds of other active companies. They are not on the list."""
+    closed, longer = company("L20000000001", "QUILL ROOFING LLC", status), company("L20000000002", "QUILL ROOFING & REPAIR LLC")
+    lookup = FakeNameLookup([row(longer.document_number, longer.entity_name), *active])
+    return page(lookup, [closed, longer, *pool], places, business_name=name, **fields).text
+
+
+def test_a_list_that_begins_with_closed_companies_of_the_typed_name_says_that_no_active_one_has_it():
+    text = closed_page()
+    cards = text.rindex("</article>")
+    assert text.index("QUILL ROOFING LLC") < text.index("QUILL ROOFING &amp; REPAIR LLC") < cards < text.index(CLOSED_LINE)     # the order stays, and the line is under the list
+    assert "company records" in text[text.index(CLOSED_LINE):][:600] and "fetched about 2026-10-22" in text[text.index(CLOSED_LINE):][:600]
+
+
+def test_the_line_stands_under_the_list_too_when_a_typed_town_lifts_the_longer_name():
+    text = closed_page(city="Miami")                       # seen live on Jan 1, 2027: the closed company of the typed name came fourth
+    assert text.index("QUILL ROOFING &amp; REPAIR LLC") < text.index("QUILL ROOFING LLC") < text.index(CLOSED_LINE)
+
+
+def test_a_page_with_one_company_alone_does_not_have_the_line():
+    closed, here = company("L20000000001", "QUILL ROOFING LLC", "I"), company("L20000000002", "QUILL ROOFING & REPAIR LLC", city="OCALA")
+    lookup = FakeNameLookup([row(here.document_number, here.entity_name, "34470", "OCALA")])
+    text = page(lookup, [closed, here], business_name="Quill Roofing", city="Ocala").text
+    assert web.wording.ONE_COMPANY_HEADING in text and "No active company has" not in text
+
+
+@pytest.mark.parametrize("number, name, kept", [(None, "QUILL ROOFING #7", False), ("L20000000002", "QUILL ROOFING", False), ("L20000000001", "QUILL ROOFING", True), (None, "QUILL ROOFING SUPPLY", True)])
+def test_a_location_by_the_typed_name_keeps_the_line_away_unless_it_is_a_closed_company_s(number, name, kept):
+    assert (CLOSED_LINE in closed_page(places=[place("91", name, number)])) == kept
+
+
+@pytest.mark.parametrize("held, fields, why", [
+    (row("X1", "QUILL ROOFING INC", "33101", "MIAMI"), {}, "the same name with another legal ending, and it did not make the list"),
+    (row("X1", "THE QUILLROOFING LIMITED LIABILITY COMPANY"), {}, "without the space, and with its ending written out"),
+    (row("X1", "QUILL ROOFING", source="t", record_id="G1"), {}, "a registered trade name of a company with another name"),
+    (row("X1", "QUILL ROOFING", source="p", record_id="91"), {}, "the name of a location"),
+    (row("X1", "QUILL ROOFING OCALA LLC"), {"city": "Ocala"}, "the name as it was typed, with the town in it"),
+])
+def test_an_active_company_that_may_have_the_typed_name_keeps_the_line_away(held, fields, why):
+    assert "No active company has" not in closed_page([held], **fields), why
+
+
+def test_the_line_says_nothing_when_it_cannot_know():
+    assert "No active company has" not in closed_page(status=None)                                  # no status on record is not "inactive"
+    assert "No active company has" not in closed_page(name="Quill Roofng")                          # a slip: nobody has that name, closed or not
+    assert "No active company has" not in closed_page(name="Quill Roofing Repair")                  # the closed company has another name
+    closed = company("L20000000001", "QUILL ROOFING LLC", "I")
+    assert "No active company has" not in page(None, [closed], business_name="Quill Roofing").text   # without the lookup tables the register was not asked
+    app, _ = make(extract=lambda typed: {"business_name": "Quill Roofing", "city": "", "street": "", "is_specific": True}, companies=[closed], sources=[])
+    app.state.search_backend.name_lookup = FakeNameLookup([])
+    text = client_for(app).post("/search", data={"note": "a note"}).text
+    assert closed.entity_name in text and "No active company has" not in text                       # how old the register is, is not known
+
+
+def test_a_failed_question_costs_the_page_the_line_alone():
+    class Broken(FakeNameLookup):
+        def any_named(self, squeezed):
+            raise RuntimeError("no such table")
+    text = page(Broken([]), [company("L20000000001", "QUILL ROOFING LLC", "I")], business_name="Quill Roofing").text
+    assert "QUILL ROOFING LLC" in text and "No active company has" not in text

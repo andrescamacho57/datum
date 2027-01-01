@@ -16,11 +16,12 @@ The page can do without the step. When a table is missing or a question takes to
 app goes on with the list from before (web.app).
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 
-from datum.name_ranking import FROM_BEFORE, NameLookup, Typed, Weighed, in_order, read_fields, row_of, weigh
-from datum.places import Found, what_fits
+from datum.name_lookup import core_key
+from datum.name_ranking import FROM_BEFORE, NameLookup, Typed, Weighed, in_order, nobody_active_has, read_fields, row_of, weigh
+from datum.places import Found, Sign, what_fits
 from datum.search import Candidate, Company, TradeName, rank, street_parts
 
 HOLDS_ENOUGH, LETTERS_ENOUGH = 0.6, 0.75                    # a company the search before didn't find joins the list from here on: this much of the typed words, or of the letters
@@ -129,3 +130,23 @@ def last_step(search_backend, places_backend, read, business_name: str, city: st
             typed = read_fields(lookup, read.business_name, read.city, read.zip_code, read.street, read.name_with_zip)
             return put_in_order(lookup, places_backend.companies, pool, typed, business_name, city, zip_code)
     return reorder
+
+
+def on_a_location(found: Found, business_name: str) -> bool:
+    """True when a location on record goes by the typed name, a store number aside, and its company is active or not settled."""
+    words, closed = sorted(Sign.read(business_name).words), {candidate.company.document_number for candidate in found.pool if candidate.company.status_code == "I"}
+    sites = [*found.without_a_company, *(site for number, named in found.by_name.items() if number not in closed for site in named)]
+    return any(sorted(record.name_key.split()) == words for site in sites for record in site.records)
+
+
+def only_closed_companies_have(search_backend, read, business_name: str, city: str, zip_code: str, found: Found, listed: Sequence[Candidate]) -> bool:
+    """True when the companies on the list with exactly the typed name are all inactive, there is one at least, and no active company of the whole register has the name (question Q125).
+
+    False without the lookup tables, and when a location goes by the name: a business may be trading under it then.
+    """
+    lookup = getattr(search_backend, "name_lookup", None)
+    named = {candidate.company.status_code for candidate in listed if core_key(candidate.company.entity_name) == core_key(business_name)}
+    if lookup is None or named != {"I"} or on_a_location(found, business_name):     # a company with no status on record is a doubt too
+        return False
+    with lookup.conn.transaction():                         # a savepoint, as in last_step()
+        return nobody_active_has(lookup, read_fields(lookup, business_name, city, zip_code, read.street, read.name_with_zip), business_name)

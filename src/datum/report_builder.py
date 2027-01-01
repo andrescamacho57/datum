@@ -950,6 +950,15 @@ def address_candidate_for_page(company: Company, house_number: str = "", city_gi
                             here=here[0], here_not_listed=here[1])
 
 
+def only_closed_fact(sources: list[SourceRow], business_name: str) -> Fact | None:
+    """The line under a list when every company with exactly the typed name is closed (question Q125), with the register it was read from. None when the table of sources doesn't say how old that register is."""
+    register = next((row for row in sources if row.source == "sunbiz_cor"), None)
+    return register and Fact(
+        text=wording.ONLY_CLOSED_NAMES.format(name=business_name, day=wording.long_day_text(register.data_through)), source_url=register.source_url,
+        citation=wording.COMPANY_RECORDS_CITATION, fetched_at=in_utc(register.fetched_at), fetched_at_is_approximate=register.fetched_at_is_approximate,
+    )
+
+
 def count_fact(text: str, companies: tuple[Company, ...]) -> Fact | None:
     """A sentence that COUNTS companies without listing them, as a Fact that cites the records the count was made from. None for no companies.
 
