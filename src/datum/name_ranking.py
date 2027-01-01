@@ -262,7 +262,7 @@ def county_or_town(town: str) -> str:
 STATES = ("ALABAMA|ALASKA|ARIZONA|ARKANSAS|CALIFORNIA|COLORADO|CONNECTICUT|DELAWARE|FLORIDA|FLA|FL|GEORGIA|HAWAII|IDAHO|ILLINOIS|INDIANA|IOWA|KANSAS|KENTUCKY|LOUISIANA|MAINE|MARYLAND|MASSACHUSETTS|MICHIGAN"
           "|MINNESOTA|MISSISSIPPI|MISSOURI|MONTANA|NEBRASKA|NEVADA|NEWHAMPSHIRE|NEWJERSEY|NEWMEXICO|NEWYORK|NORTHCAROLINA|NORTHDAKOTA|OHIO|OKLAHOMA|OREGON|PENNSYLVANIA|RHODEISLAND|SOUTHCAROLINA|SOUTHDAKOTA"
           "|TENNESSEE|TEXAS|UTAH|VERMONT|VIRGINIA|WASHINGTON|WESTVIRGINIA|WISCONSIN|WYOMING|PUERTORICO|USA|US")
-SHORT_ENDINGS = "CO|COMP|LLC|LLP|LLLP|LL|LC|LP|PA|PC|PLLC|PLC|PSC|PS|SC|SA|NA|CA|AG|GP|BV|NV|SAS|SRL|SADECV|GMBH|PVT|PTY|CHTD|LTDA|CHARTERED|PROFE[A-Z]{3,7}L|JOINTVENTURE|BUSINESSTRUST|STATUTORYTRUST"
+SHORT_ENDINGS = "CO|COR|COMP|L[A-Z]C|LT|LTP|PAC|PTE|SARL|ULC|SDERLDECV|NATIONALASSOCIATION|[0-9]{1,2}(?:LLC|INC|CORP)|LLC|LLP|LLLP|LL|LC|LP|PA|PC|PLLC|PLC|PSC|PS|SC|SA|NA|CA|AG|GP|BV|NV|SAS|SRL|SADECV|GMBH|PVT|PTY|CHTD|LTDA|CHARTERED|PROFE[A-Z]{3,7}L|JOINTVENTURE|BUSINESSTRUST|STATUTORYTRUST"
 LONG_ENDINGS = "INC|NCORP|INKORP|COO?R?PO?R|CORP|CROP|[CK][O0]MPA|COMAP|CAMPANY|LTD|L?LI*MI?T|LIMIE|LIA|PARTN[A-Z]{0,4}HIP|PARTNERSH|PA[A-Z]{2,5}ERS?H|GENERALPARTNER|LLC|NO[NT](?:FOR)?PROF|FORPROF|FOR[EI]{1,2}GN|DOMESTIC|PUBLICBEN|BENEFITCORP|SOCIALPUR|PROFESSIONALAS"
 AFTER_A_NAME = f"(?:AN?(?:{STATES})|(?:AN?)?(?:{STATES})?(?:(?:{SHORT_ENDINGS})(?:(?:OF)?(?:{STATES}))?|(?:{LONG_ENDINGS})[A-Z0-9]*))*"
 # What may follow a name, its spaces taken out, without making it another name: a legal ending that core_key() doesn't know, one with a slip of
@@ -289,7 +289,10 @@ def written_as(name: str) -> list[str] | None:
     """The ways a name can be written without being another name, squeezed and without a legal ending: BROS for BROTHERS, an accent or none. None when there are too many to ask for."""
     found: set[str] = set()
     for written in {name, "".join(letter for letter in unicodedata.normalize("NFKD", name) if not unicodedata.combining(letter))}:
-        ways = [sorted(SAME_WORD.get(short(word), {word})) for word in without_ending(core_key(written)).split()]
+        key = core_key(written)
+        if len(key.split()) > MOST_WORDS:                      # without_ending() takes twice as long with each more LLLP, and Python can't be stopped in it
+            return None
+        ways = [sorted(SAME_WORD.get(short(word), {word})) for word in without_ending(key).split()]
         if prod(map(len, ways)) > MOST_SPELLINGS:
             return None
         found |= {"".join(words) for words in product(*ways)}

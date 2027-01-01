@@ -10,6 +10,7 @@ Run from ~/datum:  pytest
 
 import json
 import re
+import time
 from contextlib import contextmanager
 from dataclasses import replace
 
@@ -383,6 +384,15 @@ def test_a_name_is_written_in_the_ways_that_are_still_that_name():
     assert ranking.written_as("Quill Fern Co., a Limited Liability Company") == ["QUILLFERN"] and ranking.written_as("L.P.") == ["LP"]      # a name that is only an ending stays
     assert ranking.without_ending("QUILL COMPANY FERN") == "QUILL COMPANY FERN" and ranking.without_ending("QUILL FLORIDA") == "QUILL FLORIDA"
     assert ranking.is_one_of("QUILL BROS PENA ROOFING A TEXAS LIMITED LIABILITY", ways) and not ranking.is_one_of("QUILL BROS PENA ROOFING REPAIR", ways)
+
+
+@pytest.mark.parametrize("typed", ["Quill " + "LLLP " * 90 + "NEW", "Quill " + "ＬＬＬＰ " * 90 + "ＮＥＷ", "Quill " + "LLLP" * 120 + "NEW"])
+def test_a_strange_note_does_not_keep_the_server_busy(typed):
+    """The wide letters are not in core_key(), so the name can still be a closed company's. Twenty of them took 20 seconds on Jan 1, 2027."""
+    started = time.monotonic()
+    assert ranking.written_as(typed) is None or " " not in typed[6:]
+    ranking.written_as("Quill " + "LLLP " * (MOST_WORDS - 2) + "NEW")
+    assert time.monotonic() - started < 2
 
 
 def test_the_names_to_look_for_are_one_value_of_the_question():
