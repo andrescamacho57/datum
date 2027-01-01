@@ -606,5 +606,13 @@
   "why": "The bug hunt of Dec 30, 2026 found that a lien naming an LLC stood on the report of an INC while the LLC is a company of its own. In the data of Dec 18, 2026 that was so for 10 liens on 8 companies. They are not proven wrong: the record does not say which of the two is meant. Andres agreed on Dec 31, 2026, at 11:35 PM Eastern. The rule reaches the live site with the next rebuild of the data and its load. Every report used to say \"The street is not compared\". It now says \"The street can differ\", which is true before and after that load.",
   "status": "Approved",
   "revisit": "When a lien that the rule holds back is shown to be the company's."
+ },
+ {
+  "id": "d76",
+  "date": "Jan 1, 2027",
+  "decision": "The city of a principal address counts as the typed city only when the address is in Florida, or names no state. A company in Hollywood, California no longer stands alone for a typed Hollywood. It keeps its place on the list, and its card says \"Only the name matches\" and \"You typed Hollywood. The state has Hollywood, CA.\" Its ZIP code still counts when it is typed, and so does a location it has in the Florida city. On the list it keeps its place, even above a company in the Florida city (question Q179). When a company in the Florida city, or one with a location there, is now the only one that fits the typed name and place, that one stands alone, and the one from California is in the fold below it. The search by address alone did not change.",
+  "why": "The bug hunt of Dec 30, 2026 found that the state was never read. Datum covers Florida, so a typed city nearly always means the one in Florida. The cost is one more look for someone who types Atlanta and means Georgia. Andres agreed on Jan 1, 2027, at 1:08 AM Eastern, on a card with pictures of both pages.",
+  "status": "Approved",
+  "revisit": "When Datum covers a second state, or when contractors often type a city outside Florida."
  }
 ]

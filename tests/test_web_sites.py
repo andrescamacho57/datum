@@ -1500,6 +1500,37 @@ def test_a_store_number_with_zeros_before_it_is_the_typed_one_on_the_card_too(ty
     assert ("Name and place match" in words(page.text)) == ("Is this the company you mean?" in page.text) == fits
 
 
+@pytest.mark.parametrize("state, alone", [("FL", True), (None, True), ("CA", False)])
+def test_a_company_in_another_states_city_of_that_name_stands_in_the_list_and_says_so(state, alone):
+    here = replace(elsewhere()[0], principal_city="HOLLYWOOD", principal_state=state)
+    text = words(page_for([], companies=[here], city="Hollywood").text)
+    assert ("Is this the company you mean?" in text) == ("Name and place match" in text) == alone
+    reasons = evidence(rank([here], "invented air", "Hollywood")[0], city_given=True)
+    assert (wording.EVIDENCE_CITY_IN_ANOTHER_STATE.format(city="HOLLYWOOD", state="CA") in reasons) == (wording.EVIDENCE_CITY_MATCHES not in reasons) == (not alone)
+    assert ("Only the name matches" in text) == ("You typed Hollywood. The state has Hollywood, CA." in text) == (not alone)
+
+
+def test_that_company_keeps_its_place_on_the_list_also_above_one_in_the_florida_city():
+    first = replace(elsewhere()[0], entity_name="QUILLIX INC", name_key="QUILLIX INC", principal_city="HOLLYWOOD", principal_state="CA")
+    shops = [replace(first, document_number=f"L2600000010{n}", entity_name=f"QUILLIX SALON {word} LLC", name_key=f"QUILLIX SALON {word} LLC", principal_state="FL") for n, word in enumerate(("ONE", "TWO", "SIX", "TEN", "ELM", "OAK"))]
+    for street in ("", "9 Other Rd"):
+        listed = {state: re.findall(r"QUILLIX[A-Z ]* (?:INC|LLC)", " ".join(re.findall(r"<h2.*?</h2>", page_for([], companies=[replace(first, principal_state=state), *shops], business_name="Quillix", city="Hollywood", street=street).text, flags=re.DOTALL)))
+                  for state in ("FL", "CA")}
+        assert listed["CA"] == listed["FL"] and listed["CA"][0] == "QUILLIX INC"
+    # Its store in the Florida city is on another street than the typed one. It stood above the others with that street in California, and still does.
+    store = fx.a_location("9001", "QUILLIX", CHAIN, "7 INVENTED AVE", zip5="33020", city="HOLLYWOOD")
+    both = [first, replace(first, document_number="L26000000200", entity_name="QUILLIX SALON LLC", name_key="QUILLIX SALON LLC")]
+    page = page_for([store], companies=both, business_name="Quillix", city="Hollywood", street=first.principal_address_1).text
+    assert page.index("QUILLIX INC") < page.index("QUILLIX SALON LLC")
+
+
+def test_the_only_company_in_the_florida_city_stands_alone_beside_one_in_another_states():
+    away = replace(elsewhere()[0], entity_name="QUILLIX INC", name_key="QUILLIX INC", principal_city="HOLLYWOOD", principal_state="CA", status_code="I")
+    here = replace(away, document_number="L26000000200", entity_name="QUILLIX LLC", name_key="QUILLIX LLC", principal_state="FL", status_code="A")
+    page = page_for([], companies=[away, here], business_name="Quillix", city="Hollywood").text
+    assert "Is this the company you mean?" in page and page.index("QUILLIX LLC") < page.index("QUILLIX INC")
+
+
 # --- When the locations cannot be read --------------------------------------------------------------
 
 class Missing(FakePlaces):

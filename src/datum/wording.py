@@ -315,6 +315,7 @@ EVIDENCE_OTHER_CITY = "principal city on record is {city}, and that spelling doe
 # one word. This sentence is said only when neither reading agrees, so the spelling it quotes
 # never begins with what was typed. EVIDENCE_CITY_MATCHES above can now stand beside a record
 # spelled another way, such as ST. AUGUSTINE for a typed "Saint Augustine".
+EVIDENCE_CITY_IN_ANOTHER_STATE = "principal city on record is {city}, {state}, which is not in Florida"      # the typed Hollywood, and HOLLYWOOD, CA (decision d76)
 EVIDENCE_NO_CITY = "no principal city on record for this company"   # the principal address is the only one the table holds
 EVIDENCE_CITY_IN_NAME = "every word of the city you gave is in the company's name"
 # Phase D rule S14 (leg D3). The extraction step reads a place out of a note as the city, also
