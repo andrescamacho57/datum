@@ -120,11 +120,11 @@ class FakeSnowflake:
                     self.remembered.add((match[1], name, version))
                     lines = [(line, name) for line in gzip.decompress(content).decode("latin-1").splitlines()]
                     self.tables.setdefault(match[1], []).extend(lines[1:] if name == self.loses_a_row_of else lines)
-        elif match := re.fullmatch(r"SELECT source_file, COUNT\(\*\) FROM (\S+) WHERE source_file IN \((.+)\) GROUP BY source_file", statement):
-            wanted = match[2].replace("'", "").split(", ")
-            self.rows = list(Counter(name for _, name in self.tables.get(match[1], []) if name in wanted).items())
-        elif statement == f"SELECT file_name, size_bytes FROM {MANIFEST_TABLE} WHERE source = %s":
-            self.rows = [(row[1], row[4]) for row in self.tables.get(MANIFEST_TABLE, []) if row[0] == values[0]]
+        elif match := re.fullmatch(r"SELECT source_file, COUNT\(\*\) FROM (\S+?)( WHERE source_file IN \((.+)\))? GROUP BY source_file", statement):
+            wanted = match[3] and match[3].replace("'", "").split(", ")
+            self.rows = list(Counter(name for _, name in self.tables.get(match[1], []) if not wanted or name in wanted).items())
+        elif statement == f"SELECT DISTINCT file_name FROM {MANIFEST_TABLE} WHERE source = %s":
+            self.rows = list({(row[1],) for row in self.tables.get(MANIFEST_TABLE, []) if row[0] == values[0]})
         elif statement.startswith(f"INSERT INTO {MANIFEST_TABLE} VALUES (%s, "):
             assert statement.count("%s") == len(values)
             self.tables.setdefault(MANIFEST_TABLE, []).extend(zip(*[iter(values)] * len(COLUMNS)))
@@ -250,12 +250,21 @@ def test_a_rollback_that_fails_leaves_nothing_for_the_next_source_to_commit():
     assert warehouse.loaded() == {table: files for table, files in ALL_LOADED.items() if "flr" not in table}
 
 
-def test_rows_that_are_in_a_table_without_a_manifest_row_are_never_doubled():
+def test_a_file_that_was_only_downloaded_is_new_although_the_manifest_names_it():
+    """The older programs write the manifest row at the download, and it reaches Snowflake with the next file of any source."""
     warehouse = FakeSnowflake()
-    warehouse.tables["datum.raw.sunbiz_cor_daily"] = [("a line", "20261009c.txt.gz")] * 2
-    failed, said, _ = run(FileServer(), warehouse)
-    assert failed == ["sunbiz_cor"] and "sunbiz_cor: 20261009c.txt has 2 lines and 4 rows in its table" in said
+    warehouse.tables[MANIFEST_TABLE] = [("sunbiz_flr", "20261104flrf.txt", "sftp://x/y", "2026-12-31T00:00:00Z", "3486", "0" * 64, "false")]
+    assert run(FileServer(), warehouse)[0] == []
     assert warehouse.loaded() == ALL_LOADED
+
+
+def test_a_file_that_was_loaded_by_hand_is_not_loaded_again_and_its_missing_manifest_row_is_reported():
+    warehouse = FakeSnowflake()
+    warehouse.tables["datum.raw.sunbiz_cor_daily"] = [("a line", "20261009c.txt")] * 2      # the first one was loaded without .gz
+    failed, said, _ = run(FileServer(), warehouse)
+    assert failed == ["sunbiz_cor"] and "sunbiz_cor: 20261009c.txt is loaded and has no manifest row" in said
+    assert warehouse.loaded() == ALL_LOADED | {"datum.raw.sunbiz_cor_daily": {"20261009c.txt": 2}}
+    assert "@datum.raw.sunbiz_stage" not in warehouse.stages              # a new version on the stage would be loaded by script 03 again
 
 
 def test_a_loaded_file_that_the_state_changes_is_named_and_the_new_files_still_come_in():
@@ -264,9 +273,26 @@ def test_a_loaded_file_that_the_state_changes_is_named_and_the_new_files_still_c
     liens = server.folders["doc/flr/filings"]
     liens["20261104flrf.txt"] *= 2
     liens["20261105flrf.txt"] = EVERYTHING["doc/flr/filings"]["20261104flrf.txt"]
-    failed, said, _ = run(server, warehouse)
-    assert failed == ["sunbiz_flr"] and "sunbiz_flr: the state changed 1 file(s) after we loaded them: 20261104flrf.txt" in said
+    for _ in range(2):                                                    # every night, until a person has settled it
+        failed, said, _ = run(server, warehouse)
+        assert failed == ["sunbiz_flr"]
+        assert "sunbiz_flr: 20261104flrf.txt has 6972 bytes on the server now, which are not the 42 lines we loaded" in said
     assert warehouse.loaded()["datum.raw.sunbiz_flr_filings"] == {"20261104flrf.txt.gz": 42, "20261105flrf.txt.gz": 42}
+
+
+def test_an_empty_file_that_the_state_fills_later_is_loaded():
+    server, warehouse = FileServer(), FakeSnowflake()
+    run(server, warehouse)
+    server.folders["doc/flr/secured"]["20261104flrs.txt"] = EVERYTHING["doc/flr/debtors"]["20261104flrd.txt"]
+    assert run(server, warehouse)[0] == []
+    assert warehouse.loaded()["datum.raw.sunbiz_flr_secured"] == {"20261104flrs.txt.gz": 10}
+
+
+def test_lines_that_end_with_crlf_are_loaded_once():
+    server, warehouse = FileServer(), FakeSnowflake()
+    server.folders["doc/cor"]["20261009c.txt"] = EVERYTHING["doc/cor"]["20261009c.txt"].replace(b"\n", b"\r\n")
+    assert run(server, warehouse)[0] == run(server, warehouse)[0] == []
+    assert warehouse.loaded() == ALL_LOADED
 
 
 def test_an_error_of_someone_else_is_logged_by_its_kind_alone():

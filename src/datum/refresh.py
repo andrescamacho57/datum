@@ -5,9 +5,9 @@ module does the first four for the state's three daily sources: new companies, f
 names. Building the tables and publishing them to the app come next, and nothing here touches either.
 
 What one source goes through:
-    1. look    list its folders on the state's file server, and read the fetch manifest in Snowflake. A file
-               that is on the server and has no row in the manifest is new. A file that has a row and another
-               size than we fetched was changed by the state, and a person has to look at it.
+    1. look    list its folders on the state's file server, and count the rows of every file in the raw
+               tables. A file that is on the server and has no row is new. A loaded file whose size no longer
+               fits its rows was changed by the state, and a person has to look at it.
     2. fetch   download the new files into a folder that is thrown away afterwards, and check every line's
                length. One bad file stops the whole source for this run, because a lien without its debtors
                would be worse than a lien that arrives a day later.
@@ -17,16 +17,16 @@ What one source goes through:
                its checksum (CLAUDE.md rule 3). Everything is taken back when a file has another number of
                rows in its table than it has lines.
 
-So a manifest row says "this file is loaded, and its rows were counted", and nothing is done before that row
-is there. The host starts every run with an empty disk, so the disk can't say what is done, and a stage can
-hold a file whose load was taken back. A run that stopped anywhere is repeated by the next one, which fetches
-the files again. One source that fails never stops the others.
+The tables themselves say what is done. The disk can't, because the host starts every run with an empty one. A
+stage can hold a file whose load was taken back, and the manifest can name a file that was only downloaded,
+because the older programs write its row at the download. The manifest decides for an empty file alone, which
+has no row to count. A run that stopped anywhere is repeated by the next one, which fetches the files again.
+One source that fails never stops the others.
 
-The older scripts (snowflake/17, 18 and 24) load the same files by hand. Run their data script before the
-manifest script, never the other way round, or this program takes a file for loaded that is not.
+What it does not see: a file that the state changes without changing its size. Never start it twice at once.
 
 Run from ~/datum with the project's virtual environment active:
-    PYTHONPATH=src python -m datum.refresh look      # which files are new. Changes nothing, and wakes the warehouse for one small question
+    PYTHONPATH=src python -m datum.refresh look      # which files are new. Changes nothing, and wakes the warehouse for a few small questions
     PYTHONPATH=src python -m datum.refresh run       # all four steps
 It ends with 1 when a source failed.
 
@@ -101,6 +101,11 @@ SOURCES = (
 )
 
 
+def quoted(names: list[str]) -> str:
+    """The names as they are on a stage, for a statement. They fit a strict pattern, so none can hold a quote."""
+    return ", ".join(f"'{name}.gz'" for name in names)
+
+
 class Warehouse:
     """The few things the refresh asks of Snowflake, over one connection of its own driver."""
 
@@ -113,12 +118,13 @@ class Warehouse:
             cursor.execute(statement, values or None)
             return cursor.fetchall()
 
-    def loaded_sizes(self, source: str) -> dict[str, set[int]]:
-        """Every file of a source that the manifest holds, with the size it had. A file fetched twice can have two."""
-        sizes: dict[str, set[int]] = {}
-        for name, size in self.ask(f"SELECT file_name, size_bytes FROM {MANIFEST_TABLE} WHERE source = %s", (source,)):
-            sizes.setdefault(name, set()).add(int(size))
-        return sizes
+    def rows_in(self, table: str, names: list[str] | None = None) -> dict[str, int]:
+        """The rows of each file in a raw table: of all files, or of these. PUT added .gz to most names."""
+        only = f" WHERE source_file IN ({quoted(names)})" if names else ""
+        return {name.removesuffix(".gz"): count for name, count in self.ask(f"SELECT source_file, COUNT(*) FROM {table}{only} GROUP BY source_file")}
+
+    def in_manifest(self, source: str) -> set[str]:
+        return {name for (name,) in self.ask(f"SELECT DISTINCT file_name FROM {MANIFEST_TABLE} WHERE source = %s", (source,))}
 
     def put(self, path: Path, stage: str) -> None:
         """Upload one file, packed as .gz. It replaces a file that a run left there without loading it."""
@@ -126,11 +132,9 @@ class Warehouse:
 
     def copy(self, feed: Feed, names: list[str]) -> dict[str, int]:
         """Load exactly these files, and return how many rows of each the table then holds."""
-        staged = ", ".join(f"'{name}.gz'" for name in names)      # the names fit a strict pattern, so none can hold a quote
         self.ask(f"COPY INTO {feed.table} FROM (SELECT $1, METADATA$FILENAME, CURRENT_TIMESTAMP() FROM {feed.stage}) "
-                 f"FILES = ({staged}) ON_ERROR = ABORT_STATEMENT")
-        rows = self.ask(f"SELECT source_file, COUNT(*) FROM {feed.table} WHERE source_file IN ({staged}) GROUP BY source_file")
-        return {name.removesuffix(".gz"): count for name, count in rows}
+                 f"FILES = ({quoted(names)}) ON_ERROR = ABORT_STATEMENT")
+        return self.rows_in(feed.table, names)
 
     def write_manifest(self, records: list[FetchRecord]) -> None:
         """One row per file. source_file says who wrote the row, where script 18 has the name of the file it read."""
@@ -146,18 +150,24 @@ def file_date(name: str) -> date | None:
 
 
 def compare(sftp, source: Source, warehouse: Warehouse) -> tuple[list[tuple[Feed, str]], list[str]]:
-    """The files that the state has and the manifest doesn't, oldest first, and the loaded files that the state has changed."""
-    loaded = warehouse.loaded_sizes(source.name)
-    new, changed = [], []
+    """The files that the state has and we haven't loaded, oldest first, and what is wrong with the loaded ones."""
+    in_manifest = warehouse.in_manifest(source.name)
+    new, wrong = [], []
     for feed in source.feeds:
         listed = {entry.filename: entry.st_size for entry in sftp.listdir_attr(feed.folder)}
         daily = {name: file_date(name) for name in listed if feed.file_name.fullmatch(name)}
         if not any(daily.values()):         # a folder that moved looks like a quiet night otherwise
             raise RefreshError(f"no daily file among the {len(listed)} names in {feed.folder}")
-        in_scope = [name for name, day in daily.items() if day and day >= source.since]
-        new += [(feed, name) for name in in_scope if name not in loaded]
-        changed += [name for name in in_scope if name in loaded and listed[name] not in loaded[name]]
-    return sorted(new, key=lambda pair: pair[1]), sorted(changed)
+        rows = warehouse.rows_in(feed.table)
+        for name in (name for name, day in daily.items() if day and day >= source.since):
+            size, lines = listed[name], rows.get(name, 0)
+            if lines == 0 and (size > 0 or name not in in_manifest):
+                new.append((feed, name))
+            elif size not in (lines * (feed.line_length + 1), lines * (feed.line_length + 2)):      # a line ends with LF or with CRLF
+                wrong.append(f"{name} has {size} bytes on the server now, which are not the {lines} lines we loaded")
+            elif name not in in_manifest:
+                wrong.append(f"{name} is loaded and has no manifest row")
+    return sorted(new, key=lambda pair: pair[1]), sorted(wrong)
 
 
 def fetch(sftp, source: Source, files: list[tuple[Feed, str]], folder: Path, pause: Callable[[float], None]) -> tuple[list[FetchRecord], dict[str, int]]:
@@ -198,7 +208,7 @@ def bring_in(source: Source, connect: Callable, warehouse: Warehouse, only_look:
     try:
         sftp = client.open_sftp()
         sftp.get_channel().settimeout(sunbiz_flr.TIMEOUT_SECONDS)
-        files, changed = compare(sftp, source, warehouse)
+        files, wrong = compare(sftp, source, warehouse)
         say(f"{source.name}: {len(files)} new file(s)" + (f", {files[0][1]} to {files[-1][1]}" if files else ""))
         if files and not only_look:
             with tempfile.TemporaryDirectory() as folder:
@@ -209,8 +219,8 @@ def bring_in(source: Source, connect: Callable, warehouse: Warehouse, only_look:
             say(f"{source.name}: {sum(lines.values())} rows loaded")
     finally:
         client.close()
-    if changed:                             # last, because the new files are good. Loading a changed one again would double its rows
-        raise RefreshError(f"the state changed {len(changed)} file(s) after we loaded them: {', '.join(changed[:5])}")
+    if wrong:                               # last, because the new files are good. Loading a changed one again would double its rows
+        raise RefreshError("; ".join(wrong[:5]) + (f"; and {len(wrong) - 5} more" if len(wrong) > 5 else ""))
 
 
 def described(error: Exception) -> str:
