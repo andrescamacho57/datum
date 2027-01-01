@@ -594,7 +594,7 @@
  {
   "id": "d74",
   "date": "Dec 31, 2026",
-  "decision": "When every company with exactly the typed name is inactive, an active company with a longer name is not put above it for being active. The order of the list stays as it was.",
+  "decision": "When every company with exactly the typed name is inactive, an active company with a longer name should not be put above it for being active. The order of the list stays as it is in the search of that day. Its last step (decision d53) can still put a longer active name first when a town or a ZIP code is typed, and question Q170 asks about that.",
   "why": "The closed company may be the contractor's real customer, and that is worth knowing. A longer name is probably another company. Andres agreed on Dec 31, 2026, at 11:39 PM Eastern, which answers question Q125. They also agreed to a line under such a list that says no active company has the exact name. It was built twice and not merged (pull request 254), because it could still be false for some names.",
   "status": "Approved",
   "revisit": "When contractors check the longer-named company by mistake."
