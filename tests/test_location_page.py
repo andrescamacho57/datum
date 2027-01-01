@@ -8,9 +8,11 @@ from dataclasses import replace
 
 import pytest
 
+import report_fixtures as fx
 from datum import wording
 from datum.location_page import companies_for, uses_the_brand
 from datum.places import FakePlaces
+from datum.report_builder import LicenseRow
 from test_brand_box import AT_NORTH, AT_SOUTH, ALL, NOBODY, NORTH, OTHER, SOUTH, box
 from test_chain_box import trade_name
 from test_places import MIDDLES, company, found_for
@@ -143,6 +145,27 @@ def test_a_company_that_gave_another_zip_code_of_the_town_shows_it():
 def test_a_card_shows_the_registration_the_liens_and_what_was_not_checked():
     text, _ = cards(pages()[2][0])[0]
     assert re.search(wording.GLANCE_REGISTRATION + r", as of \w+ \d+, \d{4} Active", text) and re.search(wording.GLANCE_LIENS + r"[^.]* (None|\d)", text) and wording.HEADING_NOT_CHECKED in text
+
+
+def rows(html, kind):
+    """The facts of a list of them, each as (its name, what it says), without the day."""
+    listed = re.search(rf'<{kind}>(.*?)</dl>', html, re.DOTALL).group(1)
+    return [(words(name).split(" as of ")[0].rstrip(","), words(said)) for name, said in re.findall(r"<dt>(.*?)</dt><dd>(.*?)</dd>", listed, re.DOTALL)]
+
+
+def test_a_card_says_everything_that_the_first_screen_of_the_report_says():
+    """An inactive license stood on the report and not here, and a card that names only the active one reads as the whole story."""
+    flags = {flag.flag_type: flag for flag in fx.load_flags()}
+    lien, inactive = (replace(flags[kind], document_number=SOUTH.document_number) for kind in ("federal_tax_lien", "dbpr_license_inactive"))
+    license_row = LicenseRow("CCC9900001", "CCC", "Certified Roofing Contractor", "current, active", fx.BUILT_ON.replace(year=fx.BUILT_ON.year + 1), inactive.source_url, "Florida DBPR license CCC9900001", inactive.fetched_at, False)
+    liens = [replace(lien, source_record_id=f"26FLR000000{at}", citation=f"Lien 26FLR000000{at}", status="open") for at in (1, 2)]
+    for of_company, details in (([*liens, inactive], ["Newest", "1 license, inactive"]), ([liens[0]], ["Filed"]), ([inactive], ["1 license, inactive"]), ([], [])):
+        client, _, made = pages(flags=of_company, report_trade_names={"licenses": {SOUTH.document_number: [license_row]}})
+        here = rows(made[0].text, 'dl class="at-a-glance"')
+        report = client.get(re.search(r'href="(/company/[^"]+)"', made[0].text).group(1).replace("&amp;", "&"))
+        assert here == rows(report.text, r'section class="summary">\s*<dl')
+        text = " ".join(said for _, said in here)
+        assert "1 roofing license, current and active" in text and all(detail in text for detail in details)
 
 
 def test_the_trade_name_of_a_local_company_stands_on_its_card():

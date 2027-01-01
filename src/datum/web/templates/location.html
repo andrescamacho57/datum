@@ -20,7 +20,7 @@
 {% if report.head_place %}<p class="note">{{ w.place_title_case(report.head_place.text) }}</p>
 {% endif %}{% for fact in one.why %}<p>{{ fact.text }} <small>{{ w.LABEL_SOURCE }}: {{ links.record_link(fact, report.document_number) }} · {{ fact.fetched_text }}</small></p>
 {% endfor %}<dl class="at-a-glance">
-{% for row in report.glance %}<div><dt>{{ row.label }}{% if row.as_of %}, {{ w.GLANCE_AS_OF.format(day=long_day(row.as_of)) }}{% endif %}</dt><dd>{{ row.fact.text }}</dd></div>
+{% for row in report.glance %}<div><dt>{{ row.label }}{% if row.as_of %}, {{ w.GLANCE_AS_OF.format(day=long_day(row.as_of)) }}{% endif %}</dt><dd>{{ row.fact.text }}{% if row.detail %} <small class="detail">{{ row.detail.text }}</small>{% endif %}</dd></div>
 {% endfor %}<div><dt>{{ w.HEADING_NOT_CHECKED }}</dt><dd>{{ report.glance_not_checked }}</dd></div>
 </dl>
 <p class="open-report"><a href="/company/{{ report.document_number }}?from={{ token }}{% if one.at %}&amp;at={{ one.at }}{% endif %}">{{ w.LOCATION_REPORT }}<span class="unseen"> {{ w.OPEN_REPORT_ALOUD.format(name=report.name) }}</span></a></p>
