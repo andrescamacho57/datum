@@ -157,25 +157,32 @@ parted_signs as (
     left join registered_names as r on r.registered_key = replace({{ name_key('s.written_name') }}, ' AND ', ' ')
 ),
 
-own_signs as (
+first_signs as (
     -- A sign without a legal word can have somebody beside it: UPS STORE 12, JANE DOE.
     -- Then only its first party is judged below, and shown.
     select distinct
         s.written_name,
         s.permit_count,
         s.has_legal_word,
+        s.is_registered,
         {{ business_part('s.written_name', 's.front', 's.is_registered', 'w.given_names', 'w.store_words') }} as vouched_part,
-        iff(s.has_legal_word or s.is_registered or not {{ names_someone('s.parties', 'w.given_names', 'w.store_words') }}, s.written_name, s.first_party) as own_name,
-        own_name <> s.written_name                   as is_cut,
+        iff(s.has_legal_word or s.is_registered or not {{ names_someone('s.parties', 'w.given_names', 'w.store_words') }}, s.written_name, s.first_party) as own_name
+    from parted_signs as s
+    cross join word_lists as w
+),
+
+own_signs as (
+    select distinct
+        s.*,
+        s.own_name <> s.written_name                 as is_cut,
         -- An & mostly joins what one store sells (WINE & SPIRITS), so it cuts nothing
         -- off. It can join a person too, so what stands on each side needs a proof.
         not s.is_registered
-            and regexp_like({{ all_parties('own_name') }}, '.*&.*[A-Z0-9].*')
-            and {{ names_someone(all_parties('own_name'), 'w.given_names', 'w.store_words') }} as may_join_a_person,
-        {{ sign_key('own_name') }}                   as sign_key,
-        {{ plain_words('own_name') }}                as plain_words
-        -- (Snowflake lets a column use one defined above it in the same SELECT.)
-    from parted_signs as s
+            and regexp_like({{ all_parties('s.own_name') }}, '.*&.*[A-Z0-9].*')
+            and {{ names_someone(all_parties('s.own_name'), 'w.given_names', 'w.store_words') }} as may_join_a_person,
+        {{ sign_key('s.own_name') }}                 as sign_key,
+        {{ plain_words('s.own_name') }}              as plain_words
+    from first_signs as s
     cross join word_lists as w
 ),
 
@@ -254,18 +261,24 @@ parted_owners as (
     left join registered_names as r on r.registered_key = replace({{ name_key('o.written_name') }}, ' AND ', ' ')
 ),
 
-own_owners as (
+first_owners as (
     -- As with a sign, only the first party of a line that names somebody behind it.
     select distinct
         o.written_name,
         {{ business_part('o.written_name', 'o.front', 'o.is_registered', 'w.given_names', 'w.store_words') }} as vouched_part,
-        iff(o.is_registered or not {{ names_someone('o.parties', 'w.given_names', 'w.store_words') }}, o.written_name, o.first_party) as own_name,
-        own_name <> o.written_name                   as is_cut,
-        {{ sign_key('own_name') }}                   as sign_key,
-        {{ plain_words('own_name') }}                as plain_words,
-        {{ plain_words("regexp_replace(upper(own_name), ' CO[.]?$', '')") }} as words_without_co
+        iff(o.is_registered or not {{ names_someone('o.parties', 'w.given_names', 'w.store_words') }}, o.written_name, o.first_party) as own_name
     from parted_owners as o
     cross join word_lists as w
+),
+
+own_owners as (
+    select distinct
+        o.*,
+        o.own_name <> o.written_name                 as is_cut,
+        {{ sign_key('o.own_name') }}                 as sign_key,
+        {{ plain_words('o.own_name') }}              as plain_words,
+        {{ plain_words("regexp_replace(upper(o.own_name), ' CO[.]?$', '')") }} as words_without_co
+    from first_owners as o
 ),
 
 business_owners as (
