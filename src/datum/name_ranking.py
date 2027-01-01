@@ -262,16 +262,19 @@ def county_or_town(town: str) -> str:
 LEFT_ENDINGS = (
     "LIMITED LIABILITY", "LIMITED LIABILTY", "LIMITED LIABLITY", "LTD LIABILITY", "LIMITED PARTNERSHIP", "LIMITED LIABILITY PARTNERSHIP", "LIMITED LIABILITY LIMITED PARTNERSHIP", "GENERAL PARTNERSHIP", "PARTNERSHIP",
     "L P", "L L P", "L L L P", "LP", "LLP", "LLLP", "GP", "G P", "PROFESSIONAL", "PROFESSIONAL ASSOCIATION", "PROFESSIONAL LIMITED LIABILITY", "PC", "P C", "PSC", "P S C", "SC", "S C", "PLC", "CHARTERED", "CHTD", "NA", "N A",
-    "INCORPORATION", "INCORPORATE", "INCORPORTED", "CORPORATON", "CORPORTION", "CORPORACION", "COMP", "LL", "L L", "LL C", "LCC", "LLCC", "SA", "S A", "C A", "S A S", "AG")
+    "INCORPORATION", "INCORPORATE", "INCORPORTED", "CORPORATON", "CORPORTION", "CORPORACION", "COMP", "LL", "L L", "LL C", "LCC", "LLCC", "SA", "S A", "C A", "S A S", "AG", "CO PC", "PROFESSIONAL LIABILITY", "SA LIMITED LIABILITY", "COMPANY L P LIMITED PARTNERSHIP", "LIMITED A")
 # What core_key() leaves of the legal endings, because it knows only the common ones: it takes the COMPANY off QUILL LIMITED LIABILITY COMPANY,
 # and nothing off QUILL L.P. Counted over all 3.8 million active names on Jan 1, 2027, slips of the pen included. ASSOCIATION and TRUST
 # are not here: QUILL TRUST is another name than QUILL. Its own list, because LEGAL_ENDINGS is also in the keys of the loaded tables.
-ENDINGS = tuple(kind + a + ending for kind in ("", "CO ", "COMPANY ", "LTD ") for a in ("", "A ") for ending in LEFT_ENDINGS)     # QUILL COMPANY, A LIMITED PARTNERSHIP
+FIRST_OF_TWO = ("", "CO", "COMPANY", "LTD", "LIMITED", "LLC", "INC", "INCORPORATED", "CORP", "CORPORATION", "PA", "P A", "PC", "P C", "PLLC", "LP", "L P", "LLP", "PARTNERSHIP", "LIMITED PARTNERSHIP")
+SECOND_OF_TWO = ("LIMITED LIABILITY", "LIMITED PARTNERSHIP", "LIMITED LIABILITY LIMITED PARTNERSHIP", "GENERAL PARTNERSHIP", "PARTNERSHIP", "PROFESSIONAL", "PROFESSIONAL ASSOCIATION", "PROFESSIONAL LIMITED LIABILITY", "L P", "L L P", "L L L P")
+ENDINGS = tuple({" ".join(f"{first} {of} {second}".split()) for first in FIRST_OF_TWO for of in ("", "A", "A FLORIDA", "A DELAWARE") for second in SECOND_OF_TWO} | {*LEFT_ENDINGS, *(f"{first} A {state}".strip() for first in FIRST_OF_TWO for state in ("FLORIDA", "DELAWARE"))})
+# Two endings in a row, such as LLC, A FLORIDA LIMITED LIABILITY COMPANY, and INC., A DELAWARE CORPORATION, which core_key() cuts down to INC A DELAWARE.
 SQUEEZED_ENDINGS = ("", *sorted({ending.replace(" ", "") for ending in ENDINGS}))
 SAME_WORD: dict[str, set[str]] = {}
 for _long, _short in SHORT_WORDS.items():
     SAME_WORD.setdefault(_short, {_short}).add(_long)
-MOST_SPELLINGS = 32                                        # of the words. Each is asked for with every ending
+MOST_SPELLINGS = 16                                        # of the words. Each is asked for with every ending
 
 
 def without_ending(key: str) -> str:
