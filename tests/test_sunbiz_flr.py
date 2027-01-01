@@ -105,6 +105,18 @@ def test_inspect_all_prints_the_table_and_quarantines_bad_files(tmp_path, capsys
     assert sorted(p.name for p in (tmp_path / "rejected").iterdir()) == ["20261105flrf.txt", "20261106flrf.txt"]
 
 
+def test_a_rejected_file_fails_every_later_run_until_a_good_copy_is_there(tmp_path, capsys):
+    """The download skips a rejected file of the same size. Before, the next run then found nothing wrong and said OK, with a day of liens missing."""
+    name = "20261105flrf.txt"
+    shutil.copy(FIXTURES / name, tmp_path / name)
+    assert [inspect_all(tmp_path, quarantine=True, today=date(2026, 11, 7)) for _ in range(3)] == [1, 1, 1]
+    assert f"FAIL  {name}: rejected by an earlier run and still missing" in capsys.readouterr().out
+    shutil.copy(FIXTURES / "20261104flrf.txt", tmp_path / name)           # the state sends it again, whole
+    assert inspect_all(tmp_path, quarantine=True, today=date(2026, 11, 7)) == 0 and (tmp_path / "rejected" / name).exists()
+    shutil.copy(FIXTURES / name, tmp_path / "rejected" / "20260101flrf.txt")   # from before the snapshot, which holds its records
+    assert inspect_all(tmp_path, today=date(2026, 11, 7)) == 0
+
+
 def test_last_dates_before_snapshot_shows_the_edge():
     # Files of two kinds on the same day count once; dates on or after the snapshot are not "before".
     names = ("20260921flrf.txt", "20260923flrf.txt", "20260923flre.txt", "20261001flrf.txt", "20261001flre.txt", "20261019flrf.txt")
@@ -143,6 +155,10 @@ def test_download_fetches_each_missing_file_once_and_writes_a_manifest_row(tmp_p
     assert records[1].source_url == "sftp://sftp.floridados.gov/doc/flr/events/20261104flre.txt"
     assert download_missing(server, tmp_path, manifest) == (0, 3)         # a second run asks for nothing
     assert len(read_manifest(manifest)) == 3                              # and adds no rows
+    (tmp_path / "rejected").mkdir()
+    (tmp_path / "20261104flrf.txt").replace(tmp_path / "rejected" / "20261104flrf.txt")
+    assert download_missing(server, tmp_path, manifest) == (0, 3)         # a rejected file is not asked for again either, and the inspection is what keeps it in view
+    assert inspect_all(tmp_path, today=date(2026, 11, 5)) == 1
 
 
 def test_backfill_covers_dailies_and_the_unzipped_snapshot(tmp_path):
