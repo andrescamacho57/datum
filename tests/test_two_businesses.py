@@ -51,7 +51,7 @@ def reply(payer, job_site):
     "Job site: 5840 Fern Rd, Ocala. Bill Quil Fern Company, Inc.", "Job site: 5840 Fern Rd, please bill Quil Fern", "Factura a Quil Fern. Lugar de trabajo: Zentriq Plumbing, 5840 Fern Rd", "Quil Fern nos paga, la obra es en Zentriq Plumbing",
     "hired by Quil Fern, work at Zentriq Plumbing", "Send the invoice to Quil Fern. Service address 5840 Fern Rd",
     "Bill Quil Fern LLC. Job site: Zentriq Plumbing", "Bill Quil Fern, Inc. Job site is Zentriq Plumbing in Ocala", "bill quil fern l.l.c.; the job is at Zentriq Plumbing", "Quil Fern LLC will pay. Job site: Zentriq Plumbing",
-    "Bill to Quil Fern LLC. Repair at Zentriq Plumbing", "Bill to Quil Fern LLC, AC repair at Zentriq Plumbing", "Roof repair at Zentriq Plumbing, bill to Quil Fern", "Bill to Quil Fern. Re-roof at Zentriq Plaza", "Bill Quil Fern PLLC. Job site: Zentriq Plaza", "Quil Fern will pay. Painting at Zentriq Plaza",
+    "Bill to Quil Fern LLC. Repair at Zentriq Plumbing", "Bill to Quil Fern LLC, AC repair at Zentriq Plumbing", "Roof repair at Zentriq Plumbing, bill to Quil Fern", "Bill to Quil Fern. Re-roof at Zentriq Plaza", "Bill to Quil Fern L.L.C. Repair at Zentriq Plaza", "Bill Quil Fern PLLC. Job site: Zentriq Plaza", "Quil Fern will pay. Painting at Zentriq Plaza",
     "Quil Fern va a pagar. Lugar de trabajo: Zentriq Plumbing", "Cóbrale a Quil Fern. Reparación de techo en Zentriq Plumbing", "Factúrele a Quil Fern, la obra es en Zentriq Plumbing",
 ])
 def test_a_note_with_words_for_the_payer_and_for_the_job_site_is_read_in_two_parts(two, note):
@@ -63,6 +63,7 @@ def test_a_note_with_words_for_the_payer_and_for_the_job_site_is_read_in_two_par
     "quil fern invoice factoring", "jobsite supply 5840 fern rd", "la obra construction miami", "service at your door plumbing", "pay less plumbing", "general contractor quil fern ocala", "",
     "Bill Reyes Roofing LLC, job site in Ocala", "Bill Reyes Roofing LLC. Job site: 5840 Fern Rd", "Bill Reyes Roofing. Job site: Ocala", "Bill to Quil Fern Roofing at 12 Oak Ave", "bill to quil fern ac repair at 12 oak ave", "Quil Fern LLC. Repair at 5840 Fern Rd", "will pay later llc ocala",
     "Bill to St. Augustine Roofing at 12 Oak Ave, St. Augustine", "Bill to:\nQuil Fern Roofing at 12 Oak Ave, Ocala", "Quil Fern Roofing at 12 Oak Ave, will pay net 30", "Quil Fern AC Repair at 12 Oak Ave will pay", "Mantenimiento Lopez en Tampa me paga",
+    "Bill to J.C. Roofing at 12 Oak Ave, Ocala", "R.J. Plumbing at 12 Oak Ave will pay", "Bill to Quil Fern A.C. Repair at 12 Oak Ave", "Bill Reyes Roofing LLC. Job site: Ocala", "Bill Reyes Roofing LLC. Job site: Ocala FL",
 ])
 def test_every_other_note_is_read_as_before(two, note):
     client = Client(Reply('{"business_name": "Quil Fern", "city": "", "street": "", "is_specific": true}'))
