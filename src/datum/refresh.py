@@ -23,8 +23,9 @@ because the older programs write its row at the download. The manifest decides f
 has no row to count. A run that stopped anywhere is repeated by the next one, which fetches the files again.
 One source that fails never stops the others.
 
-What it does not see: a file that the state changes without changing its size, or by less than the one byte a line
-that LF and CRLF line ends differ by. Never start it twice at once.
+What it does not see: a file that the state changes without changing its size. What it reports although nothing is
+wrong: a file with both kinds of line ends, LF and CRLF. None has come yet, and allowing for it would hide a file
+that grew by one line. Never start it twice at once.
 
 Run from ~/datum with the project's virtual environment active:
     PYTHONPATH=src python -m datum.refresh look      # which files are new. Changes nothing, and wakes the warehouse for a few small questions
@@ -168,7 +169,7 @@ def compare(sftp, source: Source, warehouse: Warehouse) -> tuple[list[tuple[Feed
             size, lines = listed[name], rows.get(name, 0)
             if lines == 0 and (size > 0 or name not in in_manifest):
                 new.append((feed, name))
-            elif not lines * (feed.line_length + 1) <= size <= lines * (feed.line_length + 2):      # a line ends with LF or with CRLF
+            elif size not in (lines * (feed.line_length + 1), lines * (feed.line_length + 2)):      # all lines end with LF, or all with CRLF
                 wrong.append(f"{name} has {size} bytes on the server now, which are not the {lines} lines we loaded")
             elif name not in in_manifest:
                 wrong.append(f"{name} is loaded and has no manifest row")

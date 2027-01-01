@@ -7,6 +7,10 @@ two lists in pipeline/selectors.yml:
     nightly   everything but the four tables of the stores
     weekly    everything, on Saturday
 
+A nightly build that is not good is followed by the weekly one in the same night. The tables of the stores are
+then older than what they were built from, such as a new list of food permits, and tests that read both fail
+until the stores are built again. If that was not the reason, the second build fails too.
+
 What makes a build good: dbt ends with 0, and it says so for at least one table. A failed test stops what reads
 the tested table, so after a bad build some tables are new and some are old. Nothing may be published then.
 
@@ -58,11 +62,20 @@ def build(selector: str, pipeline: Path = PIPELINE, run: Callable = subprocess.r
     return code == 0 and not bad and statuses["success"] > 0
 
 
+def build_tonight(selector: str, build: Callable[[str], bool] = build, say: Callable[[str], None] = print) -> bool:
+    if build(selector):
+        return True
+    if selector == "weekly":
+        return False
+    say("Trying again with the tables of the stores.")
+    return build("weekly")
+
+
 def main(argv: list[str]) -> int:
     if len(argv) > 2 or argv[1:] and argv[1] not in SELECTORS:
         print("usage: python -m datum.refresh_build [nightly|weekly]")
         return 2
-    return 0 if build(argv[1] if argv[1:] else selector_of(datetime.now(timezone.utc).date())) else 1
+    return 0 if build_tonight(argv[1] if argv[1:] else selector_of(datetime.now(timezone.utc).date())) else 1
 
 
 if __name__ == "__main__":

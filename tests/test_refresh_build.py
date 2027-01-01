@@ -12,7 +12,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from datum.refresh_build import PIPELINE, build, main, selector_of
+from datum import refresh_build
+from datum.refresh_build import PIPELINE, build, build_tonight, main, selector_of
 
 GOOD = [("model.datum.entity_lookup", "success"), ("test.datum.unique_entity_lookup", "pass"), ("test.datum.few_names", "warn")]
 
@@ -20,7 +21,7 @@ GOOD = [("model.datum.entity_lookup", "success"), ("test.datum.unique_entity_loo
 def dbt(code, nodes, output="", raises=None):
     """A stand-in for subprocess.run that keeps the command it got."""
     def run(command, cwd, stdout, stderr, timeout):
-        run.command = command
+        run.command, run.stderr, run.timeout = command, stderr, timeout
         stdout.write(output)
         if raises:
             raise raises
@@ -40,6 +41,7 @@ def test_a_good_build_is_good_and_a_warning_does_not_change_that(tmp_path):
     good, said, run = built(tmp_path, 0, GOOD)
     assert good and said == ["nightly build: dbt ended with 0. 1 pass, 1 success, 1 warn"]
     assert run.command == ["dbt", "build", "--selector", "nightly"]
+    assert run.timeout == 45 * 60
 
 
 @pytest.mark.parametrize("code, nodes", [
@@ -67,13 +69,32 @@ def test_a_dbt_that_hangs_or_is_missing_is_a_failure_and_no_crash(tmp_path, erro
 
 
 def test_what_dbt_prints_goes_to_a_file_and_only_our_own_names_to_the_log(tmp_path):
-    _, said, _ = built(tmp_path, 1, [("test.datum.liens_add_up", "fail")], output="Numeric value 'ACME ROOFING LLC' is not recognized")
+    _, said, run = built(tmp_path, 1, [("test.datum.liens_add_up", "fail")], output="Numeric value 'ACME ROOFING LLC' is not recognized")
     assert "  not good: test.datum.liens_add_up" in said and not any("ACME" in line for line in said)
+    assert run.stderr == subprocess.STDOUT                                # the errors go to the same file
     assert "ACME" in (tmp_path / "target" / "refresh_build.log").read_text()
 
 
 def test_saturday_builds_everything():
     assert [selector_of(date(2027, 1, day)) for day in range(5, 10)] == ["nightly"] * 4 + ["weekly"]      # Tuesday to Saturday
+
+
+@pytest.mark.parametrize("first, good, builds, ends_good", [
+    ("nightly", {"nightly"}, ["nightly"], True),
+    ("nightly", {"weekly"}, ["nightly", "weekly"], True),                 # a new list of stores came on a Tuesday
+    ("nightly", set(), ["nightly", "weekly"], False),
+    ("weekly", set(), ["weekly"], False),
+])
+def test_a_nightly_build_that_fails_is_followed_by_the_weekly_one(first, good, builds, ends_good):
+    ran = []
+    assert build_tonight(first, lambda selector: ran.append(selector) or selector in good, lambda line: None) is ends_good
+    assert ran == builds
+
+
+@pytest.mark.parametrize("good, code", [(True, 0), (False, 1)])
+def test_the_exit_code_says_whether_the_build_is_good(monkeypatch, good, code):
+    monkeypatch.setattr(refresh_build, "build_tonight", lambda selector: good)
+    assert main(["refresh_build"]) == main(["refresh_build", "weekly"]) == code
 
 
 def test_a_wrong_word_runs_nothing():

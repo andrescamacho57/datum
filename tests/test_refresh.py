@@ -288,12 +288,20 @@ def test_an_empty_file_that_the_state_fills_later_is_loaded():
     assert warehouse.loaded()["datum.raw.sunbiz_flr_secured"] == {"20261104flrs.txt.gz": 10}
 
 
-@pytest.mark.parametrize("lines_with_crlf", [1, 2])                       # some of them, and all
-def test_lines_that_end_with_crlf_are_loaded_once(lines_with_crlf):
+def test_lines_that_end_with_crlf_are_loaded_once():
     server, warehouse = FileServer(), FakeSnowflake()
-    server.folders["doc/cor"]["20261009c.txt"] = EVERYTHING["doc/cor"]["20261009c.txt"].replace(b"\n", b"\r\n", lines_with_crlf)
+    server.folders["doc/cor"]["20261009c.txt"] = EVERYTHING["doc/cor"]["20261009c.txt"].replace(b"\n", b"\r\n")
     assert run(server, warehouse)[0] == run(server, warehouse)[0] == []
     assert warehouse.loaded() == ALL_LOADED
+
+
+def test_one_line_more_is_noticed_also_in_a_file_with_more_lines_than_a_line_has_letters():
+    """84 lines of 82 letters: one more line adds less than a second byte of line end would add to each."""
+    server, warehouse = FileServer(), FakeSnowflake()
+    server.folders["doc/flr/filings"]["20261104flrf.txt"] *= 2
+    run(server, warehouse)
+    server.folders["doc/flr/filings"]["20261104flrf.txt"] += EVERYTHING["doc/flr/filings"]["20261104flrf.txt"][:83]
+    assert run(server, warehouse)[0] == ["sunbiz_flr"]
 
 
 def test_a_file_that_was_loaded_under_both_its_names_is_reported():
