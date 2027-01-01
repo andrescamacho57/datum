@@ -50,6 +50,9 @@ def reply(payer, job_site):
     "Bill to: Quil Fern, 12 Oak Ave Miami. Service at: Zentriq Plumbing, 5840 Fern Rd", "invoice quil fern, jobsite zentriq plumbing ocala", "GC is Quil Fern, project at Zentriq Plaza",
     "Job site: 5840 Fern Rd, Ocala. Bill Quil Fern Company, Inc.", "Job site: 5840 Fern Rd, please bill Quil Fern", "Factura a Quil Fern. Lugar de trabajo: Zentriq Plumbing, 5840 Fern Rd", "Quil Fern nos paga, la obra es en Zentriq Plumbing",
     "hired by Quil Fern, work at Zentriq Plumbing", "Send the invoice to Quil Fern. Service address 5840 Fern Rd",
+    "Bill Quil Fern LLC. Job site: Zentriq Plumbing", "Bill Quil Fern, Inc. Job site is Zentriq Plumbing in Ocala", "bill quil fern l.l.c.; the job is at Zentriq Plumbing", "Quil Fern LLC will pay. Job site: Zentriq Plumbing",
+    "Bill to Quil Fern LLC. Repair at Zentriq Plumbing", "Bill to Quil Fern LLC, AC repair at Zentriq Plumbing", "Roof repair at Zentriq Plumbing, bill to Quil Fern", "Bill to Quil Fern. Re-roof at Zentriq Plaza",
+    "Quil Fern va a pagar. Lugar de trabajo: Zentriq Plumbing", "Cóbrale a Quil Fern. Reparación de techo en Zentriq Plumbing", "Factúrele a Quil Fern, la obra es en Zentriq Plumbing",
 ])
 def test_a_note_with_words_for_the_payer_and_for_the_job_site_is_read_in_two_parts(two, note):
     assert two.names_payer_and_site(note)
@@ -58,6 +61,7 @@ def test_a_note_with_words_for_the_payer_and_for_the_job_site_is_read_in_two_par
 @pytest.mark.parametrize("note", [
     "Bill to Quil Fern Company in Ocala FL.", "job site 5840 fern rd ocala", "bill's plumbing ocala", "Bill Reyes Roofing 12 Oak Ave", "Bill Reyes Roofing, job site 5840 Fern Rd Ocala", "job site 5840 Fern Rd Ocala, Bill Reyes Roofing", "site work solutions llc", "job site services inc ocala",
     "quil fern invoice factoring", "jobsite supply 5840 fern rd", "la obra construction miami", "service at your door plumbing", "pay less plumbing", "general contractor quil fern ocala", "",
+    "Bill Reyes Roofing LLC, job site in Ocala", "Bill Reyes Roofing LLC. Job site: 5840 Fern Rd", "Bill Reyes Roofing. Job site: Ocala", "Bill to Quil Fern Roofing at 12 Oak Ave", "bill to quil fern ac repair at 12 oak ave", "Quil Fern LLC. Repair at 5840 Fern Rd", "will pay later llc ocala",
 ])
 def test_every_other_note_is_read_as_before(two, note):
     client = Client(Reply('{"business_name": "Quil Fern", "city": "", "street": "", "is_specific": true}'))

@@ -17,14 +17,20 @@ from datum.extract import EFFORT, FLORIDA_ZIP, MAX_TOKENS, MODEL, extract_fields
 
 PAYER = re.compile(r"""\b(?:
     bill(?:ed|ing)?(?:\s+(?:to|goes\s+to|is\s+for)\b|\s*:) | invoice(?:d|s)?(?:\s+(?:to|goes\s+to)\b|\s*:) | send\s+(?:the\s+)?(?:bill|invoice)\s+to\b
-    | (?:is|are|will\s+be|who(?:'s|\s+is)?)\s+paying\b | paid\s+by\b | pay(?:er|or|ing\s+(?:customer|client|party))(?:\s+is\b|\s*:) | pays\s+(?:for|the\s+bill|us|me)\b
+    | (?:is|are|will\s+be|who(?:'s|\s+is)?)\s+paying\b | paid\s+by\b | pay(?:er|or|ing\s+(?:customer|client|party))(?:\s+is\b|\s*:) | pays\s+(?:for|the\s+bill|us|me)\b | will\s+pay\b
     | hired\s+(?:us|me|by)\b | (?:gc|general\s+contractor)(?:\s+is\b|\s*:) | factura(?:r|cion|ción)?(?:\s+a\b|\s*:) | cobrar(?:le)?\s+a\b | (?:nos\s+|me\s+)?paga\b | pagador\b
+    | fact[uú]r[ae](?:le)?\s+a\b | c[oó]br[ae](?:le)?\s+a\b | pagar[aá]\b | va\s+a\s+pagar\b
     )""", re.IGNORECASE | re.VERBOSE)
 SITE = re.compile(r"""\b(?:
     job\s?-?site | work\s?-?site | site\s+(?:is|address)\b | site\s*: | service\s+(?:at|address|location)\b | (?:job|work|project)\s+(?:is\s+)?at\b | (?:job|work|project)\s+(?:address|location)\b
     | (?:job|project)\s*: | lugar\s+de(?:l)?\s+trabajo | sitio\s+de(?:l)?\s+trabajo | direcci[oó]n\s+del?\s+trabajo | trabajo\s+(?:es\s+)?en\b | (?:la\s+)?obra\s*(?::|es\b|en\b|est[aá]\b)
     )""", re.IGNORECASE | re.VERBOSE)
 BILL_SOMEBODY = re.compile(r"(?:[.;\n]\s*bill|(?:^|[.,;\n]\s*)please\s+bill|(?:^|[.;,\n]\s*)(?:please\s+)?invoice)\s+(?!to\b)\w", re.IGNORECASE)   # "Job site: 5840 Fern Rd. Bill Quil Fern Company". Never the first word of a note or one behind a comma, where Bill is more often a name: "Bill Reyes Roofing, job site in Ocala"
+BILL_A_COMPANY = re.compile(r"^\s*bill\s(?!\s*to\b)[^.,;:\n]*(?:,\s*)?\b(?:l\.?l\.?c|inc|corp|corporation|company|co|ltd|l\.?p)\b\.?\s*[.;\n]\s*(?:the\s+)?[^\W\d][^:.;\n]*?(?:\s+(?:is|at)|\s*:)\s*(?=[^\W\d])", re.IGNORECASE)
+# As the first word of a note, Bill is a first name too. So there it needs a legal ending, a new sentence, and a place that begins with a word: "Bill Quil Fern LLC. Job site: Pebble Cafe", and not "Bill Reyes Roofing LLC. Job site: 5840 Fern Rd", which names one business.
+WORK_AT = re.compile(r"""(?:^|[.,;\n])\s*(?:(?!bill|invoice|factura)[\w/&-]+\s+){0,2}(?:repairs?|install(?:ation|ing)?|remodel(?:ing)?|renovations?|replacement|maintenance|inspection|delivery|cleaning
+    |painting|roofing|plumbing|electrical|re-?roof)\s+at\b | (?:^|[.,;\n])\s*(?:reparaci[oó]n|instalaci[oó]n|remodelaci[oó]n|mantenimiento|limpieza|pintura|plomer[ií]a)\s+(?:[\w/&-]+\s+){0,2}en\b""", re.IGNORECASE | re.VERBOSE)
+# The kind of work and where it is, at the start of a sentence or behind a comma: "Repair at Pebble Cafe". Behind a name it is the name: "Bill to Quil Fern Roofing at 12 Oak Ave".
 
 PROMPT = """A contractor's note names the business that pays for a job (payer) and the place of the job (job_site), in English or Spanish.
 Return ONLY what the note says. Never invent a legal company name, and never move a word from one part to the other.
@@ -64,7 +70,7 @@ def same_street(one: str, other: str) -> bool:
 
 def names_payer_and_site(note: str) -> bool:
     """Whether a note has words for the business that pays and words for the job site. Plain code (CLAUDE.md rule 1), so an ordinary search is read as it always was."""
-    return bool(SITE.search(note) and (PAYER.search(note) or BILL_SOMEBODY.search(note)))
+    return bool((SITE.search(note) or WORK_AT.search(note)) and (PAYER.search(note) or BILL_SOMEBODY.search(note) or BILL_A_COMPANY.search(note)))
 
 
 def read_parts(response) -> dict[str, dict]:
