@@ -270,14 +270,15 @@
             {% if exact_name_blocks -%}
             coalesce({{ full_name_key('c.name_key') }} = k.source_full_name, false)
                 {%- if street_number_keeps %}
-                and not coalesce(c.file_date > k.source_date, false)
+                and not (c.zip5 is distinct from k.source_zip5 and coalesce(c.file_date > k.source_date, false))
                 {%- endif %} as has_exact_name,
             -- Ruling R39: TRUE when this company's whole name, legal ending
             -- included, is the name on the record.
             {%- if street_number_keeps %}
-            -- Ruling R45: and when it is not younger than the record. A company
-            -- can't owe a lien from before it existed (ruling R2), so it is no
-            -- reason to doubt one.
+            -- Ruling R45: and, at another ZIP code, when it is not younger than
+            -- the record. A company can't owe a lien from before it existed
+            -- (ruling R2), so it is no reason to doubt one. For the company at
+            -- the ZIP code, ruling R2 itself has the last word below.
             {%- endif %}
             {% endif -%}
             {% if street_number_keeps -%}
