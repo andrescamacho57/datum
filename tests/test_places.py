@@ -215,6 +215,46 @@ def test_a_permit_that_fits_two_units_goes_to_the_same_one_whatever_order_the_re
     assert {tuple(ids(merge(list(order)))) for order in permutations(records)} == {(("p1", "tax1"), ("tax2",))}
 
 
+LIQUOR, SMOKE = place("tax1", "QUILL FERN LIQUOR", "T1", unit="2"), place("tax2", "QUILL FERN SMOKE", "T1", unit="4")
+
+
+def names(sites):
+    return sorted(tuple(record.place_name for record in site.records) for site in sites)
+
+
+@pytest.mark.parametrize("permits, shops", [
+    (["QUILL FERN SMOKE"], [("QUILL FERN LIQUOR",), ("QUILL FERN SMOKE",) * 2]), (["QUILL FERN LIQUOR"], [("QUILL FERN LIQUOR",) * 2, ("QUILL FERN SMOKE",)]),       # the same name
+    (["QUILL FERN SMOKE SHOP"], [("QUILL FERN LIQUOR",), ("QUILL FERN SMOKE SHOP", "QUILL FERN SMOKE")]),                                                          # a name that begins alike
+    (["QUILL FERN"], [("QUILL FERN",), ("QUILL FERN LIQUOR",), ("QUILL FERN SMOKE",)]), (["OSPREY NAILS"], [("OSPREY NAILS",), ("QUILL FERN LIQUOR",), ("QUILL FERN SMOKE",)]),   # fits both or neither
+    (["QUILL FERN SMOKE", "OSPREY NAILS"], [("OSPREY NAILS",), ("QUILL FERN LIQUOR",), ("QUILL FERN SMOKE",) * 2]),                                                # one shop has its permit, and the next permit is not the other's for that
+    (["QUILL FERN SMOKE", "QUILL FERN"], [("QUILL FERN",), ("QUILL FERN LIQUOR",), ("QUILL FERN SMOKE",) * 2]),
+    (["QUILL FERN SMOKE", "QUILL FERN LIQUOR"], [("QUILL FERN LIQUOR",) * 2, ("QUILL FERN SMOKE",) * 2]),
+])
+def test_a_permit_without_a_unit_goes_to_the_shop_with_its_name_and_never_renames_another(permits, shops):
+    """One company runs two shops at one address. Before, the permit of the smoke shop went to the first unit, and the liquor store was gone from the page."""
+    for numbers in permutations(range(len(permits))):                     # neither the numbers of the permits and accounts nor their order changes it
+        for liquor, smoke in (("tax1", "tax2"), ("tax2", "tax1")):
+            records = [place(f"p{number}", name, "T1") for number, name in zip(numbers, permits)] + [replace(LIQUOR, place_id=liquor), replace(SMOKE, place_id=smoke)]
+            assert all(names(merge(list(order))) == shops for order in permutations(records))
+
+
+@pytest.mark.parametrize("unit, permits, shops", [
+    ("QUILL FERN SMOKE", ["OSPREY NAILS", "QUILL FERN SMOKE"], [("OSPREY NAILS",), ("QUILL FERN SMOKE",) * 2]), ("QUILL FERN LIQUOR", ["QUILL FERN", "QUILL FERN LIQUOR"], [("QUILL FERN",), ("QUILL FERN LIQUOR",) * 2]),
+    ("QUILL FERN SMOKE", ["OSPREY NAILS", "QUILL FERN"], [("OSPREY NAILS",), ("QUILL FERN", "QUILL FERN SMOKE")]), ("QUILL FERN #1", ["QUILL FERN #2", "QUILL FERN # 001"], [("QUILL FERN # 001", "QUILL FERN #1"), ("QUILL FERN #2",)]),
+    ("HOLDINGS", ["OSPREY NAILS", "QUILL FERN SMOKE"], [("HOLDINGS",), ("OSPREY NAILS",), ("QUILL FERN SMOKE",)]), ("HOLDINGS", ["OSPREY NAILS"], [("OSPREY NAILS", "HOLDINGS")])])
+def test_the_one_unit_at_an_address_goes_to_the_permit_that_fits_it_best_and_to_none_of_two_that_fit_it_equally(unit, permits, shops):
+    for numbers in permutations(range(len(permits))):
+        records = [place("tax1", unit, "T1", unit="4")] + [place(f"p{number}", name, "T1") for number, name in zip(numbers, permits)]
+        assert all(names(merge(list(order))) == shops for order in permutations(records))
+
+
+def test_a_permit_is_not_kept_apart_by_a_shop_in_another_town_and_an_account_without_a_unit_hides_nobody():
+    here = place("tax1", "HOLDINGS", "T1", unit="2")
+    assert names(merge([place("p1", "QUILL FERN", "T1"), here, replace(here, place_id="tax2", place_name="OSPREY", name_key="OSPREY", city="TAMPA", zip5="33601")])) == [("OSPREY",), ("QUILL FERN", "HOLDINGS")]
+    permits = [replace(LIQUOR, place_id="p1", source="fdacs"), replace(SMOKE, place_id="p2", source="fdacs")]
+    assert names(merge([*permits, place("tax1", "HOLDINGS", "T1")])) == [("QUILL FERN LIQUOR", "HOLDINGS"), ("QUILL FERN SMOKE",)]
+
+
 @pytest.mark.parametrize("why, one, other", [
     ("two companies", place("p1", "QUILL & FERN", "T1"), place("tax1", "QUILL & FERN", "T2")),
     ("a company and none", place("p1", "QUILL & FERN", "T1"), place("tax1", "QUILL & FERN")),
