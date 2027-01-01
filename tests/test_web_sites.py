@@ -1517,6 +1517,18 @@ def test_that_company_keeps_its_place_on_the_list_also_above_one_in_the_florida_
         listed = {state: re.findall(r"QUILLIX[A-Z ]* (?:INC|LLC)", " ".join(re.findall(r"<h2.*?</h2>", page_for([], companies=[replace(first, principal_state=state), *shops], business_name="Quillix", city="Hollywood", street=street).text, flags=re.DOTALL)))
                   for state in ("FL", "CA")}
         assert listed["CA"] == listed["FL"] and listed["CA"][0] == "QUILLIX INC"
+    # Its store in the Florida city is on another street than the typed one. It stood above the others with that street in California, and still does.
+    store = fx.a_location("9001", "QUILLIX", CHAIN, "7 INVENTED AVE", zip5="33020", city="HOLLYWOOD")
+    both = [first, replace(first, document_number="L26000000200", entity_name="QUILLIX SALON LLC", name_key="QUILLIX SALON LLC")]
+    page = page_for([store], companies=both, business_name="Quillix", city="Hollywood", street=first.principal_address_1).text
+    assert page.index("QUILLIX INC") < page.index("QUILLIX SALON LLC")
+
+
+def test_the_only_company_in_the_florida_city_stands_alone_beside_one_in_another_states():
+    away = replace(elsewhere()[0], entity_name="QUILLIX INC", name_key="QUILLIX INC", principal_city="HOLLYWOOD", principal_state="CA", status_code="I")
+    here = replace(away, document_number="L26000000200", entity_name="QUILLIX LLC", name_key="QUILLIX LLC", principal_state="FL", status_code="A")
+    page = page_for([], companies=[away, here], business_name="Quillix", city="Hollywood").text
+    assert "Is this the company you mean?" in page and page.index("QUILLIX LLC") < page.index("QUILLIX INC")
 
 
 # --- When the locations cannot be read --------------------------------------------------------------

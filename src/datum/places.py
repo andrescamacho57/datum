@@ -815,7 +815,7 @@ def label_group(label: tuple[bool, bool | str | None], candidate: Candidate, bus
     company = candidate.company
     if company.status_code != "A" and core_key(company.entity_name) != core_key(business_name):
         return 2
-    if label[1] in (False, "apart") and town_in_florida(company) is None and same_city(city, company.principal_city):
+    if label[1] is not True and town_in_florida(company) is None and same_city(city, company.principal_city):
         label = (label[0], "city" if can_be_compared(street) and not on_typed_street(principal_lines(company), street) else True)
     return {(True, True): 0, (True, "city"): 1, (True, "area"): 1}.get(label, 2)
 

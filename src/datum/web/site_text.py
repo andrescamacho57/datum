@@ -127,6 +127,7 @@ MATCHING_SECTIONS = (
     ("Why other companies are listed",
      ("Two companies can have almost the same name, and one wrong letter can point to another company. So Datum lists the closest names it found, active or not, and you choose.",
       "First come the active companies labeled \"Name and place match\", then the ones labeled \"Name and city match\" or \"Name and area match\", and then all the others. "
+      "One of the others can stand higher: a company whose principal address is in another state, in a city with the name you typed. "
       "A company that is not active joins the first two groups only when you typed its full name. When one active company with a matching name comes closest to the place you typed, it stands before all of them. "
       "Inside a group, the order comes from how much of the name agrees, how rare its words are among registered names, how close the place on record is, and how Datum's first search ranked the company. "
       "Among the active companies in a group that have exactly the name you typed, those on a road you typed without a house number come first: a location by that name or the principal address is on it, in or near the place you typed. "
