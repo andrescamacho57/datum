@@ -594,7 +594,7 @@
  {
   "id": "d74",
   "date": "Dec 31, 2026",
-  "decision": "A report does not show a federal tax lien when nobody can tell whose it is. That is the case when the company at the lien's ZIP code has another legal ending than the lien, such as INC for LLC, when a second company has the lien's exact name, and when the street number on the lien is not the first company's. The lien then stays with both companies as a possible match that no report shows. When the street number agrees too, the lien stays on the report (ruling R45).",
+  "decision": "A report does not show a federal tax lien when nobody can tell whose it is. That is the case when the company at the lien's ZIP code has another legal ending than the lien, such as INC for LLC, when a second company that is not younger than the lien has the lien's exact name, and when the street number on the lien is not the first company's. The lien then stays with both companies as a possible match that no report shows. When the street number agrees too, the lien stays on the report (ruling R45).",
   "why": "The bug hunt of Dec 30, 2026 found that a lien naming an LLC stood on the report of an INC while the LLC is a company of its own. In the data of Dec 18, 2026 that was so for 10 liens on 8 companies. They are not proven wrong: the record does not say which of the two is meant. Andres agreed on Dec 31, 2026, at 11:35 PM Eastern. The rule reaches the live site with the first rebuild and load after January 11, 2027, when the warehouse may work again. With that load the sentence \"The street is not compared\" on every report needs another wording.",
   "status": "Approved",
   "revisit": "When a lien that the rule holds back is shown to be the company's."

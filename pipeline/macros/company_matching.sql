@@ -161,7 +161,7 @@
           even though ACME INC is the one at the record's ZIP code. Both become possible matches.
       street_number_keeps: true adds ruling R45, which only the federal liens use, and needs
           exact_name_blocks. The record stays with the company at its ZIP code when both give the same
-          street number. names_relation then has two more columns, source_number_1 and source_number_2:
+          street number, and a company younger than the record counts as no doubt. names_relation then has two more columns, source_number_1 and source_number_2:
           the number each address line of the party begins with (house_number()), or NULL.
 
       One output row per source party per candidate company:
@@ -268,9 +268,17 @@
             c.zip5      as company_zip5,
             c.file_date as company_file_date,
             {% if exact_name_blocks -%}
-            coalesce({{ full_name_key('c.name_key') }} = k.source_full_name, false) as has_exact_name,
+            coalesce({{ full_name_key('c.name_key') }} = k.source_full_name, false)
+                {%- if street_number_keeps %}
+                and not coalesce(c.file_date > k.source_date, false)
+                {%- endif %} as has_exact_name,
             -- Ruling R39: TRUE when this company's whole name, legal ending
             -- included, is the name on the record.
+            {%- if street_number_keeps %}
+            -- Ruling R45: and when it is not younger than the record. A company
+            -- can't owe a lien from before it existed (ruling R2), so it is no
+            -- reason to doubt one.
+            {%- endif %}
             {% endif -%}
             {% if street_number_keeps -%}
             coalesce(c.street_number_1 = k.source_number_1, false) or coalesce(c.street_number_1 = k.source_number_2, false)
