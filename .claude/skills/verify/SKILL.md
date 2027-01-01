@@ -42,12 +42,12 @@ Follow it as someone who has only that text. Run every command in it.
 
 ## After a day of site changes
 
-`REVIEW.md` says what a site change is. When two or more merged on one day (Eastern time), whoever merges the last one tests them together, once its live check is green. If another is about to merge that day, leave the test to that one. Before you merge a site change, look whether the last day with two or more site changes still lacks its test. If so, include that day's changes in a test after your merge, even if yours is the only change of its day.
+`REVIEW.md` says what a site change is. When two or more merged on one day (Eastern time), whoever merges the last one tests them together, once its live check has passed and opened no issue. If another is about to merge that day, leave the test to that one. The rule starts with December 31, 2026. Before you merge a site change, look whether the last earlier day with two or more site changes has its "Joint test:" comment. If not, include that day's changes in a test after your merge, even if yours is the only change of its day.
 
 1. List what merged: `gh api "repos/andrescamacho57/datum/pulls?state=closed&sort=updated&direction=desc&per_page=50" --jq '.[] | select(.merged_at) | [.merged_at, .number, .title] | @tsv'`. The times are UTC.
 2. On the live site, at a phone's width, type five to ten notes that each pass through two or more of the changes. For at least two of them, go on from the list to the report and back.
 3. Ask: do two parts of a page contradict each other? Is something said twice? Did one change hide or move what another one added?
-4. Write a comment on the last pull request that starts with "Joint test:". It names the pull requests, what you typed and what you found. Put one line in the day's message to Andres.
+4. Write a comment that starts with "Joint test:" on the day's last pull request with a site change, also when you catch up on an earlier day. It names the pull requests, what you typed and what you found, and it names no person and no company outside the repo's own test cases. Put one line in the day's message to Andres.
 5. Fix a fault in a pull request of its own, reviewed like any other. When the site says something false about a company, that fix comes before other work.
 
 ## The proof
