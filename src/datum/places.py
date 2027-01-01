@@ -353,6 +353,26 @@ def same_site(one: Place, other: Place) -> bool:
     return road_on_record(one.street).whole.fits(road_on_record(other.street).whole) and same_town(one, other) and (bool(one.document_number) or alike(one, other))
 
 
+def home_of(place: Place, sites: list[list[Place]]) -> list[Place] | None:
+    """The one of these sites that a record belongs to, or None when it gets a site of its own. Each of them could be its site, so this asks only which.
+
+    A permit often leaves out its unit, and then it fits every unit that one company has at the
+    address. Its name says which: the same name first, then a name that begins alike. When units
+    under different names fit it equally well, putting it in one of them would rename that shop,
+    so it stands alone. Units under one name are one business, and it goes to the first.
+    """
+    def name(record: Place) -> str:
+        return record.name_key.replace(" ", "")
+
+    if len(sites) < 2:
+        return sites[0] if sites else None
+    same = [records for records in sites if any(name(record) == name(place) for record in records)]
+    if same:
+        return same[0]
+    fitting = [records for records in sites if any(alike(place, record) for record in records)] or sites
+    return fitting[0] if len({frozenset(map(name, records)) for records in fitting}) == 1 else None
+
+
 def merge(places: list[Place]) -> list[Site]:
     """The records of each site put together. The order they arrive in changes nothing.
 
@@ -366,7 +386,7 @@ def merge(places: list[Place]) -> list[Site]:
         where = road_on_record(place.street)
         name = "" if place.document_number else place.name_key.replace(" ", "")[:4]
         sites = at.setdefault((where.number, where.whole.name or place.street, place.document_number, name), [])
-        home = next((records for records in sites if all(same_site(place, record) for record in records)), None)
+        home = home_of(place, [records for records in sites if all(same_site(place, record) for record in records)])
         if home is None:
             sites.append([place])
         else:

@@ -215,6 +215,22 @@ def test_a_permit_that_fits_two_units_goes_to_the_same_one_whatever_order_the_re
     assert {tuple(ids(merge(list(order)))) for order in permutations(records)} == {(("p1", "tax1"), ("tax2",))}
 
 
+LIQUOR, SMOKE = place("tax1", "QUILL FERN LIQUOR", "T1", unit="2"), place("tax2", "QUILL FERN SMOKE", "T1", unit="4")
+
+
+@pytest.mark.parametrize("name, homes", [
+    ("QUILL FERN SMOKE", [("p1", "tax2"), ("tax1",)]), ("QUILL FERN LIQUOR", [("p1", "tax1"), ("tax2",)]),       # the same name
+    ("QUILL FERN SMOKE SHOP", [("p1", "tax2"), ("tax1",)]),                                                       # a name that begins alike
+    ("QUILL FERN", [("p1",), ("tax1",), ("tax2",)]), ("OSPREY NAILS", [("p1",), ("tax1",), ("tax2",)]),           # fits both or neither, so it says nothing about either
+])
+def test_a_permit_without_a_unit_goes_to_the_shop_with_its_name_and_never_renames_another(name, homes):
+    """One company runs two shops at one address. Before, the permit of the smoke shop went to the first unit, and the liquor store was gone from the page."""
+    records = [place("p1", name, "T1"), LIQUOR, SMOKE]
+    assert {tuple(ids(merge(list(order)))) for order in permutations(records)} == {tuple(homes)}
+    swapped = [place("p1", name, "T1"), replace(LIQUOR, place_id="tax2"), replace(SMOKE, place_id="tax1")]     # nor does it depend on the numbers of the accounts
+    assert sorted(tuple(record.place_name for record in site.records) for site in merge(swapped)) == sorted(tuple(record.place_name for record in site.records) for site in merge(records))
+
+
 @pytest.mark.parametrize("why, one, other", [
     ("two companies", place("p1", "QUILL & FERN", "T1"), place("tax1", "QUILL & FERN", "T2")),
     ("a company and none", place("p1", "QUILL & FERN", "T1"), place("tax1", "QUILL & FERN")),
