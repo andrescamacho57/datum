@@ -118,6 +118,7 @@ at_the_tax_office as (
     -- address proves nothing, and neither does one that can't be read.
     select
         a.record_id,
+        a.record_date,
         a.sign_key,
         a.bill_goes_to,
         a.mail_zip5,
@@ -131,7 +132,7 @@ at_the_tax_office as (
         and b.mail_zip5 = a.mail_zip5
     where a.sign_key <> ''
       and coalesce(b.mail_unit = a.mail_unit, true)
-    group by a.record_id, a.sign_key, a.bill_goes_to, a.mail_zip5, b.document_number
+    group by a.record_id, a.record_date, a.sign_key, a.bill_goes_to, a.mail_zip5, b.document_number
     -- One owner of the name there, even when another has a single bill.
     qualify count(*) over (partition by a.record_id) = 1
 ),
@@ -175,7 +176,9 @@ active_companies as (
         split_part(regexp_replace(name_key, '^THE ', ''), ' ', 1) as first_word,
         {{ bare_name('name_key') }}                  as bare_name,
         {{ street_key('principal_address_1') }}      as street_key,
-        left(principal_zip, 5)                       as zip5
+        left(principal_zip, 5)                       as zip5,
+        -- Ruling R46: a company formed after the account's day takes no shop from another.
+        {{ formed_on() }}                            as formed_on
     from {{ ref('entity_lookup') }}
     where status_code = 'A'
 ),
@@ -191,6 +194,7 @@ namesakes as (
         select record_id, {{ bare_name(sign_words('owner_name')) }} from open_accounts
     ) as a on a.record_id = o.record_id
     inner join active_companies as c on c.bare_name = a.bare_name and c.document_number <> o.document_number
+    where {{ existed_by('c.formed_on', 'o.record_date') }}
 ),
 
 sister_owners as (
@@ -201,6 +205,7 @@ sister_owners as (
     inner join active_companies as own on own.document_number = o.document_number
     inner join trade_names as t on t.sign_key = o.sign_key and t.document_number <> o.document_number
     inner join active_companies as c on c.document_number = t.document_number and c.first_word = own.first_word
+    where {{ existed_by('c.formed_on', 'o.record_date') }}
 ),
 
 companies_at_the_shop as (
@@ -212,6 +217,7 @@ companies_at_the_shop as (
     inner join active_companies as own on own.document_number = o.document_number
     inner join active_companies as c on c.street_key = a.street_key and c.document_number <> o.document_number
     where coalesce(c.zip5 = a.zip5, true)
+      and {{ existed_by('c.formed_on', 'o.record_date') }}
       and (c.first_word = own.first_word or {{ same_sign('c.bare_name', 'a.sign_key') }})
 ),
 
@@ -256,12 +262,14 @@ from settled as s
 inner join open_accounts as a on a.record_id = s.record_id
 inner join {{ ref('entity_lookup') }} as c on c.document_number = s.document_number
 -- Where ruling R31 or R37 left the account open between companies, another one can't
--- be the answer.
+-- be the answer. A company formed after the account's day is none of them (ruling R46).
 left join (
-    select source_record_id, array_agg(document_number) as candidates
-    from {{ ref('int_tax_account_links') }}
-    where document_number is not null
-    group by source_record_id
+    select l.source_record_id, array_agg(l.document_number) as candidates
+    from {{ ref('int_tax_account_links') }} as l
+    inner join (select document_number, {{ formed_on() }} as formed_on from {{ ref('entity_lookup') }}) as e
+        on e.document_number = l.document_number
+    where {{ existed_by('e.formed_on', 'l.source_date') }}
+    group by l.source_record_id
 ) as o on o.source_record_id = a.record_id
 where c.status_code = 'A'
   -- Ruling R2, as in every link model.

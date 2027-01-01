@@ -591,6 +591,25 @@
 {%- endmacro %}
 
 
+{% macro formed_on() -%}
+    {#-
+      Ruling R46: the day a Florida company came into being. It is NULL for a company formed
+      elsewhere, because the state only knows the day such a company registered here, and it
+      can be much older than that. Reads the columns file_date and filing_type.
+    -#}
+    iff(coalesce(filing_type, '') in ('FORP', 'FORL', 'FORNP', 'FORLP'), null, file_date)
+{%- endmacro %}
+
+
+{% macro existed_by(formed_on, record_date) -%}
+    {#-
+      Ruling R46: could this company have been the one a record means? Not when it was
+      formed after the day the record stands for. An unknown day rules nobody out.
+    -#}
+    coalesce({{ formed_on }} <= {{ record_date }}, true)
+{%- endmacro %}
+
+
 {% macro link_by_legal_name(records_relation) %}
     {#-
       Ruling R31, as the middle of a query: which company does a record that
@@ -641,9 +660,13 @@
       Ruling R29 (an unreadable ZIP code never confirms on a name alone) has no
       branch here, because no branch here relies on a ZIP code being absent.
 
-      by_legal_name: record_id, document_number, is_confirmed, link_reason. One
-      row for a confirmed record, one per candidate company for an ambiguous
-      one, and none when no company fits.
+      Ruling R46: a Florida company formed after the record's day is no namesake.
+      It counts only when no other company fits, and then ruling R2 keeps the
+      record AMBIGUOUS. by_legal_name marks such a row with is_too_young.
+
+      by_legal_name: record_id, document_number, is_confirmed, link_reason,
+      is_too_young. One row for a confirmed record, one per candidate company for
+      an ambiguous one, and none when no company fits.
     -#}
     companies as (
         select
@@ -651,6 +674,7 @@
             name_key,
             status_code = 'A'                            as is_active,
             file_date,
+            {{ formed_on() }}                            as formed_on,
             {{ house_number('principal_address_1') }}    as house_number,
             case when regexp_like(left(trim(principal_zip), 5), '[0-9]{5}') then left(trim(principal_zip), 5) end as zip5,
             nullif(upper(trim(principal_city)), '')      as city,
@@ -672,7 +696,7 @@
     company_names as ({{ legal_name_parts('companies') }}),
 
     cut_names as (
-        select a.record_id, c.document_number
+        select a.record_id, c.document_number, {{ existed_by('c.formed_on', 'a.record_date') }} as existed
         from record_names as a
         inner join company_names as c
             on  left(c.name_squashed, 20) = left(a.name_squashed, 20)
@@ -689,9 +713,9 @@
         select a.record_id
         from record_names as a
         inner join company_names as c on c.name_body = a.name_body
-        where not a.is_shorter
+        where not a.is_shorter and {{ existed_by('c.formed_on', 'a.record_date') }}
         union
-        select record_id from cut_names
+        select record_id from cut_names where existed
     ),
 
     tried_names as (
@@ -734,6 +758,7 @@
                 and not regexp_like(coalesce(iff(f.fit in (4, 5), a.shorter_key, a.written_key), ''), '.* [A-Z] [A-Z] [A-Z]') as may_end_in_initials,
             a.record_date,
             c.file_date,
+            not {{ existed_by('c.formed_on', 'a.record_date') }} as is_too_young,
             c.is_active,
             coalesce(c.zip5 in (a.site_zip5, a.mail_zip5), false)
                 or coalesce(c.city in (a.site_city, a.mail_city), false)            as address_agrees,
@@ -742,6 +767,8 @@
         from name_fits as f
         inner join {{ records_relation }} as a on a.record_id = f.record_id
         inner join companies as c on c.document_number = f.document_number
+        -- Ruling R46. Where everyone is too young they all stay, for ruling R2.
+        qualify not is_too_young or booland_agg(is_too_young) over (partition by f.record_id)
     ),
 
     counted as (
@@ -789,7 +816,8 @@
                     and count_if(fit = 1) over (partition by record_id) > 0
                     and count_if(fit = 1 and outcome = 'address') over (partition by record_id) = 0 as is_disputed
                 -- Only these two ways of fitting are left then: a shorter name is
-                -- not tried once a cut name fits (tried_names).
+                -- not tried once a cut name fits (tried_names). Companies that are too
+                -- young can add a third one, and nothing is confirmed among them.
             from judged
             where outcome <> 'ruled_out'
         )
@@ -802,6 +830,7 @@
             record_id,
             fit,
             document_number,
+            is_too_young,
             case
                 when outcome in ('several_companies', 'address_differs')  then outcome
                 when record_date is null or file_date is null             then 'date_unknown'
@@ -823,8 +852,8 @@
         -- Every start of the names of active companies outside Florida, up to ten words,
         -- without spaces. ADP TOTALSOURCE gives ADP and ADPTOTALSOURCE.
         {% for n in range(1, 11) -%}
-        select replace(regexp_substr(name_words, {{ "'^([^ ]+ ){" ~ n ~ "}'" }}), ' ', '') as start_of_name
-        from (select {{ spelled_words('name_key') }} || ' ' as name_words from companies where is_active and is_outside_florida)
+        select replace(regexp_substr(name_words, {{ "'^([^ ]+ ){" ~ n ~ "}'" }}), ' ', '') as start_of_name, formed_on
+        from (select {{ spelled_words('name_key') }} || ' ' as name_words, formed_on from companies where is_active and is_outside_florida)
         {% if not loop.last %}union{% endif %}
         {% endfor %}
     ),
@@ -832,7 +861,7 @@
     billed_far_from_home as (
         -- Ruling R42: a name alone, a company in Florida that was not formed elsewhere, and
         -- a bill that leaves the state.
-        select f.record_id, c.name_body
+        select f.record_id, a.record_date, c.name_body
         from best_fits as f
         inner join {{ records_relation }} as a on a.record_id = f.record_id
         inner join company_names as c on c.document_number = f.document_number
@@ -845,7 +874,7 @@
     bigger_namesakes as (
         select distinct b.record_id
         from billed_far_from_home as b
-        inner join names_from_elsewhere as o on o.start_of_name = b.name_body
+        inner join names_from_elsewhere as o on o.start_of_name = b.name_body and {{ existed_by('o.formed_on', 'b.record_date') }}
     ),
 
     by_legal_name as (
@@ -854,6 +883,7 @@
         select
             f.record_id,
             f.document_number,
+            f.is_too_young,
             f.is_confirmed and n.record_id is null           as is_confirmed,
             iff(n.record_id is null, f.link_reason, 'bigger_namesake') as link_reason
         from best_fits as f

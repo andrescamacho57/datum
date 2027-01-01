@@ -137,6 +137,8 @@ exact_names as (
     from by_legal_name as l
     inner join permits as p on p.record_id = l.record_id
     where not l.is_confirmed
+      -- A company formed after the list's day can't be the one on the sign (ruling R46).
+      and not l.is_too_young
       and (l.link_reason = 'several_companies' or regexp_like(p.written_key, '.+ ({{ legal_suffixes() }})'))
 ),
 
