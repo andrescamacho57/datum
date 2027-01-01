@@ -23,7 +23,9 @@ because the older programs write its row at the download. The manifest decides f
 has no row to count. A run that stopped anywhere is repeated by the next one, which fetches the files again.
 One source that fails never stops the others.
 
-What it does not see: a file that the state changes without changing its size. Never start it twice at once.
+What it does not see: a file that the state changes without changing its size. What it reports although nothing is
+wrong: a file with both kinds of line ends, LF and CRLF. None has come yet, and allowing for it would hide a file
+that grew by one line. Never start it twice at once.
 
 Run from ~/datum with the project's virtual environment active:
     PYTHONPATH=src python -m datum.refresh look      # which files are new. Changes nothing, and wakes the warehouse for a few small questions
@@ -38,6 +40,7 @@ import re
 import sys
 import tempfile
 import time
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -121,7 +124,10 @@ class Warehouse:
     def rows_in(self, table: str, names: list[str] | None = None) -> dict[str, int]:
         """The rows of each file in a raw table: of all files, or of these. PUT added .gz to most names."""
         only = f" WHERE source_file IN ({quoted(names)})" if names else ""
-        return {name.removesuffix(".gz"): count for name, count in self.ask(f"SELECT source_file, COUNT(*) FROM {table}{only} GROUP BY source_file")}
+        rows: Counter[str] = Counter()
+        for name, count in self.ask(f"SELECT source_file, COUNT(*) FROM {table}{only} GROUP BY source_file"):
+            rows[name.removesuffix(".gz")] += count        # a file loaded under both names counts twice, and so it shows
+        return rows
 
     def in_manifest(self, source: str) -> set[str]:
         return {name for (name,) in self.ask(f"SELECT DISTINCT file_name FROM {MANIFEST_TABLE} WHERE source = %s", (source,))}
@@ -163,7 +169,7 @@ def compare(sftp, source: Source, warehouse: Warehouse) -> tuple[list[tuple[Feed
             size, lines = listed[name], rows.get(name, 0)
             if lines == 0 and (size > 0 or name not in in_manifest):
                 new.append((feed, name))
-            elif size not in (lines * (feed.line_length + 1), lines * (feed.line_length + 2)):      # a line ends with LF or with CRLF
+            elif size not in (lines * (feed.line_length + 1), lines * (feed.line_length + 2)):      # all lines end with LF, or all with CRLF
                 wrong.append(f"{name} has {size} bytes on the server now, which are not the {lines} lines we loaded")
             elif name not in in_manifest:
                 wrong.append(f"{name} is loaded and has no manifest row")

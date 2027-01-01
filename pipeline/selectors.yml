@@ -1,0 +1,38 @@
+# The two builds of the nightly refresh (src/datum/refresh.py, decision d39).
+#
+#   dbt build --selector nightly      Tuesday to Friday
+#   dbt build --selector weekly       Saturday, and on any night when the nightly one fails. It builds
+#                                     the tables of the stores too
+#
+# Why the stores wait for Saturday: their records change every two weeks (food permits) or once a
+# year (tax roll), and their four tables took 11 of the 15 minutes that all models took on Jan 1, 2027.
+# What can be up to a week old is which company a store belongs to, and which names of stores are shown.
+# New companies, liens and trade names come every night, because the app reads them from other tables.
+#
+# Unit tests run on made-up rows. They test the code and not the data, so they belong to a change of
+# the code (https://docs.getdbt.com/docs/build/unit-tests). That night they cost about half of the credits.
+# Every data test still runs every night, also those that read the four tables.
+selectors:
+  - name: weekly
+    description: Every model, seed and data test, and no unit test.
+    definition:
+      union:
+        - method: fqn
+          value: "*"
+        - exclude:
+            - method: resource_type
+              value: unit_test
+
+  - name: nightly
+    description: The same without building the four tables of the stores.
+    definition:
+      union:
+        - method: fqn
+          value: "*"
+        - exclude:
+            - union:
+                - {method: resource_type, value: unit_test}
+                - {method: fqn, value: int_food_permit_links, indirect_selection: empty}
+                - {method: fqn, value: int_tax_account_links, indirect_selection: empty}
+                - {method: fqn, value: int_tax_account_shop_links, indirect_selection: empty}
+                - {method: fqn, value: company_places, indirect_selection: empty}

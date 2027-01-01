@@ -295,6 +295,23 @@ def test_lines_that_end_with_crlf_are_loaded_once():
     assert warehouse.loaded() == ALL_LOADED
 
 
+def test_one_line_more_is_noticed_also_in_a_file_with_more_lines_than_a_line_has_letters():
+    """84 lines of 82 letters: one more line adds less than a second byte of line end would add to each."""
+    server, warehouse = FileServer(), FakeSnowflake()
+    server.folders["doc/flr/filings"]["20261104flrf.txt"] *= 2
+    run(server, warehouse)
+    server.folders["doc/flr/filings"]["20261104flrf.txt"] += EVERYTHING["doc/flr/filings"]["20261104flrf.txt"][:83]
+    assert run(server, warehouse)[0] == ["sunbiz_flr"]
+
+
+def test_a_file_that_was_loaded_under_both_its_names_is_reported():
+    server, warehouse = FileServer(), FakeSnowflake()
+    run(server, warehouse)
+    warehouse.tables["datum.raw.sunbiz_cor_daily"] += [("a line", "20261009c.txt")] * 2
+    failed, said, _ = run(server, warehouse)
+    assert failed == ["sunbiz_cor"] and any("are not the 4 lines we loaded" in line for line in said)
+
+
 def test_an_error_of_someone_else_is_logged_by_its_kind_alone():
     warehouse = FakeSnowflake()
     warehouse.fails_at = ("COPY INTO datum.raw.sunbiz_flr_debtors",)         # its message holds a debtor's name
