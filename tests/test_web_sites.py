@@ -1492,6 +1492,14 @@ def test_a_location_whose_company_is_not_settled_is_shown_apart_and_at_most_five
     assert "INVENTED AIR 1" in alone and wording.SITES_NOTE in alone and wording.SITE_WITHOUT_A_COMPANY in alone and "more not listed" not in alone
 
 
+@pytest.mark.parametrize("typed, sign, fits", [("Invented Air #54", "INVENTED AIR # 0054", True), ("Invented Air #0054", "INVENTED AIR #54", True), ("Invented Air 54", "INVENTED AIR # 0054", True),
+                                               ("Invented Air #54", "INVENTED AIR # 0540", False), ("Invented Air #54", "INVENTED AIR # 5", False)])
+def test_a_store_number_with_zeros_before_it_is_the_typed_one_on_the_card_too(typed, sign, fits):
+    """Before, the card of the very store that was typed said that its name is only similar."""
+    page = page_for([replace(STORE, place_name=sign)], companies=elsewhere(), zip_code="33426", business_name=typed)
+    assert ("Name and place match" in words(page.text)) == ("Is this the company you mean?" in page.text) == fits
+
+
 # --- When the stores table is missing --------------------------------------------------------------
 
 class Missing(FakePlaces):

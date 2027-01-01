@@ -607,11 +607,18 @@ def what_fits(found: Found, business_name: str, city: str = "", zip_code: str = 
 
     in_typed_city = lru_cache(None)(lambda town: same_city(city, town))     # for this one call, so nothing that was typed stays in the app's memory. A chain has hundreds of stores in one town
 
+    has_number = bool(Sign.read(business_name).number)
+
+    def plain_number(name: str) -> str:                       # a typed #54 is the # 0054 on record, as in Sign.fit(). Without a store's number in the typed name nothing changes
+        return re.sub(r"\b0+(?=[0-9])", "", name) if has_number else name
+
+    business_name = plain_number(business_name)
     without_apostrophes = typed_words(name_key(re.sub("['\u2019]", "", business_name)))
     closed_up = set(without_apostrophes)                       # as the mart writes a site's name: OREILLY for O'REILLY
     twice = {word: without_apostrophes.count(word) for word in closed_up if without_apostrophes.count(word) > 1}    # a typed "L & L" is not L C G
 
     def holds_it(name: str) -> bool:
+        name = plain_number(name)
         words = name_key(re.sub("['\u2019]", "", name)).split()
         return all(words.count(word) >= times for word, times in twice.items()) and (name_holds_every_word(business_name, name) or bool(closed_up) and closed_up <= set(words))
 
