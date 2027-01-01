@@ -100,7 +100,7 @@ models:
 
 
   - name: int_federal_lien_streets
-    description: One row per federal tax lien and company it is linked to, with whether the lien gives another street number than the company (ruling R40). No names and no addresses.
+    description: One row per federal tax lien, company it is linked to and status of that link, with whether the lien gives another street number than the company (ruling R40). No names and no addresses.
 
     columns:
 
@@ -185,7 +185,9 @@ unit_tests:
       address. S7 has numbered streets and no street number. S8 and S9 agree
       across the lines, and S10 and S11 differ across them. S12's lien has a
       second debtor at S12's address, and that debtor is linked to no company,
-      so it says nothing about S12. A debtor with no company gives no row.
+      so it says nothing about S12. A debtor with no company gives no row. S13's
+      lien has a second debtor at S13's address that only may be S13, so the
+      confirmed one still has another number, and the possible one has the same.
     model: int_federal_lien_streets
     given:
       - input: ref('int_federal_lien_links')
@@ -203,6 +205,8 @@ unit_tests:
           - {source_record_id: LS10, party_seq: 1, document_number: S10, link_status: CONFIRMED}
           - {source_record_id: LS11, party_seq: 1, document_number: S11, link_status: CONFIRMED}
           - {source_record_id: LS12, party_seq: 1, document_number: S12, link_status: CONFIRMED}
+          - {source_record_id: LS13, party_seq: 1, document_number: S13, link_status: CONFIRMED}
+          - {source_record_id: LS13, party_seq: 2, document_number: S13, link_status: AMBIGUOUS}
           - {source_record_id: LS2, party_seq: 9, document_number: null, link_status: NO_MATCH}
       - input: ref('stg_sunbiz__flr_debtors')
         rows:
@@ -220,6 +224,8 @@ unit_tests:
           - {filing_doc_number: LS11, debtor_seq: 1, address_1: '9500 INVENTED BLVD', address_2: null, published_on: 2026-10-03, loaded_at: '2026-11-18 00:00:00'}
           - {filing_doc_number: LS12, debtor_seq: 1, address_1: '9500 INVENTED BLVD', address_2: null, published_on: 2026-10-03, loaded_at: '2026-11-18 00:00:00'}
           - {filing_doc_number: LS12, debtor_seq: 2, address_1: '1200 INVENTED BLVD', address_2: null, published_on: 2026-10-03, loaded_at: '2026-11-18 00:00:00'}
+          - {filing_doc_number: LS13, debtor_seq: 1, address_1: '9500 INVENTED BLVD', address_2: null, published_on: 2026-10-03, loaded_at: '2026-11-18 00:00:00'}
+          - {filing_doc_number: LS13, debtor_seq: 2, address_1: '1200 INVENTED BLVD', address_2: null, published_on: 2026-10-03, loaded_at: '2026-11-18 00:00:00'}
           - {filing_doc_number: LS2, debtor_seq: 1, address_1: '9500 INVENTED BLVD', address_2: null, published_on: 2026-07-03, loaded_at: '2026-11-18 00:00:00'}
       - input: ref('entity_lookup')
         rows:
@@ -235,20 +241,23 @@ unit_tests:
           - {document_number: S10, principal_address_1: '1200 INVENTED BLVD', principal_address_2: null}
           - {document_number: S11, principal_address_1: 'C/O INVENTED HOLDINGS', principal_address_2: '1200 INVENTED BLVD'}
           - {document_number: S12, principal_address_1: '1200 INVENTED BLVD', principal_address_2: null}
+          - {document_number: S13, principal_address_1: '1200 INVENTED BLVD', principal_address_2: null}
     expect:
       rows:
-          - {source_record_id: LS1, document_number: S1, is_other_number: true}
-          - {source_record_id: LS2, document_number: S2, is_other_number: false}
-          - {source_record_id: LS3, document_number: S3, is_other_number: false}
-          - {source_record_id: LS4, document_number: S4, is_other_number: false}
-          - {source_record_id: LS5, document_number: S5, is_other_number: false}
-          - {source_record_id: LS6, document_number: S6, is_other_number: false}
-          - {source_record_id: LS7, document_number: S7, is_other_number: false}
-          - {source_record_id: LS8, document_number: S8, is_other_number: false}
-          - {source_record_id: LS9, document_number: S9, is_other_number: false}
-          - {source_record_id: LS10, document_number: S10, is_other_number: true}
-          - {source_record_id: LS11, document_number: S11, is_other_number: true}
-          - {source_record_id: LS12, document_number: S12, is_other_number: true}
+          - {source_record_id: LS1, document_number: S1, link_status: CONFIRMED, is_other_number: true}
+          - {source_record_id: LS2, document_number: S2, link_status: CONFIRMED, is_other_number: false}
+          - {source_record_id: LS3, document_number: S3, link_status: CONFIRMED, is_other_number: false}
+          - {source_record_id: LS4, document_number: S4, link_status: CONFIRMED, is_other_number: false}
+          - {source_record_id: LS5, document_number: S5, link_status: CONFIRMED, is_other_number: false}
+          - {source_record_id: LS6, document_number: S6, link_status: CONFIRMED, is_other_number: false}
+          - {source_record_id: LS7, document_number: S7, link_status: CONFIRMED, is_other_number: false}
+          - {source_record_id: LS8, document_number: S8, link_status: CONFIRMED, is_other_number: false}
+          - {source_record_id: LS9, document_number: S9, link_status: CONFIRMED, is_other_number: false}
+          - {source_record_id: LS10, document_number: S10, link_status: CONFIRMED, is_other_number: true}
+          - {source_record_id: LS11, document_number: S11, link_status: CONFIRMED, is_other_number: true}
+          - {source_record_id: LS12, document_number: S12, link_status: CONFIRMED, is_other_number: true}
+          - {source_record_id: LS13, document_number: S13, link_status: CONFIRMED, is_other_number: true}
+          - {source_record_id: LS13, document_number: S13, link_status: AMBIGUOUS, is_other_number: false}
 
   - name: match_key_strips_one_trailing_legal_suffix
     description: >

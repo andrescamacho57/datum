@@ -540,8 +540,9 @@ unit_tests:
           - {source_record_id: L2, document_number: T43, link_status: CONFIRMED}
       - input: ref('int_federal_lien_streets')
         rows:
-          - {source_record_id: L1, document_number: T41, is_other_number: true}
-          - {source_record_id: L1, document_number: T42, is_other_number: false}
+          - {source_record_id: L1, document_number: T41, link_status: CONFIRMED, is_other_number: true}
+          - {source_record_id: L1, document_number: T41, link_status: AMBIGUOUS, is_other_number: false}   # another debtor that only may be T41: no second flag, and no word about it
+          - {source_record_id: L1, document_number: T42, link_status: CONFIRMED, is_other_number: false}
       - input: ref('int_federal_liens_status')
         rows:
           - {filing_doc_number: L1, filing_date: 2024-01-01, lien_status: open, is_unexplained: false, is_refiled: false, filing_source_file: FLRF.TXT.gz}
