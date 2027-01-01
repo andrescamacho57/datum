@@ -611,7 +611,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                     if not pool:
                         return ask()
                     # Their locations are read, so that a card compares the typed place with them as every card does. A company that only a location's name brings in stays out.
-                    found_sites = or_else(lambda: with_sites(places_backend, pool, business_name, city, zip_code, street, add_companies=False), Found(pool))
+                    found_sites = or_else(lambda: with_sites(places_backend, pool, business_name, city, zip_code, street, add_companies=False), Found.without_sites(pool))
                 else:
                     split = or_else(lambda: road_out_of_name(search_backend, places_backend, business_name, street, city, zip_code), (business_name, street))
                     if split != (business_name, street):           # a road stood in the name (decision d63)
@@ -622,12 +622,12 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                     order = last_step(search_backend, places_backend, extracted, business_name, city, zip_code)
                     # Without the lookup tables, or when the step takes too long, the list stays as the steps before it made it.
                     again = order and (lambda ordered: or_else(lambda: order(ordered), Reordered(ordered)))
-                    found_sites = or_else(lambda: with_sites(places_backend, pool, business_name, city, zip_code, street, reorder=again), Found(pool))   # leg N2
+                    found_sites = or_else(lambda: with_sites(places_backend, pool, business_name, city, zip_code, street, reorder=again), Found.without_sites(pool))   # leg N2
                 short = shortlist(found_sites.pool, city_given=bool(city))
                 if asked:
                     short = listed_only(short)
                 fits = what_fits(found_sites, business_name, city, zip_code, street)
-                alone = "" if asked else only_fit(found_sites.pool, fits)
+                alone = "" if asked or not found_sites.sites_known else only_fit(found_sites.pool, fits)   # when the locations cannot be read, the page shows the list, as it does when the register cannot be asked
                 if alone and not or_else(lambda: stands_alone(alone, found_sites, fits, everyone_by_that_name(search_backend, business_name), places_backend.middles, business_name, city, zip_code, street), False):
                     alone = ""                                     # when the register cannot be asked, the page shows the list, which claims less
                 at_address = None if short.candidates else address_after_no_name(search_backend, street, city)   # question Q153: the name found nobody, so the address in the note is tried

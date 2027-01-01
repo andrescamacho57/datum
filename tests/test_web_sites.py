@@ -1492,10 +1492,10 @@ def test_a_location_whose_company_is_not_settled_is_shown_apart_and_at_most_five
     assert "INVENTED AIR 1" in alone and wording.SITES_NOTE in alone and wording.SITE_WITHOUT_A_COMPANY in alone and "more not listed" not in alone
 
 
-# --- When the stores table is missing --------------------------------------------------------------
+# --- When the locations cannot be read --------------------------------------------------------------
 
 class Missing(FakePlaces):
-    """The live database between a merge and the load: every question about a location fails."""
+    """A database that answers about companies and fails at every question about a location, as the live one did between a merge and the load."""
 
     def named(self, *asked):
         raise LookupError('relation "company_places" does not exist, asked for INVENTED')
@@ -1503,9 +1503,18 @@ class Missing(FakePlaces):
     of_companies = at_house_number = companies = middles = named
 
 
-@pytest.mark.parametrize("fields", [{"zip_code": "33426"}, {"business_name": "", "street": "1 invented way", "is_specific": False},
+def test_no_company_stands_alone_when_the_locations_could_not_be_read(caplog):
+    """Another company's store may be the one in the typed place, and nobody could look. So the page shows the list (decision d42), with the same companies and labels."""
+    with caplog.at_level(logging.WARNING):
+        broken = page_for([], app_places=Missing(), zip_code="33426").text
+    read = page_for([], zip_code="33426").text
+    assert "Is this the company you mean?" in read and "Is this the company you mean?" not in broken and "Which company do you mean?" in broken
+    assert sorted(map(words, cards(broken))) == sorted(map(words, cards(read))) and "a read the page can do without failed: LookupError" in caplog.text and "INVENTED" not in caplog.text
+
+
+@pytest.mark.parametrize("fields", [{"business_name": "", "street": "1 invented way", "is_specific": False},
                                     {"business_name": "Zzqx", "street": "1 invented way"}, {"business_name": "", "street": "999 nowhere rd", "is_specific": False}])
-def test_without_the_stores_table_every_page_is_what_it_was_and_the_log_names_only_the_kind_of_error(fields, caplog):
+def test_without_the_stores_table_every_other_page_is_what_it_was_and_the_log_names_only_the_kind_of_error(fields, caplog):
     with caplog.at_level(logging.WARNING):
         broken = page_for([], app_places=Missing(), **fields)
     empty = page_for([], **fields)

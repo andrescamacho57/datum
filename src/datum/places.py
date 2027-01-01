@@ -136,6 +136,12 @@ class Found:
     by_name: dict[str, tuple[Site, ...]] = field(default_factory=dict)   # for EVERY company in the list, its sites by the typed name (what_fits)
     unlisted: dict[str, tuple[Site, ...]] = field(default_factory=dict)  # the sites of the companies too far down for the shortlist, read only when a place was typed. Only a doubt comes of them (Fit.reach)
     measured_from: str = ""                                # what "nearest" is nearest to: the typed ZIP code, or the typed city when nothing is on record in that ZIP code. "" for neither
+    sites_known: bool = True                               # False when the sites could not be read at all (without_sites). No company may then stand alone: another one's store may be the one in the typed place
+
+    @classmethod
+    def without_sites(cls, pool: list[Candidate]) -> "Found":
+        """The name search's list after the read of the sites failed. Nothing may be counted, and nothing be called the only one."""
+        return cls(pool, all_named=False, all_read=False, sites_known=False)
 
 
 class PlacesBackend(Protocol):
