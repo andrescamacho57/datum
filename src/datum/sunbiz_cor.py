@@ -32,7 +32,7 @@ import hashlib                              # SHA-256 checksums
 import re                                   # regular expressions, to recognise a file name
 import subprocess                           # runs the `unzip` program and reads what it writes
 import zipfile                              # reads a zip's table of contents: member names and sizes
-from datetime import datetime, timezone     # timestamps, and the UTC time zone
+from datetime import date, datetime, timezone   # calendar dates, timestamps, and the UTC time zone
 from pathlib import Path                    # file paths that work on any operating system
 
 try:                                        # imported as datum.sunbiz_cor (pytest puts src/ on the import path)
@@ -50,6 +50,8 @@ DAILY_DIR = "doc/cor"                                      # the folder of daily
 QUARTERLY_DIR = "doc/quarterly/cor"                        # the folder that holds cordata.zip (docs/access/sunbiz.md)
 DAILY_NAME = re.compile(r"\d{8}c\.txt")                    # 20261009c.txt: eight digits, the letter c, .txt
 SNAPSHOT_MEMBER = re.compile(r"cordata\d\.txt")            # cordata0.txt to cordata9.txt
+LINE_LENGTH = 1440                                         # characters in every line of both kinds of file, four of them padding (docs/access/sunbiz.md)
+SNAPSHOT_DATE = date(2026, 10, 7)                          # the day the state wrote the first snapshot we loaded; dailies dated on or after it are in scope
 BLOCK_BYTES = 1024 * 1024                                  # read 1 MB at a time: a member is 1.9 GB, too big to hold in memory
 
 
