@@ -35,14 +35,15 @@ CLOSED_LIENS_MANY = "{count} closed liens are shown below."
 # and a count would call a closed lien a flag found. So the summary then reads NO_OPEN_FLAGS and one of the two sentences after it.
 CONFIRMED_ONLY = (
     "Datum links a lien or a license to a company by its name and ZIP code, or by the name alone when the record has no ZIP code. "
-    "The street is not compared, and an ending such as LLC or INC can differ. "
+    "The street can differ, and so can an ending such as LLC or INC. "
     "A lien or a license with another name or ZIP code, or with more than one possible match, is not shown, so this report can miss one. "
     "A federal tax lien whose status the state's files leave unclear is not shown either."
 )
 # Rule W4: on EVERY report, with or without flags, in the same words. It says what the report
 # cannot see, and because it never changes it hints at nothing about one company. Until Dec 24, 2026 it
 # promised that a record "at a different address" is not shown. Rulings R1 and R3 never read the street,
-# and 1,259 of the 9,926 liens shown that night had another house number (decision d43). The last sentence is ruling R7 (decision d49).
+# and 1,259 of the 9,926 liens shown that night had another house number (decision d43). Ruling R45 reads the street
+# number of a few liens, but most liens with another street are still shown, so the sentence says that it can differ (decision d75). The last sentence is ruling R7 (decision d49).
 DISCLAIMER = "Sourced public-record facts, not advice. Verify on the official record before relying on them."
 # Word for word the disclaimer report.py has printed since October.
 
@@ -659,7 +660,7 @@ BRAND_IN_CITY = "{name} in or near {place}"
 BRAND_COMPANY = "Company on its record:"
 BRAND_NO_COMPANY = "Its record does not settle which company runs it"
 BRAND_LEADER = "The first company on the list below"
-BRAND_NOTE = "Tap a location to see the companies on record for it. There can be locations that these records do not have."
+BRAND_NOTE = "Tap a location to see what the records say about its company. There can be locations that these records do not have."
 BRAND_MORE_ONE = "1 more location"
 BRAND_MORE_MANY = "{count} more locations"
 BRAND_NOT_LISTED_ONE = "1 more is not listed here."
@@ -668,16 +669,16 @@ BRAND_NOT_LISTED_MANY = "{count} more are not listed here."
 LOCATION_BACK = "Back to the list"
 LOCATION_NAME = "On record as"
 LOCATION_ONE = "The company on record for this location"
-LOCATION_MANY = "The companies on record for this location"
-LOCATION_ADDRESS = "A company that uses this name and gave the state this address"
+LOCATION_MANY = "The companies on record at this street address"
+LOCATION_ADDRESS = "A company that uses this name and gave the state this street address"
 LOCATION_ADDRESS_NOTE = "Datum matched no company to the location's own record. Your contract shows which company is your client."
 LOCATION_CHECK = "Your contract shows which company is your client."
 LOCATION_OPEN = "Its record does not settle which company runs it"
 LOCATION_OPEN_NOTE = "Each company below is on record for another location by this name. A separate company can run this one, and your contract shows which company is your client."
-LOCATION_SEVERAL = "More than one active company that uses this name gave the state this address, so Datum names none of them for it."
+LOCATION_SEVERAL = "More than one active company that uses this name gave the state this street address, so Datum names none of them for it."
 LOCATION_WHY_RECORD = "Datum matched this location's record to this company."
-LOCATION_WHY_ADDRESS = "Gave the state this address as its principal address."
-LOCATION_WHY_ADDRESS_ZIP = "Gave the state {street} in this town, with ZIP code {zip_code}, as its principal address."
+LOCATION_WHY_ADDRESS = "Gave the state this street address as its principal address. Datum did not compare the suite or unit."
+LOCATION_WHY_ADDRESS_ZIP = "Gave the state {street} in this town, with ZIP code {zip_code}, as its principal address. Datum did not compare the suite or unit."
 LOCATION_WHY_TRADE_NAME = "Registered the trade name {name}."
 LOCATION_WHY_OTHER = "Datum matched the record of another location, {street}, to this company."
 LOCATION_REPORT = "Open the full report"

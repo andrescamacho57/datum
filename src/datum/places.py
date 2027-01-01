@@ -136,6 +136,12 @@ class Found:
     by_name: dict[str, tuple[Site, ...]] = field(default_factory=dict)   # for EVERY company in the list, its sites by the typed name (what_fits)
     unlisted: dict[str, tuple[Site, ...]] = field(default_factory=dict)  # the sites of the companies too far down for the shortlist, read only when a place was typed. Only a doubt comes of them (Fit.reach)
     measured_from: str = ""                                # what "nearest" is nearest to: the typed ZIP code, or the typed city when nothing is on record in that ZIP code. "" for neither
+    sites_known: bool = True                               # False when the sites could not be read at all (without_sites). No company may then stand alone: another one's store may be the one in the typed place
+
+    @classmethod
+    def without_sites(cls, pool: list[Candidate]) -> "Found":
+        """The name search's list after the read of the sites failed. Nothing may be counted, and nothing be called the only one."""
+        return cls(pool, all_named=False, all_read=False, sites_known=False)
 
 
 class PlacesBackend(Protocol):
@@ -353,6 +359,54 @@ def same_site(one: Place, other: Place) -> bool:
     return road_on_record(one.street).whole.fits(road_on_record(other.street).whole) and same_town(one, other) and (bool(one.document_number) or alike(one, other))
 
 
+SAME_NAME, LIKE_IT, ANOTHER_NAME = range(3)
+
+
+def name_step(place: Place, records: list[Place]) -> int:
+    """How near a record's name comes to the names of a site. Its store's number counts here: #1 and #2 are two shops of one name."""
+    if one_name(place) in map(one_name, records):
+        return SAME_NAME
+    return LIKE_IT if any(alike(place, record) for record in records) else ANOTHER_NAME
+
+
+def one_name(record: Place) -> tuple[str, str]:
+    return record.name_key.replace(" ", ""), number_on_sign(record.place_name)
+
+
+@lru_cache(4096)                            # merge() asks it many times for the same few names, and they are names on public records
+def number_on_sign(place_name: str) -> str:
+    return Sign.read(place_name).number.lstrip("0")
+
+
+def home_of(place: Place, sites: list[list[Place]], waiting: list[Place]) -> list[Place] | None:
+    """The one of `sites` that a record belongs to, or None when it gets a site of its own. They are the sites of one company, or of none, on one road so far. `waiting` holds every record there without a unit.
+
+    A permit often leaves out its unit, and then it fits every unit that one company has at the
+    address. Its name says which: the same name first, then a name that begins alike. A permit
+    gives a site its name, so in the wrong one it would take another shop off the page. It
+    stands alone when units under different names fit it equally well, when it fits a shop
+    better that has its permit already, and when another permit fits the same unit as well as
+    it does. Units under one name are one business, and it goes to the first. A record that
+    would not give the site its name, such as a tax account beside a permit, hides nobody and
+    goes to the first too.
+    """
+    def could_be(one: Place, records: list[Place]) -> bool:
+        return all(same_site(one, record) for record in records)
+
+    possible = [(name_step(place, records), at, records) for at, records in enumerate(sites) if could_be(place, records)]
+    if not possible:
+        return None
+    step, _, home = min(possible, key=lambda one: one[:2])
+    if step == SAME_NAME or (place.source, place.place_id) > min((record.source, record.place_id) for record in home):
+        return home
+    line = road_on_record(place.street).whole
+    beside = [(name_step(place, records), records) for records in sites if all(same_town(place, record) and line.fits(road_on_record(record.street).whole) for record in records)]
+    nearest = min(one for one, _ in beside)
+    equally_near = {frozenset(map(one_name, records)) for one, records in beside if one == nearest}
+    others = [other for other in waiting if other.source == place.source and one_name(other) != one_name(place) and could_be(other, home) and name_step(other, home) == step]
+    return None if nearest < step or len(equally_near) > 1 or others else home
+
+
 def merge(places: list[Place]) -> list[Site]:
     """The records of each site put together. The order they arrive in changes nothing.
 
@@ -361,17 +415,22 @@ def merge(places: list[Place]) -> list[Site]:
     A name of fewer than four letters is only ever put with the same name, because it
     begins too many others.
     """
-    at: dict[tuple, list[list[Place]]] = {}                # each road, company and start of a name, with the sites found there so far. An address can hold hundreds of records, so only these few are compared
-    for place in sorted(places, key=lambda place: (not place.unit, place.source, place.place_id)):
+    at: dict[tuple, list[Place]] = {}                      # the records of each road, company and start of a name. An address can hold hundreds of records, so only these few are compared
+    for place in places:
         where = road_on_record(place.street)
         name = "" if place.document_number else place.name_key.replace(" ", "")[:4]
-        sites = at.setdefault((where.number, where.whole.name or place.street, place.document_number, name), [])
-        home = next((records for records in sites if all(same_site(place, record) for record in records)), None)
-        if home is None:
-            sites.append([place])
-        else:
-            home.append(place)
-    return [Site(tuple(sorted(records, key=lambda record: (record.source, record.place_id)))) for sites in at.values() for records in sites]
+        at.setdefault((where.number, where.whole.name or place.street, place.document_number, name), []).append(place)
+    merged = []
+    for records in at.values():
+        named, waiting, sites = [record for record in records if record.unit], [record for record in records if not record.unit], []
+        for place in sorted(records, key=lambda place: (not place.unit, 0 if place.unit else name_step(place, named), place.source, place.place_id)):   # those with a unit first, and then the ones that fit a unit best
+            home = home_of(place, sites, waiting)
+            if home is None:
+                sites.append([place])
+            else:
+                home.append(place)
+        merged += sites
+    return [Site(tuple(sorted(records, key=lambda record: (record.source, record.place_id)))) for records in merged]
 
 
 def miles_between(one: tuple[float, float] | None, other: tuple[float, float] | None) -> float | None:

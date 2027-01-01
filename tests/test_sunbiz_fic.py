@@ -419,6 +419,10 @@ def test_inspect_all_prints_counts_and_quarantines_a_bad_daily_file(tmp_path, ca
     assert "OK    2 daily files on 1 days" in printed
     assert [p.name for p in (tmp_path / "rejected").iterdir()] == ["20261105f.txt"]
     assert "INVENTED" not in printed and "REDACTED" not in printed        # the module counts lines and never prints what a line holds
+    assert inspect_all(tmp_path, quarantine=True) == 1                    # the next run has not forgotten it
+    assert "FAIL  20261105f.txt: rejected by an earlier run and still missing" in capsys.readouterr().out
+    shutil.copy(FIXTURES / "20261104f.txt", tmp_path / "20261105f.txt")   # a good copy settles it
+    assert inspect_all(tmp_path, quarantine=True) == 0
 
 
 def test_a_failing_snapshot_is_reported_and_left_where_it_is(tmp_path, capsys):
