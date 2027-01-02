@@ -32,8 +32,7 @@ Run from ~/datum with the project's virtual environment active:
     PYTHONPATH=src python -m datum.refresh run       # all four steps
 It ends with 1 when a source failed.
 
-The connection comes from the "datum" entry of the Snowflake command-line program's own settings, which the
-driver reads by itself, so no key passes through this code.
+On Railway it connects with the refresh's own login, and on the Mac with the "datum" connection (refresh_login.py).
 """
 
 import re
@@ -50,6 +49,7 @@ import paramiko
 
 from datum import sunbiz_cor, sunbiz_fic, sunbiz_flr
 from datum.manifest import FetchRecord, record_fetch
+from datum.refresh_login import connection_settings
 
 MANIFEST_TABLE = "datum.raw.fetch_manifest"                # snowflake/18_fetch_manifest.sql
 TRIES = 3                                                  # for a server that does not answer, or hangs up
@@ -268,8 +268,10 @@ def main(argv: list[str]) -> int:
         return 2
     import snowflake.connector              # here, so that the tests don't need the driver
 
+    settings = connection_settings()        # before the first source, so that a wrong key is one plain error
+
     def open_warehouse():
-        return snowflake.connector.connect(connection_name="datum", role="SYSADMIN", warehouse="DATUM_WH", autocommit=True)   # BEGIN opens the one transaction
+        return snowflake.connector.connect(**settings, autocommit=True)   # BEGIN opens the one transaction
 
     return 1 if refresh(open_warehouse, only_look=argv[1] == "look") else 0
 
