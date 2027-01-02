@@ -1593,6 +1593,26 @@ def test_no_page_and_no_report_says_that_a_name_found_nobody_when_that_search_wa
     assert broken.status_code == 503 and "No company" not in broken.text and "/company/" not in broken.text
 
 
+class AddressReadFails(FakePlaces):
+    """Only the read of the locations at an address fails. The one by name works."""
+
+    def at_house_number(self, *asked):
+        raise LookupError("a question took too long")
+
+
+def test_a_page_about_the_name_says_that_the_typed_address_could_not_be_read(monkeypatch):
+    monkeypatch.setattr(FakeBackend, "nearest", lambda *asked: [])
+    shop = replace(STORE, place_id="tax-77", place_name="ZZQX SHOP", name_key="ZZQX SHOP", document_number=None)
+    there, crowd = replace(STORE, street="777 LONELY RD", house_number="777"), [replace(fx.load_companies()[0], document_number=f"L2600000{n:04}", principal_address_1="888 CROWD RD") for n in range(80)]
+    lonely = {"business_name": "Zzqx", "street": "777 lonely rd"}
+    assert "/company/" in page_for([shop, there], **lonely).text
+    beside, crowded, nothing = (page_for([], companies=companies, app_places=AddressReadFails(places, companies, MIDDLES), business_name="Zzqx", street=street)
+                                for places, companies, street in (([shop], fx.load_companies(), "777 lonely rd"), ([], crowd, "888 crowd rd"), ([there], fx.load_companies(), "777 lonely rd")))
+    assert beside.status_code == crowded.status_code == 200 and NOT_READ in words(beside.text) and NOT_READ in words(crowded.text)
+    assert "This location is on record under a name" in words(beside.text) and "too many companies to list" in words(crowded.text)
+    assert nothing.status_code == 503 and "No company" not in nothing.text
+
+
 def test_an_address_with_only_an_inactive_company_says_what_was_compared_when_the_locations_could_not_be_read():
     companies = [replace(company, status_code="I") for company in fx.load_companies()]
     fields = {"business_name": "", "street": "1 invented way", "is_specific": False}

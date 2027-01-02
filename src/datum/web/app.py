@@ -674,6 +674,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         without_a_company = finding(lambda: [site_for_page(site, typed_zip=zip_code) for site in no_company], [])
         more_without_a_company = more_locations_text(len(found_sites.without_a_company) - len(no_company), found_sites.all_named)
         if not short.candidates:
+            not_read = "" if at.sites_known else wording.LOCATIONS_NOT_READ      # only the read of the typed address failed: what the name search says is whole
             if missed:                      # before every page below, because each of them says that the name found no company, and so would the reports opened from it
                 return page(request, "message.html", status=503, heading=wording.SEARCH_HEADING, message=wording.SEARCH_UNFINISHED, read_as=read_as, words_read=words, form=True)
             if at_address is not None and (at_address.active or at.in_unit or at.others):
@@ -681,11 +682,11 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                                     name_not_found=business_name)
             if without_a_company:
                 return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.NO_COMPANY_FOUND_BUT_LOCATIONS if len(found_sites.without_a_company) > 1 else wording.NO_COMPANY_FOUND_BUT_LOCATION, read_as=read_as, words_read=words, form=True, without_a_company=without_a_company,
-                            more_without_a_company=more_without_a_company, counts=left_out)
-            if not at.sites_known:
+                            more_without_a_company=more_without_a_company, counts=left_out, not_read=not_read)
+            if not_read and not at_address.too_many:
                 return page(request, "message.html", status=503, heading=wording.SEARCH_HEADING, message=wording.SEARCH_UNFINISHED, read_as=read_as, words_read=words, form=True)
             message = wording.nobody_found_text(at_address is not None, at_address is not None and at_address.too_many, bool(city))
-            return page(request, "message.html", heading=wording.SEARCH_HEADING, message=message, read_as=read_as, words_read=words, form=True, counts=left_out)
+            return page(request, "message.html", heading=wording.SEARCH_HEADING, message=message, read_as=read_as, words_read=words, form=True, counts=left_out, not_read=not_read)
 
         listed = [replace(found, company=replace(found.company, principal_address_2=second_lines.get(found.company.document_number))) for found in short.candidates]
         fits |= {found.company.document_number: on_second_line(fits[found.company.document_number], found, city, zip_code, street) for found in listed}
