@@ -641,6 +641,8 @@ EXTRACTION_ERROR_KIND = "The extraction step stopped with this kind of error: {k
 # The kind is the error's class name, such as APIConnectionError. A class name cannot hold the
 # note. The error's own message can, and so it is never printed.
 SEARCH_UNAVAILABLE = "The search is unavailable right now, so no company is shown."
+SEARCH_UNFINISHED = "Datum could not finish this search, so it can't say whether a company matches. Try again in a minute, or type the business's full name."   # nothing was found, and a part of the records could not be read: that is no "No company matches"
+LOCATIONS_NOT_READ = "Datum could not read the business locations on record just now, so a match can be missing here. Try again in a minute."     # above a list that was made without them
 # It does not say "try again in a few minutes". A wrong API key does not pass in a few minutes.
 
 

@@ -646,5 +646,13 @@
   "why": "What stands beside such a mark is often a person's name, and no rule can tell a person from a firm. The cards of a name search have left the line out since Dec 18, 2026 (question Q140), and the report and the address cards still printed it. Andres said yes on Jan 2, 2027, at 1:18 AM Eastern, to hiding that line.",
   "status": "Approved",
   "revisit": "When a lawyer answers question Q54 about addresses that are homes, or when contractors miss a street that the rule hides."
+ },
+ {
+  "id": "d81",
+  "date": "Jan 2, 2027",
+  "decision": "A page never says that no company matches when a part of the records could not be read. When nothing was found and a read that could have found a company failed, the page says that Datum could not finish the search and asks to try again, with the status code 503. When something was found without the business locations, the list stays and a line above it says that a match can be missing.",
+  "why": "The locations on record find companies by a shop's name or address. Their read could fail while the rest worked, and the page then said \"No company matches\", a false statement to a contractor (finding I10 of ChatGPT's review). Andres said yes on Jan 2, 2027, at 1:23 AM Eastern.",
+  "status": "Approved",
+  "revisit": "When contractors see the line often: then the read needs repair, not the sentence."
  }
 ]

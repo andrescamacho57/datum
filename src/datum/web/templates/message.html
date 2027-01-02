@@ -4,7 +4,7 @@
 {% block content %}
 <h1>{{ heading }}</h1>
 {% if read_as %}<p class="read-as">{{ read_as }}</p>{% endif %}{% if other_part %}<p class="note">{{ other_part }}</p>{% endif %}
-<p class="callout"><strong>{{ message }}</strong></p>
+<p class="callout"><strong>{{ message }}</strong></p>{% if not_read %}<p class="callout">{{ not_read }}</p>{% endif %}
 {% if license_search %}<p class="action"><a href="{{ license_search }}" target="_blank" rel="noopener noreferrer">{{ w.LICENSE_SEARCH_LINK }}<span class="new-tab" aria-hidden="true">{{ w.NEW_TAB_MARK }}</span><span class="unseen">{{ w.NEW_TAB }}</span></a></p>
 {% endif %}{% if counts %}{{ links.counts(counts) }}{% endif %}
 {% if without_a_company %}{% include "_sites_without_a_company.html" %}

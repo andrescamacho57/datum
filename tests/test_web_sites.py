@@ -1001,11 +1001,9 @@ def test_the_note_about_a_city_names_the_city():
 
 def test_one_bad_row_costs_a_page_its_locations_and_nothing_else(caplog):
     bad = replace(STORE, source_url="ftp://records.example.test/9001")                              # a Fact takes only a web address
-    for fields in ({"zip_code": "33426"}, {"business_name": "", "street": "100 invented plaza", "is_specific": False}):
-        assert page_for([bad], **fields).status_code == 200
     assert "INVENTED AIR CONDITIONING, LLC" in words(page_for([bad], zip_code="33426").text)
-    nobody = page_for([replace(bad, document_number=None)], companies=[], zip_code="33426")
-    assert nobody.status_code == 200 and "No company with a name close to that was found." in words(nobody.text)
+    for nobody in (page_for([bad], business_name="", street="100 invented plaza", is_specific=False), page_for([replace(bad, document_number=None)], companies=[], zip_code="33426")):
+        assert nobody.status_code == 503 and "can't say whether a company matches" in words(nobody.text)      # the row is the only thing on record there, and it could not be shown
     assert "INVENTED" not in caplog.text
 
 
@@ -1555,15 +1553,81 @@ def test_no_company_stands_alone_when_the_locations_could_not_be_read(caplog):
     assert sorted(map(words, cards(broken))) == sorted(map(words, cards(read))) and "a read the page can do without failed: LookupError" in caplog.text and "INVENTED" not in caplog.text
 
 
-@pytest.mark.parametrize("fields", [{"business_name": "", "street": "1 invented way", "is_specific": False},
-                                    {"business_name": "Zzqx", "street": "1 invented way"}, {"business_name": "", "street": "999 nowhere rd", "is_specific": False}])
-def test_without_the_stores_table_every_other_page_is_what_it_was_and_the_log_names_only_the_kind_of_error(fields, caplog):
+NOT_READ = "Datum could not read the business locations on record just now, so a match can be missing here. Try again in a minute."
+
+
+@pytest.mark.parametrize("fields", [{"zip_code": "33426"}, {"business_name": "", "street": "1 invented way", "is_specific": False}, {"business_name": "Zzqx", "street": "1 invented way"}])
+def test_a_list_made_without_the_locations_says_so_and_is_otherwise_what_it_was(fields, caplog):
     with caplog.at_level(logging.WARNING):
         broken = page_for([], app_places=Missing(), **fields)
     empty = page_for([], **fields)
-    token = re.compile(r"from=[\w-]+")                                    # a random token, new on every page
-    assert broken.status_code == 200 and token.sub("", broken.text) == token.sub("", empty.text)
+    assert broken.status_code == 200 and words(broken.text).count(NOT_READ) == 1 and NOT_READ not in words(empty.text)
+    if "zip_code" not in fields:                                          # with a name, the page no longer lets one company stand alone (the test above)
+        token = re.compile(r"from=[\w-]+")                                # a random token, new on every page
+        assert token.sub("", broken.text).replace(f'<p class="callout">{NOT_READ}</p>', "") == token.sub("", empty.text)
     assert "a read the page can do without failed: LookupError" in caplog.text and "INVENTED" not in caplog.text and "company_places" not in caplog.text
+
+
+@pytest.mark.parametrize("fields", [{"business_name": "", "street": "999 nowhere rd", "is_specific": False}, {"business_name": "Zzqx"}, {"business_name": "Zzqx", "street": "999 nowhere rd"}, {"business_name": "Zzqx", "zip_code": "33426"}])
+def test_a_page_that_found_nobody_never_says_no_company_matches_when_the_locations_could_not_be_read(fields):
+    """ChatGPT's finding I10 (Jan 2, 2027): the location was on record, its read failed, and the page said that no company matches."""
+    broken, empty = page_for([], companies=[], app_places=Missing(), **fields), page_for([], companies=[], **fields)
+    assert broken.status_code == 503 and "Datum could not finish this search, so it can't say whether a company matches." in words(broken.text)
+    assert not re.search("No (active )?company (matches|with)", words(broken.text)) and re.search("No (active )?company (matches|with)", words(empty.text)) and empty.status_code == 200
+
+
+class NameReadFails(FakePlaces):
+    """Only the read of locations by name fails. The one by address works."""
+
+    def named(self, *asked):
+        raise LookupError("a question took too long")
+
+
+@pytest.mark.parametrize("backend", [Missing, NameReadFails])
+def test_no_page_and_no_report_says_that_a_name_found_nobody_when_that_search_was_not_finished(backend, monkeypatch):
+    """The companies at the typed street would stand under "No company with a name close to that was found", and that company's report would say it too."""
+    monkeypatch.setattr(FakeBackend, "nearest", lambda *asked: [])
+    fields = {"business_name": "Zzqx", "street": "1 invented way"}
+    whole, broken = page_for([], **fields), page_for([], app_places=backend([], fx.load_companies(), MIDDLES), **fields)
+    assert "No company with a name close to that was found, so Datum looked for the street address you gave." in words(whole.text)
+    assert broken.status_code == 503 and "No company" not in broken.text and "/company/" not in broken.text
+
+
+def test_a_name_whose_road_could_not_be_looked_up_was_not_searched_whole(monkeypatch):
+    def broken(*asked):
+        raise LookupError("a question took too long")
+    monkeypatch.setattr(FakeBackend, "nearest", lambda *asked: [])
+    monkeypatch.setattr("datum.web.app.road_out_of_name", broken)
+    page = page_for([], business_name="Zzqx")
+    assert page.status_code == 503 and "No company" not in page.text
+
+
+class AddressReadFails(FakePlaces):
+    """Only the read of the locations at an address fails. The one by name works."""
+
+    def at_house_number(self, *asked):
+        raise LookupError("a question took too long")
+
+
+def test_a_page_about_the_name_says_that_the_typed_address_could_not_be_read(monkeypatch):
+    monkeypatch.setattr(FakeBackend, "nearest", lambda *asked: [])
+    shop = replace(STORE, place_id="tax-77", place_name="ZZQX SHOP", name_key="ZZQX SHOP", document_number=None)
+    there, crowd = replace(STORE, street="777 LONELY RD", house_number="777"), [replace(fx.load_companies()[0], document_number=f"L2600000{n:04}", principal_address_1="888 CROWD RD") for n in range(80)]
+    lonely = {"business_name": "Zzqx", "street": "777 lonely rd"}
+    assert "/company/" in page_for([shop, there], **lonely).text
+    beside, crowded, nothing = (page_for([], companies=companies, app_places=AddressReadFails(places, companies, MIDDLES), business_name="Zzqx", street=street)
+                                for places, companies, street in (([shop], fx.load_companies(), "777 lonely rd"), ([], crowd, "888 crowd rd"), ([there], fx.load_companies(), "777 lonely rd")))
+    assert beside.status_code == crowded.status_code == 200 and NOT_READ in words(beside.text) and NOT_READ in words(crowded.text)
+    assert "This location is on record under a name" in words(beside.text) and "too many companies to list" in words(crowded.text)
+    assert nothing.status_code == 503 and "No company" not in nothing.text
+
+
+def test_an_address_with_only_an_inactive_company_says_what_was_compared_when_the_locations_could_not_be_read():
+    companies = [replace(company, status_code="I") for company in fx.load_companies()]
+    fields = {"business_name": "", "street": "1 invented way", "is_specific": False}
+    assert "No active company matches." in words(page_for([], companies=companies, **fields).text)
+    broken = words(page_for([], companies=companies, app_places=Missing(), **fields).text)
+    assert "No active company matches." not in broken and "No active company has a matching principal address." in broken and NOT_READ in broken
 
 
 def test_the_new_sentences_hold_no_banned_word_and_never_say_that_a_business_is_open():

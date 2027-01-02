@@ -167,6 +167,10 @@ def test_the_page_shows_the_list_from_before_when_the_step_fails(trouble, caplog
     assert after.status_code == 200 and one.entity_name in after.text and "5 Invented Blvd" in after.text      # the step alone is left out, and the locations stay
     assert [after.text.index(it.entity_name) < after.text.index(that.entity_name) for it, that in ((one, other),)] == [before.text.index(one.entity_name) < before.text.index(other.entity_name)]
     assert "company_name_places" not in caplog.text and "Quill" not in caplog.text
+    nobody, unread = page(FakeNameLookup([]), [], business_name="Quill Fern"), page(Broken([]), [], business_name="Quill Fern")      # this step finds companies of its own, so without it a page can't say that there is none
+    assert nobody.status_code == 200 and "No company with a name close to that was found" in nobody.text and unread.status_code == 503 and "No company" not in unread.text
+    shop = [replace(stores[0], document_number=None)]          # nor beside a location that the other steps found
+    assert page(FakeNameLookup([]), [], shop, business_name="Quill Fern").status_code == 200 and page(Broken([]), [], shop, business_name="Quill Fern").status_code == 503
 
 
 STRANGER_SAYS = {"nowhere": "Only the name matches", "city": "Name and city match", "area": "Name and area match"}
