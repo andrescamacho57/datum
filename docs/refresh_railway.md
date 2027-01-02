@@ -91,7 +91,9 @@ A publisher that does not answer is a result, so the program ends without an err
 - Trade name events: none for the same days, and none since Dec 20. The registrations went on to Dec 30, so a new trade name can be known here while its cancellation is not.
 - Federal tax liens: five files between Nov 9 and Dec 9, and none since.
 
-So one missing file is not an error, and a folder that stays silent is worth an alarm. The refresh needs a limit for each kind of file, in days without a new one.
+The liens are stricter: on each of the nine days that had any lien file, Oct 19 to Dec 9, all four kinds were there, an empty one when there was nothing, and every one of the 559 liens had its debtor in the same day's files ✅. So a lien day with a kind missing stops the liens there: the refresh loads the days before it, says which file is missing, and tries again the next night.
+
+For the other sources one missing file is not an error, and a folder that stays silent is worth an alarm. The refresh needs a limit for each kind of file, in days without a new one.
 
 The full lists on the server on Dec 31 were still the ones of October.
 

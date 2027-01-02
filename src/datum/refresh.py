@@ -82,6 +82,7 @@ class Source:
     name: str                               # as in the fetch manifest
     since: date                             # the first daily file that can hold something the first full list doesn't
     feeds: tuple[Feed, ...]
+    whole_days: bool = False                # the state sends a file to every feed on the same days, an empty one when it has nothing
 
 
 def raw(name: str) -> dict[str, str]:
@@ -96,7 +97,7 @@ SOURCES = (
     Source(sunbiz_flr.SOURCE, sunbiz_flr.SNAPSHOT_DATE, tuple(
         Feed(kind.remote_dir, re.compile(rf"\d{{8}}flr{kind.letter}\.txt"), kind.line_length, **raw(f"sunbiz_flr_{kind.name}"))
         for kind in sunbiz_flr.KINDS
-    )),
+    ), whole_days=True),                    # a lien without its debtor is on no company, and the events file sets the day a report calls covered
     Source(sunbiz_fic.SOURCE, sunbiz_fic.SNAPSHOT_DATE, tuple(
         Feed(kind.remote_dir, re.compile(rf"\d{{8}}{kind.suffix}\.txt"), kind.line_length, **raw(f"sunbiz_fic_{kind.name}"))
         for kind in sunbiz_fic.KINDS
@@ -163,12 +164,16 @@ def compare(sftp, source: Source, warehouse: Warehouse) -> tuple[list[tuple[Feed
     """The files that the state has and we haven't loaded, oldest first, and what is wrong with the loaded ones."""
     in_manifest = warehouse.in_manifest(source.name)
     new, wrong = [], []
+    feeds_of: dict[date, set[str]] = {}     # the folders that hold a file of each day, on the server or loaded
     for feed in source.feeds:
         listed = {entry.filename: entry.st_size for entry in sftp.listdir_attr(feed.folder)}
         daily = {name: file_date(name) for name in listed if feed.file_name.fullmatch(name)}
         if not any(daily.values()):         # a folder that moved looks like a quiet night otherwise
             raise RefreshError(f"no daily file among the {len(listed)} names in {feed.folder}")
         rows = warehouse.rows_in(feed.table)
+        for name in [*daily, *rows, *in_manifest]:
+            if feed.file_name.fullmatch(name) and (day := file_date(name)) and day >= source.since:
+                feeds_of.setdefault(day, set()).add(feed.folder)
         for name in (name for name, day in daily.items() if day and day >= source.since):
             size, lines = listed[name], rows.get(name, 0)
             if lines == 0 and (size > 0 or name not in in_manifest):
@@ -179,6 +184,11 @@ def compare(sftp, source: Source, warehouse: Warehouse) -> tuple[list[tuple[Feed
                 wrong.append(f"{name} is loaded and has no manifest row")
             elif size not in in_manifest[name]:            # one more line can add as much as a second byte of line end for every line
                 wrong.append(f"{name} has {size} bytes on the server now, and had {max(in_manifest[name])} when we fetched it")
+    gaps = [day for day, folders in sorted(feeds_of.items()) if source.whole_days and len(folders) < len(source.feeds)]
+    if gaps:                                # a later day would move the day a report calls covered past the gap
+        new = [(feed, name) for feed, name in new if file_date(name) < gaps[0]]
+        missing = ", ".join(feed.folder for feed in source.feeds if feed.folder not in feeds_of[gaps[0]])
+        wrong.append(f"no file of {gaps[0]} in {missing}, so nothing from that day on is loaded")
     return sorted(new, key=lambda pair: pair[1]), sorted(wrong)
 
 

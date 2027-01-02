@@ -34,12 +34,24 @@ EVERYTHING = {
 }
 
 
+LIEN_FOLDERS = ("doc/flr/filings", "doc/flr/debtors", "doc/flr/events", "doc/flr/secured")
+
+
+def a_lien_day(day):
+    """The four files of Nov 4 under another day's names: folder → (name, content)."""
+    return {folder: (name.replace("20261104", day), content) for folder in LIEN_FOLDERS for name, content in EVERYTHING[folder].items()}
+
+
 class FileServer:
     """The connection and its SFTP session. hang_ups is how many connections are refused first."""
 
     def __init__(self, folders=EVERYTHING, hang_ups=0):
         self.folders = {folder: dict(files) for folder, files in folders.items()}
         self.hang_ups, self.connections, self.closed, self.fetched = hang_ups, 0, 0, []
+
+    def add_lien_day(self, day):
+        for folder, (name, content) in a_lien_day(day).items():
+            self.folders[folder][name] = content
 
     def connect(self):
         self.connections += 1
@@ -195,6 +207,7 @@ def test_only_daily_files_since_the_first_full_list_are_fetched():
 @pytest.mark.parametrize("broken", ["20261105flrf.txt", "20261106flrf.txt"])      # a line too short, and a file cut off
 def test_a_broken_file_stops_its_source_before_anything_of_it_is_landed_and_no_other_source(broken):
     server, warehouse = FileServer(), FakeSnowflake()
+    server.add_lien_day(broken[:8])
     server.folders["doc/flr/filings"][broken] = (FLR / broken).read_bytes()
     failed, said, _ = run(server, warehouse)
     assert failed == ["sunbiz_flr"]
@@ -202,9 +215,9 @@ def test_a_broken_file_stops_its_source_before_anything_of_it_is_landed_and_no_o
     assert not any("flr" in stage for stage in warehouse.stages)
     assert any(broken in line for line in said) and said[-1] == "FAILED: sunbiz_flr"
 
-    del server.folders["doc/flr/filings"][broken]                         # the state repairs it, and the next night catches up
+    server.add_lien_day(broken[:8])                                       # the state repairs it, and the next night catches up
     assert run(server, warehouse)[0] == []
-    assert warehouse.loaded() == ALL_LOADED
+    assert warehouse.loaded()["datum.raw.sunbiz_flr_filings"] == {"20261104flrf.txt.gz": 42, f"{broken}.gz": 42}
 
 
 @pytest.mark.parametrize("memory_survives_rollback", [False, True])
@@ -267,12 +280,47 @@ def test_a_file_that_was_loaded_by_hand_is_not_loaded_again_and_its_missing_mani
     assert "@datum.raw.sunbiz_stage" not in warehouse.stages              # a new version on the stage would be loaded by script 03 again
 
 
+@pytest.mark.parametrize("missing", LIEN_FOLDERS)
+def test_a_day_of_liens_with_a_file_missing_waits_and_so_does_every_later_day(missing):
+    """ChatGPT's finding I05 of Jan 2, 2027. Each of the four files was left out in turn, and the night ended without a word."""
+    server, warehouse = FileServer(), FakeSnowflake()
+    server.add_lien_day("20261105")
+    server.add_lien_day("20261109")
+    late, content = a_lien_day("20261105")[missing]
+    del server.folders[missing][late]
+    for _ in range(2):                                                    # every night, until the file is there
+        failed, said, _ = run(server, warehouse)
+        assert failed == ["sunbiz_flr"]
+        assert f"sunbiz_flr: no file of 2026-11-05 in {missing}, so nothing from that day on is loaded" in said
+        assert warehouse.loaded() == ALL_LOADED                           # the whole day before the gap, and the other sources
+
+    server.folders[missing][late] = content
+    assert run(server, warehouse)[0] == []
+    liens = {name[:8] for table, files in warehouse.loaded().items() if "flr" in table for name in files}
+    assert liens == {"20261104", "20261105", "20261109"} and len(warehouse.manifest()) == 15
+
+
+def test_days_without_any_lien_file_and_a_trade_name_day_without_events_are_no_gap():
+    server = FileServer()
+    server.folders["doc/fic"]["20261105f.txt"] = EVERYTHING["doc/fic"]["20261104f.txt"]      # the state does this for weeks (docs/refresh_railway.md)
+    server.add_lien_day("20261230")
+    assert run(server, FakeSnowflake())[0] == []
+
+
+def test_a_loaded_lien_file_that_the_state_takes_off_its_server_is_no_gap():
+    server, warehouse = FileServer(), FakeSnowflake()
+    run(server, warehouse)
+    server.add_lien_day("20261105")
+    del server.folders["doc/flr/debtors"]["20261104flrd.txt"], server.folders["doc/flr/secured"]["20261104flrs.txt"]      # the second is empty: only the manifest knows it
+    assert run(server, warehouse)[0] == []
+
+
 def test_a_loaded_file_that_the_state_changes_is_named_and_the_new_files_still_come_in():
     server, warehouse = FileServer(), FakeSnowflake()
     run(server, warehouse)
     liens = server.folders["doc/flr/filings"]
     liens["20261104flrf.txt"] *= 2
-    liens["20261105flrf.txt"] = EVERYTHING["doc/flr/filings"]["20261104flrf.txt"]
+    server.add_lien_day("20261105")
     for _ in range(2):                                                    # every night, until a person has settled it
         failed, said, _ = run(server, warehouse)
         assert failed == ["sunbiz_flr"]
