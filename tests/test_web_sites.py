@@ -1001,11 +1001,9 @@ def test_the_note_about_a_city_names_the_city():
 
 def test_one_bad_row_costs_a_page_its_locations_and_nothing_else(caplog):
     bad = replace(STORE, source_url="ftp://records.example.test/9001")                              # a Fact takes only a web address
-    for fields in ({"zip_code": "33426"}, {"business_name": "", "street": "100 invented plaza", "is_specific": False}):
-        assert page_for([bad], **fields).status_code == 200
     assert "INVENTED AIR CONDITIONING, LLC" in words(page_for([bad], zip_code="33426").text)
-    nobody = page_for([replace(bad, document_number=None)], companies=[], zip_code="33426")
-    assert nobody.status_code == 200 and "No company with a name close to that was found." in words(nobody.text)
+    for nobody in (page_for([bad], business_name="", street="100 invented plaza", is_specific=False), page_for([replace(bad, document_number=None)], companies=[], zip_code="33426")):
+        assert nobody.status_code == 503 and "can't say whether a company matches" in words(nobody.text)      # the row is the only thing on record there, and it could not be shown
     assert "INVENTED" not in caplog.text
 
 
@@ -1555,15 +1553,27 @@ def test_no_company_stands_alone_when_the_locations_could_not_be_read(caplog):
     assert sorted(map(words, cards(broken))) == sorted(map(words, cards(read))) and "a read the page can do without failed: LookupError" in caplog.text and "INVENTED" not in caplog.text
 
 
-@pytest.mark.parametrize("fields", [{"business_name": "", "street": "1 invented way", "is_specific": False},
-                                    {"business_name": "Zzqx", "street": "1 invented way"}, {"business_name": "", "street": "999 nowhere rd", "is_specific": False}])
-def test_without_the_stores_table_every_other_page_is_what_it_was_and_the_log_names_only_the_kind_of_error(fields, caplog):
+NOT_READ = "Datum could not read the business locations on record just now, so a match can be missing here. Try again in a minute."
+
+
+@pytest.mark.parametrize("fields", [{"zip_code": "33426"}, {"business_name": "", "street": "1 invented way", "is_specific": False}, {"business_name": "Zzqx", "street": "1 invented way"}])
+def test_a_list_made_without_the_locations_says_so_and_is_otherwise_what_it_was(fields, caplog):
     with caplog.at_level(logging.WARNING):
         broken = page_for([], app_places=Missing(), **fields)
     empty = page_for([], **fields)
-    token = re.compile(r"from=[\w-]+")                                    # a random token, new on every page
-    assert broken.status_code == 200 and token.sub("", broken.text) == token.sub("", empty.text)
+    assert broken.status_code == 200 and words(broken.text).count(NOT_READ) == 1 and NOT_READ not in words(empty.text)
+    if "zip_code" not in fields:                                          # with a name, the page no longer lets one company stand alone (the test above)
+        token = re.compile(r"from=[\w-]+")                                # a random token, new on every page
+        assert token.sub("", broken.text).replace(f'<p class="callout">{NOT_READ}</p>', "") == token.sub("", empty.text)
     assert "a read the page can do without failed: LookupError" in caplog.text and "INVENTED" not in caplog.text and "company_places" not in caplog.text
+
+
+@pytest.mark.parametrize("fields", [{"business_name": "", "street": "999 nowhere rd", "is_specific": False}, {"business_name": "Zzqx"}, {"business_name": "Zzqx", "street": "999 nowhere rd"}, {"business_name": "Zzqx", "zip_code": "33426"}])
+def test_a_page_that_found_nobody_never_says_no_company_matches_when_the_locations_could_not_be_read(fields):
+    """ChatGPT's finding I10 (Jan 2, 2027): the location was on record, its read failed, and the page said that no company matches."""
+    broken, empty = page_for([], companies=[], app_places=Missing(), **fields), page_for([], companies=[], **fields)
+    assert broken.status_code == 503 and "Datum could not finish this search, so it can't say whether a company matches." in words(broken.text)
+    assert not re.search("No (active )?company (matches|with)", words(broken.text)) and re.search("No (active )?company (matches|with)", words(empty.text)) and empty.status_code == 200
 
 
 def test_the_new_sentences_hold_no_banned_word_and_never_say_that_a_business_is_open():

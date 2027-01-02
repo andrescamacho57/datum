@@ -3,7 +3,7 @@
 {% block title %}{{ heading }} | {{ w.APP_NAME }}{% endblock %}
 {% block content %}
 <h1>{{ heading }}</h1>
-{{ links.read_back(words_read) }}{% if name_found_nobody %}<p class="callout"><strong>{{ name_found_nobody }}</strong></p>{% endif %}
+{{ links.read_back(words_read) }}{% if name_found_nobody %}<p class="callout"><strong>{{ name_found_nobody }}</strong></p>{% endif %}{% if not_read %}<p class="callout">{{ not_read }}</p>{% endif %}
 {# The locations on record (leg N2) stand in sections of their own around the companies. With none, the page is what it was. #}
 {# A heading of its own only when the page has two sections or more. With one, it repeated the title above it (Andres, Dec 27, 2026). #}
 {% set headings = (1 if in_unit else 0) + (0 if principal_last else 1) + (1 if elsewhere else 0) > 1 %}{% set level = 3 if headings or in_unit else 2 %}{% if in_unit %}<h2 class="section">{{ w.HEADING_IN_UNIT.format(unit=unit) }}</h2>

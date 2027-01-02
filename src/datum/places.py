@@ -1027,6 +1027,7 @@ class AtAddress:
     others: tuple[Site, ...] = ()           # every other site at the address, in the order of their units
     left_out: tuple[Site, ...] = ()         # the sites whose company is not active, which a page counts and does not list (without_inactive)
     measured_from: str = ""                 # what a site is near to, as in Found
+    sites_known: bool = True                # False when the sites could not be read at all, as in Found. No page may then say that nothing is there
 
 
 def words_on_record(line: str) -> list[str]:
