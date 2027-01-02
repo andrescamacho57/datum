@@ -59,7 +59,7 @@ with filing_rows as (
         source_file,
         max(iff(source_kind = 'quarterly', 1, 0)) over (partition by filing_doc_number, published_on) = 1 as is_in_the_list
         -- Is the lien also in the list of that date? Its daily file wins the
-        -- row then, and STEP 4a still has to know how far the list reached.
+        -- row then, and STEPS 4a and 6 still treat it as a lien of the list.
     from {{ ref('stg_sunbiz__flr_filings') }}
     qualify row_number() over (
         partition by filing_doc_number
@@ -264,11 +264,11 @@ reasons as (
             -- because a certificate says more than a gap in a list.
 
             when f.published_on < s.snapshot_date
-                 and (f.source_kind = 'quarterly' or f.published_on < s.covers_to)
+                 and (f.is_in_the_list or f.published_on < s.covers_to)
                                                      then 'not_in_latest_snapshot'
             -- The newest row we hold for this lien is older than the latest
             -- snapshot, so that snapshot does not list it. A lien from a daily
-            -- file must also have been published before the day of the
+            -- file alone must also have been published before the day of the
             -- snapshot's newest lien, because that last day may be only partly
             -- in it and nothing later is in it.
 

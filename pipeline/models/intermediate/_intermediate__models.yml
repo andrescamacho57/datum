@@ -507,6 +507,36 @@ unit_tests:
           - {filing_doc_number: D8, lien_status: open, closed_reason: null, is_unexplained: true, filing_source_file: 20270103flrf.txt.gz}
           - {filing_doc_number: D9, lien_status: closed, closed_reason: certificate_of_release, is_unexplained: false, filing_source_file: FLRF.TXT.gz, release_source_file: 20270103_FLRE.TXT.gz}
 
+  - name: a_lien_in_a_list_and_its_daily_file_is_closed_when_the_next_list_drops_it
+    description: >
+      E1 and E2 are in the list and in the daily file of Apr 3, 2027, loaded
+      in each order. The state wrote another list three days later, whose
+      newest lien is E0 of Apr 3, and it holds neither: both are closed. E3 is
+      in the daily file alone, and the day it came may be only partly in the
+      newer list, so its absence says nothing.
+    model: int_federal_liens_status
+    given:
+      - input: ref('stg_sunbiz__flr_filings')
+        rows:
+          - {filing_doc_number: E0, filing_date: 2027-04-03, filing_status: A, source_kind: quarterly, published_on: 2027-04-06, loaded_at: 2027-04-07, source_file: 20270406_FLRF.TXT.gz}
+          - {filing_doc_number: E1, filing_date: 2024-03-01, filing_status: A, source_kind: quarterly, published_on: 2027-04-03, loaded_at: 2027-04-05, source_file: 20270403_FLRF.TXT.gz}
+          - {filing_doc_number: E1, filing_date: 2024-03-01, filing_status: A, source_kind: daily, published_on: 2027-04-03, loaded_at: 2027-04-04, source_file: 20270403flrf.txt.gz}
+          - {filing_doc_number: E2, filing_date: 2024-03-01, filing_status: A, source_kind: quarterly, published_on: 2027-04-03, loaded_at: 2027-04-04, source_file: 20270403_FLRF.TXT.gz}
+          - {filing_doc_number: E2, filing_date: 2024-03-01, filing_status: A, source_kind: daily, published_on: 2027-04-03, loaded_at: 2027-04-05, source_file: 20270403flrf.txt.gz}
+          - {filing_doc_number: E3, filing_date: 2024-03-01, filing_status: A, source_kind: daily, published_on: 2027-04-03, loaded_at: 2027-04-04, source_file: 20270403flrf.txt.gz}
+      - input: ref('stg_sunbiz__flr_events')
+        rows: []
+      - input: ref('stg_sunbiz__flr_debtors')
+        rows: []
+      - input: ref('stg_sunbiz__flr_secured')
+        rows: []
+    expect:
+      rows:
+          - {filing_doc_number: E0, lien_status: open, closed_reason: null}
+          - {filing_doc_number: E1, lien_status: closed, closed_reason: not_in_latest_snapshot}
+          - {filing_doc_number: E2, lien_status: closed, closed_reason: not_in_latest_snapshot}
+          - {filing_doc_number: E3, lien_status: open, closed_reason: null}
+
   - name: a_daily_file_beats_the_list_of_its_date_for_the_street_of_a_lien
     description: >
       The same two files again. The daily file gives the company's own street
