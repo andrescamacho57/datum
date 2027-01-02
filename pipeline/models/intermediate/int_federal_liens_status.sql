@@ -56,11 +56,14 @@ with filing_rows as (
         expiration_date,                             -- the day the lien lapses, unless the IRS files it again
         source_kind,                                 -- 'quarterly' or 'daily'
         published_on,                                -- the date the state published the file the lien is in
-        source_file
+        source_file,
+        max(iff(source_kind = 'quarterly', 1, 0)) over (partition by filing_doc_number, published_on) = 1 as is_in_the_list
+        -- Is the lien also in the list of that date? Its daily file wins the
+        -- row then, and STEPS 4a and 6 still treat it as a lien of the list.
     from {{ ref('stg_sunbiz__flr_filings') }}
     qualify row_number() over (
         partition by filing_doc_number
-        order by published_on desc, loaded_at desc
+        order by {{ newest_state_file_first() }}
     ) = 1
 ),
 
@@ -107,7 +110,7 @@ lien_events as (
     where action_code in ('COR', 'COD')
     qualify row_number() over (
         partition by filing_doc_number, event_doc_number, action_code
-        order by published_on, loaded_at
+        order by published_on, iff(source_kind = 'quarterly', 0, 1), loaded_at    -- the list of a date is older than its daily file
     ) = 1
 ),
 
@@ -131,7 +134,7 @@ lien_releases as (
             when h.filing_doc_number is not null then false
             -- The snapshot that lists the lien as active holds the release
             -- too, so the state knew of it.
-            when f.source_kind = 'quarterly' and e.source_kind = 'daily'
+            when f.is_in_the_list and e.source_kind = 'daily'
                 then e.published_on >= coalesce(s.covers_to, f.published_on)
             -- The lien is in a snapshot and the release in a daily file. The
             -- snapshot can be dated a few days after the last thing in it, so
@@ -237,12 +240,12 @@ odd_party_rows as (
     select distinct f.filing_doc_number
     from filing_rows as f
     inner join (
-        select filing_doc_number, published_on from {{ ref('stg_sunbiz__flr_debtors') }} where filing_status = 'C'
+        select filing_doc_number, source_kind, published_on from {{ ref('stg_sunbiz__flr_debtors') }} where filing_status = 'C'
         union all
-        select filing_doc_number, published_on from {{ ref('stg_sunbiz__flr_secured') }} where filing_status = 'C'
+        select filing_doc_number, source_kind, published_on from {{ ref('stg_sunbiz__flr_secured') }} where filing_status = 'C'
     ) as p
         on  p.filing_doc_number = f.filing_doc_number
-        and p.published_on >= f.published_on
+        and not {{ state_file_is_older('p', 'f') }}
 ),
 
 reasons as (
@@ -261,11 +264,11 @@ reasons as (
             -- because a certificate says more than a gap in a list.
 
             when f.published_on < s.snapshot_date
-                 and (f.source_kind = 'quarterly' or f.published_on < s.covers_to)
+                 and (f.is_in_the_list or f.published_on < s.covers_to)
                                                      then 'not_in_latest_snapshot'
             -- The newest row we hold for this lien is older than the latest
             -- snapshot, so that snapshot does not list it. A lien from a daily
-            -- file must also have been published before the day of the
+            -- file alone must also have been published before the day of the
             -- snapshot's newest lien, because that last day may be only partly
             -- in it and nothing later is in it.
 

@@ -395,6 +395,177 @@ unit_tests:
           - {source_record_id: N5, party_seq: 2, document_number: C08, link_status: CONFIRMED}
           - {source_record_id: N6, party_seq: 1, document_number: C09, link_status: AMBIGUOUS}
 
+  - name: a_daily_file_beats_the_list_of_its_date_for_the_debtors_of_a_lien
+    description: >
+      A daily file and a full list, both dated Jan 3, 2027. The list stops
+      before that day, so the daily file is the newer one (macros/state_files.sql),
+      whichever was loaded first: for D1 the list came last, for D2 the daily
+      file, and for D3 both at the same minute. The daily file names another
+      business as debtor 1 and has no debtor 2, so neither debtor of the list
+      is linked. D4 is only in the list, and D5's daily file is a day older
+      than the list, which then counts.
+    model: int_federal_lien_links
+    given:
+      - input: ref('stg_sunbiz__flr_filings')
+        rows:
+          - {filing_doc_number: D1, filing_date: 2024-03-01, source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-02-01}
+          - {filing_doc_number: D1, filing_date: 2024-03-01, source_kind: daily, published_on: 2027-01-03, loaded_at: 2027-01-04}
+          - {filing_doc_number: D2, filing_date: 2024-03-01, source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-01-04}
+          - {filing_doc_number: D2, filing_date: 2024-03-01, source_kind: daily, published_on: 2027-01-03, loaded_at: 2027-02-01}
+          - {filing_doc_number: D3, filing_date: 2024-03-01, source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-01-04}
+          - {filing_doc_number: D3, filing_date: 2024-03-01, source_kind: daily, published_on: 2027-01-03, loaded_at: 2027-01-04}
+          - {filing_doc_number: D4, filing_date: 2024-03-01, source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-01-04}
+          - {filing_doc_number: D5, filing_date: 2024-03-01, source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-01-04}
+          - {filing_doc_number: D5, filing_date: 2024-03-01, source_kind: daily, published_on: 2027-01-02, loaded_at: 2027-02-01}
+      - input: ref('stg_sunbiz__flr_debtors')
+        rows:
+          - {filing_doc_number: D1, debtor_seq: 1, debtor_name: 'ACME LLC', zip5: '32256', source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-02-01}
+          - {filing_doc_number: D1, debtor_seq: 2, debtor_name: 'BOLT LLC', zip5: '32256', source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-02-01}
+          - {filing_doc_number: D1, debtor_seq: 1, debtor_name: 'CEDAR LLC', zip5: '32256', source_kind: daily, published_on: 2027-01-03, loaded_at: 2027-01-04}
+          - {filing_doc_number: D2, debtor_seq: 1, debtor_name: 'ACME LLC', zip5: '32256', source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-01-04}
+          - {filing_doc_number: D2, debtor_seq: 2, debtor_name: 'BOLT LLC', zip5: '32256', source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-01-04}
+          - {filing_doc_number: D2, debtor_seq: 1, debtor_name: 'CEDAR LLC', zip5: '32256', source_kind: daily, published_on: 2027-01-03, loaded_at: 2027-02-01}
+          - {filing_doc_number: D3, debtor_seq: 1, debtor_name: 'ACME LLC', zip5: '32256', source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-01-04}
+          - {filing_doc_number: D3, debtor_seq: 2, debtor_name: 'BOLT LLC', zip5: '32256', source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-01-04}
+          - {filing_doc_number: D3, debtor_seq: 1, debtor_name: 'CEDAR LLC', zip5: '32256', source_kind: daily, published_on: 2027-01-03, loaded_at: 2027-01-04}
+          - {filing_doc_number: D4, debtor_seq: 1, debtor_name: 'ACME LLC', zip5: '32256', source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-01-04}
+          - {filing_doc_number: D5, debtor_seq: 1, debtor_name: 'ACME LLC', zip5: '32256', source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-01-04}
+          - {filing_doc_number: D5, debtor_seq: 1, debtor_name: 'CEDAR LLC', zip5: '32256', source_kind: daily, published_on: 2027-01-02, loaded_at: 2027-02-01}
+      - input: ref('int_company_match_keys')
+        rows:
+          - {document_number: C01, match_key: 'ACME',  zip5: '32256', file_date: 2020-01-01}
+          - {document_number: C02, match_key: 'BOLT',  zip5: '32256', file_date: 2020-01-01}
+          - {document_number: C03, match_key: 'CEDAR', zip5: '32256', file_date: 2020-01-01}
+    expect:
+      rows:
+          - {source_record_id: D1, party_seq: 1, document_number: C03, link_status: CONFIRMED}
+          - {source_record_id: D2, party_seq: 1, document_number: C03, link_status: CONFIRMED}
+          - {source_record_id: D3, party_seq: 1, document_number: C03, link_status: CONFIRMED}
+          - {source_record_id: D4, party_seq: 1, document_number: C01, link_status: CONFIRMED}
+          - {source_record_id: D5, party_seq: 1, document_number: C01, link_status: CONFIRMED}
+
+  - name: a_daily_file_beats_the_list_of_its_date_for_the_status_of_a_lien
+    description: >
+      The same two files as in the test of the debtors. The list has D1, D2 and
+      D3 as active and the daily file as terminated, and they were loaded in
+      each order and at the same minute: closed every time, with the daily file
+      as the source. D4's odd status letter stands on a debtor row of the list
+      that the daily file replaced, so it says nothing, and D5's stands in the
+      daily file itself. D6 to D8 are active in both files. The release of D6
+      is in the daily events file of the same date, and that of D7 in the one
+      of the day before, after the last day the list reaches (D0, Jan 1): both
+      are closed, as they would be with the list alone. The release of D8 is in
+      the events of the list too, which still has the lien as active: nobody
+      can explain that. D9 is only in an older list, and its release in both
+      events files of Jan 3: the list's file is named, loaded last or not.
+    model: int_federal_liens_status
+    given:
+      - input: ref('stg_sunbiz__flr_filings')
+        rows:
+          - {filing_doc_number: D1, filing_date: 2024-03-01, filing_status: A, source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-02-01, source_file: 20270103_FLRF.TXT.gz}
+          - {filing_doc_number: D1, filing_date: 2024-03-01, filing_status: T, source_kind: daily, published_on: 2027-01-03, loaded_at: 2027-01-04, source_file: 20270103flrf.txt.gz}
+          - {filing_doc_number: D2, filing_date: 2024-03-01, filing_status: A, source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-01-04, source_file: 20270103_FLRF.TXT.gz}
+          - {filing_doc_number: D2, filing_date: 2024-03-01, filing_status: T, source_kind: daily, published_on: 2027-01-03, loaded_at: 2027-02-01, source_file: 20270103flrf.txt.gz}
+          - {filing_doc_number: D3, filing_date: 2024-03-01, filing_status: A, source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-01-04, source_file: 20270103_FLRF.TXT.gz}
+          - {filing_doc_number: D3, filing_date: 2024-03-01, filing_status: T, source_kind: daily, published_on: 2027-01-03, loaded_at: 2027-01-04, source_file: 20270103flrf.txt.gz}
+          - {filing_doc_number: D4, filing_date: 2024-03-01, filing_status: A, source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-01-04, source_file: 20270103_FLRF.TXT.gz}
+          - {filing_doc_number: D4, filing_date: 2024-03-01, filing_status: A, source_kind: daily, published_on: 2027-01-03, loaded_at: 2027-01-04, source_file: 20270103flrf.txt.gz}
+          - {filing_doc_number: D5, filing_date: 2024-03-01, filing_status: A, source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-01-04, source_file: 20270103_FLRF.TXT.gz}
+          - {filing_doc_number: D5, filing_date: 2024-03-01, filing_status: A, source_kind: daily, published_on: 2027-01-03, loaded_at: 2027-01-04, source_file: 20270103flrf.txt.gz}
+          - {filing_doc_number: D0, filing_date: 2027-01-01, filing_status: A, source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-02-01, source_file: 20270103_FLRF.TXT.gz}
+          - {filing_doc_number: D6, filing_date: 2024-03-01, filing_status: A, source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-02-01, source_file: 20270103_FLRF.TXT.gz}
+          - {filing_doc_number: D6, filing_date: 2024-03-01, filing_status: A, source_kind: daily, published_on: 2027-01-03, loaded_at: 2027-01-04, source_file: 20270103flrf.txt.gz}
+          - {filing_doc_number: D7, filing_date: 2024-03-01, filing_status: A, source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-02-01, source_file: 20270103_FLRF.TXT.gz}
+          - {filing_doc_number: D7, filing_date: 2024-03-01, filing_status: A, source_kind: daily, published_on: 2027-01-03, loaded_at: 2027-01-04, source_file: 20270103flrf.txt.gz}
+          - {filing_doc_number: D8, filing_date: 2024-03-01, filing_status: A, source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-02-01, source_file: 20270103_FLRF.TXT.gz}
+          - {filing_doc_number: D8, filing_date: 2024-03-01, filing_status: A, source_kind: daily, published_on: 2027-01-03, loaded_at: 2027-01-04, source_file: 20270103flrf.txt.gz}
+          - {filing_doc_number: D9, filing_date: 2024-03-01, filing_status: A, source_kind: quarterly, published_on: 2026-10-03, loaded_at: 2026-11-12, source_file: FLRF.TXT.gz}
+      - input: ref('stg_sunbiz__flr_events')
+        rows:
+          - {filing_doc_number: D6, event_doc_number: ED6, action_code: COR, event_filing_date: 2027-01-03, source_kind: daily, published_on: 2027-01-03, loaded_at: 2027-01-04, source_file: 20270103flre.txt.gz}
+          - {filing_doc_number: D7, event_doc_number: ED7, action_code: COR, event_filing_date: 2027-01-02, source_kind: daily, published_on: 2027-01-02, loaded_at: 2027-01-04, source_file: 20270102flre.txt.gz}
+          - {filing_doc_number: D8, event_doc_number: ED8, action_code: COR, event_filing_date: 2027-01-01, source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-02-01, source_file: 20270103_FLRE.TXT.gz}
+          - {filing_doc_number: D8, event_doc_number: ED8, action_code: COR, event_filing_date: 2027-01-01, source_kind: daily, published_on: 2027-01-03, loaded_at: 2027-01-04, source_file: 20270103flre.txt.gz}
+          - {filing_doc_number: D9, event_doc_number: ED9, action_code: COR, event_filing_date: 2026-12-30, source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-02-01, source_file: 20270103_FLRE.TXT.gz}
+          - {filing_doc_number: D9, event_doc_number: ED9, action_code: COR, event_filing_date: 2026-12-30, source_kind: daily, published_on: 2027-01-03, loaded_at: 2027-01-04, source_file: 20270103flre.txt.gz}
+      - input: ref('stg_sunbiz__flr_debtors')
+        rows:
+          - {filing_doc_number: D4, filing_status: C, source_kind: quarterly, published_on: 2027-01-03}
+      - input: ref('stg_sunbiz__flr_secured')
+        rows:
+          - {filing_doc_number: D5, filing_status: C, source_kind: daily, published_on: 2027-01-03}
+    expect:
+      rows:
+          - {filing_doc_number: D1, lien_status: closed, closed_reason: filing_status_not_active, is_unexplained: false, filing_source_file: 20270103flrf.txt.gz}
+          - {filing_doc_number: D2, lien_status: closed, closed_reason: filing_status_not_active, is_unexplained: false, filing_source_file: 20270103flrf.txt.gz}
+          - {filing_doc_number: D3, lien_status: closed, closed_reason: filing_status_not_active, is_unexplained: false, filing_source_file: 20270103flrf.txt.gz}
+          - {filing_doc_number: D4, lien_status: open, closed_reason: null, is_unexplained: false, filing_source_file: 20270103flrf.txt.gz}
+          - {filing_doc_number: D5, lien_status: open, closed_reason: null, is_unexplained: true, filing_source_file: 20270103flrf.txt.gz}
+          - {filing_doc_number: D0, lien_status: open, closed_reason: null, is_unexplained: false, filing_source_file: 20270103_FLRF.TXT.gz}
+          - {filing_doc_number: D6, lien_status: closed, closed_reason: certificate_of_release, is_unexplained: false, filing_source_file: 20270103flrf.txt.gz, release_source_file: 20270103flre.txt.gz}
+          - {filing_doc_number: D7, lien_status: closed, closed_reason: certificate_of_release, is_unexplained: false, filing_source_file: 20270103flrf.txt.gz, release_source_file: 20270102flre.txt.gz}
+          - {filing_doc_number: D8, lien_status: open, closed_reason: null, is_unexplained: true, filing_source_file: 20270103flrf.txt.gz}
+          - {filing_doc_number: D9, lien_status: closed, closed_reason: certificate_of_release, is_unexplained: false, filing_source_file: FLRF.TXT.gz, release_source_file: 20270103_FLRE.TXT.gz}
+
+  - name: a_lien_in_a_list_and_its_daily_file_is_closed_when_the_next_list_drops_it
+    description: >
+      E1 and E2 are in the list and in the daily file of Apr 3, 2027, loaded
+      in each order. The state wrote another list three days later, whose
+      newest lien is E0 of Apr 3, and it holds neither: both are closed. E3 is
+      in the daily file alone, and the day it came may be only partly in the
+      newer list, so its absence says nothing.
+    model: int_federal_liens_status
+    given:
+      - input: ref('stg_sunbiz__flr_filings')
+        rows:
+          - {filing_doc_number: E0, filing_date: 2027-04-03, filing_status: A, source_kind: quarterly, published_on: 2027-04-06, loaded_at: 2027-04-07, source_file: 20270406_FLRF.TXT.gz}
+          - {filing_doc_number: E1, filing_date: 2024-03-01, filing_status: A, source_kind: quarterly, published_on: 2027-04-03, loaded_at: 2027-04-05, source_file: 20270403_FLRF.TXT.gz}
+          - {filing_doc_number: E1, filing_date: 2024-03-01, filing_status: A, source_kind: daily, published_on: 2027-04-03, loaded_at: 2027-04-04, source_file: 20270403flrf.txt.gz}
+          - {filing_doc_number: E2, filing_date: 2024-03-01, filing_status: A, source_kind: quarterly, published_on: 2027-04-03, loaded_at: 2027-04-04, source_file: 20270403_FLRF.TXT.gz}
+          - {filing_doc_number: E2, filing_date: 2024-03-01, filing_status: A, source_kind: daily, published_on: 2027-04-03, loaded_at: 2027-04-05, source_file: 20270403flrf.txt.gz}
+          - {filing_doc_number: E3, filing_date: 2024-03-01, filing_status: A, source_kind: daily, published_on: 2027-04-03, loaded_at: 2027-04-04, source_file: 20270403flrf.txt.gz}
+      - input: ref('stg_sunbiz__flr_events')
+        rows: []
+      - input: ref('stg_sunbiz__flr_debtors')
+        rows: []
+      - input: ref('stg_sunbiz__flr_secured')
+        rows: []
+    expect:
+      rows:
+          - {filing_doc_number: E0, lien_status: open, closed_reason: null}
+          - {filing_doc_number: E1, lien_status: closed, closed_reason: not_in_latest_snapshot}
+          - {filing_doc_number: E2, lien_status: closed, closed_reason: not_in_latest_snapshot}
+          - {filing_doc_number: E3, lien_status: open, closed_reason: null}
+
+  - name: a_daily_file_beats_the_list_of_its_date_for_the_street_of_a_lien
+    description: >
+      The same two files again. The daily file gives the company's own street
+      number and the list another one, loaded in each order and at the same
+      minute. The report must not say that the street differs.
+    model: int_federal_lien_streets
+    given:
+      - input: ref('int_federal_lien_links')
+        rows:
+          - {source_record_id: D1, party_seq: 1, document_number: C01, link_status: CONFIRMED}
+          - {source_record_id: D2, party_seq: 1, document_number: C01, link_status: CONFIRMED}
+          - {source_record_id: D3, party_seq: 1, document_number: C01, link_status: CONFIRMED}
+      - input: ref('stg_sunbiz__flr_debtors')
+        rows:
+          - {filing_doc_number: D1, debtor_seq: 1, address_1: '9500 INVENTED BLVD', source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-02-01}
+          - {filing_doc_number: D1, debtor_seq: 1, address_1: '1200 INVENTED BLVD', source_kind: daily, published_on: 2027-01-03, loaded_at: 2027-01-04}
+          - {filing_doc_number: D2, debtor_seq: 1, address_1: '9500 INVENTED BLVD', source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-01-04}
+          - {filing_doc_number: D2, debtor_seq: 1, address_1: '1200 INVENTED BLVD', source_kind: daily, published_on: 2027-01-03, loaded_at: 2027-02-01}
+          - {filing_doc_number: D3, debtor_seq: 1, address_1: '9500 INVENTED BLVD', source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-01-04}
+          - {filing_doc_number: D3, debtor_seq: 1, address_1: '1200 INVENTED BLVD', source_kind: daily, published_on: 2027-01-03, loaded_at: 2027-01-04}
+      - input: ref('entity_lookup')
+        rows:
+          - {document_number: C01, principal_address_1: '1200 INVENTED BLVD'}
+    expect:
+      rows:
+          - {source_record_id: D1, document_number: C01, link_status: CONFIRMED, is_other_number: false}
+          - {source_record_id: D2, document_number: C01, link_status: CONFIRMED, is_other_number: false}
+          - {source_record_id: D3, document_number: C01, link_status: CONFIRMED, is_other_number: false}
+
   - name: lien_links_follow_ruling_r29
     description: >
       Ruling R29. Eight debtors whose names each match a company. A ZIP code

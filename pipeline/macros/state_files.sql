@@ -1,6 +1,7 @@
 {#
   state_files.sql: the two MACROS that read what a state file is, and which
-  day it is from, out of the file's NAME.
+  day it is from, out of the file's NAME, and the two that say which of two
+  files is the newer one.
 
   What a macro is: a named, reusable piece of SQL. A model calls it inside
   double curly braces, and dbt pastes the macro's SQL in its place before
@@ -68,4 +69,26 @@
         when {{ source_file }} = 'CONSTRUCTIONLICENSE_1.csv.gz' or regexp_like({{ source_file }}, 'contractor_disc_lic_(2122|2223|2324|2425|2526)\\.csv\\.gz')
             then '2026-11-12'::date
     end
+{%- endmacro %}
+
+
+{% macro newest_state_file_first() -%}
+    {#- The order in which a row of the newest file comes first, for a
+        row_number(). A daily file beats the list of its own date, whichever
+        was loaded first: the lien and trade name lists stop before that day
+        (see the top), and the company list of Oct 7, 2026 was written that
+        morning, while a day's file comes out in the evening. Without the
+        middle part, a list loaded again took back a correction that the
+        daily file of the same date had brought. -#}
+    published_on desc, iff(source_kind = 'daily', 1, 0) desc, loaded_at desc
+{%- endmacro %}
+
+
+{% macro state_file_is_older(a, b) -%}
+    {#- Is the file that row a came from older than the file of row b, by that
+        same order? a and b are the names two rows go by in a query. The time
+        of loading says nothing here: files of one date and one kind belong
+        together. -#}
+    ({{ a }}.published_on < {{ b }}.published_on
+     or ({{ a }}.published_on = {{ b }}.published_on and iff({{ a }}.source_kind = 'daily', 1, 0) < iff({{ b }}.source_kind = 'daily', 1, 0)))
 {%- endmacro %}

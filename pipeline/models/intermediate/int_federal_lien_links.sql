@@ -48,11 +48,12 @@ with filings as (
     select
         filing_doc_number,
         filing_date,
+        source_kind,
         published_on
     from {{ ref('stg_sunbiz__flr_filings') }}
     qualify row_number() over (
         partition by filing_doc_number
-        order by published_on desc, loaded_at desc
+        order by {{ newest_state_file_first() }}
     ) = 1
 ),
 
@@ -71,11 +72,12 @@ debtors as (
         zip,
         -- The whole 9-character ZIP field, trimmed. It is only used in STEP 3,
         -- to tell "no ZIP code" apart from "a ZIP code we can't read".
+        source_kind,
         published_on
     from {{ ref('stg_sunbiz__flr_debtors') }}
     qualify row_number() over (
         partition by filing_doc_number, debtor_seq
-        order by published_on desc, loaded_at desc
+        order by {{ newest_state_file_first() }}
     ) = 1
 ),
 
@@ -105,10 +107,12 @@ source_names as (
         on f.filing_doc_number = d.filing_doc_number
     -- LEFT JOIN: a debtor whose lien is missing from the filings file is
     -- kept, with a NULL date. Ruling R2 then keeps it from being CONFIRMED.
-    where f.published_on is null or d.published_on >= f.published_on
-    -- A newer snapshot replaces the older one, debtors included. A debtor that
+    where f.published_on is null or not {{ state_file_is_older('d', 'f') }}
+    -- A newer file replaces the older one, debtors included. A debtor that
     -- only the older one names is no longer on the lien, and a link here would
-    -- put the lien on a company the state has taken off it.
+    -- put the lien on a company the state has taken off it. A daily file
+    -- brings every debtor of its liens: counted on Jan 2, 2027, 559 of the
+    -- 559 liens in the nine daily sets of Oct 19 to Dec 9, 2026.
 ),
 
 -- STEP 4: apply the rulings. The macro adds its own CTEs and the final SELECT;

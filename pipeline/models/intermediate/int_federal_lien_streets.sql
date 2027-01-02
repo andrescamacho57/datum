@@ -30,7 +30,7 @@ with debtors as (
     from {{ ref('stg_sunbiz__flr_debtors') }}
     qualify row_number() over (
         partition by filing_doc_number, debtor_seq
-        order by published_on desc, loaded_at desc
+        order by {{ newest_state_file_first() }}
     ) = 1
 ),
 

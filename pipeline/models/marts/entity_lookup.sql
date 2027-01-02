@@ -71,7 +71,7 @@ where is_well_formed
 
 qualify row_number() over (
     partition by document_number
-    order by published_on desc, loaded_at desc
+    order by {{ newest_state_file_first() }}
 ) = 1
 -- Keep exactly one row per company. Read it in pieces:
 --   row_number()            numbers rows 1, 2, 3, ...
@@ -79,10 +79,11 @@ qualify row_number() over (
 --   partition by document_number
 --                           one group per company (restart numbering at 1
 --                           for each document_number)
---   order by published_on desc, loaded_at desc
+--   order by {% raw %}{{ newest_state_file_first() }}{% endraw %}
 --                           number each group newest first (desc = descending),
---                           by the date the STATE published the record. If two
---                           rows tie on that date, the one loaded last wins.
+--                           by the date the STATE published the record. On one
+--                           date a daily file beats a list, and after that the
+--                           one loaded last wins (macros/state_files.sql).
 --                           (Ordering by loaded_at alone was a bug: the Oct 7
 --                           snapshot, loaded on Oct 22, would beat the Oct 9
 --                           daily file, loaded on Oct 13.)
