@@ -11,8 +11,8 @@
 -- What somebody with a stolen key could do: change or drop the PROD_ tables, so that a wrong report could go out with the
 -- next load, add wrong raw rows, replace or remove the files on the stages, read every raw table (public records, and some
 -- hold people's names), and spend money. The cap stops what runs on datum_wh. It does NOT stop everything: by default
--- every login may use Snowflake's AI functions, which no cap on a warehouse counts, and a warehouse that Snowflake makes
--- for notebooks (docs.snowflake.com/en/user-guide/resource-monitors). So lock the login as soon as the key may be out.
+-- every login may use Snowflake's AI functions, which no cap on a warehouse counts, and a warehouse and two
+-- compute pools that Snowflake makes for notebooks (docs.snowflake.com/en/user-guide/resource-monitors). So lock the login as soon as the key may be out.
 --
 -- How to run it, once, from the VS Code terminal:
 --     snow sql -c datum -f snowflake/34_refresh_login.sql
