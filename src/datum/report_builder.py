@@ -190,10 +190,11 @@ def in_utc(value: datetime) -> datetime:
     return value.astimezone(timezone.utc) if value.tzinfo is not None else value
 
 
-CARE_OF = re.compile(r"(^|[^A-Z])(C\s*[/\\]\s*[O0]|(CARE OF|ATTN|ATTENTION)([^A-Z]|$)|ATT\s*[:.])|%", re.IGNORECASE)
-# The care-of marks this rule reads, and not every way a line can say it: C/O (with a zero, a backslash or spaces too, and with the
-# name glued to it), CARE OF, ATTN, ATTENTION and ATT with a colon or a period, and a percent sign anywhere, the old clerk's mark
-# for the same thing. A name that stands on a line with no mark at all still passes (question Q140).
+CARE_OF = re.compile(r"%|\u2105|(C/O|ATTN)([^A-Z]|$)|(?<![A-Z])(C\s*[/\\]+\s*[O0]|C[.-]\s*O(?![A-Z])|CARE\s*OF(?!F)|ATTENTION|ATTN(?!EY)|ATT[EN]*(?![A-Z]))", re.IGNORECASE)
+# The care-of marks this rule reads: C/O (also with a zero, a backslash, spaces, a period or a dash), CARE OF, ATTN, ATTENTION and ATT,
+# also with the name glued to the mark, and a percent sign anywhere, the old clerk's mark for the same thing. It is wide on purpose: a
+# line hidden by mistake ("ATT WAY") can still be read on the state's record, and a name once shown can't be taken back. What passes is
+# a mark spelled in some other way ("C O"), and a name on a line with no mark at all (question Q140).
 
 
 REGISTRATION_NUMBER = re.compile(r"G[0-9]{11}")   # a fictitious-name registration number as the state's register writes one: G and eleven digits.
@@ -347,12 +348,16 @@ def street_lines(company: Company) -> tuple[str, ...]:
     return tuple(line for line in (first, second) if line.strip() and not CARE_OF.search(line))
 
 
+def has_care_of(company: Company) -> bool:
+    """True when street_lines() leaves a line of this address out."""
+    return any(CARE_OF.search(line or "") for line in (company.principal_address_1, company.principal_address_2))
+
+
 def address_text(company: Company) -> str:
     """A company's principal address on one line, as the state has it: its street_lines(), city, then state and ZIP code. Empty when the state has none. It says so when a care-of line is left out."""
     street_and_city = ", ".join([*street_lines(company), *([company.principal_city] if company.principal_city else [])])
     state_and_zip = " ".join(part for part in (company.principal_state, company.principal_zip) if part)
-    left_out = any(CARE_OF.search(line or "") for line in (company.principal_address_1, company.principal_address_2))
-    return ", ".join(part for part in (street_and_city, state_and_zip) if part) + (f" {wording.CARE_OF_LEFT_OUT}" if left_out else "")
+    return ", ".join(part for part in (street_and_city, state_and_zip) if part) + (f" {wording.CARE_OF_LEFT_OUT}" if has_care_of(company) else "")
 
 
 def license_facts(rows: list[LicenseRow], on: date) -> tuple[Fact, ...]:
@@ -857,7 +862,7 @@ def with_difference(card: Candidate, search: Found, found: SearchCandidate, fit:
         unseen = principal_lines(company) if on_street is False and not line else []
         if not unseen or on_typed_street(unseen, street):
             return card
-        text = (wording.STREET_IN_REPORT if street_lines(company) else wording.STREET_LEFT_OUT).format(typed=wording.title_case(street).rstrip("."))
+        text = (wording.CARE_OF_IN_REPORT if has_care_of(company) else wording.STREET_IN_REPORT).format(typed=wording.title_case(street).rstrip("."))
         return card.model_copy(update={"different": Difference(headline=wording.CHECK_THE_STREET, detail=company_fact(company, text), says_the_place=False)})
     typed = ", ".join(part for part in (wording.title_case(street) if another_street else "", wording.title_case(city) if another_city else "") if part)
     recorded = ", ".join(part for part in (wording.title_case(line) if another_street else "", wording.place_title_case(place) if another_city else "") if part)
@@ -907,9 +912,10 @@ def zip_at_address(company: Company | None, site: Site | None, there: Iterable[S
 def difference_in_report(identification: Identification) -> Difference | None:
     """The line of with_difference() as the report shows it. A card points to the report for an address it can't print, and the report points to its own row."""
     different, typed = identification.different, wording.title_case(identification.street).rstrip(".")
-    if different is None or different.detail.text != wording.STREET_IN_REPORT.format(typed=typed):
+    on_the_report = {wording.STREET_IN_REPORT.format(typed=typed): wording.STREET_BELOW, wording.CARE_OF_IN_REPORT.format(typed=typed): wording.CARE_OF_BELOW}
+    if different is None or different.detail.text not in on_the_report:
         return different
-    text = wording.STREET_BELOW.format(typed=typed)
+    text = on_the_report[different.detail.text].format(typed=typed)
     return different.model_copy(update={"detail": different.detail.model_copy(update={"text": text})})
 
 
@@ -1187,7 +1193,7 @@ class ReportBuilder:
             caution=caution, different=difference_in_report(identification) if identification else None, different_zip=identification.different_zip if identification else None,
             # The head of the page repeats the address for a reader telling namesakes apart, laid out as a card lays it out and
             # under a card's rule: a street line with a care-of mark or no digit is not repeated, and the city and state then
-            # stand alone (question Q140). The row below still shows the record whole.
+            # stand alone (question Q140). The row below shows the lines without a care-of mark (decision d80).
             head_street=fact(street_for_head(company)) if street_for_head(company) else None,
             head_place=fact(place_for_card(company)) if place_for_card(company) else None,
             head_trade_name=head_trade_name, location=location,

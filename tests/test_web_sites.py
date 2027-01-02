@@ -432,8 +432,11 @@ def difference(page):
     ({"street": "950 PALM BLVD", "principal_address_2": "SUITE 5", "principal_zip": "33426"}, {"street": "palm blvd", "zip_code": "33499"}, None, "Only the name matches"),   # no house number was typed
     ({"street": "SUITE 5", "principal_address_2": "950 PALM RD"}, {"street": "12 palm rd", "city": "boynton beach"}, "The street may be different. You typed 12 Palm Rd. The state has Suite 5, 950 Palm Rd.", "Name and city match"),
     ({"city": "PLAM BEACH"}, {"city": "palm beach"}, "The city may be different. You typed Palm Beach. The state has Plam Beach, FL.", "Only the name matches"),
-    ({"street": "C/O INVENTED AGENT 1 PALM RD"}, {"street": "950 palm rd.", "city": "boynton beach"}, "Check the street. You typed 950 Palm Rd. Datum leaves out the street line on record, because it can name a person. Open the state's own record to compare.", "Name and city match"),
-    ({"street": "C/O INVENTED AGENT", "principal_address_2": "1 PALM RD"}, {"street": "950 palm rd.", "city": "boynton beach"}, "Check the street. You typed 950 Palm Rd. The principal address is in the report.", "Name and city match"),
+    ({"street": "C/O INVENTED AGENT 1 PALM RD"}, {"street": "950 palm rd.", "city": "boynton beach"}, "Check the street. You typed 950 Palm Rd. The principal address in the report leaves out a \"care of\" line. The state's own record has it whole.", "Name and city match"),
+    ({"street": "C/O INVENTED AGENT", "principal_address_2": "1 PALM RD"}, {"street": "950 palm rd.", "city": "boynton beach"}, "Check the street. You typed 950 Palm Rd. The principal address in the report leaves out a \"care of\" line. The state's own record has it whole.", "Name and city match"),
+    ({"street": "1 ELM ST C/O INVENTED AGENT", "principal_address_2": "7TH FL"}, {"street": "950 palm rd.", "city": "boynton beach"}, "Check the street. You typed 950 Palm Rd. The principal address in the report leaves out a \"care of\" line. The state's own record has it whole.", "Name and city match"),
+    ({"street": "1 ELM ST % AGENT", "principal_address_2": "400"}, {"street": "950 palm rd.", "city": "boynton beach"}, "Check the street. You typed 950 Palm Rd. The principal address in the report leaves out a \"care of\" line. The state's own record has it whole.", "Name and city match"),
+    ({"street": "ELM TOWER", "principal_address_2": "C/O INVENTED AGENT 1 ELM ST"}, {"street": "950 palm rd.", "city": "boynton beach"}, "Check the street. You typed 950 Palm Rd. The principal address in the report leaves out a \"care of\" line. The state's own record has it whole.", "Name and city match"),
     ({"street": "C/O INVENTED AGENT"}, {"street": "950 palm rd", "city": "tampa"}, "The city may be different. You typed Tampa. The state has Boynton Beach, FL.", "Only the name matches"),
     ({"street": "C/O INVENTED AGENT", "principal_zip": "33426"}, {"street": "950 palm rd", "city": "tampa", "zip_code": "33426"}, "The city may be different. You typed Tampa. The state has Boynton Beach, FL.", "Name and area match"),
     ({"principal_address_2": "C/O JANE INVENTED"}, {"street": "950 palm rd", "city": "boynton beach"}, "The street may be different. You typed 950 Palm Rd. The state has 1 Invented Way.", "Name and city match"),
@@ -462,7 +465,7 @@ def test_a_card_and_its_report_say_that_the_typed_street_or_city_is_not_the_one_
     page = browser.post("/search", data={"note": "a note"})
     assert difference(page) == (line or "", label)
     report = words(browser.get(re.search(r'href="(/company/[^"]+)"', page.text).group(1)).text)
-    line = line and line.replace("is in the report.", "is further down this page.")     # the report points to its own row
+    line = line and line.replace("is in the report.", "is further down this page.").replace("address in the report", "address further down this page")     # the report points to its own row
     assert report.count(line) == 1 if line else "different" not in report and "Check the street" not in report
     if line:
         assert report.index(line) < report.index("Florida registration") and "Check that this is" not in report   # above the four facts, and in place of the longer caution
@@ -475,7 +478,7 @@ def test_a_card_that_cannot_print_the_street_on_record_keeps_the_name_beside_it_
     page = browser.post("/search", data={"note": "a note"})
     assert difference(page)[0].startswith("Check the street.") and "jane" not in page.text.lower()
     report = words(browser.get(re.search(r'href="(/company/[^"]+)"', page.text).group(1)).text)
-    assert "Check the street. You typed 950 Palm Rd. Datum leaves out the street line on record, because it can name a person. Open the state's own record to compare." in report and "jane" not in report.lower() and "Check that this is the company you mean." in report   # the line shows no two addresses, so it can't stand in for the caution
+    assert "Check the street. You typed 950 Palm Rd. The principal address further down this page leaves out a \"care of\" line. The state's own record has it whole." in report and "jane" not in report.lower() and "Check that this is the company you mean." in report   # the line shows no two addresses, so it can't stand in for the caution
 
 
 def test_a_location_on_record_at_the_typed_street_leaves_the_card_with_no_line_about_the_street():

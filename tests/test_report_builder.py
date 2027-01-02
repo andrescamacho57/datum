@@ -473,13 +473,15 @@ def test_a_search_result_becomes_a_page_candidate_whose_name_and_place_are_facts
                       "12 INVENTED WAY % INVENTED PERSON", "12 INVENTED WAY,C/O I PERSON", "12 INVENTED WAY STE 4C/O I PERSON", "12 INVENTED WAY ATTN2 I PERSON",
                       "Care of I Person 12 Invented Way", "attention I Person 9 Invented Way", "c/0 Invented Holdings 5 Invented Way",
                       # the rarer spellings: spaces or a backslash in the mark, a colon or a period behind ATT, and the name glued to the mark
-                      "C / O INVENTED PERSON 12 INVENTED WAY", "C/ O INVENTED 12", "C\\O INVENTED PERSON 12", "C/OINVENTED 12", "ATT: I PERSON 12", "ATT. I PERSON 12", "ATTN:INVENTED 12"):
+                      "C / O INVENTED PERSON 12 INVENTED WAY", "C/ O INVENTED 12", "C\\O INVENTED PERSON 12", "C/OINVENTED 12", "ATT: I PERSON 12", "ATT. I PERSON 12", "ATTN:INVENTED 12", "ATTNINVENTED PERSON 12",
+                      "ATT I PERSON 12", "ATT- I PERSON 12", "ATTEN: I PERSON 12", "ATTENTIONINVENTED 12", "CARE  OF I PERSON 12", "CAREOF I PERSON 12", "CARE OFINVENTED 12",
+                      "1 INVENTED STC/O I PERSON", "1 INVENTED STATTN: I PERSON", "C.O. I PERSON 12", "C//O I PERSON 12", "C-O I PERSON 12", "\u2105 I PERSON 12"):
         assert street_for_card(held_back) == "", held_back
         assert candidate_for_page(replace(found, company=replace(spaced, principal_address_1=held_back)), "Strong", city_given=True).street is None, held_back
     # The marks are read as words of their own: a street that merely holds their letters is shown.
     # Nor is a line changed in any way but its outer spaces: mixed case stays, and a digit counts wherever it stands.
     for shown in ("12 ATTNEY ROW", "7 CARE OFFICE PARK", "450 MCINVENTED RD", "PO BOX 12", "1 INVENTED WAY STE C/1", "12 MEDICARE OF INVENTED BLVD", "12 Attney Row",
-                  "12 MATT. ROW", "12 ATT WAY", "12 ABC/OCEAN WAY", "12 CO RD 210", "#12 INVENTED WAY"):
+                  "12 MATT. ROW", "12 ATTIC WAY", "12 ABC/OCEAN WAY", "12 C OCEAN WAY", "12 CO RD 210", "#12 INVENTED WAY"):
         assert street_for_card(f"  {shown} ") == shown
     assert street_for_card(None) == street_for_card("") == street_for_card("   ") == ""
     # The head of a report repeats the address as a card lays it out, under the same rule, and the row of the table is never changed by it.
