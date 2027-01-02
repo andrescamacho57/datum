@@ -21,7 +21,8 @@
 --        rm -rf data/export/company_places data/export/export_counts
 --        snow stage copy @datum.dev_marts.export_stage/company_places data/export/company_places -c datum
 --        snow stage copy @datum.dev_marts.export_stage/export_counts data/export/export_counts -c datum
---   3. Load everything into Postgres (this table has had no load of its own since decision d82):
+--   3. Load everything into Postgres. That needs the files of scripts 23, 28, 29 and 31, all of one day, because
+--      a file of an older export can have the right number of rows and an old status (decision d82):
 --        python src/datum/load_postgres.py
 -- A full refresh is script 23 first (it empties the stage), then 28, 29 and this script.
 -- Safe to rerun: each run first removes its own two folders from the stage.

@@ -553,7 +553,7 @@ def test_the_narrow_trade_names_table_is_never_read_from_a_file_and_states_nothi
     assert index_statements(TRADE_NAMES) == ["create index company_search_trade_names_new_name_key_trgm on company_search_trade_names_new using gin (name_key gin_trgm_ops)"]
 
 
-# --- A trade name's place, and the load of the trade names alone (leg F3) --------------------
+# --- A trade name's place (leg F3) -----------------------------------------------------------
 
 def test_the_three_place_columns_may_be_empty_and_an_empty_field_arrives_as_null(tmp_path):
     definitions = dict(BY_NAME["company_trade_names"].columns)

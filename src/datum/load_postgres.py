@@ -867,7 +867,7 @@ def main(argv: list[str] | None = None) -> int:
             cut = result["addresses"]
             print(f"{ADDRESSES.name}: {cut['rows']:,} rows built from company_search's {cut['company_rows']:,}; "
                   f"{cut['only_in_addresses']} only in {ADDRESSES.name}, {cut['only_in_companies']} only in company_search")
-        if "trade_names" in result:                                # a load of the licenses or the sites alone builds no narrow table of trade names
+        if "trade_names" in result:                                # a load of the licenses alone builds no narrow table of trade names
             trade = result["trade_names"]
             print(f"{TRADE_NAMES.name}: {trade['rows']:,} rows built from company_trade_names' {trade['active_rows']:,} active registrations with an expiration date; "
                   f"{trade['only_in_narrow']} only in {TRADE_NAMES.name}, {trade['only_in_trade_names']} only in company_trade_names, "

@@ -29,9 +29,10 @@
 --        rm -rf data/export/company_trade_names data/export/export_counts
 --        snow stage copy @datum.dev_marts.export_stage/company_trade_names data/export/company_trade_names -c datum
 --        snow stage copy @datum.dev_marts.export_stage/export_counts data/export/export_counts -c datum
---   3. Load everything into Postgres, after script 23 and its downloads as well (the trade names have had no load of their own since decision d82):
+--   3. Load everything into Postgres. That needs the files of scripts 23, 28, 29 and 31, all of one day, because
+--      a file of an older export can have the right number of rows and an old status (decision d82):
 --        python src/datum/load_postgres.py
--- A full refresh is script 23 first (it empties the stage), then this script.
+-- A full refresh is script 23 first (it empties the stage), then this script, 29 and 31.
 -- Safe to rerun: each run first removes its own two folders from the stage.
 
 USE ROLE SYSADMIN;                                         -- the role that owns DATUM
