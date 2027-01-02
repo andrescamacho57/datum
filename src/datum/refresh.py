@@ -173,7 +173,7 @@ def compare(sftp, source: Source, warehouse: Warehouse) -> tuple[list[tuple[Feed
         if not any(daily.values()):         # a folder that moved looks like a quiet night otherwise
             raise RefreshError(f"no daily file among the {len(listed)} names in {feed.folder}")
         rows = warehouse.rows_in(feed.table)
-        empty = [name for name, sizes in in_manifest.items() if 0 in sizes]       # loaded, and without a row to show for it
+        empty = [name for name, sizes in in_manifest.items() if sizes == {0}]     # loaded, and without a row to show for it
         for name in [*daily, *rows, *empty]:
             if feed.file_name.fullmatch(name) and (day := file_date(name)) and day >= source.since:
                 feeds_of.setdefault(day, set()).add(feed.folder)

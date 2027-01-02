@@ -284,8 +284,8 @@ def test_a_file_that_was_loaded_by_hand_is_not_loaded_again_and_its_missing_mani
 def test_a_day_of_liens_with_a_file_missing_waits_and_so_does_every_later_day(missing):
     """ChatGPT's finding I05 of Jan 2, 2027. Each of the four files was left out in turn, and the night ended without a word."""
     server, warehouse = FileServer(), FakeSnowflake()
+    server.add_lien_day("20261109")                                       # the server's list is in no order
     server.add_lien_day("20261105")
-    server.add_lien_day("20261109")
     late, content = a_lien_day("20261105")[missing]
     del server.folders[missing][late]
     del server.folders["doc/flr/filings"]["20261109flrf.txt"]             # a second gap changes nothing: the first one decides
@@ -302,12 +302,13 @@ def test_a_day_of_liens_with_a_file_missing_waits_and_so_does_every_later_day(mi
     assert liens == {"20261104", "20261105", "20261109"} and len(warehouse.manifest()) == 15
 
 
-def test_a_missing_lien_file_that_was_only_downloaded_is_a_gap():
+@pytest.mark.parametrize("sizes", [("2070",), ("0", "2070")])
+def test_a_missing_lien_file_that_was_only_downloaded_is_a_gap(sizes):
     """The older programs write the manifest row at the download. The state can take a bad file back after that, to repair it."""
     server, warehouse = FileServer(), FakeSnowflake()
     server.add_lien_day("20261105")
     del server.folders["doc/flr/debtors"]["20261105flrd.txt"]
-    warehouse.tables[MANIFEST_TABLE] = [("sunbiz_flr", "20261105flrd.txt", "sftp://x/y", "2026-12-31T00:00:00Z", "2070", "0" * 64, "false")]
+    warehouse.tables[MANIFEST_TABLE] = [("sunbiz_flr", "20261105flrd.txt", "sftp://x/y", "2026-12-31T00:00:00Z", size, "0" * 64, "false") for size in sizes]
     assert run(server, warehouse)[0] == ["sunbiz_flr"] and warehouse.loaded() == ALL_LOADED
 
 
@@ -358,7 +359,7 @@ def test_an_empty_file_that_the_state_fills_later_is_loaded():
     server, warehouse = FileServer(), FakeSnowflake()
     run(server, warehouse)
     server.folders["doc/flr/secured"]["20261104flrs.txt"] = EVERYTHING["doc/flr/debtors"]["20261104flrd.txt"]
-    assert run(server, warehouse)[0] == []
+    assert run(server, warehouse)[0] == run(server, warehouse)[0] == []   # it has two sizes in the manifest now, and the empty one is no change
     assert warehouse.loaded()["datum.raw.sunbiz_flr_secured"] == {"20261104flrs.txt.gz": 10}
 
 
@@ -377,12 +378,16 @@ def test_one_line_more_or_less_is_noticed_also_where_the_size_fits_another_line_
     server.folders["doc/flr/filings"]["20261104flrf.txt"] = line * lines
     assert run(server, warehouse)[0] == run(server, warehouse)[0] == []
     server.folders["doc/flr/filings"]["20261104flrf.txt"] = line * later
-    assert run(server, warehouse)[0] == ["sunbiz_flr"]
+    failed, said, _ = run(server, warehouse)
+    assert failed == ["sunbiz_flr"]
+    if (lines, later) == (83, 84):                                        # where the number of lines says nothing
+        assert f"sunbiz_flr: 20261104flrf.txt has {83 * later} bytes on the server now, and had {83 * lines} when we fetched it" in said
     warehouse.tables[MANIFEST_TABLE].append(("sunbiz_flr", "20261104flrf.txt", "sftp://x/y", "2026-12-31T00:00:00Z", str(83 * later), "0" * 64, "false"))
     assert run(server, warehouse)[0] == ["sunbiz_flr"]                    # downloading it once more does not change what we loaded
 
     for table in (MANIFEST_TABLE, "datum.raw.sunbiz_flr_filings"):        # how a person settles it (docs/refresh_railway.md)
-        warehouse.tables[table] = [row for row in warehouse.tables[table] if not str(row[1]).startswith("20261104flrf.txt")]
+        name = "20261104flrf.txt" + ("" if table == MANIFEST_TABLE else ".gz")
+        warehouse.tables[table] = [row for row in warehouse.tables[table] if row[1] != name]
     assert run(server, warehouse)[0] == [] and warehouse.loaded()["datum.raw.sunbiz_flr_filings"] == {"20261104flrf.txt.gz": later}
 
 

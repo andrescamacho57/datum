@@ -95,8 +95,12 @@ The liens are stricter: on each of the nine days that had any lien file, Oct 19 
 
 **What a person does when the log keeps naming a file:**
 
-- *A lien file is missing for more than a few days:* ask the state's Division of Corporations whether it exists. The liens stay as they were, with the day they were covered through, until it comes.
-- *A loaded file changed its size, or its number of lines:* delete the file's rows from its raw table and its rows from `datum.raw.fetch_manifest`, both by its name. The next night fetches and loads it whole.
+- *A lien file is missing for more than a few days:* ask the state's Division of Corporations whether it exists. The liens stay as they were, with the day they were covered through, until it comes. If it never will, that day needs an exception in `compare` in `src/datum/refresh.py`, with a test. Nothing else lets the liens go on.
+- *A loaded file changed its size or its number of lines:* its old rows are the only ones we have, so delete them last.
+  1. See that the log names no missing lien file. A file that waits behind a gap would not be loaded again.
+  2. Download the file and check that it is whole: every line has the length that `docs/access/` gives for its kind.
+  3. In one transaction, delete its rows from its raw table, where its name ends in `.txt.gz` (a few old ones have no `.gz`), and its rows from `datum.raw.fetch_manifest`, where it has none. When the Mac's `data/raw/fetch_manifest.csv` names the file, take that line out too, or the next load by hand brings it back.
+  4. Run `python -m datum.refresh run` at once, and see that it loads the file and names it no more.
 
 For the other sources one missing file is not an error, and a folder that stays silent is worth an alarm. The refresh needs a limit for each kind of file, in days without a new one.
 
