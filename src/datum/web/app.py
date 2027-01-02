@@ -513,7 +513,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             zip_note=wording.ADDRESS_ZIP_NOT_COMPARED if zip_code and found.active and not name_found_nobody else "",   # after a name search, name_found_nobody says it
             groups=wording.address_rule_groups(street, city, found.house_number, typed),
             active_line=wording.count_text(len(found.active), wording.ADDRESS_ACTIVE_ONE, wording.ADDRESS_ACTIVE_MANY)
-            or (" ".join((wording.TOO_MANY_PRINCIPAL_HERE, *(() if name_found_nobody else (wording.TOO_MANY_PRINCIPAL_ADD_A_NAME,)))) if found.too_many else wording.NO_ACTIVE_PRINCIPAL_HERE if locations else wording.ADDRESS_NO_ACTIVE),
+            or (" ".join((wording.TOO_MANY_PRINCIPAL_HERE, *(() if name_found_nobody else (wording.TOO_MANY_PRINCIPAL_ADD_A_NAME,)))) if found.too_many else wording.NO_ACTIVE_PRINCIPAL_HERE if locations or not at.sites_known else wording.ADDRESS_NO_ACTIVE),
             candidates=[address_candidate_for_page(company, found.house_number, city_given=bool(city), here=here(company.document_number))
                         for company in found.active], not_listed=not_listed,
             only_inactive=wording.only_inactive_text(len(found.active), len(found.inactive)),   # rule S16: no active company and at least one inactive one
@@ -674,13 +674,15 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
         without_a_company = finding(lambda: [site_for_page(site, typed_zip=zip_code) for site in no_company], [])
         more_without_a_company = more_locations_text(len(found_sites.without_a_company) - len(no_company), found_sites.all_named)
         if not short.candidates:
+            if missed:                      # before every page below, because each of them says that the name found no company, and so would the reports opened from it
+                return page(request, "message.html", status=503, heading=wording.SEARCH_HEADING, message=wording.SEARCH_UNFINISHED, read_as=read_as, words_read=words, form=True)
             if at_address is not None and (at_address.active or at.in_unit or at.others):
                 return address_page(request, at_address, at, shown, left_out, companies, street, city, zip_code, words, name_found_nobody=wording.address_tried_text(bool(zip_code and at_address.active)), typed=typed,   # the ZIP code: a location was compared with it
                                     name_not_found=business_name)
             if without_a_company:
                 return page(request, "message.html", heading=wording.SEARCH_HEADING, message=wording.NO_COMPANY_FOUND_BUT_LOCATIONS if len(found_sites.without_a_company) > 1 else wording.NO_COMPANY_FOUND_BUT_LOCATION, read_as=read_as, words_read=words, form=True, without_a_company=without_a_company,
                             more_without_a_company=more_without_a_company, counts=left_out)
-            if missed or not at.sites_known:
+            if not at.sites_known:
                 return page(request, "message.html", status=503, heading=wording.SEARCH_HEADING, message=wording.SEARCH_UNFINISHED, read_as=read_as, words_read=words, form=True)
             message = wording.nobody_found_text(at_address is not None, at_address is not None and at_address.too_many, bool(city))
             return page(request, "message.html", heading=wording.SEARCH_HEADING, message=message, read_as=read_as, words_read=words, form=True, counts=left_out)
@@ -828,7 +830,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
             place_hint=more if asked and (more := wording.maybe_more_text(len(found_sites.pool) > len(cards), place_given)) else wording.SITES_HINT if not (place_given or box) and any(shown.sites and shown.sites.others for shown in cards) else wording.PLACE_HINT if not (compared or alone or asked or box) and len(cards) > 1 else "",
             question=wording.count_text(len(cards), wording.MAYBE_ITS_NAME_ONE, wording.MAYBE_ITS_NAME_MANY) if asked else "",
             tie="" if alone or asked else wording.label_tie_text(labels),   # rule W7. The question already asks which one is meant
-            no_zip=no_zip, not_read="" if found_sites.sites_known else wording.LOCATIONS_NOT_READ,
+            no_zip=no_zip, not_read="" if asked or found_sites.sites_known else wording.LOCATIONS_NOT_READ,   # under the question no location adds a company
             search_order=wording.page_order_text(labels, moved_up=bool(alone) and in_order[0][1] is not listed[0]),   # rule S12: said once, in the fold, when a company that agrees with less stands above one that agrees with more
             you_typed=wording.YOU_TYPED.format(fields=wording.joined(typed)),
             not_shown_line=wording.more_namesakes_text(short.tied_not_shown, short.city_given),

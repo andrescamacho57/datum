@@ -1576,6 +1576,31 @@ def test_a_page_that_found_nobody_never_says_no_company_matches_when_the_locatio
     assert not re.search("No (active )?company (matches|with)", words(broken.text)) and re.search("No (active )?company (matches|with)", words(empty.text)) and empty.status_code == 200
 
 
+class NameReadFails(FakePlaces):
+    """Only the read of locations by name fails. The one by address works."""
+
+    def named(self, *asked):
+        raise LookupError("a question took too long")
+
+
+@pytest.mark.parametrize("backend", [Missing, NameReadFails])
+def test_no_page_and_no_report_says_that_a_name_found_nobody_when_that_search_was_not_finished(backend, monkeypatch):
+    """The companies at the typed street would stand under "No company with a name close to that was found", and that company's report would say it too."""
+    monkeypatch.setattr(FakeBackend, "nearest", lambda *asked: [])
+    fields = {"business_name": "Zzqx", "street": "1 invented way"}
+    whole, broken = page_for([], **fields), page_for([], app_places=backend([], fx.load_companies(), MIDDLES), **fields)
+    assert "No company with a name close to that was found, so Datum looked for the street address you gave." in words(whole.text)
+    assert broken.status_code == 503 and "No company" not in broken.text and "/company/" not in broken.text
+
+
+def test_an_address_with_only_an_inactive_company_says_what_was_compared_when_the_locations_could_not_be_read():
+    companies = [replace(company, status_code="I") for company in fx.load_companies()]
+    fields = {"business_name": "", "street": "1 invented way", "is_specific": False}
+    assert "No active company matches." in words(page_for([], companies=companies, **fields).text)
+    broken = words(page_for([], companies=companies, app_places=Missing(), **fields).text)
+    assert "No active company matches." not in broken and "No active company has a matching principal address." in broken and NOT_READ in broken
+
+
 def test_the_new_sentences_hold_no_banned_word_and_never_say_that_a_business_is_open():
     names = ("SITE", "OTHER_SITES", "EVERY_WORD", "HEADING_SITES", "HEADING_SITE_", "HEADING_AT", "HEADING_IN", "HEADING_PRINCIPAL", "HEADING_OTHER", "NEAREST_IS", "NO_ACTIVE_PRINCIPAL", "TOO_MANY_PRINCIPAL", "NO_ZIP_BUT", "NO_COMPANY_FOUND_BUT", "MATCH_", "ONE_COMPANY", "PAGE_SEARCH", "MORE_NAMESAKES", "TIED_SAME", "LABEL_NAME", "TIE_BY", "ON_RECORD")
     texts = {name: value for name, value in vars(wording).items() if name.startswith(names) and isinstance(value, str)}
