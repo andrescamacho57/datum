@@ -268,7 +268,7 @@ class AddressCandidate(Frozen):
 
     document_number: str
     name: Fact                              # the legal name as filed
-    address: Fact                           # the principal address as the state has it, so the reader can compare it with what was typed
+    address: Fact                           # the principal address as the state has it, without a care-of line, so the reader can compare it with what was typed
     matched: tuple[Fact, ...] = ()          # what the search compared, as this record holds it: the fold's "why" group (Dec 17, 2026)
     here: tuple[SiteOnPage, ...] = ()       # leg N2: the locations on record that match the address too and that the company runs
     here_not_listed: str = ""               # how many more of them there are. "" when none

@@ -192,7 +192,7 @@ def in_utc(value: datetime) -> datetime:
 
 CARE_OF = re.compile(r"%|\u2105|(C/O|ATTN)([^A-Z]|$)|(?<![A-Z])(C\s*[/\\]+\s*[O0]|C[.-]\s*O(?![A-Z])|CARE\s*OF(?!F)|ATTENTION|ATTN(?!EY)|ATT[EN]*(?![A-Z]))", re.IGNORECASE)
 # The care-of marks this rule reads: C/O (also with a zero, a backslash, spaces, a period or a dash), CARE OF, ATTN, ATTENTION and ATT,
-# also with the name glued to the mark, and a percent sign anywhere, the old clerk's mark for the same thing. It is wide on purpose: a
+# mostly also with the name glued to the mark, and a percent sign anywhere, the old clerk's mark for the same thing. It is wide on purpose: a
 # line hidden by mistake ("ATT WAY") can still be read on the state's record, and a name once shown can't be taken back. What passes is
 # a mark spelled in some other way ("C O"), and a name on a line with no mark at all (question Q140).
 

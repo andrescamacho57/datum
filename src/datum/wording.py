@@ -689,6 +689,7 @@ LOCATION_OPEN_NOTE = "Each company below is on record for another location by th
 LOCATION_SEVERAL = "More than one active company that uses this name gave the state this street address, so Datum names none of them for it."
 LOCATION_WHY_RECORD = "Datum matched this location's record to this company."
 LOCATION_WHY_ADDRESS = "Gave the state this street address as its principal address. Datum did not compare the suite or unit."
+THIS_STREET = "this street address"     # stands for a line with a care-of mark in the sentence below (decision d80)
 LOCATION_WHY_ADDRESS_ZIP = "Gave the state {street} in this town, with ZIP code {zip_code}, as its principal address. Datum did not compare the suite or unit."
 LOCATION_WHY_TRADE_NAME = "Registered the trade name {name}."
 LOCATION_WHY_OTHER = "Datum matched the record of another location, {street}, to this company."
@@ -779,7 +780,7 @@ ADDRESS_COMPARED = (
 # "8586 palm pkwy", and so does a street made of fewer words than were typed. Round 1 of leg
 # D1's review found that the first wording, "has this principal address", claimed more than was
 # checked, above all for the companies that are counted and not shown. Each LISTED company is
-# shown with its own address as the state has it, so the reader can compare.
+# shown with its own address as the state has it (without a care-of line), so the reader can compare.
 ADDRESS_COMPARED_CITY = "Its principal city on record also begins with the city you gave."
 ADDRESS_COMPARED_NO_CITY = "You gave no city, so a match can be in any city."
 ADDRESS_ACTIVE_ONE = "1 active company matches."
