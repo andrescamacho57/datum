@@ -385,11 +385,6 @@ def test_one_line_more_or_less_is_noticed_also_where_the_size_fits_another_line_
     warehouse.tables[MANIFEST_TABLE].append(("sunbiz_flr", "20261104flrf.txt", "sftp://x/y", "2026-12-31T00:00:00Z", str(83 * later), "0" * 64, "false"))
     assert run(server, warehouse)[0] == ["sunbiz_flr"]                    # downloading it once more does not change what we loaded
 
-    for table in (MANIFEST_TABLE, "datum.raw.sunbiz_flr_filings"):        # how a person settles it (docs/refresh_railway.md)
-        name = "20261104flrf.txt" + ("" if table == MANIFEST_TABLE else ".gz")
-        warehouse.tables[table] = [row for row in warehouse.tables[table] if row[1] != name]
-    assert run(server, warehouse)[0] == [] and warehouse.loaded()["datum.raw.sunbiz_flr_filings"] == {"20261104flrf.txt.gz": later}
-
 
 def test_a_file_that_was_loaded_under_both_its_names_is_reported():
     server, warehouse = FileServer(), FakeSnowflake()

@@ -93,14 +93,10 @@ A publisher that does not answer is a result, so the program ends without an err
 
 The liens are stricter: on each of the nine days that had any lien file, Oct 19 to Dec 9, all four kinds were there, an empty one when there was nothing, and every one of the 559 liens had its debtor in the same day's files ✅. So a lien day with a kind missing stops the liens there: the refresh loads the days before it, says which file is missing, and tries again the next night.
 
-**What a person does when the log keeps naming a file:**
+**When the log keeps naming a file**, nothing is lost: the rows we loaded stay, and the liens keep the day they were covered through. Two cases need a person, and neither has happened yet:
 
-- *A lien file is missing for more than a few days:* ask the state's Division of Corporations whether it exists. The liens stay as they were, with the day they were covered through, until it comes. If it never will, that day needs an exception in `compare` in `src/datum/refresh.py`, with a test. Nothing else lets the liens go on.
-- *A loaded file changed its size or its number of lines:* its old rows are the only ones we have, so delete them last.
-  1. See that the log names no missing lien file. A file that waits behind a gap would not be loaded again.
-  2. Download the file and check that it is whole: every line has the length that `docs/access/` gives for its kind.
-  3. In one transaction, delete its rows from its raw table, where its name ends in `.txt.gz` (a few old ones have no `.gz`), and its rows from `datum.raw.fetch_manifest`, where it has none. When the Mac's `data/raw/fetch_manifest.csv` names the file, take that line out too, or the next load by hand brings it back.
-  4. Run `python -m datum.refresh run` at once, and see that it loads the file and names it no more.
+- *A lien file never comes.* Ask the state's Division of Corporations whether it exists. When it never will, that day needs an exception in `compare` in `src/datum/refresh.py`, with a test.
+- *The state changed a file we had loaded.* Don't delete its rows to load it again: the new file can be cut off, or wait behind another problem, and then the good rows are gone. Replacing a loaded file is a piece of work of its own, and no program does it yet.
 
 For the other sources one missing file is not an error, and a folder that stays silent is worth an alarm. The refresh needs a limit for each kind of file, in days without a new one.
 
