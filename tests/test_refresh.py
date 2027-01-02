@@ -288,16 +288,41 @@ def test_a_day_of_liens_with_a_file_missing_waits_and_so_does_every_later_day(mi
     server.add_lien_day("20261109")
     late, content = a_lien_day("20261105")[missing]
     del server.folders[missing][late]
+    del server.folders["doc/flr/filings"]["20261109flrf.txt"]             # a second gap changes nothing: the first one decides
     for _ in range(2):                                                    # every night, until the file is there
         failed, said, _ = run(server, warehouse)
         assert failed == ["sunbiz_flr"]
-        assert f"sunbiz_flr: no file of 2026-11-05 in {missing}, so nothing from that day on is loaded" in said
+        assert f"sunbiz_flr: no file of 2026-11-05 in {missing}, so no new file from that day on is loaded" in said
         assert warehouse.loaded() == ALL_LOADED                           # the whole day before the gap, and the other sources
 
     server.folders[missing][late] = content
+    server.add_lien_day("20261109")
     assert run(server, warehouse)[0] == []
     liens = {name[:8] for table, files in warehouse.loaded().items() if "flr" in table for name in files}
     assert liens == {"20261104", "20261105", "20261109"} and len(warehouse.manifest()) == 15
+
+
+def test_a_missing_lien_file_that_was_only_downloaded_is_a_gap():
+    """The older programs write the manifest row at the download. The state can take a bad file back after that, to repair it."""
+    server, warehouse = FileServer(), FakeSnowflake()
+    server.add_lien_day("20261105")
+    del server.folders["doc/flr/debtors"]["20261105flrd.txt"]
+    warehouse.tables[MANIFEST_TABLE] = [("sunbiz_flr", "20261105flrd.txt", "sftp://x/y", "2026-12-31T00:00:00Z", "2070", "0" * 64, "false")]
+    assert run(server, warehouse)[0] == ["sunbiz_flr"] and warehouse.loaded() == ALL_LOADED
+
+
+def test_the_log_names_the_missing_lien_file_before_any_changed_one():
+    server, warehouse = FileServer(), FakeSnowflake()
+    days = [f"202611{day:02}" for day in range(5, 11)]
+    for day in days:
+        server.add_lien_day(day)
+    run(server, warehouse)
+    for day in days:
+        server.folders["doc/flr/filings"][f"{day}flrf.txt"] *= 2
+    server.add_lien_day("20261112")
+    del server.folders["doc/flr/events"]["20261112flre.txt"]
+    _, said, _ = run(server, warehouse)
+    assert any(line.startswith("sunbiz_flr: no file of 2026-11-12 in doc/flr/events") and line.endswith("and 2 more") for line in said)
 
 
 def test_days_without_any_lien_file_and_a_trade_name_day_without_events_are_no_gap():
@@ -311,6 +336,7 @@ def test_a_loaded_lien_file_that_the_state_takes_off_its_server_is_no_gap():
     server, warehouse = FileServer(), FakeSnowflake()
     run(server, warehouse)
     server.add_lien_day("20261105")
+    warehouse.tables[MANIFEST_TABLE] = [row for row in warehouse.tables[MANIFEST_TABLE] if row[1] != "20261104flrd.txt"]       # loaded by hand: only its rows tell
     del server.folders["doc/flr/debtors"]["20261104flrd.txt"], server.folders["doc/flr/secured"]["20261104flrs.txt"]      # the second is empty: only the manifest knows it
     assert run(server, warehouse)[0] == []
 
@@ -352,6 +378,12 @@ def test_one_line_more_or_less_is_noticed_also_where_the_size_fits_another_line_
     assert run(server, warehouse)[0] == run(server, warehouse)[0] == []
     server.folders["doc/flr/filings"]["20261104flrf.txt"] = line * later
     assert run(server, warehouse)[0] == ["sunbiz_flr"]
+    warehouse.tables[MANIFEST_TABLE].append(("sunbiz_flr", "20261104flrf.txt", "sftp://x/y", "2026-12-31T00:00:00Z", str(83 * later), "0" * 64, "false"))
+    assert run(server, warehouse)[0] == ["sunbiz_flr"]                    # downloading it once more does not change what we loaded
+
+    for table in (MANIFEST_TABLE, "datum.raw.sunbiz_flr_filings"):        # how a person settles it (docs/refresh_railway.md)
+        warehouse.tables[table] = [row for row in warehouse.tables[table] if not str(row[1]).startswith("20261104flrf.txt")]
+    assert run(server, warehouse)[0] == [] and warehouse.loaded()["datum.raw.sunbiz_flr_filings"] == {"20261104flrf.txt.gz": later}
 
 
 def test_a_file_that_was_loaded_under_both_its_names_is_reported():

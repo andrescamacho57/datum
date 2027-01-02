@@ -93,6 +93,11 @@ A publisher that does not answer is a result, so the program ends without an err
 
 The liens are stricter: on each of the nine days that had any lien file, Oct 19 to Dec 9, all four kinds were there, an empty one when there was nothing, and every one of the 559 liens had its debtor in the same day's files ✅. So a lien day with a kind missing stops the liens there: the refresh loads the days before it, says which file is missing, and tries again the next night.
 
+**What a person does when the log keeps naming a file:**
+
+- *A lien file is missing for more than a few days:* ask the state's Division of Corporations whether it exists. The liens stay as they were, with the day they were covered through, until it comes.
+- *A loaded file changed its size, or its number of lines:* delete the file's rows from its raw table and its rows from `datum.raw.fetch_manifest`, both by its name. The next night fetches and loads it whole.
+
 For the other sources one missing file is not an error, and a folder that stays silent is worth an alarm. The refresh needs a limit for each kind of file, in days without a new one.
 
 The full lists on the server on Dec 31 were still the ones of October.

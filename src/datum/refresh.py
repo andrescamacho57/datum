@@ -7,7 +7,9 @@ names. Building the tables and publishing them to the app come next, and nothing
 What one source goes through:
     1. look    list its folders on the state's file server, and count the rows of every file in the raw
                tables. A file that is on the server and has no row is new. A loaded file whose size no longer
-               fits its rows was changed by the state, and a person has to look at it.
+               fits its rows, or is not the one of the day we fetched it, was changed by the state, and a
+               person has to look at it. A day of liens with one of its four files missing waits, and so do
+               the days after it.
     2. fetch   download the new files into a folder that is thrown away afterwards, and check every line's
                length. One bad file stops the whole source for this run, because a lien without its debtors
                would be worse than a lien that arrives a day later.
@@ -19,9 +21,9 @@ What one source goes through:
 
 The tables themselves say what is done. The disk can't, because the host starts every run with an empty one. A
 stage can hold a file whose load was taken back, and the manifest can name a file that was only downloaded,
-because the older programs write its row at the download. The manifest decides for an empty file alone, which
-has no row to count. A run that stopped anywhere is repeated by the next one, which fetches the files again.
-One source that fails never stops the others.
+because the older programs write its row at the download. Only for an empty file, which has no row to
+count, does the manifest say that it was loaded. A run that stopped anywhere is repeated by the next one, which
+fetches the files again. One source that fails never stops the others.
 
 What it does not see: a file that the state changes without changing its size. What it reports although nothing is
 wrong: a file with both kinds of line ends, LF and CRLF. None has come yet, and allowing for it would hide a file
@@ -171,7 +173,8 @@ def compare(sftp, source: Source, warehouse: Warehouse) -> tuple[list[tuple[Feed
         if not any(daily.values()):         # a folder that moved looks like a quiet night otherwise
             raise RefreshError(f"no daily file among the {len(listed)} names in {feed.folder}")
         rows = warehouse.rows_in(feed.table)
-        for name in [*daily, *rows, *in_manifest]:
+        empty = [name for name, sizes in in_manifest.items() if 0 in sizes]       # loaded, and without a row to show for it
+        for name in [*daily, *rows, *empty]:
             if feed.file_name.fullmatch(name) and (day := file_date(name)) and day >= source.since:
                 feeds_of.setdefault(day, set()).add(feed.folder)
         for name in (name for name, day in daily.items() if day and day >= source.since):
@@ -182,14 +185,15 @@ def compare(sftp, source: Source, warehouse: Warehouse) -> tuple[list[tuple[Feed
                 wrong.append(f"{name} has {size} bytes on the server now, which are not the {lines} lines we loaded")
             elif name not in in_manifest:
                 wrong.append(f"{name} is loaded and has no manifest row")
-            elif size not in in_manifest[name]:            # one more line can add as much as a second byte of line end for every line
-                wrong.append(f"{name} has {size} bytes on the server now, and had {max(in_manifest[name])} when we fetched it")
+            elif (in_manifest[name] - {0} or {0}) != {size}:        # one more line can add as much as a second byte of line end for every line
+                wrong.append(f"{name} has {size} bytes on the server now, and had {' or '.join(map(str, sorted(in_manifest[name])))} when we fetched it")
+    wrong.sort()
     gaps = [day for day, folders in sorted(feeds_of.items()) if source.whole_days and len(folders) < len(source.feeds)]
     if gaps:                                # a later day would move the day a report calls covered past the gap
         new = [(feed, name) for feed, name in new if file_date(name) < gaps[0]]
         missing = ", ".join(feed.folder for feed in source.feeds if feed.folder not in feeds_of[gaps[0]])
-        wrong.append(f"no file of {gaps[0]} in {missing}, so nothing from that day on is loaded")
-    return sorted(new, key=lambda pair: pair[1]), sorted(wrong)
+        wrong.insert(0, f"no file of {gaps[0]} in {missing}, so no new file from that day on is loaded")
+    return sorted(new, key=lambda pair: pair[1]), wrong
 
 
 def fetch(sftp, source: Source, files: list[tuple[Feed, str]], folder: Path, pause: Callable[[float], None]) -> tuple[list[FetchRecord], dict[str, int]]:
