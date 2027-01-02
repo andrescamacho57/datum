@@ -527,9 +527,13 @@ def test_an_address_lists_the_shops_under_both_spellings_of_its_street_whichever
         for held in (places, places[:1], places[1:2]):                         # both on record, and each alone
             at = sites_at(FakePlaces(held, middles=MIDDLES), f"2750 {typed.lower()}", "Jacksonville")
             assert {site.records[0].place_id for site in at.others} == {one.place_id for one in held} - {"next"}, (typed, len(held))
+    plaza = sites_at(FakePlaces(places), f"2750 {one} Claire Center")                # the plaza's name behind the street
+    assert {site.records[0].place_id for site in plaza.others} == {"one", "other"}
+    wrong_kind = sites_at(FakePlaces(places), "2750 " + re.sub(" (RD|BLVD|AVE)( S)?$", " Ct", other))   # a wrong kind of street is forgiven for both spellings or for none
+    assert {site.records[0].place_id for site in wrong_kind.others} == {"one", "other"}
 
 
-@pytest.mark.parametrize("one, other", [("PALM A", "PALMA AVE"), ("GLEN N DR", "GLENN DR"), ("ST JOHNS AVE", "STJOHNS AVE"), ("1 17 ST", "11 7 ST"), ("OCEAN A", "OCEANA DR")])
+@pytest.mark.parametrize("one, other", [("PALM A", "PALMA AVE"), ("GLEN N DR", "GLENN DR"), ("ST JOHNS AVE", "STJOHNS AVE"), ("1 17 ST", "11 7 ST"), ("1 17 ST", "117 ST"), ("1 234 ST", "12 34 ST"), ("OCEAN A", "OCEANA DR")])
 def test_a_unit_letter_a_direction_and_a_kind_of_street_never_make_one_street_of_two(one, other):
     places = [place("one", "QUILL FERN", "T1", street=f"10 {one}"), place("other", "QUILL FERN", "T1", source="tax_roll", street=f"10 {other}")]
     for typed, mine, held in ((one, "one", places[1:]), (other, "other", places[:1])):

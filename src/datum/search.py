@@ -2057,7 +2057,8 @@ def street_parts(street: str) -> tuple[str | None, tuple[str, ...]]:
     return words[0], tuple(word for word in without_office_units(words[1:]) if word not in IGNORED_STREET_WORDS)
 
 
-MOST_JOINED_WORDS, MOST_JOINED_LETTERS = 4, 24     # PONCE DE LEON is three words and eleven letters. The limits keep a long typed line from asking the database for thousands of pieces
+MOST_JOINED_WORDS, MOST_JOINED_LETTERS, MOST_WORDS_JOINED_FROM = 4, 24, 8     # PONCE DE LEON is three words and eleven letters. The limits, and looking at the first eight words
+                                                                             # of a typed street alone, keep a long line from asking the database for thousands of pieces
 
 
 def can_be_one_word(words: list[str]) -> bool:
@@ -2080,13 +2081,13 @@ def joined_neighbors(words: list[str], at: int) -> Iterator[tuple[str, int]]:
 def street_spellings(street: str) -> tuple[str, ...]:
     """street_parts()'s words of a typed street, and its neighbors as one word. street_matches() compares a record with these."""
     compared = street_parts(street)[1]
-    words = without_office_units(name_key(street).split()[1:])
+    words = without_office_units(name_key(street).split()[1:])[:MOST_WORDS_JOINED_FROM]
     return compared + tuple(joined for at in range(len(words)) for joined, _ in joined_neighbors(words, at)) if compared else ()
 
 
-def parts_of(spellings: tuple[str, ...]) -> set[str]:
-    """Every piece of these words, for the lookup alone. A record that says PONCE DE LEON is then handed over for PONCEDELEON, and street_matches() decides."""
-    return {word[start:end] for word in spellings if word.isalpha() and len(word) <= MOST_JOINED_LETTERS and word not in HOME_UNIT_WORDS
+def street_pieces(street: str) -> set[str]:
+    """Every piece of a typed street's words and joined words, for the lookup alone. A record that says PONCE DE LEON is then handed over for PONCEDELEON, and street_matches() decides."""
+    return {word[start:end] for word in street_spellings(" ".join(name_key(street).split()[:MOST_WORDS_JOINED_FROM + 1])) if word.isalpha() and len(word) <= MOST_JOINED_LETTERS and word not in HOME_UNIT_WORDS
             for start in range(len(word)) for end in range(start + 1, len(word) + 1)}
 
 
@@ -2238,7 +2239,7 @@ def address_search(backend: AddressBackend, street: str, city: str = "") -> Addr
     if house_number is None or not typed_words:                    # no house number, or no street word left to compare: nothing can match
         return AddressMatches(house_number or "", typed_words, (), (), (), too_many=False)
     spellings = street_spellings(street)
-    rows = backend.at_house_number(house_number, spellings + tuple(sorted(parts_of(spellings) - set(spellings))), ADDRESS_FETCH)
+    rows = backend.at_house_number(house_number, spellings + tuple(sorted(street_pieces(street) - set(spellings))), ADDRESS_FETCH)
     matched = [company for company, stored in rows
                if street_matches(stored, spellings) and (not city.strip() or city_matches(city, company.principal_city))]
     if len(rows) >= ADDRESS_FETCH or len(matched) > MOST_AT_AN_ADDRESS:

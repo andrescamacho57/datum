@@ -36,7 +36,7 @@ from datum import wording
 from datum.name_lookup import core_key
 from datum.search import (
     COMPANY_COLUMNS, ORDINAL, SHORTLIST_SIZE, TYPING_SLIP, Candidate, Company, TradeName, city_key, city_matches, company_from_row,
-    holds_every_word_for_order, jaro_winkler_similarity, long_form, name_holds_every_word, name_key, place_for_order, rank, same_city, can_be_one_word, parts_of, street_parts, street_spellings, trade_place_agreement, typed_words, zip_code_matches,
+    holds_every_word_for_order, jaro_winkler_similarity, long_form, name_holds_every_word, name_key, place_for_order, rank, same_city, can_be_one_word, street_parts, street_pieces, street_spellings, trade_place_agreement, typed_words, zip_code_matches,
 )
 
 if TYPE_CHECKING:
@@ -275,7 +275,7 @@ class Road:
     def is_on(self, typed: "Road") -> bool:
         """The looser rule S5, for a line that is not typed exactly: the house number, and every word of the record's name was typed, or the name agrees letter by letter (decision d79)."""
         return bool(self.number) and self.number == typed.number and (all(any(same_word(word, said) for said in typed.said) for word in self.whole.name)
-                                                                      or any(self.one_word() == Road(whole=reading).one_word() and self.whole.fits(reading) for reading in (typed.whole, *typed.others)))
+                                                                      or any(self.one_word() == Road(whole=reading).one_word() for reading in (typed.whole, *typed.others)))
 
     def fits(self, typed: "Road") -> bool:
         """False when the typed line has a direction, or a kind of street, and not the one of this record."""
@@ -1037,7 +1037,7 @@ def words_on_record(line: str) -> list[str]:
     words |= {found.group(2) for word in words if (found := HIGHWAY.fullmatch(word))}
     words |= {f"{kind}{word}" for word in words if re.fullmatch("[0-9]+[A-Z]?", word) for kind in ("SR", "CR", "US", "HWY")}
     words |= {f"{word}{ending}" for word in words if word.isdigit() for ending in ("ST", "ND", "RD", "TH")}
-    words |= set(street_spellings(line)) | parts_of(street_spellings(line))   # RACETRACK and RACE TRACK (decision d79)
+    words |= set(street_spellings(line)) | street_pieces(line)   # RACETRACK and RACE TRACK (decision d79)
     own = {reading.name for reading in (typed.whole, *typed.others)}
     if any(set(name) <= kinds_and_directions for name in own):   # 10 PLAZA DR and 20 N ST: the name itself is such a word
         return sorted(words | {spelling for listed in (STREET_KINDS, DIRECTIONS) for spelling, short in listed.items() if short in typed.said})

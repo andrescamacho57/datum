@@ -626,7 +626,7 @@
  {
   "id": "d79",
   "date": "Jan 2, 2027",
-  "decision": "A street name written as one word or as two is one street: RACE TRACK RD and RACETRACK RD. A search by address finds the companies and the shops under both spellings, whichever was typed. Numbers are never joined, because 1 17 is not 11 7. Neither are directions, kinds of street or unit words. A single letter at the end is joined only to other single letters, as in P G A, because 10 PALM A is unit A on Palm and not 10 PALMA.",
+  "decision": "A street name written as one word or as two is one street: RACE TRACK RD and RACETRACK RD. A search by address finds the companies and the shops under both spellings, whichever was typed. Numbers are never joined, because 1 17 is not 11 7. Neither are directions, the kinds of street that the search leaves out, such as RD and ST, or unit words. A single letter at the end is joined only to other single letters, as in P G A, because 10 PALM A is unit A on Palm and not 10 PALMA.",
   "why": "On the live site \"2750 race track rd\" found 8 companies and \"2750 racetrack rd\" found 2. In the state's list, the active companies at 2,706 addresses are split between two spellings, and a search found one part of them, about 4,000 companies short. Andres said yes on Jan 2, 2027, at 1:18 AM Eastern, to a table with this example.",
   "status": "Approved",
   "revisit": "When contractors type SOUTH SIDE for SOUTHSIDE: 375 more addresses are split that way, and a direction is not joined today."
