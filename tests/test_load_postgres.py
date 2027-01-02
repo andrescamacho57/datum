@@ -603,7 +603,13 @@ def test_a_load_refuses_an_older_shape_of_the_trade_names_before_the_database_is
         assert conn.log == []
 
 
-def test_a_flag_runs_its_own_load_and_no_flag_runs_the_full_load(monkeypatch):
+def test_the_check_of_the_flags_knows_every_kind_that_the_warehouse_may_send():
+    marts = (REPO_ROOT / "pipeline" / "models" / "marts" / "_marts.yml").read_text(encoding="utf-8")
+    kinds = re.search(r"values: \[('federal_tax_lien'.*?)\]", marts).group(1)
+    assert set(re.findall(r"'(\w+)'", kinds)) == set(re.findall(r"'((?:federal|dbpr|duval)_\w+)'", FLAGS_CHECK_SQL))
+
+
+def test_a_flag_runs_its_own_load_and_no_flag_runs_the_full_load(monkeypatch, capsys):
     # The flag exists so that a full load, which writes a second copy of every table, does NOT run. If the one line that
     # chooses between the two were turned around, every other test here would still pass, so this one pins it.
     import sys
@@ -642,6 +648,9 @@ def test_a_flag_runs_its_own_load_and_no_flag_runs_the_full_load(monkeypatch):
     monkeypatch.setenv("DATUM_LOAD_EXPORT_DIR", "/an/older/export")
     assert load_postgres.main([]) == load_postgres.main(["--only-licenses"]) == 1
     assert ran == [("every table", Path("/an/older/export")), ("the licenses alone", Path("/an/older/export"))]
+    assert capsys.readouterr().out.count("(read from /an/older/export)") == 2
+    monkeypatch.setenv("DATUM_LOAD_EXPORT_DIR", "")                       # the script reads an empty one as the usual folder too
+    assert load_postgres.main([]) == 1 and ran[-1] == ("every table", usual)
 
 
 # --- The flags (ChatGPT's finding I03, Jan 2, 2027) ----------------------------------------------
@@ -660,7 +669,8 @@ def test_the_flags_check_sees_a_flag_twice_one_without_a_company_and_a_status_it
     lien, license_flag = "federal_tax_lien", "dbpr_license_inactive"
     right = [("A", lien, "1", "open"), ("B", lien, "1", "open"), ("A", lien, "2", "closed"), ("A", license_flag, "3", "inactive"), ("A", "duval_lien", "1", "open")]     # one document on two companies is two flags
     for flags, answer in ((right, (0, 0, 0)), ([right[0], right[0], *right[2:]], (1, 0, 0)), ([*right, ("A", lien, "1", "closed")], (1, 0, 0)), ([*right, ("Z", lien, "9", "open")], (0, 1, 0)),
-                          ([*right, ("A", lien, "9", "unresolved")], (0, 0, 1)), ([*right, ("A", lien, "9", "inactive")], (0, 0, 1)), ([*right, ("A", "duval_lien", "9", "inactive")], (0, 0, 1))):
+                          ([*right, ("A", lien, "9", "unresolved")], (0, 0, 1)), ([*right, ("A", lien, "9", "inactive")], (0, 0, 1)), ([*right, ("A", "dbpr_discipline", "9", "inactive")], (0, 0, 1)),
+                          ([*right, ("A", license_flag, "9", "open")], (0, 0, 1)), ([*right, ("A", "a_new_kind", "9", "open")], (0, 0, 1))):
         db = sqlite3.connect(":memory:")                                  # the loader's own text, run in SQLite against small invented tables
         db.execute("create table company_flags_new (document_number text, flag_type text, source_record_id text, status text)")
         db.execute("create table company_search_new (document_number text primary key)")
@@ -854,7 +864,7 @@ def test_the_command_runs_a_load_of_the_licenses_alone_to_its_end_and_prints_tha
     monkeypatch.setattr(load_postgres, "load_licenses_only", lambda conn, export_dir: result)
     assert load_postgres.main(["--only-licenses"]) == 0
     out = capsys.readouterr().out
-    assert "company_licenses" in out and "company_search_trade_names" not in out and "company_search_names" not in out
+    assert f"read from {load_postgres.EXPORT_DIR}" in out and "company_licenses" in out and "company_search_trade_names" not in out and "company_search_names" not in out
 
 
 def test_script_23_writes_exactly_the_columns_of_the_companies_table_in_its_order():

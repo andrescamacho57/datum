@@ -74,7 +74,6 @@ if [ "$only" != "--only-name-lookup" ] && { [ ! -d "$export_dir" ] || [ -z "$(ls
 fi
 
 export PGSSLMODE=require PGCHANNELBINDING=require   # the driver's defaults; a stronger sslmode in the address wins
-export DATUM_LOAD_EXPORT_DIR="$export_dir"          # so the loader reads the folder that was checked above, and no other
 export DATUM_PG_DSN="$target"               # from here on the address travels only in the environment, never as an argument
 
 echo "Step 1 of 2: turning on pg_trgm in the target database."

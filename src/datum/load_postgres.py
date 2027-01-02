@@ -507,11 +507,14 @@ FLAGS_CHECK_SQL = (                        # a right row count can hide one flag
     f" (select count(*) from company_flags{NEW})"
     f" - (select count(*) from (select distinct document_number, flag_type, source_record_id from company_flags{NEW}) as once),"
     f" (select count(*) from company_flags{NEW} f where not exists (select 1 from company_search{NEW} c where c.document_number = f.document_number)),"
-    f" (select count(*) from company_flags{NEW} where not (status in ('open', 'closed') or status = 'inactive' and substr(flag_type, 1, 5) = 'dbpr_'))"
+    f" (select count(*) from company_flags{NEW} where not ("
+    "flag_type = 'dbpr_license_inactive' and status = 'inactive'"
+    " or flag_type in ('federal_tax_lien', 'dbpr_discipline', 'duval_lien', 'duval_tax_warrant', 'duval_judgment') and status in ('open', 'closed')))"
 )
 # Three numbers, and each has to be 0: the repeated flags, the flags of a company that is not loaded with them, and the flags with a
 # status that their kind doesn't have. A report counts every federal lien that isn't 'closed' as open, so another word would read as an
-# open lien. 'inactive' is a license's status. One document on two companies is two flags.
+# open lien. The kinds are those of pipeline/models/marts/_marts.yml: a new one has to be added here too. One document on two
+# companies is two flags.
 
 
 NAME_PLACES = Table(name=name_lookup.NAME_PLACES, columns=name_lookup.NAME_PLACES_COLUMNS, indexes=name_lookup.NAME_PLACES_INDEXES, check="source in ('r', 't', 'm', 'c', 'p')")
@@ -876,7 +879,7 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 result = load(conn, export_dir)
         except ExportError as error:
-            print(f"NOT LOADED: {error}")                          # said of the tables the message names
+            print(f"NOT LOADED: {error}" + ("" if args.only_name_lookup else f" (read from {export_dir})"))                          # said of the tables the message names
             return 1
         if result["loaded"]:                                       # empty when only the lookup tables were built
             print(f"read from {export_dir}")
