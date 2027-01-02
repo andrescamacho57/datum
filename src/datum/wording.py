@@ -446,8 +446,11 @@ DIFFERENT_LOCATION_ZIP = "You typed {typed}. Its location on record is in {recor
 ZIP_MAY_BE_DIFFERENT = "The ZIP code may be different."
 A_ZIP_CODE = "ZIP code {zip_code}"
 CHECK_THE_STREET = "Check the street."             # the record's street line is one that a card may not print (question Q140), so there is nothing to put beside the typed one (decision d49)
-STREET_IN_REPORT = "You typed {typed}. The full principal address is in the report."
-STREET_BELOW = "You typed {typed}. The full principal address is further down this page."      # the same line, on the report itself
+STREET_IN_REPORT = "You typed {typed}. The principal address is in the report."
+STREET_BELOW = "You typed {typed}. The principal address is further down this page."      # the same line, on the report itself
+CARE_OF_IN_REPORT = "You typed {typed}. The principal address in the report leaves out a \"care of\" line. The state's own record has it whole."     # decision d80: true also when what is left is no street, such as "7TH FL"
+CARE_OF_BELOW = "You typed {typed}. The principal address further down this page leaves out a \"care of\" line. The state's own record has it whole."
+CARE_OF_LEFT_OUT = "(a \"care of\" line is left out)"     # behind a principal address, so that nobody takes it for the whole record (decision d80)
 # Why a company is on a page's list, in one or two short sentences (Andres, Dec 24, 2026, on a draft). They stand in the one fold under the list,
 # and each follows from places.Fit, the comparison behind the card's label, so the two cannot disagree. The rules themselves, which are the same for
 # every search, are on the page "How Datum matches companies" (site_text.MATCHING_SECTIONS).
@@ -686,6 +689,7 @@ LOCATION_OPEN_NOTE = "Each company below is on record for another location by th
 LOCATION_SEVERAL = "More than one active company that uses this name gave the state this street address, so Datum names none of them for it."
 LOCATION_WHY_RECORD = "Datum matched this location's record to this company."
 LOCATION_WHY_ADDRESS = "Gave the state this street address as its principal address. Datum did not compare the suite or unit."
+THIS_STREET = "this street address"     # stands for a line with a care-of mark in the sentence below (decision d80)
 LOCATION_WHY_ADDRESS_ZIP = "Gave the state {street} in this town, with ZIP code {zip_code}, as its principal address. Datum did not compare the suite or unit."
 LOCATION_WHY_TRADE_NAME = "Registered the trade name {name}."
 LOCATION_WHY_OTHER = "Datum matched the record of another location, {street}, to this company."
@@ -776,7 +780,7 @@ ADDRESS_COMPARED = (
 # "8586 palm pkwy", and so does a street made of fewer words than were typed. Round 1 of leg
 # D1's review found that the first wording, "has this principal address", claimed more than was
 # checked, above all for the companies that are counted and not shown. Each LISTED company is
-# shown with its own address as the state has it, so the reader can compare.
+# shown with its own address as the state has it (without a care-of line), so the reader can compare.
 ADDRESS_COMPARED_CITY = "Its principal city on record also begins with the city you gave."
 ADDRESS_COMPARED_NO_CITY = "You gave no city, so a match can be in any city."
 ADDRESS_ACTIVE_ONE = "1 active company matches."

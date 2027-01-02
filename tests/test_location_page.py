@@ -138,6 +138,9 @@ def test_a_company_that_gave_another_zip_code_of_the_town_shows_it():
     north = replace(LOCAL, principal_zip="32256", principal_address_1="30 N INVENTED AVE")
     text, _ = cards(pages(companies=(*ALL, north), places=more)[2][2])[0]
     assert "Gave the state 30 N Invented Ave in this town, with ZIP code 32256" in text
+    for line in ("30 INVENTED AVE %", "30 INVENTED AVE STE 4 C/O I PERSON"):       # no page repeats a line with a care-of mark (decision d80)
+        text, _ = cards(pages(companies=(*ALL, replace(LOCAL, principal_zip="32256", principal_address_1=line)))[2][2])[0]
+        assert "Gave the state this street address in this town, with ZIP code 32256, as its principal address." in text and "%" not in text and "person" not in text.lower()
     both = [*PLACES, replace(NOBODY, place_id="tax-3", source="tax_roll", zip5="32256")]                  # one of its records has the company's ZIP code
     assert wording.LOCATION_WHY_ADDRESS in cards(pages(companies=(*ALL, north), places=both)[2][2])[0][0]
 

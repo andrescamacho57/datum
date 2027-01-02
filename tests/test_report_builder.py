@@ -471,13 +471,17 @@ def test_a_search_result_becomes_a_page_candidate_whose_name_and_place_are_facts
                       "CARE OF I PERSON 12 INVENTED WAY", "c/o Invented Person 12 Invented Way", "Attn I Person 12 Invented Way", "INVENTED PERSON", "ONE INVENTED PLAZA",
                       # a percent sign in the middle of a line; a mark that touches a comma or a digit on either side; each mark in lower case
                       "12 INVENTED WAY % INVENTED PERSON", "12 INVENTED WAY,C/O I PERSON", "12 INVENTED WAY STE 4C/O I PERSON", "12 INVENTED WAY ATTN2 I PERSON",
-                      "Care of I Person 12 Invented Way", "attention I Person 9 Invented Way", "c/0 Invented Holdings 5 Invented Way"):
+                      "Care of I Person 12 Invented Way", "attention I Person 9 Invented Way", "c/0 Invented Holdings 5 Invented Way",
+                      # the rarer spellings: spaces or a backslash in the mark, a colon or a period behind ATT, and the name glued to the mark
+                      "C / O INVENTED PERSON 12 INVENTED WAY", "C/ O INVENTED 12", "C\\O INVENTED PERSON 12", "C/OINVENTED 12", "ATT: I PERSON 12", "ATT. I PERSON 12", "ATTN:INVENTED 12", "ATTNINVENTED PERSON 12",
+                      "ATT I PERSON 12", "ATT- I PERSON 12", "ATTEN: I PERSON 12", "ATTENTIONINVENTED 12", "CARE  OF I PERSON 12", "CAREOF I PERSON 12", "CARE OFINVENTED 12",
+                      "1 INVENTED STC/O I PERSON", "1 INVENTED STATTN: I PERSON", "C.O. I PERSON 12", "C//O I PERSON 12", "C-O I PERSON 12", "\u2105 I PERSON 12"):
         assert street_for_card(held_back) == "", held_back
         assert candidate_for_page(replace(found, company=replace(spaced, principal_address_1=held_back)), "Strong", city_given=True).street is None, held_back
     # The marks are read as words of their own: a street that merely holds their letters is shown.
     # Nor is a line changed in any way but its outer spaces: mixed case stays, and a digit counts wherever it stands.
     for shown in ("12 ATTNEY ROW", "7 CARE OFFICE PARK", "450 MCINVENTED RD", "PO BOX 12", "1 INVENTED WAY STE C/1", "12 MEDICARE OF INVENTED BLVD", "12 Attney Row",
-                  "12 CO RD 210", "#12 INVENTED WAY"):
+                  "12 MATT. ROW", "12 ATTIC WAY", "12 ABC/OCEAN WAY", "12 C OCEAN WAY", "12 CO RD 210", "#12 INVENTED WAY"):
         assert street_for_card(f"  {shown} ") == shown
     assert street_for_card(None) == street_for_card("") == street_for_card("   ") == ""
     # The head of a report repeats the address as a card lays it out, under the same rule, and the row of the table is never changed by it.
@@ -491,26 +495,30 @@ def test_a_search_result_becomes_a_page_candidate_whose_name_and_place_are_facts
     in_care_of = [replace(company, principal_address_1="% INVENTED PERSON 12 INVENTED WAY") if company.document_number == fx.LIEN_COMPANY else company for company in fx.load_companies()]
     held = ReportBuilder(FakeReportBackend(in_care_of, fx.load_flags(), fx.load_sources()), lambda: fx.BUILT_ON).build(fx.LIEN_COMPANY, None)
     assert held.head_street is None and held.head_place.text == "BOYNTON BEACH, FL"   # question Q140: the care-of line is hidden, and the city and state stand alone
-    assert dict(held.company)[wording.LABEL_ADDRESS].text == "% INVENTED PERSON 12 INVENTED WAY, BOYNTON BEACH, FL 33426"
+    assert dict(held.company)[wording.LABEL_ADDRESS].text == "BOYNTON BEACH, FL 33426 (a \"care of\" line is left out)"   # decision d80: the row leaves it out too
+    assert "PERSON" not in held.model_dump_json() and "PERSON" not in render_markdown(held)
     # A record with a city and no street line shows the city and state alone as well, and its row still says the city.
     for missing in (None, "   "):
         no_street = [replace(company, principal_address_1=missing) if company.document_number == fx.LIEN_COMPANY else company for company in fx.load_companies()]
         bare = ReportBuilder(FakeReportBackend(no_street, fx.load_flags(), fx.load_sources()), lambda: fx.BUILT_ON).build(fx.LIEN_COMPANY, None)
         assert bare.head_street is None and bare.head_place.text == "BOYNTON BEACH, FL" and dict(bare.company)[wording.LABEL_ADDRESS].text.endswith("BOYNTON BEACH, FL 33426")
-    # The second address line (decision d43): the row shows both lines as the state has them. The head shows each line that a card
+    # The second address line (decision d43): the row shows both lines as the state has them, but for one with a care-of mark. The head shows each line that a card
     # could show, so a suite stands behind its street, and the street is found when the first line is a care-of line or a building's name.
     # A name can run on from a care-of line into the second, so a second line that begins with a word stays out, unless it is a unit behind a street.
     for first, second, head, row in (
         ("1 INVENTED WAY", "SUITE 400", "1 INVENTED WAY, SUITE 400", "1 INVENTED WAY, SUITE 400, BOYNTON BEACH, FL 33426"),
-        ("C/O INVENTED PERSON", "1 INVENTED WAY", "1 INVENTED WAY", "C/O INVENTED PERSON, 1 INVENTED WAY, BOYNTON BEACH, FL 33426"),
+        ("C/O INVENTED PERSON", "1 INVENTED WAY", "1 INVENTED WAY", "1 INVENTED WAY, BOYNTON BEACH, FL 33426 (a \"care of\" line is left out)"),
         ("INVENTED PLAZA", "1 INVENTED WAY", "1 INVENTED WAY", "INVENTED PLAZA, 1 INVENTED WAY, BOYNTON BEACH, FL 33426"),
         ("1 INVENTED WAY", "#400", "1 INVENTED WAY, #400", "1 INVENTED WAY, #400, BOYNTON BEACH, FL 33426"),
-        ("C/O", "INVENTED PERSON 12 INVENTED WAY", None, "C/O, INVENTED PERSON 12 INVENTED WAY, BOYNTON BEACH, FL 33426"),
-        ("1 INVENTED WAY C/O INVENTED", "PERSON 2ND FLOOR", None, "1 INVENTED WAY C/O INVENTED, PERSON 2ND FLOOR, BOYNTON BEACH, FL 33426"),
+        ("C/O", "INVENTED PERSON 12 INVENTED WAY", None, "BOYNTON BEACH, FL 33426 (a \"care of\" line is left out)"),
+        ("1 INVENTED WAY C/O INVENTED", "PERSON 2ND FLOOR", None, "BOYNTON BEACH, FL 33426 (a \"care of\" line is left out)"),
+        ("C/O INVENTED PERSON", "SUITE 4 PERSON", None, "BOYNTON BEACH, FL 33426 (a \"care of\" line is left out)"),
+        ("1 INVENTED WAY", "STE 4 C/O I PERSON", "1 INVENTED WAY", "1 INVENTED WAY, BOYNTON BEACH, FL 33426 (a \"care of\" line is left out)"),
+        ("C/O INVENTED PERSON", "ATTN I PERSON 7", None, "BOYNTON BEACH, FL 33426 (a \"care of\" line is left out)"),
         ("1 INVENTED WAY", "INVENTED PERSON 7", "1 INVENTED WAY", "1 INVENTED WAY, INVENTED PERSON 7, BOYNTON BEACH, FL 33426"),
         ("1 INVENTED WAY", "LOTTE PERSON 7", "1 INVENTED WAY", "1 INVENTED WAY, LOTTE PERSON 7, BOYNTON BEACH, FL 33426"),
         ("INVENTED TOWER", "SUITE 400", None, "INVENTED TOWER, SUITE 400, BOYNTON BEACH, FL 33426"),   # a suite alone is no street
-        ("1 INVENTED WAY", "ATTN: I PERSON 7", "1 INVENTED WAY", "1 INVENTED WAY, ATTN: I PERSON 7, BOYNTON BEACH, FL 33426"),
+        ("1 INVENTED WAY", "ATTN: I PERSON 7", "1 INVENTED WAY", "1 INVENTED WAY, BOYNTON BEACH, FL 33426 (a \"care of\" line is left out)"),
     ):
         two_lines = [replace(company, principal_address_1=first, principal_address_2=second) if company.document_number == fx.LIEN_COMPANY else company for company in fx.load_companies()]
         both = ReportBuilder(FakeReportBackend(two_lines, fx.load_flags(), fx.load_sources()), lambda: fx.BUILT_ON).build(fx.LIEN_COMPANY, None)
@@ -1016,6 +1024,8 @@ def test_an_address_match_states_the_house_number_the_street_words_compared_and_
     assert all(fact.citation == f"Florida Division of Corporations (Sunbiz) record, document number {fx.NO_FLAG_COMPANY}" for fact in matched)   # each cites the record
     assert [fact.text for fact in builder_module.address_matched(company, "8586", city_given=False)] == ["house number 8586", "street name OCEAN APT 305"]
     assert builder_module.address_matched(company, "", city_given=True) == ()
+    named = replace(company, principal_address_1="8586 PALM PKWY C/O I PERSON")      # found by someone who typed the name: the card doesn't repeat it (decision d80)
+    assert [fact.text for fact in builder_module.address_matched(named, "8586", city_given=False)] == ["house number 8586"]
 
 
 

@@ -20,7 +20,7 @@ A small trade contractor in Florida, such as an owner of an air conditioning com
 
 ## What it will not do
 
-- It never looks up a person, and it never shows a person's credit or history. A company's registered address is shown as the state has it, and that can be somebody's home (questions Q54 and Q140 in `docs/open_questions.md`).
+- It never looks up a person, and it never shows a person's credit or history. A company's registered address is shown as the state has it, without a "care of" line (decision d80), and that can be somebody's home (questions Q54 and Q140 in `docs/open_questions.md`).
 - It gives no score and no advice on whether to take a job.
 - It covers Florida only, until 10 users pay.
 - It doesn't lend, insure, collect or file liens.

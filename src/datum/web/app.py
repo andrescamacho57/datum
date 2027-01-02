@@ -103,7 +103,7 @@ from datum.models import BusinessHere, CompanyAtLocation, Difference, Fact, Iden
 from datum.last_step import Reordered, last_step
 from datum.location_page import companies_for
 from datum.places import AtAddress, Found, PlacesBackend, Site, another_on_second_line, companies_of, label_group, on_second_line, only_fit, place_compared, place_that_fits, sites_at, stands_alone, what_fits, with_sites, without_inactive
-from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, about_beside, about_company, address_candidate_for_page, address_counts, businesses_here, candidate_for_page, chosen_locations, company_fact, has_zip, left_out_counts, location_in_front, place_fact, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_other_zip, with_reasons, zip_at_address
+from datum.report_builder import CompanyNotFound, ReportBackend, ReportBuilder, about_beside, about_company, address_candidate_for_page, address_counts, businesses_here, candidate_for_page, chosen_locations, company_fact, has_care_of, has_zip, left_out_counts, location_in_front, place_fact, registration_fact, site_for_page, sites_in_report, with_difference, with_licenses, with_locations, with_other_zip, with_reasons, zip_at_address
 from datum.roads import road_out_of_name
 from datum.search import AddressMatches, Candidate as SearchCandidate, Company, SearchBackend, address_after_no_name, address_search, companies_that_go_by, everyone_by_that_name, evidence, has_zip_code, listed_only, match_level, name_or_zip_code, search_kind, search_pool, shortlist, trade_name_evidence
 from datum.web import limits, site_text
@@ -716,7 +716,7 @@ def create_app(access_code: str, extract: Callable[[str], dict], open_backends: 
                 named = (registration_fact(trade, wording.LOCATION_WHY_TRADE_NAME.format(name=trade.trade_name)),) if trade else ()
                 on_record, own = {record.zip5 for record in site.records if record.zip5}, shown.line.zip5
                 other_zip = own and on_record and own not in on_record
-                gave = wording.LOCATION_WHY_ADDRESS_ZIP.format(street=wording.title_case(shown.line.street), zip_code=own) if other_zip else wording.LOCATION_WHY_ADDRESS
+                gave = wording.LOCATION_WHY_ADDRESS_ZIP.format(street=wording.THIS_STREET if has_care_of(company) else wording.title_case(shown.line.street), zip_code=own) if other_zip else wording.LOCATION_WHY_ADDRESS
                 return (company_fact(company, gave), *named)
 
             pages = {}
