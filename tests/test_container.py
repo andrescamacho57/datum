@@ -241,19 +241,23 @@ def test_the_refresh_image_holds_the_source_and_its_own_short_list_of_packages()
         "FROM python:3.12-slim",
         "ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/app/src",   # no secret, and no setting beside these three
         "WORKDIR /app",
+        "ADD --checksum=sha256:f6effdfb84bc94348ff7295cd73b64530468571659f1a99ad2a85dc05886769d "
+        "https://public.cdn.getdbt.com/fs/cli/fs-v2.0.12-x86_64-unknown-linux-gnu.tar.gz /tmp/dbt.tar.gz",     # one file, known by its sum
+        "RUN tar -xzf /tmp/dbt.tar.gz -C /usr/local/bin dbt && rm /tmp/dbt.tar.gz",
         "COPY requirements-refresh.txt .",
         "RUN pip install --no-cache-dir -r requirements-refresh.txt",
+        "RUN useradd --system --create-home datum",
         "COPY src/ src/",
-        "RUN useradd --system --no-create-home datum",
+        "COPY --chown=datum pipeline/ pipeline/",
         "USER datum",                                                     # not root when the program runs
-        'CMD ["python", "-m", "datum.source_visit"]',
+        'CMD ["python", "-m", "datum.nightly", "look"]',                  # the one that changes nothing
     ]
     refresh = pins(ROOT / "requirements-refresh.txt")
     assert set(refresh) <= set(pins(ROOT / "requirements.txt"))           # a version is chosen in one place only
     assert [line for line in (ROOT / "requirements-refresh.txt").read_text().splitlines() if not line.startswith("#")] == refresh
 
 
-def test_the_visit_needs_no_package_that_its_image_lacks():
+def test_the_night_needs_no_package_that_its_image_lacks():
     """Starts the program's imports in a fresh Python that refuses every installed package the refresh image does not list."""
     listed = {pin.split("==")[0].lower() for pin in pins(ROOT / "requirements-refresh.txt")}
     code = f"""
@@ -265,7 +269,7 @@ class OnlyListed:
         if any(owner.lower() not in {listed!r} for owner in owners.get(name, ())):
             raise ModuleNotFoundError(name)
 sys.meta_path.insert(0, OnlyListed())
-import datum.source_visit
+import datum.nightly, datum.source_visit, snowflake.connector
 """
     done = subprocess.run([sys.executable, "-c", code], env={**os.environ, "PYTHONPATH": str(ROOT / "src")}, capture_output=True, text=True)
     assert done.returncode == 0, done.stderr

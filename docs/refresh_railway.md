@@ -1,6 +1,11 @@
 # The refresh programs on Railway
 
-The nightly refresh (decision d39 in `docs/decisions.json`) will run on Railway, beside the app. This page says how its service is set up. It holds one program so far, the test visit, which asks each publisher for the names of its newest files and downloads none of them (`src/datum/source_visit.py`). ✅ The service was set up this way on Dec 24, 2026, and ran twice that afternoon, both times by hand and from the branch of the pull request that wrote this page. It then ran by itself at 3 AM Eastern on five nights, Dec 25, 26, 29, 30 and 31, and its schedule was removed after the last of them. It starts again only when somebody starts it. [What the visits found](#what-the-visits-found) holds the result.
+The nightly refresh (decision d39 in `docs/decisions.json`) will run on Railway, beside the app. This page says how its service is set up. It holds two programs:
+
+- **The night itself**, `python -m datum.nightly`. With `look` it checks that it can get into Snowflake and lists the new files, and it changes nothing. With `run` it loads the new files, and then builds and tests the tables. The image starts with `look`, and nothing starts `run` by itself yet.
+- **The test visit**, `python -m datum.source_visit`. It asks each publisher for the names of its newest files and downloads none of them. To run it, set **Settings** > **Deploy** > **Custom Start Command** to `python -m datum.source_visit`, and empty the field afterwards. The sections on what the visit answers, what it found and what it costs are about this one.
+
+✅ The service was set up this way on Dec 24, 2026, and ran twice that afternoon, both times by hand and from the branch of the pull request that wrote this page. It then ran by itself at 3 AM Eastern on five nights, Dec 25, 26, 29, 30 and 31, and its schedule was removed after the last of them. It starts again only when somebody starts it. [What the visits found](#what-the-visits-found) holds the result.
 
 Marks: ✅ read on Railway's own page (linked), 🟡 not stated there, or an estimate.
 
@@ -20,7 +25,7 @@ In the Railway project that holds the app, on https://railway.com/dashboard:
 1. **+ Add**, type `empty`, and choose **Empty Service**. Name it `refresh`. An empty service builds nothing while its settings are still wrong.
 2. **Settings** > **Deploy** > **Cron Schedule** > **Custom**: `0 8 * * 2-6`, which is 3 AM Eastern in winter from Tuesday to Saturday, because Railway counts in UTC ✅ (https://docs.railway.com/reference/cron-jobs). The page then shows the restart policy as **Never** and says "Services with a cron schedule do not have a restart policy" ✅.
 3. **Settings** > **Scale** > **Regions**: **US East**, where the app and the database are. Railway had chosen Amsterdam.
-4. **Settings** > **Source** > **Connect Repo**: `andrescamacho57/datum`, branch `main`. Then select **Disable** beside "Auto deploys when pushed to GitHub". Each release of this service is reported to GitHub as if it were the app's, and it would start or cancel the app's live check. Choosing another branch later can turn the switch on again ✅. It was also on again on Dec 25, 2026, after the last change of branch had left it off, and nobody here knows why. So also fill in **Settings** > **Build** > **Watch Paths** with four files: `/Dockerfile.refresh`, `/requirements-refresh.txt`, `/src/datum/source_visit.py` and `/src/datum/sunbiz_flr.py`. Railway then skips every merge that changes none of them, and says "No changes to watched files" ✅.
+4. **Settings** > **Source** > **Connect Repo**: `andrescamacho57/datum`, branch `main`. Then select **Disable** beside "Auto deploys when pushed to GitHub". Each release of this service is reported to GitHub as if it were the app's, and it would start or cancel the app's live check. Choosing another branch later can turn the switch on again ✅. It was also on again on Dec 25, 2026, after the last change of branch had left it off, and nobody here knows why. So also fill in **Settings** > **Build** > **Watch Paths** with four files: `/Dockerfile.refresh`, `/requirements-refresh.txt`, `/src/datum/source_visit.py` and `/src/datum/sunbiz_flr.py`. (The night's programs and `pipeline/` are left out on purpose: each release of the service starts its program once, so a person deploys it after such a change.) Railway then skips every merge that changes none of them, and says "No changes to watched files" ✅.
 5. **Settings** > **Build** > **Dockerfile Path**: `/Dockerfile.refresh`. The field shows once Railway has found a Dockerfile, which can take a first deploy.
 6. Leave the health check path empty, and make no domain. The program answers nobody. The test visit needs no variable. The refresh needs the two of [its own login](#the-refreshs-own-login-to-snowflake).
 7. **Deploy**. When the button stays grey, reload the page.
@@ -29,11 +34,11 @@ In the Railway project that holds the app, on https://railway.com/dashboard:
 
 The program also uses `fdacs.py`, `http_fetch.py`, `sunbiz_cor.py`, `sunbiz_fic.py` and `tax_roll.py`, which are not among the watch paths, so a merge that changes one of them leaves the old code running here. After such a change, deploy the service again by hand: the menu (⋮) of the newest deployment, and there the choice that takes the newest commit 🟡.
 
-**Done when** a run's log starts with `Visit of` and ends with `Every publisher answered.`, or names the publisher that did not. A run has exactly one line that starts with `Visit of`.
+**Done when** the log of a run ends with `Night done: everything is in order.` Without the two variables of the login it ends with `NIGHT FAILED`. A run of the test visit starts with `Visit of`, in exactly one line, and ends with `Every publisher answered.`, or names the publisher that did not.
 
-Let it run for five nights, and then remove the schedule: **Settings** > **Deploy** > **Cron Schedule** > **No schedule**, and **Deploy**. By then the hours are known, and the publishers are not asked for nothing. That deploy runs the program once more. The nightly refresh gets a schedule of its own when it is built.
+The test visit ran for five nights, and then the schedule was removed: **Settings** > **Deploy** > **Cron Schedule** > **No schedule**, and **Deploy**. By then the hours were known, and the publishers should not be asked for nothing. Such a deploy runs the program once more. The nightly refresh gets a schedule of its own when it is built.
 
-Railway skips a run when the one before it is still going ✅, so the program has to end by itself. It gives each publisher five minutes at most, which makes about 20 minutes the longest run.
+Railway skips a run when the one before it is still going ✅, so each program has to end by itself. The visit gives each publisher five minutes at most, which makes about 20 minutes the longest run. The night stops loading after 45 minutes, and each build after 45 minutes.
 
 ## The refresh's own login to Snowflake
 
@@ -51,6 +56,8 @@ The nightly refresh loads files into Snowflake and builds tables there, so it ne
 Not done: Snowflake can also refuse a key that comes from another address than Railway's. That needs an address on Railway that stays the same, which the service does not have yet.
 
 ## How a run ends
+
+The night's log ends with `Night done` or with `NIGHT FAILED` and the names of what failed, and the program ends without an error both times, for the reason below. So the log says how a night went, and Railway's own mark does not.
 
 A publisher that does not answer is a result, so the program ends without an error and the log names the publisher. Railway tells GitHub about a run that ends with an error as if a release had failed. The first run did that, and the live check raised a false alarm about the web app (issue 166). The second run had the same publisher missing and ended without an error, and GitHub got no new status ✅.
 
