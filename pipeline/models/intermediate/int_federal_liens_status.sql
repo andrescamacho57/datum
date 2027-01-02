@@ -60,7 +60,7 @@ with filing_rows as (
     from {{ ref('stg_sunbiz__flr_filings') }}
     qualify row_number() over (
         partition by filing_doc_number
-        order by published_on desc, loaded_at desc
+        order by {{ newest_state_file_first() }}
     ) = 1
 ),
 
@@ -107,7 +107,7 @@ lien_events as (
     where action_code in ('COR', 'COD')
     qualify row_number() over (
         partition by filing_doc_number, event_doc_number, action_code
-        order by published_on, loaded_at
+        order by published_on, iff(source_kind = 'quarterly', 0, 1), loaded_at
     ) = 1
 ),
 
@@ -237,12 +237,12 @@ odd_party_rows as (
     select distinct f.filing_doc_number
     from filing_rows as f
     inner join (
-        select filing_doc_number, published_on from {{ ref('stg_sunbiz__flr_debtors') }} where filing_status = 'C'
+        select filing_doc_number, source_kind, published_on from {{ ref('stg_sunbiz__flr_debtors') }} where filing_status = 'C'
         union all
-        select filing_doc_number, published_on from {{ ref('stg_sunbiz__flr_secured') }} where filing_status = 'C'
+        select filing_doc_number, source_kind, published_on from {{ ref('stg_sunbiz__flr_secured') }} where filing_status = 'C'
     ) as p
         on  p.filing_doc_number = f.filing_doc_number
-        and p.published_on >= f.published_on
+        and not {{ state_file_is_older('p', 'f') }}
 ),
 
 reasons as (
