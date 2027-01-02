@@ -91,7 +91,14 @@ A publisher that does not answer is a result, so the program ends without an err
 - Trade name events: none for the same days, and none since Dec 20. The registrations went on to Dec 30, so a new trade name can be known here while its cancellation is not.
 - Federal tax liens: five files between Nov 9 and Dec 9, and none since.
 
-So one missing file is not an error, and a folder that stays silent is worth an alarm. The refresh needs a limit for each kind of file, in days without a new one.
+The liens are stricter: on each of the nine days that had any lien file, Oct 19 to Dec 9, all four kinds were there, an empty one when there was nothing, and every one of the 559 liens had its debtor in the same day's files ✅. So a lien day with a kind missing stops the liens there: the refresh loads the days before it, says which file is missing, and tries again the next night.
+
+**When the log keeps naming a file**, a person has to look, and the rows we loaded stay meanwhile. Two cases are new, and neither has happened yet:
+
+- *A lien file never comes.* The liens keep the day they were covered through. Ask the state's Division of Corporations whether it exists. When it never will, that day needs an exception in `compare` in `src/datum/refresh.py`, with a test.
+- *The state changed a file we had loaded.* Don't delete its rows to load it again: the new file can be cut off, or wait behind another problem, and then the good rows are gone. Replacing a loaded file is a piece of work of its own, and no program does it yet.
+
+For the other sources one missing file is not an error, and a folder that stays silent is worth an alarm. The refresh needs a limit for each kind of file, in days without a new one.
 
 The full lists on the server on Dec 31 were still the ones of October.
 
