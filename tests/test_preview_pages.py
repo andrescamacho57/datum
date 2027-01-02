@@ -125,3 +125,14 @@ def test_a_cut_word_a_second_row_and_a_band_that_stops_short_are_problems_and_th
     assert found(short=[".land"]) == ["01_home.png: this stops short of an edge of the window: .land"]
     widths = preview_pages.WIDTHS
     assert min(widths) <= 240 and any(640 <= width < 888 for width in widths) and max(widths) > 1120   # the home page's header and landscape stood in a column 1,120 pixels wide
+
+
+def test_only_a_report_with_a_list_of_locations_may_print_on_three_sheets():
+    """The exception never matched, because the measured name ends in .pdf and the check looked for "_locations" at its end (ChatGPT's finding N02, Jan 2, 2027)."""
+    def found(name: str, sheets: int) -> list[str]:
+        return preview_pages.problems({"outside_requests": [], "pages": {}, "search_button": {}, "sheets": {f"{name}.pdf": sheets}})
+
+    assert set(preview_pages.THREE_SHEETS) <= set(EXPECTED)
+    for name in preview_pages.THREE_SHEETS:
+        assert found(name, 3) == [] and found(name, 4) == [f"{name}.pdf: the report prints on 4 sheets of paper"]
+    assert found("12_report_federal_lien", 2) == [] and found("12_report_federal_lien", 3) == ["12_report_federal_lien.pdf: the report prints on 3 sheets of paper"]

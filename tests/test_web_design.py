@@ -770,3 +770,10 @@ def test_a_license_link_keeps_its_tap_height_and_a_licenses_source_stands_on_its
     rules = {selector.strip(): body for selector, body in re.findall(r"([^{}]+?)\s*\{([^{}]*)\}", screen)}
     assert "padding-block: 0.6rem" in rules[".licenses a, .license a"] and "display: inline-block" in rules[".licenses a, .license a"]
     assert "display: block" in rules[".licenses .registration"]
+
+
+def test_paper_prints_nothing_that_only_a_screen_can_use():
+    """The links to the terms and the room around a link for a thumb pushed the end of five reports onto a third sheet (Jan 2, 2027)."""
+    paper = without_comments(CSS).split("@media print")[1]
+    hidden = next(rule for rule in re.findall(r"([^{}]+)\{ display: none; \}", paper) if ".site-footer" in rule)
+    assert ".colophon" in hidden and re.search(r"\.source a, \.source \.as-link, td a, td \.as-link, \.checked a, \.checked \.as-link[^{}]*\{ min-height: 0; padding-block: 0; \}", paper)
