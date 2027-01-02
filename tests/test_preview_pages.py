@@ -28,7 +28,7 @@ EXPECTED = {
     "05_address_results": 200, "06_address_only_inactive": 200, "07_address_too_many": 200, "08_address_not_found": 200,
     "09_ask_for_more": 200, "09b_license_number": 200, "10_search_unavailable": 503, "11_not_found": 404,
     "12_report_federal_lien": 200, "13_report_inactive_license": 200, "14_report_inactive_company": 200,
-    "15_report_new_company": 200, "16_report_no_flags": 200, "17_report_from_shortlist": 200, "17b_report_with_locations": 200, "17c_report_another_street": 200, "18_report_possible_match": 200,
+    "15_report_new_company": 200, "15b_report_new_company_dated_ahead": 200, "16_report_no_flags": 200, "17_report_from_shortlist": 200, "17b_report_with_locations": 200, "17c_report_another_street": 200, "18_report_possible_match": 200,
     "19_terms": 200, "20_privacy": 200,
     "21_shortlist_locations": 200, "21b_shortlist_which_one": 200, "21c_report_the_one_picked": 200, "21d_shortlist_some_nearby": 200, "22_shortlist_no_place": 200, "23_address_with_a_unit": 200, "23b_address_with_locations_only": 200, "24_locations_without_a_company": 200, "26_chain_box": 200, "27_brand_box": 200, "28_location": 200, "29_location_open": 200,   # leg N2
     "25_matching": 200,
@@ -89,6 +89,7 @@ def test_each_state_shows_the_thing_it_is_named_for():
     assert "Florida DBPR license" in text["13_report_inactive_license"]
     assert "Inactive, on record since" in text["14_report_inactive_company"]
     assert "New company" in text["15_report_new_company"]
+    assert "new company. The state lists Jan 1, 2027 as its date." in text["15b_report_new_company_dated_ahead"]
     assert "No flags found in the sources checked." in text["16_report_no_flags"]
     assert "The street may be different." in text["17c_report_another_street"]
     assert "chosen by the user from a shortlist." in text["17_report_from_shortlist"]

@@ -89,14 +89,47 @@ def test_a_company_on_record_within_twelve_months_is_flagged_as_new_and_one_outs
     for on_record, flagged in (
         (date(2025, 11, 24), True),                                       # exactly twelve months before the report: still within them
         (date(2025, 11, 23), False),                                      # one day more than twelve months
-        (fx.BUILT_ON, True),                                              # filed the day the report is built
-        (fx.BUILT_ON + timedelta(days=1), False),                         # a date in the future is not "within 12 months"
+        (fx.BUILT_ON, True),                                              # dated the day the report is built
+        (fx.BUILT_ON + timedelta(days=1), True),                          # still ahead, and the company is new all the same (decision d78)
+        (company.published_on + timedelta(days=90), True),                # the furthest day ahead a filer may pick
+        (company.published_on + timedelta(days=91), False),               # further than that it is a slip, which says nothing about its age
         (None, False),                                                    # no date on record: nothing is assumed
     ):
         backend = FakeReportBackend([replace(company, file_date=on_record)], [], fx.load_sources())
         flags = ReportBuilder(backend, today=lambda: fx.BUILT_ON).build(fx.NEW_COMPANY, None).flags
         assert [flag.flag_type for flag in flags] == (["new_company"] if flagged else []), on_record
     assert one_year_before(date(2024, 2, 29)) == date(2023, 2, 28)        # the year before a leap day has no Feb 29
+
+
+def test_a_date_later_than_the_states_own_file_is_given_as_the_states_and_never_as_since():
+    # Decision d78. ChatGPT's review of Jan 2, 2027 (I04): a company in the file of Oct 7 was "on record since Jan 1, 2027".
+    base = next(c for c in fx.load_companies() if c.document_number == fx.NEW_COMPANY)
+    assert base.published_on == date(2026, 10, 7)
+
+    def read(built_on, **change):
+        report = ReportBuilder(FakeReportBackend([replace(base, **change)], [], fx.load_sources()), today=lambda: built_on).build(fx.NEW_COMPANY, None)
+        return report.glance[0].fact.text, report.headline[1].text, [(flag.title, flag.fact.text, flag.caveat) for flag in report.flags], render_markdown(report)
+
+    llc = "Florida limited liability company (LLC)"
+    for built_on in (date(2026, 11, 24), date(2026, 12, 31), date(2027, 1, 1), date(2027, 1, 2), date(2028, 1, 1)):   # the day itself changes nothing
+        glance_text, summary, flags, page = read(built_on, file_date=date(2027, 1, 1))
+        assert glance_text == "Active, new company. The state lists Jan 1, 2027 as its date."
+        assert summary == f"{llc}. The state lists Jan 1, 2027 as its date."
+        assert flags == [("New company", "The state lists 2027-01-01 as its date", "May be an effective date")]
+        assert "since 20" not in page and "in the future" not in page
+    glance_text, _, flags, page = read(date(2028, 1, 2), file_date=date(2027, 1, 1))                   # no longer new, and still never "since"
+    assert (glance_text, flags) == ("Active. The state lists Jan 1, 2027 as its date.", []) and "since 20" not in page
+
+    glance_text, _, flags, page = read(date(2026, 12, 31), file_date=date(2027, 1, 1), filing_type="FORL")   # formed elsewhere (d43)
+    assert glance_text == "Active, newly registered in Florida. The state lists Jan 1, 2027 as its date."
+    assert [flag[:2] for flag in flags] == [("Newly registered in Florida", "The state lists 2027-01-01 as the date of its Florida record")]
+    assert "may be older" in flags[0][2] and "new company" not in page.lower()
+
+    slip = date(2027, 1, 6)                                                                            # 91 days after the file
+    assert read(date(2027, 1, 5), file_date=slip)[0] == "Active, with a date on record in 2027, which is in the future"
+    assert read(date(2027, 1, 6), file_date=slip)[0] == "Active. The state lists Jan 6, 2027 as its date."
+    assert read(date(2027, 1, 6), file_date=slip)[2] == []
+    assert read(date(2026, 11, 24), file_date=date(2026, 10, 7))[0] == "Active, on record since Oct 7, 2026"   # dated the day of the file: as before
 
 
 @pytest.mark.parametrize("filing_type", ["FORP", "FORL", "FORNP", "FORLP"])
@@ -825,8 +858,9 @@ def test_the_summary_says_a_gap_in_the_record_and_never_fills_it_in():
     assert summary_of(replace(base, file_date=date(2120, 1, 1))).endswith("with a date on record in 2120, which is in the future.")   # not "on record since 2120"
     # "The future" is measured from the day the report is BUILT, which the builder is told, and not from the machine's clock. The day
     # after fx.BUILT_ON is Nov 25, 2026, which for the machine is today or earlier, so this fails if the builder asks the clock.
-    assert summary_of(replace(base, file_date=fx.BUILT_ON + timedelta(days=1))).endswith("with a date on record in 2026, which is in the future.")
-    assert summary_of(replace(base, file_date=fx.BUILT_ON)).endswith("on record since 2026.")   # the day itself is not the future
+    early = replace(base, published_on=date(2026, 8, 1))                   # more than 90 days before, so no filer can have picked the day (decision d78)
+    assert summary_of(replace(early, file_date=fx.BUILT_ON + timedelta(days=1))).endswith("with a date on record in 2026, which is in the future.")
+    assert summary_of(replace(early, file_date=fx.BUILT_ON)).endswith("The state lists Nov 24, 2026 as its date.")   # the day itself is not the future
     assert "None" not in gaps and "None" not in summary_of(replace(base, status_code=None, filing_type=None, file_date=None))
 
 
