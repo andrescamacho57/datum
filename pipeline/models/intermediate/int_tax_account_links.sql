@@ -12,8 +12,11 @@
 -- ruling R37: CINEMARK DURBIN PARK AND XD begins with the name of CINEMARK USA,
 -- INC., and its tax mail goes to that company's head office.
 --
--- No names (ruling R4). Columns are those of every link model. party_seq is
--- always 1, and source_date is the day the owner's name stands for.
+-- No names (ruling R4). Columns are those of every link model, and two more.
+-- party_seq is always 1, and source_date is the day the owner's name stands for.
+-- newer_company_on and bigger_company_on are days from which a match by ruling
+-- R31 may not stand any more, because of a newer company (ruling R46).
+-- int_food_permit_links asks for them. A match by ruling R37 has neither.
 --
 -- Grain: one row per account per candidate company.
 -- Becomes the table DATUM.DEV_INTERMEDIATE.INT_TAX_ACCOUNT_LINKS.
@@ -48,12 +51,12 @@ head_offices as (
     select
         document_number,
         file_date,
+        {{ formed_on() }}                            as formed_on,
         {{ exact_street('principal_address_1') }}    as street_key,
         {{ unit_of_street('principal_address_1') }}  as unit,
         left(trim(principal_zip), 5)                 as zip5,
         regexp_replace(regexp_replace(name_key, '^THE ', ''),
-            '( ((OF )?(USA|U S A|US|U S|NORTH AMERICA|AMERICA|FLORIDA|FLA|FL)|{{ legal_suffixes() }}))+$', '') as brand,
-        count(*) over (partition by brand)           as companies_of_the_brand
+            '( ((OF )?(USA|U S A|US|U S|NORTH AMERICA|AMERICA|FLORIDA|FLA|FL)|{{ legal_suffixes() }}))+$', '') as brand
     from {{ ref('entity_lookup') }}
     where status_code = 'A'
 ),
@@ -69,7 +72,8 @@ without_a_company as (
         a.is_mailed_outside_florida
     from accounts as a
     cross join (select array_agg(given_name) as given_names from {{ ref('given_names') }}) as g
-    left join by_legal_name as n on n.record_id = a.record_id
+    -- A company formed after the roll's day says nothing (ruling R46).
+    left join (select distinct record_id from by_legal_name where not is_too_young) as n on n.record_id = a.record_id
     where n.record_id is null
       and {{ is_a_store_name('a.owner_name', 'a.written_key', 'a.name_may_be_cut', 'g.given_names') }}
 ),
@@ -78,10 +82,10 @@ at_the_head_office as (
     -- Ruling R37. The longest brand speaks for the account.
     select
         a.record_id,
+        a.record_date,
         a.written_words,
         h.document_number,
-        h.brand,
-        h.companies_of_the_brand
+        h.brand
     from without_a_company as a
     inner join head_offices as h
         on  h.street_key = a.mail_street_key
@@ -99,6 +103,15 @@ at_the_head_office as (
     qualify rank() over (partition by a.record_id order by length(h.brand) desc) = 1
 ),
 
+brand_namesakes as (
+    -- A second active company of the brand leaves the account open: WAWA, INC. has
+    -- the head office, and WAWA FLORIDA, LLC runs the stores.
+    select distinct a.record_id
+    from at_the_head_office as a
+    inner join head_offices as h on h.brand = a.brand and h.document_number <> a.document_number
+    where {{ existed_by('h.formed_on', 'a.record_date') }}
+),
+
 longer_brands as (
     -- HAZEL GRILL EXPRESS OCALA can be HAZEL GRILL EXPRESS LLC, wherever that is.
     select distinct a.record_id
@@ -107,24 +120,28 @@ longer_brands as (
         on  split_part(h.brand, ' ', 1) = split_part(a.written_words, ' ', 1)
         and startswith(a.written_words, h.brand || ' ')
         and length(h.brand) > length(a.brand)
+    where {{ existed_by('h.formed_on', 'a.record_date') }}
 ),
 
 by_tax_mail as (
-    -- A second active company of the brand leaves the account open too: WAWA, INC.
-    -- has the head office, and WAWA FLORIDA, LLC runs the stores.
     select
         a.record_id,
         a.document_number,
-        a.companies_of_the_brand = 1 and l.record_id is null as is_confirmed,
+        n.record_id is null and l.record_id is null  as is_confirmed,
         iff(is_confirmed, 'brand_tax_mail', 'several_companies') as link_reason
     from at_the_head_office as a
+    left join brand_namesakes as n on n.record_id = a.record_id
     left join longer_brands as l on l.record_id = a.record_id
 ),
 
 linked as (
-    select record_id, document_number, is_confirmed, link_reason from by_legal_name
+    -- A join and not "record_id not in (...)": with that, Snowflake planned for 15 minutes and never ran (Jan 1, 2027)
+    select b.record_id, b.document_number, b.is_confirmed, b.link_reason, b.newer_company_on, b.bigger_company_on
+    from by_legal_name as b
+    left join (select distinct record_id from by_tax_mail) as t on t.record_id = b.record_id
+    where not b.is_too_young or t.record_id is null
     union all
-    select record_id, document_number, is_confirmed, link_reason from by_tax_mail
+    select record_id, document_number, is_confirmed, link_reason, null, null from by_tax_mail
 )
 
 select
@@ -134,6 +151,8 @@ select
     case when c.document_number is null then 'NO_MATCH' when c.is_confirmed then 'CONFIRMED' else 'AMBIGUOUS' end as link_status,
     case when c.is_confirmed then c.link_reason end  as matched_on,
     coalesce(c.link_reason, 'no_company_with_this_name') as link_reason,
-    a.record_date                                    as source_date
+    a.record_date                                    as source_date,
+    c.newer_company_on,
+    c.bigger_company_on
 from accounts as a
 left join linked as c on c.record_id = a.record_id
