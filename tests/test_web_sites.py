@@ -1593,6 +1593,15 @@ def test_no_page_and_no_report_says_that_a_name_found_nobody_when_that_search_wa
     assert broken.status_code == 503 and "No company" not in broken.text and "/company/" not in broken.text
 
 
+def test_a_name_whose_road_could_not_be_looked_up_was_not_searched_whole(monkeypatch):
+    def broken(*asked):
+        raise LookupError("a question took too long")
+    monkeypatch.setattr(FakeBackend, "nearest", lambda *asked: [])
+    monkeypatch.setattr("datum.web.app.road_out_of_name", broken)
+    page = page_for([], business_name="Zzqx")
+    assert page.status_code == 503 and "No company" not in page.text
+
+
 class AddressReadFails(FakePlaces):
     """Only the read of the locations at an address fails. The one by name works."""
 
