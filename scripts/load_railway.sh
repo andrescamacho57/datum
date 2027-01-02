@@ -17,7 +17,7 @@
 #   1. checks that the first argument is "-" or a postgres:// or postgresql:// address, and that the second, when there is one, is --only-name-lookup
 #   2. refuses an address whose options could weaken the connection: an sslmode other than require, verify-ca or
 #      verify-full, a channel_binding other than require, or any percent-encoded option, which could hide either
-#   3. checks the exported files are where the loader reads them, data/export/ (not with --only-name-lookup), and sets PGSSLMODE=require and
+#   3. checks the exported files are where the loader reads them, data/export/ or the folder that DATUM_LOAD_EXPORT_DIR names (not with --only-name-lookup), and sets PGSSLMODE=require and
 #      PGCHANNELBINDING=require, which the Postgres driver uses when the address names neither. Channel binding ties
 #      the login to the connection the Mac actually made, so a machine in the middle cannot relay it
 #   4. turns on the pg_trgm extension in the target database. The name search needs it, and the
@@ -31,7 +31,7 @@
 set -uo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-# The overrides exist for tests/test_load_railway.py, which runs this script offline with stand-ins.
+# DATUM_LOAD_PYTHON exists for tests/test_load_railway.py, which runs this script offline with a stand-in.
 python="${DATUM_LOAD_PYTHON:-$root/.venv/bin/python}"
 export_dir="${DATUM_LOAD_EXPORT_DIR:-$root/data/export}"
 
@@ -74,6 +74,7 @@ if [ "$only" != "--only-name-lookup" ] && { [ ! -d "$export_dir" ] || [ -z "$(ls
 fi
 
 export PGSSLMODE=require PGCHANNELBINDING=require   # the driver's defaults; a stronger sslmode in the address wins
+export DATUM_LOAD_EXPORT_DIR="$export_dir"          # so the loader reads the folder that was checked above, and no other
 export DATUM_PG_DSN="$target"               # from here on the address travels only in the environment, never as an argument
 
 echo "Step 1 of 2: turning on pg_trgm in the target database."

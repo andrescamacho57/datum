@@ -21,7 +21,7 @@ def stand_ins(tmp_path):
     """A python that records its arguments and DATUM_PG_DSN, and a folder of exported files."""
     record = tmp_path / "record.txt"
     stub = tmp_path / "python"
-    stub.write_text(f'#!/usr/bin/env bash\necho "python $(printf \'%s \' "$@" | tr \'\\n\' \' \') DSN=${{DATUM_PG_DSN:-}} SSL=${{PGSSLMODE:-}} CB=${{PGCHANNELBINDING:-}}" >> "{record}"\n'
+    stub.write_text(f'#!/usr/bin/env bash\necho "python $(printf \'%s \' "$@" | tr \'\\n\' \' \') DSN=${{DATUM_PG_DSN:-}} SSL=${{PGSSLMODE:-}} CB=${{PGCHANNELBINDING:-}} FROM=${{DATUM_LOAD_EXPORT_DIR:-}}" >> "{record}"\n'
                     'case "$1" in -c) exit "${FAIL_EXTENSION:-0}" ;; *) exit "${FAIL_LOADER:-0}" ;; esac\n')
     stub.chmod(0o755)
     export = tmp_path / "export" / "company_search"
@@ -51,7 +51,7 @@ def test_it_turns_on_pg_trgm_then_runs_the_loader_with_the_address_only_in_the_e
     for call in calls:                                                    # never an argument: only the environment holds it
         arguments, rest = call.split(" DSN=")
         assert "not-a-real-password" not in arguments
-        assert rest == TARGET + " SSL=require CB=require"                 # encrypted, and the login bound to that connection
+        assert rest == f"{TARGET} SSL=require CB=require FROM={env['DATUM_LOAD_EXPORT_DIR']}"                 # encrypted, and the login bound to that connection
     assert "not-a-real-password" not in done.stdout + done.stderr         # the address is never printed
 
 
@@ -62,7 +62,7 @@ def test_an_address_that_allows_no_encryption_loads_nothing_and_a_strong_one_is_
         done = run(env, "-", typed=f"{TARGET}?{weak}\n")                 # each could allow an unencrypted or relayed connection
         assert done.returncode == 2 and "could allow an unencrypted or relayed connection" in done.stderr and not record.exists()
     assert run(env, "-", typed=TARGET + "?sslmode=verify-full\n").returncode == 0
-    assert calls_of(record)[0].endswith("DSN=" + TARGET + "?sslmode=verify-full SSL=require CB=require")
+    assert calls_of(record)[0].endswith("DSN=" + TARGET + "?sslmode=verify-full SSL=require CB=require FROM=" + env["DATUM_LOAD_EXPORT_DIR"])
 
 
 @pytest.mark.parametrize("args, typed", [((), None), ((TARGET, "extra"), None), (("dbname=datum_dev",), None),

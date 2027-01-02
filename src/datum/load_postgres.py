@@ -865,19 +865,21 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.only_licenses and args.only_name_lookup:               # each does one thing alone: both together are two runs, or a full load's job
         parser.error("give one of --only-licenses and --only-name-lookup, not both")
+    export_dir = Path(os.environ.get("DATUM_LOAD_EXPORT_DIR") or EXPORT_DIR)   # scripts/load_railway.sh hands over the folder it checked
     import psycopg                                                 # imported here so the tests, which never open a database, don't need the driver loaded
     with psycopg.connect(os.environ.get("DATUM_PG_DSN", DEFAULT_DSN), autocommit=True) as conn:
         try:
             if args.only_name_lookup:
                 result = load_name_lookup_only(conn)
             elif args.only_licenses:
-                result = load_licenses_only(conn)
+                result = load_licenses_only(conn, export_dir)
             else:
-                result = load(conn)
+                result = load(conn, export_dir)
         except ExportError as error:
             print(f"NOT LOADED: {error}")                          # said of the tables the message names
             return 1
         if result["loaded"]:                                       # empty when only the lookup tables were built
+            print(f"read from {export_dir}")
             print(f"{'table':<26}{'Snowflake exported':>20}{'Postgres loaded':>18}")
         for name in result["loaded"]:                              # every exported table of a full load, or the one table of a load of one alone
             print(f"{name:<26}{result['expected'][name]:>20,}{result['loaded'][name]:>18,}")

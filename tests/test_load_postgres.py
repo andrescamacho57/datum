@@ -20,6 +20,7 @@ import gzip                                 # the export is gzip-compressed
 import io                                   # turns bytes into a text stream for the csv module
 import re                                   # runs the zip code's pattern, taken out of the table's CHECK
 import sqlite3                              # an in-memory database, to run the same-companies check for real
+from pathlib import Path                    # the folder that the loader is told to read
 
 import pytest                               # the test runner; pytest.raises checks that an error IS raised
 
@@ -621,8 +622,8 @@ def test_a_flag_runs_its_own_load_and_no_flag_runs_the_full_load(monkeypatch):
     ran = []
 
     def stand_in(name):
-        def run(conn, *rest):
-            ran.append(name)
+        def run(conn, *folder):
+            ran.append((name, *folder))
             raise ExportError("stopped by the test")                      # so main() goes no further than the choice
         return run
 
@@ -634,7 +635,13 @@ def test_a_flag_runs_its_own_load_and_no_flag_runs_the_full_load(monkeypatch):
     for refused in (["--only-licenses", "--only-name-lookup"], ["--only-places"], ["--only-trade-names"]):
         with pytest.raises(SystemExit):
             load_postgres.main(refused)
-    assert ran == ["every table", "the licenses alone", "the lookup tables alone"]
+    usual = load_postgres.EXPORT_DIR
+    assert ran == [("every table", usual), ("the licenses alone", usual), ("the lookup tables alone",)]
+
+    ran.clear()                                                           # the folder that scripts/load_railway.sh checked is the one that is read
+    monkeypatch.setenv("DATUM_LOAD_EXPORT_DIR", "/an/older/export")
+    assert load_postgres.main([]) == load_postgres.main(["--only-licenses"]) == 1
+    assert ran == [("every table", Path("/an/older/export")), ("the licenses alone", Path("/an/older/export"))]
 
 
 # --- The flags (ChatGPT's finding I03, Jan 2, 2027) ----------------------------------------------
@@ -844,7 +851,7 @@ def test_the_command_runs_a_load_of_the_licenses_alone_to_its_end_and_prints_tha
             return Answer()
 
     monkeypatch.setitem(sys.modules, "psycopg", types.SimpleNamespace(connect=lambda dsn, autocommit: Connection()))
-    monkeypatch.setattr(load_postgres, "load_licenses_only", lambda conn: result)
+    monkeypatch.setattr(load_postgres, "load_licenses_only", lambda conn, export_dir: result)
     assert load_postgres.main(["--only-licenses"]) == 0
     out = capsys.readouterr().out
     assert "company_licenses" in out and "company_search_trade_names" not in out and "company_search_names" not in out
