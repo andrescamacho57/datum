@@ -78,7 +78,7 @@ No names of people are involved: every name here is a registered business name.
 """
 
 import re                                   # regular expressions, for the simplified name and the legal suffixes
-from collections.abc import Callable        # the type of "a function that gives a candidate its sort key"
+from collections.abc import Callable, Iterator   # the type of "a function that gives a candidate its sort key", and of one that hands out its answers one by one
 from dataclasses import dataclass, replace  # dataclass writes __init__ and friends for a class of plain fields
 from datetime import date, datetime, timezone   # the types of a company's dates and fetch time, and the UTC zone
 from fractions import Fraction              # exact fractions, so a score never depends on rounding error
@@ -1913,9 +1913,10 @@ class PostgresBackend:
     # from every principal address. The index finds the rows with the house number. For each,
     # string_to_array turns the stored street back into its words, and <@ ("is contained in")
     # keeps the row when every one of those words is in the list `allowed`: the words that were
-    # typed, plus the street types and directions the search ignores. The second condition
-    # drops a street that is nothing but ignored words. Both conditions are street_matches(),
-    # written a second time so that the database can cut the list before the limit, and
+    # typed, their neighbors joined and their parts (decision d79), plus the street types and
+    # directions the search ignores. The second condition drops a street that is nothing but
+    # ignored words. Together they let through what street_matches() accepts and a little more
+    # (parts_of), so that the database can cut the list before the limit, and
     # address_search() applies street_matches() itself to every row that comes back.
     # Rule S15 (leg D4) did not change this text. The office units are left out of the STORED
     # street by the loader, when it fills the table, and out of the TYPED words by
@@ -2056,6 +2057,32 @@ def street_parts(street: str) -> tuple[str | None, tuple[str, ...]]:
     return words[0], tuple(word for word in without_office_units(words[1:]) if word not in IGNORED_STREET_WORDS)
 
 
+def joined_neighbors(words: list[str], at: int) -> Iterator[tuple[str, int]]:
+    """What the word at this place makes when it is written together with the words right behind it, longest last, and the place after them: RACE TRACK gives RACETRACK.
+
+    A number is never joined, because 1 17 is not 11 7, and neither is a street type, a direction or a unit word. A single letter joins what comes after it (O BRIEN), and
+    other single letters (P G A). It never ends a word, because 10 PALM A is unit A on Palm and not 10 PALMA."""
+    for end in range(at + 1, len(words) + 1):
+        if not words[end - 1].isalpha() or words[end - 1] in IGNORED_STREET_WORDS or words[end - 1] in HOME_UNIT_WORDS:
+            return
+        if end > at + 1 and (len(words[end - 1]) > 1 or all(len(word) == 1 for word in words[at:end])):
+            yield "".join(words[at:end]), end
+
+
+def street_spellings(street: str) -> tuple[str, ...]:
+    """street_parts()'s words of a typed street, and each two or more neighbors of it as one word (decision d79). street_matches() compares a record with these."""
+    compared = street_parts(street)[1]
+    words = without_office_units(name_key(street).split()[1:])
+    return compared + tuple(joined for at in range(len(words)) for joined, _ in joined_neighbors(words, at)) if compared else ()
+
+
+def parts_of(typed_words: tuple[str, ...]) -> tuple[str, ...]:
+    """Every beginning and every end of the typed words, for the lookup alone: a record that says RACE TRACK is then handed over for RACETRACK, and street_matches() decides.
+    A short word gives its letters too, for P G A."""
+    return tuple(part for word in typed_words if word.isalpha() and word not in HOME_UNIT_WORDS for at in range(1, len(word))
+                 for part in ((word[:at], word[at:]) + ((word[at],) if len(word) <= 4 else ())))
+
+
 def street_matches(stored_street_words: str, typed_words: tuple[str, ...]) -> bool:
     """True when every word of the stored street, office units, street types and directions aside, is among the words that were typed (working rules S5 and S15).
 
@@ -2069,9 +2096,20 @@ def street_matches(stored_street_words: str, typed_words: tuple[str, ...]) -> bo
     to be typed. A stored street with no word left once the units, types and directions
     are gone ("N ST", or no street at all) matches nothing: it would otherwise match every
     street with that house number.
+
+    Since decision d79 stored neighbors may also stand as one word among the typed ones, so
+    RACE TRACK matches RACETRACK. The other way around is street_spellings()'s job.
     """
-    stored = [word for word in without_office_units(stored_street_words.split()) if word not in IGNORED_STREET_WORDS]
-    return bool(stored) and all(word in typed_words for word in stored)
+    stored = without_office_units(stored_street_words.split())
+
+    def typed_from(at: int) -> bool:        # whether the stored street is among the typed words from this place on
+        if at == len(stored):
+            return True
+        if (stored[at] in IGNORED_STREET_WORDS or stored[at] in typed_words) and typed_from(at + 1):
+            return True
+        return any(joined in typed_words and typed_from(end) for joined, end in joined_neighbors(stored, at))
+
+    return any(word not in IGNORED_STREET_WORDS for word in stored) and typed_from(0)
 
 
 def search_kind(business_name: str, street: str, is_specific: bool) -> str:
@@ -2192,9 +2230,10 @@ def address_search(backend: AddressBackend, street: str, city: str = "") -> Addr
     house_number, typed_words = street_parts(street)
     if house_number is None or not typed_words:                    # no house number, or no street word left to compare: nothing can match
         return AddressMatches(house_number or "", typed_words, (), (), (), too_many=False)
-    rows = backend.at_house_number(house_number, typed_words, ADDRESS_FETCH)
+    spellings = street_spellings(street)
+    rows = backend.at_house_number(house_number, tuple(dict.fromkeys(spellings + parts_of(typed_words))), ADDRESS_FETCH)
     matched = [company for company, stored in rows
-               if street_matches(stored, typed_words) and (not city.strip() or city_matches(city, company.principal_city))]
+               if street_matches(stored, spellings) and (not city.strip() or city_matches(city, company.principal_city))]
     if len(rows) >= ADDRESS_FETCH or len(matched) > MOST_AT_AN_ADDRESS:
         return AddressMatches(house_number, typed_words, (), (), (), too_many=True)
     matched.sort(key=lambda company: company.document_number)

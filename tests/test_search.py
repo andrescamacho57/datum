@@ -21,7 +21,7 @@ from datum.search import (
     ADDRESS_FETCH, CANDIDATE_POOL, COMPANY_COLUMNS, DIRECTIONS, HOME_UNIT_WORDS, IGNORED_STREET_WORDS, MOST_AT_AN_ADDRESS, OFFICE_UNIT_PATTERN, OFFICE_UNIT_WORDS, STREET_TYPES, SUFFIX_PATTERN,
     TRADE_NAME_COLUMNS, Company, FakeBackend, fits_but_for_the_apostrophe, PostgresBackend, signs_restored, TradeName,
     RANK_ORDER, address_search, best_trade_names, by_city_then_words, by_similarity_then_city, by_words_then_city, city_in_name, city_key, city_matches, company_from_row, evidence, fits_but_for_the_and, fits_the_typed_name, has_zip_code, holds_every_word, jaro_winkler_similarity, match_level, name_key, name_or_zip_code, name_similarity, rank, readings, same_name, search,
-    search_kind, search_pool, shortlist, similarity_for_order, street_matches, street_parts, through_a_trade_name_alone, trade_name_evidence, trade_name_from_row, may_still_be_registered, typed_words, without_office_units, city_agrees_for_order, place_for_order, place_key, trade_place_agreement, trade_place_evidence, trade_zip_evidence, words_as_written,
+    search_kind, search_pool, shortlist, similarity_for_order, street_matches, street_parts, street_spellings, through_a_trade_name_alone, trade_name_evidence, trade_name_from_row, may_still_be_registered, typed_words, without_office_units, city_agrees_for_order, place_for_order, place_key, trade_place_agreement, trade_place_evidence, trade_zip_evidence, words_as_written,
     ACTIVE_FIRST_WITHIN, active_before_inactive, one_letter_apart, companies_that_go_by,
     TRADE_NAME_FIRST_WITHIN, typed_trade_names_first,
 )
@@ -919,12 +919,37 @@ def test_an_address_search_lists_the_active_companies_and_only_counts_the_inacti
     assert [c.document_number for c in found.active] == ["T00000000001"]  # the one active company whose principal address this is
     assert [c.document_number for c in found.inactive] == ["T00000000002", "T00000000004"]   # carried, in document-number order, so that a page can count them
     assert (found.house_number, found.street_words, found.no_status, found.too_many) == ("8586", ("PALM", "PWWY"), (), False)
-    assert backend.address_calls == [("8586", ("PALM", "PWWY"), ADDRESS_FETCH)] and backend.calls == []   # one lookup by house number, and no name search
+    (number, sent, limit), = backend.address_calls
+    assert (number, limit) == ("8586", ADDRESS_FETCH) and sent[:3] == ("PALM", "PWWY", "PALMPWWY") and backend.calls == []   # one lookup by house number, and no name search
     # With no city given, the company with the same number and street name in Miami matches too. Document-number order, whatever the city.
     assert [c.document_number for c in address_search(backend, "8586 palm pwwy").active] == ["T00000000001", "T00000000006"]
     assert address_search(backend, "8586 palm pwwy", "Tampa").active == ()   # a city that no match is in: the Tampa company is on another street
     assert [c.document_number for c in address_search(backend, "8587 palm parkway").active] == ["T00000000005"]   # the house number must be the same
     assert address_search(backend, "858 palm pkwy").active == () and address_search(backend, "8586 pkwy").active == ()   # a shorter number, and no street name
+
+
+# One street, written two ways (decision d79). On Jan 2, 2027 the active companies at 2,706 addresses were split like this, and a search found one part of them.
+ONE_STREET = [("RACE TRACK RD", "racetrack rd"), ("RED BUG LAKE RD", "redbug lake rd"), ("PONCE DE LEON BLVD", "ponce deleon blvd"), ("P G A BLVD", "pga blvd"), ("LAS O LAS BLVD", "las olas blvd"),
+              ("MC DUFF AVE S", "mcduff ave"), ("O BRIEN ST", "obrien st"), ("E LAKE SHORE DR STE 4", "lakeshore dr"), ("LAKE SHORE DR APT 4", "lakeshore dr apt 4")]
+TWO_STREETS = [("PALM AVE A", "palma ave"), ("PALM A", "palma"), ("1 17 ST", "11 7 st"), ("11 7 ST", "117 st"), ("PARK WAY", "parkway dr"), ("RACE TRACK RD", "race rd"), ("RACE TRACK RD", "trackrace rd"),
+               ("LAKE SHORE DR APT 4", "lakeshore dr"), ("LAKE RD", "lakeshore rd"), ("TRACK RD", "racetrack rd"), ("SOUTH SIDE BLVD", "southside blvd"), ("UNIT B", "unitb")]
+
+
+@pytest.mark.parametrize("one, other", ONE_STREET)
+def test_a_street_written_as_one_word_or_as_two_is_one_street(one, other):
+    for stored, typed in ((one, other), (other.upper(), one.lower())):
+        backend = FakeBackend([at("T00000000001", "INVENTED CO 1 LLC", "2750 " + stored), at("T00000000002", "INVENTED CO 2 LLC", "2751 " + stored)])
+        assert [c.document_number for c in address_search(backend, "2750 " + typed).active] == ["T00000000001"], (stored, typed)
+        allowed = set(backend.address_calls[0][1]) | IGNORED_STREET_WORDS                      # the lookup's own condition (<@): without this the database hands the company over to nobody
+        assert set(without_office_units(stored.split())) <= allowed, (stored, typed)
+
+
+@pytest.mark.parametrize("one, other", TWO_STREETS)
+def test_a_number_a_unit_and_a_part_of_a_name_never_make_two_streets_one(one, other):
+    for stored, typed in ((one, other), (other.upper(), one.lower())):
+        if (stored, typed) in (("LAKESHORE DR", "lake shore dr apt 4"), ("RACE RD", "race track rd"), ("LAKE RD", "lake shore rd")):   # fewer words than were typed: rule S5 takes it, as before
+            continue
+        assert not street_matches(stored, street_spellings("2750 " + typed)), (stored, typed)
 
 
 def test_an_address_search_lists_the_companies_of_every_suite_and_keeps_an_apartment_apart():
@@ -937,7 +962,7 @@ def test_an_address_search_lists_the_companies_of_every_suite_and_keeps_an_apart
     assert [c.document_number for c in address_search(backend, "12 made up rd").active] == ["T00000000001", "T00000000002", "T00000000003", "T00000000005"]
     assert [c.document_number for c in address_search(backend, "12 made up rd ste 100").active] == ["T00000000001", "T00000000002", "T00000000003", "T00000000005"]   # a typed suite is left out too
     assert [c.document_number for c in address_search(backend, "12 made up rd apt 4").active] == ["T00000000001", "T00000000002", "T00000000003", "T00000000004", "T00000000005"]
-    assert backend.address_calls[0] == ("12", ("MADE", "UP"), ADDRESS_FETCH) and backend.address_calls[1] == ("12", ("MADE", "UP"), ADDRESS_FETCH)   # the suite never reaches the lookup
+    assert backend.address_calls[0] == backend.address_calls[1] and not {"STE", "100"} & set(backend.address_calls[1][1])   # the suite never reaches the lookup
     assert search_kind("", "12 ste 100", False) == "ask" and address_search(backend, "12 suite 100").active == ()   # a house number and a suite alone name no street
     assert search_kind("", "12 south", False) == "ask" and search_kind("", "12 south st", False) == "ask"   # nor does a direction: SOUTH is one since rule S15
 
