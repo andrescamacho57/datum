@@ -502,6 +502,18 @@ PLACES_CHECK_SQL = (                       # the same for the sites (leg N2): ho
 )
 
 
+FLAGS_CHECK_SQL = (                        # a right row count can hide one flag twice and another one missing: a report then says "2 open" for one lien
+    "select"
+    f" (select count(*) from company_flags{NEW})"
+    f" - (select count(*) from (select distinct document_number, flag_type, source_record_id from company_flags{NEW}) as once),"
+    f" (select count(*) from company_flags{NEW} f where not exists (select 1 from company_search{NEW} c where c.document_number = f.document_number)),"
+    f" (select count(*) from company_flags{NEW} where not (status in ('open', 'closed') or status = 'inactive' and substr(flag_type, 1, 5) = 'dbpr_'))"
+)
+# Three numbers, and each has to be 0: the repeated flags, the flags of a company that is not loaded with them, and the flags with a
+# status that their kind doesn't have. A report counts every federal lien that isn't 'closed' as open, so another word would read as an
+# open lien. 'inactive' is a license's status. One document on two companies is two flags.
+
+
 NAME_PLACES = Table(name=name_lookup.NAME_PLACES, columns=name_lookup.NAME_PLACES_COLUMNS, indexes=name_lookup.NAME_PLACES_INDEXES, check="source in ('r', 't', 'm', 'c', 'p')")
 NAME_WORDS = Table(name=name_lookup.NAME_WORDS, columns=name_lookup.NAME_WORDS_COLUMNS, primary_key="kind, key")
 ZIP_MIDDLES = Table(name=name_lookup.ZIP_MIDDLES, columns=name_lookup.ZIP_MIDDLES_COLUMNS, primary_key="zip5")
@@ -690,6 +702,15 @@ def load(conn, export_dir: Path = EXPORT_DIR) -> dict:
             f"{TRADE_NAMES.name} has {trade_rows} rows and company_trade_names has {active_rows} active ones with an expiration date; "
             f"{not_active} are only in {TRADE_NAMES.name} and {without_a_narrow_row} are only in company_trade_names; "
             f"{without_a_company} trade names belong to a company that company_search does not hold"
+        )
+
+    repeated, without_a_company, unknown_status = conn.execute(FLAGS_CHECK_SQL).fetchone()
+    if repeated or without_a_company or unknown_status:            # a report would count a lien twice, miss one, or call one open without knowing
+        for table in TABLES + (NAMES, ADDRESSES, TRADE_NAMES):
+            conn.execute(f"drop table if exists {table.name}{NEW}")
+        raise ExportError(
+            f"company_flags is not right, nothing was swapped in: {repeated} flags are there more than once, "
+            f"{without_a_company} belong to a company that company_search does not hold, and {unknown_status} have a status their kind does not have"
         )
 
     licenses_without_a_company = conn.execute(LICENSES_CHECK_SQL).fetchone()[0]   # leg K1: every license hangs on a company just loaded

@@ -28,7 +28,7 @@ from datum.load_postgres import (
     TRADE_NAMES_FILL_SQL, ExportError, check_header, create_statement, export_files, index_statements, load,
     read_expected_counts, swap_statements,
     LICENSES_CHECK_SQL, LICENSES_ONLY_CHECK_SQL, load_licenses_only,
-    PLACES_CHECK_SQL, REPO_ROOT,
+    FLAGS_CHECK_SQL, PLACES_CHECK_SQL, REPO_ROOT,
     LOOKUP_TABLES, NAME_PLACES, load_name_lookup_only,
 )
 from datum import name_lookup
@@ -76,7 +76,8 @@ def a_full_export(export_dir, counts=None):
 class FakeConnection:
     """Stands in for a psycopg connection: it records every statement and counts the rows copied into each table."""
 
-    def __init__(self, names_check=None, addresses_check=None, trade_names_check=None, licenses_check=0, places_check=0, lookup_check=(3, 3) * len(name_lookup.KINDS)):
+    def __init__(self, names_check=None, addresses_check=None, trade_names_check=None, licenses_check=0, places_check=0, lookup_check=(3, 3) * len(name_lookup.KINDS), flags_check=(0, 0, 0)):
+        self.flags_check = flags_check      # the flags that are repeated, without a company, and with an unknown status
         self.log = []                       # every statement, in the order it arrived, plus BEGIN and COMMIT markers
         self.rows = {}                      # table name → rows copied into it
         self.names_check = names_check      # what the same-companies check answers. None = the two tables agree
@@ -105,6 +106,8 @@ class FakeConnection:
             return FakeResult(self.trade_names_check or (self.rows["company_search_trade_names_new"], self.rows["company_trade_names_new"], 0, 0, 0))
         if statement in (LICENSES_CHECK_SQL, LICENSES_ONLY_CHECK_SQL):   # the full load's check, or the one a load of the licenses alone runs (leg K1)
             return FakeResult(self.licenses_check)
+        if statement == FLAGS_CHECK_SQL:
+            return FakeResult(self.flags_check)
         if statement == PLACES_CHECK_SQL:
             return FakeResult(self.places_check)
         if statement in (name_lookup.lookup_check("_new", "_new"), name_lookup.lookup_check("_new", "")):   # built in a full load, or from the live tables
@@ -632,6 +635,31 @@ def test_a_flag_runs_its_own_load_and_no_flag_runs_the_full_load(monkeypatch):
         with pytest.raises(SystemExit):
             load_postgres.main(refused)
     assert ran == ["every table", "the licenses alone", "the lookup tables alone"]
+
+
+# --- The flags (ChatGPT's finding I03, Jan 2, 2027) ----------------------------------------------
+
+@pytest.mark.parametrize("answer", [(1, 0, 0), (0, 1, 0), (0, 0, 1)])
+def test_a_wrong_flag_stops_a_load_before_the_swap(tmp_path, answer):
+    a_full_export(tmp_path)
+    conn = FakeConnection(flags_check=answer)
+    with pytest.raises(ExportError, match=f"{answer[0]} flags are there more than once, {answer[1]} belong to a company .* and {answer[2]} have a status"):
+        load(conn, tmp_path)
+    after = conn.log[conn.log.index(FLAGS_CHECK_SQL) + 1:]
+    assert "BEGIN" not in conn.log and not [s for s in after if not s.startswith("drop table if exists")] and "drop table if exists company_flags_new" in after
+
+
+def test_the_flags_check_sees_a_flag_twice_one_without_a_company_and_a_status_its_kind_does_not_have():
+    lien, license_flag = "federal_tax_lien", "dbpr_license_inactive"
+    right = [("A", lien, "1", "open"), ("B", lien, "1", "open"), ("A", lien, "2", "closed"), ("A", license_flag, "3", "inactive"), ("A", "duval_lien", "1", "open")]     # one document on two companies is two flags
+    for flags, answer in ((right, (0, 0, 0)), ([right[0], right[0], *right[2:]], (1, 0, 0)), ([*right, ("A", lien, "1", "closed")], (1, 0, 0)), ([*right, ("Z", lien, "9", "open")], (0, 1, 0)),
+                          ([*right, ("A", lien, "9", "unresolved")], (0, 0, 1)), ([*right, ("A", lien, "9", "inactive")], (0, 0, 1)), ([*right, ("A", "duval_lien", "9", "inactive")], (0, 0, 1))):
+        db = sqlite3.connect(":memory:")                                  # the loader's own text, run in SQLite against small invented tables
+        db.execute("create table company_flags_new (document_number text, flag_type text, source_record_id text, status text)")
+        db.execute("create table company_search_new (document_number text primary key)")
+        db.executemany("insert into company_search_new values (?)", [("A",), ("B",)])
+        db.executemany("insert into company_flags_new values (?, ?, ?, ?)", flags)
+        assert db.execute(FLAGS_CHECK_SQL).fetchone() == answer, flags
 
 
 # --- Leg K1: the sixth table, company_licenses --------------------------------------------------
