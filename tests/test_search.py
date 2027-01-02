@@ -930,9 +930,10 @@ def test_an_address_search_lists_the_active_companies_and_only_counts_the_inacti
 
 # One street, written two ways (decision d79). On Jan 2, 2027 the active companies at 2,706 addresses were split like this, and a search found one part of them.
 ONE_STREET = [("RACE TRACK RD", "racetrack rd"), ("RED BUG LAKE RD", "redbug lake rd"), ("PONCE DE LEON BLVD", "ponce deleon blvd"), ("P G A BLVD", "pga blvd"), ("LAS O LAS BLVD", "las olas blvd"),
-              ("MC DUFF AVE S", "mcduff ave"), ("O BRIEN ST", "obrien st"), ("E LAKE SHORE DR STE 4", "lakeshore dr"), ("LAKE SHORE DR APT 4", "lakeshore dr apt 4")]
+              ("MC DUFF AVE S", "mcduff ave"), ("O BRIEN ST", "obrien st"), ("E LAKE SHORE DR STE 4", "lakeshore dr"), ("LAKE SHORE DR APT 4", "lakeshore dr apt 4"),
+              ("PONCE DE LEON BLVD", "poncedeleon blvd"), ("RED BUG LAKE RD", "redbuglake rd"), ("REDBUG LAKE RD", "red buglake rd"), ("M L KING BLVD", "mlking blvd")]
 TWO_STREETS = [("PALM AVE A", "palma ave"), ("PALM A", "palma"), ("1 17 ST", "11 7 st"), ("11 7 ST", "117 st"), ("PARK WAY", "parkway dr"), ("RACE TRACK RD", "race rd"), ("RACE TRACK RD", "trackrace rd"),
-               ("LAKE SHORE DR APT 4", "lakeshore dr"), ("LAKE RD", "lakeshore rd"), ("TRACK RD", "racetrack rd"), ("SOUTH SIDE BLVD", "southside blvd"), ("UNIT B", "unitb")]
+               ("LAKE SHORE DR APT 4", "lakeshore dr"), ("LAKE RD", "lakeshore rd"), ("TRACK RD", "racetrack rd"), ("SOUTH SIDE BLVD", "southside blvd"), ("UNIT B", "unitb"), ("GLEN N DR", "glenn dr"), ("ST JOHNS AVE", "stjohns ave"), ("OCEAN A", "oceana dr")]
 
 
 @pytest.mark.parametrize("one, other", ONE_STREET)
@@ -950,6 +951,14 @@ def test_a_number_a_unit_and_a_part_of_a_name_never_make_two_streets_one(one, ot
         if (stored, typed) in (("LAKESHORE DR", "lake shore dr apt 4"), ("RACE RD", "race track rd"), ("LAKE RD", "lake shore rd")):   # fewer words than were typed: rule S5 takes it, as before
             continue
         assert not street_matches(stored, street_spellings("2750 " + typed)), (stored, typed)
+
+
+def test_a_long_typed_line_asks_the_database_for_a_bounded_list():
+    backend = FakeBackend([])
+    for line in ("a " * 250, "racetrack " * 50, "x" * 500, " ".join(f"invented{letter}road" for letter in "abcdefghijklmnopqrstuvwxyz")):
+        address_search(backend, "2750 " + line[:495])
+    assert max(len(sent) for _, sent, _ in backend.address_calls) < 6_000
+    assert not street_matches("A " * 60 + "ZEBRA", ("A",))                                      # an odd record answers at once too
 
 
 def test_an_address_search_lists_the_companies_of_every_suite_and_keeps_an_apartment_apart():

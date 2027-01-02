@@ -729,7 +729,7 @@ ADDRESS_LEFT_OUT = (
 )
 ADDRESS_EMPTY_STREET = "A street name with no word left after that matches nothing."
 ADDRESS_JOINED = ("Words that stand side by side may be written as one, so RACE TRACK and RACETRACK are the same. "
-                  "That never joins a number, a direction, a kind of street, a unit word, or a single letter at the end.")
+                  "That never joins a number, a direction, a kind of street or a unit word, and a single letter at the end only to other single letters, as in P G A.")
 ADDRESS_PUNCTUATION = "Punctuation counts as a space, so in STE 400-B the B is still compared, and so is a unit written as one word, such as STE200."
 ADDRESS_HOME_UNITS = "An apartment, unit or lot on the record is compared, the word and its number, so both have to be typed too."
 ADDRESS_COMPARED = (

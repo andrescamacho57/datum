@@ -36,7 +36,7 @@ from datum import wording
 from datum.name_lookup import core_key
 from datum.search import (
     COMPANY_COLUMNS, ORDINAL, SHORTLIST_SIZE, TYPING_SLIP, Candidate, Company, TradeName, city_key, city_matches, company_from_row,
-    holds_every_word_for_order, jaro_winkler_similarity, long_form, name_holds_every_word, name_key, place_for_order, rank, same_city, parts_of, street_parts, street_spellings, trade_place_agreement, typed_words, zip_code_matches,
+    holds_every_word_for_order, jaro_winkler_similarity, long_form, name_holds_every_word, name_key, place_for_order, rank, same_city, can_be_one_word, parts_of, street_parts, street_spellings, trade_place_agreement, typed_words, zip_code_matches,
 )
 
 if TYPE_CHECKING:
@@ -268,10 +268,14 @@ class Road:
     others: tuple[Reading, ...] = ()        # a typed line can go on with the plaza's name, so it is also read up to each kind of street in it, and up to each highway
     said: frozenset[str] = frozenset()      # every word of the line
 
+    def one_word(self) -> tuple[str, ...]:
+        """The name to compare letter by letter: RACE TRACK as RACETRACK, and the words as they are when search.can_be_one_word() says no."""
+        return ("".join(self.whole.name),) if can_be_one_word(list(self.whole.name)) else self.whole.name
+
     def is_on(self, typed: "Road") -> bool:
         """The looser rule S5, for a line that is not typed exactly: the house number, and every word of the record's name was typed, or the name agrees letter by letter (decision d79)."""
         return bool(self.number) and self.number == typed.number and (all(any(same_word(word, said) for said in typed.said) for word in self.whole.name)
-                                                                      or any(self.whole.agrees(reading) for reading in (typed.whole, *typed.others)))
+                                                                      or any(self.one_word() == Road(whole=reading).one_word() and self.whole.fits(reading) for reading in (typed.whole, *typed.others)))
 
     def fits(self, typed: "Road") -> bool:
         """False when the typed line has a direction, or a kind of street, and not the one of this record."""
@@ -420,9 +424,8 @@ def merge(places: list[Place]) -> list[Site]:
     at: dict[tuple, list[Place]] = {}                      # the records of each road, company and start of a name. An address can hold hundreds of records, so only these few are compared
     for place in places:
         where = road_on_record(place.street)
-        letters = "".join(where.whole.name)                # a store on RACE TRACK RD for its permit and on RACETRACK RD for its tax account is one
         name = "" if place.document_number else place.name_key.replace(" ", "")[:4]
-        at.setdefault((where.number, letters if letters.isalpha() else where.whole.name or place.street, place.document_number, name), []).append(place)
+        at.setdefault((where.number, where.one_word() or place.street, place.document_number, name), []).append(place)
     merged = []
     for records in at.values():
         named, waiting, sites = [record for record in records if record.unit], [record for record in records if not record.unit], []
@@ -1034,7 +1037,7 @@ def words_on_record(line: str) -> list[str]:
     words |= {found.group(2) for word in words if (found := HIGHWAY.fullmatch(word))}
     words |= {f"{kind}{word}" for word in words if re.fullmatch("[0-9]+[A-Z]?", word) for kind in ("SR", "CR", "US", "HWY")}
     words |= {f"{word}{ending}" for word in words if word.isdigit() for ending in ("ST", "ND", "RD", "TH")}
-    words |= set(street_spellings(line)) | set(parts_of(street_parts(line)[1]))   # RACETRACK and RACE TRACK (decision d79)
+    words |= set(street_spellings(line)) | parts_of(street_spellings(line))   # RACETRACK and RACE TRACK (decision d79)
     own = {reading.name for reading in (typed.whole, *typed.others)}
     if any(set(name) <= kinds_and_directions for name in own):   # 10 PLAZA DR and 20 N ST: the name itself is such a word
         return sorted(words | {spelling for listed in (STREET_KINDS, DIRECTIONS) for spelling, short in listed.items() if short in typed.said})
