@@ -649,6 +649,7 @@ def test_a_flag_runs_its_own_load_and_no_flag_runs_the_full_load(monkeypatch, ca
     assert load_postgres.main([]) == load_postgres.main(["--only-licenses"]) == 1
     assert ran == [("every table", Path("/an/older/export")), ("the licenses alone", Path("/an/older/export"))]
     assert capsys.readouterr().out.count("(read from /an/older/export)") == 2
+    assert load_postgres.main(["--only-name-lookup"]) == 1 and "read from" not in capsys.readouterr().out     # it reads no file
     monkeypatch.setenv("DATUM_LOAD_EXPORT_DIR", "")                       # the script reads an empty one as the usual folder too
     assert load_postgres.main([]) == 1 and ran[-1] == ("every table", usual)
 
