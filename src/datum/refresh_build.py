@@ -71,6 +71,19 @@ def build(selector: str, pipeline: Path = PIPELINE, run: Callable = subprocess.r
     return code == 0 and not bad and statuses["success"] > 0
 
 
+def dbt_gets_in(pipeline: Path = PIPELINE, run: Callable = subprocess.run, say: Callable[[str], None] = print) -> bool:
+    """Can dbt connect to Snowflake? It builds nothing. Its output names the account, so it goes to the file too."""
+    (pipeline / "target").mkdir(exist_ok=True)
+    with (pipeline / "target" / "refresh_debug.log").open("w") as log, dbt_options() as options:
+        try:
+            code = run(["dbt", "debug", *options], cwd=pipeline, stdout=log, stderr=subprocess.STDOUT, timeout=300).returncode
+        except (OSError, subprocess.TimeoutExpired) as error:
+            say(f"dbt did not finish ({type(error).__name__})")
+            return False
+    say("dbt can connect." if code == 0 else f"dbt can't connect: it ended with {code}")
+    return code == 0
+
+
 def stores_failed(pipeline: Path = PIPELINE) -> bool:
     """Did a test of the last build fail, or stop with an error, that reads a table of the stores? dbt's manifest says what each test reads."""
     results, manifest = (pipeline / "target" / name for name in ("run_results.json", "manifest.json"))

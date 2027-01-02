@@ -140,3 +140,11 @@ def test_the_nightly_list_leaves_out_the_four_tables_of_the_stores_and_none_of_t
     for table in tables:
         assert f"value: {table}, indirect_selection: empty}}" in nightly  # or dbt would leave out every test that reads the table too
         assert list(Path(PIPELINE, "models").rglob(f"{table}.sql")), f"no model is called {table}"
+
+
+def test_the_look_asks_dbt_to_connect_and_keeps_its_answer_out_of_the_log(tmp_path):
+    for code, good in ((0, True), (1, False)):
+        said, run = [], dbt(code, None, output="account: someorg-someaccount")
+        assert refresh_build.dbt_gets_in(tmp_path, run, said.append) is good
+        assert run.command == ["dbt", "debug"] and len(said) == 1 and "someaccount" not in said[0]
+    assert not refresh_build.dbt_gets_in(tmp_path, dbt(0, None, raises=FileNotFoundError("dbt")), said.append)

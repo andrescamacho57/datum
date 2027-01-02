@@ -1,13 +1,18 @@
 # requirements-refresh.txt: the packages that the refresh programs need in a container, and nothing else.
 #
-# Today that is one program, src/datum/source_visit.py, which asks each publisher for its newest files.
+# The program is src/datum/nightly.py: it loads the night's files into Snowflake and has dbt build the tables.
+# dbt itself is no Python package. Dockerfile.refresh fetches it.
 # Every line is copied from requirements.txt with the same exact version, and tests/test_container.py
-# fails when a line here is not in that file. The first two are what our code imports. The rest are what
-# paramiko needs, from its own list of requirements (read on Dec 24, 2026).
+# fails when a line here is not in that file. The first three are what our code imports. The rest are
+# what these need, from their own lists of requirements (read on Dec 24, 2026 and Jan 1, 2027).
 paramiko==3.5.1
 truststore==0.10.5
+snowflake-connector-python==5.1.0
 bcrypt==5.0.0
 cffi==2.1.1
 cryptography==50.0.2
 pycparser==3.12
+protobuf==6.33.6
 PyNaCl==1.6.2
+pytz==2026.5
+tomlkit==0.15.2

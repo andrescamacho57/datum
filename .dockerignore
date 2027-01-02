@@ -1,7 +1,7 @@
 # .dockerignore: what `docker build` never sends to Docker, so it cannot end up in an image (leg E2).
 #
-# The Dockerfile copies only requirements-app.txt and src/. This file is the second lock, and it
-# matters most for src/, the one folder that IS copied.
+# The Dockerfile copies only requirements-app.txt and src/, and Dockerfile.refresh also pipeline/, the
+# SQL of the tables. This file is the second lock, and it matters most for the folders that ARE copied.
 #
 # A pattern here does not mean what the same pattern means in .gitignore. In .gitignore, `.env`
 # matches in every folder. Here it matches at the top of the repo ONLY, and a pattern has to begin
@@ -43,10 +43,11 @@ profiles.yml
 .github/
 .ruff_cache/
 target/
+**/target/
 logs/
+**/logs/
 docs/
 evals/
-pipeline/
 snowflake/
 tests/
 scripts/

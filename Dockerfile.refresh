@@ -1,11 +1,12 @@
-# Dockerfile.refresh: the refresh programs as one container image (decision d39).
+# Dockerfile.refresh: the nightly refresh as one container image (decision d39).
 #
 # The web app has its own recipe, `Dockerfile`. This image is apart from it for two reasons: the app
-# never needs the file-transfer library, and a change to the refresh must not touch what the public sees.
+# never needs these programs, and a change to the refresh must not touch what the public sees.
 # On Railway the service that uses it names this file under Settings > Build > Dockerfile Path. The rest of
 # its settings are in docs/refresh_railway.md.
 #
-# No secret is in the image and today's program needs none. .dockerignore keeps data/ and secrets out.
+# No secret is in the image. The key arrives when the container starts, as a variable of the service
+# (src/datum/refresh_login.py). .dockerignore keeps data/ and secrets out.
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -14,14 +15,21 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# dbt, the program that builds the tables: the same version as on the Mac, from its maker's own address. The
+# build stops when the file is not the one of Jan 1, 2027. A new version needs a new sum: sha256sum of the file.
+ADD --checksum=sha256:f6effdfb84bc94348ff7295cd73b64530468571659f1a99ad2a85dc05886769d https://public.cdn.getdbt.com/fs/cli/fs-v2.0.12-x86_64-unknown-linux-gnu.tar.gz /tmp/dbt.tar.gz
+RUN tar -xzf /tmp/dbt.tar.gz -C /usr/local/bin dbt && rm /tmp/dbt.tar.gz
+
 COPY requirements-refresh.txt .
 RUN pip install --no-cache-dir -r requirements-refresh.txt
 
+# An ordinary user and not root. It has a home, because dbt fetches its Snowflake driver there, and it owns
+# pipeline/, where dbt writes its results.
+RUN useradd --system --create-home datum
 COPY src/ src/
-
-# An ordinary user and not root. The program writes nothing to disk.
-RUN useradd --system --no-create-home datum
+COPY --chown=datum pipeline/ pipeline/
 USER datum
 
-# It runs once and ends. The host starts it again on a schedule.
-CMD ["python", "-m", "datum.source_visit"]
+# It runs once and ends. "look" changes nothing: a run that loads and builds is asked for on Railway, under
+# Settings > Deploy > Custom Start Command.
+CMD ["python", "-m", "datum.nightly", "look"]
