@@ -1903,7 +1903,8 @@ class PostgresBackend:
         f"select {', '.join('c.' + column for column in COMPANY_COLUMNS)}, found.street_words "
         "from (select document_number, street_words from company_search_addresses "
         "where house_number = %(house_number)s "
-        "and string_to_array(street_words, ' ') <@ %(allowed)s::text[] "
+        "and (string_to_array(street_words, ' ') <@ %(allowed)s::text[] "
+        "or string_to_array(street_words, ' ') <@ %(pieces)s::text[] and replace(street_words, ' ', '') like any(%(holding)s::text[])) "
         "and not (string_to_array(street_words, ' ') <@ %(ignored)s::text[]) "
         "order by document_number limit %(limit)s) as found "
         "join company_search as c using (document_number) "
@@ -1913,10 +1914,13 @@ class PostgresBackend:
     # from every principal address. The index finds the rows with the house number. For each,
     # string_to_array turns the stored street back into its words, and <@ ("is contained in")
     # keeps the row when every one of those words is in the list `allowed`: the words that were
-    # typed, their neighbors joined, and every piece of those (decision d79), plus the street types and
-    # directions the search ignores. The second condition drops a street that is nothing but
-    # ignored words. Together they let through what street_matches() accepts and a little more
-    # (parts_of), so that the database can cut the list before the limit, and
+    # typed and their neighbors joined (decision d79), plus the street types and directions the
+    # search ignores. The `or` finds RACE TRACK for a typed RACETRACK: the street is made of
+    # pieces of the typed words, and with its spaces taken out it holds one of them whole. That
+    # second half keeps MAIN ST away from MAINE ST, because rows that don't match would use up
+    # the limit, and the page would say that too many companies are there. The last condition
+    # drops a street that is nothing but ignored words. Together they let through every street that
+    # street_matches() accepts and few others, so that the database can cut the list before the limit, and
     # address_search() applies street_matches() itself to every row that comes back.
     # Rule S15 (leg D4) did not change this text. The office units are left out of the STORED
     # street by the loader, when it fills the table, and out of the TYPED words by
@@ -1927,10 +1931,11 @@ class PostgresBackend:
     # As in NEAREST_SQL, only document numbers leave the narrow table, and every company is
     # read in full from company_search. The four values travel as parameters.
 
-    def at_house_number(self, house_number: str, typed_words: tuple[str, ...], limit: int) -> list[tuple[Company, str]]:
+    def at_house_number(self, house_number: str, typed_words: tuple[str, ...], limit: int, pieces: frozenset[str] = frozenset()) -> list[tuple[Company, str]]:
         ignored = sorted(IGNORED_STREET_WORDS)
         rows = self.conn.execute(self.AT_HOUSE_NUMBER_SQL, {
             "house_number": house_number, "allowed": list(typed_words) + ignored, "ignored": ignored, "limit": limit,
+            "pieces": sorted(pieces | IGNORED_STREET_WORDS | set(typed_words)), "holding": [f"%{word}%" for word in typed_words if word.isalpha() and len(word) > 1],
         }).fetchall()
         return [(company_from_row(row[:-1]), row[-1]) for row in rows]   # the last column is the stored street; the rest is the company
 
@@ -1991,7 +1996,7 @@ class FakeBackend:
     def trading_with(self, search_key: str, limit: int, together: str = "") -> list[tuple[Company, TradeName]]:
         return [(company, trade) for company, trade in self.trade_names if set(typed_words(search_key)) <= set(name_key(trade.trade_name).split()) and together in name_key(trade.trade_name)][:limit]
 
-    def at_house_number(self, house_number: str, typed_words: tuple[str, ...], limit: int) -> list[tuple[Company, str]]:
+    def at_house_number(self, house_number: str, typed_words: tuple[str, ...], limit: int, pieces: frozenset[str] = frozenset()) -> list[tuple[Company, str]]:
         """Every company it holds whose principal address begins with this house number, with the words after the number.
 
         The address is cut the way the loader cuts it: simplified like a name, the first word
@@ -2085,10 +2090,10 @@ def street_spellings(street: str) -> tuple[str, ...]:
     return compared + tuple(joined for at in range(len(words)) for joined, _ in joined_neighbors(words, at)) if compared else ()
 
 
-def street_pieces(street: str) -> set[str]:
+def street_pieces(street: str) -> frozenset[str]:
     """Every piece of a typed street's words and joined words, for the lookup alone. A record that says PONCE DE LEON is then handed over for PONCEDELEON, and street_matches() decides."""
-    return {word[start:end] for word in street_spellings(" ".join(name_key(street).split()[:MOST_WORDS_JOINED_FROM + 1])) if word.isalpha() and len(word) <= MOST_JOINED_LETTERS and word not in HOME_UNIT_WORDS
-            for start in range(len(word)) for end in range(start + 1, len(word) + 1)}
+    return frozenset(word[start:end] for word in street_spellings(" ".join(name_key(street).split()[:MOST_WORDS_JOINED_FROM + 1])) if word.isalpha() and len(word) <= MOST_JOINED_LETTERS and word not in HOME_UNIT_WORDS
+            for start in range(len(word)) for end in range(start + 1, len(word) + 1))
 
 
 def street_matches(stored_street_words: str, typed_words: tuple[str, ...]) -> bool:
@@ -2212,7 +2217,7 @@ class AddressMatches:
 class AddressBackend(Protocol):
     """Anything that can hand over the companies whose principal address has a given house number."""
 
-    def at_house_number(self, house_number: str, typed_words: tuple[str, ...], limit: int) -> list[tuple[Company, str]]:
+    def at_house_number(self, house_number: str, typed_words: tuple[str, ...], limit: int, pieces: frozenset[str] = frozenset()) -> list[tuple[Company, str]]:
         """Up to `limit` (company, its stored street words), in any order.
 
         It must hand over EVERY company with that house number whose street could match the
@@ -2239,7 +2244,7 @@ def address_search(backend: AddressBackend, street: str, city: str = "") -> Addr
     if house_number is None or not typed_words:                    # no house number, or no street word left to compare: nothing can match
         return AddressMatches(house_number or "", typed_words, (), (), (), too_many=False)
     spellings = street_spellings(street)
-    rows = backend.at_house_number(house_number, spellings + tuple(sorted(street_pieces(street) - set(spellings))), ADDRESS_FETCH)
+    rows = backend.at_house_number(house_number, spellings, ADDRESS_FETCH, street_pieces(street))
     matched = [company for company, stored in rows
                if street_matches(stored, spellings) and (not city.strip() or city_matches(city, company.principal_city))]
     if len(rows) >= ADDRESS_FETCH or len(matched) > MOST_AT_AN_ADDRESS:
