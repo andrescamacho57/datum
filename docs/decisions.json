@@ -622,5 +622,13 @@
   "why": "The refresh runs on Railway, outside the Mac. The key that the Mac uses can change everything in the account, so a copy of it on Railway would be a much bigger loss if it got out. Railway offers a running service no way in without a key. Andres agreed on Jan 1, 2027, on a card with a picture of what the login can and can't do. That yes does not cover switching the refresh on or putting new data on the live site.",
   "status": "Approved",
   "revisit": "When Railway offers a login without a stored key, or when the refresh has to write a table that is not on the list in snowflake/34_refresh_login.sql."
+ },
+ {
+  "id": "d78",
+  "date": "Jan 2, 2027",
+  "decision": "When the state's date for a company is later than the state's file that holds it, a report no longer says \"on record since\" that date. It says \"new company. The state lists Jan 1, 2027 as its date.\" The New company flag stands from the first day, also while the date still lies ahead. A company formed in another state is called newly registered in Florida (d43). A date more than 90 days after the file is a slip by the filer: it raises no flag, and a report only says what the state lists.",
+  "why": "Florida lets a filer choose a day up to 90 days ahead and suggests January 1 for filings from October to December. Such a company was on record before its date, so \"on record since Jan 1, 2027\" in data from October was false, and before January 1 the report called the date a future one and raised no flag. Counted on Jan 2, 2027: 59 companies on the live site, and 15,430 with the next load. Andres said yes on Jan 2, 2027, at 1:18 AM Eastern, to a table with the sentences of today and the new ones.",
+  "status": "Approved",
+  "revisit": "When the state's files carry the day a company was filed beside its effective date."
  }
 ]

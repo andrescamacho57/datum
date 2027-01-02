@@ -92,6 +92,10 @@ FLAG_NEW_IN_FLORIDA_CAVEAT = "This company was formed outside Florida and may be
 # Decision d43: for a company from another state the date on record is its Florida registration, and the state's file has no date
 # of formation. "New company" stood on a bank and on a university that are not new.
 NEW_COMPANY_MONTHS = 12                     # "Date on record within 12 months", from the same table
+FLAG_NEW_LISTED_TEXT = "The state lists {day} as its date"
+FLAG_NEW_LISTED_IN_FLORIDA_TEXT = "The state lists {day} as the date of its Florida record"
+# Decision d78: these two stand when the date is later than the state's own file. A filer may pick a day up to 90 days ahead, so a file of
+# October holds companies dated Jan 1, 2027. They were on record in October, and "on record since Jan 1, 2027" would be false.
 
 # --- The summary at the top of a report (Phase D, leg D2; working rule S9) ----------------
 # A contractor reads the first lines and stops. They answer "is it real, and is anything on the
@@ -106,6 +110,7 @@ SUMMARY_NO_STATUS = "No status with the state is on record as of {day}."
 SUMMARY_TYPE_SINCE = "{entity_type}, on record since {year}."
 SUMMARY_TYPE_DATE_AHEAD = "{entity_type}, with a date on record in {year}, which is in the future."
 # 35 companies have a date on record that has not come yet. "On record since 2120" would be false.
+SUMMARY_TYPE_LISTED = "{entity_type}. The state lists {day} as its date."   # decision d78
 SUMMARY_TYPE_NO_DATE = "{entity_type}, with no date on record."
 SUMMARY_NO_TYPE = "Entity type not on record"                  # stands where the entity type would, when the state has none
 HEADING_RECORDS = "The records behind this summary"            # the company record table and the two lists of sources sit under it
@@ -119,6 +124,8 @@ GLANCE_AS_OF = "as of {day}"
 GLANCE_NO_STATUS = "No status given"
 GLANCE_SINCE = "{status}, on record since {since}"
 GLANCE_DATE_AHEAD = "{status}, with a date on record in {year}, which is in the future"
+GLANCE_LISTED = "{status}. The state lists {day} as its date."                 # decision d78
+GLANCE_LISTED_NEW = "{status}, {new}. The state lists {day} as its date."      # {new} is the title of the report's own flag: "new company"
 GLANCE_NO_DATE = "{status}, with no date on record"
 GLANCE_NO_LIEN = "None shown for this company"             # never "none" and never "none matched": a lien under another name can be missed, and one that
                                                             # is matched is held back when the state's files contradict each other about it (ruling R7)
@@ -1070,23 +1077,30 @@ def summary_status_text(status: str | None, published_on: date) -> str:
     return SUMMARY_STATUS.format(status=status, day=day) if status else SUMMARY_NO_STATUS.format(day=day)
 
 
-def summary_record_text(entity_type: str | None, on_record: date | None, built_on: date) -> str:
-    """The summary's second sentence: the entity type and the year of the date on record. A gap is said, and a date still to come is not called "since"."""
+def summary_record_text(entity_type: str | None, on_record: date | None, built_on: date, listed: bool) -> str:
+    """The summary's second sentence: the entity type and the year of the date on record. A gap is said, and a date still to come is not called "since".
+    `listed` says that the date is given as the day the state lists (decision d78)."""
     entity_type = entity_type or SUMMARY_NO_TYPE
     if on_record is None:
         return SUMMARY_TYPE_NO_DATE.format(entity_type=entity_type)
+    if listed:
+        return SUMMARY_TYPE_LISTED.format(entity_type=entity_type, day=long_day_text(on_record))
     sentence = SUMMARY_TYPE_DATE_AHEAD if on_record > built_on else SUMMARY_TYPE_SINCE
     return sentence.format(entity_type=entity_type, year=on_record.year)
 
 
-def glance_registration_text(status: str | None, on_record: date | None, built_on: date, is_new: bool) -> str:
-    """The first row's answer. A company on record for less than a year gets the whole date, because the year alone hides how new it is."""
+def glance_registration_text(status: str | None, on_record: date | None, built_on: date, listed: bool, new_title: str | None) -> str:
+    """The first row's answer. A company on record for less than a year gets the whole date, because the year alone hides how new it is.
+    `new_title` is the title of the report's flag for a new company, and None when it has none. `listed` is as in summary_record_text."""
     status = status or GLANCE_NO_STATUS
     if on_record is None:
         return GLANCE_NO_DATE.format(status=status)
+    if listed:
+        sentence = GLANCE_LISTED_NEW if new_title else GLANCE_LISTED
+        return sentence.format(status=status, new=new_title and new_title[0].lower() + new_title[1:], day=long_day_text(on_record))
     if on_record > built_on:
         return GLANCE_DATE_AHEAD.format(status=status, year=on_record.year)
-    return GLANCE_SINCE.format(status=status, since=long_day_text(on_record) if is_new else on_record.year)
+    return GLANCE_SINCE.format(status=status, since=long_day_text(on_record) if new_title else on_record.year)
 
 
 def glance_liens_text(open_liens: int, closed_liens: int) -> str:

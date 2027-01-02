@@ -35,6 +35,7 @@ import re                                   # finds a report's link on a shortli
 import sys                                  # the import path, and the exit status
 from contextlib import contextmanager       # turns a function with one `yield` into something to open with `with`
 from dataclasses import dataclass, replace  # one small record per page state, and a copy of a company with fields changed
+from datetime import date                   # the date on record of one invented company
 from pathlib import Path                    # file paths
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -163,6 +164,8 @@ def page_states() -> list[State]:
     add("13_report_inactive_license", "A report with an inactive license and a lien", client().get("/company/" + fx.LICENSE_COMPANY))
     add("14_report_inactive_company", "A report on a company that is inactive with the state", client().get("/company/" + fx.INACTIVE_COMPANY))
     add("15_report_new_company", "A report on a new company", client().get("/company/" + fx.NEW_COMPANY))
+    add("15b_report_new_company_dated_ahead", "A new company whose date is later than the state's file",
+        client(companies=[replace(c, file_date=date(2027, 1, 1)) if c.document_number == fx.NEW_COMPANY else c for c in fx.load_companies()]).get("/company/" + fx.NEW_COMPANY))
     add("16_report_no_flags", "A report with no flags", client().get("/company/" + fx.NO_FLAG_COMPANY))
     browser = client()
     add("17_report_from_shortlist", "A report opened from a shortlist, which says how its company was identified", report_from_shortlist(browser, fx.LIEN_COMPANY))
