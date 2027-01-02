@@ -123,8 +123,8 @@ class FakeSnowflake:
         elif match := re.fullmatch(r"SELECT source_file, COUNT\(\*\) FROM (\S+?)( WHERE source_file IN \((.+)\))? GROUP BY source_file", statement):
             wanted = match[3] and match[3].replace("'", "").split(", ")
             self.rows = list(Counter(name for _, name in self.tables.get(match[1], []) if not wanted or name in wanted).items())
-        elif statement == f"SELECT DISTINCT file_name FROM {MANIFEST_TABLE} WHERE source = %s":
-            self.rows = list({(row[1],) for row in self.tables.get(MANIFEST_TABLE, []) if row[0] == values[0]})
+        elif statement == f"SELECT file_name, size_bytes FROM {MANIFEST_TABLE} WHERE source = %s":
+            self.rows = [(row[1], row[4]) for row in self.tables.get(MANIFEST_TABLE, []) if row[0] == values[0]]
         elif statement.startswith(f"INSERT INTO {MANIFEST_TABLE} VALUES (%s, "):
             assert statement.count("%s") == len(values)
             self.tables.setdefault(MANIFEST_TABLE, []).extend(zip(*[iter(values)] * len(COLUMNS)))
@@ -295,12 +295,14 @@ def test_lines_that_end_with_crlf_are_loaded_once():
     assert warehouse.loaded() == ALL_LOADED
 
 
-def test_one_line_more_is_noticed_also_in_a_file_with_more_lines_than_a_line_has_letters():
-    """84 lines of 82 letters: one more line adds less than a second byte of line end would add to each."""
+@pytest.mark.parametrize("lines, later", [(82, 83), (83, 84), (84, 85), (84, 83), (83, 82)])
+def test_one_line_more_or_less_is_noticed_also_where_the_size_fits_another_line_end(lines, later):
+    """A line has 82 letters. 84 lines that end with LF are as many bytes as 83 lines that end with CRLF, so only the size of the day it was fetched tells."""
     server, warehouse = FileServer(), FakeSnowflake()
-    server.folders["doc/flr/filings"]["20261104flrf.txt"] *= 2
-    run(server, warehouse)
-    server.folders["doc/flr/filings"]["20261104flrf.txt"] += EVERYTHING["doc/flr/filings"]["20261104flrf.txt"][:83]
+    line = EVERYTHING["doc/flr/filings"]["20261104flrf.txt"][:83]
+    server.folders["doc/flr/filings"]["20261104flrf.txt"] = line * lines
+    assert run(server, warehouse)[0] == run(server, warehouse)[0] == []
+    server.folders["doc/flr/filings"]["20261104flrf.txt"] = line * later
     assert run(server, warehouse)[0] == ["sunbiz_flr"]
 
 

@@ -129,8 +129,12 @@ class Warehouse:
             rows[name.removesuffix(".gz")] += count        # a file loaded under both names counts twice, and so it shows
         return rows
 
-    def in_manifest(self, source: str) -> set[str]:
-        return {name for (name,) in self.ask(f"SELECT DISTINCT file_name FROM {MANIFEST_TABLE} WHERE source = %s", (source,))}
+    def in_manifest(self, source: str) -> dict[str, set[int]]:
+        """Each file the manifest names, with its size in bytes at every download of it."""
+        sizes: dict[str, set[int]] = {}
+        for name, size in self.ask(f"SELECT file_name, size_bytes FROM {MANIFEST_TABLE} WHERE source = %s", (source,)):
+            sizes.setdefault(name, set()).add(int(size))
+        return sizes
 
     def put(self, path: Path, stage: str) -> None:
         """Upload one file, packed as .gz. It replaces a file that a run left there without loading it."""
@@ -173,6 +177,8 @@ def compare(sftp, source: Source, warehouse: Warehouse) -> tuple[list[tuple[Feed
                 wrong.append(f"{name} has {size} bytes on the server now, which are not the {lines} lines we loaded")
             elif name not in in_manifest:
                 wrong.append(f"{name} is loaded and has no manifest row")
+            elif size not in in_manifest[name]:            # one more line can add as much as a second byte of line end for every line
+                wrong.append(f"{name} has {size} bytes on the server now, and had {max(in_manifest[name])} when we fetched it")
     return sorted(new, key=lambda pair: pair[1]), sorted(wrong)
 
 
