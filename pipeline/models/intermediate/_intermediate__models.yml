@@ -451,7 +451,13 @@ unit_tests:
       each order and at the same minute: closed every time, with the daily file
       as the source. D4's odd status letter stands on a debtor row of the list
       that the daily file replaced, so it says nothing, and D5's stands in the
-      daily file itself.
+      daily file itself. D6 to D8 are active in both files. The release of D6
+      is in the daily events file of the same date, and that of D7 in the one
+      of the day before, after the last day the list reaches (D0, Jan 1): both
+      are closed, as they would be with the list alone. The release of D8 is in
+      the events of the list too, which still has the lien as active: nobody
+      can explain that. D9 is only in an older list, and its release in both
+      events files of Jan 3: the list's file is named, loaded last or not.
     model: int_federal_liens_status
     given:
       - input: ref('stg_sunbiz__flr_filings')
@@ -466,8 +472,22 @@ unit_tests:
           - {filing_doc_number: D4, filing_date: 2024-03-01, filing_status: A, source_kind: daily, published_on: 2027-01-03, loaded_at: 2027-01-04, source_file: 20270103flrf.txt.gz}
           - {filing_doc_number: D5, filing_date: 2024-03-01, filing_status: A, source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-01-04, source_file: 20270103_FLRF.TXT.gz}
           - {filing_doc_number: D5, filing_date: 2024-03-01, filing_status: A, source_kind: daily, published_on: 2027-01-03, loaded_at: 2027-01-04, source_file: 20270103flrf.txt.gz}
+          - {filing_doc_number: D0, filing_date: 2027-01-01, filing_status: A, source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-02-01, source_file: 20270103_FLRF.TXT.gz}
+          - {filing_doc_number: D6, filing_date: 2024-03-01, filing_status: A, source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-02-01, source_file: 20270103_FLRF.TXT.gz}
+          - {filing_doc_number: D6, filing_date: 2024-03-01, filing_status: A, source_kind: daily, published_on: 2027-01-03, loaded_at: 2027-01-04, source_file: 20270103flrf.txt.gz}
+          - {filing_doc_number: D7, filing_date: 2024-03-01, filing_status: A, source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-02-01, source_file: 20270103_FLRF.TXT.gz}
+          - {filing_doc_number: D7, filing_date: 2024-03-01, filing_status: A, source_kind: daily, published_on: 2027-01-03, loaded_at: 2027-01-04, source_file: 20270103flrf.txt.gz}
+          - {filing_doc_number: D8, filing_date: 2024-03-01, filing_status: A, source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-02-01, source_file: 20270103_FLRF.TXT.gz}
+          - {filing_doc_number: D8, filing_date: 2024-03-01, filing_status: A, source_kind: daily, published_on: 2027-01-03, loaded_at: 2027-01-04, source_file: 20270103flrf.txt.gz}
+          - {filing_doc_number: D9, filing_date: 2024-03-01, filing_status: A, source_kind: quarterly, published_on: 2026-10-03, loaded_at: 2026-11-12, source_file: FLRF.TXT.gz}
       - input: ref('stg_sunbiz__flr_events')
-        rows: []
+        rows:
+          - {filing_doc_number: D6, event_doc_number: ED6, action_code: COR, event_filing_date: 2027-01-03, source_kind: daily, published_on: 2027-01-03, loaded_at: 2027-01-04, source_file: 20270103flre.txt.gz}
+          - {filing_doc_number: D7, event_doc_number: ED7, action_code: COR, event_filing_date: 2027-01-02, source_kind: daily, published_on: 2027-01-02, loaded_at: 2027-01-04, source_file: 20270102flre.txt.gz}
+          - {filing_doc_number: D8, event_doc_number: ED8, action_code: COR, event_filing_date: 2027-01-01, source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-02-01, source_file: 20270103_FLRE.TXT.gz}
+          - {filing_doc_number: D8, event_doc_number: ED8, action_code: COR, event_filing_date: 2027-01-01, source_kind: daily, published_on: 2027-01-03, loaded_at: 2027-01-04, source_file: 20270103flre.txt.gz}
+          - {filing_doc_number: D9, event_doc_number: ED9, action_code: COR, event_filing_date: 2026-12-30, source_kind: quarterly, published_on: 2027-01-03, loaded_at: 2027-02-01, source_file: 20270103_FLRE.TXT.gz}
+          - {filing_doc_number: D9, event_doc_number: ED9, action_code: COR, event_filing_date: 2026-12-30, source_kind: daily, published_on: 2027-01-03, loaded_at: 2027-01-04, source_file: 20270103flre.txt.gz}
       - input: ref('stg_sunbiz__flr_debtors')
         rows:
           - {filing_doc_number: D4, filing_status: C, source_kind: quarterly, published_on: 2027-01-03}
@@ -481,6 +501,11 @@ unit_tests:
           - {filing_doc_number: D3, lien_status: closed, closed_reason: filing_status_not_active, is_unexplained: false, filing_source_file: 20270103flrf.txt.gz}
           - {filing_doc_number: D4, lien_status: open, closed_reason: null, is_unexplained: false, filing_source_file: 20270103flrf.txt.gz}
           - {filing_doc_number: D5, lien_status: open, closed_reason: null, is_unexplained: true, filing_source_file: 20270103flrf.txt.gz}
+          - {filing_doc_number: D0, lien_status: open, closed_reason: null, is_unexplained: false, filing_source_file: 20270103_FLRF.TXT.gz}
+          - {filing_doc_number: D6, lien_status: closed, closed_reason: certificate_of_release, is_unexplained: false, filing_source_file: 20270103flrf.txt.gz, release_source_file: 20270103flre.txt.gz}
+          - {filing_doc_number: D7, lien_status: closed, closed_reason: certificate_of_release, is_unexplained: false, filing_source_file: 20270103flrf.txt.gz, release_source_file: 20270102flre.txt.gz}
+          - {filing_doc_number: D8, lien_status: open, closed_reason: null, is_unexplained: true, filing_source_file: 20270103flrf.txt.gz}
+          - {filing_doc_number: D9, lien_status: closed, closed_reason: certificate_of_release, is_unexplained: false, filing_source_file: FLRF.TXT.gz, release_source_file: 20270103_FLRE.TXT.gz}
 
   - name: a_daily_file_beats_the_list_of_its_date_for_the_street_of_a_lien
     description: >

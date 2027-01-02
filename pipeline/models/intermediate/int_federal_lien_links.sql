@@ -111,7 +111,8 @@ source_names as (
     -- A newer file replaces the older one, debtors included. A debtor that
     -- only the older one names is no longer on the lien, and a link here would
     -- put the lien on a company the state has taken off it. A daily file
-    -- brings every debtor of its liens: 559 of 559 in the nine days of 2026.
+    -- brings every debtor of its liens: counted on Jan 2, 2027, 559 of the
+    -- 559 liens in the nine daily sets of Oct 19 to Dec 9, 2026.
 ),
 
 -- STEP 4: apply the rulings. The macro adds its own CTEs and the final SELECT;

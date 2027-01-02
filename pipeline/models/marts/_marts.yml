@@ -341,7 +341,8 @@ unit_tests:
     description: >
       A daily file and a full list of companies, both dated Jan 3, 2027, loaded
       in each order and at the same minute (D1 to D3). The daily file counts. D4's daily
-      file is a day older than the list, and the list counts.
+      file is a day older than the list, and the list counts. D5 is in one
+      file that was loaded twice, and the later load counts.
     model: entity_lookup
     given:
       - input: ref('stg_sunbiz__cor')
@@ -354,12 +355,15 @@ unit_tests:
           - {document_number: D3, entity_name: 'ACME LLC', status_code: I, is_well_formed: true, source_kind: daily, published_on: 2027-01-03, source_file: 20270103c.txt.gz, loaded_at: 2027-01-04}
           - {document_number: D4, entity_name: 'ACME LLC', status_code: I, is_well_formed: true, source_kind: daily, published_on: 2027-01-02, source_file: 20270102c.txt.gz, loaded_at: 2027-02-01}
           - {document_number: D4, entity_name: 'ACME LLC', status_code: A, is_well_formed: true, source_kind: quarterly, published_on: 2027-01-03, source_file: cordata3.txt.gz, loaded_at: 2027-01-04}
+          - {document_number: D5, entity_name: 'ACME LLC', status_code: A, is_well_formed: true, source_kind: daily, published_on: 2027-01-03, source_file: 20270103c.txt.gz, loaded_at: 2027-01-04}
+          - {document_number: D5, entity_name: 'ACME LLC', status_code: I, is_well_formed: true, source_kind: daily, published_on: 2027-01-03, source_file: 20270103c.txt.gz, loaded_at: 2027-02-01}
     expect:
       rows:
           - {document_number: D1, status_code: I, source_kind: daily}
           - {document_number: D2, status_code: I, source_kind: daily}
           - {document_number: D3, status_code: I, source_kind: daily}
           - {document_number: D4, status_code: A, source_kind: quarterly}
+          - {document_number: D5, status_code: I, source_kind: daily}
 
   - name: an_inactive_flag_needs_a_current_license
     description: >

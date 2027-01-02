@@ -75,8 +75,10 @@
 {% macro newest_state_file_first() -%}
     {#- The order in which a row of the newest file comes first, for a
         row_number(). A daily file beats the list of its own date, whichever
-        was loaded first: the list stops before that day (see the top). Without
-        the middle part, a list loaded again took back a correction that the
+        was loaded first: the lien and trade name lists stop before that day
+        (see the top), and the company list of Oct 7, 2026 was written that
+        morning, while a day's file comes out in the evening. Without the
+        middle part, a list loaded again took back a correction that the
         daily file of the same date had brought. -#}
     published_on desc, iff(source_kind = 'daily', 1, 0) desc, loaded_at desc
 {%- endmacro %}
