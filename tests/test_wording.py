@@ -137,6 +137,7 @@ def test_the_two_company_record_flags_use_the_plans_wording_word_for_word():
     assert wording.FLAG_INACTIVE_TEXT == "Inactive with the Florida Division of Corporations"
     assert wording.FLAG_INACTIVE_CAVEAT == "Data as of the snapshot date; changes since then aren't covered until the events file is loaded"
     assert wording.FLAG_NEW_TEXT.format(day="2026-03-14") == "On record since 2026-03-14" and wording.FLAG_NEW_CAVEAT == "May be an effective date"
+    assert wording.FLAG_NEW_LISTED_TEXT.format(day="2027-01-01") == "The state lists 2027-01-01 as its date"
     assert wording.DISCLAIMER == "Sourced public-record facts, not advice. Verify on the official record before relying on them."
 
 
@@ -246,12 +247,13 @@ def test_the_summary_sentences_say_the_status_as_of_a_date_and_never_fill_a_gap(
     assert wording.summary_status_text(None, date(2026, 10, 7)) == "No status with the state is on record as of Oct 7, 2026."   # a missing status is not "Inactive"
     today = date(2026, 11, 25)
     llc = "Florida limited liability company (LLC)"
-    assert wording.summary_record_text(llc, date(2022, 3, 14), today) == "Florida limited liability company (LLC), on record since 2022."
-    assert wording.summary_record_text(llc, today, today) == "Florida limited liability company (LLC), on record since 2026."   # today is not the future
-    assert wording.summary_record_text(llc, date(2120, 1, 1), today) == "Florida limited liability company (LLC), with a date on record in 2120, which is in the future."
-    assert wording.summary_record_text(llc, None, today) == "Florida limited liability company (LLC), with no date on record."
-    assert wording.summary_record_text(None, date(2022, 3, 14), today) == "Entity type not on record, on record since 2022."
-    assert wording.summary_record_text("TRUST", None, today) == "TRUST, with no date on record."   # a code with no label is shown as the state writes it
+    assert wording.summary_record_text(llc, date(2022, 3, 14), today, False) == "Florida limited liability company (LLC), on record since 2022."
+    assert wording.summary_record_text(llc, today, today, False) == "Florida limited liability company (LLC), on record since 2026."   # today is not the future
+    assert wording.summary_record_text(llc, date(2120, 1, 1), today, False) == "Florida limited liability company (LLC), with a date on record in 2120, which is in the future."
+    assert wording.summary_record_text(llc, None, today, False) == "Florida limited liability company (LLC), with no date on record."
+    assert wording.summary_record_text(None, date(2022, 3, 14), today, False) == "Entity type not on record, on record since 2022."
+    assert wording.summary_record_text("TRUST", None, today, False) == "TRUST, with no date on record."   # a code with no label is shown as the state writes it
+    assert wording.summary_record_text(llc, date(2027, 1, 1), today, True) == "Florida limited liability company (LLC). The state lists Jan 1, 2027 as its date."   # decision d78
     assert wording.HEADING_RECORDS == "The records behind this summary"
 
 

@@ -26,7 +26,7 @@ What the builder may and may not say:
 import re                                   # the shape of a document number
 from collections.abc import Callable, Iterable   # the type of "a function that returns today's date", and of anything to loop over
 from dataclasses import dataclass, replace  # writes __init__ and friends for a class of plain fields, and copies one with a field changed
-from datetime import date, datetime, timezone   # dates on the record, fetch times, and the UTC zone
+from datetime import date, datetime, timedelta, timezone   # dates on the record, fetch times, and the UTC zone
 from typing import Protocol                 # a Protocol describes an interface: "anything with these methods"
 
 from datum import wording                   # every fixed sentence and label
@@ -170,6 +170,19 @@ def one_year_before(day: date) -> date:
         return day.replace(year=day.year - 1)
     except ValueError:                      # only Feb 29 raises this
         return day.replace(year=day.year - 1, day=28)
+
+
+def dated_after_its_file(company: Company) -> bool:
+    """True when the date on record is later than the state's file that holds it. The company was on record before that date, so no sentence may say "since" it."""
+    return company.file_date is not None and company.file_date > company.published_on
+
+
+def is_new_company(company: Company, built_on: date) -> bool:
+    """The rule of the plan's flags table: a date on record within 12 months, or one the filer picked ahead (decision d78).
+
+    A date more than EFFECTIVE_DATE_DAYS after the state's file can't have been picked, so it is a slip (2120 stands for 2012 or 2020)
+    and says nothing about how new the company is, not even once that day has passed."""
+    return company.file_date is not None and one_year_before(built_on) <= company.file_date <= company.published_on + timedelta(days=EFFECTIVE_DATE_DAYS)
 
 
 def in_utc(value: datetime) -> datetime:
@@ -446,6 +459,7 @@ def about_beside(about: About | None, pill: Fact | None, in_front: Iterable[Fact
     return about.without_a_store if any(map(has_another, front or rest)) or further_down else about
 
 
+EFFECTIVE_DATE_DAYS = 90                    # how far ahead Florida lets a filer pick the date: https://dos.fl.gov/sunbiz/start-business/efile/fl-llc/instructions/
 MOST_BRANDS = 5                             # how many of a company's trade names are looked up as brands. One company can have dozens
 MOST_OPEN = 3                               # how many of a company's locations stand open in its report. The others wait in a fold, because a report is read on a phone
 MOST_IN_FOLD = 25                           # how many of a company's other locations a card lists. A chain can have over a thousand
@@ -1054,11 +1068,13 @@ class ReportBuilder:
         entity_type_on_record = wording.FILING_TYPES.get(company.filing_type, company.filing_type) or None         # None when the state has no type
         status = status_on_record or wording.NOT_ON_RECORD
         entity_type = entity_type_on_record or wording.NOT_ON_RECORD
+        is_new = is_new_company(company, built_on)
+        listed = dated_after_its_file(company) and (is_new or company.file_date <= built_on)   # a slip such as 2120 is still said to lie in the future
         # The summary at the top (rule S9) is built here, from the very values the rows below are built from, so the
         # two cannot say different things: one status, one entity type, one date on record, one published date.
         headline = (
             fact(wording.summary_status_text(status_on_record, company.published_on)),
-            fact(wording.summary_record_text(entity_type_on_record, company.file_date, built_on)),
+            fact(wording.summary_record_text(entity_type_on_record, company.file_date, built_on, listed)),
         )
         on_record = wording.DATE_ON_RECORD.format(day=wording.day_text(company.file_date)) if company.file_date else wording.NOT_ON_RECORD
         address = address_text(company) or wording.NOT_ON_RECORD
@@ -1079,7 +1095,8 @@ class ReportBuilder:
 
         registration = Glance(
             label=wording.GLANCE_REGISTRATION, as_of=company.published_on,
-            fact=fact(wording.glance_registration_text(status_on_record, company.file_date, built_on, any(flag.flag_type == "new_company" for flag in flags))),
+            fact=fact(wording.glance_registration_text(status_on_record, company.file_date, built_on, listed,
+                                                       next((flag.title for flag in flags if flag.flag_type == "new_company"), None))),
         )
 
         sources = sorted(self.backend.sources(), key=lambda row: row.list_order)
@@ -1173,16 +1190,15 @@ class ReportBuilder:
                 fact=fact(wording.FLAG_INACTIVE_TEXT), fact_date=None, status=None, status_note=None,
                 caveat=wording.FLAG_INACTIVE_CAVEAT,
             ))
-        on_record = company.file_date
-        if on_record is not None and one_year_before(built_on) <= on_record <= built_on:   # the rule: date on record within 12 months
-            # A date in the future is not "within 12 months". It is shown in the company's own
-            # record, with its "may be an effective date" note, and it raises no flag.
-            title, text, caveat = wording.FLAG_NEW_TITLE, wording.FLAG_NEW_TEXT, wording.FLAG_NEW_CAVEAT
+        if is_new_company(company, built_on):
+            listed = dated_after_its_file(company)
+            title, text, caveat = wording.FLAG_NEW_TITLE, wording.FLAG_NEW_LISTED_TEXT if listed else wording.FLAG_NEW_TEXT, wording.FLAG_NEW_CAVEAT
             if company.filing_type in wording.OUT_OF_STATE_TYPES:   # only its Florida registration is new (decision d43)
-                title, text, caveat = wording.FLAG_NEW_IN_FLORIDA_TITLE, wording.FLAG_NEW_IN_FLORIDA_TEXT, wording.FLAG_NEW_IN_FLORIDA_CAVEAT
+                title, caveat = wording.FLAG_NEW_IN_FLORIDA_TITLE, wording.FLAG_NEW_IN_FLORIDA_CAVEAT
+                text = wording.FLAG_NEW_LISTED_IN_FLORIDA_TEXT if listed else wording.FLAG_NEW_IN_FLORIDA_TEXT
             flags.append(Flag(
                 kind="company_record", flag_type="new_company", title=title,
-                fact=fact(text.format(day=wording.day_text(on_record))), fact_date=on_record,
+                fact=fact(text.format(day=wording.day_text(company.file_date))), fact_date=company.file_date,
                 status=None, status_note=None, caveat=caveat,
             ))
         return tuple(flags)
