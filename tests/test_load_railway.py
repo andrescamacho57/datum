@@ -107,13 +107,8 @@ def test_the_lookup_tables_alone_need_no_exported_files(stand_ins, tmp_path):
     assert " --only-name-lookup  DSN=" in calls_of(record)[1] and "--only-name-lookup" not in calls_of(record)[0]
 
 
-def test_the_stores_alone_need_their_exported_files_and_a_failure_does_not_promise_that_nothing_changed(stand_ins, tmp_path):
+def test_the_stores_cannot_be_loaded_alone(stand_ins):
+    """Until the lookup tables were built again, a search led to a store's old company (decision d82)."""
     env, record = stand_ins
-    missing = run({**env, "DATUM_LOAD_EXPORT_DIR": str(tmp_path / "nowhere")}, "-", "--only-places", typed=TARGET + "\n")
-    assert missing.returncode == 1 and "31_export_places.sql" in missing.stderr and not record.exists()
     done = run(env, "-", "--only-places", typed=TARGET + "\n")
-    assert done.returncode == 0 and "'Snowflake exported' count" in done.stdout and "lookup tables" in done.stdout
-    assert " --only-places  DSN=" in calls_of(record)[1] and "--only-places" not in calls_of(record)[0]
-    # The loader swaps the stores in before it builds the lookup tables, so a stop can leave them live.
-    stopped = run({**env, "FAIL_LOADER": "1"}, "-", "--only-places", typed=TARGET + "\n")
-    assert stopped.returncode == 1 and "Unless it says that company_places is loaded and live" in stopped.stderr
+    assert done.returncode == 2 and "Usage:" in done.stderr and not record.exists()

@@ -121,7 +121,7 @@ bash scripts/load_railway.sh -
 
 **To build only the search's lookup tables**, add `--only-name-lookup` behind the dash: `bash scripts/load_railway.sh - --only-name-lookup`. They hold every name of an active company beside the place it stands in (`src/datum/name_lookup.py`), and they are made from the tables that are in the database already, so no exported file is read and no other table changes. A full load builds them too. They need about 2.2 GB of the database's disk, and 4.5 GB for a few minutes when older ones are replaced.
 
-**To load only the stores**, add `--only-places` behind the dash: `bash scripts/load_railway.sh - --only-places`. Run `dbt build --select company_places` and Snowflake script 31 first, and download the two folders that the script names. It loads `company_places`, swaps it in, and builds the lookup tables again, because the stores' names are in them, so it needs the same 4.5 GB for a few minutes. ✅ It ran against Railway on December 26, 2026, and took between 14 and 23 minutes.
+**The stores and the trade names can't be loaded alone** since January 2, 2027 (decision d82). Their names are in the search's lookup tables too, so a search could lead to a store's old company between the two steps. A full load swaps everything in at once.
 
 Then close the database again, also when the load failed. The app reaches it over Railway's private network and needs no public address.
 

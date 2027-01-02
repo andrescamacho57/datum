@@ -29,10 +29,7 @@
 --        rm -rf data/export/company_trade_names data/export/export_counts
 --        snow stage copy @datum.dev_marts.export_stage/company_trade_names data/export/company_trade_names -c datum
 --        snow stage copy @datum.dev_marts.export_stage/export_counts data/export/export_counts -c datum
---   3. Load into Postgres. When only the trade names have changed, load them alone. That replaces
---      company_trade_names and its narrow search table in one transaction and touches no other table:
---        python src/datum/load_postgres.py --only-trade-names
---      To load everything (after script 23 and its downloads as well):
+--   3. Load everything into Postgres, after script 23 and its downloads as well (the trade names have had no load of their own since decision d82):
 --        python src/datum/load_postgres.py
 -- A full refresh is script 23 first (it empties the stage), then this script.
 -- Safe to rerun: each run first removes its own two folders from the stage.

@@ -654,5 +654,13 @@
   "why": "The locations on record find companies by a shop's name or address. Their read could fail while the rest worked, and the page then said \"No company matches\", a false statement to a contractor (finding I10 of ChatGPT's review). Andres said yes on Jan 2, 2027, at 1:23 AM Eastern.",
   "status": "Approved",
   "revisit": "When contractors see the line often: then the read needs repair, not the sentence."
+ },
+ {
+  "id": "d82",
+  "date": "Jan 2, 2027",
+  "decision": "The stores and the trade names can't be loaded into the app's database alone any more: --only-places and --only-trade-names are gone from the loader and from scripts/load_railway.sh. A full load swaps every table in at once. The licenses and the search's lookup tables keep a load of their own.",
+  "why": "The names of the stores and the trade names are in the lookup tables too. A partial load swapped its table in first and the lookup tables minutes later, so a search could lead to a store's old company in between, and for good when the second step failed (finding I01 of ChatGPT's review). Making the partial loads safe means more code for a path that a full load already covers. Andres said yes on Jan 2, 2027, at 1:23 AM Eastern.",
+  "status": "Approved",
+  "revisit": "When a full load takes too long for a night, or needs more disk than the database has."
  }
 ]
