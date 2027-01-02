@@ -446,8 +446,10 @@ DIFFERENT_LOCATION_ZIP = "You typed {typed}. Its location on record is in {recor
 ZIP_MAY_BE_DIFFERENT = "The ZIP code may be different."
 A_ZIP_CODE = "ZIP code {zip_code}"
 CHECK_THE_STREET = "Check the street."             # the record's street line is one that a card may not print (question Q140), so there is nothing to put beside the typed one (decision d49)
-STREET_IN_REPORT = "You typed {typed}. The full principal address is in the report."
-STREET_BELOW = "You typed {typed}. The full principal address is further down this page."      # the same line, on the report itself
+STREET_IN_REPORT = "You typed {typed}. The principal address is in the report."
+STREET_BELOW = "You typed {typed}. The principal address is further down this page."      # the same line, on the report itself
+STREET_LEFT_OUT = "You typed {typed}. Datum leaves out the street line on record, because it can name a person. Open the state's own record to compare."   # decision d80: on both pages, when no street line may be printed
+CARE_OF_LEFT_OUT = "(a \"care of\" line is left out)"     # behind a principal address, so that nobody takes it for the whole record (decision d80)
 # Why a company is on a page's list, in one or two short sentences (Andres, Dec 24, 2026, on a draft). They stand in the one fold under the list,
 # and each follows from places.Fit, the comparison behind the card's label, so the two cannot disagree. The rules themselves, which are the same for
 # every search, are on the page "How Datum matches companies" (site_text.MATCHING_SECTIONS).

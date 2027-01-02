@@ -638,5 +638,13 @@
   "why": "On the live site \"2750 race track rd\" found 8 companies and \"2750 racetrack rd\" found 2. In the state's list, the active companies at 2,706 addresses are split between two spellings, and a search found one part of them, about 4,000 companies short. Andres said yes on Jan 2, 2027, at 1:18 AM Eastern, to a table with this example.",
   "status": "Approved",
   "revisit": "When contractors type SOUTH SIDE for SOUTHSIDE: 375 more addresses are split that way, and a direction is not joined today."
+ },
+ {
+  "id": "d80",
+  "date": "Jan 2, 2027",
+  "decision": "A line of a company's principal address with a \"care of\" mark (C/O, ATTN, a percent sign and the like) is left out of every page: the report, the cards of a search by address, and the sentence that says why a company matched. The city, the state, the ZIP code, a street on the other line and the link to the state's own record stay, and the address says that a \"care of\" line is left out. When that leaves no street to compare with a typed one, the card and the report say so and point to the state's record. Nothing changes in which companies a search finds.",
+  "why": "What stands beside such a mark is often a person's name, and no rule can tell a person from a firm. The cards of a name search have left the line out since Dec 18, 2026 (question Q140), and the report and the address cards still printed it. Andres said yes on Jan 2, 2027, at 1:18 AM Eastern, to hiding that line.",
+  "status": "Approved",
+  "revisit": "When a lawyer answers question Q54 about addresses that are homes, or when contractors miss a street that the rule hides."
  }
 ]

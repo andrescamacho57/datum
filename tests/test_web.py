@@ -2943,14 +2943,14 @@ def test_a_report_page_says_the_principal_address_under_its_title_and_only_when_
     assert "Principal address" not in gaps_head and "Not on record" not in gaps_head and "<svg" not in gaps_head
     assert '<tr><th scope="row">Principal address</th><td class="as-recorded">Not on record</td></tr>' in gaps.text
     # A street line that says "in care of" somebody, or holds no digit, is not repeated at the head, as a card does not show it,
-    # and the city and state then stand alone (question Q140). The record's own row still shows the record whole, once.
+    # and the city and state then stand alone (question Q140). The record's own row leaves out a care-of line too, and says so (decision d80).
     base = next(company for company in fx.load_companies() if company.document_number == fx.LIEN_COMPANY)
-    for line in ("C/O INVENTED PERSON 12 INVENTED WAY", "INVENTED PERSON"):
+    for line, row in (("C/O INVENTED PERSON 12 INVENTED WAY", "BOYNTON BEACH, FL 33426 (a &#34;care of&#34; line is left out)"), ("INVENTED PERSON", "INVENTED PERSON, BOYNTON BEACH, FL 33426")):
         held = client_for(make(companies=[replace(base, principal_address_1=line)])[0]).get("/company/" + fx.LIEN_COMPANY)
         held_head = held.text[held.text.index("<h1 class="):held.text.index('<section class="summary">')]
         assert 'class="street' not in held_head and "PERSON" not in held_head.upper()
         assert '<span class="unseen">Principal address: </span><span class="place as-recorded">Boynton Beach, FL</span></span></p>' in held_head
-        assert held.text.count(line) == 1 and f'<td class="as-recorded">{line}, BOYNTON BEACH, FL 33426</td>' in held.text
+        assert held.text.count("PERSON") == row.count("PERSON") and f'<td class="as-recorded">{row}</td>' in held.text
     # The rule that puts the street on its own line over the city, on a card and at the head of a report. It stands outside
     # every @media block, so no width undoes it, and no other rule says how a street or a place is displayed.
     sheet = re.sub(r"/\*.*?\*/", " ", (WEB / "static" / "datum.css").read_text(), flags=re.DOTALL)   # without its comments: a rule inside one is no rule

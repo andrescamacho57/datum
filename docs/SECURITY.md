@@ -6,7 +6,7 @@ Read this before you review a change, so the review looks for what matters here.
 
 | Harm | What stops it today |
 |---|---|
-| A person's data reaches a page or the public repo | The rule is that no person's name goes past staging, the first cleaning step (rulings R4 and R11). A dbt test refuses a column that is named for one, and it can't see a name inside another column. Known gap: a "care of" name in a company's address line still shows on a report and on the cards of an address search (question Q140). Reviewers check test data for names |
+| A person's data reaches a page or the public repo | The rule is that no person's name goes past staging, the first cleaning step (rulings R4 and R11). A dbt test refuses a column that is named for one, and it can't see a name inside another column. A "care of" line in a company's address is left out of every page (decision d80). Known gap: a name that stands in an address line with no mark before it still shows on a report and on the cards of an address search (question Q140). Reviewers check test data for names |
 | A report blames the wrong company | A record is shown only when its link to the company is confirmed (ruling R1). Every record links to its official source |
 | A password or key lands in the repo | A hook refuses commands that name a secrets file. Reviewers look for secrets. Nothing scans for them yet |
 | A stranger runs up the bill | 20 searches in 10 minutes for each network address, 2,000 model calls a day for the whole app, and 20 seconds for each search. The first two cover searches only. Nothing limits how many report pages someone opens, and Railway's hard limit of $40 a month stops the bill by taking the app offline |

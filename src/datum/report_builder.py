@@ -190,10 +190,10 @@ def in_utc(value: datetime) -> datetime:
     return value.astimezone(timezone.utc) if value.tzinfo is not None else value
 
 
-CARE_OF = re.compile(r"(^|[^A-Z])(C/O|C/0|CARE OF|ATTN|ATTENTION)([^A-Z]|$)|%", re.IGNORECASE)
-# The care-of marks this rule reads, and not every way a line can say it: C/O (and C/0 with a zero), CARE OF, ATTN and
-# ATTENTION, each with no letter right before or after it, and a percent sign anywhere, the old clerk's mark for the same
-# thing. Rarer spellings pass ("C / O", "ATT:", a mark with the name glued to it): 79 lines of the 12,337,847 on Dec 18, 2026.
+CARE_OF = re.compile(r"(^|[^A-Z])(C\s*[/\\]\s*[O0]|(CARE OF|ATTN|ATTENTION)([^A-Z]|$)|ATT\s*[:.])|%", re.IGNORECASE)
+# The care-of marks this rule reads, and not every way a line can say it: C/O (with a zero, a backslash or spaces too, and with the
+# name glued to it), CARE OF, ATTN, ATTENTION and ATT with a colon or a period, and a percent sign anywhere, the old clerk's mark
+# for the same thing. A name that stands on a line with no mark at all still passes (question Q140).
 
 
 REGISTRATION_NUMBER = re.compile(r"G[0-9]{11}")   # a fictitious-name registration number as the state's register writes one: G and eleven digits.
@@ -337,11 +337,22 @@ def candidate_for_page(candidate: SearchCandidate, level: str, city_given: bool,
     )
 
 
+def street_lines(company: Company) -> tuple[str, ...]:
+    """The principal address's street lines that a page may print (decision d80). One with a care-of mark is left out whole, because a person's name can stand beside the mark.
+
+    The name can run on into the second line ("C/O", then a person and the street), so behind such a first line the second has to begin with a number."""
+    first, second = company.principal_address_1 or "", company.principal_address_2 or ""
+    if CARE_OF.search(first) and not second.strip()[:1].isdigit():
+        return ()
+    return tuple(line for line in (first, second) if line.strip() and not CARE_OF.search(line))
+
+
 def address_text(company: Company) -> str:
-    """A company's principal address on one line, as the state has it: both street lines, city, then state and ZIP code. Empty when the state has none."""
-    street_and_city = ", ".join(part for part in (company.principal_address_1, company.principal_address_2, company.principal_city) if part)
+    """A company's principal address on one line, as the state has it: its street_lines(), city, then state and ZIP code. Empty when the state has none. It says so when a care-of line is left out."""
+    street_and_city = ", ".join([*street_lines(company), *([company.principal_city] if company.principal_city else [])])
     state_and_zip = " ".join(part for part in (company.principal_state, company.principal_zip) if part)
-    return ", ".join(part for part in (street_and_city, state_and_zip) if part)
+    left_out = any(CARE_OF.search(line or "") for line in (company.principal_address_1, company.principal_address_2))
+    return ", ".join(part for part in (street_and_city, state_and_zip) if part) + (f" {wording.CARE_OF_LEFT_OUT}" if left_out else "")
 
 
 def license_facts(rows: list[LicenseRow], on: date) -> tuple[Fact, ...]:
@@ -842,11 +853,11 @@ def with_difference(card: Candidate, search: Found, found: SearchCandidate, fit:
     another_street = on_street is False and bool(line) and not on_typed_street(lines, street)
     another_city = bool(city.strip() and town) and not (typed_town or names_an_area(city) or place_that_fits(search, found, fit, city, zip_code, street) == "city")
     if not (another_street or another_city):
-        # The record has an address line, and none that a card may print (a care-of line, or no digit). The report's own row has it whole.
+        # The record has an address line, and none that a card may print (a care-of line, or no digit). The report's own row has the ones without a care-of mark.
         unseen = principal_lines(company) if on_street is False and not line else []
         if not unseen or on_typed_street(unseen, street):
             return card
-        text = wording.STREET_IN_REPORT.format(typed=wording.title_case(street).rstrip("."))
+        text = (wording.STREET_IN_REPORT if street_lines(company) else wording.STREET_LEFT_OUT).format(typed=wording.title_case(street).rstrip("."))
         return card.model_copy(update={"different": Difference(headline=wording.CHECK_THE_STREET, detail=company_fact(company, text), says_the_place=False)})
     typed = ", ".join(part for part in (wording.title_case(street) if another_street else "", wording.title_case(city) if another_city else "") if part)
     recorded = ", ".join(part for part in (wording.title_case(line) if another_street else "", wording.place_title_case(place) if another_city else "") if part)
@@ -895,10 +906,10 @@ def zip_at_address(company: Company | None, site: Site | None, there: Iterable[S
 
 def difference_in_report(identification: Identification) -> Difference | None:
     """The line of with_difference() as the report shows it. A card points to the report for an address it can't print, and the report points to its own row."""
-    different = identification.different
-    if different is None or different.headline != wording.CHECK_THE_STREET:
+    different, typed = identification.different, wording.title_case(identification.street).rstrip(".")
+    if different is None or different.detail.text != wording.STREET_IN_REPORT.format(typed=typed):
         return different
-    text = wording.STREET_BELOW.format(typed=wording.title_case(identification.street).rstrip("."))
+    text = wording.STREET_BELOW.format(typed=typed)
     return different.model_copy(update={"detail": different.detail.model_copy(update={"text": text})})
 
 
@@ -952,8 +963,10 @@ def address_matched(company: Company, house_number: str, city_given: bool) -> tu
     street_matches() compared, and the principal city when a city was given. Empty when there is no house number."""
     if not house_number:
         return ()
-    words = street_parts(company.principal_address_1 or "")[1]   # the record's street words once units, types and directions are left out
-    parts = [wording.MATCHED_HOUSE.format(house_number=house_number), wording.MATCHED_STREET.format(words=" ".join(words))]
+    line = company.principal_address_1 or ""
+    parts = [wording.MATCHED_HOUSE.format(house_number=house_number)]
+    if not CARE_OF.search(line):           # the words of such a line can be a person's name (decision d80)
+        parts.append(wording.MATCHED_STREET.format(words=" ".join(street_parts(line)[1])))   # the record's street words once units, types and directions are left out
     if city_given and company.principal_city:
         parts.append(wording.MATCHED_CITY.format(city=company.principal_city))
     return tuple(company_fact(company, part) for part in parts)
