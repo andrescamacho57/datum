@@ -475,7 +475,7 @@ def test_each_case_goes_down_the_path_the_app_would_send_its_note():
     assert (found.top1_correct, found.in_top5, found.wrong_match, place_text(found)) == (True, True, False, "1 of 2")
     assert (asked.searched, asked.answered, asked.top1_correct, place_text(asked)) == ("ask", (), True, "asked")   # rule S7: no house number, so it asks
     assert by_name.searched == "name" and by_name.answered[0] == "T1" and by_name.candidates == 4   # a named business gets the name search, house number or not
-    assert backend.address_calls == [("77", ("QUARTZ", "PWWY"), 1000)] and len(backend.calls) == 1
+    assert [(number, words[:2], limit) for number, words, limit in backend.address_calls] == [("77", ("QUARTZ", "PWWY"), 1000)] and len(backend.calls) == 1
     # With no address backend there is no search by address: that is the search as it was before Phase D, and the Snowflake backend's case.
     (before,) = run_cases([by_address], backend)
     assert (before.searched, before.answered, place_text(before)) == ("ask", (), "asked") and moved(before, found) == "up"

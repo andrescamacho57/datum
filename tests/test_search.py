@@ -21,7 +21,7 @@ from datum.search import (
     ADDRESS_FETCH, CANDIDATE_POOL, COMPANY_COLUMNS, DIRECTIONS, HOME_UNIT_WORDS, IGNORED_STREET_WORDS, MOST_AT_AN_ADDRESS, OFFICE_UNIT_PATTERN, OFFICE_UNIT_WORDS, STREET_TYPES, SUFFIX_PATTERN,
     TRADE_NAME_COLUMNS, Company, FakeBackend, fits_but_for_the_apostrophe, PostgresBackend, signs_restored, TradeName,
     RANK_ORDER, address_search, best_trade_names, by_city_then_words, by_similarity_then_city, by_words_then_city, city_in_name, city_key, city_matches, company_from_row, evidence, fits_but_for_the_and, fits_the_typed_name, has_zip_code, holds_every_word, jaro_winkler_similarity, match_level, name_key, name_or_zip_code, name_similarity, rank, readings, same_name, search,
-    search_kind, search_pool, shortlist, similarity_for_order, street_matches, street_parts, through_a_trade_name_alone, trade_name_evidence, trade_name_from_row, may_still_be_registered, typed_words, without_office_units, city_agrees_for_order, place_for_order, place_key, trade_place_agreement, trade_place_evidence, trade_zip_evidence, words_as_written,
+    search_kind, search_pool, shortlist, similarity_for_order, street_matches, street_parts, street_pieces, street_spellings, through_a_trade_name_alone, trade_name_evidence, trade_name_from_row, may_still_be_registered, typed_words, without_office_units, city_agrees_for_order, place_for_order, place_key, trade_place_agreement, trade_place_evidence, trade_zip_evidence, words_as_written,
     ACTIVE_FIRST_WITHIN, active_before_inactive, one_letter_apart, companies_that_go_by,
     TRADE_NAME_FIRST_WITHIN, typed_trade_names_first,
 )
@@ -919,12 +919,64 @@ def test_an_address_search_lists_the_active_companies_and_only_counts_the_inacti
     assert [c.document_number for c in found.active] == ["T00000000001"]  # the one active company whose principal address this is
     assert [c.document_number for c in found.inactive] == ["T00000000002", "T00000000004"]   # carried, in document-number order, so that a page can count them
     assert (found.house_number, found.street_words, found.no_status, found.too_many) == ("8586", ("PALM", "PWWY"), (), False)
-    assert backend.address_calls == [("8586", ("PALM", "PWWY"), ADDRESS_FETCH)] and backend.calls == []   # one lookup by house number, and no name search
+    (number, sent, limit), = backend.address_calls
+    assert (number, limit) == ("8586", ADDRESS_FETCH) and sent[:3] == ("PALM", "PWWY", "PALMPWWY") and backend.calls == []   # one lookup by house number, and no name search
     # With no city given, the company with the same number and street name in Miami matches too. Document-number order, whatever the city.
     assert [c.document_number for c in address_search(backend, "8586 palm pwwy").active] == ["T00000000001", "T00000000006"]
     assert address_search(backend, "8586 palm pwwy", "Tampa").active == ()   # a city that no match is in: the Tampa company is on another street
     assert [c.document_number for c in address_search(backend, "8587 palm parkway").active] == ["T00000000005"]   # the house number must be the same
     assert address_search(backend, "858 palm pkwy").active == () and address_search(backend, "8586 pkwy").active == ()   # a shorter number, and no street name
+
+
+# One street, written two ways (decision d79). On Jan 2, 2027 the active companies at 2,706 addresses were split like this, and a search found one part of them.
+ONE_STREET = [("RACE TRACK RD", "racetrack rd"), ("RED BUG LAKE RD", "redbug lake rd"), ("PONCE DE LEON BLVD", "ponce deleon blvd"), ("P G A BLVD", "pga blvd"), ("LAS O LAS BLVD", "las olas blvd"),
+              ("MC DUFF AVE S", "mcduff ave"), ("O BRIEN ST", "obrien st"), ("E LAKE SHORE DR STE 4", "lakeshore dr"), ("LAKE SHORE DR APT 4", "lakeshore dr apt 4"),
+              ("PONCE DE LEON BLVD", "poncedeleon blvd"), ("RED BUG LAKE RD", "redbuglake rd"), ("REDBUG LAKE RD", "red buglake rd"), ("M L KING BLVD", "mlking blvd"),
+              ("LA VIA DEL MAR", "laviadelmar"), ("MEADOW BROOK HILLS DR", "meadowbrookhills dr"), ("TOWN SQUARE BLVD", "townsquare blvd")]
+TWO_STREETS = [("PALM AVE A", "palma ave"), ("PALM A", "palma"), ("1 17 ST", "11 7 st"), ("11 7 ST", "117 st"), ("PARK WAY", "parkway dr"), ("RACE TRACK RD", "race rd"), ("RACE TRACK RD", "trackrace rd"),
+               ("LAKE SHORE DR APT 4", "lakeshore dr"), ("LAKE RD", "lakeshore rd"), ("TRACK RD", "racetrack rd"), ("SOUTH SIDE BLVD", "southside blvd"), ("UNIT B", "unitb"), ("GLEN N DR", "glenn dr"), ("ST JOHNS AVE", "stjohns ave"), ("OCEAN A", "oceana dr"), ("1 17 ST", "117 st"), ("1 234 ST", "12 34 st"),
+               ("PALM LOT AB", "palm lotab")]
+
+
+def handed_over(stored, typed):
+    """Whether the database would hand a stored street over: AT_HOUSE_NUMBER_SQL's own conditions, on the very values that are sent."""
+    conn = RecordingConnection()
+    conn.fetchall = lambda: []
+    address_search(PostgresBackend(conn), "2750 " + typed)
+    sent, words = conn.asked[-1][1], without_office_units(stored.split())
+    holds_one = any(pattern.strip("%") in "".join(words) for pattern in sent["holding"])
+    return (set(words) <= set(sent["allowed"]) or set(words) <= set(sent["pieces"]) and holds_one) and not set(words) <= set(sent["ignored"])
+
+
+@pytest.mark.parametrize("one, other", ONE_STREET)
+def test_a_street_written_as_one_word_or_as_two_is_one_street(one, other):
+    for stored, typed in ((one, other), (other.upper(), one.lower())):
+        backend = FakeBackend([at("T00000000001", "INVENTED CO 1 LLC", "2750 " + stored), at("T00000000002", "INVENTED CO 2 LLC", "2751 " + stored)])
+        assert [c.document_number for c in address_search(backend, "2750 " + typed).active] == ["T00000000001"], (stored, typed)
+        assert handed_over(stored, typed), (stored, typed)
+
+
+def test_a_street_named_with_a_piece_of_the_typed_one_never_uses_up_the_lookups_limit():
+    # Round 3 of the review: a thousand companies on ORANGE AVE made "orangewood dr" an address with too many companies to list.
+    for stored, typed in (("N ORANGE AVE", "orangewood dr"), ("MAIN ST", "maine ave"), ("LINCOLN RD", "lincolnshire blvd"), ("TRACK RD", "racetrack rd"), ("RACE ST", "racetrack rd")):
+        assert not handed_over(stored, typed), (stored, typed)
+
+
+@pytest.mark.parametrize("one, other", TWO_STREETS)
+def test_a_number_a_unit_and_a_part_of_a_name_never_make_two_streets_one(one, other):
+    for stored, typed in ((one, other), (other.upper(), one.lower())):
+        if (stored, typed) in (("LAKESHORE DR", "lake shore dr apt 4"), ("RACE RD", "race track rd"), ("LAKE RD", "lake shore rd")):   # fewer words than were typed: rule S5 takes it, as before
+            continue
+        assert not street_matches(stored, street_spellings("2750 " + typed)), (stored, typed)
+
+
+def test_a_long_typed_line_asks_the_database_for_a_bounded_list():
+    letters = "abcdefghijklmnopqrstuvwxyz"
+    for line in ("a " * 250, "racetrack " * 50, letters * 19, " ".join(f"invented{letter}road" for letter in letters),
+                 " ".join(f"{one}{two}bcde" for one in "fghijklmn" for two in "opqrstuv")):
+        assert len(street_pieces("2750 " + line[:495])) < 1_500
+    assert len(street_pieces("2750 " + " ".join(letters[at:] + letters[:at - 2] for at in range(2, 22)))) < 2_500   # twenty words of 24 letters
+    assert not street_matches("A " * 60 + "ZEBRA", ("A",))                                      # an odd record answers at once too
 
 
 def test_an_address_search_lists_the_companies_of_every_suite_and_keeps_an_apartment_apart():
@@ -937,7 +989,7 @@ def test_an_address_search_lists_the_companies_of_every_suite_and_keeps_an_apart
     assert [c.document_number for c in address_search(backend, "12 made up rd").active] == ["T00000000001", "T00000000002", "T00000000003", "T00000000005"]
     assert [c.document_number for c in address_search(backend, "12 made up rd ste 100").active] == ["T00000000001", "T00000000002", "T00000000003", "T00000000005"]   # a typed suite is left out too
     assert [c.document_number for c in address_search(backend, "12 made up rd apt 4").active] == ["T00000000001", "T00000000002", "T00000000003", "T00000000004", "T00000000005"]
-    assert backend.address_calls[0] == ("12", ("MADE", "UP"), ADDRESS_FETCH) and backend.address_calls[1] == ("12", ("MADE", "UP"), ADDRESS_FETCH)   # the suite never reaches the lookup
+    assert backend.address_calls[0] == backend.address_calls[1] and not {"STE", "100"} & set(backend.address_calls[1][1])   # the suite never reaches the lookup
     assert search_kind("", "12 ste 100", False) == "ask" and address_search(backend, "12 suite 100").active == ()   # a house number and a suite alone name no street
     assert search_kind("", "12 south", False) == "ask" and search_kind("", "12 south st", False) == "ask"   # nor does a direction: SOUTH is one since rule S15
 
@@ -990,18 +1042,19 @@ def test_a_street_with_no_house_number_or_no_name_looks_nothing_up():
 
 def test_the_address_query_sends_what_was_typed_as_values_and_reads_every_company_from_company_search():
     sql = PostgresBackend.AT_HOUSE_NUMBER_SQL
-    assert [sql.count(f"%({name})s") for name in ("house_number", "allowed", "ignored", "limit")] == [1, 1, 1, 1] and "{" not in sql
+    assert [sql.count(f"%({name})s") for name in ("house_number", "allowed", "pieces", "holding", "ignored", "limit")] == [1] * 6 and "{" not in sql
     subquery = sql[sql.index("(select"):sql.index(") as found")]
     assert subquery.startswith("(select document_number, street_words from company_search_addresses where house_number = %(house_number)s ")
     assert subquery.endswith("order by document_number limit %(limit)s")  # the list is cut BEFORE the join, so at most `limit` full rows are fetched
     assert ") as found join company_search as c using (document_number)" in sql
     # The street rule inside the query, word for word. No offline test can RUN it, so its text is pinned: stored words are contained in
-    # (<@) the allowed words, and are NOT all ignored words. Leg D1's report compares it with street_matches() on real rows.
+    # (<@) the allowed words, or are made of pieces of them and hold one whole (decision d79), and are NOT all ignored words. Leg D1's report compares it with street_matches() on real rows.
     assert sql == (
         "select " + ", ".join("c." + column for column in COMPANY_COLUMNS) + ", found.street_words "
         "from (select document_number, street_words from company_search_addresses "
         "where house_number = %(house_number)s "
-        "and string_to_array(street_words, ' ') <@ %(allowed)s::text[] "
+        "and (string_to_array(street_words, ' ') <@ %(allowed)s::text[] "
+        "or string_to_array(street_words, ' ') <@ %(pieces)s::text[] and replace(street_words, ' ', '') like any(%(holding)s::text[])) "
         "and not (string_to_array(street_words, ' ') <@ %(ignored)s::text[]) "
         "order by document_number limit %(limit)s) as found "
         "join company_search as c using (document_number) "

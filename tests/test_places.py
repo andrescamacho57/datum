@@ -519,6 +519,37 @@ def test_an_address_lists_the_typed_town_and_another_one_only_when_nothing_is_th
     assert names([far], "Jacksonville") == set() and names([place("nowhere", "HERON", city=None, zip5=None)], "Jacksonville") == set()
 
 
+@pytest.mark.parametrize("one, other", [("RACE TRACK RD", "RACETRACK RD"), ("RED BUG LAKE RD", "REDBUG LAKE RD"), ("P G A BLVD", "PGA BLVD"), ("MC DUFF AVE S", "MCDUFF AVE"), ("PONCE DE LEON BLVD", "PONCEDELEON BLVD")])
+def test_an_address_lists_the_shops_under_both_spellings_of_its_street_whichever_was_typed(one, other):
+    # Decision d79. On Jan 2, 2027 the live site had 8 companies for "2750 race track rd" and 2 for "2750 racetrack rd".
+    places = [place("one", "QUILL", "T1", street=f"2750 {one}"), place("other", "FERN", "T2", street=f"2750 {other}"), place("next", "HERON", "T3", street=f"2751 {one}")]
+    for typed in (one, other):
+        for held in (places, places[:1], places[1:2]):                         # both on record, and each alone
+            at = sites_at(FakePlaces(held, middles=MIDDLES), f"2750 {typed.lower()}", "Jacksonville")
+            assert {site.records[0].place_id for site in at.others} == {one.place_id for one in held} - {"next"}, (typed, len(held))
+    plaza = sites_at(FakePlaces(places), f"2750 {one} Claire Center")                # the plaza's name behind the street
+    assert {site.records[0].place_id for site in plaza.others} == {"one", "other"}
+    wrong_kind = sites_at(FakePlaces(places), "2750 " + re.sub(" (RD|BLVD|AVE)( S)?$", " Ct", other))   # a wrong kind of street is forgiven for both spellings or for none
+    assert {site.records[0].place_id for site in wrong_kind.others} == {"one", "other"}
+
+
+@pytest.mark.parametrize("one, other", [("PALM A", "PALMA AVE"), ("GLEN N DR", "GLENN DR"), ("ST JOHNS AVE", "STJOHNS AVE"), ("1 17 ST", "11 7 ST"), ("1 17 ST", "117 ST"), ("1 234 ST", "12 34 ST"), ("OCEAN A", "OCEANA DR")])
+def test_a_unit_letter_a_direction_and_a_kind_of_street_never_make_one_street_of_two(one, other):
+    places = [place("one", "QUILL FERN", "T1", street=f"10 {one}"), place("other", "QUILL FERN", "T1", source="tax_roll", street=f"10 {other}")]
+    for typed, mine, held in ((one, "one", places[1:]), (other, "other", places[:1])):
+        assert [site.records[0].place_id for site in sites_at(FakePlaces(places), f"10 {typed}").others] == [mine]
+        assert sites_at(FakePlaces(held), f"10 {typed}").others == ()
+    assert len(merge(places)) == 2
+
+
+def test_the_shops_of_two_numbered_streets_stay_apart_and_one_shop_under_both_spellings_is_one():
+    streets = [place("a", "QUILL", "T1", street="9 1 17 ST"), place("b", "FERN", "T2", street="9 11 7 ST")]
+    assert [site.records[0].place_id for site in sites_at(FakePlaces(streets), "9 11 7 st").others] == ["b"]
+    (one,) = merge([place("p", "QUILL FERN", "T1", street="2750 RACE TRACK RD"), place("t", "QUILL FERN", "T1", source="tax_roll", street="2750 RACETRACK RD")])
+    assert len(one.records) == 2
+    assert len(merge([place("p", "QUILL FERN", "T1", street="2750 RACE TRACK RD"), place("t", "QUILL FERN", "T1", source="tax_roll", street="2750 RACETRACK RD", city="MIAMI", zip5="33101")])) == 2
+
+
 def test_an_address_keeps_the_typed_side_of_town_and_forgives_a_wrong_one_only_when_nothing_fits():
     avenue, street = place("ave", "QUILL", street="1000 NW 7TH AVE"), place("st", "FERN", street="1000 SW 7TH ST")
     def names(typed):

@@ -735,12 +735,14 @@ ADDRESS_LEFT_OUT = (
     "an office unit word (STE, SUITE, BLDG, FL, FLOOR, RM or ROOM) with the one word after it, unless that word is a unit word too",
 )
 ADDRESS_EMPTY_STREET = "A street name with no word left after that matches nothing."
+ADDRESS_JOINED = ("Words that stand side by side may be written as one, so RACE TRACK and RACETRACK are the same. "
+                  "That never joins a number, a word that is left out, or an APT, UNIT or LOT, and a single letter at the end only to other single letters, as in P G A.")
 ADDRESS_PUNCTUATION = "Punctuation counts as a space, so in STE 400-B the B is still compared, and so is a unit written as one word, such as STE200."
 ADDRESS_HOME_UNITS = "An apartment, unit or lot on the record is compared, the word and its number, so both have to be typed too."
 ADDRESS_COMPARED = (
     "A company matches when " + ADDRESS_MATCH_HOUSE + ", and " + ADDRESS_MATCH_STREET + ": "
     + ADDRESS_LEFT_OUT[0] + "; " + ADDRESS_LEFT_OUT[1] + "; and " + ADDRESS_LEFT_OUT[2] + ". "
-    + ADDRESS_EMPTY_STREET + " " + ADDRESS_PUNCTUATION + " " + ADDRESS_HOME_UNITS
+    + ADDRESS_EMPTY_STREET + " " + ADDRESS_JOINED + " " + ADDRESS_PUNCTUATION + " " + ADDRESS_HOME_UNITS
 )
 # Since Dec 17, 2026 the sentence is put together from its clauses above, and its words are unchanged (a test pins
 # them). A page folds the clauses into the groups of address_rule_groups() below, and a message, the terminal and a
@@ -757,6 +759,7 @@ ADDRESS_COMPARED = (
 #   "left out of both"                 the cut applies to the record and to the note (rule S15)
 #   "unless that word is a unit word"  without_office_units() never takes a unit word as a number
 #   "no word left ... matches nothing" street_matches() returns False for an empty street
+#   "may be written as one"            joined_neighbors(), on the typed side and on the record's (decision d79)
 #   "Punctuation counts as a space"    name_key() turns every run of other characters into one space
 #   "the word and its number"          APT, UNIT and LOT are words like any other: both are compared
 # "The one word after it, its number or letter" is the cut (search.without_office_units): the word
@@ -1240,7 +1243,7 @@ def address_rule_groups(street: str, city: str, house_number: str, typed: tuple[
     return (
         (GROUP_YOU_TYPED, typed),
         (GROUP_MATCHES_WHEN, (ADDRESS_MATCH_HOUSE.format(house_number=house_number), ADDRESS_MATCH_STREET,
-                              ADDRESS_COMPARED_CITY if city else ADDRESS_COMPARED_NO_CITY)),
+                              ADDRESS_COMPARED_CITY if city else ADDRESS_COMPARED_NO_CITY, ADDRESS_JOINED)),
         (GROUP_LEFT_OUT, ADDRESS_LEFT_OUT + (ADDRESS_EMPTY_STREET,)),
         (GROUP_STILL_COMPARED, (ADDRESS_PUNCTUATION, ADDRESS_HOME_UNITS)),   # in the order of the sentence
     )
