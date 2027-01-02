@@ -135,9 +135,11 @@ by_tax_mail as (
 ),
 
 linked as (
-    select record_id, document_number, is_confirmed, link_reason, newer_company_on, bigger_company_on
-    from by_legal_name
-    where not is_too_young or record_id not in (select record_id from by_tax_mail)
+    -- A join and not "record_id not in (...)": with that, Snowflake planned for 15 minutes and never ran (Jan 1, 2027)
+    select b.record_id, b.document_number, b.is_confirmed, b.link_reason, b.newer_company_on, b.bigger_company_on
+    from by_legal_name as b
+    left join (select distinct record_id from by_tax_mail) as t on t.record_id = b.record_id
+    where not b.is_too_young or t.record_id is null
     union all
     select record_id, document_number, is_confirmed, link_reason, null, null from by_tax_mail
 )
