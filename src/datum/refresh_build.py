@@ -20,6 +20,9 @@ the tested table, so after a bad build some tables are new and some are old. Not
 dbt's own output goes to a file, because a database's error can quote a value, and a value can be a name. The
 log of the host gets the names of our own tables and tests, and nothing else.
 
+On Railway dbt uses the refresh's own login and builds the live tables, in the PROD_ schemas. On the Mac it
+builds the development tables, as every other run of dbt there (refresh_login.py).
+
 Run from ~/datum with the project's virtual environment active:
     PYTHONPATH=src python -m datum.refresh_build             # the list of the day
     PYTHONPATH=src python -m datum.refresh_build weekly      # or the one you name
@@ -33,6 +36,8 @@ from collections import Counter
 from collections.abc import Callable
 from datetime import date, datetime, timezone
 from pathlib import Path
+
+from datum.refresh_login import dbt_options
 
 PIPELINE = Path(__file__).resolve().parents[2] / "pipeline"
 SELECTORS = ("nightly", "weekly")
@@ -51,9 +56,9 @@ def build(selector: str, pipeline: Path = PIPELINE, run: Callable = subprocess.r
     results = pipeline / "target" / "run_results.json"
     results.unlink(missing_ok=True)         # or an early stop would be judged by the results of an earlier build
     results.parent.mkdir(exist_ok=True)
-    with (pipeline / "target" / f"refresh_build_{selector}.log").open("w") as log:
+    with (pipeline / "target" / f"refresh_build_{selector}.log").open("w") as log, dbt_options() as options:
         try:
-            code = run(["dbt", "build", "--selector", selector], cwd=pipeline, stdout=log, stderr=subprocess.STDOUT, timeout=LONGEST_BUILD).returncode
+            code = run(["dbt", "build", "--selector", selector, *options], cwd=pipeline, stdout=log, stderr=subprocess.STDOUT, timeout=LONGEST_BUILD).returncode
         except (OSError, subprocess.TimeoutExpired) as error:
             say(f"{selector} build: dbt did not finish ({type(error).__name__})")
             return False
