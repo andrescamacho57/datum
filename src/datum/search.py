@@ -1920,7 +1920,7 @@ class PostgresBackend:
     # second half keeps MAIN ST away from MAINE ST, because rows that don't match would use up
     # the limit, and the page would say that too many companies are there. The last condition
     # drops a street that is nothing but ignored words. Together they let through every street that
-    # street_matches() accepts and few others, so that the database can cut the list before the limit, and
+    # street_matches() accepts (but for a joined word past the eighth of a typed line) and few others, so that the database can cut the list before the limit, and
     # address_search() applies street_matches() itself to every row that comes back.
     # Rule S15 (leg D4) did not change this text. The office units are left out of the STORED
     # street by the loader, when it fills the table, and out of the TYPED words by
@@ -1929,7 +1929,7 @@ class PostgresBackend:
     # filled before leg D4 it is only stricter than the rule, never looser: a stored "STE 200"
     # is then still there, and it is not among the allowed words.
     # As in NEAREST_SQL, only document numbers leave the narrow table, and every company is
-    # read in full from company_search. The four values travel as parameters.
+    # read in full from company_search. The six values travel as parameters.
 
     def at_house_number(self, house_number: str, typed_words: tuple[str, ...], limit: int, pieces: frozenset[str] = frozenset()) -> list[tuple[Company, str]]:
         ignored = sorted(IGNORED_STREET_WORDS)
@@ -2221,7 +2221,7 @@ class AddressBackend(Protocol):
         """Up to `limit` (company, its stored street words), in any order.
 
         It must hand over EVERY company with that house number whose street could match the
-        typed words, and it may hand over more: the caller decides, with street_matches().
+        typed words, as they are or made of `pieces` (street_pieces), and it may hand over more: the caller decides, with street_matches().
         """
         ...
 
