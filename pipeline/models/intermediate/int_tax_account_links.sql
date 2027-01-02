@@ -14,7 +14,7 @@
 --
 -- No names (ruling R4). Columns are those of every link model, and two more.
 -- party_seq is always 1, and source_date is the day the owner's name stands for.
--- newer_namesake_on and bigger_namesake_on are days from which a match by ruling
+-- newer_company_on and bigger_company_on are days from which a match by ruling
 -- R31 may not stand any more, because of a newer company (ruling R46).
 -- int_food_permit_links asks for them. A match by ruling R37 has neither.
 --
@@ -135,7 +135,7 @@ by_tax_mail as (
 ),
 
 linked as (
-    select record_id, document_number, is_confirmed, link_reason, newer_namesake_on, bigger_namesake_on
+    select record_id, document_number, is_confirmed, link_reason, newer_company_on, bigger_company_on
     from by_legal_name
     where not is_too_young or record_id not in (select record_id from by_tax_mail)
     union all
@@ -150,7 +150,7 @@ select
     case when c.is_confirmed then c.link_reason end  as matched_on,
     coalesce(c.link_reason, 'no_company_with_this_name') as link_reason,
     a.record_date                                    as source_date,
-    c.newer_namesake_on,
-    c.bigger_namesake_on
+    c.newer_company_on,
+    c.bigger_company_on
 from accounts as a
 left join linked as c on c.record_id = a.record_id

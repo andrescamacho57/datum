@@ -72,8 +72,8 @@ linked_accounts as (
         {{ sign_key('c.name_key') }}                 as company_sign_key,
         -- The day from which ruling R42 takes the account's company back: from the start, or
         -- once a bigger namesake came into being (ruling R46). NULL when it never does.
-        iff(l.link_status <> 'CONFIRMED', to_date('0001-01-01'), l.bigger_namesake_on) as doubtful_since,
-        l.newer_namesake_on
+        iff(l.link_status <> 'CONFIRMED', to_date('0001-01-01'), l.bigger_company_on) as doubtful_since,
+        l.newer_company_on
     from {{ ref('int_tax_account_links') }} as l
     inner join {{ ref('stg_tax_roll__accounts') }} as a on a.account_key = l.source_record_id
     inner join {{ ref('florida_counties') }} as n on n.county_number = a.county_number
@@ -107,7 +107,7 @@ at_address as (
       and {{ same_town('p', 'n') }}
       -- Ruling R46: the roll is older than the permit list. An account that a company formed
       -- between the two days would leave open says nothing about who holds the permit now.
-      and coalesce(p.record_date < n.newer_namesake_on, true)
+      and coalesce(p.record_date < n.newer_company_on, true)
     group by p.record_id, n.document_number
 ),
 

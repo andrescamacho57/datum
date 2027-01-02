@@ -665,7 +665,7 @@
       record AMBIGUOUS. by_legal_name marks such a row with is_too_young.
 
       by_legal_name: record_id, document_number, is_confirmed, link_reason,
-      is_too_young, newer_namesake_on, bigger_namesake_on. One row for a confirmed
+      is_too_young, newer_company_on, bigger_company_on. One row for a confirmed
       record, one per candidate company for an ambiguous one, and none when no
       company fits. The two days say from when a confirmed match may not stand
       any more, because a company that was set aside here had come into being: one
@@ -904,8 +904,8 @@
             f.is_too_young,
             f.is_confirmed and not coalesce(n.existed, false) as is_confirmed,
             iff(n.existed, 'bigger_namesake', f.link_reason) as link_reason,
-            iff(f.is_confirmed and not coalesce(n.existed, false), least_ignore_nulls(f.newer_on, iff(f.fit in (4, 5), w.newer_on, null)), null) as newer_namesake_on,
-            iff(f.is_confirmed and not coalesce(n.existed, false), n.newer_on, null) as bigger_namesake_on
+            iff(f.is_confirmed and not coalesce(n.existed, false), least_ignore_nulls(f.newer_on, iff(f.fit in (4, 5), w.newer_on, null)), null) as newer_company_on,
+            iff(f.is_confirmed and not coalesce(n.existed, false), n.newer_on, null) as bigger_company_on
         from best_fits as f
         left join bigger_namesakes as n on n.record_id = f.record_id
         left join written_names_in_register as w on w.record_id = f.record_id

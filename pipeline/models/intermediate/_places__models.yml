@@ -45,9 +45,9 @@ models:
                   - name_before_tail_both_outside_florida
                   - name_before_number_address
                   - brand_tax_mail
-      - name: newer_namesake_on
+      - name: newer_company_on
         description: The day from which a match by ruling R31 may not stand any more, because a newer company fits the name too (ruling R46). NULL when none does, and for a match by ruling R37.
-      - name: bigger_namesake_on
+      - name: bigger_company_on
         description: The same for a newer company that would be a bigger namesake (ruling R42).
       - name: document_number
         data_tests:
@@ -834,25 +834,25 @@ unit_tests:
           - {document_number: B24, name_key: 'SAGE TOOLS INC', status_code: A, file_date: 2026-01-01, filing_type: FLAL, principal_address_1: '12 FAR ST', principal_city: 'Miami', principal_state: FL, principal_zip: '33143'}
     expect:
       rows:
-          - {source_record_id: Y01, document_number: B01, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever, newer_namesake_on: 2026-10-15, bigger_namesake_on: null}
-          - {source_record_id: Y02, document_number: B03, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_namesake_on: 2026-10-15, bigger_namesake_on: null}
-          - {source_record_id: Y03, document_number: B05, link_status: AMBIGUOUS, matched_on: null, link_reason: before_company_filed, newer_namesake_on: null, bigger_namesake_on: null}
-          - {source_record_id: Y04, document_number: B06, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs, newer_namesake_on: null, bigger_namesake_on: null}
-          - {source_record_id: Y04, document_number: B07, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs, newer_namesake_on: null, bigger_namesake_on: null}
-          - {source_record_id: Y05, document_number: B08, link_status: CONFIRMED, matched_on: name_before_tail_address, link_reason: name_before_tail_address, newer_namesake_on: 2026-10-15, bigger_namesake_on: null}
-          - {source_record_id: Y06, document_number: B10, link_status: CONFIRMED, matched_on: cut_name_address, link_reason: cut_name_address, newer_namesake_on: 2026-10-15, bigger_namesake_on: null}
-          - {source_record_id: Y07, document_number: B12, link_status: CONFIRMED, matched_on: brand_tax_mail, link_reason: brand_tax_mail, newer_namesake_on: null, bigger_namesake_on: null}
-          - {source_record_id: Y08, document_number: B15, link_status: CONFIRMED, matched_on: brand_tax_mail, link_reason: brand_tax_mail, newer_namesake_on: null, bigger_namesake_on: null}
-          - {source_record_id: Y09, document_number: B17, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies, newer_namesake_on: null, bigger_namesake_on: null}
-          - {source_record_id: Y10, document_number: B19, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever, newer_namesake_on: null, bigger_namesake_on: 2026-10-15}
-          - {source_record_id: Y11, document_number: B21, link_status: AMBIGUOUS, matched_on: null, link_reason: bigger_namesake, newer_namesake_on: null, bigger_namesake_on: null}
-          - {source_record_id: Y12, document_number: B23, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs, newer_namesake_on: null, bigger_namesake_on: null}
-          - {source_record_id: Y12, document_number: B24, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs, newer_namesake_on: null, bigger_namesake_on: null}
-          - {source_record_id: Y13, document_number: B25, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_namesake_on: null, bigger_namesake_on: null}
-          - {source_record_id: Y14, document_number: B27, link_status: CONFIRMED, matched_on: name_before_tail_address, link_reason: name_before_tail_address, newer_namesake_on: 2026-10-15, bigger_namesake_on: null}
-          - {source_record_id: Y15, document_number: B29, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_namesake_on: 2026-10-15, bigger_namesake_on: null}
-          - {source_record_id: Y16, document_number: B31, link_status: CONFIRMED, matched_on: cut_name_address, link_reason: cut_name_address, newer_namesake_on: 2026-10-15, bigger_namesake_on: null}
-          - {source_record_id: Y17, document_number: B33, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_namesake_on: null, bigger_namesake_on: null}
+          - {source_record_id: Y01, document_number: B01, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever, newer_company_on: 2026-10-15, bigger_company_on: null}
+          - {source_record_id: Y02, document_number: B03, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_company_on: 2026-10-15, bigger_company_on: null}
+          - {source_record_id: Y03, document_number: B05, link_status: AMBIGUOUS, matched_on: null, link_reason: before_company_filed, newer_company_on: null, bigger_company_on: null}
+          - {source_record_id: Y04, document_number: B06, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs, newer_company_on: null, bigger_company_on: null}
+          - {source_record_id: Y04, document_number: B07, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs, newer_company_on: null, bigger_company_on: null}
+          - {source_record_id: Y05, document_number: B08, link_status: CONFIRMED, matched_on: name_before_tail_address, link_reason: name_before_tail_address, newer_company_on: 2026-10-15, bigger_company_on: null}
+          - {source_record_id: Y06, document_number: B10, link_status: CONFIRMED, matched_on: cut_name_address, link_reason: cut_name_address, newer_company_on: 2026-10-15, bigger_company_on: null}
+          - {source_record_id: Y07, document_number: B12, link_status: CONFIRMED, matched_on: brand_tax_mail, link_reason: brand_tax_mail, newer_company_on: null, bigger_company_on: null}
+          - {source_record_id: Y08, document_number: B15, link_status: CONFIRMED, matched_on: brand_tax_mail, link_reason: brand_tax_mail, newer_company_on: null, bigger_company_on: null}
+          - {source_record_id: Y09, document_number: B17, link_status: AMBIGUOUS, matched_on: null, link_reason: several_companies, newer_company_on: null, bigger_company_on: null}
+          - {source_record_id: Y10, document_number: B19, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever, newer_company_on: null, bigger_company_on: 2026-10-15}
+          - {source_record_id: Y11, document_number: B21, link_status: AMBIGUOUS, matched_on: null, link_reason: bigger_namesake, newer_company_on: null, bigger_company_on: null}
+          - {source_record_id: Y12, document_number: B23, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs, newer_company_on: null, bigger_company_on: null}
+          - {source_record_id: Y12, document_number: B24, link_status: AMBIGUOUS, matched_on: null, link_reason: address_differs, newer_company_on: null, bigger_company_on: null}
+          - {source_record_id: Y13, document_number: B25, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_company_on: null, bigger_company_on: null}
+          - {source_record_id: Y14, document_number: B27, link_status: CONFIRMED, matched_on: name_before_tail_address, link_reason: name_before_tail_address, newer_company_on: 2026-10-15, bigger_company_on: null}
+          - {source_record_id: Y15, document_number: B29, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_company_on: 2026-10-15, bigger_company_on: null}
+          - {source_record_id: Y16, document_number: B31, link_status: CONFIRMED, matched_on: cut_name_address, link_reason: cut_name_address, newer_company_on: 2026-10-15, bigger_company_on: null}
+          - {source_record_id: Y17, document_number: B33, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_company_on: null, bigger_company_on: null}
 
   - name: food_permit_links_follow_ruling_r32
     description: >
@@ -1358,16 +1358,16 @@ unit_tests:
           - {account_key: W10, county_number: '39', owner_name: 'MOSS FOODS INC', store_name: 'RUE BISTRO', street: '10 ELM ST', city: 'Tampa', zip5: '33601'}
       - input: ref('int_tax_account_links')
         rows:
-          - {source_record_id: W01, document_number: G01, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_namesake_on: null, bigger_namesake_on: null}
-          - {source_record_id: W02, document_number: G03, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_namesake_on: null, bigger_namesake_on: null}
-          - {source_record_id: W03, document_number: G05, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_namesake_on: 2026-10-15, bigger_namesake_on: null}
-          - {source_record_id: W05, document_number: G07, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_namesake_on: 2026-12-28, bigger_namesake_on: null}
-          - {source_record_id: W06, document_number: G08, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_namesake_on: 2026-12-24, bigger_namesake_on: null}
-          - {source_record_id: W07, document_number: G09, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever, newer_namesake_on: null, bigger_namesake_on: 2026-10-15}
-          - {source_record_id: W77, document_number: G10, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_namesake_on: null, bigger_namesake_on: null}
-          - {source_record_id: W08, document_number: G09, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever, newer_namesake_on: null, bigger_namesake_on: 2026-10-15}
-          - {source_record_id: W09, document_number: G09, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_namesake_on: null, bigger_namesake_on: null}
-          - {source_record_id: W10, document_number: G11, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever, newer_namesake_on: null, bigger_namesake_on: 2026-12-28}
+          - {source_record_id: W01, document_number: G01, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_company_on: null, bigger_company_on: null}
+          - {source_record_id: W02, document_number: G03, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_company_on: null, bigger_company_on: null}
+          - {source_record_id: W03, document_number: G05, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_company_on: 2026-10-15, bigger_company_on: null}
+          - {source_record_id: W05, document_number: G07, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_company_on: 2026-12-28, bigger_company_on: null}
+          - {source_record_id: W06, document_number: G08, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_company_on: 2026-12-24, bigger_company_on: null}
+          - {source_record_id: W07, document_number: G09, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever, newer_company_on: null, bigger_company_on: 2026-10-15}
+          - {source_record_id: W77, document_number: G10, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_company_on: null, bigger_company_on: null}
+          - {source_record_id: W08, document_number: G09, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever, newer_company_on: null, bigger_company_on: 2026-10-15}
+          - {source_record_id: W09, document_number: G09, link_status: CONFIRMED, matched_on: name_address, link_reason: name_address, newer_company_on: null, bigger_company_on: null}
+          - {source_record_id: W10, document_number: G11, link_status: CONFIRMED, matched_on: name_only_company_ever, link_reason: name_only_company_ever, newer_company_on: null, bigger_company_on: 2026-12-28}
       - input: ref('florida_counties')
         rows:
           - {county_number: '39', county_name: Hillsborough}
