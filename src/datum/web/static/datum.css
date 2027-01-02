@@ -773,7 +773,7 @@ th[scope="row"] { width: 34%; padding-right: var(--space-4); font-weight: 600; }
   body { display: block; min-height: 0; font-size: 9.5pt; line-height: 1.35; }
   .wrap { max-width: none; padding-inline: 0; }
   main { padding-block: 0; }
-  .skip, .site-nav, .site-footer, .action, .again, .open-record, .open-report, .read-back a, .back, form, .progress { display: none; }   /* nothing on paper that only a screen can use */
+  .skip, .site-nav, .site-footer, .colophon, .action, .again, .open-record, .open-report, .read-back a, .back, form, .progress { display: none; }   /* nothing on paper that only a screen can use */
   .site-header { margin-bottom: 8pt; }
   h1, h1.company { font-size: 20pt; }
   h2 { font-size: 14pt; }
@@ -794,7 +794,8 @@ th[scope="row"] { width: 34%; padding-right: var(--space-4); font-weight: 600; }
   .motion .reveal { opacity: 1; transform: none; }   /* a piece of the home page that had not faded in yet is still printed */
   a[href^="http"]::after { content: " <" attr(href) ">"; }   /* paper cannot follow a link, so a source's address is printed beside it */
   .map-link[href]::after { content: none; }     /* but not a map's: it is no source, and the address is already printed in words */
-  .map-link { min-height: 0; }
+  .map-link, .source a, .source .as-link, td a, td .as-link, .checked a, .checked .as-link, .site-records a { min-height: 0; padding-block: 0; }       /* room for a thumb is of no use on paper, and it pushed a report's last line onto a third sheet */
+  .sources-label, .fetched, .card-sources .which-record, .sources-label + .source > .which-record { margin-block: 0; }   /* on a screen these lines move up into that room. Without it they would print over the link */
   .map-link .road { text-decoration: none; }
   .out { display: none; }
   details::details-content { content-visibility: visible; }   /* paper cannot open a fold, so what it holds is printed. Chrome 131 and Safari 18.4 read this */

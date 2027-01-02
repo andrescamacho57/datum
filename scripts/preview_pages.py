@@ -55,6 +55,7 @@ STATIC = ROOT / "src" / "datum" / "web" / "static"
 CODE = "a-throwaway-code-for-previews"      # not a secret: the app is never served, it is only called inside this process
 WIDTHS = (240, 390, 768, 1280)              # a phone zoomed to 150%, a phone, a tablet held upright and a laptop, in CSS pixels
 SCHEMES = ("light", "dark")
+THREE_SHEETS = ("17b_report_with_locations", "21c_report_the_one_picked")     # the reports with flags and a list of locations. Every other report has to fit on two sheets, as the brief asks
 MIN_TAP = 44                                # the smallest side of something a thumb is meant to tap, in CSS pixels
 PREVIEW_HOST = "https://datum.preview"      # a made-up address. The browser's requests for it are answered from memory, never sent
 
@@ -455,7 +456,7 @@ def problems(measured: dict) -> list[str]:
         if len(looks) > 1:
             found.append(f"the labels are drawn in {len(looks)} different ways across the {scheme} pages: {sorted(looks)}")
     for name, sheets in measured["sheets"].items():
-        if sheets > (3 if name.endswith("_locations") else 2):   # the brief: a report prints on one or two pages. This one has two flags and three locations
+        if sheets > (3 if name.removesuffix(".pdf") in THREE_SHEETS else 2):
             found.append(f"{name}: the report prints on {sheets} sheets of paper")
     return found
 
