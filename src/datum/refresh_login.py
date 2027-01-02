@@ -30,7 +30,7 @@ datum:
   outputs:
     prod:
       type: snowflake
-      account: "{{{{ env_var('{ACCOUNT}') }}}}"
+      account: "{{{{ env_var('{ACCOUNT}') | trim }}}}"
       user: {USER}
       private_key: "{{{{ env_var('{KEY}') }}}}"
       role: {ROLE}

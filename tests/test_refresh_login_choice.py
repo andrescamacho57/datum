@@ -54,6 +54,7 @@ def test_the_settings_for_dbt_name_the_key_and_do_not_hold_it():
         assert flag == "--profiles-dir" and target == ["--target", "prod"]
     assert written == DBT_SETTINGS and ONE_LINE[:40] not in written and "someaccount" not in written
     assert f"""private_key: "{{{{ env_var('{KEY}') }}}}\"""" in written and "schema: PROD\n" in written
+    assert f"env_var('{ACCOUNT}') | trim" in written                      # dbt refuses a name with a space or a line end, and the driver doesn't
     assert not Path(folder).exists()
 
 
