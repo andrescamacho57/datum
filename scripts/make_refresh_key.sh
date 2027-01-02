@@ -15,6 +15,7 @@
 set -euo pipefail
 
 user="datum_refresh_svc"
+unset private secret                     # a variable that the terminal hands on would reach the other programs too
 
 for program in openssl snow pbcopy; do
   command -v "$program" >/dev/null || { echo "$program is not installed here, so no key was made." >&2; exit 1; }

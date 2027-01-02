@@ -58,9 +58,14 @@ def test_nothing_else_in_the_script_gives_a_right():
     assert {statement.upper().split()[1] for statement in STATEMENTS if statement.upper().startswith("USE")} == {"ROLE"}
 
 
-def test_the_login_is_a_program_without_a_password():
-    user = next(statement for statement in STATEMENTS if statement.startswith("CREATE USER"))
-    assert "TYPE = SERVICE" in user and "DEFAULT_SECONDARY_ROLES = ()" in user and "PASSWORD" not in user.upper()
+def test_the_script_makes_one_role_one_login_without_a_password_and_the_live_schemas():
+    made = [statement for statement in STATEMENTS if statement.upper().startswith("CREATE")]
+    role, user, *schemas = made
+    assert role.startswith("CREATE ROLE IF NOT EXISTS datum_refresh COMMENT = ")
+    assert re.fullmatch(
+        r"CREATE USER IF NOT EXISTS datum_refresh_svc TYPE = SERVICE DEFAULT_ROLE = datum_refresh DEFAULT_SECONDARY_ROLES = \(\) "
+        r"DEFAULT_WAREHOUSE = datum_wh STATEMENT_TIMEOUT_IN_SECONDS = 1800 COMMENT = '[^']*'", user)
+    assert schemas == [f"CREATE SCHEMA IF NOT EXISTS {schema}" for schema in LIVE]
 
 
 def test_every_schema_that_dbt_builds_into_has_a_live_one():
@@ -98,7 +103,7 @@ def test_when_snowflake_refuses_the_private_half_goes_nowhere(tmp_path):
 def test_the_clipboard_is_emptied_when_somebody_stops_the_script(tmp_path):
     script = (ROOT / "scripts" / "make_refresh_key.sh").read_text()
     stopped = tmp_path / "stopped.sh"
-    stopped.write_text(script.replace("read -r _ || true", "kill -INT $$"))
+    stopped.write_text(script.replace("read -r _ || true", "kill -TERM $$"))
     assert make_key(tmp_path, script=stopped).returncode != 0
     clips = sorted(tmp_path.glob("clip.*"))
     assert len(clips) == 2 and clips[0].read_text() and clips[1].read_text() == ""
